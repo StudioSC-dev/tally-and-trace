@@ -101,13 +101,6 @@ const envelope = (over: Partial<Allocation> = {}): Allocation => ({
   ...over,
 })
 
-/**
- * An envelope as the API sends it with no `target_amount` (STU-795 returns null, not a missing key): the shared
- * `Allocation` type only allows a number or nothing there, so the null is put on after the typed fixture is built.
- */
-const apiShaped = (base: Allocation, over: { target_amount?: number | null; monthly_target?: number | null }): Allocation =>
-  ({ ...base, ...over }) as unknown as Allocation
-
 const savingsGoal: Allocation = {
   id: 21,
   account_id: everyday.id,
@@ -181,9 +174,6 @@ const live = <T>(method: ApiRoute['method'], path: string, respond: () => T, sta
 
 const bodiesOf = (api: ApiMock, method: 'POST' | 'PUT', path: string): Record<string, unknown>[] =>
   api.bodies(method, path) as Record<string, unknown>[]
-
-/** The wire value of a date input's day, as the form sends it. */
-const wire = (day: string): string => `${day}T00:00:00Z`
 
 // ─── Form ────────────────────────────────────────────────────────────────────
 
@@ -273,15 +263,58 @@ test.describe('budget form (STU-798)', () => {
   })
 
   test('Carry starts this period, turns off and requires a limit', async ({ page }) => {
+    // The saved carry began last period, so a period has rolled since. The fake keeps what each save leaves and
+    // answers the next read from it, setting carry_over_from the way the server does: turned on, the current period's
+    // start; turned off, null; saved while on, unchanged. The form sends only carry_over.
     const carried = envelope({ carry_over_from: '2031-02-01T00:00:00', carry_in: 500, available: 8500 })
+    const rows = new Map<number, Allocation>([[carried.id, carried]])
+    const holder: { api: ApiMock | null } = { api: null }
+    const lastBody = (method: 'POST' | 'PUT', path: string): Record<string, unknown> =>
+      (holder.api ? bodiesOf(holder.api, method, path) : []).at(-1) ?? {}
+    const naive = (value: unknown): string | undefined => (typeof value === 'string' ? value.replace(/Z$/, '') : undefined)
+    const create = (): Allocation => {
+      const body = lastBody('POST', '/allocations/')
+      const periodStart = naive(body.period_start) ?? PERIOD_START
+      const limit = typeof body.target_amount === 'number' ? body.target_amount : null
+      const row = envelope({
+        id: 32,
+        name: String(body.name),
+        target_amount: limit,
+        current_amount: 0,
+        period_start: periodStart,
+        period_end: naive(body.period_end) ?? PERIOD_END,
+        // Tracked as Dining, not the Groceries the form picked, so the Groceries card stays the only one named so.
+        configuration: { category_ids: [dining.id], account_ids: [] },
+        carry_over_from: body.carry_over === true && limit !== null ? periodStart : null,
+        available: limit,
+      })
+      rows.set(row.id, row)
+      return row
+    }
+    const update = (): Allocation => {
+      const body = lastBody('PUT', `/allocations/${carried.id}`)
+      const row = rows.get(carried.id) ?? carried
+      const limit = 'target_amount' in body ? (typeof body.target_amount === 'number' ? body.target_amount : null) : row.target_amount ?? null
+      const on = body.carry_over === undefined ? row.carry_over_from != null : body.carry_over === true && limit !== null
+      const from = !on ? null : row.carry_over_from ?? row.period_start ?? null
+      const carryIn = from === null ? 0 : row.carry_in ?? 0
+      const next: Allocation = { ...row, target_amount: limit, carry_over_from: from, carry_in: carryIn, available: limit === null ? null : limit + carryIn }
+      rows.set(row.id, next)
+      return next
+    }
     const api = await openAllocations(page, {
       list: [carried],
       routes: [
-        apiRoute<Allocation>('GET', `/allocations/${carried.id}`, carried),
-        apiRoute<Allocation>('POST', '/allocations/', carried, 201),
-        apiRoute<Allocation>('PUT', `/allocations/${carried.id}`, carried),
+        live<PaginatedResponse<Allocation>>('GET', '/allocations/', () => page_([...rows.values()])),
+        live<Allocation>('GET', `/allocations/${carried.id}`, () => rows.get(carried.id) ?? carried),
+        live<Allocation | null>('GET', '/allocations/32', () => rows.get(32) ?? null),
+        live<Allocation>('POST', '/allocations/', create, 201),
+        live<Allocation>('PUT', `/allocations/${carried.id}`, update),
       ],
     })
+    holder.api = api
+    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
+
     const form = await addForm(page)
     const sw = carrySwitch(form)
     const help = 'Leftover adds to next period; overspending is taken from it. Starts this period.'
@@ -302,52 +335,61 @@ test.describe('budget form (STU-798)', () => {
     await expect(sw).toBeDisabled()
     await field(form, 'target_amount').fill('3000')
     await expect(sw).toHaveAttribute('aria-checked', 'true')
-    const start = await field(form, 'period_start').inputValue()
     await shot(page, 'budget-form-carry')
     await form.getByRole('button', { name: 'Create budget envelope' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
-    // Turned on, it starts at this period's start.
-    const created = bodiesOf(api, 'POST', '/allocations/')[0]
-    expect(created).toHaveProperty('carry_over', true)
-    expect(created).toHaveProperty('carry_over_from', wire(start))
+    // Turned on: the request asks for carry and leaves its start to the server, which starts it this period.
+    expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('carry_over', true)
+    expect(bodiesOf(api, 'POST', '/allocations/')[0]).not.toHaveProperty('carry_over_from')
+    await expect(form).toBeHidden()
+    await expect(card(page, 'Dining').getByTestId('card-carry-chip')).toHaveText('Carry over on')
+    const diningEdit = await editForm(page, 'Dining')
+    await expect(carrySwitch(diningEdit)).toHaveAttribute('aria-checked', 'true')
+    await diningEdit.getByRole('button', { name: 'Cancel' }).click()
+    await expect(diningEdit).toBeHidden()
 
-    // Edit shows the saved carry; saved as it is, it keeps its saved start though a new period has begun.
+    // Edit shows the saved carry; saved while still on, it sends carry_over alone and the server keeps the saved
+    // start though a new period has begun.
     const edit = await editForm(page)
     await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
-    let puts = bodiesOf(api, 'PUT', `/allocations/${carried.id}`)
-    expect(puts[0]).toHaveProperty('carry_over', true)
-    expect(puts[0]).toHaveProperty('carry_over_from', '2031-02-01T00:00:00')
-    expect(puts[0]).not.toHaveProperty('carry_over_from', wire(PERIOD_START.slice(0, 10)))
+    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(1)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).toHaveProperty('carry_over', true)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).not.toHaveProperty('carry_over_from')
+    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
 
-    // Turned off, it sends null.
+    // Turned off: carry_over false, and after the refetch the card drops the line and the form reads off.
     const off = await editForm(page)
+    await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'true')
     await carrySwitch(off).click()
     await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'false')
     await off.getByRole('button', { name: 'Update allocation' }).click()
     await expect(off).toBeHidden()
-    puts = bodiesOf(api, 'PUT', `/allocations/${carried.id}`)
-    expect(puts[1]).toHaveProperty('carry_over', false)
-    expect(puts[1]).toHaveProperty('carry_over_from', null)
+    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(2)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).toHaveProperty('carry_over', false)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).not.toHaveProperty('carry_over_from')
+    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
 
     // Clearing the limit clears carry on save, and the limit goes as null.
     const cleared = await editForm(page)
+    await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'false')
+    await expect(carrySwitch(cleared)).toBeEnabled()
     await field(cleared, 'target_amount').fill('')
     await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'false')
     await expect(carrySwitch(cleared)).toBeDisabled()
     await cleared.getByRole('button', { name: 'Update allocation' }).click()
     await expect(cleared).toBeHidden()
-    puts = bodiesOf(api, 'PUT', `/allocations/${carried.id}`)
-    expect(puts).toHaveLength(3)
-    expect(puts[2]).toHaveProperty('carry_over', false)
-    expect(puts[2]).toHaveProperty('carry_over_from', null)
-    expect(puts[2]).toHaveProperty('target_amount', null)
+    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('carry_over', false)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).not.toHaveProperty('carry_over_from')
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('target_amount', null)
+    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
   })
 
   test('An unlimited envelope reads as no limit and cannot turn carry on', async ({ page }) => {
     // The API answers an envelope with no limit as target_amount null (and no monthly_target).
-    const unlimited = apiShaped(envelope({ available: null, carry_in: 0 }), { target_amount: null, monthly_target: null })
+    const unlimited = envelope({ target_amount: null, monthly_target: null, available: null, carry_in: 0 })
     const api = await openAllocations(page, {
       list: [unlimited],
       routes: [
@@ -363,7 +405,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(edit).toBeHidden()
     const put = bodiesOf(api, 'PUT', `/allocations/${unlimited.id}`)[0]
     expect(put).toHaveProperty('carry_over', false)
-    expect(put).toHaveProperty('carry_over_from', null)
+    expect(put).not.toHaveProperty('carry_over_from')
     expect(put).toHaveProperty('target_amount', null)
     expect(put).toHaveProperty('monthly_target', null)
     // Typing a limit enables the switch; the save then sends the limit and the choice.
@@ -415,7 +457,7 @@ test.describe('budget form (STU-798)', () => {
 
   test('A legacy monthly target is the limit and can be cleared', async ({ page }) => {
     // Older envelopes hold their limit as monthly_target; the API and the card read target_amount, else monthly_target.
-    const legacy = apiShaped(envelope({ available: 6000, current_amount: 1500 }), { target_amount: null, monthly_target: 6000 })
+    const legacy = envelope({ target_amount: null, monthly_target: 6000, available: 6000, current_amount: 1500 })
     const api = await openAllocations(page, {
       list: [legacy],
       routes: [

@@ -233,13 +233,25 @@ export interface RankedAllocations {
   items: Allocation[]
 }
 
-/** An allocation edit: a date sent as null is cleared, one left out is kept; a budget's `target_amount` sent as null clears its limit. */
-export type AllocationUpdate = Omit<Partial<Allocation>, 'target_date' | 'period_start' | 'period_end' | 'target_amount' | 'monthly_target'> & AllocationCarryOverInput & {
+/**
+ * A new allocation, POST /allocations/. `carry_over_from` is server-managed, so it cannot be sent: a budget
+ * switches carry with `carry_over`. A limit sent as null (or left out) means none.
+ */
+export type AllocationCreate = Omit<Partial<Allocation>, 'carry_over_from'> & AllocationCarryOverInput & {
+  carry_over_from?: never
+}
+
+/**
+ * An allocation edit: a date sent as null is cleared, one left out is kept; a budget's `target_amount` sent as
+ * null clears its limit. `carry_over_from` is server-managed and cannot be sent: send `carry_over`.
+ */
+export type AllocationUpdate = Omit<Partial<Allocation>, 'target_date' | 'period_start' | 'period_end' | 'target_amount' | 'monthly_target' | 'carry_over_from'> & AllocationCarryOverInput & {
   target_amount?: number | null
   monthly_target?: number | null
   target_date?: string | null
   period_start?: string | null
   period_end?: string | null
+  carry_over_from?: never
 }
 
 /** GET /allocations/{id}/transactions: one window's rows (`period_start` from `getBudgetPeriods`; the current window when left out). */
@@ -464,7 +476,7 @@ export const accountingApi = createApi({
       query: (id) => `allocations/${id}`,
       providesTags: ['Allocation'],
     }),
-    createAllocation: builder.mutation<Allocation, Partial<Allocation> & AllocationCarryOverInput>({
+    createAllocation: builder.mutation<Allocation, AllocationCreate>({
       query: (allocation) => ({ url: 'allocations/', method: 'POST', body: allocation }),
       invalidatesTags: ['Allocation'],
     }),

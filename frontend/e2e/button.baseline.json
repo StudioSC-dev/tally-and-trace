@@ -4198,7 +4198,7 @@
         ],
         "requests": [
           "GET /allocations/?ranked=false&limit=10&offset=0",
-          "POST /allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false,\"carry_over_from\":null}"
+          "POST /allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false}"
         ]
       },
       "allocations-recurring | Add recurring entry | 1": {
@@ -16198,7 +16198,7 @@
         ],
         "requests": [
           "GET /allocations/?ranked=false&limit=10&offset=0",
-          "POST /allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false,\"carry_over_from\":null}"
+          "POST /allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false}"
         ]
       },
       "allocations-recurring | Add recurring entry | 1": {
