@@ -6,8 +6,8 @@
 // while one is in flight. There is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, RecordPermissions } from '@tally-trace/shared'
-import { household, householdViewRoutes, householdWishlistRoutes, limitedRecurring, mockHousehold } from './support/fixtures/household'
+import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, RecordPermissions, WishlistItem } from '@tally-trace/shared'
+import { household, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -652,20 +652,110 @@ test.describe('Recurring sections', () => {
     await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
     const asked = fake.gets.length
 
+    // Each other tab does one write, and what the API then lists carries it. The calls are fakes that change state.
+    const allocations: Allocation[] = [...household.allocations]
+    const created: Record<string, unknown>[] = []
+    await page.route(
+      (url) => url.pathname === '/api/v1/allocations/',
+      async (route) => {
+        const request = route.request()
+        if (request.method() === 'POST') {
+          const sent = request.postDataJSON() as Record<string, unknown>
+          created.push(sent)
+          const saved = savedAllocation({
+            id: 900 + created.length,
+            name: String(sent.name),
+            allocation_type: sent.allocation_type === 'budget' ? 'budget' : 'savings',
+            current_amount: 0,
+            target_amount: typeof sent.target_amount === 'number' ? sent.target_amount : undefined,
+            account_id: typeof sent.account_id === 'number' ? sent.account_id : undefined,
+          })
+          allocations.push(saved)
+          return route.fulfill(json(saved, 201))
+        }
+        if (request.method() !== 'GET') return route.fallback()
+        const ranked = new URL(request.url()).searchParams.get('ranked')
+        const rankedIds = new Set(rankedGoals(allocations).map((a) => a.id))
+        const items = ranked === 'true' ? rankedGoals(allocations) : ranked === 'false' ? allocations.filter((a) => !rankedIds.has(a.id)) : allocations
+        return route.fulfill(json({ items, total: items.length, has_more: false }))
+      },
+    )
+    // The ranked Savings goals read their own endpoint, which carries the new goal too.
+    await page.route(
+      (url) => url.pathname === '/api/v1/allocations/ranked',
+      (route) => (route.request().method() === 'GET' ? route.fulfill(json({ items: rankedGoals(allocations) })) : route.fallback()),
+    )
+    const wishlist: WishlistItem[] = householdWishlist.map((i) => ({ ...i }))
+    const purchases: Record<string, unknown>[] = []
+    await page.route(
+      (url) => url.pathname === '/api/v1/wishlist/',
+      async (route) => {
+        const request = route.request()
+        if (request.method() !== 'GET') return route.fallback()
+        const onlyUnbought = new URL(request.url()).searchParams.get('is_purchased') === 'false'
+        return route.fulfill(json(onlyUnbought ? wishlist.filter((i) => !i.is_purchased) : wishlist))
+      },
+    )
+    await page.route(
+      (url) => /^\/api\/v1\/wishlist\/\d+$/.test(url.pathname),
+      async (route) => {
+        const request = route.request()
+        if (request.method() !== 'PUT') return route.fallback()
+        const id = Number(new URL(request.url()).pathname.split('/').pop())
+        const sent = request.postDataJSON() as Record<string, unknown>
+        purchases.push(sent)
+        const bought = wishlist.map((i) => (i.id === id ? { ...i, is_purchased: sent.is_purchased === true, purchased_at: '2026-03-12T10:00:00Z' } : i))
+        wishlist.splice(0, wishlist.length, ...bought)
+        return route.fulfill(json(bought.find((i) => i.id === id)))
+      },
+    )
+    // Every request to the entries API from the purchase on, whatever its method or path.
+    const entryCalls: string[] = []
+    let recording = false
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url())
+      if (recording && pathname.startsWith('/api/v1/budget-entries')) entryCalls.push(`${request.method()} ${pathname}`)
+    })
+
     await tab(page, 'Budgets').click()
     await expect(page.locator('main').getByText('Groceries', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Add budget', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Create budget envelope', exact: true })).toBeVisible()
-    await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await top(page).locator('[data-field="name"]').fill('Pets')
+    await top(page).locator('[data-field="target_amount"]').fill('2500')
+    await top(page).getByRole('button', { name: /Groceries/ }).first().click()
+    await top(page).getByRole('button', { name: 'Create budget envelope', exact: true }).click()
+    await expect.poll(() => created.length, { message: 'one POST for the new envelope' }).toBe(1)
+    expect(created[0], 'the envelope is sent as a budget with its limit').toMatchObject({ name: 'Pets', allocation_type: 'budget', target_amount: 2500 })
+    await expect(page.locator('main').getByText('Pets', { exact: true })).toBeVisible()
+
     await tab(page, 'Savings').click()
     await expect(page.locator('main').getByText('Emergency fund', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Add savings goal', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Create savings tracker', exact: true })).toBeVisible()
-    await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await top(page).locator('[data-field="account_id"]').selectOption(String(SAVINGS))
+    await top(page).locator('[data-field="name"]').fill('Rainy day')
+    await top(page).getByRole('button', { name: 'Create savings tracker', exact: true }).click()
+    await expect.poll(() => created.length, { message: 'a second POST for the new goal' }).toBe(2)
+    expect(created[1], 'the goal is sent on the chosen account').toMatchObject({ name: 'Rainy day', account_id: SAVINGS })
+    await expect(page.locator('main').getByText('Rainy day', { exact: true })).toBeVisible()
+
     await tab(page, 'Wishlist').click()
     await expect(page.locator('main').getByText('Work laptop', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Add wishlist item', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Add item', exact: true })).toBeVisible()
+    await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    recording = true
+    await page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as purchased' }).click()
+    await expect.poll(() => purchases.length, { message: 'one PUT for the purchase' }).toBe(1)
+    expect(purchases[0], 'the purchase sends only the flag').toEqual({ is_purchased: true })
+    await expect(page.getByTestId('wishlist-item-801')).toHaveCount(0)
+    await settle(page)
+    recording = false
+    await page.getByLabel('Show purchased').check()
+    await expect(page.getByTestId('wishlist-item-801')).toContainText('Bought')
+    await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as not purchased' })).toBeVisible()
+    expect(entryCalls, 'a purchase and the refresh it causes ask for no budget entries').toEqual([])
     expect(fake.gets.length, 'the other tabs ask for no recurring entries').toBe(asked)
   })
 })
