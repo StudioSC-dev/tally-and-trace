@@ -189,7 +189,6 @@ export function RankedGoals({ renderCard }: { renderCard: (goal: Allocation) => 
   return (
     <section className="space-y-3" data-testid="ranked-goals">
       <header className="space-y-1">
-        <h2 className="text-xl font-semibold text-ink">Savings goals</h2>
         <p className="text-sm text-muted">
           Put your goals in order. When money is short, the goal at the bottom gives way first.
         </p>

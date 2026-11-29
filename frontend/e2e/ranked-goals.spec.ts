@@ -201,7 +201,8 @@ async function createGoal(page: Page, name: string): Promise<void> {
 test.describe('ranked savings goals (STU-787)', () => {
   test('AC1: the Savings goals section lists every ranked goal in rank order from GET /allocations/ranked', async ({ page }) => {
     const fake = await open(page)
-    await expect(page.getByTestId('ranked-goals').getByRole('heading', { name: 'Savings goals', level: 2 })).toBeVisible()
+    await expect(page.getByTestId('ranked-goals').getByRole('heading')).toHaveCount(0)
+    await expect(page.getByRole('list', { name: 'Savings goals, top first' })).toBeVisible()
     expect(fake.rankedGets()).toBeGreaterThan(0)
     expect(await namesOf(page)).toEqual(START_NAMES)
     await expect(rows(page).first()).toHaveAttribute('data-rank', '1')

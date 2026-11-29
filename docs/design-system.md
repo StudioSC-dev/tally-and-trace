@@ -152,7 +152,8 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
 - **Tabbed pages:** a page's main action sits in `PageHeader` on every tab, and a tab never adds its own header
   row. Each tab opens with one `SectionIntro` (`frontend/src/components/`): a `text-xl` heading and a one-line
   description, directly under the tab nav, then the tab's search or filter toolbar. A tab's own note, such as
-  Wishlist's purchase note, sits between the intro and the toolbar.
+  Wishlist's purchase note, sits between the intro and the toolbar. A tab's search and filters share one toolbar
+  row on desktop and wrap onto further rows on a phone.
 
 ## Radius
 

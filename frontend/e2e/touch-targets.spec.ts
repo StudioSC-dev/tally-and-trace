@@ -267,7 +267,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "Budgets"', 85, 36],
     ['button "Savings"', 82, 36],
     ['button "Wishlist"', 84, 36],
-    ['input[search]#recurring-search', 1232, 44],
+    // STU-803: the search shares a toolbar row with the tag filter, so it is 154px narrower than at bf2f991 (1232): the filter's label, select and 12px gap.
+    ['input[search]#recurring-search', 1078, 44],
     ['select#tag-filter', 113, 40],
     ['select#subscription-sort', 101, 40],
     ['button "Ascending"', 91, 32],

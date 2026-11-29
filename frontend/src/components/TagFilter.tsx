@@ -33,7 +33,7 @@ export function TagFilter({
         data-testid="tag-filter"
         value={value !== undefined && known ? String(value) : ''}
         onChange={(e) => onChange(parseTagFilter(e.target.value))}
-        className="select-field focus-ring"
+        className="select-field focus-ring min-w-0"
       >
         <option value="">All tags</option>
         {tags.map((tag) => (
