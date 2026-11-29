@@ -362,6 +362,10 @@ async function scenarioD(browser) {
     })
     await h.check('d.recurring-no-empty', 'B', async () =>
       (await h.expectAbsentFor(page, page.getByText('No recurring entries yet', { exact: false }), 1500)) || '"No recurring entries yet" shown')
+    await page.locator(tid('recurring-retry')).click()
+    await h.waitQuiet(page)
+    await h.check('d.recurring-retry-lists', 'B', async () =>
+      ((await page.getByText('D Streaming', { exact: true }).count()) > 0 && (await page.locator(tid('recurring-load-error')).count()) === 0) || 'entry not listed after Retry')
     await page.getByRole('button', { name: 'Budgets', exact: true }).click()
     await h.check('d.alert', 'B', async () => {
       try { await page.locator(tid('allocations-load-error')).waitFor({ timeout: 3000 }) } catch { return 'no allocations-load-error' }
@@ -369,11 +373,6 @@ async function scenarioD(browser) {
     })
     await h.check('d.no-empty', 'B', async () =>
       (await h.expectAbsentFor(page, page.getByText('No budget envelopes yet', { exact: false }), 1500)) || '"No budget envelopes yet" shown')
-    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
-    await page.locator(tid('recurring-retry')).click()
-    await h.waitQuiet(page)
-    await h.check('d.recurring-retry-lists', 'B', async () =>
-      ((await page.getByText('D Streaming', { exact: true }).count()) > 0 && (await page.locator(tid('recurring-load-error')).count()) === 0) || 'entry not listed after Retry')
   } finally {
     await allocFail?.stop()
     await entriesFail?.stop()
@@ -467,10 +466,10 @@ async function scenarioG(browser) {
       return (absent && !seen) || `"${WISHLIST_EMPTY}" shown (absent for 1.5 s: ${absent}, seen at any time: ${seen})`
     })
     await page.locator(tid('wishlist-retry')).click({ timeout: 3000 }).catch(() => null)
-    await page.getByText(item.name, { exact: true }).waitFor({ timeout: 5000 }).catch(() => null)
+    await page.locator(tid(`wishlist-item-${item.id}`)).getByText(item.name, { exact: true }).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('g.retry-lists', 'B', async () => {
-      const shown = (await page.getByText(item.name, { exact: true }).count()) === 1
+      const shown = (await page.locator(tid(`wishlist-item-${item.id}`)).getByText(item.name, { exact: true }).count()) === 1
       const alert = await page.locator(tid('wishlist-error')).count()
       return (shown && alert === 0) || `item shown ${shown}, alerts ${alert}`
     })
