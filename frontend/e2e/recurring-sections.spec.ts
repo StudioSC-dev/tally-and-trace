@@ -17,6 +17,8 @@ const PERMS: RecordPermissions = { can_edit: true, can_delete: true, can_post: t
 /** The household's accounts: BPI Payroll, Metrobank Savings, GCash, Cash on hand, the HSBC card and the joint account. */
 const [PAYROLL, SAVINGS, GCASH, CASH, CARD, JOINT] = [11, 12, 13, 14, 15, 16]
 const HOUSEHOLD_TAG = { id: 41, name: 'Household', color: '#3f6b5c', is_system: true }
+/** The Groceries category the Budgets form offers. */
+const GROCERIES_CATEGORY = household.categories.find((c) => c.name === 'Groceries')?.id
 const TRIP_TAG = { id: 42, name: 'Japan trip', color: '#a35f2a', is_system: false }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -662,10 +664,12 @@ test.describe('Recurring sections', () => {
         if (request.method() === 'POST') {
           const sent = request.postDataJSON() as Record<string, unknown>
           created.push(sent)
+          // The API refuses a type it does not know, so a missing or wrong one fails the test instead of passing as savings.
+          if (sent.allocation_type !== 'budget' && sent.allocation_type !== 'savings') return route.fulfill(json({ detail: 'invalid allocation_type' }, 422))
           const saved = savedAllocation({
             id: 900 + created.length,
             name: String(sent.name),
-            allocation_type: sent.allocation_type === 'budget' ? 'budget' : 'savings',
+            allocation_type: sent.allocation_type,
             current_amount: 0,
             target_amount: typeof sent.target_amount === 'number' ? sent.target_amount : undefined,
             account_id: typeof sent.account_id === 'number' ? sent.account_id : undefined,
@@ -711,10 +715,13 @@ test.describe('Recurring sections', () => {
     )
     // Every request to the entries API from the purchase on, whatever its method or path.
     const entryCalls: string[] = []
+    // Every write the page sends across the three tabs, in order.
+    const writes: string[] = []
     let recording = false
     page.on('request', (request) => {
-      const { pathname } = new URL(request.url())
-      if (recording && pathname.startsWith('/api/v1/budget-entries')) entryCalls.push(`${request.method()} ${pathname}`)
+      const path = new URL(request.url()).pathname
+      if (recording && path.startsWith('/api/v1/budget-entries')) entryCalls.push(`${request.method()} ${path}`)
+      if (path.startsWith('/api/v1/') && request.method() !== 'GET') writes.push(`${request.method()} ${path.slice('/api/v1'.length)}`)
     })
 
     await tab(page, 'Budgets').click()
@@ -726,7 +733,7 @@ test.describe('Recurring sections', () => {
     await top(page).getByRole('button', { name: /Groceries/ }).first().click()
     await top(page).getByRole('button', { name: 'Create budget envelope', exact: true }).click()
     await expect.poll(() => created.length, { message: 'one POST for the new envelope' }).toBe(1)
-    expect(created[0], 'the envelope is sent as a budget with its limit').toMatchObject({ name: 'Pets', allocation_type: 'budget', target_amount: 2500 })
+    expect(created[0], 'the envelope is sent as a budget with its limit').toMatchObject({ name: 'Pets', allocation_type: 'budget', target_amount: 2500, configuration: { category_ids: [GROCERIES_CATEGORY] } })
     await expect(page.locator('main').getByText('Pets', { exact: true })).toBeVisible()
 
     await tab(page, 'Savings').click()
@@ -737,7 +744,7 @@ test.describe('Recurring sections', () => {
     await top(page).locator('[data-field="name"]').fill('Rainy day')
     await top(page).getByRole('button', { name: 'Create savings tracker', exact: true }).click()
     await expect.poll(() => created.length, { message: 'a second POST for the new goal' }).toBe(2)
-    expect(created[1], 'the goal is sent on the chosen account').toMatchObject({ name: 'Rainy day', account_id: SAVINGS })
+    expect(created[1], 'the goal is sent on the chosen account').toMatchObject({ name: 'Rainy day', allocation_type: 'savings', account_id: SAVINGS })
     await expect(page.locator('main').getByText('Rainy day', { exact: true })).toBeVisible()
 
     await tab(page, 'Wishlist').click()
@@ -746,15 +753,19 @@ test.describe('Recurring sections', () => {
     await expect(page.getByRole('heading', { name: 'Add item', exact: true })).toBeVisible()
     await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
     recording = true
+    // The purchase refreshes the wishlist list and its plan; both answers are awaited before the checks that follow.
+    const refreshedList = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/')
+    const refreshedPlan = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/plan')
     await page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as purchased' }).click()
     await expect.poll(() => purchases.length, { message: 'one PUT for the purchase' }).toBe(1)
     expect(purchases[0], 'the purchase sends only the flag').toEqual({ is_purchased: true })
     await expect(page.getByTestId('wishlist-item-801')).toHaveCount(0)
-    await settle(page)
-    recording = false
+    await Promise.all([refreshedList, refreshedPlan])
     await page.getByLabel('Show purchased').check()
     await expect(page.getByTestId('wishlist-item-801')).toContainText('Bought')
     await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as not purchased' })).toBeVisible()
+    await settle(page)
+    expect(writes, 'one write per tab and nothing else').toEqual(['POST /allocations/', 'POST /allocations/', 'PUT /wishlist/801'])
     expect(entryCalls, 'a purchase and the refresh it causes ask for no budget entries').toEqual([])
     expect(fake.gets.length, 'the other tabs ask for no recurring entries').toBe(asked)
   })
