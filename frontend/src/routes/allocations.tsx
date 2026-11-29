@@ -2230,7 +2230,7 @@ export function AllocationsPage() {
               data-testid="recurring-search"
             />
           </div>
-          <TagFilter value={selectedTag} onChange={changeSelectedTag} />
+          <TagFilter value={selectedTag} onChange={changeSelectedTag} className="max-w-56" />
         </div>
       )}
 
