@@ -363,7 +363,8 @@ export interface Allocation {
   name: string
   allocation_type: AllocationType
   description?: string
-  target_amount?: number
+  /** Null for a budget with no limit, or when no target is set. */
+  target_amount?: number | null
   current_amount: number
   /** Savings only: false when a currency was left out for want of an exchange rate. */
   current_amount_complete: boolean
@@ -371,7 +372,8 @@ export interface Allocation {
   current_amount_missing: string[]
   /** Savings only: what the figure is, e.g. "Balance of BPI Joint Savings"; null otherwise. */
   current_amount_source: string | null
-  monthly_target?: number
+  /** Null when no monthly target is set. */
+  monthly_target?: number | null
   target_date?: string
   period_frequency?: BudgetPeriodFrequency
   period_start?: string
