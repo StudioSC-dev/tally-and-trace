@@ -467,10 +467,10 @@ async function scenarioG(browser) {
       return (absent && !seen) || `"${WISHLIST_EMPTY}" shown (absent for 1.5 s: ${absent}, seen at any time: ${seen})`
     })
     await page.locator(tid('wishlist-retry')).click({ timeout: 3000 }).catch(() => null)
-    await page.getByText(item.name, { exact: true }).waitFor({ timeout: 5000 }).catch(() => null)
+    await page.locator(tid(`wishlist-item-${item.id}`)).getByText(item.name, { exact: true }).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('g.retry-lists', 'B', async () => {
-      const shown = (await page.getByText(item.name, { exact: true }).count()) === 1
+      const shown = (await page.locator(tid(`wishlist-item-${item.id}`)).getByText(item.name, { exact: true }).count()) === 1
       const alert = await page.locator(tid('wishlist-error')).count()
       return (shown && alert === 0) || `item shown ${shown}, alerts ${alert}`
     })
