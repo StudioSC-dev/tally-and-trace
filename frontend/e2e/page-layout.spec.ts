@@ -13,7 +13,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { ITEMS, PLAN_OK } from './support/fixtures/wishlistPlan'
 import { addRoutes, apiRoute, sequenceRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
-import type { WishlistItem } from '@tally-trace/shared'
+import type { Tag, WishlistItem } from '@tally-trace/shared'
 import { shot } from './support/shot'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -555,11 +555,15 @@ test('STU-803: the Savings tab has one heading, its intro', async ({ page }) => 
   await expect(page.getByTestId('ranked-goals').getByRole('heading')).toHaveCount(0)
 })
 
-test('STU-803: the ranked list keeps its name and its guidance line', async ({ page }) => {
+test('STU-803: the ranked list keeps its name and its guidance line before the list', async ({ page }) => {
   await open(page, ROUTES[2], household, POPULATED_WISHLIST)
   await page.getByRole('button', { name: 'Savings', exact: true }).click()
-  await expect(page.getByRole('list', { name: 'Savings goals, top first' })).toBeVisible()
-  await expect(page.getByTestId('ranked-goals').getByText('Put your goals in order.')).toBeVisible()
+  const ranked = page.getByTestId('ranked-goals')
+  const guidance = ranked.getByText('Put your goals in order. When money is short, the goal at the bottom gives way first.', { exact: true })
+  const list = ranked.getByRole('list', { name: 'Savings goals, top first', exact: true })
+  await expect(guidance).toBeVisible()
+  await expect(list).toBeVisible()
+  expect(bottom(await boxOf(guidance)), 'the guidance line comes before the list').toBeLessThanOrEqual(top(await boxOf(list)))
 })
 
 test('STU-803: the Recurring search and tag filter share one toolbar row on desktop and wrap on a phone', async ({ page }, testInfo) => {
@@ -576,6 +580,23 @@ test('STU-803: the Recurring search and tag filter share one toolbar row on desk
     expect(tag.x, 'on desktop the tag filter sits right of the search').toBeGreaterThanOrEqual(search.x + search.width)
   }
 })
+
+for (const width of [900, 700]) {
+  test(`STU-803: a 50-character tag keeps the Recurring search and tag filter on one row at ${width}px`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'desktop widths only')
+    const longTag: Tag = { id: 77, name: 'W'.repeat(50), color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, ROUTES[2], { ...household, tags: [...household.tags, longTag] }, POPULATED_WISHLIST)
+    const toolbar = page.getByTestId('recurring-toolbar')
+    // The closed select is as wide as its longest option whether or not that option is chosen, and the fake API does not answer a tag query.
+    await expect(toolbar.getByTestId('tag-filter').locator('option', { hasText: longTag.name })).toHaveCount(1)
+    const search = await boxOf(toolbar.getByTestId('recurring-search'))
+    const tag = await boxOf(toolbar.getByTestId('tag-filter'))
+    expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), `at ${width}px the search and the tag filter share a row`).toBeLessThanOrEqual(2)
+    expect(tag.x, `at ${width}px the tag filter sits right of the search`).toBeGreaterThanOrEqual(search.x + search.width)
+    expect(search.width, `at ${width}px the search keeps a usable width`).toBeGreaterThanOrEqual(250)
+  })
+}
 
 test('allocation header actions preserve create flows', async ({ page }) => {
   const refusal = { body: { detail: 'That card cannot take this installment.' }, status: 422 }
