@@ -349,18 +349,23 @@ test.describe('budget form (STU-798)', () => {
     await expect(diningEdit).toBeHidden()
 
     // Edit shows the saved carry; saved while still on, it sends carry_over alone and the server keeps the saved
-    // start though a new period has begun.
+    // start though a new period has begun. The limit changes too, so the card shows the refetch has landed before
+    // its carry line is read.
     const edit = await editForm(page)
     await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
+    await field(edit, 'target_amount').fill('9000')
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(1)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).toHaveProperty('carry_over', true)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).toHaveProperty('target_amount', 9000)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).not.toHaveProperty('carry_over_from')
+    await expect(card(page, carried.name).getByTestId('card-limit')).toHaveText('₱9,000.00')
     await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
 
     // Turned off: carry_over false, and after the refetch the card drops the line and the form reads off.
     const off = await editForm(page)
+    await expect(field(off, 'target_amount')).toHaveValue('9000')
     await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'true')
     await carrySwitch(off).click()
     await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'false')
@@ -371,19 +376,32 @@ test.describe('budget form (STU-798)', () => {
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).not.toHaveProperty('carry_over_from')
     await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
 
-    // Clearing the limit clears carry on save, and the limit goes as null.
+    // Turned back on through an edit: carry_over true, and the server starts it this period.
+    const on = await editForm(page)
+    await expect(field(on, 'target_amount')).toHaveValue('9000')
+    await expect(carrySwitch(on)).toHaveAttribute('aria-checked', 'false')
+    await carrySwitch(on).click()
+    await expect(carrySwitch(on)).toHaveAttribute('aria-checked', 'true')
+    await on.getByRole('button', { name: 'Update allocation' }).click()
+    await expect(on).toBeHidden()
+    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('carry_over', true)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).not.toHaveProperty('carry_over_from')
+    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
+
+    // Clearing the limit while carry is on clears carry on save, and the limit goes as null.
     const cleared = await editForm(page)
-    await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'false')
-    await expect(carrySwitch(cleared)).toBeEnabled()
+    await expect(field(cleared, 'target_amount')).toHaveValue('9000')
+    await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'true')
     await field(cleared, 'target_amount').fill('')
     await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'false')
     await expect(carrySwitch(cleared)).toBeDisabled()
     await cleared.getByRole('button', { name: 'Update allocation' }).click()
     await expect(cleared).toBeHidden()
-    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
-    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('carry_over', false)
-    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).not.toHaveProperty('carry_over_from')
-    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('target_amount', null)
+    await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(4)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).toHaveProperty('carry_over', false)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).toHaveProperty('target_amount', null)
+    expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).not.toHaveProperty('carry_over_from')
     await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
   })
 
