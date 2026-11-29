@@ -865,8 +865,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, savings': {
-    // STU-796: the tab's intro comes first, then the ranked section's heading.
-    headings: ['Allocations', 'Savings & investment targets', 'Savings goals'],
+    // STU-803: the tab's intro is its one heading; the ranked list has none of its own.
+    headings: ['Allocations', 'Savings & investment targets'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
     phone: {
@@ -1126,7 +1126,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, savings, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Savings & investment targets', 'Savings goals'],
+    headings: ['Allocations', 'Savings & investment targets'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
     phone: {
