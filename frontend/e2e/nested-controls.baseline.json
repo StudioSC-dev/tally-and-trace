@@ -3,7 +3,7 @@
     {
       "name": "Disney+ Premium",
       "x": 105,
-      "y": 578,
+      "y": 506,
       "sy": 1,
       "w": 1230,
       "h": 57,
@@ -112,7 +112,7 @@
     {
       "name": "Spotify Duo",
       "x": 105,
-      "y": 635,
+      "y": 563,
       "sy": 58,
       "w": 1230,
       "h": 57,
@@ -236,7 +236,7 @@
     {
       "name": "Netflix Standard",
       "x": 105,
-      "y": 692,
+      "y": 620,
       "sy": 115,
       "w": 1230,
       "h": 56,
@@ -353,7 +353,7 @@
     {
       "name": "Laptop, 12 months",
       "x": 105,
-      "y": 879,
+      "y": 807,
       "sy": 1,
       "w": 1230,
       "h": 99,
@@ -547,7 +547,7 @@
     {
       "name": "Aircon, 12 months",
       "x": 105,
-      "y": 978,
+      "y": 906,
       "sy": 100,
       "w": 1230,
       "h": 99,
@@ -741,7 +741,7 @@
     {
       "name": "Washing machine, 12 months",
       "x": 105,
-      "y": 1077,
+      "y": 1005,
       "sy": 199,
       "w": 1230,
       "h": 99,
@@ -935,7 +935,7 @@
     {
       "name": "Rice cooker, 6 months",
       "x": 105,
-      "y": 1176,
+      "y": 1104,
       "sy": 298,
       "w": 1230,
       "h": 56,
@@ -1053,7 +1053,7 @@
     {
       "name": "Palengke run",
       "x": 105,
-      "y": 1363,
+      "y": 1291,
       "sy": 1,
       "w": 1230,
       "h": 57,
@@ -1231,7 +1231,7 @@
     {
       "name": "Yaya salary",
       "x": 105,
-      "y": 1420,
+      "y": 1348,
       "sy": 58,
       "w": 1230,
       "h": 57,
@@ -1409,7 +1409,7 @@
     {
       "name": "Globe Postpaid",
       "x": 105,
-      "y": 1477,
+      "y": 1405,
       "sy": 115,
       "w": 1230,
       "h": 57,
@@ -1549,7 +1549,7 @@
     {
       "name": "HMO dependent add-on",
       "x": 105,
-      "y": 1534,
+      "y": 1462,
       "sy": 172,
       "w": 1230,
       "h": 57,
@@ -1658,7 +1658,7 @@
     {
       "name": "Maynilad water",
       "x": 105,
-      "y": 1591,
+      "y": 1519,
       "sy": 229,
       "w": 1230,
       "h": 56,
@@ -1780,9 +1780,591 @@
       "cursor": "pointer"
     },
     {
+      "name": "Rent",
+      "x": 105,
+      "y": 1291,
+      "sy": 1,
+      "w": 1230,
+      "h": 57,
+      "row": "rgba(0, 0, 0, 0) | 1 | 8px | 16px | 8px | 16px",
+      "texts": [
+        {
+          "text": "Rent",
+          "x": 16,
+          "y": 10,
+          "w": 33,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Household",
+          "x": 77,
+          "y": 12,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(45, 59, 51) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 1 · Manual",
+          "x": 16,
+          "y": 32,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 32,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 1st, 2026",
+          "x": 188,
+          "y": 32,
+          "w": 73,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 261,
+          "y": 32,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 20 days",
+          "x": 271,
+          "y": 32,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 340,
+          "y": 32,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 392,
+          "y": 32,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 1040,
+          "y": 20,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱22,000.00",
+          "x": 1115,
+          "y": 16,
+          "w": 99,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1230,
+          "h": 57,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 5px | 5px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 57,
+          "y": 10,
+          "w": 87,
+          "h": 20,
+          "style": "rgb(214, 222, 211) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 4px | 4px | 4px | 4px | none | 1"
+        },
+        {
+          "x": 65,
+          "y": 17,
+          "w": 6,
+          "h": 6,
+          "style": "rgb(63, 107, 92) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 1029,
+          "y": 16,
+          "w": 74,
+          "h": 24,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Gym membership",
+      "x": 105,
+      "y": 1348,
+      "sy": 58,
+      "w": 1230,
+      "h": 57,
+      "row": "rgba(0, 0, 0, 0) | 0.6 | 8px | 16px | 8px | 16px",
+      "texts": [
+        {
+          "text": "Gym membership",
+          "x": 16,
+          "y": 10,
+          "w": 122,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Paused",
+          "x": 160,
+          "y": 10.59,
+          "w": 44,
+          "h": 17,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 13px | 500 | normal | 20.8px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 5 · Manual",
+          "x": 16,
+          "y": 32,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 32,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 5th, 2026",
+          "x": 188,
+          "y": 32,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 262,
+          "y": 32,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 24 days",
+          "x": 272,
+          "y": 32,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 341,
+          "y": 32,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 393,
+          "y": 32,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱2,500.00",
+          "x": 1126,
+          "y": 16,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1230,
+          "h": 57,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 0.6"
+        },
+        {
+          "x": 146,
+          "y": 15.98,
+          "w": 8,
+          "h": 8,
+          "style": "rgb(74, 89, 80) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "PLDT Fibr",
+      "x": 105,
+      "y": 1405,
+      "sy": 115,
+      "w": 1230,
+      "h": 57,
+      "row": "rgba(0, 0, 0, 0) | 1 | 8px | 16px | 8px | 16px",
+      "texts": [
+        {
+          "text": "PLDT Fibr",
+          "x": 16,
+          "y": 10,
+          "w": 69,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Monthly · day 6 · Auto-pay",
+          "x": 16,
+          "y": 32,
+          "w": 143,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 171,
+          "y": 32,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 6th, 2026",
+          "x": 199,
+          "y": 32,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 273,
+          "y": 32,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 25 days",
+          "x": 283,
+          "y": 32,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 352,
+          "y": 32,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 404,
+          "y": 32,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 1051,
+          "y": 20,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱1,899.00",
+          "x": 1126,
+          "y": 16,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1230,
+          "h": 57,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 1040,
+          "y": 16,
+          "w": 74,
+          "h": 24,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Emergency fund top-up",
+      "x": 105,
+      "y": 1462,
+      "sy": 172,
+      "w": 1230,
+      "h": 57,
+      "row": "rgba(0, 0, 0, 0) | 1 | 8px | 16px | 8px | 16px",
+      "texts": [
+        {
+          "text": "Emergency fund top-up",
+          "x": 16,
+          "y": 10,
+          "w": 164,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Monthly · day 8 · Manual",
+          "x": 16,
+          "y": 32,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 32,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 8th, 2026",
+          "x": 188,
+          "y": 32,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 262,
+          "y": 32,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 27 days",
+          "x": 272,
+          "y": 32,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 341,
+          "y": 32,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 393,
+          "y": 32,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 1040,
+          "y": 20,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱10,000.00",
+          "x": 1115,
+          "y": 16,
+          "w": 99,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 1230,
+          "h": 57,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 1029,
+          "y": 16,
+          "w": 74,
+          "h": 24,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Meralco",
+      "x": 105,
+      "y": 1519,
+      "sy": 229,
+      "w": 1230,
+      "h": 56,
+      "row": "rgba(0, 0, 0, 0) | 1 | 8px | 16px | 8px | 16px",
+      "texts": [
+        {
+          "text": "Meralco",
+          "x": 16,
+          "y": 10,
+          "w": 54,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Household",
+          "x": 98,
+          "y": 12,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(45, 59, 51) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 10 · Manual",
+          "x": 16,
+          "y": 32,
+          "w": 139,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 167,
+          "y": 32,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 10th, 2026",
+          "x": 195,
+          "y": 32,
+          "w": 81,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 276,
+          "y": 32,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 29 days",
+          "x": 286,
+          "y": 32,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 355,
+          "y": 32,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 407,
+          "y": 32,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 1051,
+          "y": 20,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱4,600.00",
+          "x": 1126,
+          "y": 16,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 78,
+          "y": 10,
+          "w": 87,
+          "h": 20,
+          "style": "rgb(214, 222, 211) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 4px | 4px | 4px | 4px | none | 1"
+        },
+        {
+          "x": 86,
+          "y": 17,
+          "w": 6,
+          "h": 6,
+          "style": "rgb(63, 107, 92) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 1040,
+          "y": 16,
+          "w": 74,
+          "h": 24,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
       "name": "Payroll",
       "x": 105,
-      "y": 1828,
+      "y": 1756,
       "sy": 1,
       "w": 1230,
       "h": 56,
@@ -1915,7 +2497,7 @@
     {
       "name": "Water refill service",
       "x": 105,
-      "y": 2015,
+      "y": 1943,
       "sy": 1,
       "w": 1230,
       "h": 101,
@@ -2057,7 +2639,7 @@
     {
       "name": "Condo parking rental income",
       "x": 105,
-      "y": 2116,
+      "y": 2044,
       "sy": 102,
       "w": 1230,
       "h": 100,
@@ -2153,7 +2735,7 @@
     {
       "name": "Disney+ Premium",
       "x": 13,
-      "y": 714,
+      "y": 694,
       "sy": 1,
       "w": 364,
       "h": 65,
@@ -2262,7 +2844,7 @@
     {
       "name": "Spotify Duo",
       "x": 13,
-      "y": 779,
+      "y": 759,
       "sy": 66,
       "w": 364,
       "h": 65,
@@ -2386,7 +2968,7 @@
     {
       "name": "Netflix Standard",
       "x": 13,
-      "y": 844,
+      "y": 824,
       "sy": 131,
       "w": 364,
       "h": 64,
@@ -2503,7 +3085,7 @@
     {
       "name": "Laptop, 12 months",
       "x": 13,
-      "y": 1163,
+      "y": 1143,
       "sy": 1,
       "w": 364,
       "h": 137,
@@ -2697,7 +3279,7 @@
     {
       "name": "Aircon, 12 months",
       "x": 13,
-      "y": 1300,
+      "y": 1280,
       "sy": 138,
       "w": 364,
       "h": 137,
@@ -2891,7 +3473,7 @@
     {
       "name": "Washing machine, 12 months",
       "x": 13,
-      "y": 1437,
+      "y": 1417,
       "sy": 275,
       "w": 364,
       "h": 137,
@@ -3085,7 +3667,7 @@
     {
       "name": "Rice cooker, 6 months",
       "x": 13,
-      "y": 1574,
+      "y": 1554,
       "sy": 412,
       "w": 364,
       "h": 64,
@@ -3203,7 +3785,7 @@
     {
       "name": "Palengke run",
       "x": 13,
-      "y": 1893,
+      "y": 1873,
       "sy": 1,
       "w": 364,
       "h": 65,
@@ -3382,7 +3964,7 @@
     {
       "name": "Yaya salary",
       "x": 13,
-      "y": 1958,
+      "y": 1938,
       "sy": 66,
       "w": 364,
       "h": 65,
@@ -3561,7 +4143,7 @@
     {
       "name": "Globe Postpaid",
       "x": 13,
-      "y": 2023,
+      "y": 2003,
       "sy": 131,
       "w": 364,
       "h": 65,
@@ -3701,7 +4283,7 @@
     {
       "name": "HMO dependent add-on",
       "x": 13,
-      "y": 2088,
+      "y": 2068,
       "sy": 196,
       "w": 364,
       "h": 65,
@@ -3810,7 +4392,7 @@
     {
       "name": "Maynilad water",
       "x": 13,
-      "y": 2153,
+      "y": 2133,
       "sy": 261,
       "w": 364,
       "h": 64,
@@ -3933,9 +4515,592 @@
       "cursor": "pointer"
     },
     {
+      "name": "Rent",
+      "x": 13,
+      "y": 1873,
+      "sy": 1,
+      "w": 364,
+      "h": 65,
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
+      "texts": [
+        {
+          "text": "Rent",
+          "x": 16,
+          "y": 14,
+          "w": 33,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Household",
+          "x": 77,
+          "y": 16,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(45, 59, 51) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 1 · Manual",
+          "x": 16,
+          "y": 36,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 36,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 1st, 2026",
+          "x": 188,
+          "y": 36,
+          "w": 73,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 261,
+          "y": 36,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 20 days",
+          "x": 271,
+          "y": 36,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 340,
+          "y": 36,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 392,
+          "y": 36,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 174,
+          "y": 24,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱22,000.00",
+          "x": 249,
+          "y": 20,
+          "w": 99,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 364,
+          "h": 65,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 5px | 5px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 57,
+          "y": 14,
+          "w": 87,
+          "h": 20,
+          "style": "rgb(214, 222, 211) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 4px | 4px | 4px | 4px | none | 1"
+        },
+        {
+          "x": 65,
+          "y": 21,
+          "w": 6,
+          "h": 6,
+          "style": "rgb(63, 107, 92) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 163,
+          "y": 10,
+          "w": 74,
+          "h": 44,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Gym membership",
+      "x": 13,
+      "y": 1938,
+      "sy": 66,
+      "w": 364,
+      "h": 65,
+      "row": "rgba(0, 0, 0, 0) | 0.6 | 12px | 16px | 12px | 16px",
+      "texts": [
+        {
+          "text": "Gym membership",
+          "x": 16,
+          "y": 14,
+          "w": 122,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Paused",
+          "x": 160,
+          "y": 14.59,
+          "w": 44,
+          "h": 17,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 13px | 500 | normal | 20.8px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 5 · Manual",
+          "x": 16,
+          "y": 36,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 36,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 5th, 2026",
+          "x": 188,
+          "y": 36,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 262,
+          "y": 36,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 24 days",
+          "x": 272,
+          "y": 36,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 341,
+          "y": 36,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 393,
+          "y": 36,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱2,500.00",
+          "x": 260,
+          "y": 20,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 364,
+          "h": 65,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 0.6"
+        },
+        {
+          "x": 146,
+          "y": 19.98,
+          "w": 8,
+          "h": 8,
+          "style": "rgb(74, 89, 80) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "PLDT Fibr",
+      "x": 13,
+      "y": 2003,
+      "sy": 131,
+      "w": 364,
+      "h": 65,
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
+      "texts": [
+        {
+          "text": "PLDT Fibr",
+          "x": 16,
+          "y": 14,
+          "w": 69,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Monthly · day 6 · Auto-pay",
+          "x": 16,
+          "y": 36,
+          "w": 143,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 171,
+          "y": 36,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 6th, 2026",
+          "x": 199,
+          "y": 36,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 273,
+          "y": 36,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 25 days",
+          "x": 283,
+          "y": 36,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 352,
+          "y": 36,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 404,
+          "y": 36,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 185,
+          "y": 24,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱1,899.00",
+          "x": 260,
+          "y": 20,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 364,
+          "h": 65,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 174,
+          "y": 10,
+          "w": 74,
+          "h": 44,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Emergency fund top-up",
+      "x": 13,
+      "y": 2068,
+      "sy": 196,
+      "w": 364,
+      "h": 65,
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
+      "texts": [
+        {
+          "text": "Emergency fund top-up",
+          "x": 16,
+          "y": 14,
+          "w": 164,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "Monthly · day 8 · Manual",
+          "x": 16,
+          "y": 36,
+          "w": 132,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 160,
+          "y": 36,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 8th, 2026",
+          "x": 188,
+          "y": 36,
+          "w": 74,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 262,
+          "y": 36,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 27 days",
+          "x": 272,
+          "y": 36,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 341,
+          "y": 36,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 393,
+          "y": 36,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 174,
+          "y": 24,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱10,000.00",
+          "x": 249,
+          "y": 20,
+          "w": 99,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 364,
+          "h": 65,
+          "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 1"
+        },
+        {
+          "x": 163,
+          "y": 10,
+          "w": 74,
+          "h": 44,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
+      "name": "Meralco",
+      "x": 13,
+      "y": 2133,
+      "sy": 261,
+      "w": 364,
+      "h": 64,
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
+      "texts": [
+        {
+          "text": "Meralco",
+          "x": 16,
+          "y": 14,
+          "w": 54,
+          "h": 19,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 15px | 600 | normal | 24px | normal | none | none | ellipsis | 1"
+        },
+        {
+          "text": "+",
+          "x": 87,
+          "y": 16,
+          "w": 7,
+          "h": 15,
+          "style": "rgb(45, 59, 51) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 600 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "1",
+          "x": 94,
+          "y": 16,
+          "w": 7,
+          "h": 15,
+          "style": "rgb(45, 59, 51) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 600 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Monthly · day 10 · Manual",
+          "x": 16,
+          "y": 36,
+          "w": 139,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Next",
+          "x": 167,
+          "y": 36,
+          "w": 28,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Apr 10th, 2026",
+          "x": 195,
+          "y": 36,
+          "w": 81,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "·",
+          "x": 276,
+          "y": 36,
+          "w": 10,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "In 29 days",
+          "x": 286,
+          "y": 36,
+          "w": 57,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Account:",
+          "x": 355,
+          "y": 36,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "BPI Payroll",
+          "x": 407,
+          "y": 36,
+          "w": 59,
+          "h": 15,
+          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "Mark paid",
+          "x": 185,
+          "y": 24,
+          "w": 52,
+          "h": 15,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
+        },
+        {
+          "text": "₱4,600.00",
+          "x": 260,
+          "y": 20,
+          "w": 88,
+          "h": 23,
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+        }
+      ],
+      "boxes": [
+        {
+          "x": 78,
+          "y": 13,
+          "w": 32,
+          "h": 22,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 174,
+          "y": 10,
+          "w": 74,
+          "h": 44,
+          "style": "rgba(0, 0, 0, 0) | none | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 1px solid rgb(116, 136, 112) | 4px | 4px | 4px | 4px | none | 1"
+        }
+      ],
+      "hover": "rgb(214, 222, 211)",
+      "cursor": "pointer"
+    },
+    {
       "name": "Payroll",
       "x": 13,
-      "y": 2556,
+      "y": 2536,
       "sy": 1,
       "w": 364,
       "h": 64,
@@ -4068,7 +5233,7 @@
     {
       "name": "Water refill service",
       "x": 13,
-      "y": 2763,
+      "y": 2743,
       "sy": 1,
       "w": 364,
       "h": 141,
@@ -4210,7 +5375,7 @@
     {
       "name": "Condo parking rental income",
       "x": 13,
-      "y": 2904,
+      "y": 2884,
       "sy": 142,
       "w": 364,
       "h": 124,

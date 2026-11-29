@@ -102,6 +102,9 @@ async function openRecurring(page: Page): Promise<ApiMock> {
   return api
 }
 
+/** The title a row draws for an entry. */
+const rowTitle = (e: BudgetEntry): string => (e.view === 'limited' ? (e.display_name ?? '') : e.name)
+
 /** The recurring row whose title is `name`. */
 const recurringRow = (page: Page, name: string): Locator =>
   page.locator('[data-testid^="kind-section-"]').getByTestId('row').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) })
@@ -419,14 +422,28 @@ function differences(base: RowLook, now: RowLook): string[] {
 
 test('recurring rows preserve appearance and pointer behaviour: appearance', async ({ page }, testInfo) => {
   await openRecurring(page)
-  const rows = page.locator('[data-testid^="kind-section-"]').getByTestId('row')
+  const sections = page.locator('[data-testid^="kind-section-"]')
   const looks: RowLook[] = []
-  for (let i = 0; i < (await rows.count()); i += 1) {
-    const row = rows.nth(i)
-    const look = await lookOf(row)
-    // An entry the caller can edit answers the pointer; a limited entry has no opener, then and now.
-    looks.push({ ...look, ...(await hoverOf(page, row)) })
+  // Each section is paged through with its own pager, so every fixture row is measured in its normal page position.
+  for (const id of await sections.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''))) {
+    const section = page.getByTestId(id)
+    const next = page.getByTestId(`${id.replace('kind-section-', '')}-pager`).getByRole('button', { name: 'Next', exact: true })
+    const pages = Math.ceil(Number(await section.locator('header span').first().textContent()) / 5)
+    for (let n = 1; n <= pages; n += 1) {
+      if (n > 1) await next.click()
+      const rows = section.getByTestId('row')
+      for (let i = 0; i < (await rows.count()); i += 1) {
+        const row = rows.nth(i)
+        const look = await lookOf(row)
+        // An entry the caller can edit answers the pointer; a limited entry has no opener, then and now.
+        looks.push({ ...look, ...(await hoverOf(page, row)) })
+      }
+    }
+    // Back on the first page, so the screenshots below show each section as it opens.
+    if (pages > 1) await page.getByTestId(`${id.replace('kind-section-', '')}-pager`).getByRole('button', { name: '1', exact: true }).click()
   }
+  // Every fixture row is measured once: none missing, none repeated (a skipped page cannot be recorded).
+  expect(looks.map((l) => l.name).sort(), 'the measured rows are the fixture rows').toEqual(recurring.entries.map(rowTitle).sort())
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, 'appearance')
   for (const [i, s] of (await page.locator('[data-testid^="kind-section-"]').getByTestId('list-sheet').all()).entries()) {
@@ -437,7 +454,7 @@ test('recurring rows preserve appearance and pointer behaviour: appearance', asy
     return
   }
   const base = readBaseline()[testInfo.project.name] ?? []
-  // STU-799: the baseline was re-recorded for the first page of each Recurring section (5 entries a page).
+  // STU-804: the baseline holds every Recurring row, each section paged through (STU-799 lists 5 entries a page).
   expect(base.length, `the baseline has the ${testInfo.project.name} rows`).toBe(looks.length)
   expect(looks.map((l) => l.name), 'the same rows in the same order').toEqual(base.map((l) => l.name))
   const changed = base.flatMap((b, i) => (looks[i] ? differences(b, looks[i]) : [`${b.name}: missing`]))
