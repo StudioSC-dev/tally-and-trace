@@ -546,6 +546,37 @@ async function dirtyWishlistForm(page: Page): Promise<void> {
   await form.getByPlaceholder('Any details').fill('Before winter')
 }
 
+test('STU-803: the Savings tab has one heading, its intro', async ({ page }) => {
+  await open(page, ROUTES[2], household, POPULATED_WISHLIST)
+  await page.getByRole('button', { name: 'Savings', exact: true }).click()
+  await expect(page.getByTestId('section-intro').getByRole('heading', { level: 2, name: 'Savings & investment targets', exact: true })).toBeVisible()
+  await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Savings goals' })).toHaveCount(0)
+  await expect(page.getByTestId('ranked-goals').getByRole('heading')).toHaveCount(0)
+})
+
+test('STU-803: the ranked list keeps its name and its guidance line', async ({ page }) => {
+  await open(page, ROUTES[2], household, POPULATED_WISHLIST)
+  await page.getByRole('button', { name: 'Savings', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Savings goals, top first' })).toBeVisible()
+  await expect(page.getByTestId('ranked-goals').getByText('Put your goals in order.')).toBeVisible()
+})
+
+test('STU-803: the Recurring search and tag filter share one toolbar row on desktop and wrap on a phone', async ({ page }, testInfo) => {
+  await open(page, ROUTES[2], household, POPULATED_WISHLIST)
+  const toolbar = page.getByTestId('recurring-toolbar')
+  await expect(toolbar.getByTestId('recurring-search')).toBeVisible()
+  await expect(toolbar.getByTestId('tag-filter')).toBeVisible()
+  const search = await boxOf(toolbar.getByTestId('recurring-search'))
+  const tag = await boxOf(toolbar.getByTestId('tag-filter'))
+  if (testInfo.project.name === 'phone') {
+    expect(top(tag), 'on a phone the tag filter wraps below the search').toBeGreaterThanOrEqual(bottom(search))
+  } else {
+    expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), 'on desktop the search and the tag filter share a row').toBeLessThanOrEqual(2)
+    expect(tag.x, 'on desktop the tag filter sits right of the search').toBeGreaterThanOrEqual(search.x + search.width)
+  }
+})
+
 test('allocation header actions preserve create flows', async ({ page }) => {
   const refusal = { body: { detail: 'That card cannot take this installment.' }, status: 422 }
   const created = { body: { ...ITEMS[2], id: 990, name: 'Boiler' }, status: 201 }
