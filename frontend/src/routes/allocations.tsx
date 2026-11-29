@@ -1177,13 +1177,11 @@ export function AllocationsPage() {
           ? selectedSavingsAccountIds[0] ?? null
           : null
 
-      // Carry-over needs a limit: with none the switch counts as off. A carry that was on when the form opened and is
-      // still on keeps its saved start, even if a new period has begun; a new carry starts this period.
+      // Carry-over needs a limit: with none the switch counts as off. Only `carry_over` is sent; the server owns
+      // `carry_over_from`: a carry left on keeps its saved start, even if a new period has begun, and a new carry
+      // starts this period.
       const isBudgetForm = allocationForm.allocation_type === 'budget'
       const carryOn = isBudgetForm && allocationForm.target_amount !== undefined && allocationForm.carry_over
-      const savedCarryFrom = editingAllocation?.carry_over_from ?? null
-      const periodStartWire = allocationForm.period_start ? dateInputToWire(allocationForm.period_start) : undefined
-      const carryFrom = !carryOn ? null : savedCarryFrom ?? periodStartWire ?? null
 
       const allocationPayload = {
         account_id: payloadAccountId,
@@ -1207,7 +1205,6 @@ export function AllocationsPage() {
         is_active: allocationForm.is_active,
         configuration,
         carry_over: isBudgetForm ? carryOn : undefined,
-        carry_over_from: isBudgetForm ? carryFrom : undefined,
       }
       
       if (editingAllocation) {
@@ -1286,8 +1283,8 @@ export function AllocationsPage() {
       allocation_type: normalizedType,
       description: allocation.description || '',
       // A budget's limit is read the way the card and the API read it: target_amount, else monthly_target.
-      target_amount: normalizedType === 'budget' ? budgetLimit(allocation) ?? undefined : allocation.target_amount,
-      monthly_target: normalizedType === 'savings' ? allocation.monthly_target : undefined,
+      target_amount: normalizedType === 'budget' ? budgetLimit(allocation) ?? undefined : allocation.target_amount ?? undefined,
+      monthly_target: normalizedType === 'savings' ? allocation.monthly_target ?? undefined : undefined,
       target_date: normalizedType === 'savings' ? isoToDateInput(allocation.target_date ?? undefined) : undefined,
       currency: normalizedType === 'savings' ? (allocation.currency as CurrencyCode) : undefined,
       is_active: allocation.is_active,

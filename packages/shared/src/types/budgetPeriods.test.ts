@@ -18,6 +18,11 @@ const budget = {
   created_at: '2026-11-27T05:43:36.340722Z', updated_at: '2026-11-27T05:43:36.439495Z',
 } satisfies Allocation
 
+// The same budget with no limit, as the API sends it (STU-802): both limit fields come back as null, not left out.
+const unlimited = {
+  ...budget, target_amount: null, monthly_target: null, carry_over_from: null, carry_in: 0.0, available: null,
+} satisfies Allocation
+
 const periods = [
   {
     start: '2026-02-01T00:00:00Z', end: '2026-03-01T00:00:00Z', limit: 1000.0, carry_in: 900.0,
@@ -66,6 +71,10 @@ describe('budget envelope types (STU-795)', () => {
     expect([budget.carry_in, budget.available, budget.provisional, budget.inherited_missing])
       .toEqual([900, 1900, true, ['EUR']])
     expect(carry.carry_over).toBe(true)
+  })
+
+  it('reads a budget with no limit as null limits', () => {
+    expect([unlimited.target_amount, unlimited.monthly_target, unlimited.available]).toEqual([null, null, null])
   })
 
   it('lists windows newest first, each start an explicit-offset instant', () => {
