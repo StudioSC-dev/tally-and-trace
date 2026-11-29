@@ -2216,22 +2216,23 @@ export function AllocationsPage() {
       {activeTab === 'savings' && <SectionIntro title="Savings & investment targets" description={INTRO.savings} />}
 
       {activeTab === 'subscriptions' && (
-        <div>
-          <label htmlFor="recurring-search" className="sr-only">Search recurring entries</label>
-          <input
-            id="recurring-search"
-            type="search"
-            value={recurringSearch}
-            onChange={(event) => changeRecurringSearch(event.target.value)}
-            placeholder="Search by name, account, category or amount"
-            autoComplete="off"
-            className="input-field focus-ring !h-11"
-            data-testid="recurring-search"
-          />
+        <div className="flex flex-wrap items-center gap-3" data-testid="recurring-toolbar">
+          <div className="min-w-0 basis-full sm:basis-64 sm:flex-1">
+            <label htmlFor="recurring-search" className="sr-only">Search recurring entries</label>
+            <input
+              id="recurring-search"
+              type="search"
+              value={recurringSearch}
+              onChange={(event) => changeRecurringSearch(event.target.value)}
+              placeholder="Search by name, account, category or amount"
+              autoComplete="off"
+              className="input-field focus-ring !h-11"
+              data-testid="recurring-search"
+            />
+          </div>
+          <TagFilter value={selectedTag} onChange={changeSelectedTag} />
         </div>
       )}
-
-      {activeTab === 'subscriptions' && <TagFilter value={selectedTag} onChange={changeSelectedTag} />}
 
       {activeTab === 'subscriptions' && renderRecurringKindSections()}
 
