@@ -220,7 +220,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key: completion.clientId,
       seq: seqOf(completion.clientId),
       variant: 'success',
-      message: savedMessage(completion),
+      message: handlers?.savedMessage?.(completion) ?? savedMessage(completion),
       actions,
       onDismiss: () => hideSaved(completion.clientId),
       clientId: completion.clientId,

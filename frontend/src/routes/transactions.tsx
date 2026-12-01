@@ -12,9 +12,9 @@ import type {
 } from '../store/api'
 import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFormProjectedAmount, fieldErrorProps, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, localToday, manilaToday, pageWindow, scheduledRange, postedCycleHint, postingDateField, postingDay, RECORD_DATE_MIN, recordDateError, recordDateMax, relativeEntryDay, rowAmount, toTotal, transactionDate, transactionDescription, transactionStatus, transferAccountFields, withoutError, completionShown, pendingTargets } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, autofillForm, cleanFormForType } from '@tally-trace/shared'
-import { cappedPaymentDays, centavosToAmount, installmentInput, installmentScheduleDraft } from '@tally-trace/shared'
+import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, TransactionStatus } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { useToast } from '../hooks/useToast'
@@ -26,7 +26,7 @@ import { createdByLabel, foldFacts, isSharedAccount, viewerDisplayName } from '.
 import { currentSessionGeneration } from '../store/baseQuery'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
-import { TRANSACTION_TAGS, transactionDelete } from '../store/outboxForms'
+import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, TRANSACTION_TAGS, transactionDelete } from '../store/outboxForms'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { amountClass, formatAmount } from '../utils/amount'
 import type { AmountKind } from '../utils/amount'
@@ -41,7 +41,7 @@ import { RepeatSection } from '../components/transactions/RepeatSection'
 import { DescriptionAutofillInput } from '../components/transactions/DescriptionAutofillInput'
 import type { RepeatErrorKey } from '../components/transactions/RepeatSection'
 import { InstallmentSection, InstallmentFieldError } from '../components/transactions/InstallmentSection'
-import type { InstallmentPreview } from '../components/transactions/InstallmentSection'
+import type { InstallmentDeferral, InstallmentPreview } from '../components/transactions/InstallmentSection'
 import { installmentErrorProps } from '../components/transactions/installmentField'
 import type { InstallmentField } from '../components/transactions/installmentField'
 import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
@@ -365,9 +365,15 @@ type TransactionDraft = {
   postedTouched: boolean
 }
 
-/** The Installment option as typed: the total and months are kept as text, as entered. */
-type InstallmentDraft = { on: boolean; total: string; months: string }
-const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '' })
+/**
+ * The Installment option as typed: the total and months are kept as text, as entered. Buy now,
+ * pay later (STU-805) is `deferred`, with the chosen first-charge close (`YYYY-MM-DD`); a draft
+ * saved before it has neither.
+ */
+type InstallmentDraft = { on: boolean; total: string; months: string; deferred?: boolean; firstCharge?: string | null }
+const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '', deferred: false, firstCharge: null })
+/** Why Buy now, pay later is off and disabled: every close it could offer has passed or is out of range. */
+const NO_FIRST_CHARGE = 'No first-charge dates are available for this purchase.'
 const INSTALLMENT_UNAVAILABLE = "Installments aren't available right now; the app may be updating. Try again in a moment."
 
 /** A display-only "Saving…" row in the main list: built from what was typed, it feeds no total. */
@@ -506,7 +512,7 @@ export function TransactionsPage() {
   // The submit button the current attempt was made with.
   const submitterRef = useRef<HTMLElement | null>(null)
   // A refused save reopened by the toast's Edit: its error is shown once the form has rendered.
-  const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; superseded: boolean } | null>(null)
+  const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; plan: boolean; superseded: boolean } | null>(null)
   const transactionForm = useRef<HTMLFormElement>(null)
   // The controls the browser flagged in one submit attempt, in tree order.
   const invalidControls = useRef<Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>([])
@@ -726,7 +732,7 @@ export function TransactionsPage() {
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
-  const { data: accountsData, isLoading: isAccountsLoading } = useGetAccountsQuery(
+  const { data: accountsData, isLoading: isAccountsLoading, refetch: refetchAccounts } = useGetAccountsQuery(
     // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
     { is_active: true, limit: 100, forSelector: true },
     { skip: !isAuthenticated }
@@ -1116,10 +1122,41 @@ export function TransactionsPage() {
   // field is hidden, so no projected figure is sent), else the Currency select's.
   const installmentCurrency = formData.is_posted ? repeatAccountCurrency : formData.projected_currency ?? repeatAccountCurrency
   const installmentInputState = installmentActive ? installmentInput(installment.total, installment.months) : null
+  // Buy now, pay later (STU-805): on a card with a statement cycle, for a total in the card's
+  // currency, the first charge can land on one of the closes after the purchase's own. Only
+  // the plan is saved then. The choices follow the purchase date, the card and the currency.
+  const deferCard =
+    installmentActive && selectedFormAccount && statementCloseDay(selectedFormAccount) !== null && installmentCurrency === selectedFormAccount.currency
+      ? selectedFormAccount
+      : null
+  const deferChoices = deferCard ? deferredCloses(deferCard, formData.transaction_date, partitionDay) : []
+  const deferUsable = deferChoices.length > 0
+  // Hidden or disabled, the choice is cleared (a save is then today's); a close no longer offered
+  // gives way to the earliest one.
+  if (installment.deferred && !deferUsable) {
+    setInstallment((prev) => ({ ...prev, deferred: false, firstCharge: null }))
+  } else if (installment.deferred && !deferChoices.includes(installment.firstCharge ?? '')) {
+    setInstallment((prev) => ({ ...prev, firstCharge: deferChoices[0] }))
+  }
+  const firstCharge =
+    installment.deferred && deferUsable
+      ? deferChoices.includes(installment.firstCharge ?? '') ? (installment.firstCharge as string) : deferChoices[0]
+      : null
+  const installmentDeferral: InstallmentDeferral | null = deferCard
+    ? {
+        on: firstCharge !== null,
+        disabledReason: deferUsable ? null : NO_FIRST_CHARGE,
+        choices: deferChoices.map((day) => ({ day, label: firstChargeLabel(day, partitionDay) })),
+        selected: firstCharge,
+        onToggle: (on) => changeInstallment({ deferred: on, firstCharge: on ? deferChoices[0] ?? null : null }),
+        onSelect: (day) => changeInstallment({ firstCharge: day }),
+      }
+    : null
   const installmentPreview: InstallmentPreview | null = (() => {
     if (!installmentInputState?.ok) return null
     const { split } = installmentInputState
-    const draft = installmentScheduleDraft(`${formData.transaction_date}T00:00`, split.months)
+    // A deferred plan's payments start on the chosen close; otherwise this transaction is the first.
+    const draft = installmentScheduleDraft(`${firstCharge ?? formData.transaction_date}T00:00`, split.months)
     const days = cappedPaymentDays(draft, repeatContext)
     if (!days || days.length !== split.months) return null
     return {
@@ -1129,6 +1166,7 @@ export function TransactionsPage() {
       months: split.months,
       days,
       onClose: scheduleState(draft, repeatContext).chargedOnClose,
+      deferred: firstCharge !== null,
     }
   })()
   const changeInstallment = (update: Partial<InstallmentDraft>) => {
@@ -1868,7 +1906,30 @@ export function TransactionsPage() {
       // request that commits both or neither. It links to no other entry. In Edit the row
       // itself becomes the first occurrence: POST /transactions/{id}/repeat replaces the PUT.
       let repeatBody: RepeatingTransactionInput | null = null
-      if (installmentSplit?.ok && installmentSplit.split.months > 1) {
+      // Buy now, pay later (STU-805): no transaction. One card installment holds every payment,
+      // the first on the chosen close, sent with the card's close day as its anchor; the last
+      // payment absorbs the rounding difference (STU-658). One month is a one-payment plan.
+      let planBody: BudgetEntryInput | null = null
+      const planCloseDay = deferCard ? statementCloseDay(deferCard) : null
+      if (installmentSplit?.ok && firstCharge !== null && deferCard && planCloseDay !== null) {
+        const { split } = installmentSplit
+        planBody = {
+          name: formData.description.trim(),
+          entry_type: 'expense',
+          amount: centavosToAmount(split.monthly),
+          final_amount: centavosToAmount(split.last),
+          currency: deferCard.currency,
+          cadence: 'monthly',
+          next_occurrence: toWireWallTime(`${firstCharge}T00:00`),
+          anchor_day: planCloseDay,
+          end_mode: 'after_occurrences',
+          max_occurrences: split.months,
+          account_id: deferCard.id,
+          category_id: formData.category_id,
+          allocation_id: formData.allocation_id,
+          tag_ids: formData.tag_ids,
+        }
+      } else if (installmentSplit?.ok && installmentSplit.split.months > 1) {
         // The card installment Repeat starts, for all the months: the server links this
         // transaction as the first payment, the entry's amount is each later payment and its
         // final_amount the last (STU-658). One month is the transaction alone, with no entry.
@@ -1919,14 +1980,18 @@ export function TransactionsPage() {
       // follow it. A refusal comes back as a failed toast whose Edit reopens this form.
       saveInFlight.current = true
       // The entered figure, not the server's principal (a loan payment's differs).
-      const figure = formData.is_posted
-        ? formatCurrency(formAmount ?? 0, accountCurrency)
-        : formatCurrency(projectedAmount ?? 0, projectedCurrency)
+      const figure = planBody && installmentSplit?.ok
+        ? formatCurrency(centavosToAmount(installmentSplit.split.payments.reduce((sum, payment) => sum + payment, 0)), accountCurrency)
+        : formData.is_posted
+          ? formatCurrency(formAmount ?? 0, accountCurrency)
+          : formatCurrency(projectedAmount ?? 0, projectedCurrency)
       const accountName = selectedAccount?.name ?? 'the account'
       const description = formData.description.trim() || `${TRANSACTION_TYPE_LABELS[formData.transaction_type]} ${figure}`
       const editingRow = editingTransaction
       const kind: OutboxKind = repeatBody ? 'repeat' : editingRow ? 'update' : 'create'
-      const request: OutboxRequest = editingRow
+      const request: OutboxRequest = planBody
+        ? { method: 'POST', url: 'budget-entries/', body: planBody }
+        : editingRow
         ? repeatBody
           ? { method: 'POST', url: `transactions/${editingRow.id}/repeat`, body: repeatBody }
           : { method: 'PUT', url: `transactions/${editingRow.id}`, body: payload }
@@ -1938,7 +2003,7 @@ export function TransactionsPage() {
         formData,
         repeatOn: repeatActive,
         repeatDraft,
-        installment: { ...installment, on: installmentActive },
+        installment: { ...installment, on: installmentActive, deferred: firstCharge !== null, firstCharge },
         editing: editingRow,
         postedTouched,
       }
@@ -1946,16 +2011,17 @@ export function TransactionsPage() {
         outboxActions.enqueued({
           clientId,
           kind,
-          form: 'transaction',
+          // A plan has its own form: no transaction row, View or Undo, and Edit reopens this dialog.
+          form: planBody ? INSTALLMENT_PLAN_FORM : 'transaction',
           draft,
           ...(editingRow ? { targetId: editingRow.id } : {}),
-          label: `Saving ${figure} to ${accountName}…`,
+          label: planBody ? `Saving the installment plan for ${figure} on ${accountName}…` : `Saving ${figure} to ${accountName}…`,
           description,
           request,
           // Every POST here is an idempotent create (PERF-9); the PUT is idempotent by body.
           ...(request.method === 'POST' ? { idempotencyKey: clientId } : {}),
-          tags: repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
-          ...(editingRow
+          tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
+          ...(editingRow || planBody
             ? {}
             : {
                 display: {
@@ -1966,8 +2032,8 @@ export function TransactionsPage() {
                   transactionType: formData.transaction_type,
                 },
               }),
-          viewable: true,
-          undoable: kind === 'create',
+          viewable: !planBody,
+          undoable: kind === 'create' && !planBody,
         }),
       )
       // Recorded as recent picks once the save succeeds (the effect on completions below).
@@ -2030,7 +2096,7 @@ export function TransactionsPage() {
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
-    if (editRequest === null || !editEntry || editEntry.form !== 'transaction' || editEntry.draft === null) return
+    if (editRequest === null || !editEntry || (editEntry.form !== 'transaction' && editEntry.form !== INSTALLMENT_PLAN_FORM) || editEntry.draft === null) return
     if (isAccountsLoading || isCategoriesLoading) return
     const draft = editEntry.draft as TransactionDraft
     dispatch(outboxActions.editHandled(editEntry.clientId))
@@ -2047,7 +2113,12 @@ export function TransactionsPage() {
     }
     if (draft.installment?.on) setInstallment(draft.installment)
     setIsCreateModalOpen(true)
-    setPendingRefusal({ error: editEntry.error?.raw, repeat: editEntry.kind === 'repeat', superseded: editEntry.error?.superseded === true })
+    setPendingRefusal({
+      error: editEntry.error?.raw,
+      repeat: editEntry.kind === 'repeat',
+      plan: editEntry.form === INSTALLMENT_PLAN_FORM,
+      superseded: editEntry.error?.superseded === true,
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
   }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch])
   useEffect(() => {
@@ -2060,6 +2131,15 @@ export function TransactionsPage() {
       return
     }
     if (pendingRefusal.repeat && showRepeatRefusal(pendingRefusal.error)) return
+    if (pendingRefusal.plan) {
+      // A refused plan (such as a close day changed since the form opened) is the Installment
+      // section's: its error shows there, and the card's close settings are fetched again, so the
+      // First charge choices are worked out anew. Nothing is sent until Save.
+      setInstallmentError(apiErrorMessage(pendingRefusal.error) || 'Could not save the installment plan. Please try again.')
+      void refetchAccounts()
+      setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
+      return
+    }
     setFormError(apiErrorMessage(pendingRefusal.error) || 'Could not save the transaction. Please try again.')
     setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, after the reopened form renders
@@ -4269,6 +4349,7 @@ export function TransactionsPage() {
                   errors={installmentErrors}
                   error={installmentError}
                   preview={installmentPreview}
+                  deferral={installmentDeferral}
                 />
               )}
 
