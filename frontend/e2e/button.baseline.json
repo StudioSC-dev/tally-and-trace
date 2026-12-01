@@ -3182,7 +3182,7 @@
             "look": ""
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeAdd transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -11147,7 +11147,8 @@
           "date:2026-03-12",
           "date:",
           "checkbox:true",
-          "checkbox:true"
+          "checkbox:true",
+          "checkbox:false"
         ],
         "rows": [],
         "url": "/transactions",
@@ -15205,7 +15206,7 @@
             "look": ""
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeAdd transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -23085,7 +23086,8 @@
           "date:2026-03-12",
           "date:",
           "checkbox:true",
-          "checkbox:true"
+          "checkbox:true",
+          "checkbox:false"
         ],
         "rows": [],
         "url": "/transactions",

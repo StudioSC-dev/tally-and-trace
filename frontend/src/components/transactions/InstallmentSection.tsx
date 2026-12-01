@@ -27,6 +27,26 @@ export interface InstallmentPreview {
   days: string[]
   /** The card has a statement cycle: the payments fall on its closes. */
   onClose: boolean
+  /** Buy now, pay later (STU-805): the first payment is on a later close and only the plan is saved. */
+  deferred: boolean
+}
+
+/** One First charge choice: a statement close (`YYYY-MM-DD`) and its label. */
+export interface FirstChargeChoice {
+  day: string
+  label: string
+}
+
+/** The Buy now, pay later toggle and its First charge choice (STU-805). */
+export interface InstallmentDeferral {
+  on: boolean
+  /** Why the toggle is off and disabled (no close is left to offer), else null. */
+  disabledReason: string | null
+  choices: FirstChargeChoice[]
+  /** The chosen close, while on. */
+  selected: string | null
+  onToggle: (on: boolean) => void
+  onSelect: (day: string) => void
 }
 
 interface InstallmentSectionProps {
@@ -39,16 +59,19 @@ interface InstallmentSectionProps {
   /** A refusal that belongs to neither field. */
   error: string | null
   preview: InstallmentPreview | null
+  /** Buy now, pay later: offered on a card with a statement cycle, in its currency; null hides it. */
+  deferral: InstallmentDeferral | null
 }
 
 /**
  * Add Transaction's Installment option for an expense on a credit card (STU-631): the
  * number of months (the purchase total is the form's Amount box, STU-656), split into the first payment (this transaction)
  * and a card installment for the rest, whose last payment absorbs any rounding difference
- * (STU-658).
+ * (STU-658). On a card with a statement cycle, Buy now, pay later (STU-805) moves the first
+ * payment to a later statement close chosen under First charge; only the plan is saved then.
  */
 export function InstallmentSection({
-  active, onToggle, total, months, onMonthsChange, errors, error, preview,
+  active, onToggle, total, months, onMonthsChange, errors, error, preview, deferral,
 }: InstallmentSectionProps) {
   // Changing opens the month picks again; a custom count being typed keeps them open (a count
   // such as 12 is valid at "1").
@@ -175,7 +198,51 @@ export function InstallmentSection({
               <InstallmentFieldError field="installment_months" message={errors.installment_months} />
             </div>
           )}
-          {!collapsed && preview && (
+          {deferral && (
+            <div className="space-y-3" data-testid="installment-defer">
+              <label
+                className={`inline-flex min-h-11 items-center gap-2 text-sm ${deferral.disabledReason ? 'cursor-not-allowed text-muted' : 'cursor-pointer text-body'}`}
+              >
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 border-line text-ink"
+                  checked={deferral.on}
+                  disabled={deferral.disabledReason !== null}
+                  onChange={(e) => deferral.onToggle(e.target.checked)}
+                  aria-describedby="installment-defer-help"
+                  data-testid="installment-defer-toggle"
+                />
+                <span>Buy now, pay later</span>
+              </label>
+              <p
+                id="installment-defer-help"
+                className="-mt-2 text-xs text-muted"
+                data-testid={deferral.disabledReason ? 'installment-defer-reason' : 'installment-defer-help'}
+              >
+                {deferral.disabledReason ?? 'The first charge lands on a later statement.'}
+              </p>
+              {deferral.on && (
+                <div>
+                  <p className="label" id="installment-first-charge-label">First charge</p>
+                  <div className="flex flex-wrap gap-2" role="group" aria-labelledby="installment-first-charge-label" data-testid="installment-first-charge">
+                    {deferral.choices.map((choice) => (
+                      <Segment
+                        key={choice.day}
+                        selected={deferral.selected === choice.day}
+                        onClick={() => deferral.onSelect(choice.day)}
+                        className="min-h-11 min-w-11 px-3 py-1.5 text-sm"
+                        data-testid={`installment-first-charge-${choice.day}`}
+                      >
+                        {choice.label}
+                      </Segment>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {/* A deferred plan's dates are what the user picks a close for, so its preview stays up when the months fold. */}
+          {(!collapsed || preview?.deferred) && preview && (
             <div className="bg-sunken p-3 text-xs text-body space-y-1" data-testid="installment-preview">
               <p data-testid="installment-preview-first">
                 First payment {preview.first} on {formatEntryDate(preview.days[0])}
@@ -197,6 +264,11 @@ export function InstallmentSection({
                 {preview.onClose ? 'On the statement closes: ' : 'Payment dates: '}
                 {preview.days.map((day) => formatEntryDate(day)).join(', ')}
               </p>
+              {preview.deferred && (
+                <p className="text-muted" data-testid="installment-preview-deferred">
+                  Nothing is charged before {formatEntryDate(preview.days[0])}. Only the plan is saved.
+                </p>
+              )}
             </div>
           )}
           {error && (
