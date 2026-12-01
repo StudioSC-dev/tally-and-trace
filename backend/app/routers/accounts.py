@@ -689,6 +689,21 @@ def _validate_minimum_due_rule(data: dict, rule: Optional[MinimumDueRule],
         raise HTTPException(status_code=400, detail="Only a credit card has a minimum due rule")
 
 
+def _validate_card_network(data: dict, account: Account) -> None:
+    """Keep ``card_network`` on credit cards only, judged on the locked account.
+
+    The resulting type is the request's, or the stored one (read after the lock).
+    A non-null network on any other type is a 422. Off a credit card an omitted
+    or null network is stored as null, which clears it on a change away from credit.
+    """
+    account_type = data.get("account_type") or account.account_type
+    if account_type == AccountType.CREDIT:
+        return
+    if data.get("card_network") is not None:
+        raise HTTPException(status_code=422, detail="card_network applies only to credit accounts")
+    data["card_network"] = None
+
+
 @router.get("/", response_model=AccountListResponse, dependencies=[Depends(conditional_get)])
 def get_accounts(
     db: Session = Depends(get_db),
@@ -812,6 +827,7 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     _validate_spending_wallet(db, update_data, db_account)
     _validate_loan(db, update_data, db_account)
     _validate_minimum_due_rule(update_data, account_update.minimum_due_rule, db_account)
+    _validate_card_network(update_data, db_account)
     stored_first = db_account.loan_first_payment_date
     stored_terms = loan_svc.due_terms(db_account)
     for field, value in update_data.items():

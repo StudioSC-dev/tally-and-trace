@@ -141,8 +141,8 @@ def _assert_minimal_shape(hh, leak, sw_client):
     by_id = {a["id"]: a for a in accounts}
     assert set(by_id) == {hh["joint"], hh["c_private"]}
     joint = by_id[hh["joint"]]
-    assert set(joint) == {"id", "name", "account_type", "currency", "balance", "my_role",
-                          "permissions", "owner_name", "tags"}
+    assert set(joint) == {"id", "name", "account_type", "card_network", "currency", "balance",
+                          "my_role", "permissions", "owner_name", "tags"}
     assert joint["my_role"] == "tag_viewer" and joint["owner_name"] == "Alice O."
     assert not any(joint["permissions"].values())
     assert _get(sw_client, c, f"/accounts/{hh['joint']}") == joint

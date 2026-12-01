@@ -461,7 +461,7 @@ MANAGER_ONLY_ACCOUNT_FIELDS = (
 
 
 # All an account reached only through a Household tag share shows (``tag_viewer``).
-TAG_VIEWER_ACCOUNT_FIELDS = ("id", "name", "account_type", "currency", "balance")
+TAG_VIEWER_ACCOUNT_FIELDS = ("id", "name", "account_type", "card_network", "currency", "balance")
 
 
 def serialize_accounts(db: Session, user, accounts: List[Account]) -> List[dict]:
