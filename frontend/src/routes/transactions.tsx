@@ -797,6 +797,9 @@ export function TransactionsPage() {
   const [triggerAccount] = useLazyGetAccountQuery()
   const [resolvedDestinations, setResolvedDestinations] = useState<Record<number, Account | null>>({})
   const destinationLookups = useRef(new Set<number>())
+  // Destinations whose lookup failed for a reason other than a 404: the Due card does not ask for them again until
+  // the lists are refreshed, so its rows, which check on every render, never retry without limit (STU-811).
+  const failedDestinations = useRef(new Set<number>())
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // The category picker's recents (ids) as the names the filter works in.
   const recentCategoryNames = useMemo(() => {
@@ -999,6 +1002,7 @@ export function TransactionsPage() {
   // After a change the main list is fetched again under the filters and page now on screen; the
   // Due card's queries refetch on their own (the `Transaction` tag).
   const refreshLists = useCallback(async () => {
+    failedDestinations.current.clear()
     await loadTransactions()
   }, [loadTransactions])
   const refreshListsRef = useLatestRef(refreshLists)
@@ -1362,11 +1366,14 @@ export function TransactionsPage() {
       triggerAccount(destinationId, true)
         .unwrap()
         .then((account) => {
+          failedDestinations.current.delete(destinationId)
           setResolvedDestinations((prev) => ({ ...prev, [destinationId]: account }))
         })
         .catch((error: unknown) => {
           if ((error as { status?: unknown } | undefined)?.status === 404) {
             setResolvedDestinations((prev) => ({ ...prev, [destinationId]: null }))
+          } else {
+            failedDestinations.current.add(destinationId)
           }
         })
         .finally(() => {
@@ -1383,6 +1390,19 @@ export function TransactionsPage() {
       }
     }
   }, [actionTransaction, editingTransaction, lookUpDestination])
+
+  // The Due card's lookup: a destination whose lookup failed is not asked for again until the lists are refreshed,
+  // and its row keeps a plain title meanwhile.
+  const lookUpDueDestination = useCallback(
+    (transaction: Transaction) => {
+      const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
+      if (destinationId != null && failedDestinations.current.has(destinationId)) {
+        return
+      }
+      lookUpDestination(transaction)
+    },
+    [lookUpDestination]
+  )
 
   // The fee once `account` is picked as the destination of the form's transfer.
   const destinationTransferFee = (account: Account, fee: number | undefined) => {
@@ -3128,7 +3148,7 @@ export function TransactionsPage() {
         onChanged={() => void refreshListsRef.current()}
         onOpenTransaction={openActionModal}
         transactionOffer={transactionOffer}
-        onCheckTransaction={lookUpDestination}
+        onCheckTransaction={lookUpDueDestination}
         onSeeScheduled={seeScheduled}
         accountCurrencies={accountCurrencies}
       />
