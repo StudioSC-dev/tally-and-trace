@@ -1,5 +1,5 @@
 // Type-level checks, compiled by `pnpm build` (`tsc --noEmit`); vitest does not run this file.
-import type { CashflowTimelineEvent } from './api'
+import type { Account, AccountInput, CardNetwork, CashflowTimelineEvent } from './api'
 
 // STU-306, timeline_event_rejects_unconverted: the timeline never sends `unconverted`,
 // so a timeline event cannot carry it. The estimate labels it does send still type-check.
@@ -17,3 +17,21 @@ const unconverted: CashflowTimelineEvent = {
 }
 
 export const timelineEventChecks = [estimated, unconverted]
+
+// STU-810, account_card_network_type_contract: `CardNetwork` is exactly the six networks, and
+// both an account and its input body carry `card_network?: CardNetwork | null`.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+const networksAreExact: Equal<
+  CardNetwork, 'visa' | 'mastercard' | 'amex' | 'jcb' | 'unionpay' | 'discover'
+> = true
+const accountNetworkIsOptional: Equal<Account['card_network'], CardNetwork | null | undefined> = true
+const inputNetworkIsOptional: Equal<AccountInput['card_network'], CardNetwork | null | undefined> = true
+const inputOmitsNetwork: AccountInput = { name: 'Card' }
+const inputClearsNetwork: AccountInput = { card_network: null }
+// @ts-expect-error not one of the six networks
+const inputUnknownNetwork: AccountInput = { card_network: 'other' }
+
+export const cardNetworkChecks = [
+  networksAreExact, accountNetworkIsOptional, inputNetworkIsOptional,
+  inputOmitsNetwork, inputClearsNetwork, inputUnknownNetwork,
+]
