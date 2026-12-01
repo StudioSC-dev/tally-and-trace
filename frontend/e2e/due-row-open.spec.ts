@@ -6,17 +6,20 @@
 // rows); there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
+import type { PaginatedResponse, Transaction } from '@tally-trace/shared'
 import {
+  DUE_DESTINATIONS,
   DUE_OPEN_IDS,
   dueRowRoutes,
   household,
   householdDialogRoutes,
   householdSaveRoutes,
   mockHousehold,
+  transactionsFor,
   withDueRows,
 } from './support/fixtures/household'
 import type { DuePartName, HouseholdData } from './support/fixtures/household'
-import { addRoutes } from './support/mockApi'
+import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
@@ -132,6 +135,22 @@ async function clickCentre(page: Page, el: Locator): Promise<void> {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
 }
 
+/**
+ * Clicks the middle of `el`'s own text: the bounds of its words, not of its box, which in a right-aligned column can
+ * be wider than the text and put the middle on blank space.
+ */
+async function clickText(page: Page, el: Locator): Promise<void> {
+  await el.scrollIntoViewIfNeeded()
+  const text = await el.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = range.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width, height: box.height }
+  })
+  expect(text.width * text.height, 'the element has text to click').toBeGreaterThan(0)
+  await page.mouse.click(text.x, text.y)
+}
+
 /** Clicks the row's blank space: the middle of its top padding, clear of every word and button. */
 async function clickBlank(page: Page, row: Locator): Promise<void> {
   await row.scrollIntoViewIfNeeded()
@@ -156,7 +175,7 @@ async function expectBlocked(page: Page, row: Locator, name: string): Promise<vo
   expect(await row.evaluate((li) => li.classList.contains('row-opener')), 'the row is not an opener').toBe(false)
   await expect(row.locator('p', { hasText: name }).first()).toBeVisible()
   const url = page.url()
-  await clickCentre(page, row.locator('p', { hasText: name }).first())
+  await clickText(page, row.locator('p', { hasText: name }).first())
   await expectNothingOpened(page, url)
   await clickBlank(page, row)
   await expectNothingOpened(page, url)
@@ -348,7 +367,7 @@ for (const c of OPEN_CASES) {
     if (c.amount) {
       const amount = c.amount(row)
       await expect(amount).toBeVisible()
-      await clickCentre(page, amount)
+      await clickText(page, amount)
       await expectOpened(page, c.target)
       await dismiss(page, c.target, c.tab)
     }
@@ -358,7 +377,17 @@ for (const c of OPEN_CASES) {
 // ─── AC2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const KEY_CASES: readonly OpenCase[] = OPEN_CASES.filter((c) =>
-  ['pending', 'not posted', 'missed', 'plan', 'statement', 'subscription occurrence: Charged and Posted, opening on Charged'].includes(c.name),
+  [
+    'pending',
+    'not posted',
+    'recurring',
+    'missed',
+    'plan',
+    'statement',
+    'upcoming occurrence',
+    'upcoming occurrence: income',
+    'subscription occurrence: Charged and Posted, opening on Charged',
+  ].includes(c.name),
 )
 
 for (const c of KEY_CASES) {
@@ -404,6 +433,22 @@ const expectPostingForm = async (page: Page): Promise<void> => {
   await expect(recordDialog(page)).toHaveCount(0)
 }
 
+/** The action modal's status-only form, which asks for the amount actually posted. */
+const expectStatusOnlyForm = async (page: Page): Promise<void> => {
+  await expect(actionModal(page)).toHaveCount(1)
+  await expect(actionModal(page)).toContainText('Enter the amount actually posted in PHP')
+  await expect(actionModal(page).locator('#posting-form-date')).toHaveCount(0)
+}
+
+/** Exactly one queued `{ is_posted: true }` update for transaction `id`, and the modal closed. */
+const expectQueuedUpdate = (id: number) => async (page: Page, api: ApiMock): Promise<void> => {
+  const path = `/transactions/${id}`
+  await expect.poll(() => api.bodies('PUT', path), { message: 'one queued update' }).toEqual([{ is_posted: true }])
+  await page.waitForTimeout(300)
+  expect(api.count('PUT', path), 'exactly one update').toBe(1)
+  await expect(actionModal(page)).toHaveCount(0)
+}
+
 /** The record dialog for `day`, with `primary` first. */
 const expectRecord = (title: string, day: string, primary: 'Mark paid' | 'Charged' | 'Posted' | 'Mark received') => async (page: Page): Promise<void> => {
   await expectOpened(page, { kind: 'record', title, day, primary })
@@ -433,11 +478,7 @@ const ACTION_CASES: readonly ActionCase[] = [
     tab: 'not-posted',
     title: 'App Store, pending',
     control: 'due-mark-posted',
-    expectEffect: async (page) => {
-      await expect(actionModal(page)).toHaveCount(1)
-      await expect(actionModal(page)).toContainText('Enter the amount actually posted in PHP')
-      await expect(actionModal(page).locator('#posting-form-date')).toHaveCount(0)
-    },
+    expectEffect: expectStatusOnlyForm,
   },
   {
     name: 'Mark posted: one queued status-only update',
@@ -445,13 +486,23 @@ const ACTION_CASES: readonly ActionCase[] = [
     tab: 'not-posted',
     title: 'Angkas ride, pending',
     control: 'due-mark-posted',
-    expectEffect: async (page, api) => {
-      const path = `/transactions/${DUE_OPEN_IDS.postOnly}`
-      await expect.poll(() => api.bodies('PUT', path), { message: 'one queued update' }).toEqual([{ is_posted: true }])
-      await page.waitForTimeout(300)
-      expect(api.count('PUT', path), 'exactly one update').toBe(1)
-      await expect(actionModal(page)).toHaveCount(0)
-    },
+    expectEffect: expectQueuedUpdate(DUE_OPEN_IDS.postOnly),
+  },
+  {
+    name: 'transaction Posted: the status-only form that asks for the amount, for a caller who can post but not edit',
+    parts: ['chargedPostOnlyForeign'],
+    tab: 'due',
+    title: 'iCloud+ storage',
+    control: 'due-posted',
+    expectEffect: expectStatusOnlyForm,
+  },
+  {
+    name: 'transaction Posted: one queued status-only update, for a caller who can post but not edit',
+    parts: ['chargedPostOnly'],
+    tab: 'due',
+    title: 'Netflix Premium',
+    control: 'due-posted',
+    expectEffect: expectQueuedUpdate(DUE_OPEN_IDS.chargedPostOnly),
   },
   {
     name: 'Pay: the card payment dialog',
@@ -564,6 +615,14 @@ const ACTION_CASES: readonly ActionCase[] = [
     expectEffect: expectRecord('Mark Payroll as received', '2026-03-15', 'Mark received'),
   },
   {
+    name: 'record Charged on a subscription occurrence',
+    parts: ['subscription'],
+    tab: 'subscriptions',
+    title: 'Spotify Duo',
+    control: 'upcoming-charged',
+    expectEffect: expectRecord('Record Spotify Duo', '2026-04-04', 'Charged'),
+  },
+  {
     name: 'record Posted on a subscription occurrence, not the row’s Charged',
     parts: ['subscription'],
     tab: 'subscriptions',
@@ -573,6 +632,26 @@ const ACTION_CASES: readonly ActionCase[] = [
   },
 ]
 
+/** A click counter on `window`, so it outlives a re-render that replaces the element it counts. */
+type ClickCounts = Record<string, number | undefined>
+
+/**
+ * Counts the clicks that reach `el` under `key`. A button's handler runs once per click that reaches it (a pointer
+ * click, or Enter and Space, which the browser turns into one), so this counts its activations without a test hook
+ * in the app.
+ */
+async function countClicks(el: Locator, key: string): Promise<void> {
+  await el.evaluate((node, k) => {
+    const counts = window as unknown as ClickCounts
+    counts[k] = 0
+    node.addEventListener('click', () => {
+      counts[k] = (counts[k] ?? 0) + 1
+    })
+  }, key)
+}
+
+const clicksOf = (page: Page, key: string): Promise<number> => page.evaluate((k) => (window as unknown as ClickCounts)[k] ?? 0, key)
+
 for (const c of ACTION_CASES) {
   test(`Due row actions do not open the row: ${c.name}`, async ({ page }) => {
     const api = await open(page, withDueRows(household, c.parts), c.tab)
@@ -580,9 +659,14 @@ for (const c of ACTION_CASES) {
     await expect(opener(row), 'the row has an opener of its own').toHaveCount(1)
     const control = row.getByTestId(c.control)
     await expect(control).toHaveCount(1)
+    await countClicks(opener(row), 'stu811Opener')
+    await countClicks(control, 'stu811Control')
     await control.click()
     await c.expectEffect(page, api)
-    // Only the control's effect: one dialog at most, and the page did not move to the row's target.
+    // Only the control's effect: the control ran once, the row's opener never did (even where both would open the
+    // same dialog), one dialog at most, and the page did not move to the row's target.
+    expect(await clicksOf(page, 'stu811Control'), 'the control ran once').toBe(1)
+    expect(await clicksOf(page, 'stu811Opener'), 'the row opener did not run').toBe(0)
     expect(await page.locator(ANY_DIALOG).count(), 'at most one dialog').toBeLessThanOrEqual(1)
     await expect(page).toHaveURL(/\/transactions$/)
     await shot(page, `action-${slug(c.name)}`)
@@ -678,6 +762,22 @@ test('Due rows without a usable target have no opener: a missed entry with a que
   save.release()
 })
 
+test('Due rows without a usable target have no opener: a recurring entry with a queued save', async ({ page }) => {
+  await open(page, withDueRows(household, ['overduePayable']), 'due')
+  const save = await hold(page, /^\/budget-entries\/\d+\/materialize$/)
+  const row = rowNamed(page, 'due', 'Emergency fund top-up')
+  await expect(opener(row)).toHaveCount(1)
+  await row.getByTestId('due-mark-paid').click()
+  await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-03-08')
+  await recordDialog(page).getByTestId('mark-paid-submit').click()
+  await save.reached
+  await expect(recordDialog(page)).toHaveCount(0)
+  await expect(row.getByTestId('due-mark-paid')).toBeDisabled()
+  await shot(page, 'blocked-queued-recurring-save')
+  await expectBlocked(page, row, 'Emergency fund top-up')
+  save.release()
+})
+
 test('Due rows without a usable target have no opener: while the Due lists refetch', async ({ page }) => {
   await open(page, withDueRows(household, ['missed', 'overduePayable', 'tied']), 'due')
   const titles = ['HMO dependent add-on', 'Emergency fund top-up', 'Meralco February bill, pending']
@@ -704,6 +804,82 @@ test('Due rows without a usable target have no opener: while the occurrences ref
   await expectBlocked(page, rowNamed(page, 'subscriptions', 'Spotify Duo'), 'Spotify Duo')
   refetch.release()
   await expect(opener(rowNamed(page, 'subscriptions', 'Spotify Duo'))).toHaveCount(1)
+})
+
+test('Due rows without a usable target have no opener: while the older API’s occurrence lists refetch, the Due lists settled', async ({ page }) => {
+  // On an older API (`/dashboard/due` answers 404) the occurrences have their own queries, so their refetch is gated
+  // on its own (`occurrenceActionsOff`), apart from the Due lists'.
+  const data = withDueRows(household, ['occurrence', 'oneOff'])
+  await mockHousehold(page, data)
+  await addRoutes(page, [
+    ...householdDialogRoutes(data),
+    ...householdSaveRoutes(data),
+    ...dueRowRoutes(data),
+    errorRoute('GET', '/dashboard/due', 404, 'Not Found'),
+    // The older API's pending window asks for `is_posted=false`.
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => {
+      const posted = q.get('is_posted')
+      const rest = new URLSearchParams(q)
+      rest.delete('is_posted')
+      const kept = posted === null ? data.transactions : data.transactions.filter((t) => t.view !== 'limited' && String(t.is_posted) === posted)
+      return transactionsFor({ ...data, transactions: kept }, rest)
+    }),
+  ])
+  await page.goto('/transactions')
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  await expandDue(page)
+  await showTab(page, 'upcoming')
+  const row = rowNamed(page, 'upcoming', 'Palengke run')
+  await expect(opener(row)).toHaveCount(1)
+
+  // Coming back to Transactions refetches every list (each refetches on mount); only the occurrences are held.
+  const refetch = await hold(page, /^\/budget-entries\/upcoming-occurrences$/)
+  // The brand link home, in both layouts (the phone shows only its mark).
+  await page.getByRole('navigation').locator('a[href="/"]').first().click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await refetch.reached
+  await expandDue(page)
+  // The Due lists have settled: Not posted yet's row, gated on them alone, opens again.
+  await showTab(page, 'not-posted')
+  await expect(opener(rowNamed(page, 'not-posted', 'Lazada order, pending'))).toHaveCount(1)
+  await showTab(page, 'upcoming')
+  await shot(page, 'blocked-legacy-occurrences-fetching')
+  await expectBlocked(page, row, 'Palengke run')
+  refetch.release()
+  await expect(opener(row)).toHaveCount(1)
+})
+
+test('A transfer whose destination lookup fails keeps a plain title, is not looked up again until the lists refresh, then opens', async ({ page }) => {
+  const api = await open(page, withDueRows(household, ['transferFlaky', 'postOnly']), 'not-posted')
+  const lookup = `/accounts/${DUE_DESTINATIONS.flaky}`
+  const row = rowNamed(page, 'not-posted', 'Move to old payroll savings')
+  // The first lookup fails (500): the row stays plain.
+  await expect.poll(() => api.count('GET', lookup), { message: 'the destination was looked up' }).toBe(1)
+  await page.waitForLoadState('networkidle')
+
+  // Renders that are not a refresh of the lists ask for it no more: switching tabs, a hover, and a Due refetch on focus.
+  for (let i = 0; i < 3; i += 1) {
+    await showTab(page, 'due')
+    await showTab(page, 'not-posted')
+  }
+  await row.hover()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForLoadState('networkidle')
+  await shot(page, 'blocked-destination-lookup-failed')
+  await expectBlocked(page, row, 'Move to old payroll savings')
+  expect(api.count('GET', lookup), 'one lookup across the re-renders').toBe(1)
+
+  // A save refreshes the lists once it drains: the destination is asked for once more, found, and the row opens.
+  await rowNamed(page, 'not-posted', 'Angkas ride, pending').getByTestId('due-mark-posted').click()
+  await expect.poll(() => api.count('PUT', `/transactions/${DUE_OPEN_IDS.postOnly}`), { message: 'the save went out' }).toBe(1)
+  await expect(opener(row)).toHaveCount(1)
+  await page.waitForLoadState('networkidle')
+  expect(api.count('GET', lookup), 'one more lookup after the refresh').toBe(2)
+  await opener(row).click()
+  await expectOpened(page, { kind: 'modal', description: 'Move to old payroll savings' })
 })
 
 // ─── AC5 ─────────────────────────────────────────────────────────────────────────────────────────────────────────

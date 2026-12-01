@@ -2192,6 +2192,9 @@ export const DUE_OPEN_IDS = {
   tiedReadOnly: 98102,
   /** A Netflix charge the card took today: the Due tab's Charged row with Posted. */
   charged: 98103,
+  /** Charged rows the caller can post but not edit: in the card's currency (Posted queues the update straight away) and in dollars (Posted asks for the amount). */
+  chargedPostOnly: 98104,
+  chargedPostOnlyForeign: 98105,
   /** One-off rows in Not posted yet. */
   oneOff: 98111,
   oneOffReadOnly: 98112,
@@ -2207,16 +2210,23 @@ export const DUE_OPEN_IDS = {
   transferDeletable: 98122,
   /** A transfer the caller can edit and post but not delete, to an account the lookup cannot find. */
   transferLocked: 98123,
+  /** An edit-only transfer to an account missing from the list, whose first lookup fails (500) and second finds it. */
+  transferFlaky: 98124,
   /** The Upcoming tab's transactions: a full row and another member's Limited one. */
   upcomingFull: 98131,
   upcomingLimited: 98132,
 } as const
 
-/** The transfers' destinations, neither in the account list: `found` is answered by `GET /accounts/99`, `missing` is a 404. */
-export const DUE_DESTINATIONS = { found: 99, missing: 98 } as const
+/**
+ * The transfers' destinations, none in the account list: `found` is answered by `GET /accounts/99`, `missing` is a
+ * 404, and `flaky` fails once (500) before it is found.
+ */
+export const DUE_DESTINATIONS = { found: 99, missing: 98, flaky: 97 } as const
 
 /** A closed account the list leaves out, found by id. */
 const foundDestination = acct({ id: DUE_DESTINATIONS.found, name: 'BPI Savings (closed)', account_type: 'savings', balance: 0, is_active: false })
+/** Another closed account, found by id on the second lookup. */
+const flakyDestination = acct({ id: DUE_DESTINATIONS.flaky, name: 'BDO Savings (closed)', account_type: 'savings', balance: 0, is_active: false })
 
 const perms = (granted: Partial<RecordPermissions>): RecordPermissions => ({
   can_edit: false,
@@ -2314,6 +2324,31 @@ const cardChargesOf = (charges: Array<FullCharge | LimitedCharge>): CardCharges 
   charges,
 })
 
+/** A Netflix charge the card took today, on the Due tab as Charged with Posted: its pending row and the card's charge. */
+const chargedPart = (id: number, description: string, amount: number, extra: Partial<FullTransaction> = {}): DuePart => ({
+  unposted: [dueTx(id, HOUSEHOLD_TODAY, description, amount, card, { category_id: 27, is_recurring: true, budget_entry_id: netflixEntry.id, ...extra })],
+  cardCharges: [
+    cardChargesOf([
+      {
+        view: 'full',
+        date: HOUSEHOLD_TODAY,
+        original_date: null,
+        overdue: false,
+        occurrence_date: null,
+        name: description,
+        kind: 'pending',
+        plan_kind: null,
+        source: 'transaction',
+        source_id: id,
+        amount,
+        currency: extra.currency ?? 'PHP',
+        can_mark_paid: false,
+        recurring: true,
+      },
+    ]),
+  ],
+})
+
 /** What one named part adds to the Due card. */
 interface DuePart {
   payables?: PayableOrEvent[]
@@ -2376,29 +2411,11 @@ export const DUE_PARTS = {
   tiedReadOnly: {
     unposted: [dueTx(DUE_OPEN_IDS.tiedReadOnly, '2026-03-09', 'Globe Postpaid, pending', 1299, payroll, { category_id: 24, is_recurring: true, budget_entry_id: globeEntry.id, permissions: perms({}) })],
   },
-  charged: {
-    unposted: [dueTx(DUE_OPEN_IDS.charged, HOUSEHOLD_TODAY, 'Netflix Standard', 549, card, { category_id: 27, is_recurring: true, budget_entry_id: netflixEntry.id })],
-    cardCharges: [
-      cardChargesOf([
-        {
-          view: 'full',
-          date: HOUSEHOLD_TODAY,
-          original_date: null,
-          overdue: false,
-          occurrence_date: null,
-          name: 'Netflix Standard',
-          kind: 'pending',
-          plan_kind: null,
-          source: 'transaction',
-          source_id: DUE_OPEN_IDS.charged,
-          amount: 549,
-          currency: 'PHP',
-          can_mark_paid: false,
-          recurring: true,
-        },
-      ]),
-    ],
-  },
+  charged: chargedPart(DUE_OPEN_IDS.charged, 'Netflix Standard', 549),
+  /** Charged, which the caller can post but not edit, in pesos: Posted queues `{ is_posted: true }`. */
+  chargedPostOnly: chargedPart(DUE_OPEN_IDS.chargedPostOnly, 'Netflix Premium', 649, { permissions: perms({ can_post: true }) }),
+  /** Charged, which the caller can post but not edit, in dollars on the peso card: Posted asks for the amount. */
+  chargedPostOnlyForeign: chargedPart(DUE_OPEN_IDS.chargedPostOnlyForeign, 'iCloud+ storage', 2.99, { currency: 'USD', permissions: perms({ can_post: true }) }),
   // Not posted yet: one-off rows.
   oneOff: { unposted: [dueTx(DUE_OPEN_IDS.oneOff, '2026-03-11', 'Lazada order, pending', 845, card)] },
   oneOffReadOnly: { unposted: [dueTx(DUE_OPEN_IDS.oneOffReadOnly, '2026-03-11', 'Shopee order, pending', 1290, card, { permissions: perms({}) })] },
@@ -2414,6 +2431,7 @@ export const DUE_PARTS = {
   transferLocked: {
     unposted: [dueTransfer(DUE_OPEN_IDS.transferLocked, '2026-03-07', 'Move to closed account', DUE_DESTINATIONS.missing, { can_edit: true, can_post: true })],
   },
+  transferFlaky: { unposted: [dueTransfer(DUE_OPEN_IDS.transferFlaky, '2026-03-08', 'Move to old payroll savings', DUE_DESTINATIONS.flaky, { can_edit: true })] },
   // Due and overdue: the card's statement.
   /** The closed 20 February statement: Pay. */
   statement: { statements: [cardStatement] },
@@ -2519,10 +2537,13 @@ export const withDueRows = (data: HouseholdData, names: readonly DuePartName[]):
   }
 }
 
-/** Each Due card tab with rows that open their record, at most a page (three rows) each. */
+/**
+ * Each Due card tab with rows that open their record, at most a page (three rows) each: the Due tab's are a recurring
+ * row, a tied pending row and the card's statement with Post due installments now and Pay.
+ */
 export const withDueRowOpeners = (data: HouseholdData): HouseholdData =>
   withDueRows(data, [
-    'missed',
+    'statementPostable',
     'overduePayable',
     'tied',
     'oneOff',
@@ -2537,12 +2558,16 @@ export const withDueRowOpeners = (data: HouseholdData): HouseholdData =>
   ])
 
 /**
- * What STU-811's rows open, answered as the API would: the found transfer destination, a 404 for the missing one,
- * Post now (one month posted), the plan's review and the card's account page.
+ * What STU-811's rows open, answered as the API would: the found transfer destination, a 404 for the missing one, a
+ * 500 and then the account for the flaky one, Post now (one month posted), the plan's review and the card's account page.
  */
 export const dueRowRoutes = (data: HouseholdData): ApiRoute[] => [
   apiRoute<Account>('GET', `/accounts/${DUE_DESTINATIONS.found}`, foundDestination),
   errorRoute('GET', `/accounts/${DUE_DESTINATIONS.missing}`, 404, 'Account not found'),
+  sequenceRoute<Account | { detail: string }>('GET', `/accounts/${DUE_DESTINATIONS.flaky}`, [
+    { body: { detail: 'Internal server error' }, status: 500 },
+    { body: flakyDestination },
+  ]),
   apiRoute<PostDueInstallmentsResult>('POST', '/budget-entries/post-due-installments', {
     trigger: 'button',
     throttled: false,

@@ -458,6 +458,13 @@ async function openDueTab(page: Page, tab: DueTab): Promise<void> {
   await page.getByTestId(`due-tab-${tab}`).click()
   await expect(page.getByTestId(`due-tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').first()).toBeVisible()
+  if (tab === 'due') {
+    // The card's statement is on the measured page, with Post due installments now and Pay.
+    const statement = page.getByTestId('due-panel-due').locator('[data-testid="due-row"][data-kind="statement"]')
+    await expect(statement).toHaveCount(1)
+    await expect(statement.getByTestId('due-unposted-post')).toBeVisible()
+    await expect(statement.getByTestId('due-pay')).toBeVisible()
+  }
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(0, 0)
 }
