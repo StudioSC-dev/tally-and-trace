@@ -3,8 +3,10 @@
 // An installment item reads "₱X/mo × N months"; every item shows a budget badge and an item paid by card a card badge;
 // the detail shows the "Installment outlook"; the Purchase plan lists installments apart from the save-up queue.
 // Marking an installment item purchased shows the card installment was created, and a refusal (409, no exchange rate)
-// shows the API's message and leaves the item unpurchased; un-marking asks first and links to Recurring. The API is
-// faked in the browser with the shared household fixture; there is no backend.
+// shows the API's message and leaves the item unpurchased; un-marking asks first and links to Recurring. STU-808: the
+// outlook's columns are Month, Existing installments, This item, Disposable income and Net difference, six months a
+// page ("Outlook months"), opening on page 1 each time it is shown. The API is faked in the browser with the shared
+// household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, WishlistCheckStatus, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
@@ -50,18 +52,32 @@ const KEPT_NOTICE = 'The card installment keeps running in Recurring and the for
 const CREATED_NOTICE = 'Created a card installment of 12 monthly payments in PHP; it is in Recurring and the forecast'
 const NO_RATE = 'No exchange rate from USD to PHP is stored yet, so the installment can\'t be created; try again later'
 
-const MONTHS = ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03']
+/** `count` months from April 2026, as `YYYY-MM`. */
+const monthsFrom = (count: number): string[] =>
+  Array.from({ length: count }, (_, i) => {
+    const index = 2026 * 12 + 3 + i
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+  })
+const MONTHS = monthsFrom(12)
 const DISPOSABLE = 5000
+/** The forecast's net for a month: 4,000 while the card's existing installments run (the first six), then 5,500. */
+const disposableAt = (i: number): number => (i < 6 ? 4000 : 5500)
+const LINKED_NOTE = 'This item\'s installment is already counted in the disposable income.'
 
 interface Checks {
   disposable: WishlistCheckStatus
   credit?: WishlistCheckStatus
 }
 
-/** An installment's outlook: 12 months, the card's existing installments in the first six, the last payment a little lower. */
+/**
+ * An installment's outlook: the later of its term and 12 months, the card's existing installments in the first six, the
+ * last payment a little lower, each month's disposable income (`disposableAt`) and that less this item's payment (the
+ * disposable income itself for an item whose installment is linked: the forecast already holds it).
+ */
 function outlookOf(item: WishlistItem, checks: Checks, monthly?: number, final?: number): WishlistOutlook {
   const installment = item.payment_plan === 'installment'
   const count = item.installment_months ?? 1
+  const linked = item.installment_entry_id != null
   return {
     item_id: item.id,
     currency: item.currency,
@@ -70,10 +86,12 @@ function outlookOf(item: WishlistItem, checks: Checks, monthly?: number, final?:
     installment_months: item.installment_months ?? null,
     monthly_amount: installment ? (monthly ?? null) : null,
     final_amount: installment ? (final ?? null) : null,
-    months: MONTHS.map((month, i) => {
+    months: monthsFrom(Math.max(count, 12)).map((month, i) => {
       const existing = i < 6 ? 1500 : 0
       const mine = !installment ? (i === 0 ? item.estimated_cost : 0) : i < count - 1 ? (monthly ?? 0) : i === count - 1 ? (final ?? 0) : 0
-      return { month, existing_installments: existing, this_item: mine, total: existing + mine }
+      const disposable = disposableAt(i)
+      const net = linked ? disposable : Math.round((disposable - mine) * 100) / 100
+      return { month, existing_installments: existing, this_item: mine, total: existing + mine, disposable, net_difference: net }
     }),
     disposable_check: { status: checks.disposable, currency: item.currency, amount: monthly ?? item.estimated_cost, monthly_disposable: checks.disposable === 'unknown' ? null : DISPOSABLE, available: checks.disposable === 'unknown' ? null : DISPOSABLE },
     credit_check: checks.credit ? { status: checks.credit, currency: 'PHP', amount: item.estimated_cost, available: 80000, limit: 120000 } : null,
@@ -269,26 +287,45 @@ test.describe('wishlist payment plan', () => {
     const outlook = laptop.getByTestId('installment-outlook')
     await expect(outlook.getByRole('heading', { name: 'Installment outlook' })).toBeVisible()
     const headers = outlook.getByRole('columnheader')
-    await expect(headers).toHaveText(['Month', 'Existing installments', 'This item', 'Left each month after this item'])
-    await expect(outlook.getByRole('row')).toHaveCount(1 + MONTHS.length)
-    // Apr 2026: the card's existing installments, this item, and the disposable income less this item.
+    await expect(headers).toHaveText(['Month', 'Existing installments', 'This item', 'Disposable income', 'Net difference'])
+    await expect(outlook.getByRole('columnheader', { name: 'Left each month after this item' })).toHaveCount(0)
+    await expect(outlook).not.toContainText('Left each month')
+    // Six months a page.
+    await expect(outlook.getByRole('row')).toHaveCount(1 + 6)
+    // Apr 2026: the card's existing installments, this item, the month's disposable income, and that less this item,
+    // negative so in the danger colour.
     const first = outlook.getByTestId('outlook-month-2026-04')
-    await expect(first.getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '₱-416.67'])
-    // The last payment is the final amount; later months carry no payment.
-    await expect(outlook.getByTestId('outlook-month-2027-03').getByRole('cell')).toHaveText(['₱0.00', '₱5,416.63', '₱-416.63'])
+    await expect(first.getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '₱4,000.00', '₱-1,416.67'])
+    await expect(first.getByTestId('outlook-net-difference')).toHaveClass(/text-danger/)
+    await expect(first.getByTestId('outlook-disposable')).not.toHaveClass(/text-danger/)
+    // A positive net difference is not in the danger colour.
+    await outlook.getByRole('navigation', { name: 'Outlook months' }).getByRole('button', { name: '2', exact: true }).click()
+    const last = outlook.getByTestId('outlook-month-2027-03')
+    // The last payment is the final amount.
+    await expect(last.getByRole('cell')).toHaveText(['₱0.00', '₱5,416.63', '₱5,500.00', '₱83.37'])
+    await expect(last.getByTestId('outlook-net-difference')).not.toHaveClass(/text-danger/)
+    // Not linked to an installment entry: no note that it is already counted.
+    await expect(outlook.getByTestId('outlook-linked-note')).toHaveCount(0)
+    await expect(outlook).not.toContainText(LINKED_NOTE)
     await laptop.getByRole('button', { name: 'Hide outlook' }).click()
     await expect(laptop.getByTestId('installment-outlook')).toHaveCount(0)
   })
 
-  test('a month with no stored rate shows a dash for this item and what is left', async ({ page }) => {
-    const gap = { ...OUTLOOKS[1], months: OUTLOOKS[1].months.map((m, i) => (i === 0 ? { ...m, this_item: null, total: null } : m)) }
+  test('a month with no figure shows a dash: this item and its net difference, or the disposable income', async ({ page }) => {
+    // Apr: no stored rate for this item's payment; May: no forecast row in the item's currency.
+    const gap = {
+      ...OUTLOOKS[1],
+      months: OUTLOOKS[1].months.map((m, i) =>
+        i === 0 ? { ...m, this_item: null, total: null, net_difference: null } : i === 1 ? { ...m, disposable: null, net_difference: null } : m),
+    }
     await mockHousehold(page, household)
     await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(), apiRoute<WishlistOutlook>('GET', '/wishlist/902/outlook', gap)])
     await page.goto('/allocations?tab=wishlist')
     const laptop = cardOf(page, LAPTOP)
     await laptop.getByRole('button', { name: 'Show outlook' }).click()
-    await expect(laptop.getByTestId('outlook-month-2026-04').getByRole('cell')).toHaveText(['₱1,500.00', '—', '—'])
-    await expect(laptop.getByTestId('outlook-month-2026-05').getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '₱-416.67'])
+    await expect(laptop.getByTestId('outlook-month-2026-04').getByRole('cell')).toHaveText(['₱1,500.00', '—', '₱4,000.00', '—'])
+    await expect(laptop.getByTestId('outlook-month-2026-05').getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '—', '—'])
+    await expect(laptop.getByTestId('outlook-month-2026-06').getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '₱4,000.00', '₱-1,416.67'])
   })
 
   test('the Purchase plan lists installments apart from the save-up queue', async ({ page }) => {
@@ -358,16 +395,92 @@ test.describe('wishlist payment plan', () => {
     await expect.poll(accountGets).toBeGreaterThan(before)
   })
 
-  test('a purchased item whose installment is linked is compared like any other: available less its payment', async ({ page }) => {
+  test('a purchased item whose installment is linked: its net difference is the disposable income, with a note', async ({ page }) => {
     await open(page)
     await page.getByLabel('Show purchased').check()
     const phone = cardOf(page, PHONE)
     await phone.getByRole('button', { name: 'Show outlook' }).click()
     const outlook = phone.getByTestId('installment-outlook')
-    // STU-791: the API's rate is built from posted transactions, which do not count an unposted installment, so the
-    // old "already counts in your plan" shortcut is gone and this item's payment comes off the rate like any other.
-    await expect(outlook.getByTestId('outlook-month-2026-04').getByRole('cell')).toHaveText(['₱1,500.00', '₱3,000.00', '₱2,000.00'])
-    await expect(outlook.getByTestId('outlook-month-2027-03').getByRole('cell')).toHaveText(['₱0.00', '₱0.00', '₱5,000.00'])
+    // STU-808: its card installment is already in the forecast, so the API does not take its payment off again; the
+    // table shows the API's net difference, the disposable income itself, and says why.
+    await expect(outlook.getByTestId('outlook-month-2026-04').getByRole('cell')).toHaveText(['₱1,500.00', '₱3,000.00', '₱4,000.00', '₱4,000.00'])
+    await expect(outlook.getByTestId('outlook-linked-note')).toHaveText(LINKED_NOTE)
+    await outlook.getByRole('navigation', { name: 'Outlook months' }).getByRole('button', { name: 'Next' }).click()
+    await expect(outlook.getByTestId('outlook-month-2027-03').getByRole('cell')).toHaveText(['₱0.00', '₱0.00', '₱5,500.00', '₱5,500.00'])
+  })
+
+  test.describe('outlook paging', () => {
+    const rowMonths = async (outlook: Locator): Promise<string[]> =>
+      (await outlook.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-testid') ?? ''))).map((id) => id.replace('outlook-month-', ''))
+
+    test('a 12-month outlook has two pages of six months', async ({ page }) => {
+      await open(page)
+      const laptop = cardOf(page, LAPTOP)
+      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      const outlook = laptop.getByTestId('installment-outlook')
+      const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
+      await expect(outlook.getByTestId('outlook-pager')).toBeVisible()
+      await expect(pager).toContainText('1–6 of 12')
+      await expect(pager.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(pager.getByRole('button', { name: '2', exact: true })).toBeVisible()
+      await expect(pager.getByRole('button', { name: '3', exact: true })).toHaveCount(0)
+      await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(0, 6))
+      await pager.getByRole('button', { name: '2', exact: true }).click()
+      await expect(pager).toContainText('7–12 of 12')
+      await expect(pager.getByRole('button', { name: 'Next' })).toBeDisabled()
+      await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(6, 12))
+    })
+
+    test('a 24-month term has four pages; pages 2 and 4 show months 7 to 12 and 19 to 24', async ({ page }) => {
+      const SERVER: WishlistItem = { ...base, id: 907, name: 'Home server', estimated_cost: 48000, priority: 'medium', is_purchased: false, payment_plan: 'installment', installment_months: 24, account_id: CARD.id }
+      const serverOutlook = outlookOf(SERVER, { disposable: 'fits', credit: 'fits' }, 2000, 2000)
+      const months = monthsFrom(24)
+      expect(serverOutlook.months.map((m) => m.month)).toEqual(months)
+      await mockHousehold(page, household)
+      await addRoutes(page, [
+        ...householdViewRoutes(household),
+        ...wishlistRoutes(),
+        queryRoute<WishlistItem[]>('GET', '/wishlist/', (q) => (q.get('is_purchased') === 'false' ? [...ALL, SERVER].filter((i) => !i.is_purchased) : [...ALL, SERVER])),
+        apiRoute<WishlistOutlook>('GET', `/wishlist/${SERVER.id}/outlook`, serverOutlook),
+      ])
+      await page.goto('/allocations?tab=wishlist')
+      const server = cardOf(page, SERVER)
+      await expect(server).toBeVisible({ timeout: 15_000 })
+      await server.getByRole('button', { name: 'Show outlook' }).click()
+      const outlook = server.getByTestId('installment-outlook')
+      const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
+      await expect(pager).toContainText('1–6 of 24')
+      await expect(pager.getByRole('button', { name: '4', exact: true })).toBeVisible()
+      await expect.poll(() => rowMonths(outlook)).toEqual(months.slice(0, 6))
+      await pager.getByRole('button', { name: '2', exact: true }).click()
+      await expect(pager).toContainText('7–12 of 24')
+      await expect.poll(() => rowMonths(outlook)).toEqual(months.slice(6, 12))
+      await pager.getByRole('button', { name: '4', exact: true }).click()
+      await expect(pager).toContainText('19–24 of 24')
+      await expect(pager.getByRole('button', { name: '4', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(pager.getByRole('button', { name: 'Next' })).toBeDisabled()
+      await expect(pager.getByRole('button', { name: '5', exact: true })).toHaveCount(0)
+      await expect.poll(() => rowMonths(outlook)).toEqual(months.slice(18, 24))
+      // The last month carries the final payment.
+      await expect(outlook.getByTestId(`outlook-month-${months[23]}`).getByRole('cell')).toHaveText(['₱0.00', '₱2,000.00', '₱5,500.00', '₱3,500.00'])
+    })
+
+    test('hiding the outlook and showing it again opens it on page 1', async ({ page }) => {
+      await open(page)
+      const laptop = cardOf(page, LAPTOP)
+      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      const outlook = laptop.getByTestId('installment-outlook')
+      const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
+      await pager.getByRole('button', { name: 'Next' }).click()
+      await expect(pager).toContainText('7–12 of 12')
+      await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(6, 12))
+      await laptop.getByRole('button', { name: 'Hide outlook' }).click()
+      await expect(laptop.getByTestId('installment-outlook')).toHaveCount(0)
+      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      await expect(pager).toContainText('1–6 of 12')
+      await expect(pager.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(0, 6))
+    })
   })
 
   test('once the card installment exists, the price, currency and payment are locked', async ({ page }) => {
