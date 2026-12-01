@@ -431,7 +431,7 @@ test.describe('wishlist payment plan', () => {
       await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(6, 12))
     })
 
-    test('a 24-month term has four pages; pages 2 and 4 show months 7 to 12 and 19 to 24', async ({ page }) => {
+    test('a 24-month term has four pages, and pages 2 and 4 show months 7 to 12 and 19 to 24', async ({ page }) => {
       const SERVER: WishlistItem = { ...base, id: 907, name: 'Home server', estimated_cost: 48000, priority: 'medium', is_purchased: false, payment_plan: 'installment', installment_months: 24, account_id: CARD.id }
       const serverOutlook = outlookOf(SERVER, { disposable: 'fits', credit: 'fits' }, 2000, 2000)
       const months = monthsFrom(24)
