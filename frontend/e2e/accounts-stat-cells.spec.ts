@@ -1,6 +1,7 @@
 // STU-812: the Accounts list shows each account's figures as labelled stat cells in tinted sections, and the credit
 // cards that share one limit sit together in an outlined group under the shared figures. The API is faked in the
 // browser with the shared household fixture plus the cards each scenario needs; there is no backend.
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountPermissions, CardCredit, CardStatements, PaginatedResponse } from '@tally-trace/shared'
@@ -84,7 +85,8 @@ interface World {
   routes?: ApiRoute[]
 }
 
-const pageOf = (items: Account[]): PaginatedResponse<Account> => ({ items, total: items.length, has_more: false })
+/** The first `limit` of `items`, as `GET /accounts/` pages them. */
+const pageOf = (items: Account[], limit: number): PaginatedResponse<Account> => ({ items: items.slice(0, limit), total: items.length, has_more: items.length > limit })
 
 /** Signs in, fakes the API for `world` and opens Accounts once its cards are listed. */
 async function openAccounts(page: Page, world: World): Promise<ApiMock> {
@@ -96,10 +98,12 @@ async function openAccounts(page: Page, world: World): Promise<ApiMock> {
   const hasLoan = world.accounts.some((a) => a.id === housingLoan.id)
   const schedulePath = `/accounts/${housingLoan.id}/loan-schedule`
   const mock = await addRoutes(page, [
-    // The page lists everything, or the accounts carrying `?tag=`; payment routing reads everything.
+    // The page lists everything, or the accounts carrying `?tag=`; payment routing reads everything. `?limit=` is
+    // honoured, so a request that asks for fewer than the list holds misses the rest.
     queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', (q) => {
       const tag = q.get('tag')
-      return pageOf(tag === null ? listed() : listed().filter((a) => a.tags.some((t) => String(t.id) === tag)))
+      const limit = Number(q.get('limit') ?? Infinity)
+      return pageOf(tag === null ? listed() : listed().filter((a) => a.tags.some((t) => String(t.id) === tag)), limit)
     }),
     // A card's modal and transactions page read its credit detail and statements.
     ...world.accounts
@@ -127,8 +131,8 @@ async function openAccounts(page: Page, world: World): Promise<ApiMock> {
 const cardOf = (scope: Page | Locator, name: string): Locator =>
   scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
 
-/** The labels of a card's (or a group header's) stat cells, in order. */
-const labelsOf = async (scope: Locator): Promise<string[]> => (await scope.locator('dt').allTextContents()).map((t) => t.trim())
+/** The labels of a card's (or a group header's) stat cells: assert them with a retrying `toHaveText([...])`. */
+const cellLabels = (scope: Locator): Locator => scope.locator('dt')
 
 /** The figure of the cell `cell` ("balance", "available", "limit", "used", ...) in `scope`. */
 const figure = (scope: Locator, cell: string): Locator => scope.locator(`[data-cell="${cell}"] dd`).first()
@@ -141,13 +145,15 @@ const cardIds = async (scope: Locator): Promise<number[]> =>
 async function expectFill(scope: Locator, fill: number): Promise<void> {
   const bar = scope.getByTestId('credit-used-bar')
   await expect(bar).toHaveCount(1)
-  await expect(bar).toHaveAttribute('data-fill', String(fill))
-  const widths = await bar.evaluate((el) => ({
-    track: el.getBoundingClientRect().width,
-    fill: (el.firstElementChild as HTMLElement).getBoundingClientRect().width,
-  }))
-  expect(widths.track, 'the bar has a track').toBeGreaterThan(0)
-  expect(Math.abs(widths.fill - (widths.track * fill) / 100), `the fill is ${fill}% of the track`).toBeLessThanOrEqual(1)
+  await expect.poll(async () => Number(await bar.getAttribute('data-fill')), 'its fill').toBeCloseTo(fill, 6)
+  // How far the fill's width is from `fill` percent of the track's, in pixels (Infinity with no track).
+  const gap = () =>
+    bar.evaluate((el, f) => {
+      const track = el.getBoundingClientRect().width
+      const drawn = (el.firstElementChild as HTMLElement).getBoundingClientRect().width
+      return track > 0 ? Math.abs(drawn - (track * f) / 100) : Infinity
+    }, fill)
+  await expect.poll(gap, `the fill is ${fill}% of the track`).toBeLessThanOrEqual(1)
 }
 
 /** Every element in main whose own text is drawn in the danger colour, as "test id: text". */
@@ -169,6 +175,36 @@ const redTexts = (page: Page): Promise<string[]> =>
 const closeModal = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close account actions modal' }).click()
 
 const modalHeading = (page: Page, name: string): Locator => page.locator('.modal-backdrop').getByRole('heading', { level: 2, name, exact: true })
+
+/** Lists the accounts again (a tag, then All tags), as a later visit would. `GET /cards/credit` is not asked again. */
+async function relist(page: Page, mock: ApiMock): Promise<void> {
+  const before = mock.count('GET', '/accounts/')
+  const filter = page.getByLabel('Filter by tag')
+  await filter.selectOption({ label: tripTag.name })
+  await expect(filter).toHaveValue(String(tripTag.id))
+  await filter.selectOption({ label: 'All tags' })
+  await expect.poll(() => mock.count('GET', '/accounts/'), 'the list is asked for again').toBeGreaterThanOrEqual(before + 2)
+}
+
+/** What is wrong with the stat cells in `scope`: a figure wider than its cell, two cells that overlap, a cell past `scope`. */
+const cellProblems = (scope: Locator): Promise<string[]> =>
+  scope.evaluate((root) => {
+    const out: string[] = []
+    const bounds = root.getBoundingClientRect()
+    const cells = Array.from(root.querySelectorAll('[data-cell]'))
+    const boxes = cells.map((c) => c.getBoundingClientRect())
+    cells.forEach((cell, i) => {
+      const name = cell.getAttribute('data-cell')
+      for (const dd of Array.from(cell.querySelectorAll('dd'))) if (dd.scrollWidth > dd.clientWidth) out.push(`${name}: its figure overflows`)
+      const box = boxes[i]
+      if (box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5) out.push(`${name}: past its card`)
+      boxes.forEach((other, j) => {
+        const overlaps = box.left < other.right - 0.5 && other.left < box.right - 0.5 && box.top < other.bottom - 0.5 && other.top < box.bottom - 0.5
+        if (j > i && overlaps) out.push(`${name} overlaps ${cells[j].getAttribute('data-cell')}`)
+      })
+    })
+    return out
+  })
 
 test.describe('Account stat cells', () => {
   const TYPES = [
@@ -201,7 +237,7 @@ test.describe('Account stat cells', () => {
       await expect(status.locator('[data-status-word]')).toHaveText('Active')
       await expect(status.locator('[data-status-dot]')).toBeAttached()
       // Exactly these cells, in this order: a loan with its schedule shows Owed, Payments left and Next due only.
-      expect(await labelsOf(card)).toEqual(Object.keys(t.cells))
+      await expect(cellLabels(card)).toHaveText(Object.keys(t.cells))
       for (const [label, value] of Object.entries(t.cells)) {
         await expect(card.locator('[data-cell]').filter({ has: page.locator('dt', { hasText: label }) }).locator('dd').first()).toHaveText(value)
       }
@@ -224,7 +260,7 @@ test.describe('Account stat cells', () => {
       await expect(member.getByTestId('account-currency')).toHaveText('PHP')
       await expect(member.getByTestId('account-status').locator('[data-status-word]')).toHaveText('Active')
       await expect(member.getByTestId('account-status').locator('[data-status-dot]')).toBeAttached()
-      expect(await labelsOf(member), `${name} shows only its balance`).toEqual(['Balance'])
+      await expect(cellLabels(member), `${name} shows only its balance`).toHaveText(['Balance'])
     }
   })
 
@@ -248,8 +284,18 @@ test.describe('Account stat cells', () => {
     const incomplete = card(66, 'Card F incomplete', 10000)
     const noSnapshot = card(67, 'Card G no snapshot', 10000)
     const fullyUsed = card(68, 'Card H fully used', 10000)
+    // Fractional shares: two thirds, and a quarter of a percent past either edge.
+    const twoThirds = card(76, 'Card I two thirds', 30000)
+    const twoThirdsIncomplete = card(77, 'Card J two thirds incomplete', 30000)
+    const justOverpaid = card(78, 'Card K just overpaid', 10000)
+    const justOver = card(79, 'Card L just over limit', 10000)
+    // A snapshot whose available figure is missing (null, or left out): an older or partial API response.
+    const nullAvailable = card(80, 'Card M null available', 10000)
+    const absentAvailable = card(81, 'Card N absent available', 10000)
+    const withoutAvailable: Partial<CardCredit> = creditFor(absentAvailable, 10000, 6000)
+    delete withoutAvailable.available_now
     await openAccounts(page, {
-      accounts: [normal, missing, zero, over, above, incomplete, noSnapshot, fullyUsed],
+      accounts: [normal, missing, zero, over, above, incomplete, noSnapshot, fullyUsed, twoThirds, twoThirdsIncomplete, justOverpaid, justOver, nullAvailable, absentAvailable],
       credits: [
         creditFor(normal, 10000, 6000),
         creditFor(zero, 0, 0),
@@ -257,6 +303,13 @@ test.describe('Account stat cells', () => {
         creditFor(above, 10000, 12000),
         creditFor(incomplete, 10000, 6000, { complete: false }),
         creditFor(fullyUsed, 10000, 0),
+        creditFor(twoThirds, 30000, 10000),
+        creditFor(twoThirdsIncomplete, 30000, 10000, { complete: false }),
+        creditFor(justOverpaid, 10000, 10025),
+        creditFor(justOver, 10000, -25),
+        // The type says a number; the cast stands in for a response that breaks it.
+        { ...creditFor(nullAvailable, 10000, 6000), available_now: null } as unknown as CardCredit,
+        withoutAvailable as CardCredit,
       ],
     })
     const cases = [
@@ -268,10 +321,18 @@ test.describe('Account stat cells', () => {
       { a: incomplete, labels: ['Balance', 'Available', 'Limit', 'Used'], available: 'at most ₱6,000.00', used: 'at least 40%', fill: 40 },
       { a: noSnapshot, labels: ['Balance', 'Limit'], limit: '₱10,000.00' },
       { a: fullyUsed, labels: ['Balance', 'Available', 'Limit', 'Used'], available: '₱0.00', used: '100%', fill: 100 },
+      { a: twoThirds, labels: ['Balance', 'Available', 'Limit', 'Used'], available: '₱10,000.00', limit: '₱30,000.00', used: '67%', fill: 200 / 3 },
+      // "at least" is a lower bound, so it rounds down.
+      { a: twoThirdsIncomplete, labels: ['Balance', 'Available', 'Limit', 'Used'], available: 'at most ₱10,000.00', used: 'at least 66%', fill: 200 / 3 },
+      // Neither reads as an exact 0% or 100%.
+      { a: justOverpaid, labels: ['Balance', 'Available', 'Limit', 'Used'], available: '₱10,025.00', used: '−1%', fill: 0 },
+      { a: justOver, labels: ['Balance', 'Available', 'Limit', 'Used'], available: '−₱25.00', used: '101%', fill: 100 },
+      { a: nullAvailable, labels: ['Balance', 'Limit'], limit: '₱10,000.00' },
+      { a: absentAvailable, labels: ['Balance', 'Limit'], limit: '₱10,000.00' },
     ]
     for (const c of cases) {
       const scope = cardOf(page, c.a.name)
-      expect(await labelsOf(scope), `${c.a.name}: its cells`).toEqual(c.labels)
+      await expect(cellLabels(scope), `${c.a.name}: its cells`).toHaveText(c.labels)
       await expect(figure(scope, 'balance'), `${c.a.name}: Balance`).toHaveText('−₱1,000.00')
       if (c.available !== undefined) await expect(figure(scope, 'available'), `${c.a.name}: Available`).toHaveText(c.available)
       if (c.limit !== undefined) await expect(figure(scope, 'limit'), `${c.a.name}: Limit`).toHaveText(c.limit)
@@ -281,15 +342,47 @@ test.describe('Account stat cells', () => {
       } else {
         await expect(scope.getByTestId('credit-used-bar'), `${c.a.name}: no bar`).toHaveCount(0)
       }
+      await expect(scope, `${c.a.name}: no NaN`).not.toContainText('NaN')
     }
     await shot(page, 'used-bounds')
   })
 
+  test('Account cards keep large figures inside their cells', async ({ page }) => {
+    const huge = 987654321098.76
+    const big = acct({ id: 84, name: 'Card R large figures', account_type: 'credit', balance: -huge, credit_limit: 1975308642197.52 })
+    const bigHolder = acct({ id: 85, name: 'Card S large holder', account_type: 'credit', balance: -huge, credit_limit: 1975308642197.52 })
+    const bigMember = acct({ id: 86, name: 'Card T large member', account_type: 'credit', balance: -huge, shares_limit_with_account_id: bigHolder.id })
+    const bigSavings = acct({ id: 87, name: 'Large savings', account_type: 'savings', balance: huge })
+    await openAccounts(page, {
+      accounts: [big, bigHolder, bigMember, bigSavings],
+      credits: [creditFor(big, 1975308642197.52, -huge), ...pooled([bigHolder, bigMember], 1975308642197.52, -huge)],
+    })
+    const card = cardOf(page, 'Card R large figures')
+    await expect(figure(card, 'limit')).toHaveText('₱1,975,308,642,197.52')
+    await expect(figure(card, 'available')).toHaveText('−₱987,654,321,098.76')
+    await expect(figure(card, 'used')).toHaveText('150%')
+    for (const scope of [card, page.getByTestId(`shared-limit-group-${bigHolder.id}`), cardOf(page, 'Large savings')]) {
+      await expect.poll(() => cellProblems(scope), 'every figure stays inside its own cell').toEqual([])
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0)
+    await shot(page, 'large-figures')
+  })
+
   test('Only negative balances and loan owed are red', async ({ page }) => {
-    await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    // A card over its limit (a negative Available) and a card paid past zero (a negative Used), both with a zero balance.
+    const overLimit = acct({ id: 82, name: 'Card P over limit', account_type: 'credit', balance: 0, credit_limit: 10000 })
+    const overpaid = acct({ id: 83, name: 'Card Q overpaid', account_type: 'credit', balance: 0, credit_limit: 10000 })
+    await openAccounts(page, {
+      accounts: [...everyType, overLimit, overpaid],
+      credits: [...everyTypeCredit, creditFor(overLimit, 10000, -2000), creditFor(overpaid, 10000, 12000)],
+    })
     await expect(figure(cardOf(page, 'HSBC Red Mastercard'), 'used')).toHaveText('25%')
+    await expect(figure(cardOf(page, 'Card P over limit'), 'available')).toHaveText('−₱2,000.00')
+    await expect(figure(cardOf(page, 'Card P over limit'), 'used')).toHaveText('120%')
+    await expect(figure(cardOf(page, 'Card Q overpaid'), 'used')).toHaveText('−20%')
     await expect(page.getByTestId('loan-owed')).toBeVisible()
-    expect((await redTexts(page)).sort()).toEqual(
+    // Neither the negative Available nor the negative Used is red: the set below holds balances and the loan only.
+    await expect.poll(async () => (await redTexts(page)).sort()).toEqual(
       ['account-balance: −₱18,742.30', 'account-balance: −₱12,000.00', 'account-balance: −₱2,500.00', 'loan-owed: ₱1,180,000.00'].sort(),
     )
   })
@@ -309,7 +402,7 @@ test.describe('Account stat cells', () => {
       if (c.line === null) await expect(line, `${c.a.name}: no statement line`).toHaveCount(0)
       else await expect(line, `${c.a.name}: its statement line`).toHaveText(c.line)
       // The card keeps its balance and its own limit whatever its statement settings.
-      expect(await labelsOf(cardOf(page, c.a.name)), `${c.a.name}: its cells`).toEqual(['Balance', 'Limit'])
+      await expect(cellLabels(cardOf(page, c.a.name)), `${c.a.name}: its cells`).toHaveText(['Balance', 'Limit'])
     }
     await shot(page, 'statement-lines')
   })
@@ -323,13 +416,13 @@ test.describe('Shared-limit groups', () => {
     await expect(group.getByTestId('shared-limit-heading')).toHaveText('Shared limit · UnionBank Visa')
     // The header carries the pooled figures, under the holder's id.
     const header = group.getByTestId(`account-credit-${unionBank.id}`)
-    expect(await labelsOf(header)).toEqual(['Available', 'Limit', 'Used'])
+    await expect(cellLabels(header)).toHaveText(['Available', 'Limit', 'Used'])
     await expect(figure(header, 'available')).toHaveText('₱360,000.00')
     await expect(figure(header, 'limit')).toHaveText('₱480,000.00')
     await expect(figure(header, 'used')).toHaveText('25%')
     await expectFill(group, 25)
     // Its members, holder first: their line and their own balance, and no Limit cell.
-    expect(await cardIds(group)).toEqual([unionBank.id, amex.id])
+    await expect.poll(() => cardIds(group)).toEqual([unionBank.id, amex.id])
     await expect(group.getByTestId(`account-holds-limit-${unionBank.id}`)).toHaveText('Holds the limit')
     await expect(group.getByTestId(`account-shares-limit-${amex.id}`)).toHaveText("Uses UnionBank Visa's limit")
     await expect(figure(cardOf(group, 'UnionBank Visa'), 'balance')).toHaveText('−₱12,000.00')
@@ -337,7 +430,7 @@ test.describe('Shared-limit groups', () => {
     await expect(group.getByTestId('account-card').locator('[data-cell="limit"]')).toHaveCount(0)
     await expect(page.getByText('Limit: Shared')).toHaveCount(0)
     // The group stands where its holder sorts (after HSBC), and the counts count cards.
-    expect(await cardIds(page.getByTestId('accounts-group-individual-credit'))).toEqual([hsbc.id, unionBank.id, amex.id])
+    await expect.poll(() => cardIds(page.getByTestId('accounts-group-individual-credit'))).toEqual([hsbc.id, unionBank.id, amex.id])
     await expect(page.getByTestId('accounts-section-individual').getByRole('heading', { level: 2 })).toHaveText('Individual (9)')
     await expect(page.getByTestId('accounts-group-individual-credit').getByRole('heading', { level: 3 })).toHaveText('Credit (3)')
     for (const a of everyType) await expect(page.locator(`[data-testid="account-card"][data-account-id="${a.id}"]`), `${a.name} appears once`).toHaveCount(1)
@@ -357,18 +450,18 @@ test.describe('Shared-limit groups', () => {
     const individual = page.getByTestId('accounts-section-individual')
     const shared = page.getByTestId('accounts-section-shared')
     // Individual: HSBC, then Metrobank alone (its member is in Shared), then the UnionBank group where UnionBank sorts.
-    expect(await cardIds(page.getByTestId('accounts-group-individual-credit'))).toEqual([hsbc.id, metrobank.id, unionBank.id, amex.id])
+    await expect.poll(() => cardIds(page.getByTestId('accounts-group-individual-credit'))).toEqual([hsbc.id, metrobank.id, unionBank.id, amex.id])
     await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(1)
-    expect(await cardIds(page.getByTestId(`shared-limit-group-${unionBank.id}`))).toEqual([unionBank.id, amex.id])
+    await expect.poll(() => cardIds(page.getByTestId(`shared-limit-group-${unionBank.id}`))).toEqual([unionBank.id, amex.id])
     const metrobankCard = cardOf(individual, 'Metrobank Titanium')
-    expect(await labelsOf(metrobankCard), 'a holder with no same-section member stands alone, with its own limit').toEqual(['Balance', 'Available', 'Limit', 'Used'])
+    await expect(cellLabels(metrobankCard), 'a holder with no same-section member stands alone, with its own limit').toHaveText(['Balance', 'Available', 'Limit', 'Used'])
     await expect(figure(metrobankCard, 'limit')).toHaveText('₱200,000.00')
     // Shared: each cross-section member alone, once, with its line, the API's figures and no Limit cell.
-    expect(await cardIds(page.getByTestId('accounts-group-shared-credit'))).toEqual([rcbc.id, securityBank.id])
+    await expect.poll(() => cardIds(page.getByTestId('accounts-group-shared-credit'))).toEqual([rcbc.id, securityBank.id])
     for (const [member, holder, available] of [[rcbc, 'Metrobank Titanium', '₱150,000.00'], [securityBank, 'UnionBank Visa', '₱360,000.00']] as const) {
       const card = cardOf(shared, member.name)
       await expect(card.getByTestId(`account-shares-limit-${member.id}`)).toHaveText(`Uses ${holder}'s limit`)
-      expect(await labelsOf(card), `${member.name}: no Limit cell`).toEqual(['Balance', 'Available', 'Used'])
+      await expect(cellLabels(card), `${member.name}: no Limit cell`).toHaveText(['Balance', 'Available', 'Used'])
       await expect(figure(card, 'available')).toHaveText(available)
       await expect(figure(card, 'used')).toHaveText('25%')
     }
@@ -390,7 +483,7 @@ test.describe('Shared-limit groups', () => {
     await expect(card).toHaveCount(1)
     await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(0)
     await expect(card.getByTestId(`account-shares-limit-${member.id}`)).toHaveText("Uses UnionBank Visa's limit")
-    expect(await labelsOf(card)).toEqual(['Balance', 'Available', 'Used'])
+    await expect(cellLabels(card)).toHaveText(['Balance', 'Available', 'Used'])
     await expect(figure(card, 'balance')).toHaveText('−₱500.00')
     await expect(figure(card, 'available')).toHaveText('₱7,500.00')
     await expect(figure(card, 'used')).toHaveText('25%')
@@ -406,8 +499,19 @@ test.describe('Shared-limit groups', () => {
     await expect(card).toHaveCount(1)
     await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(0)
     await expect(card.getByTestId(`account-shares-limit-${member.id}`)).toHaveCount(0)
-    expect(await labelsOf(card)).toEqual(['Balance'])
+    await expect(cellLabels(card)).toHaveText(['Balance'])
     await expect(figure(card, 'balance')).toHaveText('−₱500.00')
+  })
+
+  test('Shared-limit member shows alone when its holder is filtered out: a holder past the first hundred accounts', async ({ page }) => {
+    // 120 wallets come before the holder in the list the API serves, so a request for 100 accounts would miss it.
+    const wallets = Array.from({ length: 120 }, (_, i) => acct({ id: 1000 + i, name: `Wallet ${i + 1}`, account_type: 'cash', balance: 0 }))
+    await openAccounts(page, { accounts: [...wallets, unionBank, amex], credits: [] })
+    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await expect(cardOf(page, 'UnionBank Visa')).toHaveCount(0)
+    const card = cardOf(page, 'Amex Platinum')
+    await expect(card).toHaveCount(1)
+    await expect(card.getByTestId(`account-shares-limit-${amex.id}`)).toHaveText("Uses UnionBank Visa's limit")
   })
 
   test('Shared-limit group hides figures the caller cannot see', async ({ page }) => {
@@ -417,15 +521,15 @@ test.describe('Shared-limit groups', () => {
     const edge = acct({ id: 43, name: 'BPI Edge', account_type: 'credit', balance: -900, ...junViewer })
     await openAccounts(page, { accounts: [amore, rewards, edge], credits: [] })
     const group = page.getByTestId(`shared-limit-group-${amore.id}`)
-    expect(await cardIds(group)).toEqual([amore.id, rewards.id])
+    await expect.poll(() => cardIds(group)).toEqual([amore.id, rewards.id])
     const header = group.getByTestId('credit-section')
     await expect(header.getByTestId(`account-credit-unavailable-${amore.id}`)).toHaveText('Credit details unavailable')
-    expect(await labelsOf(header)).toEqual(['Limit'])
+    await expect(cellLabels(header)).toHaveText(['Limit'])
     await expect(figure(header, 'limit')).toHaveText('₱50,000.00')
     const redacted = cardOf(page, 'BPI Edge')
     await expect(group.locator(`[data-account-id="${edge.id}"]`)).toHaveCount(0)
     await expect(redacted.locator('[data-testid^="account-shares-limit-"]')).toHaveCount(0)
-    expect(await labelsOf(redacted), 'the redacted card shows its balance only').toEqual(['Balance'])
+    await expect(cellLabels(redacted), 'the redacted card shows its balance only').toHaveText(['Balance'])
     await shot(page, 'hidden-figures')
   })
 
@@ -435,9 +539,90 @@ test.describe('Shared-limit groups', () => {
     const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })
     await openAccounts(page, { accounts: [amore, rewards], credits: [] })
     const group = page.getByTestId(`shared-limit-group-${amore.id}`)
-    expect(await cardIds(group)).toEqual([amore.id, rewards.id])
+    await expect.poll(() => cardIds(group)).toEqual([amore.id, rewards.id])
     await expect(group.getByTestId(`account-credit-unavailable-${amore.id}`)).toHaveText('Credit details unavailable')
     await expect(group.locator('[data-cell="limit"], [data-cell="available"], [data-cell="used"]')).toHaveCount(0)
+  })
+
+  test('Shared-limit group hides figures the caller cannot see: made a viewer of the holder after the credit loaded', async ({ page }) => {
+    const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })
+    const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })
+    // Jun makes Mara a viewer of the holder: the list now redacts its limit, and the API would serve the group nothing.
+    const viewedAmore: Account = { ...amore, ...junViewer, credit_limit: null }
+    let downgraded = false
+    const mock = await openAccounts(page, {
+      accounts: [amore, rewards],
+      credits: pooled([amore, rewards], 50000, 40000),
+      listed: () => (downgraded ? [viewedAmore, rewards] : [amore, rewards]),
+    })
+    const group = page.getByTestId(`shared-limit-group-${amore.id}`)
+    await expect(figure(group.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
+    downgraded = true
+    await relist(page, mock)
+    await expect(group.getByTestId(`account-credit-unavailable-${amore.id}`)).toHaveText('Credit details unavailable')
+    await expect(group.locator('[data-cell="limit"], [data-cell="available"], [data-cell="used"]')).toHaveCount(0)
+    await expect(group.getByTestId('credit-used-bar')).toHaveCount(0)
+    expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
+  })
+
+  test('Shared-limit group hides figures the caller cannot see: made a viewer of the member after the credit loaded', async ({ page }) => {
+    const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })
+    const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })
+    // Jun makes Mara a viewer of the member: the list redacts its link, so the holder stands alone.
+    const viewedRewards: Account = { ...rewards, ...junViewer, shares_limit_with_account_id: null, description: null }
+    let downgraded = false
+    const mock = await openAccounts(page, {
+      accounts: [amore, rewards],
+      credits: pooled([amore, rewards], 50000, 40000),
+      listed: () => (downgraded ? [amore, viewedRewards] : [amore, rewards]),
+    })
+    await expect(figure(page.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
+    downgraded = true
+    await relist(page, mock)
+    await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(0)
+    const holder = cardOf(page, 'BPI Amore')
+    // The cached pooled figures counted a card Mara no longer manages, so the holder shows its own limit only.
+    await expect(cellLabels(holder)).toHaveText(['Balance', 'Limit'])
+    await expect(figure(holder, 'limit')).toHaveText('₱50,000.00')
+    await expect(page.getByTestId(`account-credit-${amore.id}`)).toHaveCount(0)
+    await expect(cellLabels(cardOf(page, 'BPI Rewards'))).toHaveText(['Balance'])
+    expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
+  })
+
+  test('Shared-limit group waits for refreshed credit after a save', async ({ page }) => {
+    const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })
+    const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })
+    const savedRewards: Account = { ...rewards, description: 'Online shopping' }
+    let saved = false
+    await openAccounts(page, {
+      accounts: [amore, rewards],
+      credits: pooled([amore, rewards], 50000, 40000),
+      listed: () => (saved ? [amore, savedRewards] : [amore, rewards]),
+      routes: [
+        {
+          method: 'PUT',
+          path: `/accounts/${rewards.id}`,
+          body: savedRewards,
+          respond: () => {
+            saved = true
+            return savedRewards
+          },
+        },
+      ],
+    })
+    const group = page.getByTestId(`shared-limit-group-${amore.id}`)
+    await expect(figure(group.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
+    // The save asks for the credit again; that request is held, so the group waits instead of showing the old figures.
+    await page.route('**/api/v1/cards/credit', () => undefined)
+    await cardOf(group, 'BPI Rewards').getByTestId('account-name').click()
+    await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
+    const form = page.locator('form')
+    await form.getByPlaceholder('Add a description for this account').fill('Online shopping')
+    await form.getByRole('button', { name: 'Update account' }).click()
+    await expect(cardOf(group, 'BPI Rewards').getByTestId('account-description')).toHaveText('Online shopping')
+    await expect(group.getByTestId(`account-credit-pending-${amore.id}`)).toBeVisible()
+    await expect(group.locator('[data-cell="available"], [data-cell="used"]')).toHaveCount(0)
+    await expect(figure(group.getByTestId('credit-section'), 'limit')).toHaveText('₱50,000.00')
   })
 
   test('Incomplete credit keeps its qualifiers', async ({ page }) => {
@@ -517,15 +702,26 @@ test.describe('Account card behaviour', () => {
     await a11y(page)
   })
 
+  test('Accounts stat cells and shared-limit groups pass axe: inactive card contrast', async ({ page }) => {
+    await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    const selector = `[data-testid="account-card"][data-account-id="${oldPassbook.id}"]`
+    const inactive = page.locator(selector)
+    await expect(inactive.getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
+    // The card is quieter through its muted name and status, not through fading the whole card.
+    await expect(inactive).toHaveCSS('opacity', '1')
+    const { violations } = await new AxeBuilder({ page }).include(selector).withRules(['color-contrast']).analyze()
+    expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact ?? 'unknown'}): ${n.target.join(' ')}`)), 'no contrast issue on the inactive card').toEqual([])
+  })
+
   test('Account cards preserve loading, failure, and restricted-detail states: credit pending', async ({ page }) => {
     await openAccounts(page, { accounts: everyType, credits: 'pending' })
     const card = cardOf(page, 'HSBC Red Mastercard')
     await expect(card.getByTestId(`account-credit-pending-${hsbc.id}`)).toBeVisible()
-    expect(await labelsOf(card)).toEqual(['Balance', 'Limit'])
+    await expect(cellLabels(card)).toHaveText(['Balance', 'Limit'])
     const group = page.getByTestId(`shared-limit-group-${unionBank.id}`)
     await expect(group.locator('[data-testid^="account-credit-pending-"]')).toHaveCount(1)
     await expect(group.getByTestId(`account-credit-pending-${unionBank.id}`)).toBeVisible()
-    expect(await labelsOf(group.getByTestId('credit-section'))).toEqual(['Limit'])
+    await expect(cellLabels(group.getByTestId('credit-section'))).toHaveText(['Limit'])
     await expect(figure(group.getByTestId('credit-section'), 'limit')).toHaveText('₱480,000.00')
     await expect(figure(cardOf(group, 'UnionBank Visa'), 'balance')).toHaveText('−₱12,000.00')
     await expect(figure(cardOf(group, 'Amex Platinum'), 'balance')).toHaveText('−₱2,500.00')
@@ -536,11 +732,11 @@ test.describe('Account card behaviour', () => {
     await openAccounts(page, { accounts: everyType, credits: 'error' })
     const card = cardOf(page, 'HSBC Red Mastercard')
     await expect(card.getByTestId(`account-credit-error-${hsbc.id}`)).toHaveText('Available credit could not be loaded')
-    expect(await labelsOf(card)).toEqual(['Balance', 'Limit'])
+    await expect(cellLabels(card)).toHaveText(['Balance', 'Limit'])
     const group = page.getByTestId(`shared-limit-group-${unionBank.id}`)
     await expect(group.locator('[data-testid^="account-credit-error-"]')).toHaveCount(1)
     await expect(group.getByTestId(`account-credit-error-${unionBank.id}`)).toHaveText('Available credit could not be loaded')
-    expect(await labelsOf(group.getByTestId('credit-section'))).toEqual(['Limit'])
+    await expect(cellLabels(group.getByTestId('credit-section'))).toHaveText(['Limit'])
     await expect(figure(cardOf(group, 'Amex Platinum'), 'balance')).toHaveText('−₱2,500.00')
     await shot(page, 'credit-failed')
   })
@@ -558,6 +754,26 @@ test.describe('Account card behaviour', () => {
     })
   }
 
+  const ZERO_LIMIT: { state: string; credits: CardCredit[] | Held; fallback: 'unavailable' | Held }[] = [
+    { state: 'omitted', credits: [], fallback: 'unavailable' },
+    { state: 'pending', credits: 'pending', fallback: 'pending' },
+    { state: 'failed', credits: 'error', fallback: 'error' },
+  ]
+  for (const z of ZERO_LIMIT) {
+    test(`Account cards preserve loading, failure, and restricted-detail states: zero holder limit, credit ${z.state}`, async ({ page }) => {
+      const holder = acct({ id: 91, name: 'Card U zero limit', account_type: 'credit', balance: 0, credit_limit: 0 })
+      const member = acct({ id: 92, name: 'Card V zero member', account_type: 'credit', balance: 0, shares_limit_with_account_id: holder.id })
+      await openAccounts(page, { accounts: [holder, member], credits: z.credits })
+      const header = page.getByTestId(`shared-limit-group-${holder.id}`).getByTestId('credit-section')
+      const fallbacks = '[data-testid^="account-credit-pending-"], [data-testid^="account-credit-error-"], [data-testid^="account-credit-unavailable-"]'
+      await expect(header.locator(fallbacks), 'one fallback').toHaveCount(1)
+      await expect(header.getByTestId(`account-credit-${z.fallback}-${holder.id}`)).toBeVisible()
+      // The supplied zero limit still shows.
+      await expect(cellLabels(header)).toHaveText(['Limit'])
+      await expect(figure(header, 'limit')).toHaveText('₱0.00')
+    })
+  }
+
   const LOAN_STATES = [
     { state: 'loading', loan: 'pending', canView: true, message: 'Loading loan details...' },
     { state: 'failed', loan: 'error', canView: true, message: 'Loan details unavailable.' },
@@ -570,7 +786,7 @@ test.describe('Account card behaviour', () => {
       const card = cardOf(page, loan.name)
       const section = card.getByTestId('loan-section')
       await expect(figure(section, 'balance')).toHaveText('−₱1,180,000.00')
-      expect(await labelsOf(card), 'Balance is the only loan figure').toEqual(['Balance'])
+      await expect(cellLabels(card), 'Balance is the only loan figure').toHaveText(['Balance'])
       if (s.message === null) {
         await expect(section.locator('p')).toHaveCount(0)
         expect(mock.count('GET', `/accounts/${loan.id}/loan-schedule`), 'the schedule is not asked for').toBe(0)
@@ -624,8 +840,8 @@ test.describe('Account card behaviour', () => {
     await field.fill(description)
     await form.getByRole('button', { name: 'Update account' }).click()
     await expect(member.getByTestId('account-description')).toHaveText(description)
-    expect(mock.requests().filter((r) => r.startsWith('PUT ')), 'one update, to the member').toEqual([`PUT /accounts/${amex.id}`])
-    expect(mock.bodies('PUT', `/accounts/${amex.id}`)).toEqual([expect.objectContaining({ description })])
+    await expect.poll(() => mock.requests().filter((r) => r.startsWith('PUT ')), 'one update, to the member').toEqual([`PUT /accounts/${amex.id}`])
+    await expect.poll(() => mock.bodies('PUT', `/accounts/${amex.id}`)).toEqual([expect.objectContaining({ description })])
 
     // A loan's modal keeps the existing loan summary, not the list's stat cells.
     await cardOf(page, 'Pag-IBIG housing loan').getByTestId('account-name').click()
@@ -633,7 +849,7 @@ test.describe('Account card behaviour', () => {
     await expect(modal.getByTestId('loan-section')).toHaveCount(0)
     await expect(modal.locator('[data-cell]')).toHaveCount(0)
     const summary = modal.locator('dl').filter({ has: page.locator('dt', { hasText: 'Owed' }) })
-    expect((await summary.locator('dt').allTextContents()).map((t) => t.trim())).toEqual(['Owed', 'Payments left', 'Next due'])
+    await expect(summary.locator('dt')).toHaveText(['Owed', 'Payments left', 'Next due'])
     await expect(summary.locator('dd').first()).toHaveText('₱1,180,000.00')
     await expect(summary.locator('dd').first()).toHaveClass(/text-danger/)
     await shot(page, 'loan-modal')
