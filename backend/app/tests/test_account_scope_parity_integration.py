@@ -215,10 +215,13 @@ def _canonical(value, names):
 def _without_accounts(timeline):
     """The timeline as captured: each event's ``accounts`` (STU-326, added after
     the snapshot) is checked to be a list and left out of the comparison, as are
-    the event ids events carry and overflow moves name them by (STU-326)."""
+    the event ids events carry and overflow moves name them by (STU-326), and its
+    ``to_account`` (STU-807), checked to be null or an object."""
     for e in timeline["events"]:
         assert isinstance(e.pop("accounts"), list), e
         assert isinstance(e.pop("event_id"), str), e
+        to_account = e.pop("to_account")
+        assert to_account is None or isinstance(to_account, dict), e
     for m in timeline["overflow_moves"]:
         assert isinstance(m.pop("event_id"), str), m
     return timeline

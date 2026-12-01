@@ -11,6 +11,7 @@ direct role on: its own opening and cash legs, in its currency, with
 ``account`` echoing the scope. A card, loan or wallet is a 400; a hidden,
 inactive or unknown account a 404. Skips without a database.
 """
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -25,7 +26,7 @@ pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="no database avail
 
 DAYS = 30
 FULL_KEYS = {"date", "name", "amount", "type", "source", "source_id", "event_id", "running_balance",
-             "currency", "accounts"}
+             "currency", "accounts", "to_account"}
 LABELS = {"estimated", "original_amount", "original_currency", "rate", "rate_as_of",
           "rate_stale", "unconverted"}
 MOVE, FEE = 2_000, 25
@@ -97,6 +98,8 @@ def test_card_payment_names_only_the_paying_account(sw_client, frozen, mx):  # n
     assert statements, "the USD card's statement is due in the window"
     for e in statements:
         assert [a["account_id"] for a in e["accounts"]] == [mx["usd"]]
+        # STU-807: the card it pays is named too, outside the cash legs.
+        assert e["to_account"] == _dest(mx["usd_card"], "USD Card", "USD")
 
 
 def test_unchanged_figures_against_the_engine(sw_client, sw_db, frozen, mx):  # noqa: F811
@@ -278,3 +281,188 @@ def test_main_account_pin_never_applies_implicitly(sw_client, frozen, mx):  # no
     body = _timeline(sw_client, mx["a"])
     assert body["account"] is None
     assert [r["currency"] for r in body["by_currency"]] == ["PHP", "USD"]
+
+
+# --- the destination of a payment into a card, loan or wallet (STU-807) ---------------------
+
+def _leg(account_id, name, amount, currency):
+    return {"account_id": account_id, "account_name": name, "amount": amount, "currency": currency}
+
+
+def _dest(account_id, name, currency):
+    return {"account_id": account_id, "account_name": name, "currency": currency}
+
+
+def _non_cash(db, mx, kind, currency="PHP", **kw):
+    """A card, loan or spending wallet of ``mx``'s owner: ``(id, name)``. The card is
+    billed and paid from PHP Checking; the loan's first due date is past the window."""
+    uid = mx["a"]["id"]
+    name = {"card": f"{currency} Travel Card", "loan": f"{currency} Car Loan",
+            "wallet": f"{currency} Pocket Wallet"}[kind]
+    if kind == "card":
+        terms = dict(billing_cycle_start=20, days_until_due_date=10, payment_account_id=mx["php"])
+        return _acct(db, uid, name, "credit", currency, 0, **{**terms, **kw}), name
+    if kind == "loan":
+        terms = dict(loan_kind="personal", loan_annual_rate=Decimal("0"), loan_term_months=12,
+                     loan_payment_amount=Decimal("10000"), loan_first_payment_date=date(2027, 1, 20),
+                     loan_amortization="fixed")
+        return _acct(db, uid, name, "loan", currency, -100_000, **{**terms, **kw}), name
+    return _acct(db, uid, name, "e_wallet", currency, 500, is_spending_wallet=True, **kw), name
+
+
+def _names_in(row):
+    return [e.get("name") for e in row["events"]]
+
+
+def _walk(row):
+    """A row's figures, without the event ids a response numbers across its rows."""
+    return (row["opening_balance"], row["closing_balance"],
+            [(e.get("name"), e.get("amount"), e["running_balance"]) for e in row["events"]])
+
+
+def test_pending_card_transfer_names_card_destination(sw_client, sw_db, frozen, mx):  # noqa: F811
+    uid = mx["a"]["id"]
+    _transfer(sw_db, uid, mx["php"], mx["php_card"], 1_500, _d(6), "PHP", description="Pay PHP card")
+    pay = _event(_row(_timeline(sw_client, mx["a"]), "PHP"), "Pay PHP card")
+    assert pay["amount"] == -1_500
+    assert pay["accounts"] == [_leg(mx["php"], "PHP Checking", -1_500, "PHP")]
+    assert pay["to_account"] == _dest(mx["php_card"], "PHP Card", "PHP")
+
+
+@pytest.mark.parametrize("kind", ["loan", "wallet"])
+def test_recurring_transfer_names_loan_or_wallet_destination(sw_client, sw_db, frozen, mx,  # noqa: F811
+                                                             kind):
+    uid = mx["a"]["id"]
+    dest, name = _non_cash(sw_db, mx, kind)
+    _entry(sw_db, uid, "Monthly payment", "expense", 3_000, "PHP", _d(11), mx["php"],
+           transfer_to_account_id=dest)
+    row = _row(_timeline(sw_client, mx["a"]), "PHP")
+    assert _names_in(row).count("Monthly payment") == 1
+    paid = _event(row, "Monthly payment")
+    assert (paid["source"], paid["amount"]) == ("budget_entry", -3_000)
+    assert paid["accounts"] == [_leg(mx["php"], "PHP Checking", -3_000, "PHP")]
+    assert paid["to_account"] == _dest(dest, name, "PHP")
+
+
+def test_statement_names_card_destination(sw_client, frozen, mx):  # noqa: F811
+    row = _row(_timeline(sw_client, mx["a"]), "PHP")
+    (statement,) = [e for e in row["events"] if e["source"] == "statement"]
+    # The card charge's USD 10 face, estimated at 58.00.
+    assert (statement["source_id"], statement["amount"]) == (mx["php_card"], -580)
+    assert statement["accounts"] == [_leg(mx["php"], "PHP Checking", -580, "PHP")]
+    assert statement["to_account"] == _dest(mx["php_card"], "PHP Card", "PHP")
+
+
+def test_loan_payable_names_loan_destination(sw_client, sw_db, frozen, mx):  # noqa: F811
+    loan, name = _non_cash(sw_db, mx, "loan", loan_first_payment_date=date(2026, 11, 20),
+                           payment_account_id=mx["php"])
+    row = _row(_timeline(sw_client, mx["a"]), "PHP")
+    (payable,) = [e for e in row["events"] if e["source"] == "loan"]
+    assert (payable["source_id"], payable["date"], payable["amount"]) == (
+        loan, "2026-11-20", -10_000)
+    assert payable["accounts"] == [_leg(mx["php"], "PHP Checking", -10_000, "PHP")]
+    assert payable["to_account"] == _dest(loan, name, "PHP")
+
+
+@pytest.mark.parametrize("kind", ["card", "wallet"])
+def test_unconverted_destination_preserves_cash_figures(sw_client, sw_db, frozen, mx,  # noqa: F811
+                                                        kind):
+    """No stored PHP-JPY rate: the destination's leg is left out, its name is kept."""
+    uid = mx["a"]["id"]
+    before = _timeline(sw_client, mx["a"])
+    dest, name = _non_cash(sw_db, mx, kind, currency="JPY")
+    _transfer(sw_db, uid, mx["php"], dest, 1_000, _d(6), "PHP", description="Pay in yen")
+    body = _timeline(sw_client, mx["a"])
+    assert [r["currency"] for r in body["by_currency"]] == [
+        r["currency"] for r in before["by_currency"]]
+    php = _row(body, "PHP")
+    check_timeline_row(php)
+    paid = _event(php, "Pay in yen")
+    assert paid["amount"] == -1_000
+    assert paid["accounts"] == [_leg(mx["php"], "PHP Checking", -1_000, "PHP")]
+    assert paid["to_account"] == _dest(dest, name, "JPY")
+    at = php["events"].index(paid)
+    previous = php["events"][at - 1]["running_balance"] if at else php["opening_balance"]
+    assert abs(paid["running_balance"] - (previous - 1_000)) < 0.005
+    assert php["closing_balance"] == _row(before, "PHP")["closing_balance"] - 1_000
+    for row in body["by_currency"]:
+        if row["currency"] != "PHP":
+            assert "Pay in yen" not in _names_in(row)
+            assert _walk(row) == _walk(_row(before, row["currency"]))
+
+
+@pytest.mark.parametrize("kind", ["card", "wallet"])
+def test_cross_currency_payment_appears_only_in_payer_run(sw_client, sw_db, frozen, mx,  # noqa: F811
+                                                          kind):
+    uid = mx["a"]["id"]
+    dest, name = _non_cash(sw_db, mx, kind, currency="USD")
+    _transfer(sw_db, uid, mx["php"], dest, 5_800, _d(6), "PHP", description="Pay in dollars")
+    body = _timeline(sw_client, mx["a"])
+    paid = _event(_row(body, "PHP"), "Pay in dollars")
+    assert paid["amount"] == -5_800
+    assert paid["accounts"] == [_leg(mx["php"], "PHP Checking", -5_800, "PHP")]
+    assert paid["to_account"] == {"account_id": dest, "account_name": name, "currency": "USD"}
+    for row in body["by_currency"]:
+        if row["currency"] != "PHP":
+            assert "Pay in dollars" not in _names_in(row)
+
+
+def test_out_of_scope_destination_is_null(sw_client, sw_db, frozen, mx):  # noqa: F811
+    uid = mx["a"]["id"]
+    closed, _ = _non_cash(sw_db, mx, "wallet", is_active=False)
+    _transfer(sw_db, uid, mx["php"], closed, 400, _d(6), "PHP", description="Top up closed wallet")
+    paid = _event(_row(_timeline(sw_client, mx["a"]), "PHP"), "Top up closed wallet")
+    assert paid["amount"] == -400
+    assert paid["accounts"] == [_leg(mx["php"], "PHP Checking", -400, "PHP")]
+    assert "to_account" in paid and paid["to_account"] is None
+
+
+def test_pinned_timeline_preserves_destination_and_cash_legs(sw_client, sw_db, frozen, mx):  # noqa: F811
+    uid = mx["a"]["id"]
+    _transfer(sw_db, uid, mx["php"], mx["php_card"], 1_500, _d(6), "PHP", description="Pay PHP card")
+    row = _row(_timeline(sw_client, mx["a"], account_id=mx["php"]), "PHP")
+    pay = _event(row, "Pay PHP card")
+    assert pay["amount"] == -1_500
+    assert pay["accounts"] == [_leg(mx["php"], "PHP Checking", -1_500, "PHP")]
+    assert pay["to_account"] == _dest(mx["php_card"], "PHP Card", "PHP")
+    move = _event(row, "Top up savings")
+    assert move["amount"] == -(MOVE + FEE)
+    assert move["accounts"] == [_leg(mx["php"], "PHP Checking", -(MOVE + FEE), "PHP"),
+                                _leg(mx["php_sav"], "PHP Savings", MOVE, "PHP")]
+    assert move["to_account"] is None
+
+
+@pytest.mark.parametrize("kind", ["loan", "wallet"])
+def test_pending_transfer_names_loan_or_wallet_destination(sw_client, sw_db, frozen, mx,  # noqa: F811
+                                                           kind):
+    uid = mx["a"]["id"]
+    dest, name = _non_cash(sw_db, mx, kind)
+    _transfer(sw_db, uid, mx["php"], dest, 2_500, _d(6), "PHP", description="Pending payment")
+    paid = _event(_row(_timeline(sw_client, mx["a"]), "PHP"), "Pending payment")
+    assert (paid["source"], paid["amount"]) == ("transaction", -2_500)
+    assert paid["accounts"] == [_leg(mx["php"], "PHP Checking", -2_500, "PHP")]
+    assert paid["to_account"] == _dest(dest, name, "PHP")
+
+
+def test_timeline_preserves_unaffected_event_shapes(sw, sw_client, frozen, mx):  # noqa: F811
+    body = _timeline(sw_client, mx["a"])
+    php, usd = _row(body, "PHP"), _row(body, "USD")
+    for row in (php, usd):
+        for e in row["events"]:
+            assert set(e) - LABELS == FULL_KEYS, e
+    for row, name in ((php, "PHP rent"), (php, "PHP income"), (php, "Top up savings"),
+                      (php, "Pending PHP to USD"), (usd, "Pending PHP to USD"),
+                      (usd, "USD to PHP"), (php, "USD to PHP"), (usd, "Accountless")):
+        assert _event(row, name)["to_account"] is None, (row["currency"], name)
+
+    # A limited event outside the hidden-loan cases keeps its exact shape: the
+    # owner's expense on the joint account, read by a viewer.
+    sw_post(sw_client, sw["a"], "/transactions/", {
+        "account_id": sw["joint"], "amount": 300, "transaction_type": "debit",
+        "transaction_date": "2026-11-08T00:00:00", "is_posted": False,
+        "description": "Owner spend"})
+    viewer = _get(sw_client, sw["v"], "/forecast/timeline", days=DAYS)
+    limited = [e for e in viewer["events"] if e.get("view") == "limited"]
+    assert [(e["kind"], e["cash_delta"]) for e in limited] == [("expense", -300)]
+    for e in limited:
+        assert set(e) == LIMITED_EVENT_KEYS | {"running_balance"}
