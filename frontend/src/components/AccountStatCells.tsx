@@ -60,6 +60,10 @@ function UsedBar({ fill }: { fill: number }) {
   )
 }
 
+/** `value` when the API sent a finite number, else null: an older or partial snapshot may leave a figure out. */
+const finite = (value: number | null | undefined): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+
 /** What stands in for Available and Used when the credit figures are not shown. */
 export type CreditFallback = 'pending' | 'error' | 'unavailable' | null
 
@@ -86,10 +90,13 @@ export function CreditCells({
 }) {
   const shown = fallback === null ? credit : undefined
   if (!shown && limit === null && fallback === null) return null
-  const figure = shown ? formatSigned(shown.available_now, shown.currency) : null
+  // A snapshot without an available figure shows neither Available nor Used (a real zero still shows).
+  const availableNow = finite(shown?.available_now)
+  const figure = shown && availableNow !== null ? formatSigned(availableNow, shown.currency) : null
   const available = shown && figure !== null ? (shown.complete ? figure : `at most ${figure}`) : null
-  const used = shown ? usedPercent({ limit: shown.limit, available: shown.available_now, complete: shown.complete }) : null
-  const withPlanned = shown ? availableCreditText(shown).withPlanned : null
+  const used = shown ? usedPercent({ limit: shown.limit, available: availableNow, complete: shown.complete }) : null
+  const withPlanned =
+    shown && availableNow !== null && finite(shown.available_with_planned) !== null ? availableCreditText(shown).withPlanned : null
   const hasCells = available !== null || limit !== null || used !== null
 
   return (
