@@ -23,6 +23,7 @@ import { HouseholdLinks } from '../components/household/HouseholdLinks'
 import { StatementsPanel } from '../components/StatementsPanel'
 import { CreditCells, StatCell, StatSection } from '../components/AccountStatCells'
 import { statementLine } from '../utils/statementLine'
+import { limitEntries } from '../utils/sharedLimitGroups'
 import type { CreditFallback } from '../components/AccountStatCells'
 import { StatusText } from '../components/StatusText'
 import { apiErrorMessage } from '../utils/apiError'
@@ -230,6 +231,89 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
       </OpenArea>
       <TransactionsLink account={account} />
     </article>
+  )
+}
+
+/**
+ * A compact card inside a shared-limit group: the heading, whether it holds the shared limit or uses the holder's, its
+ * details and its own balance. It has no Limit cell; the group's header carries the shared figures.
+ */
+function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder: Account; onOpen: (account: Account) => void }) {
+  const holds = account.id === holder.id
+  return (
+    <article
+      className={`card p-3 ${isAccountActive(account) ? '' : 'opacity-60'}`}
+      data-testid="account-card"
+      data-account-id={account.id}
+    >
+      <OpenArea account={account} onOpen={onOpen}>
+        <div className="space-y-2">
+          <CardHeading account={account} />
+          {holds ? (
+            <p className="text-sm text-body" data-testid={`account-holds-limit-${account.id}`}>
+              Holds the limit
+            </p>
+          ) : (
+            <p className="text-sm text-body" data-testid={`account-shares-limit-${account.id}`}>
+              Uses {holder.name}&apos;s limit
+            </p>
+          )}
+          <CardDetails account={account} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+            <StatSection testId="balance-section">
+              <dl>
+                <BalanceCell account={account} />
+              </dl>
+            </StatSection>
+          </div>
+        </div>
+      </OpenArea>
+      <TransactionsLink account={account} />
+    </article>
+  )
+}
+
+/**
+ * The credit cards that share one limit, outlined together under "Shared limit · <holder>": the shared Available,
+ * Limit and Used from the holder's credit (the API serves every card in the group the same pooled figures), then the
+ * holder and its members as compact cards. While the credit loads, or when it failed, the header says so once, under
+ * the holder's id. When the API serves no figures for the group (the caller cannot manage every card in it), the header
+ * says "Credit details unavailable". Either way it keeps the holder's limit when the account list shows it.
+ */
+function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
+  holder: Account
+  members: Account[]
+  credit?: CardCredit
+  creditPhase: QueryPhase
+  onOpen: (account: Account) => void
+}) {
+  const fallback: CreditFallback =
+    creditPhase === 'error' ? 'error' : credit ? null : creditPhase === 'pending' ? 'pending' : 'unavailable'
+  const limit = fallback === null && credit ? credit.limit : holder.credit_limit ?? null
+  const headingId = `shared-limit-heading-${holder.id}`
+  return (
+    <div
+      className="space-y-3 rounded-md border border-line p-3 sm:p-4"
+      role="group"
+      aria-labelledby={headingId}
+      data-testid={`shared-limit-group-${holder.id}`}
+    >
+      <h4 id={headingId} className="text-sm font-semibold text-ink" data-testid="shared-limit-heading">
+        Shared limit · {holder.name}
+      </h4>
+      <CreditCells
+        id={holder.id}
+        credit={credit}
+        limit={limit}
+        currency={holder.currency as CurrencyCode}
+        fallback={fallback}
+      />
+      <div className="grid grid-cols-1 gap-2">
+        {[holder, ...members].map((account) => (
+          <LimitMemberCard key={account.id} account={account} holder={holder} onOpen={onOpen} />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -864,17 +948,29 @@ export function AccountsPage() {
         <h3 className="text-sm font-semibold text-muted">
           {label} ({inGroup.length})
         </h3>
+        {/* Cards that share a limit sit together where the holder sorts; the count above counts cards. */}
         <div className="grid grid-cols-1 gap-3">
-          {inGroup.map((account) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              credit={creditById.get(account.id)}
-              creditPhase={creditPhase}
-              holderName={limitHolderName(account)}
-              onOpen={openActionModal}
-            />
-          ))}
+          {limitEntries(inGroup).map((entry) =>
+            entry.kind === 'group' ? (
+              <SharedLimitGroup
+                key={`group-${entry.holder.id}`}
+                holder={entry.holder}
+                members={entry.members}
+                credit={creditById.get(entry.holder.id)}
+                creditPhase={creditPhase}
+                onOpen={openActionModal}
+              />
+            ) : (
+              <AccountCard
+                key={entry.account.id}
+                account={entry.account}
+                credit={creditById.get(entry.account.id)}
+                creditPhase={creditPhase}
+                holderName={limitHolderName(entry.account)}
+                onOpen={openActionModal}
+              />
+            ),
+          )}
         </div>
       </div>
     ))
