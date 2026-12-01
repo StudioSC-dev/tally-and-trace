@@ -877,10 +877,11 @@ def build_timeline(opening, events: List[dict]) -> dict:
             out_events[-1].update({k: e.get(k) for k in (
                 "view", "face_amount", "currency", "account", "kind", "overdue",
                 "original_date")})
-        for key in ("row", "cash_currency", "accounts"):
+        for key in ("row", "cash_currency", "accounts", "to_account"):
             if key in e:
-                # A per-currency run's listing row and currency, and the
-                # accounts the event moves cash on, for serialisers.
+                # A per-currency run's listing row and currency, the accounts
+                # the event moves cash on and the non-cash account it pays
+                # into, for serialisers.
                 out_events[-1][key] = e[key]
         if running < lowest:
             lowest = running
@@ -959,7 +960,7 @@ def _event(*, date, name, type, source, source_id, face_amount, legs: List[dict]
 # drops them unless asked (``detail``), so a default caller's events are unchanged.
 DETAIL_KEYS = ("leg_currencies", "rows", "cash_by_currency", "moved_by_currency",
                "estimate", "face_currency", "unconverted", "household_bucket", "event_uid",
-               "occurrence")
+               "occurrence", "destination_id")
 
 
 def _row(currency, amount, estimate=None) -> dict:
@@ -1085,6 +1086,12 @@ def _transfer_event(txn, cash_ids: set, card_ids: set,
     the rest of the cash leaves. The card's leg is never cash. Such an event is
     marked ``card_payment``.
 
+    ``destination_id`` (a detail key) is ``dst`` when it is one of the scope's
+    cards, loans or wallets (``card_ids``, ``loan_ids``, ``wallet_ids``), else
+    None: the account a payment goes into when no cash leg names it, taken from
+    the transfer itself, never from its legs (a leg left out as unconverted
+    looks the same as a non-cash one).
+
     A transfer FROM a credit card (a cash advance) is cash coming in on the
     receiving account: statements bill the advance plus its fee as a charge on the
     card, so the statement payable repays it later.
@@ -1150,6 +1157,7 @@ def _transfer_event(txn, cash_ids: set, card_ids: set,
     if src_cash and dst in (known_loan_ids | loan_ids):
         # Paying a loan from cash is spending (principal and interest), so a payable.
         extra = {**extra, "loan_payment": True}
+    extra = {**extra, "destination_id": dst if dst in (card_ids | loan_ids | wallet_ids) else None}
     hidden = dst in hidden_loan_ids
     if not hidden:
         extra = {**extra, "transfer_fee": _money(fee)}
@@ -1635,6 +1643,7 @@ def collect_events(
             face_amount=-p["amount"],
             legs=legs,
             origin=(Account, p["source_id"]),  # the card
+            destination_id=card.id,
             **extra,
         ), leg_currencies, rows, card.currency)
         if access.access_map().of(card) == TAG_VIEWER:
@@ -1765,6 +1774,7 @@ def collect_events(
             face_amount=-p["amount"],
             legs=legs,
             origin=(Account, p["source_id"]),  # the loan
+            destination_id=p["source_id"] if p["source_id"] in loan_ids else None,
             **extra,
         ), leg_currencies, rows, loans_by_id[p["source_id"]].currency)
         if hidden:
@@ -1922,7 +1932,7 @@ def _household_events(db: Session, redactor, user_id: int, grant, scope: list,
 
 # Keys a limited event never carries: the hidden source's id and details.
 _LIMITED_DROPPED = ("transfer_fee", "statement_close", "statement_balance", "loan_due_date",
-                    "occurrence")
+                    "occurrence", "destination_id")
 
 
 def _limit(e: dict, redactor, *, name: str, currency, kind: str) -> dict:
@@ -2879,6 +2889,7 @@ class Projection:
         self.opening_by_account = {
             a.id: Decimal(str(a.balance)) for a in self.accounts if counts_as_cash(a, plain_ids)}
         self.names = {a.id: a.name for a in self.accounts}
+        self.account_currency = {a.id: _code(a.currency) for a in self.accounts}
         self.money = Money(ctx.db, ctx.fx)
         self.money.seed(self.accounts)
         self.currencies = _CurrencyLookup(self.money)
@@ -2892,7 +2903,8 @@ class Projection:
         Each event keeps only its legs in ``currency``, its ``amount`` is that
         currency's cash, and ``moved`` its money moved; with ``rows`` it also
         carries its listing ``row`` in that currency. ``accounts`` names every
-        cash leg, in any currency (``_event_accounts``).
+        cash leg, in any currency (``_event_accounts``), and ``to_account`` the
+        card, loan or wallet it pays into (``Projection.to_account``).
         """
         opening = {a: v for a, v in self.opening_by_account.items()
                    if self.money.currency_of(a) == currency}
@@ -2905,6 +2917,7 @@ class Projection:
                            if c == currency],
                   "cash_currency": currency,
                   "accounts": _event_accounts(e["legs"], self.names, e["leg_currencies"]),
+                  "to_account": self.to_account(e.get("destination_id")),
                   "amount": e["cash_by_currency"][currency],
                   "moved": e["moved_by_currency"].get(currency, Decimal("0"))}
             if rows:
@@ -2912,6 +2925,17 @@ class Projection:
                                  _row(currency, abs(ev["amount"])))
             events.append(ev)
         return opening, events
+
+    def to_account(self, account_id: Optional[int]) -> Optional[dict]:
+        """The card, loan or wallet an event pays into (STU-807), for the
+        timeline's Account column: ``{account_id, account_name, currency}``,
+        or None. Name and currency come from the scope's accounts only, so a
+        destination outside the scope (an inactive wallet, say) is None.
+        """
+        if account_id is None or account_id not in self.names:
+            return None
+        return {"account_id": account_id, "account_name": self.names[account_id],
+                "currency": self.account_currency[account_id]}
 
     def run_currencies(self) -> List[str]:
         """Every currency with an opening account or cash, the default first."""
@@ -3451,4 +3475,5 @@ def _timeline_event(e: dict, index: int) -> dict:
         "event_id": f"e{index}",
         "running_balance": f(e["running_balance"]),
         "accounts": [{**a, "amount": f(a["amount"])} for a in e.get("accounts") or ()],
+        "to_account": e.get("to_account"),
     }
