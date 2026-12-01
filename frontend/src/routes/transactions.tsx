@@ -47,6 +47,7 @@ import type { InstallmentField } from '../components/transactions/installmentFie
 import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
+import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { keepsRetainedActual } from '../utils/retainedActual'
@@ -201,6 +202,9 @@ const paysLoan = (transaction: DetailedTransaction | null, accountId: number | u
 // Whether a row is a loan payment: `loan` / `not_loan`, `pending` while its
 // destination is being looked up, `unavailable` when that lookup found nothing.
 type LoanPaymentStatus = 'loan' | 'not_loan' | 'pending' | 'unavailable'
+
+// Editing, posting or reverting a row waits until it is classified; a row whose destination can't be found is read-only.
+const lockedBy = (status: LoanPaymentStatus): boolean => status === 'pending' || status === 'unavailable'
 
 const NO_PERMISSIONS: RecordPermissions = {
   can_edit: false,
@@ -1320,21 +1324,39 @@ export function TransactionsPage() {
   const actionLoanStatus: LoanPaymentStatus = actionTransaction
     ? loanPaymentStatus(actionTransaction)
     : 'not_loan'
-  const actionLocked = actionLoanStatus === 'pending' || actionLoanStatus === 'unavailable'
+  const actionLocked = lockedBy(actionLoanStatus)
   // Every control follows the row's server-computed flags, never its view kind.
   const actionPermissions = actionTransaction?.permissions ?? NO_PERMISSIONS
+  // What the action modal would offer an unposted row, as its buttons decide (STU-811): Delete transaction follows
+  // its permission alone; Mark as posted and Edit transaction also wait for the row to be classified, so a transfer
+  // whose destination is still being looked up is `checking`, and one whose destination can't be found has neither.
+  const transactionOffer = useCallback(
+    (transaction: Transaction): TransactionOffer => {
+      const { can_post, can_edit, can_delete } = transaction.permissions
+      if (can_delete) {
+        return 'actions'
+      }
+      if (!can_edit && (transaction.is_posted || !can_post)) {
+        return 'read_only'
+      }
+      const status = loanPaymentStatus(transaction)
+      return status === 'pending' ? 'checking' : lockedBy(status) ? 'read_only' : 'actions'
+    },
+    [loanPaymentStatus]
+  )
 
-  useEffect(() => {
-    if (!accountsData) {
-      return
-    }
-    for (const transaction of [actionTransaction, editingTransaction]) {
-      const destinationId = transaction && !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
-      if (!transaction || destinationId == null || loanPaymentStatus(transaction) !== 'pending') {
-        continue
+  // Looks a transfer's destination up by id when it is not in `accounts`, once at a time, so the row can be classified.
+  const lookUpDestination = useCallback(
+    (transaction: Transaction) => {
+      if (!accountsData) {
+        return
+      }
+      const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
+      if (destinationId == null || loanPaymentStatus(transaction) !== 'pending') {
+        return
       }
       if (destinationLookups.current.has(destinationId)) {
-        continue
+        return
       }
       destinationLookups.current.add(destinationId)
       triggerAccount(destinationId, true)
@@ -1350,8 +1372,17 @@ export function TransactionsPage() {
         .finally(() => {
           destinationLookups.current.delete(destinationId)
         })
+    },
+    [accountsData, loanPaymentStatus, triggerAccount]
+  )
+
+  useEffect(() => {
+    for (const transaction of [actionTransaction, editingTransaction]) {
+      if (transaction) {
+        lookUpDestination(transaction)
+      }
     }
-  }, [accountsData, actionTransaction, editingTransaction, loanPaymentStatus, triggerAccount])
+  }, [actionTransaction, editingTransaction, lookUpDestination])
 
   // The fee once `account` is picked as the destination of the form's transfer.
   const destinationTransferFee = (account: Account, fee: number | undefined) => {
@@ -3096,6 +3127,8 @@ export function TransactionsPage() {
         }}
         onChanged={() => void refreshListsRef.current()}
         onOpenTransaction={openActionModal}
+        transactionOffer={transactionOffer}
+        onCheckTransaction={lookUpDestination}
         onSeeScheduled={seeScheduled}
         accountCurrencies={accountCurrencies}
       />
