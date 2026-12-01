@@ -805,6 +805,9 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     # links that would make a chain or a cycle take turns.
     db_account = locking.lock_accounts(
         db, [db_account.id, update_data.get("shares_limit_with_account_id")])[db_account.id]
+    # Before the business-rule guards, so a non-credit result with a network is the 422
+    # whatever else the account holds (a shared limit, routing).
+    _validate_card_network(update_data, db_account)
 
     # Tags: the caller's own only, on an account whose settings they may change.
     tag_ids = update_data.pop("tag_ids", None)
@@ -827,7 +830,6 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     _validate_spending_wallet(db, update_data, db_account)
     _validate_loan(db, update_data, db_account)
     _validate_minimum_due_rule(update_data, account_update.minimum_due_rule, db_account)
-    _validate_card_network(update_data, db_account)
     stored_first = db_account.loan_first_payment_date
     stored_terms = loan_svc.due_terms(db_account)
     for field, value in update_data.items():
