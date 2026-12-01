@@ -1072,6 +1072,16 @@ export interface WishlistOutlookMonth {
   this_item: number | null
   /** Null whenever `existing_installments` or `this_item` is. */
   total: number | null
+  /**
+   * That month's projected net from the cash-flow forecast, in the item's currency.
+   * Null when the forecast has nothing in that currency (the outlook's `note` says so).
+   */
+  disposable: number | null
+  /**
+   * `disposable` less `this_item`; `disposable` itself for an item whose installment
+   * entry exists (already in the forecast). Null when either figure is null.
+   */
+  net_difference: number | null
 }
 
 /** This item alone (its monthly amount, or the full price) against its rate (`available`). */

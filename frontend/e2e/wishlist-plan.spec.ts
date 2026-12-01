@@ -366,27 +366,29 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     expect(api.requests().filter((r) => r.includes('/readiness'))).toEqual([])
   })
 
-  test('AC6: the outlook table leaves what the outlook\'s available figure has after the item', async ({ page }) => {
+  test('AC6: the outlook table\'s last column is the API\'s net difference for the month', async ({ page }) => {
     const phone = ITEM_BY_ID(IDS.phone)
     await open(page, PLAN_WITH_INSTALLMENT, [], [apiRoute<WishlistOutlook>('GET', outlookPath(phone.id), outlookOf(phone, 20000))])
     await cardOf(page, phone.id).getByRole('button', { name: 'Show outlook' }).click()
     const month = page.getByTestId('outlook-month-2026-04')
     await expect(month).toBeVisible()
-    // 20,000 available less the item's 4,000: never the recurring-entry figure (90,000) the answer still carries.
+    // STU-808: the month's net difference (20,000 disposable less the item's 4,000), never the recurring-entry figure
+    // (90,000) the answer still carries.
     await expect(month.locator('td').last()).toHaveText('₱16,000.00')
     await expect(page.getByTestId('outlook-month-2026-09').locator('td').last()).toHaveText('₱16,000.00')
     await shot(page, 'outlook-available')
   })
 
-  test('AC6: the leftover shows nothing when the outlook has no available figure', async ({ page }) => {
+  test('AC6: the net difference is a dash when the outlook has no figure for the month', async ({ page }) => {
     const phone = ITEM_BY_ID(IDS.phone)
     await open(page, PLAN_WITH_INSTALLMENT, [], [apiRoute<WishlistOutlook>('GET', outlookPath(phone.id), outlookOf(phone, null))])
     await cardOf(page, phone.id).getByRole('button', { name: 'Show outlook' }).click()
     const month = page.getByTestId('outlook-month-2026-04')
     await expect(month).toBeVisible()
-    // The other columns still show; the leftover cell is empty.
+    // The other columns still show; disposable income and the net difference are dashes (STU-808).
     await expect(month.locator('td').nth(1)).toHaveText('₱4,000.00')
-    await expect(month.locator('td').last()).toBeEmpty()
+    await expect(month.locator('td').nth(2)).toHaveText('—')
+    await expect(month.locator('td').last()).toHaveText('—')
   })
 
   test("AC7: each amount reads in its item's own currency", async ({ page }) => {

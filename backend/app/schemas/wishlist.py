@@ -215,6 +215,11 @@ class WishlistOutlookMonth(BaseModel):
     # the item's currency.
     this_item: Optional[float] = None
     total: Optional[float] = None
+    # STU-808: the month's forecast net in the item's currency (null with no
+    # forecast row in it), and that less this item's payment (``disposable`` itself
+    # once the item's installment entry exists; null when either is null).
+    disposable: Optional[float] = None
+    net_difference: Optional[float] = None
 
 
 class WishlistDisposableCheck(BaseModel):

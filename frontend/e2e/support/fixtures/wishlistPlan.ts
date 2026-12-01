@@ -248,7 +248,10 @@ export const PLAN_INSTALLMENTS_ONLY_NOT_ESTIMATED: WishlistPlan = {
 
 const MONTHS = ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09']
 
-/** An installment item's outlook: 4,000 a month for six months against `available`. */
+/**
+ * An installment item's outlook: 4,000 a month for six months against `available`. Each month's disposable income
+ * (STU-808) is `available` too, and its net difference that less the item's 4,000; both null with no `available`.
+ */
 export const outlookOf = (item: WishlistItem, available: number | null, over: Partial<WishlistOutlook> = {}): WishlistOutlook => ({
   item_id: item.id,
   currency: item.currency,
@@ -257,7 +260,10 @@ export const outlookOf = (item: WishlistItem, available: number | null, over: Pa
   installment_months: item.installment_months ?? null,
   monthly_amount: item.payment_plan === 'installment' ? 4000 : null,
   final_amount: item.payment_plan === 'installment' ? 4000 : null,
-  months: MONTHS.map((month) => ({ month, existing_installments: 1500, this_item: item.payment_plan === 'installment' ? 4000 : 0, total: item.payment_plan === 'installment' ? 5500 : 1500 })),
+  months: MONTHS.map((month) => {
+    const mine = item.payment_plan === 'installment' ? 4000 : 0
+    return { month, existing_installments: 1500, this_item: mine, total: 1500 + mine, disposable: available, net_difference: available == null ? null : available - mine }
+  }),
   disposable_check: {
     status: available == null ? 'unknown' : 'fits',
     currency: item.currency,
