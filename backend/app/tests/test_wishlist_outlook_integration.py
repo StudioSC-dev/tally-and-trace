@@ -9,12 +9,18 @@ remaining 18,000 is held). Posted last month on the bank (``fixtures/posted_flow
 40,000 in and 28,000 out, so net flow and free flow are 12,000 a month too: the
 disposable check compares an item with that rate (STU-789). Exchange rates: USD
 and PHP only (no EUR). Skips without a database.
+
+Each month's ``disposable`` is the cash-flow forecast's PHP net that month
+(STU-808): 40,000 - 25,000 = 15,000, less the 3,000 card payment in the
+installment's six months (its statement closes on the 15th and is due the
+25th, the same month), so 12,000 for six months, then 15,000.
 """
 from datetime import date
 
 import pytest
 
 from app.core.time import manila_today
+from app.services import forecast as forecast_svc
 from app.tests.conftest import API, sw_db_reachable, sw_post, sw_share
 from app.tests.fixtures import posted_flow
 
@@ -79,7 +85,85 @@ def test_installment_amounts_and_months(sw_client, ol):
     assert [m["existing_installments"] for m in months] == [3_000.0] * 6 + [0.0] * 18
     assert months[0]["total"] == 3_833.33
     assert months[23]["total"] == 833.41
+    assert [m["disposable"] for m in months] == [12_000.0] * 6 + [15_000.0] * 18
+    assert [m["net_difference"] for m in months] == (
+        [11_166.67] * 6 + [14_166.67] * 17 + [14_166.59])
     assert body["note"] is None
+
+
+def _cashflow_net(client, who, months, currency="PHP"):
+    """The forecast's net in ``currency`` per period after the first, with each
+    period's start month: what the outlook's rows read (STU-808)."""
+    r = client.get(f"{API}/forecast/cashflow?months={months}", headers=who["headers"])
+    assert r.status_code == 200, r.text
+    return [(p["period_start"][:7],
+             next(row["net"] for row in p["by_currency"] if row["currency"] == currency))
+            for p in r.json()["periods"][1:]]
+
+
+MONTH_KEYS = {"month", "existing_installments", "this_item", "total", "disposable",
+              "net_difference"}
+
+
+def test_installment_disposable_and_net_difference(sw_client, ol, monkeypatch):
+    client, a = sw_client, ol["a"]
+    runs = []
+    real = forecast_svc.cashflow_by_currency
+    monkeypatch.setattr(forecast_svc, "cashflow_by_currency",
+                        lambda *args, **kw: runs.append(kw.get("months")) or real(*args, **kw))
+    item = _item(client, a, 12_000, payment_plan="installment", installment_months=12,
+                 account_id=ol["card"])
+    body = _outlook(client, a, item)
+    months = body["months"]
+    # The forecast runs once per request, over the outlook's 12 months plus this one.
+    assert runs == [13]
+    monkeypatch.undo()
+    # Both fields survive the response model, on every row.
+    assert all(set(m) == MONTH_KEYS for m in months)
+    # Row i is the forecast's period i + 1: the same month, and its PHP net.
+    forecast = _cashflow_net(client, a, 13)
+    assert [(m["month"], m["disposable"]) for m in months] == forecast
+    assert [m["disposable"] for m in months] == [12_000.0] * 6 + [15_000.0] * 6
+    # Net difference subtracts only this item: the forecast already holds the
+    # running installment.
+    assert [m["net_difference"] for m in months] == [11_000.0] * 6 + [14_000.0] * 6
+    assert body["note"] is None
+
+
+def test_a_full_payment_subtracts_only_in_its_month(sw_client, ol):
+    client, a = sw_client, ol["a"]
+    body = _outlook(client, a, _item(client, a, 1_500, account_id=ol["bank"]))
+    months = body["months"]
+    assert [m["disposable"] for m in months] == [12_000.0] * 6 + [15_000.0] * 6
+    assert [m["net_difference"] for m in months] == (
+        [10_500.0] + [12_000.0] * 5 + [15_000.0] * 6)
+
+
+def test_a_purchased_items_net_difference_is_disposable(sw_client, ol):
+    client, a = sw_client, ol["a"]
+    item = _item(client, a, 6_000, payment_plan="installment", installment_months=3,
+                 account_id=ol["card"])
+    r = client.put(f"{API}/wishlist/{item}", json={"is_purchased": True},
+                   headers=a["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["installment_entry_id"] is not None
+    body = _outlook(client, a, item)
+    months = body["months"]
+    # Its own entry is in the forecast now, so it is not subtracted again.
+    assert [(m["month"], m["disposable"]) for m in months] == _cashflow_net(client, a, 13)
+    assert [m["net_difference"] for m in months] == [m["disposable"] for m in months]
+    assert any(m["this_item"] for m in months)
+
+
+def test_no_forecast_row_in_the_items_currency(sw_client, ol):
+    client, a = sw_client, ol["a"]
+    body = _outlook(client, a, _item(client, a, 300, "EUR", payment_plan="installment",
+                                     installment_months=3, account_id=ol["card"]))
+    months = body["months"]
+    assert all(set(m) == MONTH_KEYS for m in months)
+    assert [(m["disposable"], m["net_difference"]) for m in months] == [(None, None)] * 12
+    assert ("The cash-flow forecast has nothing in EUR, so those months show no "
+            "disposable income or net difference") in body["note"]
 
 
 def test_a_full_payment_shows_twelve_months(sw_client, ol):
