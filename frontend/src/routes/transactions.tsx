@@ -14,7 +14,7 @@ import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFo
 import { AUTOFILL_FIELDS, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, TransactionStatus } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { useToast } from '../hooks/useToast'
@@ -370,8 +370,28 @@ type TransactionDraft = {
  * pay later (STU-805) is `deferred`, with the chosen first-charge close (`YYYY-MM-DD`); a draft
  * saved before it has neither.
  */
-type InstallmentDraft = { on: boolean; total: string; months: string; deferred?: boolean; firstCharge?: string | null }
-const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '', deferred: false, firstCharge: null })
+type InstallmentDraft = {
+  on: boolean
+  total: string
+  months: string
+  deferred?: boolean
+  firstCharge?: string | null
+  basis?: DeferBasis | null
+}
+/**
+ * What a Buy now, pay later choice was worked out from: the card, purchase day and currency the
+ * user had, the card's statement cycle then (its close day is the plan's anchor) and the closes
+ * offered. It is kept while those inputs stay as they were, so a background refresh of the card
+ * neither moves the chosen close nor swaps the anchor the server checks (STU-805 AC6, AC14).
+ */
+type DeferBasis = {
+  accountId: number
+  purchaseDay: string
+  currency: Account['currency']
+  cycle: StatementCycleSettings
+  choices: string[]
+}
+const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '', deferred: false, firstCharge: null, basis: null })
 /** Why Buy now, pay later is off and disabled: every close it could offer has passed or is out of range. */
 const NO_FIRST_CHARGE = 'No first-charge dates are available for this purchase.'
 const INSTALLMENT_UNAVAILABLE = "Installments aren't available right now; the app may be updating. Try again in a moment."
@@ -513,6 +533,12 @@ export function TransactionsPage() {
   const submitterRef = useRef<HTMLElement | null>(null)
   // A refused save reopened by the toast's Edit: its error is shown once the form has rendered.
   const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; plan: boolean; superseded: boolean } | null>(null)
+  // A refused plan reopened by Edit fetches the card's close settings again: until they are
+  // applied, neither the buttons nor Enter submit (the stale anchor would be sent again). The ref
+  // names the refresh in flight (0: none); a reset form drops it.
+  const [deferRefreshing, setDeferRefreshing] = useState(false)
+  const deferRefresh = useRef(0)
+  const deferRefreshSeq = useRef(0)
   const transactionForm = useRef<HTMLFormElement>(null)
   // The controls the browser flagged in one submit attempt, in tree order.
   const invalidControls = useRef<Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>([])
@@ -1125,30 +1151,72 @@ export function TransactionsPage() {
   // Buy now, pay later (STU-805): on a card with a statement cycle, for a total in the card's
   // currency, the first charge can land on one of the closes after the purchase's own. Only
   // the plan is saved then. The choices follow the purchase date, the card and the currency.
-  const deferCard =
+  // A choice keeps the card settings it was made with (`DeferBasis`) until the user edits the
+  // purchase date, card, currency or toggle; only then are the choices worked out from the
+  // card as fetched now.
+  const freshDeferCard =
     installmentActive && selectedFormAccount && statementCloseDay(selectedFormAccount) !== null && installmentCurrency === selectedFormAccount.currency
       ? selectedFormAccount
       : null
-  const deferChoices = deferCard ? deferredCloses(deferCard, formData.transaction_date, partitionDay) : []
+  const freshDeferBasis: DeferBasis | null = freshDeferCard
+    ? {
+        accountId: freshDeferCard.id,
+        purchaseDay: formData.transaction_date,
+        currency: freshDeferCard.currency,
+        cycle: {
+          billing_cycle_start: freshDeferCard.billing_cycle_start,
+          due_date: freshDeferCard.due_date,
+          days_until_due_date: freshDeferCard.days_until_due_date,
+        },
+        choices: deferredCloses(freshDeferCard, formData.transaction_date, partitionDay),
+      }
+    : null
+  const storedBasis = installment.basis ?? null
+  const keptDeferBasis =
+    storedBasis &&
+    installmentActive &&
+    selectedFormAccount?.id === storedBasis.accountId &&
+    formData.transaction_date === storedBasis.purchaseDay &&
+    installmentCurrency === storedBasis.currency
+      ? storedBasis
+      : null
+  if (installment.deferred ? keptDeferBasis === null : storedBasis !== null && keptDeferBasis === null) {
+    // The inputs the choice was made from changed (or a refused draft's settings were dropped):
+    // the choices are the card's as fetched now. Hidden or disabled, the choice is cleared (a save
+    // is then today's); a close no longer offered gives way to the earliest one.
+    const fresh = freshDeferBasis
+    if (installment.deferred && fresh && fresh.choices.length > 0) {
+      setInstallment((prev) => ({
+        ...prev,
+        basis: fresh,
+        firstCharge: fresh.choices.includes(prev.firstCharge ?? '') ? prev.firstCharge : fresh.choices[0],
+      }))
+    } else {
+      setInstallment((prev) => ({ ...prev, deferred: false, firstCharge: null, basis: null }))
+    }
+  }
+  const deferBasis = keptDeferBasis ?? freshDeferBasis
+  const deferChoices = deferBasis?.choices ?? []
   const deferUsable = deferChoices.length > 0
-  // Hidden or disabled, the choice is cleared (a save is then today's); a close no longer offered
-  // gives way to the earliest one.
-  if (installment.deferred && !deferUsable) {
-    setInstallment((prev) => ({ ...prev, deferred: false, firstCharge: null }))
-  } else if (installment.deferred && !deferChoices.includes(installment.firstCharge ?? '')) {
+  if (installment.deferred && keptDeferBasis && deferUsable && !deferChoices.includes(installment.firstCharge ?? '')) {
     setInstallment((prev) => ({ ...prev, firstCharge: deferChoices[0] }))
   }
   const firstCharge =
-    installment.deferred && deferUsable
+    installment.deferred && keptDeferBasis && deferUsable
       ? deferChoices.includes(installment.firstCharge ?? '') ? (installment.firstCharge as string) : deferChoices[0]
       : null
-  const installmentDeferral: InstallmentDeferral | null = deferCard
+  const installmentDeferral: InstallmentDeferral | null = deferBasis
     ? {
         on: firstCharge !== null,
         disabledReason: deferUsable ? null : NO_FIRST_CHARGE,
         choices: deferChoices.map((day) => ({ day, label: firstChargeLabel(day, partitionDay) })),
         selected: firstCharge,
-        onToggle: (on) => changeInstallment({ deferred: on, firstCharge: on ? deferChoices[0] ?? null : null }),
+        onToggle: (on) =>
+          changeInstallment(
+            on && deferBasis.choices.length > 0
+              ? { deferred: true, firstCharge: deferBasis.choices[0], basis: deferBasis }
+              : { deferred: false, firstCharge: null, basis: null },
+          ),
         onSelect: (day) => changeInstallment({ firstCharge: day }),
       }
     : null
@@ -1157,7 +1225,12 @@ export function TransactionsPage() {
     const { split } = installmentInputState
     // A deferred plan's payments start on the chosen close; otherwise this transaction is the first.
     const draft = installmentScheduleDraft(`${firstCharge ?? formData.transaction_date}T00:00`, split.months)
-    const days = cappedPaymentDays(draft, repeatContext)
+    // A deferred plan is shown on the card's cycle the choice was made with, as it is saved.
+    const context: ScheduleContext =
+      firstCharge !== null && keptDeferBasis && selectedFormAccount
+        ? { ...repeatContext, account: { ...selectedFormAccount, ...keptDeferBasis.cycle } }
+        : repeatContext
+    const days = cappedPaymentDays(draft, context)
     if (!days || days.length !== split.months) return null
     return {
       first: formatCurrency(centavosToAmount(split.first), installmentCurrency),
@@ -1165,7 +1238,7 @@ export function TransactionsPage() {
       last: split.months > 1 && split.last !== split.monthly ? formatCurrency(centavosToAmount(split.last), installmentCurrency) : null,
       months: split.months,
       days,
-      onClose: scheduleState(draft, repeatContext).chargedOnClose,
+      onClose: scheduleState(draft, context).chargedOnClose,
       deferred: firstCharge !== null,
     }
   })()
@@ -1545,6 +1618,8 @@ export function TransactionsPage() {
     resetRepeat()
     resetInstallment()
     saveInFlight.current = false
+    deferRefresh.current = 0
+    setDeferRefreshing(false)
     setFocusRequest(null)
   }
 
@@ -1707,6 +1782,8 @@ export function TransactionsPage() {
     e.preventDefault()
     // A second submit in the same tick (the first already queued this save).
     if (saveInFlight.current) return
+    // A refused plan's card settings are still being fetched again.
+    if (deferRefresh.current !== 0) return
     setFormError(null)
     setFieldErrors({})
     setSavedNotice(null)
@@ -1729,7 +1806,9 @@ export function TransactionsPage() {
     }
     try {
       const transactionDateError = recordDateError(formData.transaction_date)
-      const postingDateError = formData.is_posted && formData.posting_date ? recordDateError(formData.posting_date) : null
+      // A deferred plan sends no transaction, so its posting date is not checked (it is kept for the toggle off).
+      const postingDateError =
+        formData.is_posted && formData.posting_date && firstCharge === null ? recordDateError(formData.posting_date) : null
       if (transactionDateError || postingDateError) {
         setDateErrors({
           ...(transactionDateError ? { transaction_date: transactionDateError } : {}),
@@ -1909,22 +1988,43 @@ export function TransactionsPage() {
       // Buy now, pay later (STU-805): no transaction. One card installment holds every payment,
       // the first on the chosen close, sent with the card's close day as its anchor; the last
       // payment absorbs the rounding difference (STU-658). One month is a one-payment plan.
+      // The anchor is the close day the choice was made with, even if the card was fetched again
+      // since: a changed close day is the server's to refuse (AC6), and a removed cycle still saves
+      // the plan on the chosen close (AC14).
       let planBody: BudgetEntryInput | null = null
-      const planCloseDay = deferCard ? statementCloseDay(deferCard) : null
-      if (installmentSplit?.ok && firstCharge !== null && deferCard && planCloseDay !== null) {
+      const planCloseDay = firstCharge !== null && deferBasis ? statementCloseDay(deferBasis.cycle) : null
+      if (installmentSplit?.ok && firstCharge !== null && deferBasis && planCloseDay !== null) {
+        // The page's Manila day can lag behind the clock: the chosen close must still be after
+        // Manila's today now. If it is not, nothing is saved; the choices are worked out again.
+        const liveChoices = deferredCloses(deferBasis.cycle, formData.transaction_date, manilaToday())
+        if (!liveChoices.includes(firstCharge)) {
+          const basis = deferBasis
+          setInstallment((prev) => ({
+            ...prev,
+            basis: { ...basis, choices: liveChoices },
+            deferred: liveChoices.length > 0,
+            firstCharge: liveChoices[0] ?? null,
+          }))
+          setInstallmentError(
+            liveChoices.length > 0
+              ? `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${formatEntryDate(liveChoices[0])} is selected now. Save again to use it.`
+              : `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${NO_FIRST_CHARGE}`,
+          )
+          return
+        }
         const { split } = installmentSplit
         planBody = {
           name: formData.description.trim(),
           entry_type: 'expense',
           amount: centavosToAmount(split.monthly),
           final_amount: centavosToAmount(split.last),
-          currency: deferCard.currency,
+          currency: deferBasis.currency,
           cadence: 'monthly',
           next_occurrence: toWireWallTime(`${firstCharge}T00:00`),
           anchor_day: planCloseDay,
           end_mode: 'after_occurrences',
           max_occurrences: split.months,
-          account_id: deferCard.id,
+          account_id: deferBasis.accountId,
           category_id: formData.category_id,
           allocation_id: formData.allocation_id,
           tag_ids: formData.tag_ids,
@@ -2136,8 +2236,18 @@ export function TransactionsPage() {
       // section's: its error shows there, and the card's close settings are fetched again, so the
       // First charge choices are worked out anew. Nothing is sent until Save.
       setInstallmentError(apiErrorMessage(pendingRefusal.error) || 'Could not save the installment plan. Please try again.')
-      void refetchAccounts()
-      setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
+      const refresh = ++deferRefreshSeq.current
+      deferRefresh.current = refresh
+      setDeferRefreshing(true)
+      const applyRefresh = () => {
+        if (deferRefresh.current !== refresh) return
+        // The draft's settings are dropped, so the choices are worked out from the card as fetched now.
+        setInstallment((prev) => ({ ...prev, basis: null }))
+        deferRefresh.current = 0
+        setDeferRefreshing(false)
+        setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
+      }
+      refetchAccounts().then(applyRefresh, applyRefresh)
       return
     }
     setFormError(apiErrorMessage(pendingRefusal.error) || 'Could not save the transaction. Please try again.')
@@ -4292,7 +4402,7 @@ export function TransactionsPage() {
                     min={RECORD_DATE_MIN}
                     max={recordDateMax()}
                     className="input-field focus-ring disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted"
-                    disabled={!formData.is_posted}
+                    disabled={!formData.is_posted || firstCharge !== null}
                     aria-invalid={dateErrors.posting_date ? true : undefined}
                     aria-describedby={dateErrors.posting_date ? 'posting-date-error' : undefined}
                     data-testid="posting-date"
@@ -4323,7 +4433,7 @@ export function TransactionsPage() {
                   <span>Mark as posted</span>
                 </label>
               </div>
-              {postedTouched && formData.is_posted && formData.transaction_date > localToday() && (
+              {postedTouched && formData.is_posted && firstCharge === null && formData.transaction_date > localToday() && (
                 <p className="-mt-2 text-xs text-muted" data-testid="future-posted-note">
                   This date is in the future. It will be saved as already posted.
                 </p>
@@ -4439,7 +4549,7 @@ export function TransactionsPage() {
               )}
               </fieldset>
               <div className="flex flex-wrap gap-3 pt-2">
-                <Button variant="primary" type="submit" className="flex-1">
+                <Button variant="primary" type="submit" className="flex-1" disabled={deferRefreshing}>
                   {editingTransaction ? 'Save changes' : 'Add transaction'}
                 </Button>
                 {!editingTransaction && (
@@ -4447,6 +4557,7 @@ export function TransactionsPage() {
                     variant="secondary"
                     type="submit"
                     className="flex-1"
+                    disabled={deferRefreshing}
                     data-testid="save-and-add-another"
                   >
                     Save and add another

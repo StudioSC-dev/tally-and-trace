@@ -12,6 +12,7 @@ import type {
   Category,
   DashboardDue,
   DescriptionSuggestion,
+  EntryOccurrences,
   FullBudgetEntry,
   FullTransaction,
   HouseholdShares,
@@ -248,10 +249,31 @@ const emptyDue: DashboardDue = {
 /** How the faked `POST /budget-entries/` answers each call: saved, a dropped connection, or the stale-close 422. */
 type PlanReply = 'ok' | 'drop' | 'stale'
 
-/** What the faked API holds now: the card's close day, and whether the plan was saved. */
+/** What the faked API holds now: the card's close day (null: no statement cycle), and whether the plan was saved. */
 interface World {
-  closeDay: number
+  /** The card's name: a new one in the form shows the page has applied a fresh account list. */
+  cardName: string
+  closeDay: number | null
   planSaved: boolean
+  /** The card's earlier plan offers Charged and Posted, whose save refreshes the accounts in the background. */
+  recordable: boolean
+}
+
+/** A gate a faked response waits behind until the test releases it. */
+interface Gate {
+  held: Promise<void> | null
+}
+
+/** Holds the responses behind `gate` from now on; the returned function releases them. */
+function hold(gate: Gate): () => void {
+  let release = (): void => undefined
+  gate.held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return () => {
+    gate.held = null
+    release()
+  }
 }
 
 /** One plan create the page sent: its body and its idempotency key. */
@@ -263,10 +285,10 @@ interface PlanCall {
 const stubs = (world: World): ApiRoute[] => [
   ...landingStubs().filter((r) => r.path !== '/accounts/' && r.path !== '/tags/'),
   queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () => {
-    const items = [checking, card(CARD_ID, 'Sample Visa', world.closeDay), card(OTHER_CARD_ID, 'Metro Mastercard', 24), card(PLAIN_CARD_ID, 'Plain Card', null)]
+    const items = [checking, card(CARD_ID, world.cardName, world.closeDay), card(OTHER_CARD_ID, 'Metro Mastercard', 24), card(PLAIN_CARD_ID, 'Plain Card', null)]
     return { items, total: items.length, has_more: false }
   }),
-  queryRoute<Account>('GET', `/accounts/${CARD_ID}`, () => card(CARD_ID, 'Sample Visa', world.closeDay)),
+  queryRoute<Account>('GET', `/accounts/${CARD_ID}`, () => card(CARD_ID, world.cardName, world.closeDay)),
   queryRoute<{ items: CardCredit[] }>('GET', '/cards/credit', () => ({ items: [credit(world.planSaved ? 10000 : 0)] })),
   queryRoute<CardCreditDetail>('GET', `/cards/${CARD_ID}/credit`, () => ({
     account_id: CARD_ID,
@@ -283,10 +305,32 @@ const stubs = (world: World): ApiRoute[] => [
   apiRoute<Tag[]>('GET', '/tags/', [tag]),
   apiRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', { items: [linkedEntry], total: 1, has_more: false }),
   queryRoute<InstallmentPlans>('GET', '/budget-entries/installment-plans', () => ({
-    items: world.planSaved ? [earlierPlan, planRow] : [earlierPlan],
+    items: [{ ...earlierPlan, recordable: world.recordable }, ...(world.planSaved ? [planRow] : [])],
     auto_post_scheduled: true,
     today: TODAY,
   })),
+  // The earlier plan, as Posted reads it.
+  apiRoute<FullBudgetEntry>('GET', `/budget-entries/${earlierPlan.entry_id}`, {
+    ...savedPlan,
+    id: earlierPlan.entry_id,
+    name: earlierPlan.name,
+    amount: earlierPlan.amount,
+    kind: 'installment',
+    anchor_day: 5,
+    next_occurrence: '2026-12-05T00:00:00',
+    max_occurrences: 6,
+    occurrences_paid: 4,
+  }),
+  queryRoute<EntryOccurrences>('GET', `/budget-entries/${earlierPlan.entry_id}/occurrences`, () => ({
+    entry_id: earlierPlan.entry_id,
+    today: TODAY,
+    capped: false,
+    kind: 'installment',
+    due_unposted: 0,
+    omitted: 0,
+    occurrences: [{ occurrence_date: '2026-12-05', effective_date: '2026-12-05', due: false, linked: null, skipped_before: 0 }],
+  })),
+  apiRoute<Transaction>('POST', `/budget-entries/${earlierPlan.entry_id}/materialize`, { ...savedTransaction, id: 72, description: 'Phone', amount: 1000 }, 201),
   apiRoute<DashboardDue>('GET', '/dashboard/due', emptyDue),
   apiRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', emptyPage<Transaction>()),
   apiRoute<{ items: DescriptionSuggestion[] }>('GET', '/transactions/description-suggestions', { items: [] }),
@@ -302,15 +346,39 @@ interface App {
   api: ApiMock
   world: World
   plans: PlanCall[]
+  /** Holds the plan create's answer (it is still counted in `plans`); the returned function sends it. */
+  holdPlan: () => () => void
+  /** Holds the account list's answer; the returned function sends it. */
+  holdAccounts: () => () => void
+  /** Holds Posted's answer on the card's earlier plan; the returned function sends it. */
+  holdPosted: () => () => void
 }
 
 /** Signs in, fixes the clock and fakes the API; the plan create answers with `replies` in turn (the last repeats). */
-async function openApp(page: Page, replies: PlanReply[] = ['ok']): Promise<App> {
-  const world: World = { closeDay: 5, planSaved: false }
+async function openApp(page: Page, replies: PlanReply[] = ['ok'], options: { now?: Date; recordable?: boolean } = {}): Promise<App> {
+  const world: World = { cardName: 'Sample Visa', closeDay: 5, planSaved: false, recordable: options.recordable ?? false }
   const plans: PlanCall[] = []
-  await page.clock.setFixedTime(NOW)
+  const planGate: Gate = { held: null }
+  const accountsGate: Gate = { held: null }
+  const postedGate: Gate = { held: null }
+  await page.clock.setFixedTime(options.now ?? NOW)
   await signedIn(page, user)
   const api = await mockApi(page, [], { allow: stubs(world) })
+  // Registered after the catch-all, so they are asked first; a released call falls through to it.
+  await page.route(
+    (url) => url.pathname === '/api/v1/accounts/',
+    async (route) => {
+      if (accountsGate.held) await accountsGate.held
+      await route.fallback()
+    },
+  )
+  await page.route(
+    (url) => url.pathname === `/api/v1/budget-entries/${earlierPlan.entry_id}/materialize`,
+    async (route) => {
+      if (postedGate.held) await postedGate.held
+      await route.fallback()
+    },
+  )
   // Registered after the catch-all, so it answers the plan create first; every other call falls through to it.
   await page.route(
     (url) => url.pathname === '/api/v1/budget-entries/',
@@ -322,6 +390,7 @@ async function openApp(page: Page, replies: PlanReply[] = ['ok']): Promise<App> 
       }
       plans.push({ body: request.postDataJSON() as Record<string, unknown>, idempotencyKey: request.headers()['idempotency-key'] })
       const reply = replies[Math.min(plans.length - 1, replies.length - 1)]
+      if (planGate.held) await planGate.held
       if (reply === 'drop') {
         await route.abort('failed')
         return
@@ -336,7 +405,7 @@ async function openApp(page: Page, replies: PlanReply[] = ['ok']): Promise<App> 
       await route.fulfill({ status: 201, json: savedPlan })
     },
   )
-  return { api, world, plans }
+  return { api, world, plans, holdPlan: () => hold(planGate), holdAccounts: () => hold(accountsGate), holdPosted: () => hold(postedGate) }
 }
 
 const dialogOf = (page: Page): Locator => page.locator('.modal-backdrop').last()
@@ -390,6 +459,26 @@ async function save(dialog: Locator): Promise<void> {
 }
 
 const savedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="saved"]')
+
+/**
+ * Records Posted on the card's earlier plan from the Due card, with its answer held. When the returned function
+ * releases it, the save lands and the page fetches the account list again in the background, as any Due-card save does.
+ */
+async function postEarlierPlanHeld(page: Page, app: App): Promise<() => void> {
+  await page.goto('/transactions')
+  await expandDue(page)
+  await page.getByTestId('due-tab-installments').click()
+  const row = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${earlierPlan.entry_id}"]`)
+  const release = app.holdPosted()
+  await row.getByTestId('due-posted').click()
+  const record = page.getByTestId('mark-paid-dialog')
+  await expect(record).toBeVisible()
+  const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith(`/budget-entries/${earlierPlan.entry_id}/materialize`))
+  await record.locator('[data-variant="primary"]').first().click()
+  await sent
+  await expect(record).toBeHidden()
+  return release
+}
 
 test('toggle_defaults_off_and_first_charge_lists_eligible_dates', async ({ page }) => {
   await openApp(page)
@@ -525,7 +614,7 @@ test('toggle_off_saves_purchase_as_payment_one', async ({ page }) => {
   // Both are today's save: this transaction is payment 1, dated the purchase day, and the entry holds the rest.
   for (const sent of api.bodies('POST', '/transactions/repeating') as Array<{ transaction: Record<string, unknown>; repeat: Record<string, unknown> }>) {
     expect(sent.transaction).toMatchObject({ account_id: CARD_ID, amount: 3333.33, description: 'Laptop', is_posted: true })
-    expect(String(sent.transaction.transaction_date)).toContain('2026-11-1')
+    expect(sent.transaction.transaction_date).toBe(`${TODAY}T00:00:00.000Z`)
     expect(sent.repeat).toMatchObject({ cadence: 'monthly', end_mode: 'after_occurrences', max_occurrences: 3, amount: 3333.33, final_amount: 3333.34 })
     expect(sent.repeat).not.toHaveProperty('anchor_day')
   }
@@ -611,7 +700,7 @@ test('deferred_save_retry_reuses_idempotency_key', async ({ page }) => {
 })
 
 test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
-  const { api, plans } = await openApp(page, ['stale', 'ok'])
+  const { api, plans, holdAccounts } = await openApp(page, ['stale', 'ok'])
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { description: 'Laptop', total: '10000', months: 3 })
   await deferToggle(dialog).check()
@@ -623,6 +712,8 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   await expect(failed).toContainText(STALE_CLOSE)
   expect(plans).toHaveLength(1)
   const accountReads = api.count('GET', '/accounts/')
+  // The card's settings are fetched again on Edit; their answer is held for now.
+  const releaseAccounts = holdAccounts()
   await failed.getByTestId('save-toast-edit').click()
 
   // The draft is back as typed, with the refusal shown in the Installment section.
@@ -634,9 +725,19 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   await expect(reopened.getByTestId('installment-error')).toHaveText(STALE_CLOSE)
   await expect(deferToggle(reopened)).toBeChecked()
 
+  // Until the fresh settings are applied, neither button nor Enter sends the old anchor again.
+  await expect(reopened.getByRole('button', { name: 'Add transaction', exact: true })).toBeDisabled()
+  await expect(reopened.getByTestId('save-and-add-another')).toBeDisabled()
+  await reopened.getByRole('textbox', { name: 'Purchase total' }).press('Enter')
+  await page.waitForTimeout(300)
+  expect(plans).toHaveLength(1)
+  await expect(firstCharge(reopened, '2027-02-05')).toHaveAttribute('aria-pressed', 'true')
+  releaseAccounts()
+
   // The card's close settings were fetched again (now the 24th): the choices are worked out anew, and Feb 5,
   // no longer a close, gives way to the earliest one.
   await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
+  await expect(reopened.getByRole('button', { name: 'Add transaction', exact: true })).toBeEnabled()
   await expect.poll(() => choiceLabels(reopened)).toEqual(['Dec 24', 'Jan 24, 2027', 'Feb 24, 2027'])
   await expect(firstCharge(reopened, '2026-12-24')).toHaveAttribute('aria-pressed', 'true')
   await expect(reopened.getByTestId('installment-preview-first')).toContainText('on Dec 24th, 2026')
@@ -650,8 +751,104 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   await expect(savedToast(page)).toContainText('Installment plan saved')
 })
 
-test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row_or_undo', async ({ page }) => {
+test('background_close_day_change_keeps_choice_and_sends_original_anchor', async ({ page }) => {
+  const app = await openApp(page, ['stale'], { recordable: true })
+  const { api, world, plans } = app
+  const releasePosted = await postEarlierPlanHeld(page, app)
+  const dialog = await openAdd(page)
+  await fillInstallment(dialog, { total: '10000', months: 3 })
+  await deferToggle(dialog).check()
+  await firstCharge(dialog, '2027-02-05').click()
+
+  // The card's close day changes while the form is open, and the page fetches the account list again.
+  world.closeDay = 24
+  world.cardName = 'Sample Visa Signature'
+  const accountReads = api.count('GET', '/accounts/')
+  releasePosted()
+  await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
+  await expect(dialog.locator('[data-field="account_id"] [data-picker-value]')).toContainText('Sample Visa Signature')
+
+  // The choice stays as it was made: the same closes, the same selection, the same preview.
+  await expect(deferToggle(dialog)).toBeChecked()
+  await expect.poll(() => choiceLabels(dialog)).toEqual(['Jan 5, 2027', 'Feb 5, 2027', 'Mar 5, 2027'])
+  await expect(firstCharge(dialog, '2027-02-05')).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByTestId('installment-preview-first')).toHaveText('First payment ₱3,333.33 on Feb 5th, 2027')
+
+  // Save sends the close day the choice was made with, so the server refuses it (AC6) and nothing is written.
+  await save(dialog)
+  await expect.poll(() => plans.length).toBe(1)
+  expect(plans[0].body).toMatchObject({ next_occurrence: '2027-02-05T00:00:00Z', anchor_day: 5, account_id: CARD_ID })
+  await expect(page.locator('[data-testid="save-toast"][data-state="failed"]')).toContainText(STALE_CLOSE)
+  expect(api.count('POST', '/transactions/')).toBe(0)
+  expect(api.count('POST', '/transactions/repeating')).toBe(0)
+})
+
+test('removed_cycle_while_open_saves_deferred_plan_on_selected_close', async ({ page }) => {
+  const app = await openApp(page, ['ok'], { recordable: true })
+  const { api, world, plans } = app
+  const releasePosted = await postEarlierPlanHeld(page, app)
+  const dialog = await openAdd(page)
+  await fillInstallment(dialog, { total: '10000', months: 3 })
+  await deferToggle(dialog).check()
+  await firstCharge(dialog, '2027-02-05').click()
+
+  // The card's statement cycle is removed while the form is open, and the page fetches the account list again.
+  world.closeDay = null
+  world.cardName = 'Sample Visa Signature'
+  const accountReads = api.count('GET', '/accounts/')
+  releasePosted()
+  await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
+  await expect(dialog.locator('[data-field="account_id"] [data-picker-value]')).toContainText('Sample Visa Signature')
+
+  // The toggle and the chosen close stay.
+  await expect(deferToggle(dialog)).toBeChecked()
+  await expect(firstCharge(dialog, '2027-02-05')).toHaveAttribute('aria-pressed', 'true')
+
+  // Save still creates the deferred plan on the chosen close, and no transaction.
+  await save(dialog)
+  await expect.poll(() => plans.length).toBe(1)
+  expect(plans[0].body).toMatchObject({ next_occurrence: '2027-02-05T00:00:00Z', anchor_day: 5, account_id: CARD_ID, max_occurrences: 3 })
+  // The earlier plan's Posted has its own toast.
+  await expect(savedToast(page).filter({ hasText: 'Installment plan saved' })).toBeVisible()
+  expect(api.count('POST', '/transactions/')).toBe(0)
+  expect(api.count('POST', '/transactions/repeating')).toBe(0)
+})
+
+test('deferred_plan_disables_posting_date_and_skips_its_check', async ({ page }) => {
   const { api, plans } = await openApp(page)
+  const dialog = await openAdd(page)
+  await fillInstallment(dialog, { total: '10000', months: 3 })
+  // A future purchase marked as posted, with a posting date past the entry limit.
+  await setPurchaseDate(dialog, '2026-11-25')
+  await dialog.getByText('Mark as posted', { exact: true }).click()
+  await expect(dialog.getByTestId('future-posted-note')).toBeVisible()
+  const posting = dialog.getByTestId('posting-date')
+  await posting.fill('2099-01-01')
+
+  // Deferred, the save sends no transaction: the posting date is disabled (its value kept) and its hint is hidden.
+  await deferToggle(dialog).check()
+  await expect(posting).toBeDisabled()
+  await expect(posting).toHaveValue('2099-01-01')
+  await expect(dialog.getByTestId('future-posted-note')).toHaveCount(0)
+
+  // Off again, both come back as they were.
+  await deferToggle(dialog).uncheck()
+  await expect(posting).toBeEnabled()
+  await expect(posting).toHaveValue('2099-01-01')
+  await expect(dialog.getByTestId('future-posted-note')).toBeVisible()
+
+  // On again, Save is not stopped by the posting date: the plan is sent.
+  await deferToggle(dialog).check()
+  await save(dialog)
+  await expect.poll(() => plans.length).toBe(1)
+  expect(plans[0].body).toMatchObject({ next_occurrence: '2027-01-05T00:00:00Z', anchor_day: 5 })
+  await expect(savedToast(page)).toContainText('Installment plan saved')
+  expect(api.count('POST', '/transactions/')).toBe(0)
+  expect(api.count('POST', '/transactions/repeating')).toBe(0)
+})
+
+test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row_or_undo', async ({ page }) => {
+  const { api, plans, holdPlan } = await openApp(page)
   // The card's credit is read first (on its page), then the app moves to Transactions without a reload, so a
   // credit figure shown later comes from a refetch, not from the first read.
   await page.goto(`/accounts/${CARD_ID}`)
@@ -673,7 +870,16 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await firstCharge(dialog, '2027-02-05').click()
   const requests: Request[] = []
   page.on('request', (request) => requests.push(request))
+  const releasePlan = holdPlan()
   await save(dialog)
+
+  // While the plan's answer is held (the save is in flight), no transaction placeholder or row is shown.
+  await expect.poll(() => plans.length).toBe(1)
+  await expect(dialog).toBeHidden()
+  await expect(savedToast(page)).toHaveCount(0)
+  await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
+  await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
+  releasePlan()
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
   const toast = savedToast(page)
@@ -682,7 +888,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await expect(toast.getByTestId('save-toast-view')).toHaveCount(0)
   expect(plans).toHaveLength(1)
 
-  // No transaction row or "Saving…" placeholder, at any point, and no transaction request.
+  // No transaction row or "Saving…" placeholder after the save either, and no transaction request.
   await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
   await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
   expect(requests.filter((r) => r.method() !== 'GET' && /\/api\/v1\/transactions/.test(r.url()))).toHaveLength(0)
@@ -783,4 +989,43 @@ test('one_month_saves_a_plan_when_deferred_and_a_transaction_when_off', async ({
   expect(api.bodies('POST', '/transactions/')[0]).toMatchObject({ account_id: CARD_ID, amount: 4500, description: 'Headphones' })
   expect(api.count('POST', '/transactions/repeating')).toBe(0)
   expect(plans).toHaveLength(1)
+})
+
+// A browser outside Manila: its own day lags Manila's, and the page's cached Manila day can lag the clock.
+test.describe('outside Manila', () => {
+  test.use({ timezoneId: 'America/New_York' })
+
+  test('first_charge_that_became_manila_today_is_not_saved', async ({ page }) => {
+    // Two minutes before Manila's midnight into Nov 24 (still the morning of Nov 23 in New York).
+    const { api, plans } = await openApp(page, ['ok'], { now: new Date('2026-11-23T23:58:00+08:00') })
+    const dialog = await openAdd(page)
+    await fillInstallment(dialog, { card: 'Metro Mastercard', total: '9000', months: 3 })
+    // Bought Oct 20: its own close is Oct 24, so the closes offered are Nov 24, Dec 24 and Jan 24.
+    await setPurchaseDate(dialog, '2026-10-20')
+    await deferToggle(dialog).check()
+    expect(await choiceLabels(dialog)).toEqual(['Nov 24', 'Dec 24', 'Jan 24, 2027'])
+    await expect(firstCharge(dialog, '2026-11-24')).toHaveAttribute('aria-pressed', 'true')
+
+    // Manila's midnight passes with the form open: Nov 24 is Manila's today, so it can no longer be the first charge.
+    await page.clock.setFixedTime(new Date('2026-11-24T00:01:00+08:00'))
+    await save(dialog)
+
+    // Nothing is saved: the choice is worked out again, the earliest close now offered is selected, and the error says why.
+    await expect(dialog.getByTestId('installment-error')).toHaveText(
+      'The first charge can no longer be on Nov 24th, 2026: that statement has closed. Dec 24th, 2026 is selected now. Save again to use it.',
+    )
+    await expect.poll(() => choiceLabels(dialog)).toEqual(['Dec 24', 'Jan 24, 2027'])
+    await expect(firstCharge(dialog, '2026-12-24')).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByTestId('installment-preview-first')).toHaveText('First payment ₱3,000.00 on Dec 24th, 2026')
+    await page.waitForTimeout(300)
+    expect(plans).toHaveLength(0)
+
+    // Saving again sends the plan on the close now selected.
+    await save(dialog)
+    await expect.poll(() => plans.length).toBe(1)
+    expect(plans[0].body).toMatchObject({ next_occurrence: '2026-12-24T00:00:00Z', anchor_day: 24, account_id: OTHER_CARD_ID })
+    await expect(savedToast(page)).toContainText('Installment plan saved')
+    expect(api.count('POST', '/transactions/')).toBe(0)
+    expect(api.count('POST', '/transactions/repeating')).toBe(0)
+  })
 })
