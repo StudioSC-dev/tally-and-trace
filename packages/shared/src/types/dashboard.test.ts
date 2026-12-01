@@ -326,7 +326,10 @@ describe('wishlist responses on free flow (STU-789)', () => {
   it('types the outlook disposable check with basis and available', () => {
     const base = {
       item_id: 1, currency: 'PHP', payment_plan: 'full' as const, estimated_cost: 15000,
-      months: [{ month: '2026-12', existing_installments: 0.0, this_item: 15000.0, total: 15000.0 }],
+      months: [
+        { month: '2026-12', existing_installments: 0.0, this_item: 15000.0, total: 15000.0, disposable: 20000.0, net_difference: 5000.0 },
+        { month: '2027-01', existing_installments: 0.0, this_item: 0.0, total: 0.0, disposable: null, net_difference: null },
+      ],
       note: null, credit_check: null,
     }
     const old = {
