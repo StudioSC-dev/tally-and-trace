@@ -280,15 +280,23 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
  * the holder's id. When the API serves no figures for the group (the caller cannot manage every card in it), the header
  * says "Credit details unavailable". Either way it keeps the holder's limit when the account list shows it.
  */
-function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
+function SharedLimitGroup({ holder, members, credit, creditPhase, refreshing, onOpen }: {
   holder: Account
   members: Account[]
   credit?: CardCredit
   creditPhase: QueryPhase
+  /** The credit is being fetched again: the group waits for the new figures rather than show the cached ones. */
+  refreshing: boolean
   onOpen: (account: Account) => void
 }) {
   const fallback: CreditFallback =
-    creditPhase === 'error' ? 'error' : credit ? null : creditPhase === 'pending' ? 'pending' : 'unavailable'
+    creditPhase === 'error'
+      ? 'error'
+      : creditPhase === 'pending' || refreshing
+        ? 'pending'
+        : credit
+          ? null
+          : 'unavailable'
   const limit = fallback === null && credit ? credit.limit : holder.credit_limit ?? null
   const headingId = `shared-limit-heading-${holder.id}`
   return (
@@ -596,6 +604,15 @@ export function AccountsPage() {
       creditById.get(account.id)?.shared_with?.find((c) => c.account_id === holderId)?.name ??
       null
     )
+  }
+  // A card's figures from GET /cards/credit, only while the account list still says the caller manages the card and
+  // every card it shares a limit with (`also`, and the credit's own `shared_with`): the API serves no figures
+  // otherwise, so cached ones never outlive a permission change.
+  const usableCredit = (account: Account, also: Account[] = []): CardCredit | undefined => {
+    const credit = creditById.get(account.id)
+    if (!credit) return undefined
+    const shared = (credit.shared_with ?? []).map((c) => routingAccounts.find((a) => a.id === c.account_id))
+    return [account, ...also, ...shared].every((a) => a !== undefined && servesCredit(a)) ? credit : undefined
   }
   // The cards the form's card may share its limit with, and, on an edit, the cards already
   // sharing its own limit (they carry the link, so it is changed on them).
@@ -956,15 +973,16 @@ export function AccountsPage() {
                 key={`group-${entry.holder.id}`}
                 holder={entry.holder}
                 members={entry.members}
-                credit={creditById.get(entry.holder.id)}
+                credit={usableCredit(entry.holder, entry.members)}
                 creditPhase={creditPhase}
+                refreshing={cardCreditsQuery.isFetching}
                 onOpen={openActionModal}
               />
             ) : (
               <AccountCard
                 key={entry.account.id}
                 account={entry.account}
-                credit={creditById.get(entry.account.id)}
+                credit={usableCredit(entry.account)}
                 creditPhase={creditPhase}
                 holderName={limitHolderName(entry.account)}
                 onOpen={openActionModal}
