@@ -580,8 +580,10 @@ export function AccountsPage() {
   const [householdSettled, setHouseholdSettled] = useState(false)
   if (!householdSettled && householdPhase !== 'pending') setHouseholdSettled(true)
   const hasHouseholdViews = (householdViews?.length ?? 0) > 0
+  // The same coverage as the list itself (the API maximum), so a holder's name and a card's permissions are found
+  // whatever the tag filter hides.
   const { data: allAccountsData } = useGetAccountsQuery(
-    { limit: 100 },
+    { limit },
     { skip: !isAuthenticated || selectedTag === undefined },
   )
   const routingAccounts = selectedTag === undefined ? accounts : allAccountsData?.items ?? accounts
