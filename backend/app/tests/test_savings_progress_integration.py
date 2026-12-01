@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy import event
 
+import app.routers.transactions as transactions_module
 from app.tests.conftest import API, sw_db_reachable, sw_post
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
@@ -413,10 +414,12 @@ def test_an_update_changes_the_currency_and_the_figure_follows(world):
     assert r.status_code == 200 and r.json()["currency"] == "PHP"
 
 
-def test_a_budgets_total_is_converted_to_its_currency(world):
+def test_a_budgets_total_is_converted_to_its_currency(world, monkeypatch):
     """Each currency's subtotal is converted to the budget's currency on read (STU-795):
     500 PHP at 58 PHP per USD is 8.62 USD."""
     client, me = world["client"], world["me"]
+    # Pin the clock inside the November 2026 period, or the budgets roll to a later month.
+    monkeypatch.setattr(transactions_module, "naive_utc_now", lambda: datetime(2026, 11, 20, 4, 0))
     budget = {"category_ids": [world["other"]]}
     period = {"period_frequency": "monthly", "period_start": "2026-11-01T00:00:00"}
     php = _allocation(client, me, budget, world["checking"], kind="budget", **period)
