@@ -309,6 +309,9 @@ describe('usedPercent', () => {
     expect(used?.text).toBe('31%')
     expect(used?.fill).toBeCloseTo(31.25, 10)
     expect(usedPercent({ limit: 30000, available: 10000, complete: true })?.text).toBe('67%')
+    // Just inside an edge, the figure never reads as the edge itself.
+    expect(usedPercent({ limit: 10000, available: 9970 })?.text).toBe('1%')
+    expect(usedPercent({ limit: 10000, available: 40 })?.text).toBe('99%')
   })
 
   it('usedPercent omits missing and zero limits', () => {
@@ -327,8 +330,11 @@ describe('usedPercent', () => {
     expect(usedPercent({ limit: 10000, available: -2000 })).toEqual({ percent: 120, fill: 100, qualifier: null, text: '120%' })
     // Available above the limit: the calculated negative percentage, with an empty bar.
     expect(usedPercent({ limit: 10000, available: 12000 })).toEqual({ percent: -20, fill: 0, qualifier: null, text: '−20%' })
-    // A negative share that rounds to zero is not signed.
-    expect(usedPercent({ limit: 10000, available: 10001 })?.text).toBe('0%')
+    // Just past an edge, the figure rounds away from it rather than onto it.
+    expect(usedPercent({ limit: 10000, available: 10025 })?.text).toBe('−1%')
+    expect(usedPercent({ limit: 10000, available: 10001 })?.text).toBe('−1%')
+    expect(usedPercent({ limit: 10000, available: -25 })?.text).toBe('101%')
+    expect(usedPercent({ limit: 10000, available: -25 })?.fill).toBe(100)
   })
 
   it('usedPercent qualifies incomplete usage', () => {
@@ -339,6 +345,10 @@ describe('usedPercent', () => {
       text: 'at least 25%',
     })
     expect(usedPercent({ limit: 10000, available: -2000, complete: false })?.text).toBe('at least 120%')
+    // A lower bound rounds down, never up.
+    expect(usedPercent({ limit: 30000, available: 10000, complete: false })?.text).toBe('at least 66%')
+    expect(usedPercent({ limit: 10000, available: 40, complete: false })?.text).toBe('at least 99%')
+    expect(usedPercent({ limit: 10000, available: 10025, complete: false })?.text).toBe('at least −1%')
     expect(usedPercent({ limit: 0, available: 0, complete: false })).toBeNull()
   })
 })

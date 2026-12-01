@@ -169,7 +169,10 @@ export interface UsedCredit {
   fill: number
   /** "at least" when the credit data is incomplete, since its available figure is then "at most". */
   qualifier: 'at least' | null
-  /** The cell's figure, rounded to a whole percent: "25%", "at least 25%", "120%" or "−20%" (a minus sign, U+2212). */
+  /**
+   * The cell's figure as a whole percent: "25%", "at least 25%", "120%" or "−20%" (a minus sign, U+2212). It reads 0%
+   * or 100% only when the share is exactly that, and an "at least" figure is rounded down.
+   */
   text: string
 }
 
@@ -189,8 +192,15 @@ export function usedPercent(credit: {
   }
   const percent = ((limit - available) / limit) * 100
   const fill = Math.min(Math.max(percent, 0), 100)
-  const shown = Math.round(percent)
-  // A share that rounds to zero is never signed.
+  // Float noise is dropped first, so an exact share such as 25% is not floored to 24%.
+  const exact = Math.round(percent * 1e6) / 1e6
+  // "at least" is a lower bound, so an incomplete share rounds down: 66.7% reads "at least 66%".
+  let shown = complete ? Math.round(exact) : Math.floor(exact)
+  // A share that is not exactly 0% or 100% never reads as one: it rounds away from that edge, so −0.25% reads
+  // "−1%", 0.3% "1%", 99.6% "99%" and 100.25% "101%".
+  if (complete) {
+    for (const edge of [0, 100]) if (shown === edge && exact !== edge) shown = exact > edge ? edge + 1 : edge - 1
+  }
   const figure = `${shown < 0 ? '−' : ''}${Math.abs(shown)}%`
   const qualifier = complete ? null : 'at least'
   return { percent, fill, qualifier, text: qualifier ? `${qualifier} ${figure}` : figure }
