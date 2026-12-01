@@ -230,7 +230,7 @@
             "look": ""
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAccountsAdd accountTagAll tagsHouseholdJapan tripAccountBalanceStatusIndividual (5)Debit (2)BPI PayrollcheckingActiveCurrency: PHP₱84,250.40ActiveTransactionsMetrobank SavingssavingsActiveCurrency: PHP₱212,600.00ActiveTransactionsCredit (1)HSBC Red MastercardcreditActiveCurrency: PHPLimit ₱120,000.00+21 days to due−₱18,742.30ActiveTransactionsE-wallet (1)GCashe walletActiveCurrency: PHPNot counted₱3,415.75ActiveTransactionsCash (1)Cash on handcashActiveCurrency: PHPNot counted₱1,860.00ActiveTransactionsShared (1)Debit (1)BDO Joint householdcheckingActiveCurrency: PHPEditorShared by Jun R.₱46,380.50ActiveTransactionsShowing 6 of 6 accountsDashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAccountsAdd accountTagAll tagsHouseholdJapan tripIndividual (5)Debit (2)BPI PayrollCheckingPHPActiveBalance₱84,250.40TransactionsMetrobank SavingsSavingsPHPActiveBalance₱212,600.00TransactionsCredit (1)HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days laterTransactionsE-wallet (1)GCashE-walletPHPActiveNot countedBalance₱3,415.75TransactionsCash (1)Cash on handCashPHPActiveNot countedBalance₱1,860.00TransactionsShared (1)Debit (1)BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50TransactionsShowing 6 of 6 accountsDashboardAccountsTransactionsAllocations"
       },
       "allocation-actions": {
         "controls": [
@@ -3897,7 +3897,7 @@
       "account-create | Create account | 1": {
         "fields": [],
         "rows": [
-          "Maya savingscheckingActiveCurrency: PHP₱0.00ActiveTransactions"
+          "Maya savingsCheckingPHPActiveBalance₱0.00Transactions"
         ],
         "url": "/accounts",
         "dialogs": 0,
@@ -12277,7 +12277,7 @@
             "look": ""
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAccountsAdd accountTagAll tagsHouseholdJapan tripAccountBalanceStatusIndividual (5)Debit (2)BPI PayrollcheckingActiveCurrency: PHP₱84,250.40ActiveTransactionsMetrobank SavingssavingsActiveCurrency: PHP₱212,600.00ActiveTransactionsCredit (1)HSBC Red MastercardcreditActiveCurrency: PHPLimit ₱120,000.00+21 days to due−₱18,742.30ActiveTransactionsE-wallet (1)GCashe walletActiveCurrency: PHPNot counted₱3,415.75ActiveTransactionsCash (1)Cash on handcashActiveCurrency: PHPNot counted₱1,860.00ActiveTransactionsShared (1)Debit (1)BDO Joint householdcheckingActiveCurrency: PHPEditorShared by Jun R.₱46,380.50ActiveTransactionsShowing 6 of 6 accountsDashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAccountsAdd accountTagAll tagsHouseholdJapan tripIndividual (5)Debit (2)BPI PayrollCheckingPHPActiveBalance₱84,250.40TransactionsMetrobank SavingsSavingsPHPActiveBalance₱212,600.00TransactionsCredit (1)HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days laterTransactionsE-wallet (1)GCashE-walletPHPActiveNot countedBalance₱3,415.75TransactionsCash (1)Cash on handCashPHPActiveNot countedBalance₱1,860.00TransactionsShared (1)Debit (1)BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50TransactionsShowing 6 of 6 accountsDashboardAccountsTransactionsAllocations"
       },
       "allocation-actions": {
         "controls": [
@@ -15906,7 +15906,7 @@
       "account-create | Create account | 1": {
         "fields": [],
         "rows": [
-          "Maya savingscheckingActiveCurrency: PHP₱0.00ActiveTransactions"
+          "Maya savingsCheckingPHPActiveBalance₱0.00Transactions"
         ],
         "url": "/accounts",
         "dialogs": 0,

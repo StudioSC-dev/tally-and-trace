@@ -10,7 +10,7 @@ import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneratio
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
-import { LoanActions, LoanDueDates, LoanSettlement, LoanSummary } from '../components/LoanPanel'
+import { LoanActions, LoanDueDates, LoanFigures, LoanSettlement, LoanSummary } from '../components/LoanPanel'
 import { TagChips } from '../components/TagChips'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
@@ -21,8 +21,10 @@ import { ShareDialog } from '../components/ShareDialog'
 import { SharedWithMe } from '../components/SharedWithMe'
 import { HouseholdLinks } from '../components/household/HouseholdLinks'
 import { StatementsPanel } from '../components/StatementsPanel'
-import { CreditSummary } from '../components/CreditSummary'
-import { Skeleton } from '../components/Loading'
+import { CreditCells, StatCell, StatSection } from '../components/AccountStatCells'
+import { statementLine } from '../utils/statementLine'
+import type { CreditFallback } from '../components/AccountStatCells'
+import { StatusText } from '../components/StatusText'
 import { apiErrorMessage } from '../utils/apiError'
 import { closeDayChanged, ordinalDay } from '../utils/closeDaySummary'
 import { CloseDayDialog } from '../components/CloseDayDialog'
@@ -59,120 +61,174 @@ const servesCredit = (account: Account): boolean =>
   hasCreditLimit(account) &&
   account.permissions.can_edit_settings
 
+/** Each account type as the card's quiet meta names it. */
+const TYPE_LABELS: Record<Account['account_type'], string> = {
+  checking: 'Checking',
+  savings: 'Savings',
+  credit: 'Credit card',
+  e_wallet: 'E-wallet',
+  cash: 'Cash',
+  loan: 'Loan',
+}
+
 /**
- * One account row. A click (or Enter/Space) hands the account to `onOpen`. `creditPhase` is
- * the card credits query's phase: a row it serves holds the headline's place while it is
- * pending and says so when it fails.
+ * The card's name row: an empty logo slot beside a credit card's name (the card network logo goes there), the name,
+ * the type and currency as quiet meta, and the status as a dot and a word.
  */
-function AccountCard({ account, credit, creditPhase, sharedWith, onOpen }: {
-  account: Account
-  credit?: CardCredit
-  /** The names of the cards this one shares a limit with: the card it points at, or the cards pointing at it. */
-  sharedWith: readonly string[]
-  creditPhase: QueryPhase
-  onOpen: (account: Account) => void
-}) {
-  const managed = servesCredit(account)
+function CardHeading({ account }: { account: Account }) {
+  const active = isAccountActive(account)
   return (
-    <article className={`card p-4 sm:p-5 ${isAccountActive(account) ? '' : 'opacity-60'}`}>
-      <div
-        className="cursor-pointer focus-ring"
-        onClick={() => onOpen(account)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            onOpen(account)
-          }
-        }}
-      >
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_160px] md:items-center md:gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3 md:block">
-              <div>
-                <p className="text-base font-semibold text-ink">{account.name}</p>
-                <p className="text-sm text-muted capitalize">{account.account_type.replace('_', ' ')}</p>
-                {account.description && (
-                  <p className="text-sm text-body mt-1">{account.description}</p>
-                )}
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${ isAccountActive(account) ? 'text-ink' : 'bg-sunken text-body' } md:hidden`}
-              >
-                {isAccountActive(account) ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-
-            {account.account_type === 'loan' && account.permissions.can_view_details && <LoanSummary account={account} />}
-
-            {managed && creditPhase === 'error' ? (
-              <p className="text-xs text-muted" data-testid={`account-credit-error-${account.id}`}>
-                Available credit could not be loaded
-              </p>
-            ) : credit ? (
-              <div data-testid={`account-credit-${account.id}`}>
-                <CreditSummary credit={credit} compact />
-              </div>
-            ) : managed && creditPhase === 'pending' ? (
-              <div data-testid={`account-credit-pending-${account.id}`}>
-                <Skeleton className="h-4 w-32" />
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap gap-2 text-xs text-body">
-              <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
-                Currency: {account.currency}
-              </span>
-              {account.is_spending_wallet && <NotCountedTag />}
-              <AccountRoleBadge account={account} />
-              <TagChips tags={account.tags} />
-              {account.account_type === 'credit' && account.credit_limit != null && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
-                  Limit {formatCurrency(account.credit_limit, account.currency as CurrencyCode)}
-                  {sharedWith.length > 0 && ' · shared'}
-                </span>
-              )}
-              {account.account_type === 'credit' && account.shares_limit_with_account_id != null && sharedWith.length > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink" data-testid={`account-shares-limit-${account.id}`}>
-                  Shares limit with {joinNames(sharedWith)}
-                </span>
-              )}
-              {account.account_type === 'credit' && account.days_until_due_date && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 text-ink">
-                  +{account.days_until_due_date} days to due
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="text-right space-y-2">
-            <p className={`text-lg font-bold ${balanceClass(account.balance)}`}>
-              {formatBalance(account.balance, account.currency as CurrencyCode)}
-            </p>
-            {account.account_type === 'credit' && account.due_date && (
-              <p className="text-xs text-muted">Statement due every {account.due_date}th</p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap justify-end gap-2">
-            <span className={`hidden md:inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${isAccountActive(account) ? 'text-ink' : 'bg-sunken text-body'}`}>
-              {isAccountActive(account) ? 'Active' : 'Inactive'}
-            </span>
-          </div>
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-2">
+        {account.account_type === 'credit' && <span className="shrink-0 empty:hidden" data-testid="account-logo-slot" />}
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-ink" data-testid="account-name">{account.name}</p>
+          <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
+            <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
+            <span data-testid="account-currency">{account.currency}</span>
+          </p>
         </div>
       </div>
-      <div className="mt-3 flex justify-end">
-        <Link
-          to="/accounts/$accountId"
-          params={{ accountId: String(account.id) }}
-          aria-label={`View transactions for ${account.name}`}
-          className="text-sm font-medium text-ink hover:underline focus-ring"
-          data-testid={`account-detail-link-${account.id}`}
-        >
-          Transactions
-        </Link>
-      </div>
+      <StatusText tone={active ? 'ok' : 'muted'} className="shrink-0" data-testid="account-status">
+        {active ? 'Active' : 'Inactive'}
+      </StatusText>
+    </div>
+  )
+}
+
+/** The card's description, then its chips: the spending-wallet mark, the caller's role on a shared account, its tags. */
+function CardDetails({ account }: { account: Account }) {
+  const hasChips = account.is_spending_wallet === true || account.my_role !== 'owner' || account.tags.length > 0
+  return (
+    <>
+      {account.description && (
+        <p className="text-sm text-body" data-testid="account-description">{account.description}</p>
+      )}
+      {hasChips && (
+        <div className="flex flex-wrap gap-2 text-xs text-body">
+          {account.is_spending_wallet && <NotCountedTag />}
+          <AccountRoleBadge account={account} />
+          <TagChips tags={account.tags} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The account's balance as a stat cell: ink, or red when it is below zero. */
+function BalanceCell({ account }: { account: Account }) {
+  return (
+    <StatCell label="Balance" cell="balance" testId="account-balance" figureClass={balanceClass(account.balance)}>
+      {formatBalance(account.balance, account.currency as CurrencyCode)}
+    </StatCell>
+  )
+}
+
+/** The part of a card that opens the account's modal: a click, Enter or Space hands the account to `onOpen`. */
+function OpenArea({ account, onOpen, children }: { account: Account; onOpen: (account: Account) => void; children: React.ReactNode }) {
+  return (
+    <div
+      className="cursor-pointer focus-ring"
+      onClick={() => onOpen(account)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen(account)
+        }
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** The link to the account's transactions page, under the part that opens the modal. */
+function TransactionsLink({ account }: { account: Account }) {
+  return (
+    <div className="mt-3 flex justify-end">
+      <Link
+        to="/accounts/$accountId"
+        params={{ accountId: String(account.id) }}
+        aria-label={`View transactions for ${account.name}`}
+        className="text-sm font-medium text-ink hover:underline focus-ring"
+        data-testid={`account-detail-link-${account.id}`}
+      >
+        Transactions
+      </Link>
+    </div>
+  )
+}
+
+/**
+ * One account card, its figures as labelled stat cells in tinted sections. Cash, checking, e-wallet and savings show
+ * one Balance section; a credit card a Balance section, a Credit section (Available, Limit, Used) and its statement
+ * line; a loan one section (`LoanFigures`). `creditPhase` is the card credits query's phase: a card it serves holds
+ * the place of Available and Used while it is pending and says so when it fails. A card that uses another card's limit
+ * has no Limit cell of its own; it names the holder (`holderName`, when known) and its Used reads the API's shared
+ * limit.
+ */
+function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
+  account: Account
+  credit?: CardCredit
+  creditPhase: QueryPhase
+  /** The card whose limit this one uses, by name; null when it uses none, or the name is not known. */
+  holderName: string | null
+  onOpen: (account: Account) => void
+}) {
+  const isCredit = account.account_type === 'credit'
+  const linked = isCredit && account.shares_limit_with_account_id != null
+  const managed = servesCredit(account)
+  const fallback: CreditFallback =
+    managed && creditPhase === 'error' ? 'error' : credit ? null : managed && creditPhase === 'pending' ? 'pending' : null
+  const statement = isCredit ? statementLine(account) : null
+  return (
+    <article
+      className={`card p-4 sm:p-5 ${isAccountActive(account) ? '' : 'opacity-60'}`}
+      data-testid="account-card"
+      data-account-id={account.id}
+    >
+      <OpenArea account={account} onOpen={onOpen}>
+        <div className="space-y-3">
+          <CardHeading account={account} />
+          {linked && holderName && (
+            <p className="text-sm text-body" data-testid={`account-shares-limit-${account.id}`}>
+              Uses {holderName}&apos;s limit
+            </p>
+          )}
+          <CardDetails account={account} />
+          {/* Four columns from sm up, so the Balance sections of every card line up. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+            {account.account_type === 'loan' ? (
+              <div className="sm:col-span-3">
+                <LoanFigures account={account} />
+              </div>
+            ) : (
+              <StatSection testId="balance-section">
+                <dl>
+                  <BalanceCell account={account} />
+                </dl>
+              </StatSection>
+            )}
+            {isCredit && (
+              <div className="sm:col-span-3">
+                <CreditCells
+                  id={account.id}
+                  credit={credit}
+                  limit={linked ? null : account.credit_limit ?? null}
+                  currency={account.currency as CurrencyCode}
+                  fallback={fallback}
+                />
+              </div>
+            )}
+          </div>
+          {statement && (
+            <p className="text-xs text-muted" data-testid="account-statement">{statement}</p>
+          )}
+        </div>
+      </OpenArea>
+      <TransactionsLink account={account} />
     </article>
   )
 }
@@ -446,6 +502,17 @@ export function AccountsPage() {
     account.shares_limit_with_account_id != null
       ? routingAccounts.filter((a) => a.id === account.shares_limit_with_account_id).map((a) => a.name)
       : routingAccounts.filter((a) => a.shares_limit_with_account_id === account.id).map((a) => a.name)
+  // The name of the card whose limit `account` uses: from the account list, else the API's credit data for the
+  // card. Null when it uses none (or its link is not shown to the caller) or neither names it.
+  const limitHolderName = (account: Account): string | null => {
+    const holderId = account.account_type === 'credit' ? account.shares_limit_with_account_id : null
+    if (holderId == null) return null
+    return (
+      routingAccounts.find((a) => a.id === holderId)?.name ??
+      creditById.get(account.id)?.shared_with?.find((c) => c.account_id === holderId)?.name ??
+      null
+    )
+  }
   // The cards the form's card may share its limit with, and, on an edit, the cards already
   // sharing its own limit (they carry the link, so it is changed on them).
   const limitTargets = sharedLimitTargets(routingAccounts, {
@@ -804,7 +871,7 @@ export function AccountsPage() {
               account={account}
               credit={creditById.get(account.id)}
               creditPhase={creditPhase}
-              sharedWith={sharedWithNames(account)}
+              holderName={limitHolderName(account)}
               onOpen={openActionModal}
             />
           ))}
@@ -859,13 +926,7 @@ export function AccountsPage() {
           // A filter result, not an empty list: it stays as it was.
           <div className="card p-6 text-center text-muted">No accounts have this tag.</div>
         )
-      ) : (
-        <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_160px] items-center gap-3 px-4 text-xs font-semibold text-muted -mb-4">
-          <span>Account</span>
-          <span className="text-right">Balance</span>
-          <span className="text-right">Status</span>
-        </div>
-      )}
+      ) : null}
 
       {individualSection && renderSection(individualSection)}
 

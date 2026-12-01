@@ -13,7 +13,7 @@
 //   (b) a subscription larger than the credit shows "Would exceed available credit"
 //   (c) a planned payment (a pending transfer into the card, dated today + 3) shows
 //       "with planned payment by <date>", on the card and on the charge it covers
-//   (d) the Accounts card rows show "Available ..." from the same API
+//   (d) the Accounts card rows show the Available cell from the same API
 //   (e) the edit form stores a bank preset (BDO), its edited floor, and None clears it;
 //       Security Bank's empty effective date is handled
 //   (f) an editor and a viewer see no credit text, and /cards/{id}/credit is 404
@@ -225,9 +225,9 @@ async function plannedPayment(browser) {
   await ctx.close()
 }
 
-// (d) The Accounts card rows show "Available ...".
+// (d) The Accounts card rows show the Available cell.
 async function accountsRows(browser) {
-  console.log('\n=== (d) the Accounts card rows show "Available ..."')
+  console.log('\n=== (d) the Accounts card rows show the Available cell')
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/accounts`)
@@ -237,13 +237,13 @@ async function accountsRows(browser) {
     const credit = await cardCredit(owner, c.id)
     const row = accountRow(page, c.name)
     const text = (await row.locator(`[data-testid="account-credit-${c.id}"] [data-testid="credit-available"]`).textContent())?.trim()
-    check(`(d) ${c.name} reads the API's available_now`, text, `Available ${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`)
+    check(`(d) ${c.name} reads the API's available_now`, text, `${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`)
   }
   const plannedLine = accountRow(page, cardC.name).locator('[data-testid="credit-with-planned"]')
   const creditC = await cardCredit(owner, cardC.id)
   check('(d) the planned-payment flag is on the card that has one',
     (await plannedLine.textContent())?.trim(), `${peso(creditC.available_with_planned)} with planned payment by ${fmt(plannedDay)}`)
-  check('(d) the checking account has no credit line', await accountRow(page, bank.name).locator('[data-testid="credit-summary"]').count(), 0)
+  check('(d) the checking account has no Credit section', await accountRow(page, bank.name).locator('[data-testid="credit-section"]').count(), 0)
   await ctx.close()
 }
 
@@ -325,7 +325,8 @@ async function othersSeeNoCredit(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.locator('article').first().waitFor()
     await settle(page)
-    check(`(f) ${who}: no credit line on the Accounts page`, await page.locator('[data-testid="credit-summary"]').count(), 0)
+    check(`(f) ${who}: no Available or Used cell on the Accounts page`,
+      await page.locator('[data-testid="credit-available"], [data-testid="credit-used"]').count(), 0)
     await ctx.close()
   }
 }
