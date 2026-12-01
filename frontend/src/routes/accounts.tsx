@@ -83,7 +83,7 @@ function CardHeading({ account }: { account: Account }) {
       <div className="flex min-w-0 items-start gap-2">
         {account.account_type === 'credit' && <span className="shrink-0 empty:hidden" data-testid="account-logo-slot" />}
         <div className="min-w-0">
-          <p className="text-base font-semibold text-ink" data-testid="account-name">{account.name}</p>
+          <p className={`text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
           <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
             <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
             <span data-testid="account-currency">{account.currency}</span>
@@ -186,7 +186,7 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
   const statement = isCredit ? statementLine(account) : null
   return (
     <article
-      className={`card p-4 sm:p-5 ${isAccountActive(account) ? '' : 'opacity-60'}`}
+      className="card p-4 sm:p-5"
       data-testid="account-card"
       data-account-id={account.id}
     >
@@ -242,7 +242,7 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
   const holds = account.id === holder.id
   return (
     <article
-      className={`card p-3 ${isAccountActive(account) ? '' : 'opacity-60'}`}
+      className="card p-3"
       data-testid="account-card"
       data-account-id={account.id}
     >
