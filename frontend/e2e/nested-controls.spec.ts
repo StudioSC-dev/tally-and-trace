@@ -17,6 +17,7 @@ import type { BudgetEntry, FullBudgetEntry, PaginatedResponse, SharedFullBudgetE
 import { a11y } from './support/a11y'
 import {
   budgetEntriesFor,
+  dueRowRoutes,
   household,
   householdDialogRoutes,
   householdSaveRoutes,
@@ -26,12 +27,14 @@ import {
   mockHousehold,
   TAG_OVERFLOW,
   withStatusStates,
+  withDueRowOpeners,
   withTagOverflow,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 
 const BASELINE = fileURLToPath(new URL('./nested-controls.baseline.json', import.meta.url))
 const RECORD = process.env.NESTED_RECORD === '1'
@@ -618,3 +621,35 @@ test('transaction rows preserve appearance and pointer behaviour: "+N" shows the
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   expect(await actionDialog(page).count(), 'Enter on "+N" opens no action dialog').toBe(0)
 })
+
+// ─── STU-811 AC7 ────────────────────────────────────────────────────────────────────────────────
+
+/** The Due card's tabs, by test-id slug. */
+const DUE_TABS = ['due', 'not-posted', 'upcoming', 'subscriptions', 'installments'] as const
+
+// STU-811: each Due card row's title opens its record, so each tab's rows hold a control (the title) beside their own
+// buttons. None may sit inside another, and axe finds no nested-interactive control on the page.
+for (const tab of DUE_TABS) {
+  test(`Due card tabs pass nested-control and axe checks: ${tab}`, async ({ page }) => {
+    const data = withDueRowOpeners(household)
+    await open(page, '/transactions', 'Transactions', data)
+    await addRoutes(page, dueRowRoutes(data))
+    await expandDue(page)
+    await page.getByTestId(`due-tab-${tab}`).click()
+    await expect(page.getByTestId(`due-tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
+    const panel = page.getByTestId(`due-panel-${tab}`)
+    const titles = panel.getByTestId('due-row').locator('button[data-row-title]')
+    await expect(titles.first()).toBeVisible()
+    await page.mouse.move(0, 0)
+    await shot(page, `due-tab-${tab}`)
+    expect(await titles.count(), `${tab}: rows with a title opener`).toBeGreaterThan(0)
+    expect(await titles.locator('button, a, input, select, textarea').count(), `${tab}: controls inside a row title`).toBe(0)
+    expect(await page.getByTestId('due-section').locator(NESTED).count(), `${tab}: matches of ${NESTED} in the Due card`).toBe(0)
+    expect(await page.locator(NESTED).count(), `${tab}: matches of ${NESTED} on the page`).toBe(0)
+    const findings = await a11y(page)
+    expect(findings.filter((f) => f.rule === 'nested-interactive'), `${tab}: critical nested-interactive findings`).toEqual([])
+    // axe rates nested-interactive "serious", which a11y() records as an annotation rather than returning.
+    const serious = test.info().annotations.filter((a) => a.type === 'a11y-serious' && (a.description ?? '').startsWith('nested-interactive '))
+    expect(serious.map((a) => a.description), `${tab}: nested-interactive findings`).toEqual([])
+  })
+}
