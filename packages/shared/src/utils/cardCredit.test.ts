@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CardCredit, CreditCheck, CreditStatus } from '../types/api'
-import { hasCreditLimit, sharedLimitText, sharedLimitTargets, joinNames, availableCreditText, creditCheckKey, occurrenceCreditCheck, creditStatusText, entryCreditWarning, entryCreditWarnings, plannedChargesText } from './cardCredit'
+import { hasCreditLimit, sharedLimitText, sharedLimitTargets, joinNames, availableCreditText, creditCheckKey, occurrenceCreditCheck, creditStatusText, entryCreditWarning, entryCreditWarnings, plannedChargesText, usedPercent } from './cardCredit'
 
 function check(over: Partial<CreditCheck> = {}): CreditCheck {
   return {
@@ -295,5 +295,50 @@ describe('sharedLimitTargets', () => {
     expect(ids(sharedLimitTargets(all, { id: 9, currency: 'PHP', ownerId: 1 }))).toEqual([1, 4])
     expect(ids(sharedLimitTargets(all, { id: 3, currency: 'PHP', ownerId: 2 }))).toEqual([2])
     expect(ids(sharedLimitTargets(all, { id: 9, currency: 'PHP', ownerId: 99 }))).toEqual([])
+  })
+})
+
+describe('usedPercent', () => {
+  it('usedPercent calculates usage', () => {
+    expect(usedPercent({ limit: 10000, available: 7500 })).toEqual({ percent: 25, fill: 25, qualifier: null, text: '25%' })
+    expect(usedPercent({ limit: 10000, available: 10000 })).toEqual({ percent: 0, fill: 0, qualifier: null, text: '0%' })
+    // A supplied available of zero is the whole limit used.
+    expect(usedPercent({ limit: 10000, available: 0 })).toEqual({ percent: 100, fill: 100, qualifier: null, text: '100%' })
+    // The figure rounds to a whole percent; the fill keeps the exact share.
+    const used = usedPercent({ limit: 480000, available: 330000 })
+    expect(used?.text).toBe('31%')
+    expect(used?.fill).toBeCloseTo(31.25, 10)
+    expect(usedPercent({ limit: 30000, available: 10000, complete: true })?.text).toBe('67%')
+  })
+
+  it('usedPercent omits missing and zero limits', () => {
+    expect(usedPercent({ limit: null, available: 500 })).toBeNull()
+    expect(usedPercent({ limit: undefined, available: 500 })).toBeNull()
+    expect(usedPercent({ limit: 0, available: 0 })).toBeNull()
+    expect(usedPercent({ limit: 0, available: -500 })).toBeNull()
+    expect(usedPercent({ limit: -100, available: 0 })).toBeNull()
+    // No available figure: nothing to compare the limit with.
+    expect(usedPercent({ limit: 10000, available: null })).toBeNull()
+    expect(usedPercent({ limit: 10000, available: undefined })).toBeNull()
+  })
+
+  it('usedPercent keeps out-of-range usage', () => {
+    // Over the limit: the real percentage, with the bar full.
+    expect(usedPercent({ limit: 10000, available: -2000 })).toEqual({ percent: 120, fill: 100, qualifier: null, text: '120%' })
+    // Available above the limit: the calculated negative percentage, with an empty bar.
+    expect(usedPercent({ limit: 10000, available: 12000 })).toEqual({ percent: -20, fill: 0, qualifier: null, text: '−20%' })
+    // A negative share that rounds to zero is not signed.
+    expect(usedPercent({ limit: 10000, available: 10001 })?.text).toBe('0%')
+  })
+
+  it('usedPercent qualifies incomplete usage', () => {
+    expect(usedPercent({ limit: 10000, available: 7500, complete: false })).toEqual({
+      percent: 25,
+      fill: 25,
+      qualifier: 'at least',
+      text: 'at least 25%',
+    })
+    expect(usedPercent({ limit: 10000, available: -2000, complete: false })?.text).toBe('at least 120%')
+    expect(usedPercent({ limit: 0, available: 0, complete: false })).toBeNull()
   })
 })
