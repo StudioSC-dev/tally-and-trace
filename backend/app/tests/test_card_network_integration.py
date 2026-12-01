@@ -147,7 +147,9 @@ def test_type_change_clears_card_network(sw_client, sw_db, owner, sent):
 
 # --- AC4 ---------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("case", ["create", "update_non_credit", "credit_to_non_credit"])
+@pytest.mark.parametrize(
+    "case", ["create", "update_non_credit", "credit_to_non_credit", "shared_limit_primary",
+             "shared_limit_secondary"])
 def test_card_network_rejected_on_non_credit(sw_client, sw_db, owner, case):
     if case == "create":
         before = _count(sw_db, owner["id"])
@@ -160,12 +162,26 @@ def test_card_network_rejected_on_non_credit(sw_client, sw_db, owner, case):
         r = _put(sw_client, owner, account, {"card_network": "visa"})
         assert r.status_code == 422, r.text
         assert _stored(sw_db, account) == ("savings", None)
-    else:
+    elif case == "credit_to_non_credit":
         account = _create(sw_client, owner, _body(card_network="amex"))["id"]
         r = _put(sw_client, owner, account,
                  {"account_type": "checking", "card_network": "visa"})
         assert r.status_code == 422, r.text
         assert _stored(sw_db, account) == ("credit", "amex")
+    else:
+        # A card holding a shared limit, or using one: the shared-limit guard would answer
+        # 409 to this type change, but the network is refused first.
+        primary = _create(sw_client, owner, _body(
+            name="Primary", card_network="amex", credit_limit=10_000))["id"]
+        secondary = _create(sw_client, owner, _body(
+            name="Secondary", card_network="visa", shares_limit_with_account_id=primary))["id"]
+        account = primary if case == "shared_limit_primary" else secondary
+        stored = _stored(sw_db, account)
+        r = _put(sw_client, owner, account,
+                 {"account_type": "checking", "card_network": "jcb"})
+        assert r.status_code == 422, r.text
+        assert _stored(sw_db, account) == stored == ("credit", stored.card_network)
+        assert stored.card_network is not None
 
 
 # --- AC5 ---------------------------------------------------------------------------------------
@@ -207,28 +223,38 @@ def test_card_network_check_constraint(sw_db, owner, sw_client, statement):
 ROLES = ["owner", "admin", "editor", "viewer", "tag_viewer"]
 
 
-@pytest.fixture
-def world(sw_client, sw_db, sw_people):
+def build_world(sw_client, sw_db, sw_people, network=True):
     a = sw_people("Alice", "Owner")
     people = {"owner": a, "admin": sw_people("Dee", "Admin"), "editor": sw_people("Bea", "Editor"),
               "viewer": sw_people("Vic", "Viewer"), "tag_viewer": sw_people("Cal", "Tagged"),
               "none": sw_people("Sam", "Stranger")}
     household = hh_household(sw_db, a)
     visa = sw_post(sw_client, a, "/accounts/", _body(
-        name="Visa card", card_network="visa", credit_limit=50_000, description="note",
+        name="Visa card", **({"card_network": "visa"} if network else {}), credit_limit=50_000, description="note",
         tag_ids=[household]))["id"]
     plain_card = sw_post(sw_client, a, "/accounts/", _body(
         name="Plain card", tag_ids=[household]))["id"]
     bank = sw_post(sw_client, a, "/accounts/", _body(
         "checking", name="Bank", tag_ids=[household]))["id"]
     outside = sw_post(sw_client, a, "/accounts/", _body(
-        name="Outside card", card_network="jcb"))["id"]
+        name="Outside card", **({"card_network": "jcb"} if network else {})))["id"]
     for role in ("admin", "editor", "viewer"):
         for account in (visa, plain_card, bank):
             sw_share(sw_db, account, people[role]["id"], role, a["id"])
     hh_tag_share(sw_db, a, people["tag_viewer"])
     return {"people": people, "visa": visa, "plain_card": plain_card, "bank": bank,
             "outside": outside}
+
+
+@pytest.fixture
+def world(sw_client, sw_db, sw_people):
+    return build_world(sw_client, sw_db, sw_people)
+
+
+@pytest.fixture
+def plain_world(sw_client, sw_db, sw_people):
+    """The same world built without ever sending ``card_network``."""
+    return build_world(sw_client, sw_db, sw_people, network=False)
 
 
 @pytest.mark.parametrize("view", ["list", "detail"])
@@ -313,13 +339,22 @@ PERMISSIONS = {
 
 
 @pytest.mark.parametrize("role", ROLES)
-def test_account_behavior_without_card_network_is_unchanged(sw_client, sw_db, world, role):
+def test_account_behavior_without_card_network_is_unchanged(sw_client, sw_db, plain_world, role):
+    world = plain_world
     who = world["people"][role]
-    for account in (world["visa"], world["plain_card"], world["bank"]):
-        row = _get(sw_client, who, account)
-        row.pop("card_network")  # the one new field
+    accounts = (world["visa"], world["plain_card"], world["bank"])
+    r = sw_client.get(f"{API}/accounts/?limit=100", headers=who["headers"])
+    assert r.status_code == 200, r.text
+    listed = {row["id"]: row for row in r.json()["items"]}
+    for account in accounts:
+        detail = _get(sw_client, who, account)
+        row = listed[account]
+        # The one new field is the only difference from what each role saw before.
+        assert row.pop("card_network") is None and detail.pop("card_network") is None
+        assert row == detail
         assert set(row) == (TAG_VIEWER_KEYS if role == "tag_viewer" else FULL_KEYS)
         assert row["permissions"] == PERMISSIONS[role]
+        assert row["my_role"] == role
         if role in ("viewer", "editor"):
             assert all(row[field] is None for field in MANAGER_ONLY)
         if role in ("owner", "admin") and account == world["visa"]:
@@ -328,15 +363,21 @@ def test_account_behavior_without_card_network_is_unchanged(sw_client, sw_db, wo
             assert row["is_shared"] is True
         elif role != "tag_viewer":
             assert row["is_shared"] is None
+    assert world["outside"] not in listed or role == "owner"
     # Updates without the field keep their authorisation and outcome.
     r = _put(sw_client, who, world["plain_card"], {"name": f"Renamed by {role}"})
+    sw_db.expire_all()
+    name = sw_db.execute(text("SELECT name FROM accounts WHERE id = :i"),
+                         {"i": world["plain_card"]}).scalar()
     if role in ("owner", "admin"):
         assert r.status_code == 200 and r.json()["name"] == f"Renamed by {role}"
         assert r.json()["card_network"] is None
+        assert name == f"Renamed by {role}"
     else:
         assert r.status_code == 404 and r.json()["detail"] == "Account not found"
+        assert name == "Plain card"
+    assert _stored(sw_db, world["plain_card"]) == ("credit", None)
     # Creation without it is as before.
-    created = _create(sw_client, who, _body("checking", name=f"New by {role}")) \
-        if role != "tag_viewer" else _create(sw_client, who, _body("checking"))
+    created = _create(sw_client, who, _body("checking", name=f"New by {role}"))
     assert created["my_role"] == "owner" and created["card_network"] is None
-    assert _stored(sw_db, world["visa"]).card_network == "visa"
+    assert _stored(sw_db, created["id"]) == ("checking", None)
