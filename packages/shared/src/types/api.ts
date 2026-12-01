@@ -1485,6 +1485,13 @@ export interface CashflowTimelineEvent extends Partial<Omit<Estimate, 'unconvert
    * `timelineEventAccountLabel`.
    */
   accounts?: TimelineEventAccount[]
+  /**
+   * The card, loan or spending wallet the event pays into, which no cash leg names:
+   * a planned or recurring transfer into one, a statement (its card) or a loan payable
+   * (its loan). Null for every other event, and for a destination outside the caller's
+   * scope (an inactive wallet, say). The API sends it on every full event.
+   */
+  to_account?: TimelineEventDestination | null
 }
 
 /**
@@ -1495,6 +1502,13 @@ export interface TimelineEventAccount {
   account_id: number | null
   account_name: string | null
   amount: number
+  currency: CurrencyCode | null
+}
+
+/** The card, loan or spending wallet a full timeline event pays into, in its own currency. */
+export interface TimelineEventDestination {
+  account_id: number
+  account_name: string
   currency: CurrencyCode | null
 }
 
