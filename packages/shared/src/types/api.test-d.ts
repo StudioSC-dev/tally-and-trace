@@ -24,8 +24,8 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B 
 const networksAreExact: Equal<
   CardNetwork, 'visa' | 'mastercard' | 'amex' | 'jcb' | 'unionpay' | 'discover'
 > = true
-const accountNetworkIsOptional: Equal<Account['card_network'], CardNetwork | null | undefined> = true
-const inputNetworkIsOptional: Equal<AccountInput['card_network'], CardNetwork | null | undefined> = true
+const accountNetworkIsOptional: Equal<Pick<Account, 'card_network'>, { card_network?: CardNetwork | null }> = true
+const inputNetworkIsOptional: Equal<Pick<AccountInput, 'card_network'>, { card_network?: CardNetwork | null }> = true
 const inputOmitsNetwork: AccountInput = { name: 'Card' }
 const inputClearsNetwork: AccountInput = { card_network: null }
 // @ts-expect-error not one of the six networks
