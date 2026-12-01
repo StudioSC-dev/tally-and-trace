@@ -40,7 +40,7 @@ export function StatCell({
   return (
     <div className="min-w-0" data-cell={cell}>
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`mt-0.5 text-sm font-semibold tnum sm:text-base ${figureClass}`} data-testid={testId}>
+      <dd className={`mt-0.5 text-sm font-semibold tnum break-words sm:text-base ${figureClass}`} data-testid={testId}>
         {children}
       </dd>
       {after}
