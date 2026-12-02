@@ -3,7 +3,7 @@ import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery,
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
 import { groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
-import type { CardCredit, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
+import type { CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from '../components/PickerOptGroups'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -35,6 +35,7 @@ import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { withSelection } from '../utils/selection'
 import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
+import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/networks'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
@@ -488,6 +489,8 @@ const blankForm = (currency: CurrencyCode) => ({
   description: '',
   credit_limit: undefined as number | undefined,
   shares_limit_with_account_id: undefined as number | undefined,
+  // A credit card's network; null is none. Sent for credit cards only (STU-813).
+  card_network: null as CardNetwork | null,
   due_date: undefined as number | undefined,
   billing_cycle_start: undefined as number | undefined,
   currency,
@@ -793,7 +796,8 @@ export function AccountsPage() {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, ...payload } = formData
+      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, ...payload } = formData
+      const isCredit = formData.account_type === 'credit'
       if (!isLoan) {
         for (const field of LOAN_FIELDS) delete payload[field]
       }
@@ -827,6 +831,8 @@ export function AccountsPage() {
             ...tagIdsIfChanged(selectedTagIds, tagIdsOf(editing.tags)),
             ...changedRouting,
             ...(changedLink ? { shares_limit_with_account_id: link } : {}),
+            // The network goes only when it changes, and only on a card; None sends null to clear it.
+            ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
             ...changedRule(editing),
             ...(isLoan
               ? {
@@ -846,6 +852,7 @@ export function AccountsPage() {
           ...payload,
           is_active: isActive,
           tag_ids: selectedTagIds,
+          ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
           ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
         }).unwrap()
       }
@@ -897,6 +904,7 @@ export function AccountsPage() {
       description: account.description || '',
       credit_limit: account.credit_limit ?? undefined,
       shares_limit_with_account_id: account.shares_limit_with_account_id ?? undefined,
+      card_network: account.card_network ?? null,
       due_date: account.due_date,
       billing_cycle_start: account.billing_cycle_start,
       currency: (account.currency as CurrencyCode) || defaultCurrency,
@@ -1459,6 +1467,21 @@ export function AccountsPage() {
 
                   {showCreditSettings && (
                     <div className="space-y-4">
+                      <div>
+                        <label className="label" htmlFor="account-card-network">Card network</label>
+                        <select
+                          id="account-card-network"
+                          value={formData.card_network ?? ''}
+                          onChange={(e) => setFormData({ ...formData, card_network: CARD_NETWORKS.find((network) => network === e.target.value) ?? null })}
+                          className="select-field focus-ring"
+                        >
+                          <option value="">None</option>
+                          {CARD_NETWORKS.map((network) => (
+                            <option key={network} value={network}>{CARD_NETWORK_NAMES[network]}</option>
+                          ))}
+                        </select>
+                      </div>
+
                       {sharedTarget ? (
                         <p className="text-sm text-body" data-testid="account-form-uses-limit">
                           Uses {sharedTarget.name}'s limit of {formatCurrency(sharedTarget.credit_limit ?? 0, sharedTarget.currency as CurrencyCode)}
