@@ -105,7 +105,7 @@ classes inlined on the elements that used them as `fill="#B11116"` and `fill="#D
 - Retrieved: 2026-12-02
 - Source SHA-1 (Commons): 03f1742c8473509eb0dbd27f6e15f55b5f8e3898
 - Shipped SHA-256: a623538b4c29f3d4973eb2c0cfccda7bde06bf2e403f9e84f4d6e83bbd9c859d
-- Basis: Tagged on Commons as public domain (Philippine government work); a 2023 redraw of PNB's mark; trademarked; shown only to identify the account's bank.
+- Basis: Tagged on Commons as public domain (Philippine government work); a 2023 redraw of PNB's mark; shown only to identify the account's bank.
 
 ### chinabank.svg (China Bank)
 
