@@ -197,9 +197,16 @@ export function usedPercent(credit: {
   // "at least" is a lower bound, so an incomplete share rounds down: 66.7% reads "at least 66%".
   let shown = complete ? Math.round(exact) : Math.floor(exact)
   // A share that is not exactly 0% or 100% never reads as one: it rounds away from that edge, so −0.25% reads
-  // "−1%", 0.3% "1%", 99.6% "99%" and 100.25% "101%".
-  if (complete) {
-    for (const edge of [0, 100]) if (shown === edge && exact !== edge) shown = exact > edge ? edge + 1 : edge - 1
+  // "−1%", 0.3% "1%", 99.6% "99%" and 100.25% "101%"; an "at least" share just under an edge reads one below it. The
+  // side comes from the figures themselves, since a centavo on a large limit is within the float noise dropped above.
+  const sides: [edge: number, below: boolean, above: boolean][] = [
+    [0, available > limit, available < limit],
+    [100, available > 0, available < 0],
+  ]
+  for (const [edge, below, above] of sides) {
+    if (shown !== edge) continue
+    if (below) shown = edge - 1
+    else if (above && complete) shown = edge + 1
   }
   const figure = `${shown < 0 ? '−' : ''}${Math.abs(shown)}%`
   const qualifier = complete ? null : 'at least'

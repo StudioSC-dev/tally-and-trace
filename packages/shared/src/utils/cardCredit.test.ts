@@ -335,6 +335,14 @@ describe('usedPercent', () => {
     expect(usedPercent({ limit: 10000, available: 10001 })?.text).toBe('−1%')
     expect(usedPercent({ limit: 10000, available: -25 })?.text).toBe('101%')
     expect(usedPercent({ limit: 10000, available: -25 })?.fill).toBe(100)
+    // One centavo past an edge on a large limit still reads past it, though the share is within float noise of it.
+    expect(usedPercent({ limit: 10000000, available: 10000000.01 })?.text).toBe('−1%')
+    expect(usedPercent({ limit: 10000000, available: 10000000.01 })?.fill).toBe(0)
+    expect(usedPercent({ limit: 10000000, available: -0.01 })?.text).toBe('101%')
+    expect(usedPercent({ limit: 10000000, available: -0.01 })?.fill).toBe(100)
+    // One centavo inside each edge reads inside it.
+    expect(usedPercent({ limit: 10000000, available: 9999999.99 })?.text).toBe('1%')
+    expect(usedPercent({ limit: 10000000, available: 0.01 })?.text).toBe('99%')
   })
 
   it('usedPercent qualifies incomplete usage', () => {
@@ -349,6 +357,11 @@ describe('usedPercent', () => {
     expect(usedPercent({ limit: 30000, available: 10000, complete: false })?.text).toBe('at least 66%')
     expect(usedPercent({ limit: 10000, available: 40, complete: false })?.text).toBe('at least 99%')
     expect(usedPercent({ limit: 10000, available: 10025, complete: false })?.text).toBe('at least −1%')
+    // One centavo past or inside an edge on a large limit: still rounded down from the real share.
+    expect(usedPercent({ limit: 10000000, available: 10000000.01, complete: false })?.text).toBe('at least −1%')
+    expect(usedPercent({ limit: 10000000, available: 9999999.99, complete: false })?.text).toBe('at least 0%')
+    expect(usedPercent({ limit: 10000000, available: 0.01, complete: false })?.text).toBe('at least 99%')
+    expect(usedPercent({ limit: 10000000, available: -0.01, complete: false })?.text).toBe('at least 100%')
     expect(usedPercent({ limit: 0, available: 0, complete: false })).toBeNull()
   })
 })
