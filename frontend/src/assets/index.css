@@ -578,6 +578,21 @@ body {
   }
 
   /*
+    A figure with hover text (`title`, DueRowAmount) is lifted above the area
+    too, so the pointer reaches it and the browser shows its text; a click on it
+    calls the row's opener itself. Tab reaches it, and keyboard focus shows the
+    same text under it, since a browser shows `title` only on hover.
+  */
+  .row-tip {
+    position: relative;
+  }
+
+  .row-tip:focus-visible::after {
+    content: attr(title);
+    @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
+  }
+
+  /*
     The selection rule (docs/design-system.md, "Selection rule"): selection is
     not an action, so a selected tab or segment is never filled like the primary
     button. Selected is a leaf background, ink 600 and a 2px spine rule

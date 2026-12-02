@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   CAP_REASON,
   pendingTargets,
@@ -100,6 +100,9 @@ import { SlowReload } from '../Loading'
 import { Pager } from '../Pager'
 import { UpcomingOccurrenceRow } from './UpcomingOccurrenceRow'
 import { UpcomingTransactionRow } from './UpcomingTransactionRow'
+import { DueRowAmount } from './DueRowAmount'
+import { DueRowTitle } from './DueRowTitle'
+import { dueRowOpenerClass } from './dueRowOpener'
 import { useOccurrenceDialogs } from './useOccurrenceDialogs'
 import { CARD_PAY_FORM, DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { CardPayDraft } from '../../store/outboxForms'
@@ -331,6 +334,13 @@ function useClampedPage(
   return view
 }
 
+/**
+ * What the page's transaction action modal would offer a row (STU-811): `actions` when at least one of Mark as posted,
+ * Edit transaction and Delete transaction is enabled, `checking` while that waits on the transfer's destination lookup,
+ * and `read_only` when it would show only the details.
+ */
+export type TransactionOffer = 'actions' | 'checking' | 'read_only'
+
 interface Props {
   /** The viewer's calendar day (`YYYY-MM-DD`). */
   today: string
@@ -340,6 +350,14 @@ interface Props {
   onChanged: () => void
   /** Open an Upcoming transaction in the page's action modal (Edit, Delete, Post). */
   onOpenTransaction: (transaction: Transaction) => void
+  /** What that modal would offer a transaction: a pending row opens it only for `actions`. */
+  transactionOffer: (transaction: Transaction) => TransactionOffer
+  /**
+   * Start the modal's destination lookup for a shown row whose offer is `checking`. `answer` is the request the card's
+   * read last answered successfully from (undefined while it fetches): a lookup that failed is tried again once
+   * another answer arrives.
+   */
+  onCheckTransaction: (transaction: Transaction, answer: string | undefined) => void
   /** Switch the page's list to the Scheduled view. */
   onSeeScheduled: () => void
   /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
@@ -361,7 +379,16 @@ interface BatchResultView {
 const ROW_ACTION = 'px-2.5 py-1 text-xs'
 const WAS_FILLED_ROW_ACTION = 'min-h-6 px-2.5 py-0.5 text-xs'
 
-export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransaction, onSeeScheduled, accountCurrencies }: Props) {
+export function DueAndOverdueSection({
+  today,
+  onPost,
+  onChanged,
+  onOpenTransaction,
+  transactionOffer,
+  onCheckTransaction,
+  onSeeScheduled,
+  accountCurrencies,
+}: Props) {
   const panelId = useId()
   // Collapsed on every mount (STU-687): the card is a one-line banner until the reader expands it.
   const [open, setOpen] = useState(false)
@@ -841,6 +868,33 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
   const record = (row: DueEntryRow | DueMissedRow, action: RecurringAction | undefined) =>
     openRecord(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
 
+  // Row openers (STU-811): each row's title opens the record behind it, through the same gate and handler as the
+  // row's own control for it; a row with no usable target keeps a plain title.
+  const navigate = useNavigate()
+  // A pending row opens the page's action modal once the lists are settled, no save of its own is queued, and the
+  // modal would offer an enabled change.
+  const openTransaction = (txn: Transaction) =>
+    !listsFetching && !pendingTransactions.has(txn.id) && transactionOffer(txn) === 'actions' ? () => onOpenTransaction(txn) : undefined
+  // A recurring or missed row opens its first record button's dialog, while that button is enabled.
+  const openEntry = (row: DueEntryRow | DueMissedRow) => {
+    const first = row.actions[0]
+    return first !== undefined && !entryActionsOff(row.entryId) ? () => record(row, first) : undefined
+  }
+  // The pending transactions on the shown tab's page: one waiting on its transfer's destination starts the lookup.
+  const shownTransactions: readonly Transaction[] = !open
+    ? NO_TRANSACTIONS
+    : tab === 'due'
+      ? visible.flatMap((row) => (row.kind === 'pending' ? [row.transaction] : []))
+      : tab === 'not_posted'
+        ? notPostedVisible.map((row) => row.transaction)
+        : NO_TRANSACTIONS
+  // Each successful answer of the card's read (a refetch on focus, say) checks them again, even when its data is
+  // unchanged. An answer is known by its request's id, not its time: two answers can share a clock reading.
+  const answer = snapshotSuccess && !sourceFetching ? source.requestId : undefined
+  useEffect(() => {
+    for (const txn of shownTransactions) if (transactionOffer(txn) === 'checking') onCheckTransaction(txn, answer)
+  }, [shownTransactions, transactionOffer, onCheckTransaction, answer])
+
   // Change date: the occurrence's date, for a caller who can record it (the server's `can_mark_paid`).
   const changeDateButton = (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => (
     <Button
@@ -871,17 +925,18 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
     const txn = row.transaction
     const accountCurrency = accountCurrencies?.get(txn.account_id)
     const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
+    const opener = openTransaction(txn)
     return (
       <li
         key={row.key}
-        className="flex items-start justify-between gap-3 px-4 py-3"
+        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
         data-testid="due-row"
         data-kind="pending"
         data-view={row.view}
         data-source={`transaction:${txn.id}`}
       >
         <div>
-          <p className="text-sm font-medium text-ink">{transactionDescription(txn) ?? 'Pending transaction'}</p>
+          <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
           <p className="text-xs text-muted">
             {formatEntryDate(row.date)} ·{' '}
             {/* A recurring card charge the card already took is Charged (done); any other tied row is still Pending. */}
@@ -921,10 +976,11 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
     const txn = row.transaction
     const accountCurrency = accountCurrencies?.get(txn.account_id)
     const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
+    const opener = openTransaction(txn)
     return (
       <li
         key={row.key}
-        className="flex items-start justify-between gap-3 px-4 py-3"
+        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
         data-testid="due-row"
         data-kind="pending"
         data-view={row.view}
@@ -932,7 +988,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
         data-logged-days={row.daysAgo ?? undefined}
       >
         <div>
-          <p className="text-sm font-medium text-ink">{transactionDescription(txn) ?? 'Pending transaction'}</p>
+          <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
           <p className="text-xs text-muted">
             {formatEntryDate(row.date)} · <span data-testid="due-logged">{row.logged}</span>
           </p>
@@ -969,7 +1025,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
   const missedRow = (row: DueMissedRow, plan?: string) => (
     <li
       key={row.key}
-      className="flex items-start justify-between gap-3 px-4 py-3"
+      className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(openEntry(row))}`}
       data-testid="due-row"
       data-kind="missed"
       data-view={row.view ?? 'full'}
@@ -977,7 +1033,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
       data-plan={plan}
     >
       <div>
-        <p className="text-sm font-medium text-ink">{row.name}</p>
+        <DueRowTitle onOpen={openEntry(row)}>{row.name}</DueRowTitle>
         <p className="text-xs text-warn" data-testid="due-missed-text">{row.text}</p>
         {row.autoPostLabel && (
           <p className="text-xs text-muted" data-testid="due-auto-post" data-state={row.autoPost ?? undefined}>
@@ -1001,7 +1057,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
   const entryRow = (row: DueEntryRow, plan?: string, credit?: CreditCheck) => (
     <li
       key={row.key}
-      className="flex items-start justify-between gap-3 px-4 py-3"
+      className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(openEntry(row))}`}
       data-testid="due-row"
       data-kind="recurring"
       data-view={row.view ?? 'full'}
@@ -1009,7 +1065,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
       data-plan={plan}
     >
       <div>
-        <p className="text-sm font-medium text-ink">{row.name}</p>
+        <DueRowTitle onOpen={openEntry(row)}>{row.name}</DueRowTitle>
         <p className="text-xs text-muted">
           <span data-testid="due-date">{movedText(row.occurrenceDate, row.effectiveDate)}</span>
           {row.accountName && ` · ${row.accountName}`}
@@ -1024,9 +1080,9 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
       </div>
       <div className="flex-shrink-0 space-y-1 text-right">
         {row.currency !== null && (row.amount !== null || row.estimate.unconverted) && (
-          <p className="text-sm font-semibold text-ink" data-testid="due-amount" title={estimateTitle(row.estimate)}>
+          <DueRowAmount tip={estimateTitle(row.estimate)} onOpen={openEntry(row)}>
             {estimateText(row.amount, row.currency, row.estimate)}
-          </p>
+          </DueRowAmount>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           {actionButtons(row)}
@@ -1043,10 +1099,12 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
         {posting ? 'Posting…' : 'Post due installments now'}
       </Button>
     )
+    // A statement row always opens its card's account page.
+    const opener = () => void navigate({ to: '/accounts/$accountId', params: { accountId: String(row.cardId) } })
     return (
       <li
         key={row.key}
-        className="flex items-start justify-between gap-3 px-4 py-3"
+        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
         data-testid="due-row"
         data-kind="statement"
         data-view="full"
@@ -1054,9 +1112,9 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
       >
         <div>
           {shown.unpostedOnly ? (
-            <p className="text-sm font-medium text-ink" data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</p>
+            <DueRowTitle onOpen={opener} data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</DueRowTitle>
           ) : (
-            <p className="text-sm font-medium text-ink">{row.name} statement</p>
+            <DueRowTitle onOpen={opener}>{row.name} statement</DueRowTitle>
           )}
           <p className="text-xs text-muted">
             Closed {formatEntryDate(row.closeDate)} · due {formatEntryDate(row.dueDate)}
@@ -1077,13 +1135,9 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
         </div>
         <div className="flex-shrink-0 space-y-1 text-right">
           {!shown.unpostedOnly && (
-            <p
-              className="text-sm font-semibold text-ink"
-              data-testid="due-amount"
-              {...(row.incomplete ? { title: 'may be low: some foreign charges have no exchange rate' } : {})}
-            >
+            <DueRowAmount tip={row.incomplete ? 'may be low: some foreign charges have no exchange rate' : undefined} onOpen={opener}>
               {formatCurrency(row.amount, row.currency)}
-            </p>
+            </DueRowAmount>
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {postButton}
@@ -1111,6 +1165,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
       scheduled={scheduled}
       credit={credit}
       disabled={occurrenceActionsOff}
+      opens
       onRecord={(action) => openRecord(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
       onReview={() => review(occurrence.entry_id, occurrence.name)}
       onChangeDate={() =>
@@ -1132,10 +1187,12 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
   const planRow = (plan: InstallmentPlan) => {
     const shown = installmentPlanView(plan, today, plans?.auto_post_scheduled ?? false)
     const next = plan.next_charge
+    // The plan opens its review exactly when the row shows Review.
+    const opener = next !== null && shown.review ? () => review(plan.entry_id, plan.name) : undefined
     return (
       <li
         key={plan.entry_id}
-        className="flex items-start justify-between gap-3 px-4 py-3"
+        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
         data-testid="due-row"
         data-kind="installment"
         data-view={plan.view}
@@ -1144,7 +1201,7 @@ export function DueAndOverdueSection({ today, onPost, onChanged, onOpenTransacti
         data-plan="installment"
       >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink">{plan.name}</p>
+          <DueRowTitle onOpen={opener}>{plan.name}</DueRowTitle>
           <p className="text-sm font-semibold text-ink" data-testid="due-payments-left">{shown.leftText}</p>
           <p className="text-xs text-muted">
             {shown.nextText}

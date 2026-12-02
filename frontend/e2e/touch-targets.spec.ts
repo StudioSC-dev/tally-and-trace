@@ -11,7 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { household, householdViewRoutes, mockHousehold, wishlistRoutes } from './support/fixtures/household'
+import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRoutes, withDueRowOpeners } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
@@ -96,10 +96,11 @@ async function scrollThrough(page: Page): Promise<void> {
  * radio is measured by its label when the label holds it (the label is what a finger hits), and a row's title
  * (`.row-open`, STU-683), whose `::after` stretches its hit area over the row, by that area, the row it fills. An element hidden from
  * view (`display: none`, `visibility: hidden`, a screen-reader-only clip) is skipped. The identity is the element's
- * test id, or its role and accessible name, with a count for repeats.
+ * test id, or its role and accessible name, with a count for repeats. With `scope`, only the targets inside the
+ * elements it selects are measured.
  */
-const targetsOn = (page: Page): Promise<Target[]> =>
-  page.evaluate((selector) => {
+const targetsOn = (page: Page, scope?: string): Promise<Target[]> =>
+  page.evaluate(({ selector, scope }) => {
     const round = (n: number): number => Math.round(n * 100) / 100
     const nameOf = (e: Element): string =>
       (e.getAttribute('aria-label') ?? ((e instanceof HTMLElement ? e.innerText : '') || e.getAttribute('title') || e.getAttribute('placeholder') || ''))
@@ -108,7 +109,8 @@ const targetsOn = (page: Page): Promise<Target[]> =>
         .slice(0, 48)
     const seen = new Map<string, number>()
     const found: { id: string; width: number; height: number; inline: boolean; name: string }[] = []
-    for (const e of Array.from(document.querySelectorAll(selector))) {
+    const roots: ParentNode[] = scope === undefined ? [document] : Array.from(document.querySelectorAll(scope))
+    for (const e of roots.flatMap((root) => Array.from(root.querySelectorAll(selector)))) {
       const toggle = e instanceof HTMLInputElement && (e.type === 'checkbox' || e.type === 'radio')
       const label = toggle ? e.closest('label') : null
       const stretched = e instanceof HTMLElement && e.matches('.row-open') ? e.offsetParent : null
@@ -133,7 +135,7 @@ const targetsOn = (page: Page): Promise<Target[]> =>
       })
     }
     return found
-  }, TARGETS)
+  }, { selector: TARGETS, scope })
 
 const isExempt = (p: PageKey, t: Target): boolean => t.inline && INLINE_LINKS.some((l) => l.page === p && l.name === t.name)
 const tooSmall = (t: Target): boolean => t.width < MIN_TARGET || t.height < MIN_TARGET
@@ -436,4 +438,86 @@ test.describe('AC5: the phone project meets the 44px media condition', () => {
     const matches = await page.evaluate((c) => window.matchMedia(c).matches, condition)
     expect(matches, `matchMedia("${condition}") in the ${testInfo.project.name} project`).toBe(testInfo.project.name === 'phone')
   })
+})
+
+// ─── STU-811 ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The Due card's tabs, by test-id slug. */
+const DUE_TABS = ['due', 'not-posted', 'upcoming', 'subscriptions', 'installments'] as const
+type DueTab = (typeof DUE_TABS)[number]
+
+/** Transactions with every Due card tab holding rows that open their record, the Due card expanded on `tab`. */
+async function openDueTab(page: Page, tab: DueTab): Promise<void> {
+  const data = withDueRowOpeners(household)
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdViewRoutes(data), ...wishlistRoutes(data), ...dueRowRoutes(data)])
+  await page.goto('/transactions')
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  await expandDue(page)
+  await page.getByTestId(`due-tab-${tab}`).click()
+  await expect(page.getByTestId(`due-tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').first()).toBeVisible()
+  if (tab === 'due') {
+    // The card's statement is on the measured page, with Post due installments now and Pay.
+    const statement = page.getByTestId('due-panel-due').locator('[data-testid="due-row"][data-kind="statement"]')
+    await expect(statement).toHaveCount(1)
+    await expect(statement.getByTestId('due-unposted-post')).toBeVisible()
+    await expect(statement.getByTestId('due-pay')).toBeVisible()
+  }
+  await page.evaluate(() => document.fonts.ready)
+  await page.mouse.move(0, 0)
+}
+
+/** The Due card's rows: the populated `due-row` lists of the shown tab. */
+const DUE_ROWS = '[data-testid="due-section"] [data-testid="due-row"]'
+
+test.describe('STU-811 AC6: Due card row openers meet the 44 px touch minimum', () => {
+  for (const tab of DUE_TABS) {
+    test(`Due card row openers meet the 44 px touch minimum: ${tab}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'AC6 is about the phone')
+      await openDueTab(page, tab)
+      const titles = page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').locator('button[data-row-title]')
+      expect(await titles.count(), `${tab}: row openers`).toBeGreaterThan(0)
+      await viewportShot(page, `due-openers-${tab}`)
+      for (const title of await titles.all()) {
+        await title.scrollIntoViewIfNeeded()
+        // The effective hit area: the points of the row a tap lands on the title, sampled just inside the row's
+        // corners and edges. The title's stretched area covers its row, so every one of them hits it.
+        const hit = await title.evaluate((el) => {
+          const row = el.closest('[data-testid="due-row"]')
+          if (!row) return null
+          const box = row.getBoundingClientRect()
+          const inset = 2
+          const xs = [box.left + inset, box.left + box.width / 2, box.right - inset]
+          const ys = [box.top + inset, box.bottom - inset]
+          const points = xs.flatMap((x) => ys.map((y) => [x, y] as const))
+          const hits = points.every(([x, y]) => {
+            const at = document.elementFromPoint(x, y)
+            return at !== null && (at === el || el.contains(at))
+          })
+          return { name: (el.textContent ?? '').trim(), width: box.width, height: box.height, hits }
+        })
+        expect(hit, 'the title sits in a Due row').not.toBeNull()
+        if (!hit) continue
+        expect(hit.hits, `${tab} "${hit.name}": a tap anywhere at the row's edges lands on its title`).toBe(true)
+        expect(hit.width, `${tab} "${hit.name}": hit area width`).toBeGreaterThanOrEqual(MIN_TARGET)
+        expect(hit.height, `${tab} "${hit.name}": hit area height`).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+    })
+  }
+})
+
+test.describe('STU-811 AC7: Due card row lists pass the touch-target check', () => {
+  for (const tab of DUE_TABS) {
+    test(`Due card row lists pass the touch-target check: ${tab}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'the touch-target check is about the phone')
+      await openDueTab(page, tab)
+      const targets = await targetsOn(page, DUE_ROWS)
+      await viewportShot(page, `due-rows-${tab}`)
+      expect(targets.length, `${tab}: tap targets in the Due rows`).toBeGreaterThan(0)
+      const offenders = targets.filter((t) => tooSmall(t)).map((t) => `${t.id}: ${t.width}x${t.height}`)
+      expect(offenders, `${tab}: Due row tap targets under ${MIN_TARGET}px (identity: width x height)`).toEqual([])
+    })
+  }
 })

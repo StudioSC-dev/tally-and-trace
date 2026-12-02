@@ -25,7 +25,8 @@
  * statements; the create factories (`createdAccount`, `createAccountRoute`,
  * `householdCreateRoutes`) answer the dialogs' saves. `withUnpostedRide` leaves one row not posted yet,
  * `withLoan` adds a housing loan (its schedule answered by `loanScheduleRoute`), and `withOnboarding` makes Mara
- * a first-run user, so the onboarding tour starts.
+ * a first-run user, so the onboarding tour starts. `withDueRows` builds a Due card from STU-811's named rows (`DUE_PARTS`),
+ * each record behind a row it can open; `dueRowRoutes` answers what those rows open.
  */
 import type { Page } from '@playwright/test'
 import type {
@@ -65,18 +66,26 @@ import type {
   HouseholdView,
   InstallmentPlan,
   InstallmentPlans,
+  InstallmentAutoPostRow,
   InstallmentReview,
   InstallmentReviewResult,
+  InstallmentReviewRow,
   LimitedBudgetEntry,
+  LimitedCharge,
+  LimitedEvent,
+  LimitedTransaction,
   LoanSchedule,
   MinimumDuePreset,
   PaginatedResponse,
   Payable,
+  PayableOrEvent,
+  PostDueInstallmentsResult,
   RecurrenceFrequency,
   QuickBalances,
   ReceivedHouseholdShare,
   ReceivedShare,
   RecordPermissions,
+  RecurringMissed,
   RepeatingCreated,
   ScheduledList,
   SharedFullTransaction,
@@ -93,7 +102,7 @@ import type {
   WishlistOutlook,
   WishlistPlan,
 } from '@tally-trace/shared'
-import { apiRoute, mockApi, queryRoute, sequenceRoute } from '../mockApi'
+import { apiRoute, errorRoute, mockApi, queryRoute, sequenceRoute } from '../mockApi'
 import type { ApiMock, ApiRoute } from '../mockApi'
 import { signedIn } from '../signedIn'
 
@@ -2169,3 +2178,403 @@ export const loanScheduleRoute = (): ApiRoute =>
 
 /** A variant whose user has not finished onboarding, so the app opens the onboarding tour. */
 export const withOnboarding = (data: HouseholdData): HouseholdData => ({ ...data, user: { ...data.user, onboarding_completed: false } })
+
+// ─── STU-811: Due rows that open their record ────────────────────────────────────────────────────────────────────
+
+/**
+ * The ids STU-811's records use. They are explicit, and none of these records goes through `tx()` or `entry()`, so
+ * the module's id counters, which other specs' ids come from, never move.
+ */
+export const DUE_OPEN_IDS = {
+  /** An overdue pending row tied to Meralco: the Due tab's Mark posted. */
+  tied: 98101,
+  /** A tied pending row the caller can neither post, edit nor delete. */
+  tiedReadOnly: 98102,
+  /** A Netflix charge the card took today: the Due tab's Charged row with Posted. */
+  charged: 98103,
+  /** Charged rows the caller can post but not edit: in the card's currency (Posted queues the update straight away) and in dollars (Posted asks for the amount). */
+  chargedPostOnly: 98104,
+  chargedPostOnlyForeign: 98105,
+  /** One-off rows in Not posted yet. */
+  oneOff: 98111,
+  oneOffReadOnly: 98112,
+  /** Can be edited, not posted. */
+  editOnly: 98113,
+  /** Can be posted, not edited, in the account's currency: Mark posted queues the update straight away. */
+  postOnly: 98114,
+  /** Can be posted, not edited, in dollars on a peso card: Mark posted asks for the amount. */
+  postOnlyForeign: 98115,
+  /** A transfer the caller can only edit, to an account missing from the list that the lookup finds. */
+  transferFound: 98121,
+  /** A transfer the caller can delete, to an account the lookup cannot find. */
+  transferDeletable: 98122,
+  /** A transfer the caller can edit and post but not delete, to an account the lookup cannot find. */
+  transferLocked: 98123,
+  /** An edit-only transfer to an account missing from the list, whose first lookup fails (500) and second finds it. */
+  transferFlaky: 98124,
+  /** The Upcoming tab's transactions: a full row and another member's Limited one. */
+  upcomingFull: 98131,
+  upcomingLimited: 98132,
+} as const
+
+/**
+ * The transfers' destinations, none in the account list: `found` is answered by `GET /accounts/99`, `missing` is a
+ * 404, and `flaky` fails once (500) before it is found.
+ */
+export const DUE_DESTINATIONS = { found: 99, missing: 98, flaky: 97 } as const
+
+/** A closed account the list leaves out, found by id. */
+const foundDestination = acct({ id: DUE_DESTINATIONS.found, name: 'BPI Savings (closed)', account_type: 'savings', balance: 0, is_active: false })
+/** Another closed account, found by id on the second lookup. */
+const flakyDestination = acct({ id: DUE_DESTINATIONS.flaky, name: 'BDO Savings (closed)', account_type: 'savings', balance: 0, is_active: false })
+
+const perms = (granted: Partial<RecordPermissions>): RecordPermissions => ({
+  can_edit: false,
+  can_delete: false,
+  can_post: false,
+  can_revert: false,
+  can_tag: false,
+  ...granted,
+})
+
+/** A pending row, not posted, with an explicit id. */
+const dueTx = (id: number, day: string, description: string, amount: number, account: Account, extra: Partial<FullTransaction> = {}): FullTransaction => ({
+  view: 'full',
+  id,
+  account_id: account.id,
+  amount,
+  currency: 'PHP',
+  description,
+  transaction_type: 'debit',
+  transaction_date: `${day}T00:00:00`,
+  is_posted: false,
+  is_reconciled: false,
+  is_recurring: false,
+  transfer_fee: 0,
+  tags: [],
+  category_id: 22,
+  created_at: `${day}T09:00:00`,
+  permissions: recPerms,
+  created_by: 'Mara S.',
+  ...extra,
+})
+
+/** A pending transfer out of payroll to `to`. */
+const dueTransfer = (id: number, day: string, description: string, to: number, granted: Partial<RecordPermissions>): FullTransaction =>
+  dueTx(id, day, description, 5000, payroll, {
+    transaction_type: 'transfer',
+    transfer_from_account_id: payroll.id,
+    transfer_to_account_id: to,
+    category_id: 29,
+    permissions: perms(granted),
+  })
+
+/** The installment plan with Review: the entry its record buttons open (`householdDialogRoutes` answers it). */
+const reviewPlanEntry: FullBudgetEntry = {
+  view: 'full',
+  id: REVIEW_PLAN_ID,
+  entry_type: 'expense',
+  name: 'Laptop, 12 months',
+  amount: 2500,
+  currency: 'PHP',
+  cadence: 'monthly',
+  next_occurrence: '2026-03-20',
+  lead_time_days: 0,
+  end_mode: 'after_occurrences',
+  max_occurrences: 10,
+  occurrences_paid: 2,
+  anchor_day: 20,
+  kind: 'installment',
+  account_id: card.id,
+  is_active: true,
+  tags: [],
+  created_at: '2025-06-01T00:00:00',
+  permissions: recPerms,
+  created_by: 'Mara S.',
+}
+
+const missedRow = (e: FullBudgetEntry, oldest: string, count: number, canMarkPaid: boolean): RecurringMissed => ({
+  view: 'full',
+  entry_id: e.id,
+  name: e.name,
+  entry_type: e.entry_type,
+  kind: e.kind ?? null,
+  plan_kind: null,
+  is_transfer: false,
+  capped: false,
+  account_name: payroll.name,
+  count,
+  oldest,
+  oldest_effective: oldest,
+  unlinked_count: count,
+  oldest_unlinked: oldest,
+  pending_transaction_ids: [],
+  can_mark_paid: canMarkPaid,
+  auto_post: null,
+  block_reason: null,
+  can_review: false,
+})
+
+const cardChargesOf = (charges: Array<FullCharge | LimitedCharge>): CardCharges => ({
+  account_id: card.id,
+  account_name: card.name,
+  currency: 'PHP',
+  statement_cycle: true,
+  missed: [],
+  charges,
+})
+
+/** A Netflix charge the card took today, on the Due tab as Charged with Posted: its pending row and the card's charge. */
+const chargedPart = (id: number, description: string, amount: number, extra: Partial<FullTransaction> = {}): DuePart => ({
+  unposted: [dueTx(id, HOUSEHOLD_TODAY, description, amount, card, { category_id: 27, is_recurring: true, budget_entry_id: netflixEntry.id, ...extra })],
+  cardCharges: [
+    cardChargesOf([
+      {
+        view: 'full',
+        date: HOUSEHOLD_TODAY,
+        original_date: null,
+        overdue: false,
+        occurrence_date: null,
+        name: description,
+        kind: 'pending',
+        plan_kind: null,
+        source: 'transaction',
+        source_id: id,
+        amount,
+        currency: extra.currency ?? 'PHP',
+        can_mark_paid: false,
+        recurring: true,
+      },
+    ]),
+  ],
+})
+
+/** What one named part adds to the Due card. */
+interface DuePart {
+  payables?: PayableOrEvent[]
+  cardCharges?: CardCharges[]
+  missed?: RecurringMissed[]
+  statements?: CardStatementDue[]
+  /** Unposted rows dated today or earlier: tied ones go to Due and overdue, one-offs to Not posted yet. */
+  unposted?: Transaction[]
+  /** Rows dated after today, which the Upcoming tab lists. */
+  future?: Transaction[]
+  /** Occurrences: Upcoming, or Subscriptions for a `subscription` plan; the Scheduled view lists them too. */
+  occurrences?: UpcomingOccurrence[]
+  plans?: InstallmentPlan[]
+  review?: InstallmentReviewRow[]
+  autoPost?: InstallmentAutoPostRow[]
+  entries?: FullBudgetEntry[]
+}
+
+const reviewPlan: InstallmentPlan = { ...plan(REVIEW_PLAN_ID, 'Laptop, 12 months', '2026-03-20', 10, 12), auto_post: 'unreviewed', can_review: true, recordable: true }
+
+/** STU-811's named Due card rows, each the smallest data that draws it. */
+export const DUE_PARTS = {
+  // Due and overdue: recurring and missed rows.
+  /** The emergency-fund top-up, overdue since 8 March: Mark paid and Change date. */
+  overduePayable: { payables: [overduePayable] },
+  /** Rent due today, which the caller cannot record: no record action. */
+  payableNoRecord: {
+    payables: [payable({ due_date: HOUSEHOLD_TODAY, name: 'Rent', amount: 22000, source: 'budget_entry', source_id: rentEntry.id, occurrence_date: HOUSEHOLD_TODAY, settlement: 'manual', can_mark_paid: false, kind: 'cash' })],
+  },
+  /** Another member's payable, Limited. */
+  limitedPayable: {
+    payables: [
+      {
+        view: 'limited',
+        public_id: 'stu-811-water',
+        date: HOUSEHOLD_TODAY,
+        original_date: '2026-03-05',
+        overdue: true,
+        display_name: "Jun's water refill",
+        face_amount: 640,
+        cash_delta: -640,
+        currency: 'PHP',
+        account: { id: joint.id, name: joint.name },
+        kind: 'expense',
+      } satisfies LimitedEvent,
+    ],
+  },
+  /** Another member's card charge, Limited. */
+  limitedCharge: {
+    cardCharges: [cardChargesOf([{ view: 'limited', public_id: 'stu-811-charge', date: '2026-03-06', original_date: null, overdue: true, display_name: "Jun's streaming add-on" }])],
+  },
+  /** HMO, missed since 20 February: Mark paid and Change date. */
+  missed: { missed: [missedRow(hmoEntry, '2026-02-20', 1, true)] },
+  /** Maynilad, missed since 27 February, which the caller cannot record: no record action. */
+  missedNoRecord: { missed: [missedRow(mayniladEntry, '2026-02-27', 1, false)] },
+  // Due and overdue: pending rows tied to a recurring entry.
+  tied: {
+    unposted: [dueTx(DUE_OPEN_IDS.tied, '2026-03-10', 'Meralco February bill, pending', 4812.65, payroll, { category_id: 24, is_recurring: true, budget_entry_id: meralcoEntry.id })],
+  },
+  tiedReadOnly: {
+    unposted: [dueTx(DUE_OPEN_IDS.tiedReadOnly, '2026-03-09', 'Globe Postpaid, pending', 1299, payroll, { category_id: 24, is_recurring: true, budget_entry_id: globeEntry.id, permissions: perms({}) })],
+  },
+  charged: chargedPart(DUE_OPEN_IDS.charged, 'Netflix Standard', 549),
+  /** Charged, which the caller can post but not edit, in pesos: Posted queues `{ is_posted: true }`. */
+  chargedPostOnly: chargedPart(DUE_OPEN_IDS.chargedPostOnly, 'Netflix Premium', 649, { permissions: perms({ can_post: true }) }),
+  /** Charged, which the caller can post but not edit, in dollars on the peso card: Posted asks for the amount. */
+  chargedPostOnlyForeign: chargedPart(DUE_OPEN_IDS.chargedPostOnlyForeign, 'iCloud+ storage', 2.99, { currency: 'USD', permissions: perms({ can_post: true }) }),
+  // Not posted yet: one-off rows.
+  oneOff: { unposted: [dueTx(DUE_OPEN_IDS.oneOff, '2026-03-11', 'Lazada order, pending', 845, card)] },
+  oneOffReadOnly: { unposted: [dueTx(DUE_OPEN_IDS.oneOffReadOnly, '2026-03-11', 'Shopee order, pending', 1290, card, { permissions: perms({}) })] },
+  editOnly: { unposted: [dueTx(DUE_OPEN_IDS.editOnly, '2026-03-10', 'Office supplies, pending', 560, gcash, { permissions: perms({ can_edit: true }) })] },
+  postOnly: { unposted: [dueTx(DUE_OPEN_IDS.postOnly, '2026-03-10', 'Angkas ride, pending', 145, gcash, { category_id: 25, permissions: perms({ can_post: true }) })] },
+  postOnlyForeign: {
+    unposted: [dueTx(DUE_OPEN_IDS.postOnlyForeign, '2026-03-09', 'App Store, pending', 9.99, card, { currency: 'USD', category_id: 27, permissions: perms({ can_post: true }) })],
+  },
+  transferFound: { unposted: [dueTransfer(DUE_OPEN_IDS.transferFound, '2026-03-08', 'Move to old savings', DUE_DESTINATIONS.found, { can_edit: true })] },
+  transferDeletable: {
+    unposted: [dueTransfer(DUE_OPEN_IDS.transferDeletable, '2026-03-07', 'Move to old e-wallet', DUE_DESTINATIONS.missing, { can_edit: true, can_post: true, can_delete: true })],
+  },
+  transferLocked: {
+    unposted: [dueTransfer(DUE_OPEN_IDS.transferLocked, '2026-03-07', 'Move to closed account', DUE_DESTINATIONS.missing, { can_edit: true, can_post: true })],
+  },
+  transferFlaky: { unposted: [dueTransfer(DUE_OPEN_IDS.transferFlaky, '2026-03-08', 'Move to old payroll savings', DUE_DESTINATIONS.flaky, { can_edit: true })] },
+  // Due and overdue: the card's statement.
+  /** The closed 20 February statement: Pay. */
+  statement: { statements: [cardStatement] },
+  /** Nothing recorded owed, two installment months not posted, none of them postable: no amount, no Pay. */
+  statementUnpostedOnly: { statements: [{ ...cardStatement, clear_through: 0, unposted_installments: 2, unposted_postable: 0 }] },
+  /** The closed statement with one installment month Post now can record: Post due installments now and Pay. */
+  statementPostable: { statements: [{ ...cardStatement, unposted_installments: 1, unposted_postable: 1 }] },
+  // Upcoming and Subscriptions: occurrences.
+  occurrence: { occurrences: [occurrence(palengkeEntry, '2026-03-14', joint)] },
+  incomeOccurrence: { occurrences: [occurrence(payrollEntry, '2026-03-15', payroll)] },
+  /** The caller may change its date, but it cannot be recorded now. */
+  occurrenceNotRecordable: { occurrences: [{ ...occurrence(yayaEntry, '2026-03-15', joint), recordable: false }] },
+  subscription: { occurrences: [occurrence(spotifyEntry, '2026-04-04', card)] },
+  subscriptionNotRecordable: { occurrences: [{ ...occurrence(netflixEntry, '2026-04-09', card), recordable: false, can_mark_paid: false }] },
+  // Upcoming: transactions.
+  upcomingFull: { future: [dueTx(DUE_OPEN_IDS.upcomingFull, '2026-03-20', 'Condo dues', 3200, payroll, { category_id: 26 })] },
+  upcomingLimited: {
+    future: [
+      {
+        view: 'limited',
+        id: DUE_OPEN_IDS.upcomingLimited,
+        permissions: perms({}),
+        created_by: 'Jun R.',
+        date: '2026-03-22T00:00:00',
+        display_description: "Jun's dentist",
+        amount: 1500,
+        transfer_fee: null,
+        currency: 'PHP',
+        transaction_type: 'debit',
+        is_posted: false,
+        category_name: null,
+        account: { id: joint.id, name: joint.name },
+        counterpart: null,
+        tags: [],
+      } satisfies LimitedTransaction,
+    ],
+  },
+  // Installments: plans.
+  /** Waiting for review, and its next charge can be recorded: Review, Charged and Posted. */
+  planReview: { plans: [reviewPlan], entries: [reviewPlanEntry] },
+  planNoNext: { plans: [{ ...plan(796, 'Rice cooker, 6 months', '2026-03-25', 0, 6), next_charge: null, effective_date: null, auto_post: 'unreviewed', can_review: true }] },
+  planNoReviewRight: { plans: [{ ...plan(797, 'Aircon, 12 months', '2026-03-18', 7, 12), auto_post: 'unreviewed', can_review: false }] },
+  planIneligible: { plans: [{ ...plan(798, 'Sofa, 12 months', '2026-04-02', 9, 12), auto_post: 'on', can_review: true }] },
+  // Due and overdue: the review notice and the Today status line, both for the plan waiting for review.
+  reviewNotice: {
+    review: [{ entry_id: REVIEW_PLAN_ID, name: reviewPlan.name, account_name: card.name, missed_count: 1, clean_review: null }],
+    entries: [reviewPlanEntry],
+  },
+  todayLine: {
+    autoPost: [
+      {
+        entry_id: REVIEW_PLAN_ID,
+        name: reviewPlan.name,
+        account_name: card.name,
+        due_count: 1,
+        postable_count: 0,
+        due_today_count: 1,
+        oldest: HOUSEHOLD_TODAY,
+        state: 'unreviewed',
+        block_reason: null,
+        can_post: false,
+        can_review: true,
+      },
+    ],
+    entries: [reviewPlanEntry],
+  },
+} satisfies Record<string, DuePart>
+
+export type DuePartName = keyof typeof DUE_PARTS
+
+/**
+ * `withNothingDue` plus the named parts, and nothing else: each tab lists only what the parts add. Their rows join
+ * the transactions (so their saves are answered) and their entries the recurring entries (so their dialogs are).
+ */
+export const withDueRows = (data: HouseholdData, names: readonly DuePartName[]): HouseholdData => {
+  const base = withNothingDue(data)
+  const parts: DuePart[] = names.map((name) => DUE_PARTS[name])
+  const pick = <T>(get: (part: DuePart) => T[] | undefined): T[] => parts.flatMap((part) => get(part) ?? [])
+  const unposted = pick((p) => p.unposted)
+  const occurrences = pick((p) => p.occurrences)
+  const payables = pick((p) => p.payables)
+  const entries = [...new Map(pick((p) => p.entries).map((e) => [e.id, e])).values()]
+  const listOf = (items: UpcomingOccurrence[]): UpcomingOccurrences => ({ items, total: items.length, auto_post_scheduled: true })
+  return {
+    ...base,
+    transactions: [...pick((p) => p.future), ...unposted, ...base.transactions],
+    entries: [...base.entries, ...entries],
+    payables: payables.filter((p): p is Payable => p.view !== 'limited'),
+    occurrences,
+    installmentPlans: pick((p) => p.plans),
+    due: {
+      ...base.due,
+      payables,
+      card_charges: pick((p) => p.cardCharges),
+      missed: pick((p) => p.missed),
+      card_statements_due: pick((p) => p.statements),
+      installment_review: pick((p) => p.review),
+      installment_auto_post: pick((p) => p.autoPost),
+      unposted: { items: unposted, total: unposted.length, page: 1, page_size: 50, has_more: false },
+      upcoming_occurrences: listOf(occurrences.filter((o) => o.plan_kind !== 'subscription')),
+      subscription_occurrences: listOf(occurrences.filter((o) => o.plan_kind === 'subscription')),
+    },
+  }
+}
+
+/**
+ * Each Due card tab with rows that open their record, at most a page (three rows) each: the Due tab's are a recurring
+ * row, a tied pending row and the card's statement with Post due installments now and Pay.
+ */
+export const withDueRowOpeners = (data: HouseholdData): HouseholdData =>
+  withDueRows(data, [
+    'statementPostable',
+    'overduePayable',
+    'tied',
+    'oneOff',
+    'editOnly',
+    'postOnly',
+    'occurrence',
+    'incomeOccurrence',
+    'upcomingFull',
+    'subscription',
+    'planReview',
+    'planNoNext',
+  ])
+
+/**
+ * What STU-811's rows open, answered as the API would: the found transfer destination, a 404 for the missing one, a
+ * 500 and then the account for the flaky one, Post now (one month posted), the plan's review and the card's account page.
+ */
+export const dueRowRoutes = (data: HouseholdData): ApiRoute[] => [
+  apiRoute<Account>('GET', `/accounts/${DUE_DESTINATIONS.found}`, foundDestination),
+  errorRoute('GET', `/accounts/${DUE_DESTINATIONS.missing}`, 404, 'Account not found'),
+  sequenceRoute<Account | { detail: string }>('GET', `/accounts/${DUE_DESTINATIONS.flaky}`, [
+    { body: { detail: 'Internal server error' }, status: 500 },
+    { body: flakyDestination },
+  ]),
+  apiRoute<PostDueInstallmentsResult>('POST', '/budget-entries/post-due-installments', {
+    trigger: 'button',
+    throttled: false,
+    posted: 1,
+    skipped: {},
+    entries: [{ entry_id: REVIEW_PLAN_ID, posted: 1, skipped_reason: null }],
+  }),
+  ...installmentReviewRoutes(),
+  ...accountDetailRoutes(data, card.id),
+]
