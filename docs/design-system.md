@@ -192,6 +192,15 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   page differs by colour only, never by a different weight or shape.
 - **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
+- **Card network logos:** the one other exemption. `CardNetworkMark`
+  (`frontend/src/components/cardNetwork/`) draws the Visa, Mastercard, American Express,
+  JCB, UnionPay and Discover logos in their own full colour, from the pinned upstream
+  artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
+  never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
+  not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
+  (cards, the account dialog and the account page header), the dashboard's quick
+  balances, the Due card's statement rows and transaction rows. The icon and colour guards
+  exempt this one file and these rendered marks, nothing else.
 
 ## Motion
 
