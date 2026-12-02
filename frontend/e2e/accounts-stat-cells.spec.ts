@@ -589,6 +589,37 @@ test.describe('Shared-limit groups', () => {
     expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
   })
 
+  test('Shared-limit group hides figures the caller cannot see: made a viewer of the member while a tag is selected', async ({ page }) => {
+    const householdTag = household.tags.find((t) => t.name === 'Household')
+    if (!householdTag) throw new Error('no Household tag in the household fixture')
+    const tags = [householdTag, tripTag]
+    const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, tags, ...junAdmin })
+    const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, tags, ...junAdmin })
+    const viewedRewards: Account = { ...rewards, ...junViewer, shares_limit_with_account_id: null, description: null }
+    let downgraded = false
+    const mock = await openAccounts(page, {
+      accounts: [amore, rewards],
+      credits: pooled([amore, rewards], 50000, 40000),
+      listed: () => (downgraded ? [amore, viewedRewards] : [amore, rewards]),
+    })
+    const filter = page.getByLabel('Filter by tag')
+    await filter.selectOption({ label: tripTag.name })
+    await expect(filter).toHaveValue(String(tripTag.id))
+    await expect(figure(page.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
+    // Jun makes Mara a viewer of the member. Only the filtered list is asked again: the whole list stays cached.
+    downgraded = true
+    const before = mock.count('GET', '/accounts/')
+    await filter.selectOption({ label: householdTag.name })
+    await expect(filter).toHaveValue(String(householdTag.id))
+    await expect.poll(() => mock.count('GET', '/accounts/'), 'the filtered list is asked for again').toBe(before + 1)
+    await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(0)
+    const holder = cardOf(page, 'BPI Amore')
+    await expect(cellLabels(holder)).toHaveText(['Balance', 'Limit'])
+    await expect(page.getByTestId(`account-credit-${amore.id}`)).toHaveCount(0)
+    await expect(cellLabels(cardOf(page, 'BPI Rewards'))).toHaveText(['Balance'])
+    expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
+  })
+
   test('Shared-limit group waits for refreshed credit after a save', async ({ page }) => {
     const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })
     const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })

@@ -562,6 +562,8 @@ export function AccountsPage() {
   const limit = 1000
   const [accounts, setAccounts] = useState<Account[]>([])
   const [totalAccounts, setTotalAccounts] = useState(0)
+  // When the list above last arrived, to tell which of it and the whole list (below) is newer.
+  const [accountsAt, setAccountsAt] = useState(0)
   // The first load shows the page loader; later loads keep the list on screen until the
   // new response replaces it.
   const [hasLoaded, setHasLoaded] = useState(false)
@@ -582,11 +584,20 @@ export function AccountsPage() {
   const hasHouseholdViews = (householdViews?.length ?? 0) > 0
   // The same coverage as the list itself (the API maximum), so a holder's name and a card's permissions are found
   // whatever the tag filter hides.
-  const { data: allAccountsData } = useGetAccountsQuery(
+  const allAccountsQuery = useGetAccountsQuery(
     { limit },
     { skip: !isAuthenticated || selectedTag === undefined },
   )
-  const routingAccounts = selectedTag === undefined ? accounts : allAccountsData?.items ?? accounts
+  const allAccountsData = allAccountsQuery.data
+  // Every account either list holds. Where both hold one, the newer response's record wins, so a permission change it
+  // has seen is not undone by the other's cached copy.
+  const routingAccounts = (() => {
+    if (selectedTag === undefined || !allAccountsData) return accounts
+    const filteredNewer = accountsAt >= (allAccountsQuery.fulfilledTimeStamp ?? 0)
+    const byId = new Map(allAccountsData.items.map((a) => [a.id, a]))
+    for (const a of accounts) if (filteredNewer || !byId.has(a.id)) byId.set(a.id, a)
+    return [...byId.values()]
+  })()
 
   // Only non-credit, non-loan, non-wallet accounts can fund a statement or a loan payment
   // (a card or loan holds no cash), and an account can't pay itself. Mirrors the backend
@@ -692,6 +703,7 @@ export function AccountsPage() {
         if (!isCurrent()) return
         setAccounts(result.items)
         setTotalAccounts(result.total)
+        setAccountsAt(Date.now())
         setLoadError(false)
       } catch (error) {
         if (!isCurrent()) return
