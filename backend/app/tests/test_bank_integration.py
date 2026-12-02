@@ -59,16 +59,16 @@ def owner(sw_people):
 
 # --- AC1 ---------------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("account_type", NON_CASH)
 @pytest.mark.parametrize("bank", BANKS)
-def test_account_stores_bank(sw_client, sw_db, owner, bank):
-    for account_type in NON_CASH if bank == BANKS[0] else ["checking"]:
-        extra = LOAN_TERMS if account_type == "loan" else {}
-        created = _create(sw_client, owner, _body(account_type, bank=bank, **extra))
-        assert created["bank"] == bank
-        assert _stored(sw_db, created["id"]).bank == bank
-        assert _get(sw_client, owner, created["id"])["bank"] == bank
-        listed = sw_client.get(f"{API}/accounts/?limit=100", headers=owner["headers"]).json()["items"]
-        assert [a["bank"] for a in listed if a["id"] == created["id"]] == [bank]
+def test_account_stores_bank(sw_client, sw_db, owner, bank, account_type):
+    extra = LOAN_TERMS if account_type == "loan" else {}
+    created = _create(sw_client, owner, _body(account_type, bank=bank, **extra))
+    assert created["bank"] == bank
+    assert _stored(sw_db, created["id"]).bank == bank
+    assert _get(sw_client, owner, created["id"])["bank"] == bank
+    listed = sw_client.get(f"{API}/accounts/?limit=100", headers=owner["headers"]).json()["items"]
+    assert [a["bank"] for a in listed if a["id"] == created["id"]] == [bank]
 
 
 @pytest.mark.parametrize("account_type", ["checking", "credit", "cash"])

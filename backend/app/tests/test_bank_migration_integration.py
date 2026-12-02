@@ -44,11 +44,11 @@ def test_bank_migration_round_trip(scratch_url, start):  # noqa: F811
     engine = create_engine(scratch_url)
     try:
         if start == "fresh":
-            _alembic(scratch_url, "upgrade", "head")
+            _alembic(scratch_url, "upgrade", REVISION)
             assert _state(engine) == (True, True)
-            _alembic(scratch_url, "downgrade", "-1")
+            _alembic(scratch_url, "downgrade", PRECEDING)
             assert _state(engine) == (False, False)
-            _alembic(scratch_url, "upgrade", "head")
+            _alembic(scratch_url, "upgrade", REVISION)
             assert _state(engine) == (True, True)
             return
 
@@ -65,15 +65,25 @@ def test_bank_migration_round_trip(scratch_url, start):  # noqa: F811
         seeded = _accounts(engine)
         assert seeded == [("Card", "credit"), ("Bank", "checking"), ("Wallet", "cash")]
 
-        _alembic(scratch_url, "upgrade", "head")
+        _alembic(scratch_url, "upgrade", REVISION)
         assert _state(engine) == (True, True)
         assert _accounts(engine) == seeded
         with engine.connect() as c:
             assert c.execute(text(
                 "SELECT count(*) FROM accounts WHERE bank IS NOT NULL")).scalar() == 0
 
-        _alembic(scratch_url, "downgrade", "-1")
+        _alembic(scratch_url, "downgrade", PRECEDING)
         assert _state(engine) == (False, False)
         assert _accounts(engine) == seeded
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.skipif(not _db_reachable(), reason="no database available")
+def test_bank_migration_applies_on_fresh_head(scratch_url):  # noqa: F811
+    engine = create_engine(scratch_url)
+    try:
+        _alembic(scratch_url, "upgrade", "head")
+        assert _state(engine) == (True, True)
     finally:
         engine.dispose()
