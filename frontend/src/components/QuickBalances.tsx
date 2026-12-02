@@ -252,13 +252,14 @@ function PinEditor({ tiles, pinned, onDone }: { tiles: QuickBalanceTile[]; pinne
 /** The dashboard's quick balances: one tile per account, each a link to its page. Own query, so a failure stays in here. */
 export function QuickBalances() {
   const { currencyCode } = useCurrency()
-  const { data, isLoading, isError, refetch } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
+  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
   const [editing, setEditing] = useState(false)
   const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
-  // A card tile's network comes from the account list, or from the card itself when the list does not hold it.
+  // A card tile's network comes from the account list, or from the card itself when the list does not hold it, asked
+  // again with each answer of the tiles (a refetch on focus, say), known by its request's id.
   const cardIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type === 'credit').map((t) => t.account_id), [data])
-  const accountOf = useAccountLookup(accountsPage?.items, cardIds)
+  const accountOf = useAccountLookup(accountsPage?.items, cardIds, isSuccess && !isFetching ? requestId : undefined)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.

@@ -24,7 +24,7 @@ import { a11y } from './support/a11y'
 import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
 import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, errorRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
@@ -604,6 +604,72 @@ test.describe('Missing card lookup preserves the transaction row', () => {
     await page.getByRole('button', { name: 'Close actions modal' }).click()
     await expect(actionsModal(page)).toHaveCount(0)
   })
+})
+
+/** Answers `GET /accounts/{id}` with `status` from now on, as once the caller may no longer read it; counts the asks. */
+async function refuseDetail(page: Page, id: number, status: number): Promise<() => number> {
+  let asks = 0
+  await page.route(
+    (url) => url.pathname === `/api/v1/accounts/${id}`,
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      asks += 1
+      return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ detail: 'Account not found' }) })
+    },
+  )
+  return () => asks
+}
+
+test.describe('A card logo does not outlive access to its card', () => {
+  for (const status of [404, 403]) {
+    test(`A card logo does not outlive access to its card: the lists refresh, and the card's detail answers ${status}`, async ({ page }) => {
+      // `farCard` is unlisted, so its row and its Due statement show its logo from a lookup.
+      const groceries = 'EastWest groceries'
+      const row = expense(9301, groceries, farCard.id)
+      const world: World = { accounts: [...base, farCard], unlisted: [farCard.id], transactions: [row], statements: [statementOf(farCard)] }
+      const api = await openDue(page, world)
+      await expectLogo(rowOf(page, row.id), 'visa')
+      await expectLogo(await showStatement(page, farCard.id), 'visa')
+      expect(api.detailGets(farCard.id)).toBe(1)
+
+      // The card is deactivated, or no longer shared: the row stays readable, but the card's detail is refused.
+      const refused = await refuseDetail(page, farCard.id, status)
+      // A save refreshes the lists.
+      await addRoutes(page, [apiRoute('PUT', `/transactions/${row.id}`, { ...row, is_posted: false })])
+      await rowOf(page, row.id).getByText(groceries).click()
+      await actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }).click()
+      await expect.poll(() => api.mock.count('PUT', `/transactions/${row.id}`), { message: 'the save went out' }).toBe(1)
+      await expect.poll(refused, { message: 'the card is asked for again after the refresh' }).toBe(1)
+      await page.getByRole('button', { name: 'Close actions modal' }).click()
+      await page.waitForLoadState('networkidle')
+
+      await expect(rowOf(page, row.id)).toContainText(groceries)
+      await expect(logos(rowOf(page, row.id)), 'the row shows no logo').toHaveCount(0)
+      await expect(logos(await showStatement(page, farCard.id)), 'the statement shows no logo').toHaveCount(0)
+      expect(refused(), 'one lookup for the refresh, shared by the row and the statement').toBe(1)
+      await shot(page, `access-ended-${status}`)
+    })
+
+    test(`A card logo does not outlive access to its card: quick balances answer again, and the card's detail answers ${status}`, async ({ page }) => {
+      const api = await openDashboard(page, surfaces)
+      const tile = tileOfId(page, farCard.id)
+      await expectLogo(tile, 'visa')
+      expect(api.detailGets(farCard.id)).toBe(1)
+
+      const refused = await refuseDetail(page, farCard.id, status)
+      // A refetch on focus answers the tiles again: the card is asked for again, once.
+      const reads = api.mock.count('GET', '/dashboard/quick-balances')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect.poll(refused, { message: 'the card is asked for again' }).toBe(1)
+      await page.waitForLoadState('networkidle')
+
+      await expect(tile.getByTestId('quick-balance-name')).toHaveText(farCard.name)
+      await expect(logos(tile), 'the tile shows no logo').toHaveCount(0)
+      expect(refused(), 'one lookup for the answer').toBe(1)
+      await shot(page, `access-ended-quick-balances-${status}`)
+    })
+  }
 })
 
 test.describe('One lookup per missing card', () => {

@@ -817,6 +817,8 @@ export function TransactionsPage() {
   // one lookup for the page, so an account is asked for once whichever needs it first.
   const [triggerAccount] = useLazyGetAccountQuery()
   const [resolvedDestinations, setResolvedDestinations] = useState<Record<number, Account | null>>({})
+  // Accounts asked for since the lists were last refreshed: in flight, answered or not found. One whose lookup failed
+  // otherwise is dropped, so it can be asked for again under the rule below.
   const destinationLookups = useRef(new Set<number>())
   // Accounts whose lookup failed for a reason other than a 404, each with the Due card's answer it failed under
   // (the request that answer came from; undefined for the action modal's lookup; `LOGO_LOOKUP` for a logo's lookup,
@@ -824,6 +826,12 @@ export function TransactionsPage() {
   // its read has arrived, or the lists are refreshed, so its rows, which check on every render, retry at most once
   // per answer, never without limit (STU-811); a logo's lookup is not tried again until the lists are refreshed.
   const failedDestinations = useRef(new Map<number, LookupAnswer>())
+  // The accounts answered since the lists were last refreshed, which alone give a logo (STU-813): a lookup never
+  // outlives the lists it was asked for, so after a refresh each logo waits for its account's new answer, and shows
+  // none once the caller may not read the account (a 404 or 403: deactivated, or no longer shared); null then.
+  const [freshAccounts, setFreshAccounts] = useState<Record<number, Account | null>>({})
+  // Counts the lists' refreshes, so an answer to a lookup asked before the latest one is not taken as fresh.
+  const lookupRound = useRef(0)
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // The category picker's recents (ids) as the names the filter works in.
   const recentCategoryNames = useMemo(() => {
@@ -847,8 +855,8 @@ export function TransactionsPage() {
   )
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts])
   const accountOf = useCallback(
-    (id: number | null | undefined) => (id == null ? undefined : accountsById.get(id) ?? resolvedDestinations[id] ?? undefined),
-    [accountsById, resolvedDestinations]
+    (id: number | null | undefined) => (id == null ? undefined : accountsById.get(id) ?? freshAccounts[id] ?? undefined),
+    [accountsById, freshAccounts]
   )
   const [totalTransactions, setTotalTransactions] = useState(0)
   // The full-page spinner is for the first load only; later loads keep the rows on screen.
@@ -1038,6 +1046,10 @@ export function TransactionsPage() {
   // Due card's queries refetch on their own (the `Transaction` tag).
   const refreshLists = useCallback(async () => {
     failedDestinations.current.clear()
+    // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
+    lookupRound.current += 1
+    destinationLookups.current.clear()
+    setFreshAccounts({})
     await loadTransactions()
   }, [loadTransactions])
   const refreshListsRef = useLatestRef(refreshLists)
@@ -1384,29 +1396,41 @@ export function TransactionsPage() {
     [loanPaymentStatus]
   )
 
-  // Looks an account up by id, once at a time: the page's one lookup (see `resolvedDestinations`). `answer` is the
-  // Due card's answer a failure is remembered under.
+  // Looks an account up by id, once until the lists are refreshed: the page's one lookup (see `resolvedDestinations`). `answer` is the
+  // Due card's answer a failure is remembered under. It always asks the API, never a cached answer, so a lookup after
+  // a refresh hears whether the caller may still read the account.
   const lookUpAccount = useCallback(
     (accountId: number, answer: LookupAnswer) => {
       if (destinationLookups.current.has(accountId)) {
         return
       }
+      const round = lookupRound.current
       destinationLookups.current.add(accountId)
-      triggerAccount(accountId, true)
+      triggerAccount(accountId)
         .unwrap()
         .then((account) => {
-          failedDestinations.current.delete(accountId)
           setResolvedDestinations((prev) => ({ ...prev, [accountId]: account }))
+          if (round !== lookupRound.current) return
+          failedDestinations.current.delete(accountId)
+          setFreshAccounts((prev) => ({ ...prev, [accountId]: account }))
         })
         .catch((error: unknown) => {
-          if ((error as { status?: unknown } | undefined)?.status === 404) {
+          const status = (error as { status?: unknown } | undefined)?.status
+          if (status === 404) {
             setResolvedDestinations((prev) => ({ ...prev, [accountId]: null }))
-          } else {
+          }
+          if (round !== lookupRound.current) return
+          if (status === 404 || status === 403) {
+            setFreshAccounts((prev) => ({ ...prev, [accountId]: null }))
+          }
+          if (status !== 404) {
             failedDestinations.current.set(accountId, answer)
           }
-        })
-        .finally(() => {
-          destinationLookups.current.delete(accountId)
+          // Any other failure frees the account to be asked for again; an answer, or a 404, holds until the lists
+          // are refreshed.
+          if (status !== 404) {
+            destinationLookups.current.delete(accountId)
+          }
         })
     },
     [triggerAccount]
@@ -1457,16 +1481,16 @@ export function TransactionsPage() {
   )
 
   // An account a listed row or a Due statement names, for its logo (STU-813): looked up when `accounts` lacks it, once
-  // until the lists are refreshed. One already found, being asked for or failed is not asked for again, so a render
-  // never asks; a transfer's row is classified from the same answer.
+  // until the lists are refreshed. One already answered, being asked for or failed since then is not asked for again,
+  // so a render never asks; a transfer's row is classified from the same answer.
   const lookUpLogoAccount = useCallback(
     (accountId: number) => {
-      if (!accountsData || accountsById.has(accountId) || accountId in resolvedDestinations || failedDestinations.current.has(accountId)) {
+      if (!accountsData || accountsById.has(accountId) || accountId in freshAccounts || failedDestinations.current.has(accountId)) {
         return
       }
       lookUpAccount(accountId, LOGO_LOOKUP)
     },
-    [accountsById, accountsData, lookUpAccount, resolvedDestinations]
+    [accountsById, accountsData, freshAccounts, lookUpAccount]
   )
   useEffect(() => {
     for (const accountId of listedAccountIds) {
