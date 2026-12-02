@@ -689,6 +689,21 @@ def _validate_minimum_due_rule(data: dict, rule: Optional[MinimumDueRule],
         raise HTTPException(status_code=400, detail="Only a credit card has a minimum due rule")
 
 
+def _validate_card_network(data: dict, account: Account) -> None:
+    """Keep ``card_network`` on credit cards only, judged on the locked account.
+
+    The resulting type is the request's, or the stored one (read after the lock).
+    A non-null network on any other type is a 422. Off a credit card an omitted
+    or null network is stored as null, which clears it on a change away from credit.
+    """
+    account_type = data.get("account_type") or account.account_type
+    if account_type == AccountType.CREDIT:
+        return
+    if data.get("card_network") is not None:
+        raise HTTPException(status_code=422, detail="card_network applies only to credit accounts")
+    data["card_network"] = None
+
+
 @router.get("/", response_model=AccountListResponse, dependencies=[Depends(conditional_get)])
 def get_accounts(
     db: Session = Depends(get_db),
@@ -790,6 +805,9 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     # links that would make a chain or a cycle take turns.
     db_account = locking.lock_accounts(
         db, [db_account.id, update_data.get("shares_limit_with_account_id")])[db_account.id]
+    # Before the business-rule guards, so a non-credit result with a network is the 422
+    # whatever else the account holds (a shared limit, routing).
+    _validate_card_network(update_data, db_account)
 
     # Tags: the caller's own only, on an account whose settings they may change.
     tag_ids = update_data.pop("tag_ids", None)

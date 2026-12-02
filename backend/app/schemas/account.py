@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Annotated, Literal, Optional, List, Union
 from datetime import date, datetime
 from app.models.account import AccountType
@@ -12,6 +12,7 @@ from app.schemas.tag import (
 
 LoanKind = Literal["personal", "auto", "home"]
 LoanAmortization = Literal["fixed", "reduce_term"]
+CardNetwork = Literal["visa", "mastercard", "amex", "jcb", "unionpay", "discover"]
 
 
 LOAN_PAYMENTS_MADE_OFFSET_DESCRIPTION = (
@@ -43,6 +44,9 @@ class AccountBase(BaseModel):
     # Credit cards only: how the bank works out the minimum amount due. Decimals
     # are strings on the wire. Null for anyone but an owner or admin.
     minimum_due_rule: Optional[MinimumDueRule] = None
+    # Credit cards only: the card network. Shown to every role, a tag viewer
+    # included: it identifies the card as its name and type do.
+    card_network: Optional[CardNetwork] = None
     # Where the statement payment is funded from (primary -> overflow, as on budget entries).
     payment_account_id: Optional[int] = Field(None, gt=0)
     payment_overflow_account_id: Optional[int] = Field(None, gt=0)
@@ -64,6 +68,12 @@ class AccountCreate(AccountBase):
     is_active: bool = True
     tag_ids: TagIds = tag_ids_create_field()
 
+    @model_validator(mode="after")
+    def _card_network_only_on_credit(self):
+        if self.card_network is not None and self.account_type != AccountType.CREDIT:
+            raise ValueError("card_network applies only to credit accounts")
+        return self
+
 class AccountUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     account_type: Optional[AccountType] = None
@@ -78,6 +88,8 @@ class AccountUpdate(BaseModel):
     days_until_due_date: Optional[int] = Field(None, ge=1, le=90)
     # Credit cards only; null clears the rule.
     minimum_due_rule: Optional[MinimumDueRule] = None
+    # Credit cards only; null clears it (checked against the stored type in the route).
+    card_network: Optional[CardNetwork] = None
     payment_account_id: Optional[int] = Field(None, gt=0)
     payment_overflow_account_id: Optional[int] = Field(None, gt=0)
     is_spending_wallet: Optional[bool] = None
@@ -149,12 +161,13 @@ class DirectAccountResponse(AccountFields):
 class TagViewerAccountResponse(BaseModel):
     """An account reached only through a Household tag share (STU-233).
 
-    Only ``id``, ``name``, ``account_type``, ``currency`` and ``balance``, plus
-    the access fields; every permission is false.
+    Only ``id``, ``name``, ``account_type``, ``card_network``, ``currency`` and
+    ``balance``, plus the access fields; every permission is false.
     """
     id: int
     name: str
     account_type: AccountType
+    card_network: Optional[CardNetwork] = None
     currency: CurrencyType
     balance: float
     my_role: Literal["tag_viewer"]

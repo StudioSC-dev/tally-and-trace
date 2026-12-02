@@ -36,6 +36,11 @@ class Account(Base):
             name="ck_accounts_loan_amortization",
         ),
         CheckConstraint(
+            "card_network IS NULL OR card_network IN "
+            "('visa', 'mastercard', 'amex', 'jcb', 'unionpay', 'discover')",
+            name="ck_accounts_card_network",
+        ),
+        CheckConstraint(
             "shares_limit_with_account_id IS NULL OR shares_limit_with_account_id <> id",
             name="ck_accounts_shared_limit_not_self",
         ),
@@ -75,6 +80,10 @@ class Account(Base):
     # MinimumDueRule stored as rule.model_dump(mode="json"), so Decimals are
     # strings; parsed back through the schema on read. Null means no rule.
     minimum_due_rule = Column(JSON, nullable=True)
+    # Credit cards only: the card network (visa, mastercard, amex, jcb, unionpay or
+    # discover); null when unset and on every other account type. The router keeps
+    # it null off a credit card (routers/accounts.py ``_validate_card_network``).
+    card_network = Column(String(16), nullable=True)
 
     # Where this card's statement payment is funded from. Mirrors the UC1
     # primary -> overflow routing on budget_entries: the statement draws on

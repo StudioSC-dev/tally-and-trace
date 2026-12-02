@@ -43,6 +43,8 @@ export interface TagIdsInput {
 // ─── Account ────────────────────────────────────────────────────────────────
 
 export type AccountType = 'cash' | 'e_wallet' | 'savings' | 'checking' | 'credit' | 'loan'
+/** The network a credit card is on. */
+export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'jcb' | 'unionpay' | 'discover'
 export type LoanKind = 'personal' | 'auto' | 'home'
 /** `fixed`: the bank's schedule. `reduce_term`: a prepayment shortens the term. */
 export type LoanAmortization = 'fixed' | 'reduce_term'
@@ -50,8 +52,8 @@ export type LoanPaymentKind = 'scheduled' | 'prepayment'
 
 /**
  * An account as the API returns it. One reached only through a Household tag share
- * (`my_role: 'tag_viewer'`) carries just `id`, `name`, `account_type`, `currency`,
- * `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
+ * (`my_role: 'tag_viewer'`) carries just `id`, `name`, `account_type`, `card_network`,
+ * `currency`, `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
  * `is_spending_wallet` and `created_at` are absent on it, and its statements, loan
  * schedule, shares and settings answer 404.
  */
@@ -61,6 +63,12 @@ export interface Account {
   account_type: AccountType
   balance: number
   currency: CurrencyCode
+  /**
+   * Credit cards: the card network, or null when unset (always null on any other
+   * account type). Every role sees it, a tag viewer included. Send null to clear it;
+   * a non-null value on a non-credit account is a 422.
+   */
+  card_network?: CardNetwork | null
   /**
    * `description`, `credit_limit`, the routing ids and the loan terms below come back
    * null for an editor or viewer on a shared account. Hide them; don't show empty or zero.
