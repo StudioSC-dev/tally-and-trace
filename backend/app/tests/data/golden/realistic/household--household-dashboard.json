@@ -4,6 +4,7 @@
    {
     "account_type": "credit",
     "balance": 0.0,
+    "bank": null,
     "card_network": null,
     "currency": "PHP",
     "id": "accounts#9",

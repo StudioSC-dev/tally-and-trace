@@ -1,5 +1,5 @@
 // Type-level checks, compiled by `pnpm build` (`tsc --noEmit`); vitest does not run this file.
-import type { Account, AccountInput, CardNetwork, CashflowTimelineEvent } from './api'
+import type { Account, AccountInput, Bank, CardNetwork, CashflowTimelineEvent } from './api'
 
 // STU-306, timeline_event_rejects_unconverted: the timeline never sends `unconverted`,
 // so a timeline event cannot carry it. The estimate labels it does send still type-check.
@@ -34,4 +34,24 @@ const inputUnknownNetwork: AccountInput = { card_network: 'other' }
 export const cardNetworkChecks = [
   networksAreExact, accountNetworkIsOptional, inputNetworkIsOptional,
   inputOmitsNetwork, inputClearsNetwork, inputUnknownNetwork,
+]
+
+// STU-814, account_bank_type_contract: `Bank` is exactly the 18 keys, and both an account and
+// its input body carry `bank?: Bank | null`.
+type Banks =
+  | 'bdo' | 'bpi' | 'metrobank' | 'unionbank' | 'security_bank' | 'rcbc' | 'landbank' | 'pnb'
+  | 'chinabank' | 'eastwest' | 'aub' | 'gotyme' | 'gcash' | 'maya' | 'hsbc' | 'cimb' | 'tonik'
+  | 'maribank'
+const banksAreExact: Equal<Bank, Banks> = true
+const accountBankIsOptional: Equal<Pick<Account, 'bank'>, { bank?: Bank | null }> = true
+const inputBankIsOptional: Equal<Pick<AccountInput, 'bank'>, { bank?: Bank | null }> = true
+const inputOmitsBank: AccountInput = { name: 'Account' }
+const inputClearsBank: AccountInput = { bank: null }
+const inputSetsBank: AccountInput = { bank: 'gcash' }
+// @ts-expect-error not one of the 18 banks
+const inputUnknownBank: AccountInput = { bank: 'other' }
+
+export const bankChecks = [
+  banksAreExact, accountBankIsOptional, inputBankIsOptional,
+  inputOmitsBank, inputClearsBank, inputSetsBank, inputUnknownBank,
 ]

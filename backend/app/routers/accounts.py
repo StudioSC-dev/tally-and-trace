@@ -704,6 +704,21 @@ def _validate_card_network(data: dict, account: Account) -> None:
     data["card_network"] = None
 
 
+def _validate_bank(data: dict, account: Account) -> None:
+    """Keep ``bank`` off cash accounts, judged on the locked account.
+
+    The resulting type is the request's, or the stored one (read after the lock).
+    A non-null bank on cash is a 422. On cash an omitted or null bank is stored as
+    null, which clears it on a change to cash. Off cash an omitted bank is kept.
+    """
+    account_type = data.get("account_type") or account.account_type
+    if account_type != AccountType.CASH:
+        return
+    if data.get("bank") is not None:
+        raise HTTPException(status_code=422, detail="bank does not apply to cash accounts")
+    data["bank"] = None
+
+
 @router.get("/", response_model=AccountListResponse, dependencies=[Depends(conditional_get)])
 def get_accounts(
     db: Session = Depends(get_db),
@@ -808,6 +823,7 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     # Before the business-rule guards, so a non-credit result with a network is the 422
     # whatever else the account holds (a shared limit, routing).
     _validate_card_network(update_data, db_account)
+    _validate_bank(update_data, db_account)
 
     # Tags: the caller's own only, on an account whose settings they may change.
     tag_ids = update_data.pop("tag_ids", None)

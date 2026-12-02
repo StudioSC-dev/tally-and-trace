@@ -93,12 +93,14 @@ class Budget(NamedTuple):
 # STU-810 added ``card_network`` to every account (``"card_network": null``, 20 bytes, at
 # these figures): the accounts lists' and the Household dashboard's byte ceilings rose by
 # exactly those bytes per account listed.
+# STU-814 added ``bank`` to every account (``"bank": null``, 12 bytes, at these figures): the
+# same ceilings rose by exactly those bytes per account listed.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_293, 0, 0, 29),
-    ("owner", "accounts"): Budget(12, 10_620, 0, 0, 16),
+    ("owner", "accounts"): Budget(12, 10_764, 0, 0, 16),
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
@@ -107,7 +109,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),
     ("editor", "budget-entries"): Budget(16, 4_447, 0, 0, 10),
-    ("editor", "accounts"): Budget(10, 1_789, 0, 0, 5),
+    ("editor", "accounts"): Budget(10, 1_813, 0, 0, 5),
     ("editor", "transactions"): Budget(14, 8_878, 0, 0, 27),
     ("editor", SUGGESTIONS): Budget(4, 1_492, 0, 0, 1),
     ("editor", "statements"): Budget(14, 47_875, 431, 0, 436),
@@ -115,7 +117,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("viewer", "due"): Budget(56, 30_039, 45, 1, 182),
     ("viewer", "installment-plans"): Budget(9, 61, 0, 0, 5),
     ("viewer", "budget-entries"): Budget(9, 39, 0, 0, 1),
-    ("viewer", "accounts"): Budget(10, 1_791, 0, 0, 5),
+    ("viewer", "accounts"): Budget(10, 1_815, 0, 0, 5),
     ("viewer", "transactions"): Budget(14, 3_824, 0, 0, 21),
     ("viewer", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("viewer", "statements"): Budget(14, 36_670, 427, 0, 434),
@@ -123,12 +125,12 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("household", "due"): Budget(47, 8_525, 37, 1, 82),
     ("household", "installment-plans"): Budget(13, 61, 0, 0, 5),
     ("household", "budget-entries"): Budget(11, 39, 0, 0, 1),
-    ("household", "accounts"): Budget(14, 403, 0, 0, 5),
+    ("household", "accounts"): Budget(14, 415, 0, 0, 5),
     ("household", "transactions"): Budget(18, 4_601, 0, 0, 21),
     ("household", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("household", "household-upcoming"): Budget(39, 7_416, 38, 1, 73),
     ("household", "household-monthly"): Budget(63, 138, 38, 1, 82),
-    ("household", "household-dashboard"): Budget(69, 7_848, 38, 1, 85),
+    ("household", "household-dashboard"): Budget(69, 7_860, 38, 1, 85),
 }
 
 # The owner's median CPU (ms) on the machine that wrote the budgets, one run at full
