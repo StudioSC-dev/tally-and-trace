@@ -514,6 +514,44 @@ test.describe('Shared-limit groups', () => {
     await expect(card.getByTestId(`account-shares-limit-${amex.id}`)).toHaveText("Uses UnionBank Visa's limit")
   })
 
+  test('Shared-limit member shows alone when its holder is filtered out: a holder past the first page of accounts', async ({ page }) => {
+    // The API serves at most 1,000 accounts a request, and 1,000 wallets come between the member and its holder.
+    const wallets = Array.from({ length: 1000 }, (_, i) => acct({ id: 2000 + i, name: `Wallet ${i + 1}`, account_type: 'cash', balance: 0 }))
+    const member = { ...amex, balance: -500 }
+    await openAccounts(page, { accounts: [member, ...wallets, unionBank], credits: pooled([unionBank, member], 10000, 7500) })
+    const expectFigures = async () => {
+      const card = cardOf(page, 'Amex Platinum')
+      await expect(card.getByTestId(`account-shares-limit-${member.id}`)).toHaveText("Uses UnionBank Visa's limit")
+      await expect(cellLabels(card)).toHaveText(['Balance', 'Available', 'Used'])
+      await expect(figure(card, 'available')).toHaveText('₱7,500.00')
+      await expect(figure(card, 'used')).toHaveText('25%')
+      await expectFill(card, 25)
+    }
+    // The list stops short of the holder, so its absence says nothing about the caller's access: the API's figures show.
+    await expectFigures()
+    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await expect(cardOf(page, 'Wallet 1')).toHaveCount(0)
+    await expectFigures()
+  })
+
+  test('Shared-limit member shows alone when its holder is filtered out: a holder no longer shared after the credit loaded', async ({ page }) => {
+    // Jun stops sharing the holder with Mara: the whole list no longer has it, so the cached pool is not shown.
+    let unshared = false
+    const mock = await openAccounts(page, {
+      accounts: [unionBank, amex],
+      credits: pooled([unionBank, amex], 10000, 7500),
+      listed: () => (unshared ? [amex] : [unionBank, amex]),
+    })
+    await expect(figure(page.getByTestId(`account-credit-${unionBank.id}`), 'used')).toHaveText('25%')
+    unshared = true
+    await relist(page, mock)
+    const card = cardOf(page, 'Amex Platinum')
+    await expect(cardOf(page, 'UnionBank Visa')).toHaveCount(0)
+    await expect(cellLabels(card)).toHaveText(['Balance'])
+    await expect(page.getByTestId(`account-credit-${amex.id}`)).toHaveCount(0)
+    expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
+  })
+
   test('Shared-limit group hides figures the caller cannot see', async ({ page }) => {
     // Mara administers the holder and one member and can only view the third, whose link the API redacts.
     const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })

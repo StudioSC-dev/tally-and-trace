@@ -598,6 +598,9 @@ export function AccountsPage() {
     for (const a of accounts) if (filteredNewer || !byId.has(a.id)) byId.set(a.id, a)
     return [...byId.values()]
   })()
+  // The whole list stops short of some accounts (the API serves `limit` at most), so one it lacks may still be visible.
+  const routingTruncated =
+    selectedTag === undefined ? totalAccounts > accounts.length : allAccountsData !== undefined && allAccountsData.total > allAccountsData.items.length
 
   // Only non-credit, non-loan, non-wallet accounts can fund a statement or a loan payment
   // (a card or loan holds no cash), and an account can't pay itself. Mirrors the backend
@@ -620,12 +623,16 @@ export function AccountsPage() {
   }
   // A card's figures from GET /cards/credit, only while the account list still says the caller manages the card and
   // every card it shares a limit with (`also`, and the credit's own `shared_with`): the API serves no figures
-  // otherwise, so cached ones never outlive a permission change.
+  // otherwise, so cached ones never outlive a permission change. A shared card the list lacks bars the figures, unless
+  // the list stops short: it may lie past the API's page, and then only the credit itself says the caller manages it.
   const usableCredit = (account: Account, also: Account[] = []): CardCredit | undefined => {
     const credit = creditById.get(account.id)
     if (!credit) return undefined
-    const shared = (credit.shared_with ?? []).map((c) => routingAccounts.find((a) => a.id === c.account_id))
-    return [account, ...also, ...shared].every((a) => a !== undefined && servesCredit(a)) ? credit : undefined
+    const sharedServed = (credit.shared_with ?? []).every((c) => {
+      const listed = routingAccounts.find((a) => a.id === c.account_id)
+      return listed ? servesCredit(listed) : routingTruncated
+    })
+    return sharedServed && [account, ...also].every(servesCredit) ? credit : undefined
   }
   // The cards the form's card may share its limit with, and, on an edit, the cards already
   // sharing its own limit (they carry the link, so it is changed on them).
