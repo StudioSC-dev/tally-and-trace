@@ -14,8 +14,8 @@ pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not 
 
 # The direct-role fields before STU-244: the stored fields and the access fields.
 ACCESS_FIELDS = {"my_role", "permissions", "owner_name", "is_shared"}
-TAG_VIEWER_FIELDS = {"id", "name", "account_type", "card_network", "currency", "balance",
-                     "my_role", "permissions", "owner_name", "tags"}
+TAG_VIEWER_FIELDS = {"id", "name", "account_type", "card_network", "bank", "currency",
+                     "balance", "my_role", "permissions", "owner_name", "tags"}
 
 
 def _get(client, who, path, **params):

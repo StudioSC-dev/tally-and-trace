@@ -351,6 +351,8 @@ def test_account_behavior_without_card_network_is_unchanged(sw_client, sw_db, pl
         row = listed[account]
         # The one new field is the only difference from what each role saw before.
         assert row.pop("card_network") is None and detail.pop("card_network") is None
+        # ``bank`` (STU-814) is covered in ``test_bank_integration.py``.
+        assert row.pop("bank") is None and detail.pop("bank") is None
         assert row == detail
         assert set(row) == (TAG_VIEWER_KEYS if role == "tag_viewer" else FULL_KEYS)
         assert row["permissions"] == PERMISSIONS[role]

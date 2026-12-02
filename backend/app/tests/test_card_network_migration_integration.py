@@ -43,9 +43,9 @@ def test_card_network_migration_round_trip(scratch_url, start):  # noqa: F811
     engine = create_engine(scratch_url)
     try:
         if start == "fresh":
-            _alembic(scratch_url, "upgrade", "head")
+            _alembic(scratch_url, "upgrade", REVISION)
             assert _state(engine) == (True, True)
-            _alembic(scratch_url, "downgrade", "-1")
+            _alembic(scratch_url, "downgrade", PRECEDING)
             assert _state(engine) == (False, False)
             _alembic(scratch_url, "upgrade", "head")
             assert _state(engine) == (True, True)
@@ -64,14 +64,14 @@ def test_card_network_migration_round_trip(scratch_url, start):  # noqa: F811
         seeded = _accounts(engine)
         assert seeded == [("Card", "credit"), ("Bank", "checking")]
 
-        _alembic(scratch_url, "upgrade", "head")
+        _alembic(scratch_url, "upgrade", REVISION)
         assert _state(engine) == (True, True)
         assert _accounts(engine) == seeded
         with engine.connect() as c:
             assert c.execute(text(
                 "SELECT count(*) FROM accounts WHERE card_network IS NOT NULL")).scalar() == 0
 
-        _alembic(scratch_url, "downgrade", "-1")
+        _alembic(scratch_url, "downgrade", PRECEDING)
         assert _state(engine) == (False, False)
         assert _accounts(engine) == seeded
     finally:

@@ -96,9 +96,9 @@ def test_household_dashboard_carries_the_same_rule(hh, sw_client, sw_db):
     r = sw_client.get(f"{API}/household/{hh['a']['id']}/dashboard", headers=hh["c"]["headers"])
     assert r.status_code == 200, r.text
     accounts = {x["id"]: x for x in r.json()["accounts"]}
-    assert set(accounts[hh["joint"]]) == {"id", "name", "account_type", "card_network", "currency",
-                                          "balance", "my_role", "permissions", "owner_name",
-                                          "tags"}
+    assert set(accounts[hh["joint"]]) == {"id", "name", "account_type", "card_network", "bank",
+                                          "currency", "balance", "my_role", "permissions",
+                                          "owner_name", "tags"}
     own = sw_client.get(f"{API}/household/{hh['a']['id']}/dashboard", headers=hh["a"]["headers"])
     assert own.status_code == 200, own.text
     assert {x["id"]: x for x in own.json()["accounts"]}[hh["joint"]]["is_shared"] is True
