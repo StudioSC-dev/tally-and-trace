@@ -95,8 +95,14 @@ export function CreditCells({
   const figure = shown && availableNow !== null ? formatSigned(availableNow, shown.currency) : null
   const available = shown && figure !== null ? (shown.complete ? figure : `at most ${figure}`) : null
   const used = shown ? usedPercent({ limit: shown.limit, available: availableNow, complete: shown.complete }) : null
+  // The planned-payment line needs its own amount and date, not Available: a partial snapshot may lack any of them.
+  // Only the helper's planned line is read, so Available is given the planned amount to keep it from a missing figure.
+  const withPlannedAmount = finite(shown?.available_with_planned)
+  const plannedBy = typeof shown?.planned_by === 'string' ? shown.planned_by : null
   const withPlanned =
-    shown && availableNow !== null && finite(shown.available_with_planned) !== null ? availableCreditText(shown).withPlanned : null
+    shown && withPlannedAmount !== null && plannedBy !== null
+      ? availableCreditText({ ...shown, available_now: withPlannedAmount, available_with_planned: withPlannedAmount, planned_by: plannedBy }).withPlanned
+      : null
   const hasCells = available !== null || limit !== null || used !== null
 
   return (

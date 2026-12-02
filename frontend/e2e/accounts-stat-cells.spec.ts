@@ -659,6 +659,28 @@ test.describe('Shared-limit groups', () => {
     await expect(figure(page.getByTestId(`account-credit-${unionBank.id}`), 'available')).toHaveText('₱360,000.00')
     await expect(page.getByTestId('credit-with-planned')).toHaveCount(0)
   })
+
+  test('Credit sections show planned payments when supplied: partial snapshots', async ({ page }) => {
+    const card = (id: number, name: string) => acct({ id, name, account_type: 'credit', balance: -1000, credit_limit: 10000 })
+    // Older or partial responses: a planned payment with no available figure, and one with no date.
+    const noAvailable = card(82, 'Card O planned without available')
+    const noDate = card(83, 'Card P planned without date')
+    const withoutAvailable: Partial<CardCredit> = creditFor(noAvailable, 10000, 6000, { planned_by: '2026-03-20', available_with_planned: 6500 })
+    delete withoutAvailable.available_now
+    const withoutDate: Partial<CardCredit> = creditFor(noDate, 10000, 6000, { available_with_planned: 6500 })
+    delete withoutDate.planned_by
+    await openAccounts(page, { accounts: [noAvailable, noDate], credits: [withoutAvailable as CardCredit, withoutDate as CardCredit] })
+    // The planned payment still shows without Available beside it.
+    const first = cardOf(page, noAvailable.name)
+    await expect(cellLabels(first)).toHaveText(['Balance', 'Limit'])
+    await expect(first.getByTestId('credit-with-planned')).toHaveText('₱6,500.00 with planned payment by Mar 20th, 2026')
+    // With no date there is no line, and the rest of the card still renders.
+    const second = cardOf(page, noDate.name)
+    await expect(cellLabels(second)).toHaveText(['Balance', 'Available', 'Limit', 'Used'])
+    await expect(figure(second, 'available')).toHaveText('₱6,000.00')
+    await expect(figure(second, 'used')).toHaveText('40%')
+    await expect(second.getByTestId('credit-with-planned')).toHaveCount(0)
+  })
 })
 
 test.describe('Account card behaviour', () => {
