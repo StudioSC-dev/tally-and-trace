@@ -387,17 +387,20 @@ async function expectBeside(logo: Locator, name: Locator): Promise<void> {
 }
 
 /**
- * A row's account text as it reads, each logo written `[network]` where it sits: the text of the element holding the
- * row's first logo, or the row's whole text when it has none.
+ * A row's account text as it reads, each logo written `[network]` where it sits: the text of a transfer's accounts
+ * (`data-row-accounts`) or of the element holding the row's first logo, or the row's whole text when it has none.
  */
 const accountLine = (row: Locator): Promise<string> =>
   row.evaluate((el, root) => {
     const logo = el.querySelector(root)
-    const host = logo?.parentElement ?? el
-    const text = Array.from(host.childNodes)
-      .map((n) => (n instanceof Element && n.matches(root) ? `[${n.getAttribute('data-card-network')}]` : n.textContent ?? ''))
-      .join('')
-    return text.replace(/\s+/g, ' ').trim()
+    const host = logo?.closest('[data-row-accounts]') ?? logo?.parentElement ?? el
+    const read = (n: Node): string =>
+      n instanceof Element && n.matches(root)
+        ? `[${n.getAttribute('data-card-network')}]`
+        : n.nodeType === Node.TEXT_NODE
+          ? n.textContent ?? ''
+          : Array.from(n.childNodes).map(read).join('')
+    return read(host).replace(/\s+/g, ' ').trim()
   }, CARD_LOGO_ROOT)
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
@@ -631,6 +634,57 @@ test.describe('Transfer shows logos beside its card names', () => {
       await shot(page, `transfer-${c.key.replace(/[^a-z]+/g, '-')}`)
     })
   }
+
+  test('Transfer shows logos beside its card names: a long source name at 390 px keeps both marks and names in view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const longCard = card({ id: 24, name: 'Bank of the Philippine Islands Visa Signature Platinum Rewards', card_network: 'visa' })
+    const longTransfer = transfer(9010, 'Balance transfer', longCard, mastercard)
+    await openTransactions(page, { accounts: [...base, longCard], transactions: [longTransfer] })
+    const row = rowOf(page, longTransfer.id)
+    await expect(logos(row)).toHaveCount(2)
+    await row.scrollIntoViewIfNeeded()
+    // What of each mark the row actually shows, and each name's own box (where it is cut): each box cut by every box
+    // that clips it, up to the row's own.
+    const shown = await row.evaluate(
+      (el, { root, names }) => {
+        const clipOf = (node: Element) => {
+          const box = node.getBoundingClientRect()
+          let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom]
+          for (let up = node.parentElement; up; up = up.parentElement) {
+            const style = getComputedStyle(up)
+            if (up === el || style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+              const r = up.getBoundingClientRect()
+              ;[left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)]
+            }
+            if (up === el) break
+          }
+          return { left: box.left, right: box.right, full: box.width, visible: bottom > top ? Math.max(0, right - left) : 0 }
+        }
+        const marks = [...el.querySelectorAll(root)].map((m) => ({ network: m.getAttribute('data-card-network'), ...clipOf(m) }))
+        const holders = [...el.querySelectorAll('*')].filter((e) => e.children.length === 0)
+        const named = names.map((name) => {
+          const holder = holders.find((e) => e.textContent?.trim() === name)
+          return { name, cut: holder !== undefined && getComputedStyle(holder).textOverflow === 'ellipsis', ...(holder ? clipOf(holder) : { left: 0, right: 0, full: 0, visible: 0 }) }
+        })
+        return { marks, named }
+      },
+      { root: CARD_LOGO_ROOT, names: [longCard.name, mastercard.name] },
+    )
+    expect(shown.marks.map((m) => m.network)).toEqual(['visa', 'mastercard'])
+    for (const mark of shown.marks) {
+      expect(mark.visible, `the ${mark.network} mark shows in full (${mark.visible} of ${mark.full}px)`).toBeGreaterThanOrEqual(mark.full - 0.5)
+    }
+    // Each name is cut in its own box, just after its own mark and inside what the row shows, so neither pushes the
+    // other's mark or name out of view.
+    shown.named.forEach((name, i) => {
+      expect(name.cut, `${name.name} is cut on its own`).toBe(true)
+      expect(name.visible, `${name.name}'s box is in view (${name.visible} of ${name.full}px)`).toBeGreaterThanOrEqual(name.full - 0.5)
+      expect(name.left, `${name.name} follows its mark`).toBeGreaterThanOrEqual(shown.marks[i].right - 0.5)
+    })
+    expect(shown.named[0].right, 'the source name ends before the destination mark').toBeLessThanOrEqual(shown.marks[1].left + 0.5)
+    expect(await accountLine(row), 'each name stays beside its mark').toMatch(new RegExp(`^\\[visa\\]${longCard.name} to \\[mastercard\\]${mastercard.name}\\b`))
+    await shot(page, 'transfer-long-source-390')
+  })
 })
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────

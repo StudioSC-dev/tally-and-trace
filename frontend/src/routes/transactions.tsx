@@ -3046,29 +3046,33 @@ export function TransactionsPage() {
     )
     const sourceId = limited ? transaction.account?.id : transaction.transfer_from_account_id ?? transaction.account_id
     const destinationId = limited ? transaction.counterpart?.id : transaction.transfer_to_account_id
+    const markedTransfer =
+      transaction.transaction_type === 'transfer' &&
+      (shownNetwork(accountOf(sourceId)) !== null || shownNetwork(accountOf(destinationId)) !== null)
+    // One side of a transfer that shows a logo, as two columns: its mark (an empty column without one), never cut, and
+    // its name, cut on its own.
+    const side = (id: number | null | undefined, label: string) => (
+      <>
+        <span>
+          <AccountNetworkMark account={accountOf(id)} size="meta" className="mr-1 block" />
+        </span>
+        <span className="min-w-0 truncate">{nameOf(id, label)}</span>
+      </>
+    )
     const accountText =
-      transaction.transaction_type !== 'transfer' ? (
-        named(limited ? transaction.account?.id : transaction.account_id, accountLabel)
-      ) : shownNetwork(accountOf(sourceId)) === null && shownNetwork(accountOf(destinationId)) === null ? (
-        `${nameOf(sourceId, sourceLabel)} to ${nameOf(destinationId, destinationLabel)}`
-      ) : (
-        <>
-          {named(sourceId, sourceLabel)} to {named(destinationId, destinationLabel)}
-        </>
-      )
+      transaction.transaction_type !== 'transfer'
+        ? named(limited ? transaction.account?.id : transaction.account_id, accountLabel)
+        : `${nameOf(sourceId, sourceLabel)} to ${nameOf(destinationId, destinationLabel)}`
+    const byText = by && (
+      <>
+        {' · '}
+        <span data-testid="created-by">{by}</span>
+      </>
+    )
     const categoryText = transaction.transaction_type === 'transfer' ? categoryName || 'Transfer' : categoryName || 'Uncategorized'
     const typeText = TRANSACTION_TYPE_LABELS[transaction.transaction_type]
-    const metaItems = foldFacts([
-      <span key="date">{exactDate}</span>,
-      <span key="account">
-        {accountText}
-        {by && (
-          <>
-            {' · '}
-            <span data-testid="created-by">{by}</span>
-          </>
-        )}
-      </span>,
+    // The facts after the account: the category (with the type and a transfer's fee), then the rest, folded.
+    const laterFacts = [
       <span key="category">
         {categoryText}
         {categoryText !== typeText && (
@@ -3091,7 +3095,45 @@ export function TransactionsPage() {
       ),
       postedDate && postedDate !== exactDate && <span key="posted">Posted {postedDate}</span>,
       !isLimited(transaction) && transaction.is_reconciled && <span key="reconciled" className="font-semibold text-ok">Reconciled</span>,
-    ])
+    ]
+    const metaItems = markedTransfer ? (
+      // A transfer that shows a logo (STU-813): the marks and " to " keep their room, and the names share what is left,
+      // each cut on its own, so a long source name never pushes the destination's mark and name off a phone's line.
+      // The facts after them take only the room the names leave, and are cut first.
+      <span className="flex items-center">
+        <span className="mr-3 shrink-0">{exactDate}</span>
+        <span
+          className="grid grid-cols-[max-content_minmax(0,max-content)_max-content_max-content_minmax(0,max-content)] items-center"
+          data-row-accounts
+        >
+          {side(sourceId, sourceLabel)}
+          <span>{'\u00a0to\u00a0'}</span>
+          {side(destinationId, destinationLabel)}
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          {by && (
+            <>
+              {'\u00a0· '}
+              <span data-testid="created-by">{by}</span>
+            </>
+          )}
+          {foldFacts(laterFacts, 1).map((fact, i) => (
+            <span key={i} className="ml-3">
+              {fact}
+            </span>
+          ))}
+        </span>
+      </span>
+    ) : (
+      foldFacts([
+        <span key="date">{exactDate}</span>,
+        <span key="account">
+          {accountText}
+          {byText}
+        </span>,
+        ...laterFacts,
+      ])
+    )
 
     return (
       <Row
