@@ -606,6 +606,39 @@ test.describe('Missing card lookup preserves the transaction row', () => {
   })
 })
 
+test.describe('One lookup per missing card', () => {
+  test('One lookup per missing card: a Due statement, a row on one page and a transfer classified on the next', async ({ page }) => {
+    // `farCard` is unlisted. Page one holds an expense on it (its logo), the Due card its statement (its logo), and page
+    // two a transfer into it (classified by its destination): the three ask through one lookup.
+    const fillers = Array.from({ length: 10 }, (_, i) => expense(9210 + i, `Payroll purchase ${i + 1}`, payroll.id))
+    const intoCard: Transaction = { ...transfer(9202, 'Card payment, early March', payroll, farCard), transaction_date: `${household.today.slice(0, 8)}01T00:00:00` }
+    const world: World = {
+      accounts: [...base, farCard],
+      unlisted: [farCard.id],
+      transactions: [expense(9201, 'EastWest lunch', farCard.id), ...fillers, intoCard],
+      statements: [statementOf(farCard)],
+    }
+    const api = await openDue(page, world)
+    await expectLogo(await showStatement(page, farCard.id), 'visa')
+    await expectLogo(rowOf(page, 9201), 'visa')
+    await page.waitForLoadState('networkidle')
+    expect(api.detailGets(farCard.id), 'the statement and the row share one lookup').toBe(1)
+
+    // Past the detail cache's minute: only the page's own lookup still holds the card.
+    await page.clock.fastForward('01:05')
+    await page.getByRole('navigation', { name: 'Transactions pages' }).getByRole('button', { name: 'Next' }).click()
+    const classified = rowOf(page, intoCard.id)
+    await expect(classified).toBeVisible()
+    await expectLogo(classified, 'visa')
+    await page.waitForLoadState('networkidle')
+    expect(api.detailGets(farCard.id), 'the transfer is classified from the same lookup').toBe(1)
+    await classified.getByText('Card payment, early March').click()
+    await expect(actionsModal(page).getByRole('button', { name: 'Edit transaction', exact: true })).toBeEnabled()
+    expect(api.detailGets(farCard.id), 'opening the row asks for nothing more').toBe(1)
+    await shot(page, 'one-lookup-across-pages')
+  })
+})
+
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
 /** Every account listed, so no row needs a lookup. */
