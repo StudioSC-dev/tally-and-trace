@@ -45,6 +45,32 @@ export interface TagIdsInput {
 export type AccountType = 'cash' | 'e_wallet' | 'savings' | 'checking' | 'credit' | 'loan'
 /** The network a credit card is on. */
 export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'jcb' | 'unionpay' | 'discover'
+/** The bank or e-wallet an account belongs to (any account but cash). */
+export type Bank =
+  | 'bdo' | 'bpi' | 'metrobank' | 'unionbank' | 'security_bank' | 'rcbc' | 'landbank' | 'pnb'
+  | 'chinabank' | 'eastwest' | 'aub' | 'gotyme' | 'gcash' | 'maya' | 'hsbc' | 'cimb' | 'tonik'
+  | 'maribank'
+/** Every `Bank` once, with its display name, in display order. */
+export const BANKS: readonly { key: Bank; name: string }[] = [
+  { key: 'bdo', name: 'BDO' },
+  { key: 'bpi', name: 'BPI' },
+  { key: 'metrobank', name: 'Metrobank' },
+  { key: 'unionbank', name: 'UnionBank' },
+  { key: 'security_bank', name: 'Security Bank' },
+  { key: 'rcbc', name: 'RCBC' },
+  { key: 'landbank', name: 'Landbank' },
+  { key: 'pnb', name: 'PNB' },
+  { key: 'chinabank', name: 'China Bank' },
+  { key: 'eastwest', name: 'EastWest' },
+  { key: 'aub', name: 'AUB' },
+  { key: 'gotyme', name: 'GoTyme' },
+  { key: 'gcash', name: 'GCash' },
+  { key: 'maya', name: 'Maya' },
+  { key: 'hsbc', name: 'HSBC' },
+  { key: 'cimb', name: 'CIMB' },
+  { key: 'tonik', name: 'Tonik' },
+  { key: 'maribank', name: 'MariBank' },
+]
 export type LoanKind = 'personal' | 'auto' | 'home'
 /** `fixed`: the bank's schedule. `reduce_term`: a prepayment shortens the term. */
 export type LoanAmortization = 'fixed' | 'reduce_term'
@@ -53,7 +79,7 @@ export type LoanPaymentKind = 'scheduled' | 'prepayment'
 /**
  * An account as the API returns it. One reached only through a Household tag share
  * (`my_role: 'tag_viewer'`) carries just `id`, `name`, `account_type`, `card_network`,
- * `currency`, `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
+ * `bank`, `currency`, `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
  * `is_spending_wallet` and `created_at` are absent on it, and its statements, loan
  * schedule, shares and settings answer 404.
  */
@@ -69,6 +95,12 @@ export interface Account {
    * a non-null value on a non-credit account is a 422.
    */
   card_network?: CardNetwork | null
+  /**
+   * The bank or e-wallet the account belongs to, or null when unset (always null on
+   * cash). Every role sees it, a tag viewer included. Send null to clear it; a non-null
+   * value on a cash account is a 422.
+   */
+  bank?: Bank | null
   /**
    * `description`, `credit_limit`, the routing ids and the loan terms below come back
    * null for an editor or viewer on a shared account. Hide them; don't show empty or zero.
