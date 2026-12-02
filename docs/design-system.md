@@ -200,7 +200,17 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
   (cards, the account dialog and the account page header), the dashboard's quick
   balances, the Due card's statement rows and transaction rows. The icon and colour guards
-  exempt this one file and these rendered marks, nothing else.
+  exempt this one file and these rendered marks, nothing else. On cards, headers and
+  quick-balance tiles it sits at the right edge of the name's line; on rows it gives its
+  slot to the card's bank logo when the card has one.
+- **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
+  shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
+  bank, never redrawn or recoloured), contained in a small white tile left of the
+  account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
+  quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
+  the cash tile, named "Cash". The tile colours are the `--logo-tile` and `--cash-tile`
+  tokens. Each file's source, digests and rights basis are in the module's `NOTICE.md`,
+  served at `/licenses/bank-logos.txt`. The icon and colour guards need no exemption.
 
 ## Motion
 
