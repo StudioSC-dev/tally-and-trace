@@ -20,6 +20,7 @@ import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { MoneyIcon } from '@phosphor-icons/react/dist/csr/Money'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
@@ -48,6 +49,7 @@ const ICONS = {
   'caret-left': CaretLeftIcon,
   'caret-right': CaretRightIcon,
   'caret-up': CaretUpIcon,
+  cash: MoneyIcon,
   check: CheckIcon,
   close: XIcon,
   delete: TrashIcon,

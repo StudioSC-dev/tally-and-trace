@@ -98,6 +98,13 @@
   --scrim: 12 19 15;
 
   /*
+    Account mark tiles (STU-815): a bank's logo sits on a white tile in both themes, so it reads in its owner's own
+    colours; the cash icon sits on the gutter tone, which follows the theme.
+  */
+  --logo-tile: 255 255 255; /* #FFFFFF, both themes */
+  --cash-tile: var(--sunken);
+
+  /*
     Tag and category swatches, then chart colours. Components use these instead of a raw
     hex. Each swatch carries `ink` text at 4.5:1 or more in its own theme (the tag chip),
     so a swatch is a tint, light on the pad and deep in the dark. Swatches 1..8 are the old
@@ -636,6 +643,51 @@ body {
 
   .swatch.is-selected {
     border-color: rgb(var(--ink));
+  }
+
+  /*
+    Account marks (STU-815): a bank's logo on its white tile, or the cash icon on the cash tile,
+    beside an account's name. A tile has a fixed size and one rule; a logo is contained in it with
+    its shape kept. `card` (72 by 28) sits on account cards and headers; `meta` (44 by 16) fits a
+    16px meta line, so a row or tile never grows. The cash icon keeps its 20px and is centred: on a
+    `meta` tile its blank edges pass the tile's, never its glyph.
+  */
+  .account-mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgb(var(--line));
+    border-radius: var(--radius-sm);
+    vertical-align: top;
+  }
+
+  .account-mark-card {
+    width: 4.5rem;
+    height: 1.75rem;
+    padding: 0.125rem 0.3125rem;
+  }
+
+  .account-mark-meta {
+    width: 2.75rem;
+    height: 1rem;
+    padding: 0 0.125rem;
+  }
+
+  .account-mark-bank {
+    background-color: rgb(var(--logo-tile));
+  }
+
+  .account-mark-cash {
+    background-color: rgb(var(--cash-tile));
+    color: rgb(var(--accent));
+  }
+
+  .account-mark img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 }
 
