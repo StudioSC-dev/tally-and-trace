@@ -56,8 +56,27 @@ import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
+import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { shownNetwork } from '../components/cardNetwork/networks'
 import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
+
+/**
+ * What a lookup for a card network logo (STU-813) failed under: no answer of the Due card's read. The first answer the
+ * Due card checks that account under, as a transfer's destination, takes the failure as its own and asks no more, so
+ * an account is asked for once until the Due card's next answer (or the lists' refresh).
+ */
+const LOGO_LOOKUP: unique symbol = Symbol('logo lookup')
+type LookupAnswer = string | undefined | typeof LOGO_LOOKUP
+
+/**
+ * The accounts a row shows the caller (STU-813): a Limited row's visible references (a redacted one has no id), every
+ * other row's account and its transfer's ends.
+ */
+const rowAccountIds = (transaction: Transaction): (number | null | undefined)[] =>
+  isLimited(transaction)
+    ? [transaction.account?.id, transaction.counterpart?.id]
+    : [transaction.account_id, transaction.transfer_from_account_id, transaction.transfer_to_account_id]
 
 const TRANSACTION_TYPE_LABELS: Record<Transaction['transaction_type'], string> = {
   credit: 'Income',
@@ -792,16 +811,27 @@ export function TransactionsPage() {
   // The form pickers' recent choices on this device, written only after a save succeeds.
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
-  // Destinations looked up by id because they are not in `accounts` (inactive,
-  // or past its first 100); null when the lookup found no such account.
+  // Accounts looked up by id because they are not in `accounts` (inactive, or past its first 100); null when the
+  // lookup found no such account. A transfer's destination is looked up to classify its row (STU-811), and any
+  // account a listed row or a Due statement names for its card network logo (STU-813): all through `lookUpAccount`,
+  // one lookup for the page, so an account is asked for once whichever needs it first.
   const [triggerAccount] = useLazyGetAccountQuery()
   const [resolvedDestinations, setResolvedDestinations] = useState<Record<number, Account | null>>({})
+  // Accounts asked for since the lists were last refreshed: in flight, answered or not found. One whose lookup failed
+  // otherwise is dropped, so it can be asked for again under the rule below.
   const destinationLookups = useRef(new Set<number>())
-  // Destinations whose lookup failed for a reason other than a 404, each with the Due card's answer it failed under
-  // (the request that answer came from; undefined for the action modal's lookup). The Due card asks for one again
-  // only once another answer of its read has arrived, or the lists are refreshed, so its rows, which check on every
-  // render, retry at most once per answer, never without limit (STU-811).
-  const failedDestinations = useRef(new Map<number, string | undefined>())
+  // Accounts whose lookup failed for a reason other than a 404, each with the Due card's answer it failed under
+  // (the request that answer came from; undefined for the action modal's lookup; `LOGO_LOOKUP` for a logo's lookup,
+  // until the Due card takes it as its current answer's). The Due card asks for one again only once another answer of
+  // its read has arrived, or the lists are refreshed, so its rows, which check on every render, retry at most once
+  // per answer, never without limit (STU-811); a logo's lookup is not tried again until the lists are refreshed.
+  const failedDestinations = useRef(new Map<number, LookupAnswer>())
+  // The accounts answered since the lists were last refreshed, which alone give a logo (STU-813): a lookup never
+  // outlives the lists it was asked for, so after a refresh each logo waits for its account's new answer, and shows
+  // none once the caller may not read the account (a 404 or 403: deactivated, or no longer shared); null then.
+  const [freshAccounts, setFreshAccounts] = useState<Record<number, Account | null>>({})
+  // Counts the lists' refreshes, so an answer to a lookup asked before the latest one is not taken as fresh.
+  const lookupRound = useRef(0)
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // The category picker's recents (ids) as the names the filter works in.
   const recentCategoryNames = useMemo(() => {
@@ -817,6 +847,17 @@ export function TransactionsPage() {
   // The viewer's local day, for display only: a row's status, "Today" / "Tomorrow" and the form's defaults.
   const today = useToday()
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  // The accounts the listed rows name, for the card network logos beside their names (STU-813): read from `accounts`,
+  // and those it lacks looked up (`lookUpLogoAccount`, below).
+  const listedAccountIds = useMemo(
+    () => [...new Set(transactions.flatMap(rowAccountIds).filter((id): id is number => id != null))],
+    [transactions]
+  )
+  const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts])
+  const accountOf = useCallback(
+    (id: number | null | undefined) => (id == null ? undefined : accountsById.get(id) ?? freshAccounts[id] ?? undefined),
+    [accountsById, freshAccounts]
+  )
   const [totalTransactions, setTotalTransactions] = useState(0)
   // The full-page spinner is for the first load only; later loads keep the rows on screen.
   const [mainSettled, setMainSettled] = useState(false)
@@ -1005,6 +1046,10 @@ export function TransactionsPage() {
   // Due card's queries refetch on their own (the `Transaction` tag).
   const refreshLists = useCallback(async () => {
     failedDestinations.current.clear()
+    // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
+    lookupRound.current += 1
+    destinationLookups.current.clear()
+    setFreshAccounts({})
     await loadTransactions()
   }, [loadTransactions])
   const refreshListsRef = useLatestRef(refreshLists)
@@ -1351,10 +1396,49 @@ export function TransactionsPage() {
     [loanPaymentStatus]
   )
 
-  // Looks a transfer's destination up by id when it is not in `accounts`, once at a time, so the row can be classified.
-  // `answer` is the Due card's answer a failure is remembered under.
+  // Looks an account up by id, once until the lists are refreshed: the page's one lookup (see `resolvedDestinations`). `answer` is the
+  // Due card's answer a failure is remembered under. It always asks the API, never a cached answer, so a lookup after
+  // a refresh hears whether the caller may still read the account.
+  const lookUpAccount = useCallback(
+    (accountId: number, answer: LookupAnswer) => {
+      if (destinationLookups.current.has(accountId)) {
+        return
+      }
+      const round = lookupRound.current
+      destinationLookups.current.add(accountId)
+      triggerAccount(accountId)
+        .unwrap()
+        .then((account) => {
+          setResolvedDestinations((prev) => ({ ...prev, [accountId]: account }))
+          if (round !== lookupRound.current) return
+          failedDestinations.current.delete(accountId)
+          setFreshAccounts((prev) => ({ ...prev, [accountId]: account }))
+        })
+        .catch((error: unknown) => {
+          const status = (error as { status?: unknown } | undefined)?.status
+          if (status === 404) {
+            setResolvedDestinations((prev) => ({ ...prev, [accountId]: null }))
+          }
+          if (round !== lookupRound.current) return
+          if (status === 404 || status === 403) {
+            setFreshAccounts((prev) => ({ ...prev, [accountId]: null }))
+          }
+          if (status !== 404) {
+            failedDestinations.current.set(accountId, answer)
+          }
+          // Any other failure frees the account to be asked for again; an answer, or a 404, holds until the lists
+          // are refreshed.
+          if (status !== 404) {
+            destinationLookups.current.delete(accountId)
+          }
+        })
+    },
+    [triggerAccount]
+  )
+
+  // Looks a transfer's destination up by id when it is not in `accounts`, so the row can be classified.
   const lookUpDestination = useCallback(
-    (transaction: Transaction, answer?: string) => {
+    (transaction: Transaction, answer?: LookupAnswer) => {
       if (!accountsData) {
         return
       }
@@ -1362,28 +1446,9 @@ export function TransactionsPage() {
       if (destinationId == null || loanPaymentStatus(transaction) !== 'pending') {
         return
       }
-      if (destinationLookups.current.has(destinationId)) {
-        return
-      }
-      destinationLookups.current.add(destinationId)
-      triggerAccount(destinationId, true)
-        .unwrap()
-        .then((account) => {
-          failedDestinations.current.delete(destinationId)
-          setResolvedDestinations((prev) => ({ ...prev, [destinationId]: account }))
-        })
-        .catch((error: unknown) => {
-          if ((error as { status?: unknown } | undefined)?.status === 404) {
-            setResolvedDestinations((prev) => ({ ...prev, [destinationId]: null }))
-          } else {
-            failedDestinations.current.set(destinationId, answer)
-          }
-        })
-        .finally(() => {
-          destinationLookups.current.delete(destinationId)
-        })
+      lookUpAccount(destinationId, answer)
     },
-    [accountsData, loanPaymentStatus, triggerAccount]
+    [accountsData, loanPaymentStatus, lookUpAccount]
   )
 
   useEffect(() => {
@@ -1396,21 +1461,42 @@ export function TransactionsPage() {
 
   // The Due card's lookup: a destination whose lookup failed is not asked for again until another successful answer
   // of the card's read arrives (`answer`; undefined while it refetches) or the lists are refreshed, and its row keeps
-  // a plain title meanwhile.
+  // a plain title meanwhile. A failure of a logo's lookup (`LOGO_LOOKUP`) is taken as the current answer's.
   const lookUpDueDestination = useCallback(
     (transaction: Transaction, answer: string | undefined) => {
       const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
-      if (
-        destinationId != null &&
-        failedDestinations.current.has(destinationId) &&
-        (answer === undefined || failedDestinations.current.get(destinationId) === answer)
-      ) {
-        return
+      if (destinationId != null && failedDestinations.current.has(destinationId)) {
+        const failedUnder = failedDestinations.current.get(destinationId)
+        if (answer === undefined || failedUnder === answer) {
+          return
+        }
+        if (failedUnder === LOGO_LOOKUP) {
+          failedDestinations.current.set(destinationId, answer)
+          return
+        }
       }
       lookUpDestination(transaction, answer)
     },
     [lookUpDestination]
   )
+
+  // An account a listed row or a Due statement names, for its logo (STU-813): looked up when `accounts` lacks it, once
+  // until the lists are refreshed. One already answered, being asked for or failed since then is not asked for again,
+  // so a render never asks; a transfer's row is classified from the same answer.
+  const lookUpLogoAccount = useCallback(
+    (accountId: number) => {
+      if (!accountsData || accountsById.has(accountId) || accountId in freshAccounts || failedDestinations.current.has(accountId)) {
+        return
+      }
+      lookUpAccount(accountId, LOGO_LOOKUP)
+    },
+    [accountsById, accountsData, freshAccounts, lookUpAccount]
+  )
+  useEffect(() => {
+    for (const accountId of listedAccountIds) {
+      lookUpLogoAccount(accountId)
+    }
+  }, [listedAccountIds, lookUpLogoAccount])
 
   // The fee once `account` is picked as the destination of the form's transfer.
   const destinationTransferFee = (account: Account, fee: number | undefined) => {
@@ -2976,20 +3062,46 @@ export function TransactionsPage() {
         (id) => id != null && isSharedAccount(accounts.find((a) => a.id === id)),
       )
     const by = createdByLabel(transaction.created_by, viewerName, sharedAccount || isLimited(transaction))
-    const accountText = transaction.transaction_type === 'transfer' ? `${sourceLabel} to ${destinationLabel}` : accountLabel
+    // Each account name with its card's network logo beside it (STU-813). A full row whose account `accounts` lacks
+    // shows the looked-up name in place of its fallback label; a Limited row keeps its reference's name.
+    // A transfer with no logo on either side keeps its one line of text.
+    const limited = isLimited(transaction)
+    const nameOf = (id: number | null | undefined, label: string) => (limited ? label : accountOf(id)?.name ?? label)
+    const named = (id: number | null | undefined, label: string) => (
+      <>
+        <AccountNetworkMark account={accountOf(id)} size="meta" className="mr-1 inline-block align-middle" />
+        {nameOf(id, label)}
+      </>
+    )
+    const sourceId = limited ? transaction.account?.id : transaction.transfer_from_account_id ?? transaction.account_id
+    const destinationId = limited ? transaction.counterpart?.id : transaction.transfer_to_account_id
+    const markedTransfer =
+      transaction.transaction_type === 'transfer' &&
+      (shownNetwork(accountOf(sourceId)) !== null || shownNetwork(accountOf(destinationId)) !== null)
+    // One side of a transfer that shows a logo, as two columns: its mark (an empty column without one), never cut, and
+    // its name, cut on its own.
+    const side = (id: number | null | undefined, label: string) => (
+      <>
+        <span>
+          <AccountNetworkMark account={accountOf(id)} size="meta" className="mr-1 block" />
+        </span>
+        <span className="min-w-0 truncate">{nameOf(id, label)}</span>
+      </>
+    )
+    const accountText =
+      transaction.transaction_type !== 'transfer'
+        ? named(limited ? transaction.account?.id : transaction.account_id, accountLabel)
+        : `${nameOf(sourceId, sourceLabel)} to ${nameOf(destinationId, destinationLabel)}`
+    const byText = by && (
+      <>
+        {' · '}
+        <span data-testid="created-by">{by}</span>
+      </>
+    )
     const categoryText = transaction.transaction_type === 'transfer' ? categoryName || 'Transfer' : categoryName || 'Uncategorized'
     const typeText = TRANSACTION_TYPE_LABELS[transaction.transaction_type]
-    const metaItems = foldFacts([
-      <span key="date">{exactDate}</span>,
-      <span key="account">
-        {accountText}
-        {by && (
-          <>
-            {' · '}
-            <span data-testid="created-by">{by}</span>
-          </>
-        )}
-      </span>,
+    // The facts after the account: the category (with the type and a transfer's fee), then the rest, folded.
+    const laterFacts = [
       <span key="category">
         {categoryText}
         {categoryText !== typeText && (
@@ -3012,7 +3124,45 @@ export function TransactionsPage() {
       ),
       postedDate && postedDate !== exactDate && <span key="posted">Posted {postedDate}</span>,
       !isLimited(transaction) && transaction.is_reconciled && <span key="reconciled" className="font-semibold text-ok">Reconciled</span>,
-    ])
+    ]
+    const metaItems = markedTransfer ? (
+      // A transfer that shows a logo (STU-813): the marks and " to " keep their room, and the names share what is left,
+      // each cut on its own, so a long source name never pushes the destination's mark and name off a phone's line.
+      // The facts after them take only the room the names leave, and are cut first.
+      <span className="flex items-center">
+        <span className="mr-3 shrink-0">{exactDate}</span>
+        <span
+          className="grid grid-cols-[max-content_minmax(0,max-content)_max-content_max-content_minmax(0,max-content)] items-center"
+          data-row-accounts
+        >
+          {side(sourceId, sourceLabel)}
+          <span>{'\u00a0to\u00a0'}</span>
+          {side(destinationId, destinationLabel)}
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          {by && (
+            <>
+              {'\u00a0· '}
+              <span data-testid="created-by">{by}</span>
+            </>
+          )}
+          {foldFacts(laterFacts, 1).map((fact, i) => (
+            <span key={i} className="ml-3">
+              {fact}
+            </span>
+          ))}
+        </span>
+      </span>
+    ) : (
+      foldFacts([
+        <span key="date">{exactDate}</span>,
+        <span key="account">
+          {accountText}
+          {byText}
+        </span>,
+        ...laterFacts,
+      ])
+    )
 
     return (
       <Row
@@ -3159,6 +3309,8 @@ export function TransactionsPage() {
         onCheckTransaction={lookUpDueDestination}
         onSeeScheduled={seeScheduled}
         accountCurrencies={accountCurrencies}
+        accountOf={accountOf}
+        onLookUpAccount={lookUpLogoAccount}
       />
 
       {/* The list's controls (STU-687): the view switch, then one toolbar row of search, month and Filters. The other

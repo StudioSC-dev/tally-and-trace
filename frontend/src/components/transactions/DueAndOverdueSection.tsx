@@ -54,6 +54,7 @@ import {
   upcomingWindow,
 } from '@tally-trace/shared'
 import type {
+  Account,
   BatchFailure,
   DueBadge,
   DuePageState,
@@ -110,6 +111,8 @@ import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
 import { StatusText } from '../StatusText'
+import { AccountNetworkMark } from '../cardNetwork/CardNetworkMark'
+import { shownNetwork } from '../cardNetwork/networks'
 
 /**
  * "Due and overdue": every recurring occurrence the caller can record and every pending
@@ -362,6 +365,10 @@ interface Props {
   onSeeScheduled: () => void
   /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
   accountCurrencies?: ReadonlyMap<number, CurrencyCode>
+  /** An account by id, from the page's list or its lookup: a statement row's card network logo reads its card (STU-813). */
+  accountOf?: (id: number) => Account | undefined
+  /** Asks the page to look up a card a statement row names, for its logo; the page asks for each account once. */
+  onLookUpAccount?: (id: number) => void
 }
 
 /** The last batch review's outcome: its line and one failure per entry that was not reviewed, kept for its Manila day. */
@@ -388,6 +395,8 @@ export function DueAndOverdueSection({
   onCheckTransaction,
   onSeeScheduled,
   accountCurrencies,
+  accountOf,
+  onLookUpAccount,
 }: Props) {
   const panelId = useId()
   // Collapsed on every mount (STU-687): the card is a one-line banner until the reader expands it.
@@ -563,6 +572,10 @@ export function DueAndOverdueSection({
     [snapshot, windowTxns, linkedTxns, today],
   )
   const statements = useMemo(() => (snapshot ? dueStatementRows(snapshot) : []), [snapshot])
+  // Each statement row's card, for its network logo: from the page's list, or looked up by the page when it lacks it.
+  useEffect(() => {
+    if (onLookUpAccount) for (const row of statements) onLookUpAccount(row.cardId)
+  }, [statements, onLookUpAccount])
   const reviewNotice = useMemo(() => (snapshot ? dueReviewNotice(snapshot) : null), [snapshot])
   // Only ticked rows that are still clean in the current snapshot count, so a refetch drops a stale tick with no effect.
   const effective = useMemo(() => effectiveSelection(selected, reviewNotice), [selected, reviewNotice])
@@ -1101,6 +1114,13 @@ export function DueAndOverdueSection({
     )
     // A statement row always opens its card's account page.
     const opener = () => void navigate({ to: '/accounts/$accountId', params: { accountId: String(row.cardId) } })
+    // The card's network logo sits beside its name (STU-813).
+    const card = accountOf?.(row.cardId)
+    const title = shown.unpostedOnly ? (
+      <DueRowTitle onOpen={opener} data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</DueRowTitle>
+    ) : (
+      <DueRowTitle onOpen={opener}>{row.name} statement</DueRowTitle>
+    )
     return (
       <li
         key={row.key}
@@ -1111,10 +1131,13 @@ export function DueAndOverdueSection({
         data-source={`statement:${row.cardId}`}
       >
         <div>
-          {shown.unpostedOnly ? (
-            <DueRowTitle onOpen={opener} data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</DueRowTitle>
+          {shownNetwork(card) !== null ? (
+            <div className="flex items-center gap-2">
+              <AccountNetworkMark account={card} size="meta" className="shrink-0" />
+              {title}
+            </div>
           ) : (
-            <DueRowTitle onOpen={opener}>{row.name} statement</DueRowTitle>
+            title
           )}
           <p className="text-xs text-muted">
             Closed {formatEntryDate(row.closeDate)} · due {formatEntryDate(row.dueDate)}

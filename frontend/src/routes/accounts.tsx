@@ -3,7 +3,7 @@ import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery,
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
 import { groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
-import type { CardCredit, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
+import type { CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from '../components/PickerOptGroups'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -35,6 +35,8 @@ import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { withSelection } from '../utils/selection'
 import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
+import { CARD_NETWORK_NAMES, CARD_NETWORKS, shownNetwork } from '../components/cardNetwork/networks'
+import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
@@ -73,15 +75,19 @@ const TYPE_LABELS: Record<Account['account_type'], string> = {
 }
 
 /**
- * The card's name row: an empty logo slot beside a credit card's name (the card network logo goes there), the name,
- * the type and currency as quiet meta, and the status as a dot and a word.
+ * The card's name row: a credit card's network logo beside its name (the slot stays empty for a card with no
+ * network), the name, the type and currency as quiet meta, and the status as a dot and a word.
  */
 function CardHeading({ account }: { account: Account }) {
   const active = isAccountActive(account)
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-2">
-        {account.account_type === 'credit' && <span className="shrink-0 empty:hidden" data-testid="account-logo-slot" />}
+        {account.account_type === 'credit' && (
+          <span className="shrink-0 empty:hidden" data-testid="account-logo-slot">
+            <AccountNetworkMark account={account} />
+          </span>
+        )}
         <div className="min-w-0">
           <p className={`text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
           <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
@@ -488,6 +494,8 @@ const blankForm = (currency: CurrencyCode) => ({
   description: '',
   credit_limit: undefined as number | undefined,
   shares_limit_with_account_id: undefined as number | undefined,
+  // A credit card's network; null is none. Sent for credit cards only (STU-813).
+  card_network: null as CardNetwork | null,
   due_date: undefined as number | undefined,
   billing_cycle_start: undefined as number | undefined,
   currency,
@@ -793,7 +801,8 @@ export function AccountsPage() {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, ...payload } = formData
+      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, ...payload } = formData
+      const isCredit = formData.account_type === 'credit'
       if (!isLoan) {
         for (const field of LOAN_FIELDS) delete payload[field]
       }
@@ -827,6 +836,8 @@ export function AccountsPage() {
             ...tagIdsIfChanged(selectedTagIds, tagIdsOf(editing.tags)),
             ...changedRouting,
             ...(changedLink ? { shares_limit_with_account_id: link } : {}),
+            // The network goes only when it changes, and only on a card; None sends null to clear it.
+            ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
             ...changedRule(editing),
             ...(isLoan
               ? {
@@ -846,6 +857,7 @@ export function AccountsPage() {
           ...payload,
           is_active: isActive,
           tag_ids: selectedTagIds,
+          ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
           ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
         }).unwrap()
       }
@@ -897,6 +909,7 @@ export function AccountsPage() {
       description: account.description || '',
       credit_limit: account.credit_limit ?? undefined,
       shares_limit_with_account_id: account.shares_limit_with_account_id ?? undefined,
+      card_network: account.card_network ?? null,
       due_date: account.due_date,
       billing_cycle_start: account.billing_cycle_start,
       currency: (account.currency as CurrencyCode) || defaultCurrency,
@@ -1116,7 +1129,14 @@ export function AccountsPage() {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                {shownNetwork(actionAccount) !== null ? (
+                  <div className="flex items-center gap-2">
+                    <AccountNetworkMark account={actionAccount} className="shrink-0" />
+                    <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                  </div>
+                ) : (
+                  <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                )}
                 <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
                 {(actionAccount.is_spending_wallet || actionAccount.my_role !== 'owner') && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -1315,8 +1335,9 @@ export function AccountsPage() {
               </div>
               
               <div>
-                <label className="label">Account type</label>
+                <label className="label" htmlFor="account-form-type">Account type</label>
                 <select
+                  id="account-form-type"
                   value={formData.account_type}
                   onChange={(e) => {
                     const nextType = e.target.value as Account['account_type']
@@ -1374,8 +1395,9 @@ export function AccountsPage() {
               )}
 
               <div>
-                <label className="label">Account currency</label>
+                <label className="label" htmlFor="account-form-currency">Account currency</label>
                 <select
+                  id="account-form-currency"
                   value={formData.currency}
                   onChange={(e) => {
                     const currency = e.target.value as CurrencyCode
@@ -1459,6 +1481,21 @@ export function AccountsPage() {
 
                   {showCreditSettings && (
                     <div className="space-y-4">
+                      <div>
+                        <label className="label" htmlFor="account-card-network">Card network</label>
+                        <select
+                          id="account-card-network"
+                          value={formData.card_network ?? ''}
+                          onChange={(e) => setFormData({ ...formData, card_network: CARD_NETWORKS.find((network) => network === e.target.value) ?? null })}
+                          className="select-field focus-ring"
+                        >
+                          <option value="">None</option>
+                          {CARD_NETWORKS.map((network) => (
+                            <option key={network} value={network}>{CARD_NETWORK_NAMES[network]}</option>
+                          ))}
+                        </select>
+                      </div>
+
                       {sharedTarget ? (
                         <p className="text-sm text-body" data-testid="account-form-uses-limit">
                           Uses {sharedTarget.name}'s limit of {formatCurrency(sharedTarget.credit_limit ?? 0, sharedTarget.currency as CurrencyCode)}
@@ -1507,8 +1544,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Due date (day of month)</label>
+                        <label className="label" htmlFor="account-form-due-day">Due date (day of month)</label>
                         <select
+                          id="account-form-due-day"
                           value={formData.due_date || ''}
                           onChange={(e) => setFormData({ ...formData, due_date: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1521,8 +1559,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Statement closes (day of month)</label>
+                        <label className="label" htmlFor="account-form-close-day">Statement closes (day of month)</label>
                         <select
+                          id="account-form-close-day"
                           value={formData.billing_cycle_start || ''}
                           onChange={(e) => setFormData({ ...formData, billing_cycle_start: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1567,8 +1606,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Paid from</label>
+                        <label className="label" htmlFor="account-form-paid-from">Paid from</label>
                         <select
+                          id="account-form-paid-from"
                           value={formData.payment_account_id ?? ''}
                           onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1580,8 +1620,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Overflow to</label>
+                        <label className="label" htmlFor="account-form-overflow-to">Overflow to</label>
                         <select
+                          id="account-form-overflow-to"
                           value={formData.payment_overflow_account_id ?? ''}
                           onChange={(e) => setFormData({ ...formData, payment_overflow_account_id: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"

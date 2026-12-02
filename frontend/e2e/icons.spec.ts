@@ -14,6 +14,7 @@ import type { Account, User } from '@tally-trace/shared'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
 import {
   createAccountRoute,
   createdAccount,
@@ -349,16 +350,16 @@ interface SvgFacts {
   ariaHidden: string | null
 }
 
-/** Every svg in the body that is not a chart (nor inside one). */
+/** Every svg in the body that is not a chart (nor inside one), nor a card network logo (STU-813). */
 const iconFacts = (page: Page): Promise<SvgFacts[]> =>
-  page.locator('body').evaluate((root, chart) => {
+  page.locator('body').evaluate((root, { chart, logo }) => {
     const label = (e: Element): string => {
       const host = e.closest('button, a, li, p, div, span')
       const name = host?.getAttribute('aria-label') ?? host?.getAttribute('data-testid') ?? (host?.textContent ?? '').trim().slice(0, 40)
       return `${e.getAttribute('data-icon') ?? 'svg'} in ${host?.tagName.toLowerCase() ?? '?'} "${name}"`
     }
     return Array.from(root.querySelectorAll('svg'))
-      .filter((s) => !s.closest(chart))
+      .filter((s) => !s.closest(chart) && !s.matches(logo))
       .map((s) => {
         const r = s.getBoundingClientRect()
         const parent = s.parentElement
@@ -374,7 +375,7 @@ const iconFacts = (page: Page): Promise<SvgFacts[]> =>
           ariaHidden: s.getAttribute('aria-hidden'),
         }
       })
-  }, CHART)
+  }, { chart: CHART, logo: CARD_LOGO_ROOT })
 
 /** Buttons and links whose only content is an svg, with their `aria-label`. */
 const iconOnlyControls = (page: Page): Promise<{ where: string; label: string | null }[]> =>
@@ -498,7 +499,7 @@ test.describe('AC5: source has one icon path', () => {
     const withSvg = files.filter((f) => /<svg\b/.test(read(f)))
     await page.setContent(`<pre style="font: 13px/1.4 monospace; padding: 16px">${['svg literals:', ...withSvg].join('\n')}</pre>`)
     await shot(page, 'source-svg')
-    expect(withSvg.filter((f) => f !== ICON && !CHARTS.includes(f)), 'files with an svg literal outside Icon.tsx and the charts').toEqual([])
+    expect(withSvg.filter((f) => f !== ICON && !CHARTS.includes(f) && f !== CARD_LOGO_SOURCE), 'files with an svg literal outside Icon.tsx, the charts and the card logos').toEqual([])
     // The donut is the dialog's one svg; the running-balance chart is its component's.
     expect(CHARTS.map((f) => `${f}: ${read(f).match(/<svg\b/g)?.length ?? 0}`), 'each chart draws one svg').toEqual(CHARTS.map((f) => `${f}: 1`))
   })

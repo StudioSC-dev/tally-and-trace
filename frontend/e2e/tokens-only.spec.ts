@@ -20,6 +20,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
+import { CARD_LOGO_SOURCE } from './support/cardLogos'
 import type { Account, Category, PaginatedResponse, Tag, Transaction, TransactionSummary } from '@tally-trace/shared'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -117,8 +118,8 @@ const isWrite = (request: string): boolean => !request.startsWith('GET ')
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The only files that may hold a colour literal: the token definitions and the palette module. */
-const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts']
+/** The only files that may hold a colour literal: the token definitions, the palette module and the card logos' artwork. */
+const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/g
 // Any rgb( or rgba( outside the allow-list; components read tokens through the palette module's helpers.
 const RAW_RGB = /\brgba?\(/g
