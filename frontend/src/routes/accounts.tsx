@@ -2,8 +2,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
-import type { CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
+import { BANKS, groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from '../components/PickerOptGroups'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -496,6 +496,8 @@ const blankForm = (currency: CurrencyCode) => ({
   shares_limit_with_account_id: undefined as number | undefined,
   // A credit card's network; null is none. Sent for credit cards only (STU-813).
   card_network: null as CardNetwork | null,
+  // The account's bank or e-wallet; null is none. Never sent for cash, which has none (STU-815).
+  bank: null as Bank | null,
   due_date: undefined as number | undefined,
   billing_cycle_start: undefined as number | undefined,
   currency,
@@ -801,8 +803,9 @@ export function AccountsPage() {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, ...payload } = formData
+      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, bank, ...payload } = formData
       const isCredit = formData.account_type === 'credit'
+      const isCash = formData.account_type === 'cash'
       if (!isLoan) {
         for (const field of LOAN_FIELDS) delete payload[field]
       }
@@ -838,6 +841,9 @@ export function AccountsPage() {
             ...(changedLink ? { shares_limit_with_account_id: link } : {}),
             // The network goes only when it changes, and only on a card; None sends null to clear it.
             ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
+            // The bank goes only when it changes, and never for cash (the API clears it on a change to cash); None
+            // sends null to clear it.
+            ...(!isCash && bank !== (editing.bank ?? null) ? { bank } : {}),
             ...changedRule(editing),
             ...(isLoan
               ? {
@@ -858,6 +864,7 @@ export function AccountsPage() {
           is_active: isActive,
           tag_ids: selectedTagIds,
           ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
+          ...(!isCash && bank !== null ? { bank } : {}),
           ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
         }).unwrap()
       }
@@ -910,6 +917,7 @@ export function AccountsPage() {
       credit_limit: account.credit_limit ?? undefined,
       shares_limit_with_account_id: account.shares_limit_with_account_id ?? undefined,
       card_network: account.card_network ?? null,
+      bank: account.bank ?? null,
       due_date: account.due_date,
       billing_cycle_start: account.billing_cycle_start,
       currency: (account.currency as CurrencyCode) || defaultCurrency,
@@ -1375,6 +1383,24 @@ export function AccountsPage() {
                   <p className="mt-1 text-xs text-muted">A loan account keeps its type.</p>
                 )}
               </div>
+
+              {/* Any account but cash may name its bank or e-wallet (STU-815); its logo shows beside the name. */}
+              {formData.account_type !== 'cash' && (
+                <div>
+                  <label className="label" htmlFor="account-form-bank">Bank</label>
+                  <select
+                    id="account-form-bank"
+                    value={formData.bank ?? ''}
+                    onChange={(e) => setFormData({ ...formData, bank: BANKS.find((b) => b.key === e.target.value)?.key ?? null })}
+                    className="select-field focus-ring"
+                  >
+                    <option value="">None</option>
+                    {BANKS.map((b) => (
+                      <option key={b.key} value={b.key}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               
               {formData.account_type !== 'credit' && formData.account_type !== 'loan' && (
                 <div>
