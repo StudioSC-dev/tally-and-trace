@@ -147,12 +147,11 @@ const STATUS_TEXT_CLASSES: Record<TransactionStatus, string> = { posted: 'text-o
 const ROW_STATUS_TONES: Record<TransactionStatus, StatusTone> = { posted: 'ok', pending: 'muted', planned: 'muted' }
 
 /**
- * On a phone, a row that shows an account mark puts its marks and names on a line of their own across the row's full
- * width, under the date and clear of the amount (STU-815): the line sits in the row's bottom padding, which grows by
- * one 16px meta line, and lets the pointer through to the row's opener. From `sm` up the line stays in the meta line.
+ * On a phone, a row that shows an account mark lays its meta out across the row's full width under the title and the
+ * amount (`Row`'s `wideMeta`), so a wide amount never cuts the date, and puts its marks and names on a line of their
+ * own after the date and before any tags (STU-815). From `sm` up they stay on the meta line.
  */
-const MARKED_LINE = 'max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-4 max-sm:bottom-3'
-const MARKED_ROW = 'max-sm:pb-7'
+const MARKED_LINE = 'max-sm:basis-full'
 
 const PAGE_SIZES = [25, 50, 100] as const
 type PageSize = (typeof PAGE_SIZES)[number]
@@ -3141,9 +3140,9 @@ export function TransactionsPage() {
       // A transfer that shows a mark (STU-813, STU-815): the marks and " to " keep their room, and the names share what
       // is left, each cut on its own, so a long source name never pushes the destination's mark and name off a phone's
       // line. The facts after them take only the room the names leave, and are cut first. On a phone the accounts take
-      // the row's full width under the date and the amount (`MARKED_LINE`): beside them, two marks leave the names no
-      // room (STU-815).
-      <span className="flex flex-col sm:flex-row sm:items-center">
+      // a full-width line of their own under the date (`MARKED_LINE`): beside it, two marks leave the names no room
+      // (STU-815).
+      <span className="flex items-center max-sm:contents">
         <span className="shrink-0 sm:mr-3">{exactDate}</span>
         <span className={`flex min-w-0 items-center sm:flex-1 ${MARKED_LINE}`}>
           <span
@@ -3170,12 +3169,12 @@ export function TransactionsPage() {
         </span>
       </span>
     ) : markedSingle ? (
-      // One account that shows a mark (STU-815): on a phone the mark and name take the row's full width under the date
-      // and the amount (`MARKED_LINE`), so the name is never squeezed out between them. From `sm` up it reads as the one
-      // line the unmarked rows keep.
-      <span className="flex flex-col sm:inline">
-        <span>{exactDate}</span>
-        <span className={`truncate space-x-3 sm:ml-3 ${MARKED_LINE}`}>
+      // One account that shows a mark (STU-815): on a phone the mark and name take a full-width line of their own under
+      // the date (`MARKED_LINE`), so the name is never squeezed out. From `sm` up it reads as the one line the unmarked
+      // rows keep.
+      <span className="max-sm:contents">
+        <span className="shrink-0">{exactDate}</span>
+        <span className={`min-w-0 truncate space-x-3 sm:ml-3 ${MARKED_LINE}`}>
           {foldFacts([
             <span key="account" data-row-accounts>
               <RowAccountMark account={accountOf(singleId)} className="mr-1" networkClassName="mr-1 inline-block align-middle" />
@@ -3203,7 +3202,8 @@ export function TransactionsPage() {
         data-transaction-id={transaction.id}
         data-pending={pendingKind}
         data-highlighted={highlightedId === transaction.id ? 'true' : undefined}
-        className={`${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses} ${markedTransfer || markedSingle ? MARKED_ROW : ''}`}
+        className={`${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses}`}
+        wideMeta={markedTransfer || markedSingle}
         onOpen={open}
         openDisabled={!actionable}
         title={description}
