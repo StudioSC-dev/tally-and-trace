@@ -310,11 +310,13 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
   return rest
 }
 
-async function openManyTags(page: Page): Promise<{ row: Locator; tags: string[] }> {
+/** Opens Transactions on the many-tags row, at the fixture's amount or at `amount`. */
+async function openManyTags(page: Page, amount?: number): Promise<{ row: Locator; tags: string[] }> {
   if (!MANY || MANY.view === 'limited') throw new Error('no multi-tag transaction in the fixture')
   const tags = (MANY.tags ?? []).map((t) => t.name)
   expect(tags.length, 'the fixture row carries many tags').toBeGreaterThanOrEqual(8)
-  await mockHousehold(page, colouredHousehold)
+  const many = MANY
+  await mockHousehold(page, amount === undefined ? colouredHousehold : { ...colouredHousehold, transactions: colouredHousehold.transactions.map((t) => (t === many ? { ...many, amount } : t)) })
   await page.goto('/transactions')
   const row = page.locator('article[data-transaction-id]').filter({ has: page.getByText(MANY.description ?? '', { exact: true }) })
   await expect(row).toHaveCount(1)
@@ -322,26 +324,95 @@ async function openManyTags(page: Page): Promise<{ row: Locator; tags: string[] 
   return { row, tags }
 }
 
-test('rows keep an even pitch: many tags', async ({ page }, testInfo) => {
-  const { row, tags } = await openManyTags(page)
-  const rest = await checkTagLine(row, tags, testInfo.project.name, 'many tags')
-  await row.scrollIntoViewIfNeeded()
-  await viewportShot(page, 'many-tags')
-  if (rest.length > 0) {
-    // "+N" opens a line with the rest, by click or by keyboard, without opening the row.
-    const more = row.getByTestId('row-tags-more')
-    await more.click()
-    await expect(more).toHaveAttribute('aria-expanded', 'true')
-    expect(await row.locator('[data-row-tags-rest] [data-testid="tag-chip"]').allTextContents(), 'the opened line lists the rest').toEqual(rest)
-    expect(await actionModal(page).count(), '"+N" does not open the row').toBe(0)
-    await viewportShot(page, 'many-tags-open')
-    await more.focus()
-    await page.keyboard.press('Enter')
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(await row.locator('[data-row-tags-rest]').count(), 'Enter closes the line again').toBe(0)
-    expect(await actionModal(page).count(), 'Enter on "+N" does not open the row').toBe(0)
+/**
+ * STU-815: the many-tags row shows an account mark (its account is cash). Its meta lines read in order: the date, then
+ * its accounts line, then the opened tags. On a phone the accounts line is a line of its own under the date, clear of
+ * the amount; from `sm` up it shares the date's line.
+ */
+async function checkMetaOrder(row: Locator, project: string, label: string): Promise<void> {
+  const m = await row.evaluate((r) => {
+    const box = (e: Element | null) => {
+      if (!e) return null
+      const b = e.getBoundingClientRect()
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }
+    }
+    const line = r.querySelector('[data-row-accounts]')?.parentElement ?? null
+    return {
+      date: box(line?.previousElementSibling ?? null),
+      line: box(line),
+      rest: box(r.querySelector('[data-row-tags-rest]')),
+      amount: box(r.querySelector('[data-testid="row-amount"]')),
+    }
+  })
+  const { date, line, rest, amount } = m
+  if (!date || !line || !rest || !amount) throw new Error(`${label}: the row lacks a date, an accounts line, an opened tag line or an amount`)
+  if (project === 'phone') {
+    expect(line.top, `${label}: the accounts line starts under the date`).toBeGreaterThanOrEqual(date.bottom - 0.5)
+    expect(line.top, `${label}: the accounts line starts under the amount`).toBeGreaterThanOrEqual(amount.bottom - 0.5)
+  } else {
+    expect(line.left, `${label}: the accounts line follows the date on its line`).toBeGreaterThanOrEqual(date.right - 0.5)
+    expect(Math.abs(line.top + line.bottom - date.top - date.bottom) / 2, `${label}: the accounts line shares the date's line`).toBeLessThanOrEqual(2)
   }
-})
+  expect(rest.top, `${label}: the opened tags come after the accounts line`).toBeGreaterThanOrEqual(line.bottom - 0.5)
+  expect(rest.top, `${label}: the opened tags come after the date`).toBeGreaterThanOrEqual(date.bottom - 0.5)
+}
+
+/** The tags a row's "+N" holds, once the row is checked to hold its pitch with one meta line and its chips in order. */
+async function restAtPitch(row: Locator, tags: string[], project: string): Promise<string[]> {
+  const shown = await row.locator('[data-testid="row-tags"] > [data-testid="tag-chip"]').allTextContents()
+  expect(shown.map((t) => t.trim()), 'the shown chips are the first tags').toEqual(tags.slice(0, shown.length))
+  const rest = tags.slice(shown.length)
+  expect(rest.length, 'some tags are summarised').toBeGreaterThan(0)
+  await expect(row.getByTestId('row-tags-more')).toHaveText(`+${rest.length}`)
+  const m = await row.evaluate((r) => ({
+    height: r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderBottomWidth),
+    metaLines: r.querySelectorAll('[data-testid="row-meta"]').length,
+    marked: r.querySelector('[data-row-accounts]') !== null,
+  }))
+  const want = pitchOf(project, m.marked)
+  expect(m.metaLines, 'the row carries one meta line').toBe(1)
+  expect(Math.abs(m.height - want), `the row is ${want}px (measured ${m.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
+  return rest
+}
+
+/** The fixture's amount, and the widest one the API keeps (`Numeric(15, 2)`), which narrows the title line most. */
+const MANY_AMOUNTS: { suffix: string; shot: string; amount?: number; text?: string }[] = [
+  { suffix: '', shot: 'many-tags' },
+  { suffix: ', widest amount', shot: 'many-tags-widest', amount: 9_999_999_999_999.99, text: '₱9,999,999,999,999.99' },
+]
+
+for (const a of MANY_AMOUNTS) {
+  test(`rows keep an even pitch: many tags${a.suffix}`, async ({ page }, testInfo) => {
+    const project = testInfo.project.name
+    const { row, tags } = await openManyTags(page, a.amount)
+    if (a.text !== undefined) await expect(row.getByTestId('row-amount')).toHaveText(a.text)
+    // At the widest amount a phone's title line is narrower than the title's minimum and a "+N" (as before STU-815), so
+    // the full title-line check runs at the fixture's amount; here the row still holds its pitch and "+N" names the rest.
+    const rest = a.amount === undefined ? await checkTagLine(row, tags, project, 'many tags') : await restAtPitch(row, tags, project)
+    await row.scrollIntoViewIfNeeded()
+    await viewportShot(page, a.shot)
+    if (rest.length > 0) {
+      // "+N" opens a line with the rest, by click or by keyboard, without opening the row.
+      const more = row.getByTestId('row-tags-more')
+      await more.click()
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      expect(await row.locator('[data-row-tags-rest] [data-testid="tag-chip"]').allTextContents(), 'the opened line lists the rest').toEqual(rest)
+      expect(await actionModal(page).count(), '"+N" does not open the row').toBe(0)
+      await checkMetaOrder(row, project, 'opened by click')
+      await viewportShot(page, `${a.shot}-open`)
+      await more.focus()
+      await page.keyboard.press('Enter')
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      expect(await row.locator('[data-row-tags-rest]').count(), 'Enter closes the line again').toBe(0)
+      expect(await actionModal(page).count(), 'Enter on "+N" does not open the row').toBe(0)
+      await page.keyboard.press('Enter')
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      expect(await row.locator('[data-row-tags-rest] [data-testid="tag-chip"]').allTextContents(), 'Enter opens the line again').toEqual(rest)
+      expect(await actionModal(page).count(), 'Enter on "+N" does not open the row').toBe(0)
+      await checkMetaOrder(row, project, 'opened by keyboard')
+    }
+  })
+}
 
 test('rows keep an even pitch: many tags while saving', async ({ page }, testInfo) => {
   const { row, tags } = await openManyTags(page)

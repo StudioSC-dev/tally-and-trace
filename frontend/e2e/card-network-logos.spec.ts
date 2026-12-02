@@ -764,8 +764,8 @@ test.describe('Transfer shows logos beside its card names', () => {
     await expect(logos(row)).toHaveCount(2)
     await row.scrollIntoViewIfNeeded()
     // What of each mark the row actually shows, and each name's own box (where it is cut): each box cut by every box
-    // that clips it, up to the row's own. An absolutely placed box (the phone's accounts line, STU-815) escapes the
-    // boxes below its containing block.
+    // that clips it, up to the row's own. An absolutely placed box escapes the boxes below its containing block, and a
+    // `display: contents` box (the phone's meta text on a marked row, STU-815) has no box to clip with.
     const shown = await row.evaluate(
       (el, { root, names }) => {
         const clipOf = (node: Element) => {
@@ -775,7 +775,7 @@ test.describe('Transfer shows logos beside its card names', () => {
           for (let up = node.parentElement; up; up = up.parentElement) {
             const style = getComputedStyle(up)
             const positioned = style.position !== 'static'
-            if ((!escaping || positioned) && (up === el || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+            if (style.display !== 'contents' && (!escaping || positioned) && (up === el || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
               const r = up.getBoundingClientRect()
               ;[left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)]
             }

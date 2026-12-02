@@ -8041,7 +8041,7 @@
       "sy": 1,
       "w": 364,
       "h": 81,
-      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 28px | 16px",
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
       "texts": [
         {
           "text": "Divisoria haul for the reunion",
@@ -8118,10 +8118,10 @@
         {
           "text": "₱1,850.00",
           "x": 260,
-          "y": 20,
+          "y": 12,
           "w": 88,
           "h": 23,
-          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 24px | normal | none | none | clip | 1"
         }
       ],
       "boxes": [
@@ -8481,7 +8481,7 @@
       "sy": 277,
       "w": 364,
       "h": 81,
-      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 28px | 16px",
+      "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
       "texts": [
         {
           "text": "Lunch, Kanto Freestyle",
@@ -8542,10 +8542,10 @@
         {
           "text": "₱420.00",
           "x": 276,
-          "y": 20,
+          "y": 12,
           "w": 72,
           "h": 23,
-          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 24px | normal | none | none | clip | 1"
         }
       ],
       "boxes": [

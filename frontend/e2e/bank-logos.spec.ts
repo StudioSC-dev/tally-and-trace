@@ -554,21 +554,25 @@ interface VisibleBox {
 }
 
 /**
- * What each element of `scope` shows of itself in its row: its box cut by every box that clips it (those whose overflow
- * clips it, as an absolutely placed element escapes the ones below its containing block) up to the row's own, and by
- * the row's amount where they share a line.
+ * What each element of `scope` shows of itself in its row: its box (or, with `text`, its rendered text, through a Range
+ * over its contents) cut by every box that clips it (those whose overflow clips it, as an absolutely placed element
+ * escapes the ones below its containing block, and a `display: contents` element has no box to clip with) up to the
+ * row's own, and by the row's amount where they share a line.
  */
-const visibleBoxes = (scope: Locator): Promise<VisibleBox[]> =>
-  scope.evaluateAll((all) =>
-    all.map((node) => {
+const visibleBoxes = (scope: Locator, { text = false }: { text?: boolean } = {}): Promise<VisibleBox[]> =>
+  scope.evaluateAll(
+    (all, text) =>
+      all.map((node) => {
       const row = node.closest('article')
-      const box = node.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = text ? range.getBoundingClientRect() : node.getBoundingClientRect()
       let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom]
-      let escaping = getComputedStyle(node).position === 'absolute'
-      for (let up = node.parentElement; up; up = up.parentElement) {
+      let escaping = !text && getComputedStyle(node).position === 'absolute'
+      for (let up: Element | null = text ? node : node.parentElement; up; up = up.parentElement) {
         const style = getComputedStyle(up)
         const positioned = style.position !== 'static'
-        if ((!escaping || positioned) && (up === row || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+        if (style.display !== 'contents' && (!escaping || positioned) && (up === row || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
           const r = up.getBoundingClientRect()
           ;[left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)]
         }
@@ -587,7 +591,8 @@ const visibleBoxes = (scope: Locator): Promise<VisibleBox[]> =>
         visibleHeight: Math.max(0, bottom - top),
         cut: node instanceof HTMLElement && getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth,
       }
-    }),
+      }),
+    text,
   )
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
@@ -1268,10 +1273,10 @@ test.describe('Quick-balance tiles follow the refreshed tile', () => {
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('Bank logo layout, guards and axe', () => {
-  /** The usual amount, and the widest one to test: ₱100,000,000.00 (the API keeps 13 digits before the point). */
-  const AMOUNTS: { key: string; amount: number; text: string }[] = [
-    { key: 'usual amount', amount: 1500, text: '₱1,500.00' },
-    { key: 'widest amount', amount: 100_000_000, text: '₱100,000,000.00' },
+  /** A usual posted row, and a pending row at the widest amount the API keeps (`Numeric(15, 2)`: 13 digits before the point). */
+  const AMOUNTS: { key: string; amount: number; posted: boolean; status: string; text: string }[] = [
+    { key: 'usual amount', amount: 1500, posted: true, status: 'Posted', text: '₱1,500.00' },
+    { key: 'widest amount, pending', amount: 9_999_999_999_999.99, posted: false, status: 'Pending', text: '₱9,999,999,999,999.99' },
   ]
 
   /** On a phone the accounts take the row's full width under the date, which stays in view; on a desktop they share its line. */
@@ -1286,8 +1291,10 @@ test.describe('Bank logo layout, guards and axe', () => {
       return { d, a, date }
     }
     const phone = await lines()
-    const [dateBox] = await visibleBoxes(phone.date)
-    expect(dateBox.visible, `the date shows in full (${dateBox.visible} of ${dateBox.full}px)`).toBeGreaterThanOrEqual(dateBox.full - 0.5)
+    // The date's rendered text, not its box: all of it shows.
+    const [dateText] = await visibleBoxes(phone.date, { text: true })
+    expect(dateText.full, 'the date has rendered text').toBeGreaterThan(40)
+    expect(dateText.visible, `the date's text shows in full (${dateText.visible} of ${dateText.full}px)`).toBeGreaterThanOrEqual(dateText.full - 0.5)
     expect(phone.a.y, 'the accounts line sits below the date line').toBeGreaterThanOrEqual(phone.d.y + phone.d.height - 0.5)
     const amount = await row.getByTestId('row-amount').boundingBox()
     if (!amount) throw new Error('the amount is not laid out')
@@ -1303,10 +1310,11 @@ test.describe('Bank logo layout, guards and axe', () => {
       await page.setViewportSize({ width: 390, height: 844 })
       const longFrom = acct({ id: 61, name: 'Bank of the Philippine Islands Maxi-Saver Payroll Account', account_type: 'savings', balance: 90000, bank: 'bpi' })
       const longTo = acct({ id: 62, name: 'Security Bank All Access Checking Household Fund', account_type: 'checking', balance: 30000, bank: 'security_bank' })
-      const longTransfer: FullTransaction = { ...transfer(9901, 'Household fund top-up', longFrom, longTo), amount: a.amount }
+      const longTransfer: FullTransaction = { ...transfer(9901, 'Household fund top-up', longFrom, longTo), amount: a.amount, is_posted: a.posted }
       await openTransactions(page, { accounts: [...base, longFrom, longTo], transactions: [longTransfer] })
       const row = rowOf(page, longTransfer.id)
       await expect(row.getByTestId('row-amount')).toHaveText(a.text)
+      await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
       expect(await markKinds(row)).toEqual(['bpi', 'security_bank'])
       await row.scrollIntoViewIfNeeded()
       const tiles = await visibleBoxes(row.locator('[data-account-mark="bank"]'))
@@ -1335,10 +1343,11 @@ test.describe('Bank logo layout, guards and axe', () => {
     for (const a of AMOUNTS) {
       test(`Long single-account names fit on a phone: ${c.key}, ${a.key}`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 })
-        const entry: FullTransaction = { ...expense(9902, 'Weekly groceries', c.account.id), amount: a.amount }
+        const entry: FullTransaction = { ...expense(9902, 'Weekly groceries', c.account.id), amount: a.amount, is_posted: a.posted }
         await openTransactions(page, { accounts: [...base, c.account], transactions: [entry] })
         const row = rowOf(page, entry.id)
         await expect(row.getByTestId('row-amount')).toHaveText(a.text)
+        await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
         expect(await markKinds(row)).toEqual([c.mark])
         await row.scrollIntoViewIfNeeded()
         const [mark] = await visibleBoxes(row.locator('[data-account-mark]'))
@@ -1513,7 +1522,7 @@ test('Bank logo notice ships with the app', async ({ page }) => {
   }
   expect(entries.get('bpi.svg'), 'BPI keeps its upstream SHA-1').toContain('15e8050c4723f6ead50d8a25739a8224d80fa71f')
   // The rights basis the owner settled for the logos with no open licence on the mark itself.
-  expect(entries.get('pnb.svg'), "PNB's basis").toContain("- Basis: Tagged on Commons as public domain (Philippine government work); a 2023 redraw of PNB's mark; trademarked; shown only to identify the account's bank.")
+  expect(entries.get('pnb.svg'), "PNB's basis").toContain("- Basis: Tagged on Commons as public domain (Philippine government work); a 2023 redraw of PNB's mark; shown only to identify the account's bank.")
   expect(entries.get('hsbc.svg'), "HSBC's basis").toContain("- Basis: Simple Icons' CC0 dedication covers any rights Simple Icons holds in the drawing; HSBC's trademark rights are reserved; shown only to identify the account's bank.")
   expect(entries.get('hsbc.svg'), 'the Simple Icons disclaimer').toContain('https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md')
   expect(entries.get('hsbc.svg'), "HSBC's brand terms").toContain('https://www.hsbc.com/terms-and-conditions')

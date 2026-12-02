@@ -222,6 +222,11 @@ interface RowBox {
  * much lower. Desktop has none.
  */
 const MARKED_LINE = 16
+/**
+ * STU-815: on a phone, a marked row's figure sits on the title line, centred on its 24px, where the other rows centre it
+ * on the title and date lines together (24px + 16px): its text is (40 - 24) / 2 = 8px higher in its row. Desktop has none.
+ */
+const MARKED_TEXT_TOP = -8
 
 async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
   await page.evaluate(() => document.fonts.ready)
@@ -264,10 +269,18 @@ test('amount styling preserves transaction layout', async ({ page }, testInfo) =
   expect(base?.length, 'the baseline has rows for this project').toBeGreaterThan(5)
   expect(boxes.map((b) => b.id), 'row order').toEqual(base.map((b) => b.id))
   expect(boxes.map((b) => b.align), 'the amount keeps its text-align').toEqual(base.map((b) => b.align))
-  // On a phone each marked row above a row moves it down one marked line, and a marked row is that much taller.
+  // On a phone each marked row above a row moves it down one marked line, a marked row is that much taller, and its
+  // figure sits on its title line.
   const line = project === 'phone' ? MARKED_LINE : 0
+  const textTop = project === 'phone' ? MARKED_TEXT_TOP : 0
   const allowance = (key: 'top' | 'height' | 'textRight' | 'textTop', i: number): number =>
-    key === 'top' ? line * boxes.slice(0, i).filter((b) => b.marked).length : key === 'height' && boxes[i].marked ? line : 0
+    key === 'top'
+      ? line * boxes.slice(0, i).filter((b) => b.marked).length
+      : key === 'height' && boxes[i].marked
+        ? line
+        : key === 'textTop' && boxes[i].marked
+          ? textTop
+          : 0
   const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key] - allowance(key, i))
   expect(Math.max(...near('top').map(Math.abs)), 'row spacing: largest shift of a row from its base position').toBeLessThanOrEqual(1)
   expect(Math.max(...near('height').map(Math.abs)), 'row height: largest change from base').toBeLessThanOrEqual(1)
