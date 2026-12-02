@@ -212,7 +212,16 @@ interface RowBox {
   /** Top of the amount's rendered text inside its row. */
   textTop: number
   align: string
+  /** Shows an account mark (its accounts line, `data-row-accounts`); measured now, not in the baseline. */
+  marked?: boolean
 }
+
+/**
+ * STU-815: on a phone, a Transactions row that shows an account mark puts the marks and names on a line of their own
+ * across the row, under the date and the amount, so it is one 16px meta line taller and every row below it starts that
+ * much lower. Desktop has none.
+ */
+const MARKED_LINE = 16
 
 async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
   await page.evaluate(() => document.fonts.ready)
@@ -233,6 +242,7 @@ async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
         textRight: Math.round(t.right - left),
         textTop: Math.round(t.top - r.top),
         align: el ? getComputedStyle(el).textAlign : '',
+        marked: row.querySelector('[data-row-accounts]') !== null,
       }
     })
   })
@@ -254,7 +264,11 @@ test('amount styling preserves transaction layout', async ({ page }, testInfo) =
   expect(base?.length, 'the baseline has rows for this project').toBeGreaterThan(5)
   expect(boxes.map((b) => b.id), 'row order').toEqual(base.map((b) => b.id))
   expect(boxes.map((b) => b.align), 'the amount keeps its text-align').toEqual(base.map((b) => b.align))
-  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key])
+  // On a phone each marked row above a row moves it down one marked line, and a marked row is that much taller.
+  const line = project === 'phone' ? MARKED_LINE : 0
+  const allowance = (key: 'top' | 'height' | 'textRight' | 'textTop', i: number): number =>
+    key === 'top' ? line * boxes.slice(0, i).filter((b) => b.marked).length : key === 'height' && boxes[i].marked ? line : 0
+  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key] - allowance(key, i))
   expect(Math.max(...near('top').map(Math.abs)), 'row spacing: largest shift of a row from its base position').toBeLessThanOrEqual(1)
   expect(Math.max(...near('height').map(Math.abs)), 'row height: largest change from base').toBeLessThanOrEqual(1)
   expect(Math.max(...near('textRight').map(Math.abs)), 'amount column alignment: largest shift of the text right edge').toBeLessThanOrEqual(1)

@@ -324,6 +324,12 @@ for (const surface of ['transactions', 'recurring'] as const) {
 /** Each row's height (px, box) at `0f24527`, as the AC6 appearance baseline recorded it: by project key, then title, in list order. */
 const BEFORE = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./row-content.heights.json', import.meta.url)), 'utf8')) as Record<string, Record<string, number[]>>
 
+/**
+ * The one allowance (STU-815): on a phone, a Transactions row that shows an account mark puts the marks and names on
+ * their own line under the date, so it may be one 16px meta line taller than recorded. Desktop has none.
+ */
+const MARKED_ROW_LINE = 16
+
 /** The datasets the baseline was recorded on. */
 const recordedRecurring = { ...withStatusStates(household), entries: [...withStatusStates(household).entries, ...limitedRecurring] }
 const recordedTransactions = withTagOverflow(withStatusStates(household))
@@ -338,7 +344,9 @@ for (const surface of ['recurring', 'transactions'] as const) {
     await expect(rows.first()).toBeVisible()
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
-    const now = await rows.evaluateAll((all) => all.map((r) => ({ name: (r.querySelector('[data-row-title]')?.textContent ?? '').trim(), h: r.getBoundingClientRect().height })))
+    const now = await rows.evaluateAll((all) =>
+      all.map((r) => ({ name: (r.querySelector('[data-row-title]')?.textContent ?? '').trim(), h: r.getBoundingClientRect().height, marked: r.querySelector('[data-row-accounts]') !== null })),
+    )
     const before = BEFORE[surface === 'recurring' ? testInfo.project.name : `transactions:${testInfo.project.name}`]
     const seen: Record<string, number> = {}
     const taller: string[] = []
@@ -346,7 +354,8 @@ for (const surface of ['recurring', 'transactions'] as const) {
       const i = (seen[r.name] = (seen[r.name] ?? -1) + 1)
       const was = before[r.name]?.[i]
       expect.soft(was, `${r.name} is in the recorded heights`).toBeDefined()
-      if (was !== undefined && r.h > was + 1) taller.push(`${r.name}: ${was}px -> ${r.h}px`)
+      const allowance = surface === 'transactions' && testInfo.project.name === 'phone' && r.marked ? MARKED_ROW_LINE : 0
+      if (was !== undefined && r.h > was + allowance + 1) taller.push(`${r.name}: ${was}px -> ${r.h}px`)
     }
     // STU-799: Recurring lists 5 entries a page, so its first pages hold some of the recorded rows.
     if (surface === 'recurring') expect(now.length, `${surface} rows`).toBeGreaterThan(5)

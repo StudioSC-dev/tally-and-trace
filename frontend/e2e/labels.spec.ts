@@ -261,9 +261,9 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   })
 
   const ACCOUNT_FORMS: { name: string; type: string | null; labels: string[] }[] = [
-    { name: 'default', type: null, labels: ['Account name', 'Account type', 'Spending wallet', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)'] },
-    { name: 'credit card', type: 'credit', labels: ['Account name', 'Account type', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Card network', 'Credit limit', 'Shares credit limit with', 'Due date (day of month)', 'Statement closes (day of month)', 'Days until due date', 'Paid from', 'Overflow to', 'Minimum due rule'] },
-    { name: 'loan', type: 'loan', labels: ['Account name', 'Account type', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Kind', 'Annual rate (%)', 'Term (months)', 'Payment amount', 'First payment date', 'Amortization', 'Payments already made', 'Paid from'] },
+    { name: 'default', type: null, labels: ['Account name', 'Account type', 'Bank', 'Spending wallet', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)'] },
+    { name: 'credit card', type: 'credit', labels: ['Account name', 'Account type', 'Bank', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Card network', 'Credit limit', 'Shares credit limit with', 'Due date (day of month)', 'Statement closes (day of month)', 'Days until due date', 'Paid from', 'Overflow to', 'Minimum due rule'] },
+    { name: 'loan', type: 'loan', labels: ['Account name', 'Account type', 'Bank', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Kind', 'Annual rate (%)', 'Term (months)', 'Payment amount', 'First payment date', 'Amortization', 'Payments already made', 'Paid from'] },
   ]
   for (const form of ACCOUNT_FORMS) {
     test(`labels are sentence case: add account form (${form.name})`, async ({ page }) => {

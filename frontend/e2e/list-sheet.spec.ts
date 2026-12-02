@@ -24,6 +24,12 @@ const LINE = 'rgb(188, 201, 184)'
 const RADIUS_MD = '6px'
 /** A row with one meta line, between rules: 56px on desktop and 64px on a phone. */
 const PITCH: Record<string, number> = { desktop: 56, phone: 64 }
+/**
+ * STU-815: on a phone, a Transactions row that shows an account mark puts the marks and names on a line of their own
+ * across the row, under the date and the amount, so its pitch is one 16px meta line more. Desktop has none.
+ */
+const MARKED_LINE = 16
+const pitchOf = (project: string, marked: boolean): number => PITCH[project] + (project === 'phone' && marked ? MARKED_LINE : 0)
 
 /** The month Transactions opens on (the frozen clock's month), as the fixture dates its rows. */
 const MONTH = household.today.slice(0, 7)
@@ -171,6 +177,8 @@ interface Measured {
   actions: number
   /** Whether the row carries tags, shown as chips or summarised as "+N". */
   tagged: boolean
+  /** Whether the row shows an account mark (its accounts line, `data-row-accounts`). */
+  marked: boolean
 }
 
 /** How far a row's measured pitch may drift from the fixture (subpixel layout), in px. */
@@ -186,10 +194,12 @@ const measure = (rows: Locator): Promise<Measured[]> =>
       metaLines: e.querySelectorAll('[data-testid="row-meta"]').length,
       actions: e.querySelectorAll('[data-testid="row-actions"] button').length,
       tagged: e.querySelector('[data-testid="row-tags"]') !== null,
+      marked: e.querySelector('[data-row-accounts]') !== null,
     })),
   )
 
-const offPitch = (rows: Measured[], want: number): string[] => rows.filter((r) => Math.abs(r.height - want) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`)
+const offPitch = (rows: Measured[], project: string): string[] =>
+  rows.filter((r) => Math.abs(r.height - pitchOf(project, r.marked)) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`)
 
 const PITCH_CASES = [
   {
@@ -210,7 +220,6 @@ for (const c of PITCH_CASES) {
     if (c.surface === 'transactions') await openTransactions(page)
     else await openRecurring(page)
     await page.evaluate(() => document.fonts.ready)
-    const want = PITCH[testInfo.project.name]
     const rows = await measure(page.locator('main').getByTestId('list-sheet').getByTestId('row'))
     const one = rows.filter((r) => r.metaLines === 1)
     expect(c.expected.length, `the fixture has at least two ${c.surface} rows with one meta line`).toBeGreaterThanOrEqual(2)
@@ -227,9 +236,10 @@ for (const c of PITCH_CASES) {
       expect(limited.filter((r) => r.metaLines < 2).map((r) => r.name), 'limited entries with fewer than two meta lines').toEqual([])
     }
     for (const r of one) {
+      const want = pitchOf(testInfo.project.name, r.marked)
       expect.soft(Math.abs(r.height - want), `${c.surface} row "${r.name}" is ${want}px (measured ${r.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
     }
-    expect(offPitch(one, want), `${c.surface} rows with one meta line that are not ${want}px`).toEqual([])
+    expect(offPitch(one, testInfo.project.name), `${c.surface} rows with one meta line that are not at their pitch`).toEqual([])
     await shot(page, `pitch-${c.surface}`)
   })
 }
@@ -261,6 +271,7 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
     return {
       height: r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderBottomWidth),
       metaLines: r.querySelectorAll('[data-testid="row-meta"]').length,
+      marked: r.querySelector('[data-row-accounts]') !== null,
       title: title ? { ...box(title), natural: title.scrollWidth, scrolled: title.scrollLeft, firstChar: range.getBoundingClientRect().left } : null,
       badges: badges ? box(badges) : null,
       amount: box(r.querySelector('[data-testid="row-amount"]') as Element),
@@ -293,7 +304,7 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
   expect(m.more.map((x) => x.text), `${label}: a "+N" for the tags that do not fit`).toEqual(rest.length > 0 ? [`+${rest.length}`] : [])
   if (rest.length > 0) expect(m.more[0].label, `${label}: "+N" names the rest`).toBe(`Show ${rest.length} more tags: ${rest.join(', ')}`)
   // The row holds the pitch.
-  const want = PITCH[project]
+  const want = pitchOf(project, m.marked)
   expect(m.metaLines, `${label}: the row carries one meta line`).toBe(1)
   expect(Math.abs(m.height - want), `${label}: the row is ${want}px (measured ${m.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
   return rest

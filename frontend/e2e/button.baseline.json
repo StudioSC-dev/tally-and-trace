@@ -105,7 +105,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -3707,6 +3707,7 @@
         "fields": [
           "text:BPI Payroll",
           "select-one:checking",
+          "select-one:",
           "checkbox:false",
           "select-one:PHP",
           "number:84250.4",
@@ -3957,6 +3958,7 @@
         "fields": [
           "text:",
           "select-one:checking",
+          "select-one:",
           "checkbox:false",
           "select-one:PHP",
           "number:0",
@@ -12209,7 +12211,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -15770,6 +15772,7 @@
         "fields": [
           "text:BPI Payroll",
           "select-one:checking",
+          "select-one:",
           "checkbox:false",
           "select-one:PHP",
           "number:84250.4",
@@ -16014,6 +16017,7 @@
         "fields": [
           "text:",
           "select-one:checking",
+          "select-one:",
           "checkbox:false",
           "select-one:PHP",
           "number:0",
