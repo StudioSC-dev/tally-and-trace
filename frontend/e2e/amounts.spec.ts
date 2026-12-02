@@ -356,7 +356,9 @@ test.describe('amount classes', () => {
     expectCalls('src/routes/transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expectCalls('src/routes/transactions.tsx', /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g, 1, 'the action modal Amount row uses the row class')
     expectCalls('src/routes/transactions.tsx', /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g, 1, 'the transfer fee is amount-out')
-    expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\((account|actionAccount)\.balance\)\}/g, 2, 'the Accounts list and modal balances take balanceClass(')
+    expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
+    // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
+    expectCalls('src/routes/accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
     expectCalls('src/routes/accounts_.$accountId.tsx', /text-2xl font-bold \$\{balanceClass\(account\.balance\)\}/g, 1, 'the detail balance takes balanceClass(')
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
     expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
@@ -443,7 +445,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: Accounts list balances', async ({ page }) => {
     await open(page, '/accounts')
-    const balances = page.locator('main p.text-lg.font-bold')
+    const balances = page.locator('main [data-testid="account-balance"]')
     await expect(balances.first()).toBeVisible()
     const classes = await semanticOf(balances)
     expect(classes.length, 'Accounts lists a balance per account').toBe(household.accounts.length)
@@ -568,7 +570,7 @@ test.describe('amount classes', () => {
     test(`non-negative balances are ink: accounts, ${theme}`, async ({ page }) => {
       await open(page, '/accounts')
       if (theme === 'dark') await toggleDark(page)
-      const balances = page.locator('p.text-lg.font-bold.amount-out')
+      const balances = page.locator('[data-testid="account-balance"].amount-out')
       await expect(balances.first()).toBeVisible()
       const count = await balances.count()
       expect(count, 'Accounts lists non-negative balances').toBeGreaterThan(3)

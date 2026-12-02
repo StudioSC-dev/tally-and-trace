@@ -14,6 +14,8 @@ import { ForceDateDialog } from './ForceDateDialog'
 import { SettlementControl } from './SettlementControl'
 import type { ForceDateTarget } from './ForceDateDialog'
 import { Button } from './Button'
+import { StatCell, StatSection } from './AccountStatCells'
+import { balanceClass, formatBalance } from '../utils/amount'
 
 /** A calendar date (YYYY-MM-DD) shown without a timezone shift. */
 const formatDueDate = (value: string): string => {
@@ -66,6 +68,51 @@ export function LoanSummary({ account }: { account: Account }) {
         </dd>
       </div>
     </dl>
+  )
+}
+
+/**
+ * The Accounts list's loan section: Owed (red), Payments left and Next due from GET loan-schedule, as stat cells.
+ * While the schedule loads, after the request fails, or when the caller cannot view it, the account balance is the
+ * section's only figure, with the loading or error line where one applies.
+ */
+export function LoanFigures({ account }: { account: Account }) {
+  const canView = account.permissions.can_view_details
+  const { data: schedule, isLoading, isError } = useGetLoanScheduleQuery(account.id, { skip: !canView })
+  const currency = account.currency as CurrencyCode
+
+  if (!canView || isLoading || isError || !schedule) {
+    return (
+      <StatSection className="space-y-2" testId="loan-section">
+        <dl>
+          <StatCell label="Balance" cell="balance" testId="account-balance" figureClass={balanceClass(account.balance)}>
+            {formatBalance(account.balance, currency)}
+          </StatCell>
+        </dl>
+        {canView && isLoading && <LoadingLine size="xs">Loading loan details...</LoadingLine>}
+        {canView && !isLoading && (isError || !schedule) && <p className="text-xs text-muted">Loan details unavailable.</p>}
+      </StatSection>
+    )
+  }
+
+  return (
+    <StatSection testId="loan-section">
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
+        <StatCell label="Owed" cell="owed" testId="loan-owed" figureClass="text-danger">
+          {formatCurrency(schedule.owed, currency)}
+        </StatCell>
+        <StatCell label="Payments left" cell="payments-left" testId="loan-payments-left">
+          {schedule.payments_left ?? 'Open-ended'}
+        </StatCell>
+        <StatCell label="Next due" cell="next-due" testId="loan-next-due">
+          {schedule.next_due_date
+            ? schedule.view === 'full' && schedule.next_due_effective_date && schedule.next_due_effective_date !== schedule.next_due_date
+              ? formatDueDate(schedule.next_due_effective_date)
+              : formatDueDate(schedule.next_due_date)
+            : 'Not set'}
+        </StatCell>
+      </dl>
+    </StatSection>
   )
 }
 

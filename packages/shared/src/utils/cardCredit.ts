@@ -160,3 +160,55 @@ export function sharedLimitTargets<
       (card.ownerId === null ? a.my_role === 'owner' : a.owner_id != null && a.owner_id === card.ownerId),
   )
 }
+
+/** How much of a card's limit is used, as the Accounts list's Used cell and bar show it. */
+export interface UsedCredit {
+  /** (limit − available) / limit, as a percentage: below 0 when available is above the limit, above 100 when over it. */
+  percent: number
+  /** The bar's fill: the percentage held to 0–100, so an over-limit card fills the bar and a negative one leaves it empty. */
+  fill: number
+  /** "at least" when the credit data is incomplete, since its available figure is then "at most". */
+  qualifier: 'at least' | null
+  /**
+   * The cell's figure as a whole percent: "25%", "at least 25%", "120%" or "−20%" (a minus sign, U+2212). It reads 0%
+   * or 100% only when the share is exactly that, and an "at least" figure is rounded down.
+   */
+  text: string
+}
+
+/**
+ * The share of the limit used: (limit − available) / limit, with the available figure the Available cell shows.
+ * Null when the limit is missing or zero (or below zero), or when there is no available figure: no Used cell and no
+ * bar. Out-of-range usage keeps its real percentage. `complete: false` (incomplete credit data) reads "at least".
+ */
+export function usedPercent(credit: {
+  limit: number | null | undefined
+  available: number | null | undefined
+  complete?: boolean
+}): UsedCredit | null {
+  const { limit, available, complete = true } = credit
+  if (limit == null || available == null || !Number.isFinite(limit) || !Number.isFinite(available) || limit <= 0) {
+    return null
+  }
+  const percent = ((limit - available) / limit) * 100
+  const fill = Math.min(Math.max(percent, 0), 100)
+  // Float noise is dropped first, so an exact share such as 25% is not floored to 24%.
+  const exact = Math.round(percent * 1e6) / 1e6
+  // "at least" is a lower bound, so an incomplete share rounds down: 66.7% reads "at least 66%".
+  let shown = complete ? Math.round(exact) : Math.floor(exact)
+  // A share that is not exactly 0% or 100% never reads as one: it rounds away from that edge, so −0.25% reads
+  // "−1%", 0.3% "1%", 99.6% "99%" and 100.25% "101%"; an "at least" share just under an edge reads one below it. The
+  // side comes from the figures themselves, since a centavo on a large limit is within the float noise dropped above.
+  const sides: [edge: number, below: boolean, above: boolean][] = [
+    [0, available > limit, available < limit],
+    [100, available > 0, available < 0],
+  ]
+  for (const [edge, below, above] of sides) {
+    if (shown !== edge) continue
+    if (below) shown = edge - 1
+    else if (above && complete) shown = edge + 1
+  }
+  const figure = `${shown < 0 ? '−' : ''}${Math.abs(shown)}%`
+  const qualifier = complete ? null : 'at least'
+  return { percent, fill, qualifier, text: qualifier ? `${qualifier} ${figure}` : figure }
+}

@@ -148,14 +148,14 @@ export const householdUser: User = {
   created_at: '2025-06-01T00:00:00',
 }
 
-const ownerPerms: AccountPermissions = {
+export const ownerPerms: AccountPermissions = {
   can_edit_settings: true,
   can_manage_shares: true,
   can_add_transactions: true,
   can_delete: true,
   can_view_details: true,
 }
-const editorPerms: AccountPermissions = {
+export const editorPerms: AccountPermissions = {
   can_edit_settings: false,
   can_manage_shares: false,
   can_add_transactions: true,
@@ -164,7 +164,8 @@ const editorPerms: AccountPermissions = {
 }
 const recPerms: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
 
-const acct = (a: Partial<Account> & Pick<Account, 'id' | 'name' | 'account_type' | 'balance'>): Account => ({
+/** An account in the household's shape: Mara's, active, untagged and in pesos unless `a` says otherwise. */
+export const acct = (a: Partial<Account> & Pick<Account, 'id' | 'name' | 'account_type' | 'balance'>): Account => ({
   currency: 'PHP',
   is_active: true,
   tags: [],
@@ -230,7 +231,7 @@ const categories: Category[] = [
 ]
 
 const householdTag: Tag = { id: 41, name: 'Household', color: '#3f6b5c', is_system: true, created_at: '2025-06-01T00:00:00' }
-const tripTag: Tag = { id: 42, name: 'Japan trip', color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
+export const tripTag: Tag = { id: 42, name: 'Japan trip', color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
 const tags = [householdTag, tripTag]
 
 let txId = 500
