@@ -100,6 +100,7 @@ import { SlowReload } from '../Loading'
 import { Pager } from '../Pager'
 import { UpcomingOccurrenceRow } from './UpcomingOccurrenceRow'
 import { UpcomingTransactionRow } from './UpcomingTransactionRow'
+import { DueRowAmount } from './DueRowAmount'
 import { DueRowTitle } from './DueRowTitle'
 import { dueRowOpenerClass } from './dueRowOpener'
 import { useOccurrenceDialogs } from './useOccurrenceDialogs'
@@ -1072,9 +1073,9 @@ export function DueAndOverdueSection({
       </div>
       <div className="flex-shrink-0 space-y-1 text-right">
         {row.currency !== null && (row.amount !== null || row.estimate.unconverted) && (
-          <p className="text-sm font-semibold text-ink" data-testid="due-amount" title={estimateTitle(row.estimate)}>
+          <DueRowAmount tip={estimateTitle(row.estimate)} onOpen={openEntry(row)}>
             {estimateText(row.amount, row.currency, row.estimate)}
-          </p>
+          </DueRowAmount>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           {actionButtons(row)}
@@ -1127,13 +1128,9 @@ export function DueAndOverdueSection({
         </div>
         <div className="flex-shrink-0 space-y-1 text-right">
           {!shown.unpostedOnly && (
-            <p
-              className="text-sm font-semibold text-ink"
-              data-testid="due-amount"
-              {...(row.incomplete ? { title: 'may be low: some foreign charges have no exchange rate' } : {})}
-            >
+            <DueRowAmount tip={row.incomplete ? 'may be low: some foreign charges have no exchange rate' : undefined} onOpen={opener}>
               {formatCurrency(row.amount, row.currency)}
-            </p>
+            </DueRowAmount>
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {postButton}

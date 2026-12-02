@@ -882,6 +882,85 @@ test('A transfer whose destination lookup fails keeps a plain title, is not look
   await expectOpened(page, { kind: 'modal', description: 'Move to old payroll savings' })
 })
 
+// ─── A figure's hover text ───────────────────────────────────────────────────────────────────────────────────────
+
+/** The recurring row's figure as an estimate at a rate, and the statement as one that may be low. */
+const withFigureTips = (data: HouseholdData): HouseholdData => {
+  const base = withDueRows(data, ['overduePayable', 'statement'])
+  return {
+    ...base,
+    due: {
+      ...base.due,
+      payables: base.due.payables.map((p) =>
+        p.view !== 'limited' && p.name === 'Emergency fund top-up'
+          ? { ...p, estimated: true as const, original_amount: 172.41, original_currency: 'USD' as const, rate: 58, rate_as_of: '2026-03-09', rate_stale: false }
+          : p,
+      ),
+      card_statements_due: base.due.card_statements_due.map((statement) => ({ ...statement, incomplete: true })),
+    },
+  }
+}
+
+const TIP_CASES: readonly { name: string; title: string; tip: string; target: Target }[] = [
+  {
+    name: 'a recurring estimate',
+    title: 'Emergency fund top-up',
+    tip: 'Estimated at 58 per USD, rate for 2026-03-09',
+    target: { kind: 'record', title: 'Mark Emergency fund top-up as paid', day: '2026-03-08', primary: 'Mark paid' },
+  },
+  {
+    name: 'a statement that may be low',
+    title: `${CARD_NAME} statement`,
+    tip: 'may be low: some foreign charges have no exchange rate',
+    target: { kind: 'account', id: CARD_ID },
+  },
+]
+
+/** The text a figure shows under it on keyboard focus (its `::after`), or `none`. */
+const focusTip = (el: Locator): Promise<string> => el.evaluate((node) => getComputedStyle(node, '::after').content)
+
+for (const c of TIP_CASES) {
+  test(`A Due row figure keeps its hover text on hover and keyboard focus, and still opens the row: ${c.name}`, async ({ page }) => {
+    await open(page, withFigureTips(household), 'due')
+    const row = rowNamed(page, 'due', c.title)
+    const amount = row.getByTestId('due-amount')
+    await expect(opener(row)).toHaveCount(1)
+    await expect(amount).toHaveAttribute('title', c.tip)
+
+    // Hover: the pointer on the figure's text reaches the figure, not the row's stretched opener, so the browser shows
+    // its title there.
+    await amount.scrollIntoViewIfNeeded()
+    const text = await amount.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = range.getBoundingClientRect()
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    })
+    await page.mouse.move(text.x, text.y)
+    expect(await amount.evaluate((node) => node.matches(':hover')), 'the figure is under the pointer').toBe(true)
+    expect(await amount.evaluate((node, at) => document.elementFromPoint(at.x, at.y) === node, text), 'the figure takes the pointer').toBe(true)
+    await page.mouse.move(0, 0)
+
+    // Keyboard: Tab from the row's title reaches the figure, and focus shows the same text under it.
+    await opener(row).focus()
+    expect(await focusTip(amount), 'no text before focus').toBe('none')
+    await page.keyboard.press('Tab')
+    await expect(amount).toBeFocused()
+    expect(await focusTip(amount), 'the hover text on keyboard focus').toBe(JSON.stringify(c.tip))
+    await shot(page, `figure-tip-${slug(c.name)}`)
+    await page.keyboard.press('Tab')
+    await expect(amount).not.toBeFocused()
+    expect(await focusTip(amount), 'gone once focus moves on').toBe('none')
+
+    // A click on the figure still opens the row, once; so does the row's blank space.
+    await clickText(page, amount)
+    await expectOpened(page, c.target)
+    await dismiss(page, c.target, 'due')
+    await clickBlank(page, row)
+    await expectOpened(page, c.target)
+  })
+}
+
 // ─── AC5 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test('Scheduled occurrences still open only through their action buttons', async ({ page }) => {
