@@ -860,13 +860,13 @@ test('A transfer whose destination lookup fails keeps a plain title, is not look
   await expect.poll(() => api.count('GET', lookup), { message: 'the destination was looked up' }).toBe(1)
   await page.waitForLoadState('networkidle')
 
-  // Renders that are not a refresh of the lists ask for it no more: switching tabs, a hover, and a Due refetch on focus.
+  // Renders that are not a refresh of the lists ask for it no more: switching tabs and a hover. (A fresh answer of the
+  // Due read asks once more: the next test.)
   for (let i = 0; i < 3; i += 1) {
     await showTab(page, 'due')
     await showTab(page, 'not-posted')
   }
   await row.hover()
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.waitForLoadState('networkidle')
   await shot(page, 'blocked-destination-lookup-failed')
   await expectBlocked(page, row, 'Move to old payroll savings')
@@ -878,6 +878,54 @@ test('A transfer whose destination lookup fails keeps a plain title, is not look
   await expect(opener(row)).toHaveCount(1)
   await page.waitForLoadState('networkidle')
   expect(api.count('GET', lookup), 'one more lookup after the refresh').toBe(2)
+  await opener(row).click()
+  await expectOpened(page, { kind: 'modal', description: 'Move to old payroll savings' })
+})
+
+test('A transfer whose destination lookup failed is asked for once more after each fresh Due answer, then opens, with nothing saved', async ({ page }) => {
+  const api = await open(page, withDueRows(household, ['transferFlaky']), 'not-posted')
+  const lookup = `/accounts/${DUE_DESTINATIONS.flaky}`
+  const row = rowNamed(page, 'not-posted', 'Move to old payroll savings')
+  // The first lookup fails (500): the row stays plain.
+  await expect.poll(() => api.count('GET', lookup), { message: 'the destination was looked up' }).toBe(1)
+  await page.waitForLoadState('networkidle')
+  await expectBlocked(page, row, 'Move to old payroll savings')
+
+  // The next lookup fails too (500, answered here); the ones after it reach the fake, which finds the account.
+  let failed = 0
+  await page.route(
+    (url) => url.pathname === `/api/v1${lookup}`,
+    async (route: Route) => {
+      if (failed > 0) return route.fallback()
+      failed += 1
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Internal server error' }) })
+    },
+  )
+
+  // A Due refetch on focus answers: the destination is asked for once more, and fails again.
+  const reads = api.count('GET', '/dashboard/due')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => api.count('GET', '/dashboard/due'), { message: 'the Due read answered again' }).toBe(reads + 1)
+  await expect.poll(() => failed, { message: 'one more lookup after the fresh answer' }).toBe(1)
+  await page.waitForLoadState('networkidle')
+
+  // Renders of that same answer ask no more: switching tabs and a hover.
+  for (let i = 0; i < 3; i += 1) {
+    await showTab(page, 'due')
+    await showTab(page, 'not-posted')
+  }
+  await row.hover()
+  await page.waitForLoadState('networkidle')
+  expect(failed + api.count('GET', lookup), 'no lookup across the re-renders of one answer').toBe(2)
+  await shot(page, 'blocked-destination-lookup-failed-twice')
+  await expectBlocked(page, row, 'Move to old payroll savings')
+
+  // The next fresh answer asks once more: the destination is found and the row opens, with no save to refresh the lists.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(opener(row)).toHaveCount(1)
+  await page.waitForLoadState('networkidle')
+  expect(failed + api.count('GET', lookup), 'one lookup per fresh answer').toBe(3)
+  expect(api.requests().filter((r) => /^(POST|PUT|PATCH|DELETE) \/transactions/.test(r)), 'no transaction was saved').toEqual([])
   await opener(row).click()
   await expectOpened(page, { kind: 'modal', description: 'Move to old payroll savings' })
 })

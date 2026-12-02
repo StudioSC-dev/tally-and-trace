@@ -352,8 +352,12 @@ interface Props {
   onOpenTransaction: (transaction: Transaction) => void
   /** What that modal would offer a transaction: a pending row opens it only for `actions`. */
   transactionOffer: (transaction: Transaction) => TransactionOffer
-  /** Start the modal's destination lookup for a shown row whose offer is `checking`. */
-  onCheckTransaction: (transaction: Transaction) => void
+  /**
+   * Start the modal's destination lookup for a shown row whose offer is `checking`. `answer` is the request the card's
+   * read last answered successfully from (undefined while it fetches): a lookup that failed is tried again once
+   * another answer arrives.
+   */
+  onCheckTransaction: (transaction: Transaction, answer: string | undefined) => void
   /** Switch the page's list to the Scheduled view. */
   onSeeScheduled: () => void
   /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
@@ -884,9 +888,12 @@ export function DueAndOverdueSection({
       : tab === 'not_posted'
         ? notPostedVisible.map((row) => row.transaction)
         : NO_TRANSACTIONS
+  // Each successful answer of the card's read (a refetch on focus, say) checks them again, even when its data is
+  // unchanged. An answer is known by its request's id, not its time: two answers can share a clock reading.
+  const answer = snapshotSuccess && !sourceFetching ? source.requestId : undefined
   useEffect(() => {
-    for (const txn of shownTransactions) if (transactionOffer(txn) === 'checking') onCheckTransaction(txn)
-  }, [shownTransactions, transactionOffer, onCheckTransaction])
+    for (const txn of shownTransactions) if (transactionOffer(txn) === 'checking') onCheckTransaction(txn, answer)
+  }, [shownTransactions, transactionOffer, onCheckTransaction, answer])
 
   // Change date: the occurrence's date, for a caller who can record it (the server's `can_mark_paid`).
   const changeDateButton = (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => (

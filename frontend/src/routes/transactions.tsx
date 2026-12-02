@@ -797,9 +797,11 @@ export function TransactionsPage() {
   const [triggerAccount] = useLazyGetAccountQuery()
   const [resolvedDestinations, setResolvedDestinations] = useState<Record<number, Account | null>>({})
   const destinationLookups = useRef(new Set<number>())
-  // Destinations whose lookup failed for a reason other than a 404: the Due card does not ask for them again until
-  // the lists are refreshed, so its rows, which check on every render, never retry without limit (STU-811).
-  const failedDestinations = useRef(new Set<number>())
+  // Destinations whose lookup failed for a reason other than a 404, each with the Due card's answer it failed under
+  // (the request that answer came from; undefined for the action modal's lookup). The Due card asks for one again
+  // only once another answer of its read has arrived, or the lists are refreshed, so its rows, which check on every
+  // render, retry at most once per answer, never without limit (STU-811).
+  const failedDestinations = useRef(new Map<number, string | undefined>())
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // The category picker's recents (ids) as the names the filter works in.
   const recentCategoryNames = useMemo(() => {
@@ -1350,8 +1352,9 @@ export function TransactionsPage() {
   )
 
   // Looks a transfer's destination up by id when it is not in `accounts`, once at a time, so the row can be classified.
+  // `answer` is the Due card's answer a failure is remembered under.
   const lookUpDestination = useCallback(
-    (transaction: Transaction) => {
+    (transaction: Transaction, answer?: string) => {
       if (!accountsData) {
         return
       }
@@ -1373,7 +1376,7 @@ export function TransactionsPage() {
           if ((error as { status?: unknown } | undefined)?.status === 404) {
             setResolvedDestinations((prev) => ({ ...prev, [destinationId]: null }))
           } else {
-            failedDestinations.current.add(destinationId)
+            failedDestinations.current.set(destinationId, answer)
           }
         })
         .finally(() => {
@@ -1391,15 +1394,20 @@ export function TransactionsPage() {
     }
   }, [actionTransaction, editingTransaction, lookUpDestination])
 
-  // The Due card's lookup: a destination whose lookup failed is not asked for again until the lists are refreshed,
-  // and its row keeps a plain title meanwhile.
+  // The Due card's lookup: a destination whose lookup failed is not asked for again until another successful answer
+  // of the card's read arrives (`answer`; undefined while it refetches) or the lists are refreshed, and its row keeps
+  // a plain title meanwhile.
   const lookUpDueDestination = useCallback(
-    (transaction: Transaction) => {
+    (transaction: Transaction, answer: string | undefined) => {
       const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
-      if (destinationId != null && failedDestinations.current.has(destinationId)) {
+      if (
+        destinationId != null &&
+        failedDestinations.current.has(destinationId) &&
+        (answer === undefined || failedDestinations.current.get(destinationId) === answer)
+      ) {
         return
       }
-      lookUpDestination(transaction)
+      lookUpDestination(transaction, answer)
     },
     [lookUpDestination]
   )
