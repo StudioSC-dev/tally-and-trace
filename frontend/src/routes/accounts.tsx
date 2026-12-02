@@ -1323,8 +1323,9 @@ export function AccountsPage() {
               </div>
               
               <div>
-                <label className="label">Account type</label>
+                <label className="label" htmlFor="account-form-type">Account type</label>
                 <select
+                  id="account-form-type"
                   value={formData.account_type}
                   onChange={(e) => {
                     const nextType = e.target.value as Account['account_type']
@@ -1382,8 +1383,9 @@ export function AccountsPage() {
               )}
 
               <div>
-                <label className="label">Account currency</label>
+                <label className="label" htmlFor="account-form-currency">Account currency</label>
                 <select
+                  id="account-form-currency"
                   value={formData.currency}
                   onChange={(e) => {
                     const currency = e.target.value as CurrencyCode
@@ -1530,8 +1532,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Due date (day of month)</label>
+                        <label className="label" htmlFor="account-form-due-day">Due date (day of month)</label>
                         <select
+                          id="account-form-due-day"
                           value={formData.due_date || ''}
                           onChange={(e) => setFormData({ ...formData, due_date: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1544,8 +1547,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Statement closes (day of month)</label>
+                        <label className="label" htmlFor="account-form-close-day">Statement closes (day of month)</label>
                         <select
+                          id="account-form-close-day"
                           value={formData.billing_cycle_start || ''}
                           onChange={(e) => setFormData({ ...formData, billing_cycle_start: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1590,8 +1594,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Paid from</label>
+                        <label className="label" htmlFor="account-form-paid-from">Paid from</label>
                         <select
+                          id="account-form-paid-from"
                           value={formData.payment_account_id ?? ''}
                           onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1603,8 +1608,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Overflow to</label>
+                        <label className="label" htmlFor="account-form-overflow-to">Overflow to</label>
                         <select
+                          id="account-form-overflow-to"
                           value={formData.payment_overflow_account_id ?? ''}
                           onChange={(e) => setFormData({ ...formData, payment_overflow_account_id: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
