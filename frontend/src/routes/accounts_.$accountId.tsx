@@ -8,6 +8,8 @@ import { CardCreditPanel } from '../components/CardCreditPanel'
 import { SkeletonRows } from '../components/Loading'
 import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
+import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { shownNetwork } from '../components/cardNetwork/networks'
 import { useAuth } from '../contexts/AuthContext'
 import { useToday } from '../hooks/useToday'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -157,7 +159,14 @@ function AccountDetailPage() {
     <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-6" data-testid="account-detail">
       <div className="space-y-2">
         <BackLink />
-        <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+        {shownNetwork(account) !== null ? (
+          <div className="flex items-center gap-3">
+            <AccountNetworkMark account={account} className="shrink-0" />
+            <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+          </div>
+        ) : (
+          <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+        )}
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
           <span className="capitalize text-sm text-muted">{account.account_type.replace('_', ' ')}</span>
           <AccountRoleBadge account={account} />

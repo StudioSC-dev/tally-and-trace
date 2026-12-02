@@ -8,6 +8,9 @@ import { formatSigned } from '../utils/amount'
 import { Skeleton } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
+import { shownNetwork } from './cardNetwork/networks'
+import { useAccountLookup } from './cardNetwork/useAccountLookup'
 
 const TONE: Record<TileLine['tone'], string> = {
   normal: 'text-ink',
@@ -26,8 +29,9 @@ function LineView({ line, headline }: { line: TileLine; headline: boolean }) {
   )
 }
 
-function Tile({ tile, defaultCurrency, noLimit }: { tile: QuickBalanceTile; defaultCurrency: string; noLimit: boolean }) {
+function Tile({ tile, defaultCurrency, noLimit, account }: { tile: QuickBalanceTile; defaultCurrency: string; noLimit: boolean; account: Account | undefined }) {
   const lines = tileLines(tile, { noLimit, money: formatSigned })
+  const name = <p className="text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
   return (
     <Link
       to="/accounts/$accountId"
@@ -42,7 +46,15 @@ function Tile({ tile, defaultCurrency, noLimit }: { tile: QuickBalanceTile; defa
           {tileGroupLabel(tile)}
           {tile.currency !== defaultCurrency && <span className="ml-2" data-testid="quick-balance-currency">{tile.currency}</span>}
         </p>
-        <p className="text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
+        {/* A card's network logo sits beside its name (STU-813). */}
+        {tile.account_type === 'credit' && shownNetwork(account) !== null ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <AccountNetworkMark account={account} size="meta" className="shrink-0" />
+            {name}
+          </div>
+        ) : (
+          name
+        )}
       </div>
       <div className="min-w-0 space-y-0.5 text-right" data-testid="quick-balance-figures">
         {lines.map((line, index) => (
@@ -244,6 +256,9 @@ export function QuickBalances() {
   const [editing, setEditing] = useState(false)
   const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
+  // A card tile's network comes from the account list, or from the card itself when the list does not hold it.
+  const cardIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type === 'credit').map((t) => t.account_id), [data])
+  const accountOf = useAccountLookup(accountsPage?.items, cardIds)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.
@@ -280,7 +295,7 @@ export function QuickBalances() {
           <div className="divide-y divide-line" data-testid="quick-balance-lines">
             {data.tiles.map((tile) => {
               const noLimit = tileHasNoLimit(tile, accountsById.get(tile.account_id))
-              return <Tile key={tile.account_id} tile={tile} defaultCurrency={currencyCode} noLimit={noLimit} />
+              return <Tile key={tile.account_id} tile={tile} defaultCurrency={currencyCode} noLimit={noLimit} account={accountOf(tile.account_id)} />
             })}
           </div>
         )}
