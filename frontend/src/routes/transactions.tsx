@@ -56,8 +56,8 @@ import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
-import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
-import { shownNetwork } from '../components/cardNetwork/networks'
+import { RowAccountMark } from '../components/bankLogo/BankMark'
+import { hasRowMark } from '../components/bankLogo/banks'
 import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 
@@ -145,6 +145,14 @@ const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pen
 const STATUS_TEXT_CLASSES: Record<TransactionStatus, string> = { posted: 'text-ok', pending: 'text-warn', planned: 'text-muted' }
 /** A row's status as a dot and a word: Posted is done (ok); Pending and Planned stay quiet captions (STU-743). */
 const ROW_STATUS_TONES: Record<TransactionStatus, StatusTone> = { posted: 'ok', pending: 'muted', planned: 'muted' }
+
+/**
+ * On a phone, a row that shows an account mark puts its marks and names on a line of their own across the row's full
+ * width, under the date and clear of the amount (STU-815): the line sits in the row's bottom padding, which grows by
+ * one 16px meta line, and lets the pointer through to the row's opener. From `sm` up the line stays in the meta line.
+ */
+const MARKED_LINE = 'max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-4 max-sm:bottom-3'
+const MARKED_ROW = 'max-sm:pb-7'
 
 const PAGE_SIZES = [25, 50, 100] as const
 type PageSize = (typeof PAGE_SIZES)[number]
@@ -3062,35 +3070,39 @@ export function TransactionsPage() {
         (id) => id != null && isSharedAccount(accounts.find((a) => a.id === id)),
       )
     const by = createdByLabel(transaction.created_by, viewerName, sharedAccount || isLimited(transaction))
-    // Each account name with its card's network logo beside it (STU-813). A full row whose account `accounts` lacks
-    // shows the looked-up name in place of its fallback label; a Limited row keeps its reference's name.
-    // A transfer with no logo on either side keeps its one line of text.
+    // Each account name with its mark beside it: its bank's logo, the cash mark, or a card's network logo when it has
+    // no bank (STU-813, STU-815). A full row whose account `accounts` lacks shows the looked-up name in place of its
+    // fallback label; a Limited row keeps its reference's name. A transfer with no mark on either side keeps its one
+    // line of text.
     const limited = isLimited(transaction)
     const nameOf = (id: number | null | undefined, label: string) => (limited ? label : accountOf(id)?.name ?? label)
     const named = (id: number | null | undefined, label: string) => (
       <>
-        <AccountNetworkMark account={accountOf(id)} size="meta" className="mr-1 inline-block align-middle" />
+        <RowAccountMark account={accountOf(id)} className="mr-1" networkClassName="mr-1 inline-block align-middle" />
         {nameOf(id, label)}
       </>
     )
     const sourceId = limited ? transaction.account?.id : transaction.transfer_from_account_id ?? transaction.account_id
     const destinationId = limited ? transaction.counterpart?.id : transaction.transfer_to_account_id
     const markedTransfer =
-      transaction.transaction_type === 'transfer' &&
-      (shownNetwork(accountOf(sourceId)) !== null || shownNetwork(accountOf(destinationId)) !== null)
-    // One side of a transfer that shows a logo, as two columns: its mark (an empty column without one), never cut, and
+      transaction.transaction_type === 'transfer' && (hasRowMark(accountOf(sourceId)) || hasRowMark(accountOf(destinationId)))
+    const singleId = limited ? transaction.account?.id : transaction.account_id
+    const markedSingle = transaction.transaction_type !== 'transfer' && hasRowMark(accountOf(singleId))
+    // One side of a transfer that shows a mark, as two columns: its mark (an empty column without one), never cut, and
     // its name, cut on its own.
     const side = (id: number | null | undefined, label: string) => (
       <>
         <span>
-          <AccountNetworkMark account={accountOf(id)} size="meta" className="mr-1 block" />
+          <RowAccountMark account={accountOf(id)} className="mr-1" networkClassName="mr-1 block" />
         </span>
-        <span className="min-w-0 truncate">{nameOf(id, label)}</span>
+        <span className="min-w-0 truncate" data-row-account-name>
+          {nameOf(id, label)}
+        </span>
       </>
     )
     const accountText =
       transaction.transaction_type !== 'transfer'
-        ? named(limited ? transaction.account?.id : transaction.account_id, accountLabel)
+        ? named(singleId, accountLabel)
         : `${nameOf(sourceId, sourceLabel)} to ${nameOf(destinationId, destinationLabel)}`
     const byText = by && (
       <>
@@ -3126,31 +3138,52 @@ export function TransactionsPage() {
       !isLimited(transaction) && transaction.is_reconciled && <span key="reconciled" className="font-semibold text-ok">Reconciled</span>,
     ]
     const metaItems = markedTransfer ? (
-      // A transfer that shows a logo (STU-813): the marks and " to " keep their room, and the names share what is left,
-      // each cut on its own, so a long source name never pushes the destination's mark and name off a phone's line.
-      // The facts after them take only the room the names leave, and are cut first.
-      <span className="flex items-center">
-        <span className="mr-3 shrink-0">{exactDate}</span>
-        <span
-          className="grid grid-cols-[max-content_minmax(0,max-content)_max-content_max-content_minmax(0,max-content)] items-center"
-          data-row-accounts
-        >
-          {side(sourceId, sourceLabel)}
-          <span>{'\u00a0to\u00a0'}</span>
-          {side(destinationId, destinationLabel)}
+      // A transfer that shows a mark (STU-813, STU-815): the marks and " to " keep their room, and the names share what
+      // is left, each cut on its own, so a long source name never pushes the destination's mark and name off a phone's
+      // line. The facts after them take only the room the names leave, and are cut first. On a phone the accounts take
+      // the row's full width under the date and the amount (`MARKED_LINE`): beside them, two marks leave the names no
+      // room (STU-815).
+      <span className="flex flex-col sm:flex-row sm:items-center">
+        <span className="shrink-0 sm:mr-3">{exactDate}</span>
+        <span className={`flex min-w-0 items-center sm:flex-1 ${MARKED_LINE}`}>
+          <span
+            className="grid grid-cols-[max-content_minmax(0,max-content)_max-content_max-content_minmax(0,max-content)] items-center"
+            data-row-accounts
+          >
+            {side(sourceId, sourceLabel)}
+            <span>{'\u00a0to\u00a0'}</span>
+            {side(destinationId, destinationLabel)}
+          </span>
+          <span className="min-w-0 flex-1 truncate">
+            {by && (
+              <>
+                {'\u00a0· '}
+                <span data-testid="created-by">{by}</span>
+              </>
+            )}
+            {foldFacts(laterFacts, 1).map((fact, i) => (
+              <span key={i} className="ml-3">
+                {fact}
+              </span>
+            ))}
+          </span>
         </span>
-        <span className="min-w-0 flex-1 truncate">
-          {by && (
-            <>
-              {'\u00a0· '}
-              <span data-testid="created-by">{by}</span>
-            </>
-          )}
-          {foldFacts(laterFacts, 1).map((fact, i) => (
-            <span key={i} className="ml-3">
-              {fact}
-            </span>
-          ))}
+      </span>
+    ) : markedSingle ? (
+      // One account that shows a mark (STU-815): on a phone the mark and name take the row's full width under the date
+      // and the amount (`MARKED_LINE`), so the name is never squeezed out between them. From `sm` up it reads as the one
+      // line the unmarked rows keep.
+      <span className="flex flex-col sm:inline">
+        <span>{exactDate}</span>
+        <span className={`truncate space-x-3 sm:ml-3 ${MARKED_LINE}`}>
+          {foldFacts([
+            <span key="account" data-row-accounts>
+              <RowAccountMark account={accountOf(singleId)} className="mr-1" networkClassName="mr-1 inline-block align-middle" />
+              <span data-row-account-name>{nameOf(singleId, accountLabel)}</span>
+              {byText}
+            </span>,
+            ...laterFacts,
+          ], 2)}
         </span>
       </span>
     ) : (
@@ -3170,7 +3203,7 @@ export function TransactionsPage() {
         data-transaction-id={transaction.id}
         data-pending={pendingKind}
         data-highlighted={highlightedId === transaction.id ? 'true' : undefined}
-        className={`${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses}`}
+        className={`${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses} ${markedTransfer || markedSingle ? MARKED_ROW : ''}`}
         onOpen={open}
         openDisabled={!actionable}
         title={description}

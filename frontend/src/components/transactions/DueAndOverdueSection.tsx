@@ -111,8 +111,8 @@ import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
 import { StatusText } from '../StatusText'
-import { AccountNetworkMark } from '../cardNetwork/CardNetworkMark'
-import { shownNetwork } from '../cardNetwork/networks'
+import { RowAccountMark } from '../bankLogo/BankMark'
+import { hasRowMark } from '../bankLogo/banks'
 
 /**
  * "Due and overdue": every recurring occurrence the caller can record and every pending
@@ -1114,7 +1114,7 @@ export function DueAndOverdueSection({
     )
     // A statement row always opens its card's account page.
     const opener = () => void navigate({ to: '/accounts/$accountId', params: { accountId: String(row.cardId) } })
-    // The card's network logo sits beside its name (STU-813).
+    // The card's mark sits beside its name: its bank's logo, or its network's when it has no bank (STU-813, STU-815).
     const card = accountOf?.(row.cardId)
     const title = shown.unpostedOnly ? (
       <DueRowTitle onOpen={opener} data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</DueRowTitle>
@@ -1131,9 +1131,9 @@ export function DueAndOverdueSection({
         data-source={`statement:${row.cardId}`}
       >
         <div>
-          {shownNetwork(card) !== null ? (
+          {hasRowMark(card) ? (
             <div className="flex items-center gap-2">
-              <AccountNetworkMark account={card} size="meta" className="shrink-0" />
+              <RowAccountMark account={card} className="shrink-0" />
               {title}
             </div>
           ) : (

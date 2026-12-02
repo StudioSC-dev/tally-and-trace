@@ -9,7 +9,7 @@ import { SkeletonRows } from '../components/Loading'
 import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
-import { shownNetwork } from '../components/cardNetwork/networks'
+import { AccountMark } from '../components/bankLogo/BankMark'
 import { useAuth } from '../contexts/AuthContext'
 import { useToday } from '../hooks/useToday'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -159,14 +159,12 @@ function AccountDetailPage() {
     <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-6" data-testid="account-detail">
       <div className="space-y-2">
         <BackLink />
-        {shownNetwork(account) !== null ? (
-          <div className="flex items-center gap-3">
-            <AccountNetworkMark account={account} className="shrink-0" />
-            <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
-          </div>
-        ) : (
-          <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
-        )}
+        {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
+        <div className="flex min-w-0 items-center gap-3" data-account-name-line>
+          <AccountMark account={account} />
+          <h1 className="min-w-0 break-words text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
           <span className="capitalize text-sm text-muted">{account.account_type.replace('_', ' ')}</span>
           <AccountRoleBadge account={account} />

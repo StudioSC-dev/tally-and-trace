@@ -35,8 +35,9 @@ import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { withSelection } from '../utils/selection'
 import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
-import { CARD_NETWORK_NAMES, CARD_NETWORKS, shownNetwork } from '../components/cardNetwork/networks'
+import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/networks'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { AccountMark } from '../components/bankLogo/BankMark'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
@@ -75,26 +76,26 @@ const TYPE_LABELS: Record<Account['account_type'], string> = {
 }
 
 /**
- * The card's name row: a credit card's network logo beside its name (the slot stays empty for a card with no
- * network), the name, the type and currency as quiet meta, and the status as a dot and a word.
+ * The card's name row: the account's bank logo (or the cash mark) left of its name (the slot stays empty without one),
+ * the name, and a credit card's network logo at the line's right edge (STU-815); then the type and currency as quiet
+ * meta, and the status as a dot and a word.
  */
 function CardHeading({ account }: { account: Account }) {
   const active = isAccountActive(account)
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-2">
-        {account.account_type === 'credit' && (
-          <span className="shrink-0 empty:hidden" data-testid="account-logo-slot">
-            <AccountNetworkMark account={account} />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+          <span className="flex shrink-0 empty:hidden" data-testid="account-logo-slot">
+            <AccountMark account={account} />
           </span>
-        )}
-        <div className="min-w-0">
-          <p className={`text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
-          <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
-            <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
-            <span data-testid="account-currency">{account.currency}</span>
-          </p>
+          <p className={`min-w-0 break-words text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
+          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
         </div>
+        <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
+          <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
+          <span data-testid="account-currency">{account.currency}</span>
+        </p>
       </div>
       <StatusText tone={active ? 'ok' : 'muted'} className="shrink-0" data-testid="account-status">
         {active ? 'Active' : 'Inactive'}
@@ -1136,15 +1137,13 @@ export function AccountsPage() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
-                {shownNetwork(actionAccount) !== null ? (
-                  <div className="flex items-center gap-2">
-                    <AccountNetworkMark account={actionAccount} className="shrink-0" />
-                    <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
-                  </div>
-                ) : (
-                  <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
-                )}
+              <div className="min-w-0 flex-1">
+                {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
+                <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+                  <AccountMark account={actionAccount} />
+                  <h2 className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                  <AccountNetworkMark account={actionAccount} className="ml-auto shrink-0" />
+                </div>
                 <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
                 {(actionAccount.is_spending_wallet || actionAccount.my_role !== 'owner') && (
                   <div className="mt-2 flex flex-wrap gap-2">
