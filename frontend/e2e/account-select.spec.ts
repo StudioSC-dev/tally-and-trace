@@ -564,6 +564,36 @@ test('the closed trigger is an underlined field showing the logo, name, bank lin
   expect(p.shadow).not.toBe('none')
 })
 
+test('the trigger says what it opens and controls it: the listbox popup on desktop, the sheet dialog on a phone', async ({ page }) => {
+  const phone = isPhone(page)
+  const { form } = await openForm(page)
+  const trigger = accountTrigger(form, 'account_id')
+  await expect(trigger, 'closed, it says what opens').toHaveAttribute('aria-haspopup', phone ? 'dialog' : 'listbox')
+  await expect(trigger).not.toHaveAttribute('aria-controls', /./)
+  await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(trigger).toHaveAttribute('aria-haspopup', phone ? 'dialog' : 'listbox')
+  const controls = await trigger.getAttribute('aria-controls')
+  expect(controls, 'the open trigger names what it controls').toBeTruthy()
+  const controlled = page.locator(`[id="${controls}"]`)
+  const listbox = page.getByRole('listbox', { name: 'Account', exact: true })
+  if (phone) {
+    // The sheet: a modal dialog named for the field, holding the list.
+    await expect(controlled).toHaveRole('dialog')
+    await expect(controlled).toHaveAttribute('aria-modal', 'true')
+    await expect(controlled).toHaveAccessibleName('Account')
+    await expect(controlled.getByRole('listbox', { name: 'Account', exact: true })).toHaveCount(1)
+  } else {
+    await expect(controlled).toHaveRole('listbox')
+    await expect(controlled).toHaveAccessibleName('Account')
+  }
+  // Either way the search box drives the listbox.
+  await expect(searchOf(page)).toHaveAttribute('aria-controls', (await listbox.getAttribute('id')) ?? 'missing')
+  await page.keyboard.press('Escape')
+  await expect(trigger).not.toHaveAttribute('aria-controls', /./)
+  await expect(trigger).toHaveAttribute('aria-haspopup', phone ? 'dialog' : 'listbox')
+})
+
 test('at 390 px on a touch device the list is a bottom sheet whose trigger, rows and Done are at least 44 px', async ({ page }) => {
   test.skip(!isPhone(page), 'the phone layout')
   const { form } = await openForm(page)

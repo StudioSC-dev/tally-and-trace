@@ -209,8 +209,11 @@ export function AccountSelect({
   const listId = `${baseId}-list`
   const valueId = `${baseId}-value`
   const sheetTitleId = `${baseId}-title`
+  const sheetId = `${baseId}-sheet`
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'popup' | 'sheet'>('popup')
+  // Whether the next open is the phone sheet, so the closed trigger says what it opens.
+  const [phone, setPhone] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches)
   const [query, setQuery] = useState('')
   const [activeState, setActiveState] = useState<string | null>(null)
   const [pos, setPos] = useState<CSSProperties | null>(null)
@@ -371,6 +374,15 @@ export function AccountSelect({
       refocus.current = false
     }
   }, [open, mode, host, place])
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia(PHONE)
+    const update = () => setPhone(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
 
   // Desktop: a press outside the popup and the trigger closes it, changing nothing; scrolling and resizing move it.
   useEffect(() => {
@@ -590,6 +602,7 @@ export function AccountSelect({
           <div ref={sheetRef} data-account-select-sheet="" className="fixed inset-0 z-10">
             <div className="absolute inset-0 bg-scrim/60" aria-hidden="true" onClick={() => close(true)} />
             <div
+              id={sheetId}
               role="dialog"
               aria-modal="true"
               aria-labelledby={sheetTitleId}
@@ -611,6 +624,8 @@ export function AccountSelect({
           portalTarget,
         )
 
+  // On a phone the trigger opens the sheet, a dialog, and controls it; on desktop it opens and controls the listbox.
+  const sheetLayout = open ? mode === 'sheet' : phone
   // The trigger: the chosen account as a row shows it, the stored value's or the leading option's words, or the placeholder.
   const valueText = current
     ? nameOf(current)
@@ -628,9 +643,9 @@ export function AccountSelect({
         data-field={dataField}
         data-testid={testId}
         data-account-select-trigger=""
-        aria-haspopup="listbox"
+        aria-haspopup={sheetLayout ? 'dialog' : 'listbox'}
         aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-controls={open ? (sheetLayout ? sheetId : listId) : undefined}
         aria-labelledby={`${labelledBy} ${valueId}`}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}

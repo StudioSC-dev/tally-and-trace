@@ -8,8 +8,9 @@
 // The account dropdown (STU-818, `AccountSelect`: the Add transaction dialog's Account and
 // Destination, and the card payment's Pay from) is a trigger button that opens a listbox
 // elsewhere in the page. When `scope` is that trigger, or holds exactly one and no matching
-// chip, `pick` opens it, finds the list from the trigger's `aria-controls` and clicks the
-// option whose shown name is `name` (or, failing that, starts with it, as a chip's would).
+// chip, `pick` opens it, finds the list from the trigger's `aria-controls` (the listbox, or on a
+// phone the sheet dialog holding it) and clicks the option whose shown name is `name` (or,
+// failing that, starts with it, as a chip's would).
 // `accountShown`, `accountOptions` and `openAccountList` read a dropdown for the checks.
 //
 // Usage:
@@ -69,14 +70,17 @@ async function pinned(trigger) {
   return trigger.page().locator(`[data-account-select-trigger][aria-labelledby="${labelledBy}"]`)
 }
 
-/** Opens the account dropdown `trigger` (when closed) and returns its list, the element its `aria-controls` names. */
+/**
+ * Opens the account dropdown `trigger` (when closed) and returns its list: the listbox its `aria-controls` names on
+ * desktop, or the one inside the sheet dialog it names on a phone.
+ */
 async function openAccountList(given, timeout = 10000) {
   const trigger = await pinned(given)
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
   await trigger.and(trigger.page().locator('[aria-expanded="true"]')).waitFor({ timeout })
   const id = await trigger.getAttribute('aria-controls')
   if (!id) throw new Error('the account dropdown did not open')
-  return trigger.page().locator(`[id="${id}"]`)
+  return trigger.page().locator(`[id="${id}"][role="listbox"], [id="${id}"] [role="listbox"]`)
 }
 
 /** The account name the dropdown `trigger` shows, or '' when it shows its placeholder or empty text. */

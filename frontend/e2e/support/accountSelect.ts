@@ -20,12 +20,15 @@ async function pinned(trigger: Locator): Promise<Locator> {
   return trigger.page().locator(`[data-account-select-trigger][aria-labelledby="${labelledBy}"]`)
 }
 
-/** The open list of `trigger`: the listbox its `aria-controls` names (it portals out of the field). */
+/**
+ * The open list of `trigger`, found from what its `aria-controls` names (it portals out of the field): that listbox on
+ * desktop, or on a phone the sheet dialog holding it.
+ */
 export async function accountListOf(trigger: Locator): Promise<Locator> {
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const id = await trigger.getAttribute('aria-controls')
-  expect(id, 'the open trigger names its listbox').toBeTruthy()
-  return trigger.page().locator(`[id="${id}"]`)
+  expect(id, 'the open trigger names what it controls').toBeTruthy()
+  return trigger.page().locator(`[id="${id}"][role="listbox"], [id="${id}"] [role="listbox"]`)
 }
 
 /** Opens the dropdown of `field` (when closed) and returns its listbox. */
