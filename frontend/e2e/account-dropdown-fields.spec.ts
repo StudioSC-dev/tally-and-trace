@@ -13,6 +13,7 @@ import {
   householdDialogRoutes,
   householdSaveRoutes,
   householdWishlistRoutes,
+  housingLoan,
   loanScheduleRoute,
   mockHousehold,
   withLoan,
@@ -605,5 +606,60 @@ test.describe('Recurring Account validation order', () => {
     await expect(dialog.getByTestId('field-error-amount')).toHaveText('Please enter an amount greater than zero.')
     await expect(dialog.locator('input[data-field="amount"]')).toBeFocused()
     await expect(dialog.getByTestId('field-error-account_id')).toHaveCount(0)
+  })
+})
+
+test.describe('Loan From before the date', () => {
+  const loanWorld = withLoan(world)
+  const paymentRoute = apiRoute('POST', `/accounts/${housingLoan.id}/loan-payment`, { id: 990 }, 201)
+
+  async function openLoanPayment(page: Page, mode: 'Record payment' | 'Extra principal' = 'Record payment'): Promise<{ api: ApiMock; form: Locator }> {
+    await mockHousehold(page, loanWorld)
+    const api = await mockApi(page, [loanScheduleRoute()], { allow: [...householdSaveRoutes(loanWorld), ...householdDialogRoutes(loanWorld), paymentRoute] })
+    await page.goto('/accounts')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await page.getByRole('button', { name: mode, exact: true }).click()
+    const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
+    await expect(form).toBeVisible()
+    return { api, form }
+  }
+
+  async function clearFrom(page: Page, form: Locator): Promise<void> {
+    await openAccountList(form, 'from_account_id')
+    await page.getByRole('option', { name: 'Select account' }).click()
+    await expect(accountTrigger(form, 'from_account_id')).toContainText('Select account')
+  }
+
+  test('with From and Date both empty the From message shows first', async ({ page }) => {
+    const { api, form } = await openLoanPayment(page)
+    await clearFrom(page, form)
+    await form.getByTestId('loan-payment-date').fill('')
+    await form.locator('button[type="submit"]').click()
+    await expect(form.getByTestId('field-error-from_account_id')).toHaveText('Choose an account')
+    await expect(accountTrigger(form, 'from_account_id')).toBeFocused()
+    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(0)
+  })
+
+  test('with a payer and an empty date the browser blocks the save and nothing is sent', async ({ page }) => {
+    const { api, form } = await openLoanPayment(page)
+    await clearFrom(page, form)
+    await chooseAccount(form, 'from_account_id', 'BPI Payroll')
+    const date = form.getByTestId('loan-payment-date')
+    await date.fill('')
+    await form.locator('button[type="submit"]').click()
+    await expect(date).toBeFocused()
+    expect(await date.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true)
+    await expect(form.getByTestId('field-error-from_account_id')).toHaveCount(0)
+    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(0)
+  })
+
+  test('an extra principal with Amount and From empty flags the Amount first, as before', async ({ page }) => {
+    const { api, form } = await openLoanPayment(page, 'Extra principal')
+    await clearFrom(page, form)
+    await form.locator('button[type="submit"]').click()
+    await expect(form.locator('input[type="number"]').first()).toBeFocused()
+    await expect(form.getByTestId('field-error-from_account_id')).toHaveCount(0)
+    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-prepayment`)).toBe(0)
   })
 })

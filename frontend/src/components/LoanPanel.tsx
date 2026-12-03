@@ -290,6 +290,27 @@ export function LoanActions({
     }
   }
 
+  // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
+  // on the Save press, before the browser's. Only a field above it that fails its own check still goes first.
+  const checkFromFirst = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (form.from_account_id !== undefined) return
+    const formEl = event.currentTarget.form
+    const from = formEl?.querySelector<HTMLElement>('[data-field="from_account_id"]')
+    if (!formEl || !from) return
+    const earlierInvalid = Array.from(formEl.elements).some(
+      (el) =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) &&
+        el.willValidate &&
+        !el.validity.valid &&
+        (el.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    )
+    if (earlierInvalid) return
+    event.preventDefault()
+    setError(null)
+    setFromError('Choose an account')
+    from.focus()
+  }
+
   const proposed = schedule?.proposed_split
 
   return (
@@ -419,7 +440,7 @@ export function LoanActions({
           </label>
           {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           <div className="flex gap-3">
-            <Button variant="primary" type="submit" disabled={isPaying || isPrepaying} className="flex-1">
+            <Button variant="primary" type="submit" disabled={isPaying || isPrepaying} className="flex-1" onClick={checkFromFirst}>
               {isPaying || isPrepaying ? 'Saving...' : 'Save'}
             </Button>
             <Button variant="quiet" onClick={() => setMode(null)} className="flex-1">
