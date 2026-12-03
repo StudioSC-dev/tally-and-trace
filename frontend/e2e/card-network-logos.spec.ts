@@ -387,6 +387,18 @@ async function expectBeside(logo: Locator, name: Locator): Promise<void> {
 }
 
 /**
+ * `logo` sits after `name`, at the right edge of the name's line (`data-account-name-line`): STU-815's option A, where
+ * the bank logo takes the slot left of the name.
+ */
+async function expectAtLineEnd(logo: Locator, name: Locator, line: Locator): Promise<void> {
+  const [l, n, box] = await Promise.all([logo.boundingBox(), name.boundingBox(), line.boundingBox()])
+  if (!l || !n || !box) throw new Error('the logo, the name or the line is not laid out')
+  expect(l.x, 'the logo starts after the name ends').toBeGreaterThanOrEqual(n.x + n.width - 0.5)
+  expect(l.y < n.y + n.height && n.y < l.y + l.height, 'the logo and the name share a line').toBe(true)
+  expect(Math.abs(l.x + l.width - (box.x + box.width)), "the logo ends at the line's right edge").toBeLessThanOrEqual(1)
+}
+
+/**
  * A row's account text as it reads, each logo written `[network]` where it sits: the text of a transfer's accounts
  * (`data-row-accounts`) or of the element holding the row's first logo, or the row's whole text when it has none.
  */
@@ -411,11 +423,14 @@ interface Surface {
   show: (page: Page, account: Account) => Promise<{ scope: Locator; name: Locator }>
   /** The card shown for each network: the standalone cards, or the group's holder and member. */
   cards?: Record<'visa' | 'mastercard', Account>
+  /** Where the logo sits: at the right edge of the name's line (cards, headers, tiles) or just before the name (rows). */
+  placement: 'line-end' | 'beside'
 }
 
 const SURFACES: Surface[] = [
   {
     key: 'accounts-card',
+    placement: 'line-end',
     show: async (page, account) => {
       await openAccounts(page, surfaces)
       const scope = cardOf(page, account.name)
@@ -424,6 +439,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'shared-limit-member',
+    placement: 'line-end',
     cards: { visa: holder, mastercard: member },
     show: async (page, account) => {
       await openAccounts(page, surfaces)
@@ -435,6 +451,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'account-modal',
+    placement: 'line-end',
     show: async (page, account) => {
       await openAccounts(page, surfaces)
       await cardOf(page, account.name).getByTestId('account-name').click()
@@ -446,6 +463,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'account-detail',
+    placement: 'line-end',
     show: async (page, account) => {
       await openDetail(page, surfaces, account)
       return { scope: page.getByTestId('account-detail'), name: page.getByTestId('account-detail-title') }
@@ -453,6 +471,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'quick-balance',
+    placement: 'line-end',
     show: async (page, account) => {
       await openDashboard(page, surfaces)
       const scope = tileOfId(page, account.id)
@@ -461,6 +480,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'due-statement',
+    placement: 'beside',
     show: async (page, account) => {
       await openDue(page, surfaces)
       const scope = await showStatement(page, account.id)
@@ -477,7 +497,8 @@ test.describe('Card network logo shows on every surface', () => {
         const { scope, name } = await surface.show(page, account)
         const logo = await expectLogo(scope, network)
         await expect(name).toContainText(account.name)
-        await expectBeside(logo, name)
+        if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
+        else await expectBeside(logo, name)
         await shot(page, `${surface.key}-${network}`)
       })
     }
@@ -506,7 +527,7 @@ test.describe('Card network logo shows on every surface', () => {
     const api = await openDashboard(page, surfaces)
     const tile = tileOfId(page, farCard.id)
     const logo = await expectLogo(tile, 'visa')
-    await expectBeside(logo, tile.getByTestId('quick-balance-name'))
+    await expectAtLineEnd(logo, tile.getByTestId('quick-balance-name'), tile.locator('[data-account-name-line]'))
     expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
     expect(api.detailGets(farCard.id), 'looked up once').toBe(1)
     await shot(page, 'quick-balance-unlisted')
@@ -743,18 +764,22 @@ test.describe('Transfer shows logos beside its card names', () => {
     await expect(logos(row)).toHaveCount(2)
     await row.scrollIntoViewIfNeeded()
     // What of each mark the row actually shows, and each name's own box (where it is cut): each box cut by every box
-    // that clips it, up to the row's own.
+    // that clips it, up to the row's own. An absolutely placed box escapes the boxes below its containing block, and a
+    // `display: contents` box (the phone's meta text on a marked row, STU-815) has no box to clip with.
     const shown = await row.evaluate(
       (el, { root, names }) => {
         const clipOf = (node: Element) => {
           const box = node.getBoundingClientRect()
           let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom]
+          let escaping = getComputedStyle(node).position === 'absolute'
           for (let up = node.parentElement; up; up = up.parentElement) {
             const style = getComputedStyle(up)
-            if (up === el || style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+            const positioned = style.position !== 'static'
+            if (style.display !== 'contents' && (!escaping || positioned) && (up === el || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
               const r = up.getBoundingClientRect()
               ;[left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)]
             }
+            if (positioned) escaping = style.position === 'absolute'
             if (up === el) break
           }
           return { left: box.left, right: box.right, full: box.width, visible: bottom > top ? Math.max(0, right - left) : 0 }

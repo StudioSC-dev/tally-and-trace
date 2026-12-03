@@ -1,0 +1,1534 @@
+// STU-815: an account with a bank shows that bank's or e-wallet's logo on a white tile left of its name on the Accounts
+// page (cards, group members, the account dialog's header and the account page header) and the dashboard's quick
+// balances, and in the network logo's slot on saved transaction rows and Due statement rows. A cash account shows the
+// cash mark in the same places. The account form picks the bank. The API is faked in the browser: the household
+// fixture plus the accounts each scenario needs, with the account list and account detail answered from one store.
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
+import type {
+  Account,
+  AccountRef,
+  Bank,
+  CardStatementDue,
+  CardStatements,
+  FullTransaction,
+  LimitedTransaction,
+  PaginatedResponse,
+  QuickBalanceTile,
+  Transaction,
+} from '@tally-trace/shared'
+import { a11y } from './support/a11y'
+import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
+import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
+import type { ApiMock } from './support/mockApi'
+import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
+
+// This spec lives in <repo>/frontend/e2e.
+const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
+const MODULE = 'src/components/bankLogo'
+const read = (rel: string): string => fs.readFileSync(path.join(FRONTEND, rel), 'utf8')
+const digest = (algorithm: 'sha1' | 'sha256', bytes: Buffer): string => crypto.createHash(algorithm).update(bytes).digest('hex')
+
+/** How long the first render may take: the preview server is cold on a spec's first visit. */
+const READY_MS = 15_000
+
+/** The 18 banks in the form's order, with their names, pinned here independently of the shared `BANKS`. */
+const BANKS: { key: Bank; name: string; file: string }[] = [
+  { key: 'bdo', name: 'BDO', file: 'bdo.svg' },
+  { key: 'bpi', name: 'BPI', file: 'bpi.svg' },
+  { key: 'metrobank', name: 'Metrobank', file: 'metrobank.svg' },
+  { key: 'unionbank', name: 'UnionBank', file: 'unionbank.svg' },
+  { key: 'security_bank', name: 'Security Bank', file: 'security_bank.svg' },
+  { key: 'rcbc', name: 'RCBC', file: 'rcbc.svg' },
+  { key: 'landbank', name: 'Landbank', file: 'landbank.svg' },
+  { key: 'pnb', name: 'PNB', file: 'pnb.svg' },
+  { key: 'chinabank', name: 'China Bank', file: 'chinabank.svg' },
+  { key: 'eastwest', name: 'EastWest', file: 'eastwest.svg' },
+  { key: 'aub', name: 'AUB', file: 'aub.svg' },
+  { key: 'gotyme', name: 'GoTyme', file: 'gotyme.svg' },
+  { key: 'gcash', name: 'GCash', file: 'gcash.svg' },
+  { key: 'maya', name: 'Maya', file: 'maya.svg' },
+  { key: 'hsbc', name: 'HSBC', file: 'hsbc.svg' },
+  { key: 'cimb', name: 'CIMB', file: 'cimb.svg' },
+  { key: 'tonik', name: 'Tonik', file: 'tonik.svg' },
+  { key: 'maribank', name: 'MariBank', file: 'maribank.png' },
+]
+const BANK_NAME = Object.fromEntries(BANKS.map((b) => [b.key, b.name])) as Record<Bank, string>
+
+/**
+ * The digests the ticket pins for each shipped file (STU-815, Agent notes), independently of `NOTICE.md`: the Commons
+ * SHA-1 of each unmodified Commons file, BPI's shipped SHA-256 (it is a derivative), and the source SHA-256 of the rest.
+ */
+const PINNED: Record<Bank, { algorithm: 'sha1' | 'sha256'; value: string }> = {
+  bdo: { algorithm: 'sha1', value: '32ea96b2f02f2e5626c61ee6c4259fdc195a8585' },
+  bpi: { algorithm: 'sha256', value: '439cad9c022bb6b166de4b5448fd19e7f8e1d2efc98a3a1442e74045f14f7a2b' },
+  metrobank: { algorithm: 'sha1', value: 'bf073331cba6c059d6e8de14c67f9f66def5c857' },
+  unionbank: { algorithm: 'sha1', value: '36f99c605221d5b4449ca7c28c6ca1fcdd096d80' },
+  security_bank: { algorithm: 'sha1', value: '235bee235a0dc2a0830607d7a0b73f777845bd28' },
+  rcbc: { algorithm: 'sha1', value: '3ce45ed628747af5e0399f7e9224c0d5040a90dc' },
+  landbank: { algorithm: 'sha1', value: '25358285076371b957c007cb1254e085330cb258' },
+  pnb: { algorithm: 'sha1', value: '03f1742c8473509eb0dbd27f6e15f55b5f8e3898' },
+  chinabank: { algorithm: 'sha1', value: 'b1535f6d761d62c3ca294def27fc7dab337e1f52' },
+  eastwest: { algorithm: 'sha1', value: 'd764309d0d09d5bfaf5e1222905460de8fd473c1' },
+  aub: { algorithm: 'sha1', value: '8b37d884af8cf974de8ba97baa3b7c590fd362c5' },
+  gotyme: { algorithm: 'sha1', value: 'f64b113d0827b4326bd12c51c04aa8c32b273fc3' },
+  gcash: { algorithm: 'sha1', value: 'a9531faeedd048d904d9eefd6d3ea9e42656f150' },
+  maya: { algorithm: 'sha1', value: 'e456b72bd52b9429bb954af7f68f03dd29fd72ec' },
+  hsbc: { algorithm: 'sha256', value: 'd0c04fb9e0cba69e3ad9ac896241200aa8beb8a16f3271715860c27c558006bf' },
+  cimb: { algorithm: 'sha256', value: 'ad8058967aa0f411b10b66ac701d6d3e148af0be2e6e5937d75b334f28976f2c' },
+  tonik: { algorithm: 'sha256', value: 'd7cda3454b0f4ca20368180b808fb76c247d892c8eb88d07d4a43b382861a1d1' },
+  maribank: { algorithm: 'sha256', value: '478202b85f8cf0ab90c28f0cce1d4a29168786be890dd75af1f23c10e814ea3a' },
+}
+
+/** Each source URL the notice must name, as the ticket pins them. */
+const SOURCES: Record<Bank, string> = {
+  bdo: 'https://upload.wikimedia.org/wikipedia/commons/4/49/BDO_Unibank_(logo).svg',
+  bpi: 'https://upload.wikimedia.org/wikipedia/commons/1/1a/Official_BPI_Logo.svg',
+  metrobank: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Metropolitan_Bank_and_Trust_Company.svg',
+  unionbank: 'https://upload.wikimedia.org/wikipedia/commons/6/61/Unionbank_2018_logo.svg',
+  security_bank: 'https://upload.wikimedia.org/wikipedia/commons/5/5a/Security_Bank_logo.svg',
+  rcbc: 'https://upload.wikimedia.org/wikipedia/commons/f/ff/RCBC_logo.svg',
+  landbank: 'https://upload.wikimedia.org/wikipedia/commons/8/83/Landbank.svg',
+  pnb: 'https://upload.wikimedia.org/wikipedia/commons/b/b0/Philippine-National-Bank-logo.svg',
+  chinabank: 'https://upload.wikimedia.org/wikipedia/commons/f/fb/Chinabank_2024.svg',
+  eastwest: 'https://upload.wikimedia.org/wikipedia/commons/d/d8/EastWest_Bank_2011_h-pos_logo.svg',
+  aub: 'https://upload.wikimedia.org/wikipedia/commons/9/9b/Asia_United_Bank_logo.svg',
+  gotyme: 'https://upload.wikimedia.org/wikipedia/commons/d/d5/GoTyme_Bank_logo.svg',
+  gcash: 'https://upload.wikimedia.org/wikipedia/commons/5/52/GCash_logo.svg',
+  maya: 'https://upload.wikimedia.org/wikipedia/commons/e/e6/Maya_logo.svg',
+  hsbc: 'https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/hsbc.svg',
+  cimb: 'https://www.cimb.com/content/dam/cimb-revamp/global/icon/header/cimb-header-logo.svg',
+  tonik: 'https://tonikbank.com/sites/default/files/2024-02/toniklogo_0.svg',
+  maribank:
+    'https://banking-aka-storage.maribank.ph/seabank/ph/cmps-website/page-resource/live/static/20261202/14_00_00__pc1s7t/ph/favicon-ph.png',
+}
+
+/** Each entry of `NOTICE.md`, keyed by file name: the lines under its `### <file>` heading. */
+function noticeEntries(): Map<string, string> {
+  const entries = new Map<string, string>()
+  for (const block of read(`${MODULE}/NOTICE.md`).split(/^### /m).slice(1)) {
+    const file = block.split(/\s/)[0]
+    entries.set(file, block)
+  }
+  return entries
+}
+
+/** A file's own shape: an SVG's `width` and `height` when it has both, else its `viewBox`; a PNG's header. */
+function intrinsicRatio(file: string): number {
+  const bytes = fs.readFileSync(path.join(FRONTEND, MODULE, 'logos', file))
+  if (file.endsWith('.png')) return bytes.readUInt32BE(16) / bytes.readUInt32BE(20)
+  const root = bytes.toString('utf8').match(/<svg\b[^>]*>/)?.[0] ?? ''
+  const attr = (name: string): string | undefined => root.match(new RegExp(`\\s${name}="([^"]+)"`))?.[1]
+  const [width, height] = [attr('width'), attr('height')].map((v) => (v === undefined ? NaN : parseFloat(v)))
+  if (width > 0 && height > 0) return width / height
+  const box = (attr('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  return box[2] / box[3]
+}
+
+// ─── Fixtures ───────────────────────────────────────────────────────────────────────────────────
+
+const fromHousehold = (id: number): Account => {
+  const found = household.accounts.find((a) => a.id === id)
+  if (!found) throw new Error(`no account ${id} in the household fixture`)
+  return found
+}
+/** BPI Payroll, a checking account with no bank. */
+const payroll = fromHousehold(11)
+const metroSavings = fromHousehold(12)
+/** The household's GCash e-wallet, with its bank set. */
+const gcash: Account = { ...fromHousehold(13), bank: 'gcash' }
+const cash = fromHousehold(14)
+/** The household's card, at HSBC with no network. */
+const hsbcCard: Account = { ...fromHousehold(15), bank: 'hsbc' }
+const joint = fromHousehold(16)
+
+const card = (a: Partial<Account> & Pick<Account, 'id' | 'name'>): Account =>
+  acct({ account_type: 'credit', balance: -4200, credit_limit: 100000, billing_cycle_start: 10, days_until_due_date: 21, payment_account_id: payroll.id, ...a })
+
+const bdoSavings = acct({ id: 41, name: 'BDO Payroll Savings', account_type: 'savings', balance: 48200, bank: 'bdo' })
+/** A card with both a bank and a network. */
+const metroCard = card({ id: 42, name: 'Metrobank Titanium Mastercard', bank: 'metrobank', card_network: 'mastercard' })
+/** A card with a network and no bank: rows fall back to its network logo. */
+const visaOnly = card({ id: 43, name: 'Old Citi Visa', card_network: 'visa' })
+/** A card with neither. */
+const plainCard = card({ id: 44, name: 'Plain Classic Card' })
+/** A shared-limit group: the holder and a banked member that uses its limit. */
+const holder = card({ id: 51, name: 'UnionBank Rewards Visa', credit_limit: 480000, bank: 'unionbank', card_network: 'visa' })
+const member = card({ id: 52, name: 'RCBC Flex Mastercard', credit_limit: undefined, shares_limit_with_account_id: holder.id, bank: 'rcbc', card_network: 'mastercard' })
+
+const base: Account[] = [payroll, metroSavings, gcash, cash, hsbcCard, joint, bdoSavings, metroCard, visaOnly, plainCard, holder, member]
+
+const template = household.transactions.find((t): t is FullTransaction => t.view === 'full')
+if (!template) throw new Error('the household fixture has no full transaction')
+const TODAY = `${household.today}T00:00:00`
+
+/** A saved expense on `accountId`, newer than every household row. */
+const expense = (id: number, description: string, accountId: number): FullTransaction => ({
+  ...template,
+  id,
+  description,
+  account_id: accountId,
+  amount: 1500,
+  transaction_type: 'debit',
+  transaction_date: TODAY,
+  created_at: `${household.today}T09:00:00`,
+  category_id: 22,
+  tags: [],
+})
+const transfer = (id: number, description: string, from: Account, to: Account): FullTransaction => ({
+  ...expense(id, description, from.id),
+  transaction_type: 'transfer',
+  transfer_from_account_id: from.id,
+  transfer_to_account_id: to.id,
+  category_id: 29,
+})
+/** Someone else's transfer the caller sees limited: a hidden side is a neutral name with no id. */
+const limitedTransfer = (id: number, account: AccountRef, counterpart: AccountRef): LimitedTransaction => ({
+  view: 'limited',
+  id,
+  permissions: { can_edit: false, can_delete: false, can_post: false, can_revert: false, can_tag: false },
+  created_by: 'Jun R.',
+  date: TODAY,
+  display_description: 'Shared wallet top-up',
+  amount: 2500,
+  transfer_fee: 0,
+  currency: 'PHP',
+  transaction_type: 'transfer',
+  is_posted: true,
+  category_name: null,
+  account,
+  counterpart,
+  tags: [],
+})
+const ref = (a: Account): AccountRef => ({ id: a.id, name: a.name })
+const HIDDEN: AccountRef = { id: null, name: 'Other account' }
+
+const ROWS = {
+  bankedCard: expense(9501, 'Shell Pasong Tamo fuel', metroCard.id),
+  cash: expense(9502, 'Palengke vegetables', cash.id),
+  bankToWallet: transfer(9503, 'GCash top-up', bdoSavings, gcash),
+  walletToBank: transfer(9504, 'GCash cash-out', gcash, bdoSavings),
+  bankToCash: transfer(9505, 'ATM withdrawal', bdoSavings, cash),
+  cashToBank: transfer(9506, 'Cash deposit', cash, bdoSavings),
+  networkOnly: expense(9507, 'Old Citi annual fee', visaOnly.id),
+  limitedSource: limitedTransfer(9508, ref(bdoSavings), HIDDEN),
+  limitedDestination: limitedTransfer(9509, HIDDEN, ref(gcash)),
+  noBank: expense(9510, 'Payroll bank charge', payroll.id),
+  plainCard: expense(9511, 'SM Supermarket', plainCard.id),
+} as const
+
+const statementOf = (a: Account): CardStatementDue => ({ ...household.due.card_statements_due[0], account_id: a.id, name: a.name })
+const tileOf = (a: Account): QuickBalanceTile => ({ account_id: a.id, name: a.name, account_type: a.account_type, currency: a.currency, balance: a.balance, slot: null })
+
+interface World {
+  /** Every account the API knows; `GET /accounts/{id}` answers each. */
+  accounts: Account[]
+  /** Known to the account detail API but left out of every list. */
+  unlisted?: number[]
+  /** Listed ahead of the household's rows. */
+  transactions?: Transaction[]
+  statements?: CardStatementDue[]
+  tiles?: QuickBalanceTile[]
+}
+
+interface Api {
+  mock: ApiMock
+  /** How many times `GET /accounts/{id}` was asked for `id`. */
+  detailGets: (id: number) => number
+  /** Every id `GET /accounts/{id}` was asked for. */
+  detailIds: () => number[]
+  posted: () => Record<string, unknown>[]
+  /** The ids the creates were given, in order. */
+  createdIds: () => number[]
+  put: (id: number) => Record<string, unknown>[]
+  /** The account as the store now holds it. */
+  stored: (id: number) => Account | undefined
+  /** Refuses the next `PUT /accounts/{id}` with a 422, as the API refuses a bad bank. */
+  refuseNextPut: (id: number) => void
+}
+
+/** The world the surface scenarios use: each kind of mark, a group, and every row and statement case. */
+const surfaces: World = {
+  accounts: base,
+  transactions: Object.values(ROWS),
+  statements: [metroCard, visaOnly, plainCard, hsbcCard].map(statementOf),
+  tiles: [bdoSavings, gcash, metroCard, cash, payroll].map(tileOf),
+}
+
+/**
+ * Signs in and fakes the API for `world`: the household's answers, with its accounts, rows, Due statements and quick
+ * balances swapped in, and `/accounts/` and `/accounts/{id}` answered from one store that creates and updates keep.
+ * An update keeps the bank off cash as the API does: on a cash result the bank is stored as null.
+ */
+async function fake(page: Page, world: World): Promise<Api> {
+  const unlisted = new Set(world.unlisted ?? [])
+  const store = new Map(world.accounts.map((a) => [a.id, a]))
+  const order = world.accounts.map((a) => a.id)
+  const statements = world.statements ?? household.due.card_statements_due
+  const data: HouseholdData = {
+    ...household,
+    accounts: world.accounts.filter((a) => !unlisted.has(a.id)),
+    transactions: [...(world.transactions ?? []), ...household.transactions],
+    due: { ...household.due, card_statements_due: statements },
+    snapshot: { ...household.snapshot, card_statements_due: statements },
+    quickBalances: world.tiles ? { pinned: true, max_tiles: 6, tiles: world.tiles } : household.quickBalances,
+  }
+  const mock = await mockHousehold(page, data)
+  const gets = new Map<number, number>()
+  const posted: Record<string, unknown>[] = []
+  const createdIds: number[] = []
+  const puts = new Map<number, Record<string, unknown>[]>()
+  const refused = new Set<number>()
+  let nextId = 700
+  const json = (route: Route, status: number, body: unknown): Promise<void> =>
+    route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  const ACCOUNTS = /^\/api\/v1\/accounts\/(\d+)?$/
+  // Registered after the catch-all, so it answers first; any other path falls through to it.
+  await page.route(
+    (url) => ACCOUNTS.test(url.pathname),
+    async (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const id = url.pathname.match(ACCOUNTS)?.[1]
+      const method = request.method()
+      if (id === undefined && method === 'GET') {
+        const q = url.searchParams
+        const tag = q.get('tag')
+        const listed = order
+          .map((i) => store.get(i))
+          .filter((a): a is Account => a !== undefined && !unlisted.has(a.id))
+          .filter((a) => q.get('is_active') !== 'true' || a.is_active)
+          .filter((a) => tag === null || a.tags.some((t) => String(t.id) === tag))
+        const offset = Number(q.get('offset') ?? 0)
+        const limit = Number(q.get('limit') ?? Infinity)
+        const body: PaginatedResponse<Account> = { items: listed.slice(offset, offset + limit), total: listed.length, has_more: listed.length > offset + limit }
+        return json(route, 200, body)
+      }
+      if (id === undefined && method === 'POST') {
+        const sent = request.postDataJSON() as Record<string, unknown>
+        posted.push(sent)
+        const fields: Record<string, unknown> = { ...sent }
+        delete fields.tag_ids
+        const created = acct({ ...(fields as Partial<Account>), id: ++nextId, name: String(sent.name ?? ''), account_type: (sent.account_type as Account['account_type']) ?? 'checking', balance: Number(sent.balance ?? 0) })
+        store.set(created.id, created)
+        order.push(created.id)
+        createdIds.push(created.id)
+        return json(route, 201, created)
+      }
+      const key = Number(id)
+      if (method === 'GET') {
+        gets.set(key, (gets.get(key) ?? 0) + 1)
+        const found = store.get(key)
+        return found ? json(route, 200, found) : json(route, 404, { detail: 'Account not found' })
+      }
+      if (method === 'PUT') {
+        const sent = request.postDataJSON() as Record<string, unknown>
+        puts.set(key, [...(puts.get(key) ?? []), sent])
+        if (refused.delete(key)) return json(route, 422, { detail: 'The bank could not be saved.' })
+        const fields: Record<string, unknown> = { ...sent }
+        delete fields.tag_ids
+        const existing = store.get(key)
+        if (!existing) return json(route, 404, { detail: 'Account not found' })
+        const updated: Account = { ...existing, ...(fields as Partial<Account>) }
+        if (updated.account_type === 'cash') updated.bank = null
+        store.set(key, updated)
+        return json(route, 200, updated)
+      }
+      return route.fallback()
+    },
+  )
+  // A card's dialog and page read its credit detail and statements: answered for any card in the store.
+  const CARD_READS = /^\/api\/v1\/(?:cards\/(\d+)\/credit|accounts\/(\d+)\/statements)$/
+  await page.route(
+    (url) => CARD_READS.test(url.pathname),
+    async (route) => {
+      const [, creditId, statementsId] = new URL(route.request().url()).pathname.match(CARD_READS) ?? []
+      const account = store.get(Number(creditId ?? statementsId))
+      if (route.request().method() !== 'GET' || account?.account_type !== 'credit') return route.fallback()
+      if (creditId !== undefined) {
+        const detail = accountDetailRoutes({ ...household, accounts: [account] }, account.id).find((r) => r.path.endsWith('/credit'))
+        return json(route, 200, detail?.body)
+      }
+      const body: CardStatements = { ...cardStatements, account_id: account.id, name: account.name, statements: [] }
+      return json(route, 200, body)
+    },
+  )
+  return {
+    mock,
+    detailGets: (id) => gets.get(id) ?? 0,
+    detailIds: () => [...gets.keys()].sort((a, b) => a - b),
+    posted: () => [...posted],
+    createdIds: () => [...createdIds],
+    put: (id) => [...(puts.get(id) ?? [])],
+    stored: (id) => store.get(id),
+    refuseNextPut: (id) => void refused.add(id),
+  }
+}
+
+async function openAccounts(page: Page, world: World): Promise<Api> {
+  const api = await fake(page, world)
+  await page.goto('/accounts')
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByTestId('account-card').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+async function openDetail(page: Page, world: World, account: Account): Promise<Api> {
+  const api = await fake(page, world)
+  await page.goto(`/accounts/${account.id}`)
+  await expect(page.getByTestId('account-detail-title')).toHaveText(account.name, { timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+async function openDashboard(page: Page, world: World): Promise<Api> {
+  const api = await fake(page, world)
+  await page.goto('/')
+  await expect(page.getByTestId('quick-balance-tile').first()).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+async function openTransactions(page: Page, world: World): Promise<Api> {
+  const api = await fake(page, world)
+  await page.goto('/transactions')
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+/** Transactions with the Due card expanded on its Due tab. */
+async function openDue(page: Page, world: World): Promise<Api> {
+  const api = await openTransactions(page, world)
+  await expandDue(page)
+  const tab = page.getByTestId('due-tab-due')
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await page.mouse.move(0, 0)
+  return api
+}
+
+// ─── Locators and checks ────────────────────────────────────────────────────────────────────────
+
+/** Every mark a surface can show: a bank's logo, the cash mark and a card network's logo, each once. */
+const ANY_MARK = `img[data-bank], [data-account-mark="cash"], ${CARD_LOGO_ROOT}`
+const marks = (scope: Locator): Locator => scope.locator(ANY_MARK)
+/** The marks this ticket adds: bank logos and the cash mark. */
+const BANK_OR_CASH = 'img[data-bank], [data-account-mark="cash"]'
+
+/** The account card (standalone or a group member) whose name is `name`. */
+const cardOf = (scope: Page | Locator, name: string): Locator =>
+  scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
+const accountModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close account actions modal' }) })
+const actionsModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const tileOfId = (page: Page, id: number): Locator => page.locator(`[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
+const statementRow = (page: Page, id: number): Locator => page.getByTestId('due-panel-due').locator(`[data-testid="due-row"][data-source="statement:${id}"]`)
+const rowOf = (page: Page, id: number): Locator => page.locator(`article[data-transaction-id="${id}"]`)
+
+/** Pages the Due tab (three rows a page) to card `id`'s statement row and returns it. */
+async function showStatement(page: Page, id: number): Promise<Locator> {
+  const row = statementRow(page, id)
+  const pages = page.getByRole('navigation', { name: 'Due and overdue pages' })
+  const next = pages.getByRole('button', { name: 'Next' })
+  // From the first page: an earlier call may have left the tab on a later one.
+  const first = pages.getByRole('button', { name: '1', exact: true })
+  if ((await row.count()) === 0 && (await first.isVisible())) {
+    await first.click()
+    await page.mouse.move(0, 0)
+  }
+  for (let turn = 0; turn < 5 && (await row.count()) === 0; turn++) {
+    if (!(await next.isVisible()) || (await next.isDisabled())) break
+    await next.click()
+    await page.mouse.move(0, 0)
+  }
+  await expect(row, `card ${id}'s statement row`).toBeVisible()
+  return row
+}
+
+/** The one bank logo in `scope`: an image named after the bank, with `data-bank` set to it, shown. */
+async function expectBank(scope: Locator, bank: Bank): Promise<Locator> {
+  const logo = scope.getByRole('img', { name: BANK_NAME[bank], exact: true })
+  await expect(logo, `a ${bank} logo`).toHaveCount(1)
+  await expect(logo).toHaveAttribute('data-bank', bank)
+  await expect(logo).toBeVisible()
+  return logo
+}
+
+/** The one cash mark in `scope`: named "Cash", the Money icon drawn through `Icon` (its `data-icon`, 20px, Phosphor grid). */
+async function expectCash(scope: Locator): Promise<Locator> {
+  const mark = scope.getByRole('img', { name: 'Cash', exact: true })
+  await expect(mark, 'a cash mark').toHaveCount(1)
+  await expect(mark).toHaveAttribute('data-account-mark', 'cash')
+  const icon = mark.locator('svg[data-icon="cash"]')
+  await expect(icon, 'the Money icon through Icon').toHaveCount(1)
+  await expect(icon).toHaveAttribute('viewBox', '0 0 256 256')
+  await expect(icon).toHaveAttribute('aria-hidden', 'true')
+  await expect(mark).toBeVisible()
+  return mark
+}
+
+/** The tile a mark sits on: the bank logo's tile, or the cash mark itself. */
+const tileAround = (mark: Locator): Locator => mark.locator('xpath=ancestor-or-self::*[@data-account-mark][1]')
+
+/** `mark` sits just before `name`, on the same line. */
+async function expectLeftOf(mark: Locator, name: Locator): Promise<void> {
+  const [m, n] = await Promise.all([mark.boundingBox(), name.boundingBox()])
+  if (!m || !n) throw new Error('the mark or the name is not laid out')
+  const gap = n.x - (m.x + m.width)
+  expect(gap, `the mark ends before the name starts (gap ${gap}px)`).toBeGreaterThanOrEqual(-0.5)
+  expect(gap, `the mark is next to the name (gap ${gap}px)`).toBeLessThanOrEqual(16)
+  expect(m.y < n.y + n.height && n.y < m.y + m.height, 'the mark and the name share a line').toBe(true)
+}
+
+/** `logo` sits after `name`, on its line, at the line's right edge. */
+async function expectAtLineEnd(logo: Locator, name: Locator, line: Locator): Promise<void> {
+  const [l, n, box] = await Promise.all([logo.boundingBox(), name.boundingBox(), line.boundingBox()])
+  if (!l || !n || !box) throw new Error('the logo, the name or the line is not laid out')
+  expect(l.x, 'the network logo starts after the name ends').toBeGreaterThanOrEqual(n.x + n.width - 0.5)
+  expect(l.y < n.y + n.height && n.y < l.y + l.height, 'the network logo and the name share a line').toBe(true)
+  expect(Math.abs(l.x + l.width - (box.x + box.width)), 'the network logo ends at the line\'s right edge').toBeLessThanOrEqual(1)
+}
+
+/** A tile's size and background colour as drawn. */
+const tileFacts = (tile: Locator): Promise<{ width: number; height: number; background: string }> =>
+  tile.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { width: Math.round(r.width * 100) / 100, height: Math.round(r.height * 100) / 100, background: getComputedStyle(el).backgroundColor }
+  })
+
+/** A viewport screenshot (a full-page one draws a fixed layer at the scroll offset), saved like `shot()`. */
+async function viewportShot(page: Page, name: string): Promise<string> {
+  const info = test.info()
+  const file = path.join(info.project.outputDir, 'screens', `bank-logos-${name}-${info.project.name}.png`)
+  await page.screenshot({ path: file, animations: 'disabled' })
+  return file
+}
+
+async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+}
+
+/**
+ * A row's account text as it reads, each mark written where it sits: `[bank]`, `[cash]` or `[network]`. It reads the
+ * transfer's accounts (`data-row-accounts`) or the element holding the row's first mark, or the row's whole text.
+ */
+const accountLine = (row: Locator): Promise<string> =>
+  row.evaluate(
+    (el, { any, network }) => {
+      const first = el.querySelector(any)
+      const host = first?.closest('[data-row-accounts]') ?? (first?.closest('[data-account-mark]') ?? first)?.parentElement ?? el
+      const read = (n: Node): string => {
+        if (n instanceof Element && n.matches('[data-account-mark="bank"]')) return `[${n.querySelector('img')?.getAttribute('data-bank')}]`
+        if (n instanceof Element && n.matches('[data-account-mark="cash"]')) return '[cash]'
+        if (n instanceof Element && n.matches(network)) return `[${n.getAttribute('data-card-network')}]`
+        if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? ''
+        return Array.from(n.childNodes).map(read).join('')
+      }
+      return read(host).replace(/\s+/g, ' ').trim()
+    },
+    { any: ANY_MARK, network: CARD_LOGO_ROOT },
+  )
+const escape = (s: string): string => s.replace(/[[\]().*+?^$|\\]/g, '\\$&')
+
+interface VisibleBox {
+  text: string
+  left: number
+  right: number
+  full: number
+  fullHeight: number
+  /** The width and height of the element left in view. */
+  visible: number
+  visibleHeight: number
+  /** Cut with an ellipsis on its own. */
+  cut: boolean
+}
+
+/**
+ * What each element of `scope` shows of itself in its row: its box (or, with `text`, its rendered text, through a Range
+ * over its contents) cut by every box that clips it (those whose overflow clips it, as an absolutely placed element
+ * escapes the ones below its containing block, and a `display: contents` element has no box to clip with) up to the
+ * row's own, and by the row's amount where they share a line.
+ */
+const visibleBoxes = (scope: Locator, { text = false }: { text?: boolean } = {}): Promise<VisibleBox[]> =>
+  scope.evaluateAll(
+    (all, text) =>
+      all.map((node) => {
+      const row = node.closest('article')
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = text ? range.getBoundingClientRect() : node.getBoundingClientRect()
+      let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom]
+      let escaping = !text && getComputedStyle(node).position === 'absolute'
+      for (let up: Element | null = text ? node : node.parentElement; up; up = up.parentElement) {
+        const style = getComputedStyle(up)
+        const positioned = style.position !== 'static'
+        if (style.display !== 'contents' && (!escaping || positioned) && (up === row || style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+          const r = up.getBoundingClientRect()
+          ;[left, right, top, bottom] = [Math.max(left, r.left), Math.min(right, r.right), Math.max(top, r.top), Math.min(bottom, r.bottom)]
+        }
+        if (positioned) escaping = style.position === 'absolute'
+        if (up === row) break
+      }
+      const amount = row?.querySelector('[data-testid="row-amount"]')?.getBoundingClientRect()
+      if (amount && amount.width > 0 && top < amount.bottom && amount.top < bottom) right = Math.min(right, amount.left)
+      return {
+        text: node.textContent ?? '',
+        left: box.left,
+        right: box.right,
+        full: box.width,
+        fullHeight: box.height,
+        visible: bottom > top ? Math.max(0, right - left) : 0,
+        visibleHeight: Math.max(0, bottom - top),
+        cut: node instanceof HTMLElement && getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth,
+      }
+      }),
+    text,
+  )
+
+// ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
+
+interface Surface {
+  key: string
+  /** Opens the surface and returns the scope holding `account`'s marks, the element showing its name and its line. */
+  show: (page: Page, account: Account) => Promise<{ scope: Locator; name: Locator; line: Locator }>
+  /** The tile's size there: `card` on cards and headers, `meta` on quick-balance tiles. */
+  size: { width: number; height: number }
+  /** A dialog is fixed: it is shot from the viewport. */
+  fixed?: boolean
+}
+
+const CARD_TILE = { width: 72, height: 28 }
+const META_TILE = { width: 44, height: 16 }
+
+const SURFACES: Surface[] = [
+  {
+    key: 'accounts-card',
+    size: CARD_TILE,
+    show: async (page, account) => {
+      await openAccounts(page, surfaces)
+      const scope = cardOf(page, account.name)
+      return { scope, name: scope.getByTestId('account-name'), line: scope.locator('[data-account-name-line]') }
+    },
+  },
+  {
+    key: 'account-dialog-header',
+    size: CARD_TILE,
+    fixed: true,
+    show: async (page, account) => {
+      await openAccounts(page, surfaces)
+      await cardOf(page, account.name).getByTestId('account-name').click()
+      const scope = accountModal(page)
+      const name = scope.getByRole('heading', { level: 2, name: account.name, exact: true })
+      await expect(name).toBeVisible()
+      return { scope, name, line: scope.locator('[data-account-name-line]') }
+    },
+  },
+  {
+    key: 'account-detail-header',
+    size: CARD_TILE,
+    show: async (page, account) => {
+      await openDetail(page, surfaces, account)
+      const scope = page.getByTestId('account-detail')
+      return { scope: scope.locator('[data-account-name-line]'), name: page.getByTestId('account-detail-title'), line: scope.locator('[data-account-name-line]') }
+    },
+  },
+  {
+    key: 'quick-balance-tile',
+    size: META_TILE,
+    show: async (page, account) => {
+      await openDashboard(page, surfaces)
+      const scope = tileOfId(page, account.id)
+      return { scope, name: scope.getByTestId('quick-balance-name'), line: scope.locator('[data-account-name-line]') }
+    },
+  },
+]
+
+const AC1_ACCOUNTS: { key: string; account: Account; bank: Bank | null; network?: 'mastercard' }[] = [
+  { key: 'BDO savings', account: bdoSavings, bank: 'bdo' },
+  { key: 'GCash e_wallet', account: gcash, bank: 'gcash' },
+  { key: 'Metrobank Mastercard', account: metroCard, bank: 'metrobank', network: 'mastercard' },
+  { key: 'cash', account: cash, bank: null },
+]
+
+test.describe('Bank logo shows left of the name on cards, headers and tiles', () => {
+  for (const a of AC1_ACCOUNTS) {
+    for (const surface of SURFACES) {
+      test(`Bank logo shows left of the name on cards, headers and tiles: ${a.key}, ${surface.key}`, async ({ page }) => {
+        const { scope, name, line } = await surface.show(page, a.account)
+        await expect(name).toContainText(a.account.name)
+        for (const theme of ['light', 'dark'] as const) {
+          await setTheme(page, theme)
+          const mark = a.bank === null ? await expectCash(scope) : await expectBank(scope, a.bank)
+          await expect(scope.locator(BANK_OR_CASH), 'one bank or cash mark').toHaveCount(1)
+          const tile = tileAround(mark)
+          await expectLeftOf(tile, name)
+          const facts = await tileFacts(tile)
+          expect({ width: facts.width, height: facts.height }, `the ${surface.key} tile size`).toEqual(surface.size)
+          if (a.bank !== null) expect(facts.background, `the logo tile is white in the ${theme} theme`).toBe('rgb(255, 255, 255)')
+          if (a.network) {
+            const network = scope.getByRole('img', { name: 'Mastercard', exact: true })
+            await expect(network, 'the network logo').toHaveCount(1)
+            await expect(network).toHaveAttribute('data-card-network', a.network)
+            await expectAtLineEnd(network, name, line)
+          } else {
+            await expect(scope.locator(CARD_LOGO_ROOT), 'no network logo').toHaveCount(0)
+          }
+          const label = `${surface.key}-${a.key.replace(/[^A-Za-z]+/g, '-')}-${theme}`
+          if (surface.fixed) await viewportShot(page, label)
+          else await shot(page, label)
+        }
+      })
+    }
+  }
+
+  test('Bank logo shows left of the name on cards, headers and tiles: banked shared-limit member card', async ({ page }) => {
+    await openAccounts(page, surfaces)
+    const group = page.getByTestId(`shared-limit-group-${holder.id}`)
+    await expect(group).toBeVisible()
+    const memberCard = cardOf(group, member.name)
+    const name = memberCard.getByTestId('account-name')
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme)
+      const logo = await expectBank(memberCard, 'rcbc')
+      await expectLeftOf(tileAround(logo), name)
+      expect((await tileFacts(tileAround(logo))).background, `the logo tile is white in the ${theme} theme`).toBe('rgb(255, 255, 255)')
+      const network = memberCard.getByRole('img', { name: 'Mastercard', exact: true })
+      await expect(network).toHaveAttribute('data-card-network', 'mastercard')
+      await expectAtLineEnd(network, name, memberCard.locator('[data-account-name-line]'))
+      await expectBank(cardOf(group, holder.name), 'unionbank')
+      await shot(page, `shared-limit-member-${theme}`)
+    }
+  })
+})
+
+// ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
+
+const ROW_CASES: { key: string; row: Transaction; line: string; marks: string[]; hidden?: boolean }[] = [
+  { key: 'card with a bank and a card network', row: ROWS.bankedCard, line: `[metrobank]${metroCard.name}`, marks: ['metrobank'] },
+  { key: 'single cash account', row: ROWS.cash, line: `[cash]${cash.name}`, marks: ['cash'] },
+  { key: 'transfer, bank to e-wallet', row: ROWS.bankToWallet, line: `[bdo]${bdoSavings.name} to [gcash]${gcash.name}`, marks: ['bdo', 'gcash'] },
+  { key: 'transfer, e-wallet to bank', row: ROWS.walletToBank, line: `[gcash]${gcash.name} to [bdo]${bdoSavings.name}`, marks: ['gcash', 'bdo'] },
+  { key: 'transfer, bank to cash', row: ROWS.bankToCash, line: `[bdo]${bdoSavings.name} to [cash]${cash.name}`, marks: ['bdo', 'cash'] },
+  { key: 'transfer, cash to bank', row: ROWS.cashToBank, line: `[cash]${cash.name} to [bdo]${bdoSavings.name}`, marks: ['cash', 'bdo'] },
+  { key: 'network-only fallback', row: ROWS.networkOnly, line: `[visa]${visaOnly.name}`, marks: ['visa'] },
+  { key: 'redacted destination', row: ROWS.limitedSource, line: `[bdo]${bdoSavings.name} to ${HIDDEN.name}`, marks: ['bdo'], hidden: true },
+  { key: 'redacted source', row: ROWS.limitedDestination, line: `${HIDDEN.name} to [gcash]${gcash.name}`, marks: ['gcash'], hidden: true },
+]
+
+/** What each mark in `scope` is, in order: its bank, `cash`, or its network. */
+const markKinds = (scope: Locator): Promise<string[]> =>
+  marks(scope).evaluateAll((all) =>
+    all.map((m) => m.getAttribute('data-bank') ?? (m.getAttribute('data-account-mark') === 'cash' ? 'cash' : m.getAttribute('data-card-network') ?? '?')),
+  )
+
+test.describe('Rows show the bank logo only', () => {
+  for (const c of ROW_CASES) {
+    test(`Rows show the bank logo only: ${c.key}`, async ({ page }) => {
+      const api = await openTransactions(page, surfaces)
+      const row = rowOf(page, c.row.id)
+      await expect(row).toBeVisible()
+      expect(await markKinds(row), 'the marks in the row, in order').toEqual(c.marks)
+      for (const kind of c.marks) {
+        if (kind === 'cash') await expectCash(row)
+        else if (kind === 'visa') await expect(row.getByRole('img', { name: 'Visa', exact: true })).toHaveAttribute('data-card-network', 'visa')
+        else await expectBank(row, kind as Bank)
+      }
+      expect(await accountLine(row), 'each mark sits just before its account name').toMatch(new RegExp(`^${escape(c.line)}\\b`))
+      for (const tile of await row.locator('[data-account-mark]').all()) {
+        const facts = await tileFacts(tile)
+        expect({ width: facts.width, height: facts.height }, 'the row tile size').toEqual(META_TILE)
+      }
+      if (c.hidden) await expect(row).toContainText(HIDDEN.name)
+      expect(api.detailIds(), 'no account detail request').toEqual([])
+      expect(api.mock.requests().filter((r) => /\/accounts\/(null|undefined)/.test(r)), 'no request for a hidden side').toEqual([])
+      await row.scrollIntoViewIfNeeded()
+      await shot(page, `row-${c.key.replace(/[^a-z]+/g, '-')}`)
+    })
+  }
+
+  test('Rows show the bank logo only: Due statement with a bank and a card network', async ({ page }) => {
+    await openDue(page, surfaces)
+    const row = await showStatement(page, metroCard.id)
+    expect(await markKinds(row), 'exactly one mark, the bank logo').toEqual(['metrobank'])
+    const logo = await expectBank(row, 'metrobank')
+    await expect(row.locator(CARD_LOGO_ROOT), 'no network logo beside it').toHaveCount(0)
+    await expectLeftOf(tileAround(logo), row.locator('button[data-row-title]'))
+    expect((await tileFacts(tileAround(logo))).height, 'the row tile').toBe(META_TILE.height)
+    await shot(page, 'due-statement-bank-and-network')
+  })
+
+  test('Rows show the bank logo only: Due statement, network-only fallback', async ({ page }) => {
+    await openDue(page, surfaces)
+    const row = await showStatement(page, visaOnly.id)
+    expect(await markKinds(row), 'the network logo alone').toEqual(['visa'])
+    await expectLeftOf(row.locator(CARD_LOGO_ROOT), row.locator('button[data-row-title]'))
+    const banked = await showStatement(page, hsbcCard.id)
+    expect(await markKinds(banked), 'a banked card with no network shows its bank logo').toEqual(['hsbc'])
+    await shot(page, 'due-statement-network-only')
+  })
+})
+
+// ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
+
+test.describe('No mark without bank, network or cash', () => {
+  test('No mark without bank, network or cash: Accounts card, dialog and account page', async ({ page }) => {
+    await openAccounts(page, surfaces)
+    for (const a of [payroll, plainCard]) {
+      await expect(marks(cardOf(page, a.name)), `${a.name}'s card has no mark`).toHaveCount(0)
+      await expect(cardOf(page, a.name).getByTestId('account-logo-slot'), 'the empty slot takes no room').toBeHidden()
+      await cardOf(page, a.name).getByTestId('account-name').click()
+      await expect(accountModal(page).getByRole('heading', { level: 2, name: a.name, exact: true })).toBeVisible()
+      await expect(marks(accountModal(page)), `${a.name}'s dialog has no mark`).toHaveCount(0)
+      await page.getByRole('button', { name: 'Close account actions modal' }).click()
+    }
+    await expect(marks(page.locator('main')).first(), 'the page has marks to compare').toBeVisible()
+    await shot(page, 'no-mark-accounts')
+    await page.goto(`/accounts/${payroll.id}`)
+    await expect(page.getByTestId('account-detail-title')).toHaveText(payroll.name)
+    await expect(marks(page.getByTestId('account-detail').locator('[data-account-name-line]'))).toHaveCount(0)
+  })
+
+  test('No mark without bank, network or cash: quick balances, rows and Due statements', async ({ page }) => {
+    await openDashboard(page, surfaces)
+    await expect(marks(tileOfId(page, payroll.id)), 'the payroll tile has no mark').toHaveCount(0)
+    await expect(marks(tileOfId(page, bdoSavings.id)), 'the page has marks to compare').toHaveCount(1)
+    await openDue(page, surfaces)
+    await expect(marks(rowOf(page, ROWS.noBank.id)), 'no mark on the payroll row').toHaveCount(0)
+    await expect(marks(rowOf(page, ROWS.plainCard.id)), 'no mark on the plain card row').toHaveCount(0)
+    expect(await accountLine(rowOf(page, ROWS.noBank.id))).toContain(payroll.name)
+    await expect(marks(await showStatement(page, plainCard.id)), 'no mark on the plain card statement').toHaveCount(0)
+    await shot(page, 'no-mark-rows')
+  })
+})
+
+test.describe('Out-of-scope surfaces stay free of bank logos and cash icons', () => {
+  test('Out-of-scope surfaces stay free of bank logos and cash icons: account page list and the account dialog body', async ({ page }) => {
+    const world: World = { ...surfaces, transactions: [expense(9601, 'BDO teller deposit', bdoSavings.id), expense(9602, 'Sari-sari store', cash.id), ...Object.values(ROWS)] }
+    await openAccounts(page, world)
+    // The dialog's header shows the mark; its body and actions show none.
+    await cardOf(page, bdoSavings.name).getByTestId('account-name').click()
+    const dialog = accountModal(page)
+    await expectBank(dialog, 'bdo')
+    await expect(dialog.locator(BANK_OR_CASH), 'one mark in the dialog').toHaveCount(1)
+    await expect(dialog.locator('[data-account-name-line]').locator(BANK_OR_CASH), 'and it is in the header').toHaveCount(1)
+    await expect(dialog.getByRole('button', { name: 'Edit account', exact: true })).toBeVisible()
+    await viewportShot(page, 'out-of-scope-account-dialog')
+    await page.getByRole('button', { name: 'Close account actions modal' }).click()
+    // The account's own transaction list stays free of marks.
+    for (const [account, description] of [[bdoSavings, 'BDO teller deposit'], [cash, 'Sari-sari store']] as const) {
+      await page.goto(`/accounts/${account.id}`)
+      const list = page.getByTestId('account-transactions')
+      await expect(list).toContainText(description, { timeout: READY_MS })
+      await expect(list.locator(BANK_OR_CASH), `no mark in ${account.name}'s list`).toHaveCount(0)
+      await expect(page.getByTestId('account-detail').locator('[data-account-name-line]').locator(BANK_OR_CASH), 'the header has its mark').toHaveCount(1)
+      await shot(page, `out-of-scope-account-list-${account.id}`)
+    }
+  })
+
+  test('Out-of-scope surfaces stay free of bank logos and cash icons: actions modal, unsaved row and Scheduled', async ({ page }) => {
+    const api = await openTransactions(page, surfaces)
+    const row = rowOf(page, ROWS.bankToCash.id)
+    await expect(row.locator(BANK_OR_CASH)).toHaveCount(2)
+    // A click on a mark opens the row's actions once; the modal shows no mark.
+    await row.locator('[data-account-mark]').first().click({ force: true })
+    await expect(actionsModal(page)).toHaveCount(1)
+    await expect(actionsModal(page)).toContainText('ATM withdrawal')
+    await expect(actionsModal(page).locator(ANY_MARK), 'no mark in the actions modal').toHaveCount(0)
+    await viewportShot(page, 'out-of-scope-actions-modal')
+    await page.getByRole('button', { name: 'Close actions modal' }).click()
+    await expect(actionsModal(page)).toHaveCount(0)
+
+    // An unsaved row on a banked account stays plain.
+    await addRoutes(page, [errorRoute('POST', '/transactions/', 422, 'The amount is over this account’s limit')])
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+    await expect(form).toBeVisible()
+    await form.locator('input[placeholder="Add notes about this transaction"]').fill('Refused card purchase')
+    const field = form.locator('[data-field="account_id"]')
+    const chip = field.getByRole('button', { name: new RegExp(`^${escape(hsbcCard.name)}`) })
+    const change = field.locator('[data-picker-change][aria-expanded="false"]')
+    await chip.or(change).first().waitFor()
+    if ((await chip.count()) === 0) await change.click()
+    await chip.first().click()
+    await form.getByRole('button', { name: 'Expense', exact: true }).click()
+    await form.locator('input[type="number"][placeholder="0.00"]').first().fill('777')
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await expect(form).toBeHidden()
+    const pending = page.locator('article[data-state]').filter({ hasText: 'Refused card purchase' })
+    await expect(pending).toHaveAttribute('data-state', 'failed')
+    await expect(pending).toContainText(hsbcCard.name)
+    await expect(pending.locator(BANK_OR_CASH), 'no mark on an unsaved row').toHaveCount(0)
+    await shot(page, 'out-of-scope-pending-row')
+    expect(api.mock.count('POST', '/transactions/')).toBe(1)
+
+    // The Scheduled view's rows stay plain.
+    await page.getByRole('group', { name: 'List view' }).getByRole('button', { name: 'Scheduled' }).click()
+    const scheduled = page.getByTestId('scheduled-view')
+    await expect(scheduled).toContainText(hsbcCard.name)
+    await expect(scheduled.locator(BANK_OR_CASH), 'no mark in the Scheduled view').toHaveCount(0)
+    await shot(page, 'out-of-scope-scheduled')
+  })
+})
+
+// ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
+
+const ALL_BANKS = BANKS.map((b, i) => acct({ id: 301 + i, name: `${b.name} test account`, account_type: 'savings', balance: 1000, bank: b.key }))
+
+test.describe('All 18 bank logos render their pinned files', () => {
+  test('All 18 bank logos render their pinned files: the manifest lists the 18 files and nothing else ships', async () => {
+    const shipped = fs.readdirSync(path.join(FRONTEND, MODULE, 'logos')).sort()
+    expect(shipped, 'the module ships exactly the 18 files').toEqual(BANKS.map((b) => b.file).sort())
+    expect([...noticeEntries().keys()].sort(), 'NOTICE.md has one entry per file').toEqual(BANKS.map((b) => b.file).sort())
+  })
+
+  for (const [i, b] of BANKS.entries()) {
+    test(`All 18 bank logos render their pinned files: ${b.key}`, async ({ page }) => {
+      // The module's file: the manifest's shipped SHA-256 and the pin in the ticket.
+      const bytes = fs.readFileSync(path.join(FRONTEND, MODULE, 'logos', b.file))
+      const entry = noticeEntries().get(b.file) ?? ''
+      const manifest = entry.match(/^- Shipped SHA-256: ([0-9a-f]{64})$/m)?.[1]
+      expect(manifest, 'NOTICE.md records the shipped SHA-256').toBe(digest('sha256', bytes))
+      expect(digest(PINNED[b.key].algorithm, bytes), `the shipped bytes match the pinned ${PINNED[b.key].algorithm}`).toBe(PINNED[b.key].value)
+
+      await openAccounts(page, { accounts: [payroll, ...ALL_BANKS] })
+      const logo = await expectBank(cardOf(page, ALL_BANKS[i].name), b.key)
+      const drawn = await logo.evaluate(async (el) => {
+        const img = el as HTMLImageElement
+        await img.decode()
+        const tile = img.closest('[data-account-mark]')
+        if (!tile) throw new Error('no tile')
+        const r = img.getBoundingClientRect()
+        const t = tile.getBoundingClientRect()
+        const ts = getComputedStyle(tile)
+        const border = parseFloat(ts.borderLeftWidth)
+        return {
+          src: img.currentSrc,
+          complete: img.complete,
+          natural: { width: img.naturalWidth, height: img.naturalHeight },
+          box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+          inner: { left: t.left + border, top: t.top + border, right: t.right - border, bottom: t.bottom - border },
+          fit: getComputedStyle(img).objectFit,
+        }
+      })
+      // The source is this key's own asset, served with the pinned bytes.
+      expect(path.basename(new URL(drawn.src).pathname), 'the image is the key\'s file').toMatch(new RegExp(`^${escape(b.file.replace(/\.\w+$/, ''))}-[\\w-]+\\.${b.file.split('.').pop()}$`))
+      const served = await page.request.get(drawn.src)
+      expect(served.status()).toBe(200)
+      expect(digest('sha256', await served.body()), 'the served bytes are the shipped file').toBe(digest('sha256', bytes))
+      // Decoded, with a size of its own, in the shape its file gives.
+      expect(drawn.complete, 'decoded').toBe(true)
+      expect(drawn.natural.width, 'a non-zero natural width').toBeGreaterThan(0)
+      expect(drawn.natural.height, 'a non-zero natural height').toBeGreaterThan(0)
+      // The browser rounds the natural size to whole pixels: the shape matches the file's to within that rounding.
+      const ratio = intrinsicRatio(b.file)
+      expect(Math.abs(drawn.natural.width - drawn.natural.height * ratio), `the natural shape is the file's (${ratio})`).toBeLessThanOrEqual(0.5 + 0.5 * ratio)
+      // Contained in the tile, its shape kept: the image box lies inside the tile's border, and the artwork is fitted
+      // whole into it (`contain`), so the drawn artwork keeps that shape.
+      expect(drawn.fit, 'the artwork is contained, its shape kept').toBe('contain')
+      expect(drawn.box.left, 'inside the tile (left)').toBeGreaterThanOrEqual(drawn.inner.left - 0.5)
+      expect(drawn.box.top, 'inside the tile (top)').toBeGreaterThanOrEqual(drawn.inner.top - 0.5)
+      expect(drawn.box.right, 'inside the tile (right)').toBeLessThanOrEqual(drawn.inner.right + 0.5)
+      expect(drawn.box.bottom, 'inside the tile (bottom)').toBeLessThanOrEqual(drawn.inner.bottom + 0.5)
+      const scale = Math.min(drawn.box.width / drawn.natural.width, drawn.box.height / drawn.natural.height)
+      expect(drawn.natural.width * scale, 'the drawn artwork fits the width').toBeLessThanOrEqual(drawn.box.width + 0.01)
+      expect(drawn.natural.height * scale, 'the drawn artwork fits the height').toBeLessThanOrEqual(drawn.box.height + 0.01)
+      await cardOf(page, ALL_BANKS[i].name).scrollIntoViewIfNeeded()
+      await viewportShot(page, `logo-${b.key}`)
+    })
+  }
+})
+
+// ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
+
+const accountForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByPlaceholder('Enter account name') })
+const bankSelect = (page: Page): Locator => accountForm(page).getByLabel('Bank', { exact: true })
+const typeSelect = (page: Page): Locator => accountForm(page).locator('#account-form-type')
+const networkSelect = (page: Page): Locator => accountForm(page).getByLabel('Card network')
+
+async function showCreditDetails(page: Page): Promise<void> {
+  const form = accountForm(page)
+  const show = form.getByRole('button', { name: 'Show details' })
+  if (await show.isVisible()) await show.click()
+  await expect(form.getByRole('button', { name: 'Hide details' })).toBeVisible()
+}
+
+async function startCreate(page: Page, name: string, type: Account['account_type']): Promise<void> {
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  const form = accountForm(page)
+  await expect(form).toBeVisible()
+  await form.getByPlaceholder('Enter account name').fill(name)
+  await typeSelect(page).selectOption(type)
+}
+
+async function startEdit(page: Page, name: string): Promise<void> {
+  await cardOf(page, name).getByTestId('account-name').click()
+  await accountModal(page).getByRole('button', { name: 'Edit account', exact: true }).click()
+  await expect(accountForm(page)).toBeVisible()
+  await expect(accountForm(page).getByPlaceholder('Enter account name')).toHaveValue(name)
+}
+
+async function submit(page: Page, label: 'Create account' | 'Update account'): Promise<void> {
+  await accountForm(page).getByRole('button', { name: label, exact: true }).click()
+  await expect(accountForm(page)).toBeHidden()
+}
+
+async function reload(page: Page): Promise<void> {
+  await page.reload()
+  await expect(page.getByTestId('account-card').first()).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+}
+
+const NON_CASH = ['checking', 'savings', 'credit', 'e_wallet', 'loan'] as const
+const OPTIONS = ['=None', ...BANKS.map((b) => `${b.key}=${b.name}`)]
+const optionsOf = (select: Locator): Promise<string[]> =>
+  select.locator('option').evaluateAll((els) => els.map((e) => `${(e as HTMLOptionElement).value}=${e.textContent}`))
+
+test.describe('Bank form', () => {
+  test('Bank options are ordered and optional for every non-cash type', async ({ page }) => {
+    const api = await openAccounts(page, { accounts: base })
+    // The loan, created fifth (id 705), has its schedule asked for once listed; it has none yet.
+    await addRoutes(page, [errorRoute('GET', `/accounts/${700 + NON_CASH.indexOf('loan') + 1}/loan-schedule`, 404, 'No loan schedule')])
+    for (const type of NON_CASH) {
+      await startCreate(page, `Blank bank ${type}`, type)
+      await expect(bankSelect(page), `a Bank select for ${type}`).toBeVisible()
+      await expect(bankSelect(page), 'empty by default').toHaveValue('')
+      expect(await optionsOf(bankSelect(page)), `the options for ${type}`).toEqual(OPTIONS)
+      if (type === 'checking') await viewportShot(page, 'form-bank-options')
+      await submit(page, 'Create account')
+      expect(api.posted().at(-1), `the ${type} was created`).toMatchObject({ account_type: type, name: `Blank bank ${type}` })
+      expect(api.posted().at(-1), 'a blank bank is not sent').not.toHaveProperty('bank')
+    }
+    expect(api.createdIds(), 'every type saved with the field empty').toHaveLength(NON_CASH.length)
+  })
+
+  test('Bank can be set, changed and cleared', async ({ page }) => {
+    const api = await openAccounts(page, { accounts: base })
+    const NAME = 'BPI Maxi-Saver'
+    await startCreate(page, NAME, 'savings')
+    await bankSelect(page).selectOption({ label: 'BPI' })
+    await viewportShot(page, 'form-bank-picked')
+    await submit(page, 'Create account')
+    expect(api.posted().at(-1), 'the create sends the selected key').toMatchObject({ account_type: 'savings', bank: 'bpi' })
+
+    await reload(page)
+    await expectBank(cardOf(page, NAME), 'bpi')
+    await startEdit(page, NAME)
+    await expect(bankSelect(page), 'prefilled on edit').toHaveValue('bpi')
+    await bankSelect(page).selectOption({ label: 'Maya' })
+    await submit(page, 'Update account')
+    const [id] = api.createdIds()
+    expect(api.put(id).at(-1), 'the change sends the new bank').toMatchObject({ bank: 'maya' })
+
+    await reload(page)
+    await expectBank(cardOf(page, NAME), 'maya')
+    await startEdit(page, NAME)
+    await expect(bankSelect(page), 'the changed bank is prefilled').toHaveValue('maya')
+    await bankSelect(page).selectOption({ label: 'None' })
+    await submit(page, 'Update account')
+    expect(api.put(id).at(-1), 'clearing sends null').toHaveProperty('bank', null)
+
+    await reload(page)
+    await expect(cardOf(page, NAME).locator(BANK_OR_CASH), 'no logo once cleared').toHaveCount(0)
+    await startEdit(page, NAME)
+    await expect(bankSelect(page), 'the cleared value stays cleared').toHaveValue('')
+    await viewportShot(page, 'form-bank-cleared')
+  })
+
+  test('Bank is absent for cash', async ({ page }) => {
+    const api = await openAccounts(page, { accounts: base })
+    // A bank picked, then the type switched to cash: the field goes and the payload omits it.
+    await startCreate(page, 'Wallet envelope', 'checking')
+    await bankSelect(page).selectOption({ label: 'BDO' })
+    await typeSelect(page).selectOption('cash')
+    await expect(bankSelect(page), 'no Bank select for cash').toHaveCount(0)
+    await viewportShot(page, 'form-cash-no-bank')
+    await submit(page, 'Create account')
+    expect(api.posted().at(-1)).toMatchObject({ account_type: 'cash' })
+    expect(api.posted().at(-1), 'a cash create omits bank').not.toHaveProperty('bank')
+
+    // An existing banked savings account changed to cash: the field goes, the update omits bank, and it saves as cash.
+    await startEdit(page, bdoSavings.name)
+    await expect(bankSelect(page)).toHaveValue('bdo')
+    await typeSelect(page).selectOption('cash')
+    await expect(bankSelect(page), 'the field hides on the switch').toHaveCount(0)
+    await submit(page, 'Update account')
+    expect(api.put(bdoSavings.id).at(-1)).toMatchObject({ account_type: 'cash' })
+    expect(api.put(bdoSavings.id).at(-1), 'the update omits bank').not.toHaveProperty('bank')
+
+    await reload(page)
+    expect(api.stored(bdoSavings.id), 'stored as cash with no bank').toMatchObject({ account_type: 'cash', bank: null })
+    await expectCash(cardOf(page, bdoSavings.name))
+    await expect(cardOf(page, bdoSavings.name).locator('img[data-bank]'), 'no bank logo after reload').toHaveCount(0)
+    await startEdit(page, bdoSavings.name)
+    await expect(typeSelect(page)).toHaveValue('cash')
+    await expect(bankSelect(page)).toHaveCount(0)
+    await shot(page, 'form-saved-as-cash')
+  })
+
+  test('Bank and card network save independently on a credit card', async ({ page }) => {
+    const api = await openAccounts(page, { accounts: base })
+    const id = metroCard.id
+    const check = async (bank: Bank | null, network: string | null) => {
+      await reload(page)
+      const stored = api.stored(id)
+      expect(stored?.bank ?? null, 'the stored bank').toBe(bank)
+      expect(stored?.card_network ?? null, 'the stored network').toBe(network)
+      await startEdit(page, metroCard.name)
+      await showCreditDetails(page)
+      await expect(bankSelect(page), 'the Bank after reload').toHaveValue(bank ?? '')
+      await expect(networkSelect(page), 'the Card network after reload').toHaveValue(network ?? '')
+    }
+    // Changing, then clearing, Bank keeps Card network.
+    await startEdit(page, metroCard.name)
+    await bankSelect(page).selectOption({ label: 'BDO' })
+    await submit(page, 'Update account')
+    expect(api.put(id).at(-1), 'changing Bank sends bank only').toEqual(expect.objectContaining({ bank: 'bdo' }))
+    expect(api.put(id).at(-1)).not.toHaveProperty('card_network')
+    await check('bdo', 'mastercard')
+    await bankSelect(page).selectOption({ label: 'None' })
+    await submit(page, 'Update account')
+    expect(api.put(id).at(-1), 'clearing Bank sends null').toHaveProperty('bank', null)
+    expect(api.put(id).at(-1)).not.toHaveProperty('card_network')
+    await check(null, 'mastercard')
+    // With a bank set again, changing, then clearing, Card network keeps Bank.
+    await bankSelect(page).selectOption({ label: 'Security Bank' })
+    await submit(page, 'Update account')
+    await check('security_bank', 'mastercard')
+    await networkSelect(page).selectOption({ label: 'Visa' })
+    await submit(page, 'Update account')
+    expect(api.put(id).at(-1), 'changing Card network sends the network only').toHaveProperty('card_network', 'visa')
+    expect(api.put(id).at(-1)).not.toHaveProperty('bank')
+    await check('security_bank', 'visa')
+    await networkSelect(page).selectOption({ label: 'None' })
+    await submit(page, 'Update account')
+    expect(api.put(id).at(-1), 'clearing Card network sends null').toHaveProperty('card_network', null)
+    expect(api.put(id).at(-1)).not.toHaveProperty('bank')
+    await check('security_bank', null)
+    await viewportShot(page, 'form-bank-and-network')
+  })
+
+  test('A rejected Bank update keeps the draft and preserves the saved bank', async ({ page }) => {
+    const api = await openAccounts(page, { accounts: base })
+    await startEdit(page, bdoSavings.name)
+    await bankSelect(page).selectOption({ label: 'BPI' })
+    api.refuseNextPut(bdoSavings.id)
+    await accountForm(page).getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.put(bdoSavings.id).length, { message: 'the update went out' }).toBe(1)
+    expect(api.put(bdoSavings.id).at(-1), 'it sent the selected bank').toMatchObject({ bank: 'bpi' })
+    await expect(accountForm(page), 'the form stays open').toBeVisible()
+    await expect(page.getByTestId('account-save-error'), 'the existing save error').toHaveText('The bank could not be saved.')
+    await expect(bankSelect(page), 'the selected bank is kept for a retry').toHaveValue('bpi')
+    await viewportShot(page, 'form-bank-rejected')
+    await reload(page)
+    await expectBank(cardOf(page, bdoSavings.name), 'bdo')
+    expect(api.stored(bdoSavings.id)?.bank, 'the saved bank is unchanged').toBe('bdo')
+  })
+})
+
+// ─── AC6 ────────────────────────────────────────────────────────────────────────────────────────
+
+/** A banked card the loaded lists leave out: past the Transactions page's first 100. */
+const farCard = card({ id: 120, name: 'EastWest Platinum Visa', bank: 'eastwest', card_network: 'visa' })
+/** A banked savings account no list holds. */
+const farSavings = acct({ id: 121, name: 'Tonik Time Deposit', account_type: 'savings', balance: 50000, bank: 'tonik' })
+/** A hundred savings accounts listed ahead of `farCard`. */
+const fillers = Array.from({ length: 100 }, (_, i) => acct({ id: 1001 + i, name: `Envelope ${i + 1}`, account_type: 'savings', balance: 0 }))
+
+test.describe('Unlisted accounts keep their bank logo', () => {
+  test('Unlisted accounts keep their bank logo: a row beyond the first 100 and a Due row share one lookup', async ({ page }) => {
+    const world: World = {
+      accounts: [...base, ...fillers, farCard],
+      transactions: [expense(9701, 'EastWest groceries', farCard.id), expense(9702, 'EastWest pharmacy', farCard.id)],
+      statements: [statementOf(farCard)],
+    }
+    const api = await openDue(page, world)
+    for (const id of [9701, 9702]) {
+      await expectBank(rowOf(page, id), 'eastwest')
+      expect(await accountLine(rowOf(page, id))).toMatch(new RegExp(`^\\[eastwest\\]${escape(farCard.name)}\\b`))
+    }
+    const statement = await showStatement(page, farCard.id)
+    expect(await markKinds(statement), 'the Due row shows the bank logo').toEqual(['eastwest'])
+    await page.waitForLoadState('networkidle')
+    expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
+    expect(api.detailGets(farCard.id), 'the rows and the Due row share one lookup').toBe(1)
+    await shot(page, 'unlisted-rows-and-due')
+  })
+
+  test('Unlisted accounts keep their bank logo: a pinned savings tile outside the account list', async ({ page }) => {
+    const api = await openDashboard(page, { ...surfaces, accounts: [...base, farSavings], unlisted: [farSavings.id], tiles: [...surfaces.tiles ?? [], tileOf(farSavings)] })
+    const tile = tileOfId(page, farSavings.id)
+    const logo = await expectBank(tile, 'tonik')
+    await expectLeftOf(tileAround(logo), tile.getByTestId('quick-balance-name'))
+    expect(api.detailIds(), 'only the unlisted account is looked up').toEqual([farSavings.id])
+    expect(api.detailGets(farSavings.id), 'looked up once').toBe(1)
+    await shot(page, 'unlisted-savings-tile')
+  })
+})
+
+/** Answers `GET /accounts/{id}` with `status` from now on, as once the caller may no longer read it; counts the asks. */
+async function refuseDetail(page: Page, id: number, status: number): Promise<() => number> {
+  let asks = 0
+  await page.route(
+    (url) => url.pathname === `/api/v1/accounts/${id}`,
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      asks += 1
+      return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ detail: 'Account not found' }) })
+    },
+  )
+  return () => asks
+}
+
+test.describe('Bank logos disappear when refreshed account access ends', () => {
+  for (const status of [404, 403]) {
+    test(`Bank logos disappear when refreshed account access ends: rows and Due row, detail answers ${status}`, async ({ page }) => {
+      const groceries = 'EastWest groceries'
+      const row = expense(9801, groceries, farCard.id)
+      const world: World = { accounts: [...base, farCard], unlisted: [farCard.id], transactions: [row], statements: [statementOf(farCard)] }
+      const api = await openDue(page, world)
+      await expectBank(rowOf(page, row.id), 'eastwest')
+      await expectBank(await showStatement(page, farCard.id), 'eastwest')
+      expect(api.detailGets(farCard.id)).toBe(1)
+
+      const refused = await refuseDetail(page, farCard.id, status)
+      // A save refreshes the lists.
+      await addRoutes(page, [apiRoute('PUT', `/transactions/${row.id}`, { ...row, is_posted: false })])
+      await rowOf(page, row.id).getByText(groceries).click()
+      await actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }).click()
+      await expect.poll(() => api.mock.count('PUT', `/transactions/${row.id}`), { message: 'the save went out' }).toBe(1)
+      await expect.poll(refused, { message: 'the account is asked for again after the refresh' }).toBe(1)
+      await page.getByRole('button', { name: 'Close actions modal' }).click()
+      await page.waitForLoadState('networkidle')
+
+      await expect(rowOf(page, row.id)).toContainText(groceries)
+      await expect(marks(rowOf(page, row.id)), 'the row shows no mark').toHaveCount(0)
+      await expect(marks(await showStatement(page, farCard.id)), 'the Due row shows no mark').toHaveCount(0)
+      expect(refused(), 'one lookup for the refresh, shared by the row and the Due row').toBe(1)
+      await shot(page, `access-ended-rows-${status}`)
+    })
+
+    test(`Bank logos disappear when refreshed account access ends: pinned savings tile, detail answers ${status}`, async ({ page }) => {
+      const api = await openDashboard(page, { ...surfaces, accounts: [...base, farSavings], unlisted: [farSavings.id], tiles: [tileOf(farSavings), tileOf(payroll)] })
+      const tile = tileOfId(page, farSavings.id)
+      await expectBank(tile, 'tonik')
+      expect(api.detailGets(farSavings.id)).toBe(1)
+
+      const refused = await refuseDetail(page, farSavings.id, status)
+      // A refetch on focus answers the tiles again: the account is asked for again, once.
+      const reads = api.mock.count('GET', '/dashboard/quick-balances')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect.poll(refused, { message: 'the account is asked for again' }).toBe(1)
+      await page.waitForLoadState('networkidle')
+
+      await expect(tile.getByTestId('quick-balance-name')).toHaveText(farSavings.name)
+      await expect(marks(tile), 'the tile shows no mark').toHaveCount(0)
+      expect(refused(), 'one lookup for the answer').toBe(1)
+      await shot(page, `access-ended-tile-${status}`)
+    })
+  }
+})
+
+test.describe('Quick-balance tiles follow the refreshed tile', () => {
+  test("Quick-balance tiles follow the refreshed tile: its own type decides the cash mark and the network logo", async ({ page }) => {
+    const api = await openDashboard(page, { ...surfaces, tiles: [tileOf(bdoSavings), tileOf(metroCard)] })
+    const savingsTile = tileOfId(page, bdoSavings.id)
+    const cardTile = tileOfId(page, metroCard.id)
+    await expectBank(savingsTile, 'bdo')
+    await expectBank(cardTile, 'metrobank')
+    await expect(cardTile.getByRole('img', { name: 'Mastercard', exact: true }), 'the card tile shows its network').toHaveCount(1)
+
+    // The refreshed tiles carry new types; the account list still holds the old ones.
+    await addRoutes(page, [
+      apiRoute('GET', '/dashboard/quick-balances', {
+        pinned: true,
+        max_tiles: 6,
+        tiles: [{ ...tileOf(bdoSavings), account_type: 'cash' }, { ...tileOf(metroCard), account_type: 'savings', balance: 2500 }],
+      }),
+    ])
+    const reads = api.mock.count('GET', '/dashboard/quick-balances')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+    await expect(savingsTile).toHaveAttribute('data-type', 'cash')
+    await expect(cardTile).toHaveAttribute('data-type', 'savings')
+    await page.waitForLoadState('networkidle')
+
+    expect(await markKinds(savingsTile), 'a tile now cash shows the cash mark and no bank logo').toEqual(['cash'])
+    expect(await markKinds(cardTile), 'a tile no longer credit keeps its bank logo and drops the network logo').toEqual(['metrobank'])
+    await expect(cardTile.locator(CARD_LOGO_ROOT), 'no stale network logo').toHaveCount(0)
+    await shot(page, 'tile-type-refresh')
+  })
+})
+
+// ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
+
+test.describe('Bank logo layout, guards and axe', () => {
+  /** A usual posted row, and a pending row at the widest amount the API keeps (`Numeric(15, 2)`: 13 digits before the point). */
+  const AMOUNTS: { key: string; amount: number; posted: boolean; status: string; text: string }[] = [
+    { key: 'usual amount', amount: 1500, posted: true, status: 'Posted', text: '₱1,500.00' },
+    { key: 'widest amount, pending', amount: 9_999_999_999_999.99, posted: false, status: 'Pending', text: '₱9,999,999,999,999.99' },
+  ]
+
+  /** On a phone the accounts take the row's full width under the date, which stays in view; on a desktop they share its line. */
+  async function expectAccountsLine(page: Page, row: Locator, label: string): Promise<void> {
+    const lines = async () => {
+      const accounts = row.locator('[data-row-accounts]')
+      const date = accounts.locator('xpath=../preceding-sibling::*[1]')
+      await expect(date, 'the date shows').toBeVisible()
+      await expect(date).toHaveText(/^[A-Z][a-z]{2} \d{1,2}(st|nd|rd|th), \d{4}$/)
+      const [d, a] = await Promise.all([date.boundingBox(), accounts.boundingBox()])
+      if (!d || !a) throw new Error('the date or the accounts are not laid out')
+      return { d, a, date }
+    }
+    const phone = await lines()
+    // The date's rendered text, not its box: all of it shows.
+    const [dateText] = await visibleBoxes(phone.date, { text: true })
+    expect(dateText.full, 'the date has rendered text').toBeGreaterThan(40)
+    expect(dateText.visible, `the date's text shows in full (${dateText.visible} of ${dateText.full}px)`).toBeGreaterThanOrEqual(dateText.full - 0.5)
+    expect(phone.a.y, 'the accounts line sits below the date line').toBeGreaterThanOrEqual(phone.d.y + phone.d.height - 0.5)
+    const amount = await row.getByTestId('row-amount').boundingBox()
+    if (!amount) throw new Error('the amount is not laid out')
+    expect(phone.a.y, 'the accounts line sits below the amount').toBeGreaterThanOrEqual(amount.y + amount.height - 0.5)
+    await shot(page, label)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const desktop = await lines()
+    expect(desktop.a.y < desktop.d.y + desktop.d.height && desktop.d.y < desktop.a.y + desktop.a.height, 'on a desktop the accounts share the date\'s line').toBe(true)
+  }
+
+  for (const a of AMOUNTS) {
+    test(`Long transfer names fit on a phone: ${a.key}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      const longFrom = acct({ id: 61, name: 'Bank of the Philippine Islands Maxi-Saver Payroll Account', account_type: 'savings', balance: 90000, bank: 'bpi' })
+      const longTo = acct({ id: 62, name: 'Security Bank All Access Checking Household Fund', account_type: 'checking', balance: 30000, bank: 'security_bank' })
+      const longTransfer: FullTransaction = { ...transfer(9901, 'Household fund top-up', longFrom, longTo), amount: a.amount, is_posted: a.posted }
+      await openTransactions(page, { accounts: [...base, longFrom, longTo], transactions: [longTransfer] })
+      const row = rowOf(page, longTransfer.id)
+      await expect(row.getByTestId('row-amount')).toHaveText(a.text)
+      await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
+      expect(await markKinds(row)).toEqual(['bpi', 'security_bank'])
+      await row.scrollIntoViewIfNeeded()
+      const tiles = await visibleBoxes(row.locator('[data-account-mark="bank"]'))
+      const names = await visibleBoxes(row.locator('[data-row-account-name]'))
+      expect(names.map((n) => n.text)).toEqual([longFrom.name, longTo.name])
+      tiles.forEach((tile, i) => {
+        expect(tile.visible, `logo ${i + 1} shows in full (${tile.visible} of ${tile.full}px)`).toBeGreaterThanOrEqual(tile.full - 0.5)
+        expect(tile.visibleHeight, `logo ${i + 1} shows its full height`).toBeGreaterThanOrEqual(tile.fullHeight - 0.5)
+      })
+      names.forEach((name, i) => {
+        expect(name.cut, `${name.text} is truncated on its own`).toBe(true)
+        expect(name.visible, `${name.text} shows at least 12px (${name.visible}px)`).toBeGreaterThanOrEqual(12)
+        expect(name.left, `${name.text} follows its logo`).toBeGreaterThanOrEqual(tiles[i].right - 0.5)
+      })
+      expect(names[0].right, 'the source name ends before the destination logo: no overlap').toBeLessThanOrEqual(tiles[1].left + 0.5)
+      expect(await accountLine(row), 'both names show beside their logos').toMatch(new RegExp(`^\\[bpi\\]${escape(longFrom.name)} to \\[security_bank\\]${escape(longTo.name)}\\b`))
+      await expectAccountsLine(page, row, `long-transfer-390-${a.key.replace(/ /g, '-')}`)
+    })
+  }
+
+  const SINGLE_CASES: { key: string; account: Account; mark: string }[] = [
+    { key: 'banked account', account: acct({ id: 63, name: 'Bank of the Philippine Islands Maxi-Saver Payroll Account', account_type: 'savings', balance: 90000, bank: 'bpi' }), mark: 'bpi' },
+    { key: 'cash account', account: acct({ id: 64, name: 'Cash on hand for household groceries and errands', account_type: 'cash', balance: 4000 }), mark: 'cash' },
+  ]
+  for (const c of SINGLE_CASES) {
+    for (const a of AMOUNTS) {
+      test(`Long single-account names fit on a phone: ${c.key}, ${a.key}`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 })
+        const entry: FullTransaction = { ...expense(9902, 'Weekly groceries', c.account.id), amount: a.amount, is_posted: a.posted }
+        await openTransactions(page, { accounts: [...base, c.account], transactions: [entry] })
+        const row = rowOf(page, entry.id)
+        await expect(row.getByTestId('row-amount')).toHaveText(a.text)
+        await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
+        expect(await markKinds(row)).toEqual([c.mark])
+        await row.scrollIntoViewIfNeeded()
+        const [mark] = await visibleBoxes(row.locator('[data-account-mark]'))
+        const [name] = await visibleBoxes(row.locator('[data-row-account-name]'))
+        expect(name.text).toBe(c.account.name)
+        expect(mark.visible, `the mark shows in full (${mark.visible} of ${mark.full}px)`).toBeGreaterThanOrEqual(mark.full - 0.5)
+        expect(mark.visibleHeight, 'the mark shows its full height').toBeGreaterThanOrEqual(mark.fullHeight - 0.5)
+        expect(name.visible, `the name shows at least 12px (${name.visible}px)`).toBeGreaterThanOrEqual(12)
+        expect(name.left, 'the name follows its mark').toBeGreaterThanOrEqual(mark.right - 0.5)
+        expect(await accountLine(row), 'the name shows beside its mark').toMatch(new RegExp(`^\\[${c.mark}\\]${escape(c.account.name)}`))
+        await expectAccountsLine(page, row, `long-single-${c.mark}-390-${a.key.replace(/ /g, '-')}`)
+      })
+    }
+  }
+
+  // A 100-character name with no break: it wraps inside its own box, clear of the network logo at the line's end.
+  const UNBROKEN = card({ id: 65, name: 'M'.repeat(100), bank: 'metrobank', card_network: 'mastercard' })
+  const UNBROKEN_SURFACES: { key: string; fixed?: boolean; show: (page: Page) => Promise<{ name: Locator; line: Locator }> }[] = [
+    {
+      key: 'accounts-card',
+      show: async (page) => {
+        await openAccounts(page, { ...surfaces, accounts: [...base, UNBROKEN] })
+        const scope = cardOf(page, UNBROKEN.name)
+        return { name: scope.getByTestId('account-name'), line: scope.locator('[data-account-name-line]') }
+      },
+    },
+    {
+      key: 'account-dialog-header',
+      fixed: true,
+      show: async (page) => {
+        await openAccounts(page, { ...surfaces, accounts: [...base, UNBROKEN] })
+        await cardOf(page, UNBROKEN.name).getByTestId('account-name').click()
+        const scope = accountModal(page)
+        return { name: scope.getByRole('heading', { level: 2, name: UNBROKEN.name, exact: true }), line: scope.locator('[data-account-name-line]') }
+      },
+    },
+    {
+      key: 'account-detail-header',
+      show: async (page) => {
+        await openDetail(page, { ...surfaces, accounts: [...base, UNBROKEN] }, UNBROKEN)
+        const scope = page.getByTestId('account-detail')
+        return { name: page.getByTestId('account-detail-title'), line: scope.locator('[data-account-name-line]') }
+      },
+    },
+  ]
+  for (const s of UNBROKEN_SURFACES) {
+    test(`A long unbroken name stays clear of the network logo: ${s.key}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'a phone check')
+      const { name, line } = await s.show(page)
+      await expect(name).toHaveText(UNBROKEN.name)
+      const network = line.getByRole('img', { name: 'Mastercard', exact: true })
+      await expect(network).toBeVisible()
+      const [n, l] = await Promise.all([name.boundingBox(), network.boundingBox()])
+      if (!n || !l) throw new Error('the name or the network logo is not laid out')
+      expect(n.x + n.width, 'the name box ends before the network logo starts').toBeLessThanOrEqual(l.x + 0.5)
+      expect(n.x < l.x + l.width && l.x < n.x + n.width && n.y < l.y + l.height && l.y < n.y + n.height, 'the name box and the network logo box do not overlap').toBe(false)
+      const ink = await name.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+      expect(ink.scroll, `the name's text stays inside its box (${ink.scroll} of ${ink.client}px)`).toBeLessThanOrEqual(ink.client + 1)
+      if (s.fixed) await viewportShot(page, `unbroken-${s.key}`)
+      else await shot(page, `unbroken-${s.key}`)
+    })
+  }
+
+  test('Bank logos preserve the design guards', async ({ page }) => {
+    const icons = read('e2e/icons.spec.ts')
+    const tokens = read('e2e/tokens-only.spec.ts')
+    // The existing exemptions stand, and nothing is added for the bank logos: they are images, not svg, and the cash
+    // mark is a Phosphor icon through Icon.
+    expect(icons, 'the icon guard skips only the charts and the card logos').toContain('.filter((s) => !s.closest(chart) && !s.matches(logo))')
+    expect(icons).toContain('{ chart: CHART, logo: CARD_LOGO_ROOT }')
+    expect(icons, 'the svg-literal exemptions').toContain('f !== ICON && !CHARTS.includes(f) && f !== CARD_LOGO_SOURCE')
+    expect(icons, 'no bank exemption in the icon guard').not.toMatch(/bankLogo|BankMark|data-bank|account-mark/)
+    expect(tokens, 'the colour allow-list is unchanged').toContain("const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]")
+    expect(tokens, 'no bank exemption in the colour guard').not.toMatch(/bankLogo|BankMark|data-bank|account-mark/)
+    expect(CARD_LOGO_SOURCE).toBe('src/components/cardNetwork/CardNetworkMark.tsx')
+    // The module's code holds no colour literal and no svg literal; the tile colours are tokens in index.css.
+    const hexSource = tokens.match(/const RAW_HEX = \/(.+)\/g/)?.[1]
+    if (!hexSource) throw new Error('tokens-only.spec.ts has no RAW_HEX')
+    const rawHex = new RegExp(hexSource, 'g')
+    const code = fs.readdirSync(path.join(FRONTEND, MODULE)).filter((f) => /\.(ts|tsx|css)$/.test(f)).map((f) => `${MODULE}/${f}`)
+    expect(code.sort()).toEqual([`${MODULE}/BankMark.tsx`, `${MODULE}/banks.ts`])
+    for (const f of code) {
+      expect(read(f).match(rawHex), `${f} holds no colour literal`).toBeNull()
+      expect(read(f), `${f} holds no svg literal`).not.toMatch(/<svg\b/)
+      expect(read(f), `${f} imports no icon package`).not.toMatch(/@phosphor-icons/)
+    }
+    const css = read('src/assets/index.css')
+    expect(css, 'the white tile is a token').toMatch(/--logo-tile: 255 255 255;/)
+    expect(css, 'the cash tile is a token').toMatch(/--cash-tile: /)
+    // In the page, every svg but the charts and the card logos is a 20px Phosphor icon: the cash mark's too.
+    await openAccounts(page, surfaces)
+    await expectCash(cardOf(page, cash.name))
+    const facts = await page.evaluate((root) => {
+      const svgs = Array.from(document.querySelectorAll('svg')).filter((s) => !s.matches(root))
+      return {
+        offGrid: svgs.filter((s) => s.getAttribute('viewBox') !== '0 0 256 256').map((s) => s.getAttribute('data-icon') ?? s.outerHTML.slice(0, 60)),
+        offSize: svgs.filter((s) => s.getAttribute('width') !== '20' || s.getAttribute('height') !== '20').map((s) => s.getAttribute('data-icon')),
+        cash: Array.from(document.querySelectorAll('[data-account-mark="cash"] svg')).map((s) => `${s.getAttribute('data-icon')} ${Math.round(s.getBoundingClientRect().width)}x${Math.round(s.getBoundingClientRect().height)}`),
+        bankSvgs: document.querySelectorAll('[data-account-mark="bank"] svg').length,
+      }
+    }, CARD_LOGO_ROOT)
+    expect(facts.offGrid, 'svgs off the Phosphor grid').toEqual([])
+    expect(facts.offSize, 'svgs not sized 20').toEqual([])
+    expect(facts.cash.length, 'the page shows the cash mark').toBeGreaterThan(0)
+    expect(new Set(facts.cash), 'the cash mark is the 20px Money icon').toEqual(new Set(['cash 20x20']))
+    expect(facts.bankSvgs, 'no bank logo is drawn as svg').toBe(0)
+    await shot(page, 'guards')
+  })
+
+  const AXE: { key: string; open: (page: Page) => Promise<unknown> }[] = [
+    { key: 'accounts', open: (page) => openAccounts(page, surfaces) },
+    {
+      key: 'account dialog',
+      open: async (page) => {
+        await openAccounts(page, surfaces)
+        await cardOf(page, metroCard.name).getByTestId('account-name').click()
+        await expectBank(accountModal(page), 'metrobank')
+      },
+    },
+    { key: 'account detail', open: (page) => openDetail(page, surfaces, bdoSavings) },
+    { key: 'dashboard', open: (page) => openDashboard(page, surfaces) },
+    { key: 'transactions and Due', open: (page) => openDue(page, surfaces) },
+    {
+      key: 'account form',
+      open: async (page) => {
+        await openAccounts(page, surfaces)
+        await startEdit(page, bdoSavings.name)
+        await expect(bankSelect(page), 'the Bank select is visible before the scan').toBeVisible()
+      },
+    },
+  ]
+  for (const s of AXE) {
+    test(`Bank logo surfaces and form pass axe: ${s.key}`, async ({ page }) => {
+      await s.open(page)
+      await expect(page.locator(BANK_OR_CASH).first()).toBeVisible()
+      expect(await a11y(page), 'no critical axe finding').toEqual([])
+    })
+  }
+})
+
+// ─── AC8 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('Bank logo notice ships with the app', async ({ page }) => {
+  const notice = fs.readFileSync(path.join(FRONTEND, MODULE, 'NOTICE.md'))
+  const text = notice.toString('utf8')
+  // The production build serves the notice byte for byte.
+  const response = await page.request.get('/licenses/bank-logos.txt')
+  expect(response.status()).toBe(200)
+  expect(digest('sha256', await response.body()), 'the served file is byte-identical to NOTICE.md').toBe(digest('sha256', notice))
+  expect(fs.readFileSync(path.join(FRONTEND, 'public/licenses/bank-logos.txt')).equals(notice), 'the public copy is NOTICE.md').toBe(true)
+  const built = path.join(FRONTEND, 'node_modules/.e2e-dist', process.env.E2E_PORT ?? '4317', 'licenses/bank-logos.txt')
+  expect(fs.existsSync(built), 'the notice is in the build output').toBe(true)
+  expect(fs.readFileSync(built).equals(notice), 'the built file is NOTICE.md').toBe(true)
+  // What it says.
+  expect(text, 'the trademark and no-affiliation notice').toContain('Bank and e-wallet logos are trademarks of their owners. Tally & Trace is not affiliated with or endorsed by them.')
+  expect(text, 'removal requests are honoured').toMatch(/A logo owner's request to remove its logo will be honoured/)
+  expect(text, 'the CC BY 4.0 licence URL').toContain('https://creativecommons.org/licenses/by/4.0/')
+  expect(text, 'the BPI credit').toContain('Bank of the Philippine Islands, via Wikimedia Commons')
+  expect(text, 'the Maya credit').toContain('Maya Bank, Inc. and PayMaya Philippines, Inc., via Wikimedia Commons')
+  expect(text, "BPI's changes").toMatch(/## BPI's changes[\s\S]*viewBox="95 170 604 272"[\s\S]*`<style>` block is removed[\s\S]*fill="#B11116"[\s\S]*fill="#DCB91C"/)
+  const entries = noticeEntries()
+  expect(entries.size, 'one entry per file').toBe(18)
+  for (const b of BANKS) {
+    const entry = entries.get(b.file) ?? ''
+    expect.soft(entry, `${b.file}: key`).toContain(`- Key: \`${b.key}\``)
+    expect.soft(entry, `${b.file}: source URL`).toContain(`- Source: ${SOURCES[b.key]}`)
+    expect.soft(entry, `${b.file}: retrieval date`).toContain('- Retrieved: 2026-12-02')
+    expect.soft(entry, `${b.file}: shipped digest`).toMatch(/^- Shipped SHA-256: [0-9a-f]{64}$/m)
+    expect.soft(entry, `${b.file}: source digest`).toMatch(/^- Source SHA-(1|256)[^:]*: [0-9a-f]{40,64}$/m)
+    expect.soft(entry, `${b.file}: rights basis`).toMatch(/^- Basis: \S.+$/m)
+    if (PINNED[b.key].algorithm === 'sha1' || b.key === 'bpi') expect.soft(entry, `${b.file}: Commons file page`).toContain('https://commons.wikimedia.org/wiki/File:')
+  }
+  expect(entries.get('bpi.svg'), 'BPI keeps its upstream SHA-1').toContain('15e8050c4723f6ead50d8a25739a8224d80fa71f')
+  // The rights basis the owner settled for the logos with no open licence on the mark itself.
+  expect(entries.get('pnb.svg'), "PNB's basis").toContain("- Basis: Tagged on Commons as public domain (Philippine government work); a 2023 redraw of PNB's mark; shown only to identify the account's bank.")
+  expect(entries.get('hsbc.svg'), "HSBC's basis").toContain("- Basis: Simple Icons' CC0 dedication covers any rights Simple Icons holds in the drawing; HSBC's trademark rights are reserved; shown only to identify the account's bank.")
+  expect(entries.get('hsbc.svg'), 'the Simple Icons disclaimer').toContain('https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md')
+  expect(entries.get('hsbc.svg'), "HSBC's brand terms").toContain('https://www.hsbc.com/terms-and-conditions')
+  for (const file of ['cimb.svg', 'tonik.svg', 'maribank.png']) {
+    expect.soft(entries.get(file), `${file}: nominative basis`).toContain("- Basis: No licence; trademark shown only to identify the account's bank (nominative use).")
+  }
+  await page.goto('/licenses/bank-logos.txt')
+  await shot(page, 'notice')
+})

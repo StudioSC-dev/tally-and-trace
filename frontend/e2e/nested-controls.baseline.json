@@ -5599,7 +5599,7 @@
         },
         {
           "text": "Cash on hand",
-          "x": 177,
+          "x": 225,
           "y": 32,
           "w": 73,
           "h": 15,
@@ -5607,7 +5607,7 @@
         },
         {
           "text": "Groceries",
-          "x": 262,
+          "x": 310,
           "y": 32,
           "w": 52,
           "h": 15,
@@ -5615,7 +5615,7 @@
         },
         {
           "text": "·",
-          "x": 314,
+          "x": 362,
           "y": 32,
           "w": 10,
           "h": 15,
@@ -5623,7 +5623,7 @@
         },
         {
           "text": "Expense",
-          "x": 324,
+          "x": 372,
           "y": 32,
           "w": 47,
           "h": 15,
@@ -5743,6 +5743,13 @@
           "w": 8,
           "h": 8,
           "style": "rgb(42, 100, 64) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 177,
+          "y": 32,
+          "w": 44,
+          "h": 16,
+          "style": "rgb(214, 222, 211) | none | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 4px | 4px | 4px | 4px | none | 1"
         }
       ],
       "hover": "rgb(214, 222, 211)",
@@ -6100,7 +6107,7 @@
         },
         {
           "text": "Cash on hand",
-          "x": 177,
+          "x": 225,
           "y": 32,
           "w": 73,
           "h": 15,
@@ -6108,7 +6115,7 @@
         },
         {
           "text": "Dining out",
-          "x": 262,
+          "x": 310,
           "y": 32,
           "w": 55,
           "h": 15,
@@ -6116,7 +6123,7 @@
         },
         {
           "text": "·",
-          "x": 317,
+          "x": 365,
           "y": 32,
           "w": 10,
           "h": 15,
@@ -6124,7 +6131,7 @@
         },
         {
           "text": "Expense",
-          "x": 327,
+          "x": 375,
           "y": 32,
           "w": 47,
           "h": 15,
@@ -6153,6 +6160,13 @@
           "w": 8,
           "h": 8,
           "style": "rgb(42, 100, 64) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 177,
+          "y": 32,
+          "w": 44,
+          "h": 16,
+          "style": "rgb(214, 222, 211) | none | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 4px | 4px | 4px | 4px | none | 1"
         }
       ],
       "hover": "rgb(214, 222, 211)",
@@ -8026,7 +8040,7 @@
       "y": 453,
       "sy": 1,
       "w": 364,
-      "h": 65,
+      "h": 81,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
       "texts": [
         {
@@ -8071,32 +8085,32 @@
         },
         {
           "text": "Cash on hand",
-          "x": 177,
-          "y": 36,
+          "x": 64,
+          "y": 52,
           "w": 73,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "Groceries",
-          "x": 262,
-          "y": 36,
+          "x": 149,
+          "y": 52,
           "w": 52,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "·",
-          "x": 314,
-          "y": 36,
+          "x": 201,
+          "y": 52,
           "w": 10,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "Expense",
-          "x": 324,
-          "y": 36,
+          "x": 211,
+          "y": 52,
           "w": 47,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 500 | normal | 16px | normal | none | none | clip | 1"
@@ -8104,10 +8118,10 @@
         {
           "text": "₱1,850.00",
           "x": 260,
-          "y": 20,
+          "y": 12,
           "w": 88,
           "h": 23,
-          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 24px | normal | none | none | clip | 1"
         }
       ],
       "boxes": [
@@ -8115,7 +8129,7 @@
           "x": 0,
           "y": 0,
           "w": 364,
-          "h": 65,
+          "h": 81,
           "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 5px | 5px | 0px | 0px | none | 1"
         },
         {
@@ -8131,6 +8145,13 @@
           "w": 8,
           "h": 8,
           "style": "rgb(42, 100, 64) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 16,
+          "y": 52,
+          "w": 44,
+          "h": 16,
+          "style": "rgb(214, 222, 211) | none | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 4px | 4px | 4px | 4px | none | 1"
         }
       ],
       "hover": "rgb(214, 222, 211)",
@@ -8139,8 +8160,8 @@
     {
       "name": "Netflix Standard",
       "x": 13,
-      "y": 518,
-      "sy": 66,
+      "y": 534,
+      "sy": 82,
       "w": 364,
       "h": 65,
       "row": "rgb(214, 222, 211) | 1 | 12px | 16px | 12px | 16px",
@@ -8248,8 +8269,8 @@
     {
       "name": "Jollibee, pending",
       "x": 13,
-      "y": 583,
-      "sy": 131,
+      "y": 599,
+      "sy": 147,
       "w": 364,
       "h": 65,
       "row": "rgb(214, 222, 211) | 1 | 12px | 16px | 12px | 16px",
@@ -8341,8 +8362,8 @@
     {
       "name": "Puregold weekly groceries",
       "x": 13,
-      "y": 648,
-      "sy": 196,
+      "y": 664,
+      "sy": 212,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -8456,10 +8477,10 @@
     {
       "name": "Lunch, Kanto Freestyle",
       "x": 13,
-      "y": 713,
-      "sy": 261,
+      "y": 729,
+      "sy": 277,
       "w": 364,
-      "h": 65,
+      "h": 81,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
       "texts": [
         {
@@ -8488,32 +8509,32 @@
         },
         {
           "text": "Cash on hand",
-          "x": 177,
-          "y": 36,
+          "x": 64,
+          "y": 52,
           "w": 73,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "Dining out",
-          "x": 262,
-          "y": 36,
+          "x": 149,
+          "y": 52,
           "w": 55,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "·",
-          "x": 317,
-          "y": 36,
+          "x": 204,
+          "y": 52,
           "w": 10,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
         },
         {
           "text": "Expense",
-          "x": 327,
-          "y": 36,
+          "x": 214,
+          "y": 52,
           "w": 47,
           "h": 15,
           "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 500 | normal | 16px | normal | none | none | clip | 1"
@@ -8521,10 +8542,10 @@
         {
           "text": "₱420.00",
           "x": 276,
-          "y": 20,
+          "y": 12,
           "w": 72,
           "h": 23,
-          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 26px | normal | none | none | clip | 1"
+          "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 18px | 700 | normal | 24px | normal | none | none | clip | 1"
         }
       ],
       "boxes": [
@@ -8532,7 +8553,7 @@
           "x": 0,
           "y": 0,
           "w": 364,
-          "h": 65,
+          "h": 81,
           "style": "rgba(0, 0, 0, 0) | none | 0px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 0px solid rgb(188, 201, 184) | 0px | 0px | 0px | 0px | none | 1"
         },
         {
@@ -8541,6 +8562,13 @@
           "w": 8,
           "h": 8,
           "style": "rgb(42, 100, 64) | none | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 0px solid rgb(229, 231, 235) | 9999px | 9999px | 9999px | 9999px | none | 1"
+        },
+        {
+          "x": 16,
+          "y": 52,
+          "w": 44,
+          "h": 16,
+          "style": "rgb(214, 222, 211) | none | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 1px solid rgb(188, 201, 184) | 4px | 4px | 4px | 4px | none | 1"
         }
       ],
       "hover": "rgb(214, 222, 211)",
@@ -8549,8 +8577,8 @@
     {
       "name": "Grab to Makati",
       "x": 13,
-      "y": 778,
-      "sy": 326,
+      "y": 810,
+      "sy": 358,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -8642,8 +8670,8 @@
     {
       "name": "Mercury Drug",
       "x": 13,
-      "y": 843,
-      "sy": 391,
+      "y": 875,
+      "sy": 423,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -8735,8 +8763,8 @@
     {
       "name": "Meralco February bill",
       "x": 13,
-      "y": 908,
-      "sy": 456,
+      "y": 940,
+      "sy": 488,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -8850,8 +8878,8 @@
     {
       "name": "Palengke, Marikina market",
       "x": 13,
-      "y": 973,
-      "sy": 521,
+      "y": 1005,
+      "sy": 553,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -8981,8 +9009,8 @@
     {
       "name": "Netflix Standard",
       "x": 13,
-      "y": 1038,
-      "sy": 586,
+      "y": 1070,
+      "sy": 618,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9074,8 +9102,8 @@
     {
       "name": "Move to emergency fund",
       "x": 13,
-      "y": 1103,
-      "sy": 651,
+      "y": 1135,
+      "sy": 683,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9191,8 +9219,8 @@
     {
       "name": "Dinner, Manam",
       "x": 13,
-      "y": 1168,
-      "sy": 716,
+      "y": 1200,
+      "sy": 748,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9306,8 +9334,8 @@
     {
       "name": "Logo design, Kapé Co.",
       "x": 13,
-      "y": 1233,
-      "sy": 781,
+      "y": 1265,
+      "sy": 813,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9399,8 +9427,8 @@
     {
       "name": "PLDT Fibr",
       "x": 13,
-      "y": 1298,
-      "sy": 846,
+      "y": 1330,
+      "sy": 878,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9514,8 +9542,8 @@
     {
       "name": "S&R bulk run",
       "x": 13,
-      "y": 1363,
-      "sy": 911,
+      "y": 1395,
+      "sy": 943,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9629,8 +9657,8 @@
     {
       "name": "Shell V-Power",
       "x": 13,
-      "y": 1428,
-      "sy": 976,
+      "y": 1460,
+      "sy": 1008,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9722,8 +9750,8 @@
     {
       "name": "Spotify Duo",
       "x": 13,
-      "y": 1493,
-      "sy": 1041,
+      "y": 1525,
+      "sy": 1073,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9815,8 +9843,8 @@
     {
       "name": "Water refill, 4 gallons",
       "x": 13,
-      "y": 1558,
-      "sy": 1106,
+      "y": 1590,
+      "sy": 1138,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -9946,8 +9974,8 @@
     {
       "name": "Coffee, Yardstick",
       "x": 13,
-      "y": 1623,
-      "sy": 1171,
+      "y": 1655,
+      "sy": 1203,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -10039,8 +10067,8 @@
     {
       "name": "Yaya salary, Feb 16–28",
       "x": 13,
-      "y": 1688,
-      "sy": 1236,
+      "y": 1720,
+      "sy": 1268,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -10170,8 +10198,8 @@
     {
       "name": "Household fund, March",
       "x": 13,
-      "y": 1753,
-      "sy": 1301,
+      "y": 1785,
+      "sy": 1333,
       "w": 364,
       "h": 65,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",
@@ -10301,8 +10329,8 @@
     {
       "name": "March rent",
       "x": 13,
-      "y": 1818,
-      "sy": 1366,
+      "y": 1850,
+      "sy": 1398,
       "w": 364,
       "h": 64,
       "row": "rgba(0, 0, 0, 0) | 1 | 12px | 16px | 12px | 16px",

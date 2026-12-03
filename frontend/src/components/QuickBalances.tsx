@@ -9,8 +9,9 @@ import { Skeleton } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
-import { shownNetwork } from './cardNetwork/networks'
 import { useAccountLookup } from './cardNetwork/useAccountLookup'
+import { AccountMark } from './bankLogo/BankMark'
+import type { MarkHolder } from './bankLogo/banks'
 
 const TONE: Record<TileLine['tone'], string> = {
   normal: 'text-ink',
@@ -31,7 +32,10 @@ function LineView({ line, headline }: { line: TileLine; headline: boolean }) {
 
 function Tile({ tile, defaultCurrency, noLimit, account }: { tile: QuickBalanceTile; defaultCurrency: string; noLimit: boolean; account: Account | undefined }) {
   const lines = tileLines(tile, { noLimit, money: formatSigned })
-  const name = <p className="text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
+  // The tile's own type decides the cash mark and whether a network shows, so a refreshed tile is never marked by the
+  // type a cached account still holds; the bank and the network come from the account.
+  const mark: MarkHolder = { account_type: tile.account_type, bank: account?.bank ?? null, card_network: account?.card_network ?? null }
+  const name = <p className="min-w-0 text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
   return (
     <Link
       to="/accounts/$accountId"
@@ -46,15 +50,12 @@ function Tile({ tile, defaultCurrency, noLimit, account }: { tile: QuickBalanceT
           {tileGroupLabel(tile)}
           {tile.currency !== defaultCurrency && <span className="ml-2" data-testid="quick-balance-currency">{tile.currency}</span>}
         </p>
-        {/* A card's network logo sits beside its name (STU-813). */}
-        {tile.account_type === 'credit' && shownNetwork(account) !== null ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <AccountNetworkMark account={account} size="meta" className="shrink-0" />
-            {name}
-          </div>
-        ) : (
-          name
-        )}
+        {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
+        <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+          <AccountMark account={mark} size="meta" />
+          {name}
+          {tile.account_type === 'credit' && <AccountNetworkMark account={mark} size="meta" className="ml-auto shrink-0" />}
+        </div>
       </div>
       <div className="min-w-0 space-y-0.5 text-right" data-testid="quick-balance-figures">
         {lines.map((line, index) => (
@@ -256,10 +257,11 @@ export function QuickBalances() {
   const [editing, setEditing] = useState(false)
   const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
-  // A card tile's network comes from the account list, or from the card itself when the list does not hold it, asked
-  // again with each answer of the tiles (a refetch on focus, say), known by its request's id.
-  const cardIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type === 'credit').map((t) => t.account_id), [data])
-  const accountOf = useAccountLookup(accountsPage?.items, cardIds, isSuccess && !isFetching ? requestId : undefined)
+  // A tile's bank and a card tile's network come from the account list, or from the account itself when the list does
+  // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash
+  // tile needs no lookup: its mark is the cash mark.
+  const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
+  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.

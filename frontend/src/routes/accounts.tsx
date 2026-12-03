@@ -2,8 +2,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
-import type { CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
+import { BANKS, groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from '../components/PickerOptGroups'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -35,8 +35,9 @@ import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { withSelection } from '../utils/selection'
 import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
-import { CARD_NETWORK_NAMES, CARD_NETWORKS, shownNetwork } from '../components/cardNetwork/networks'
+import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/networks'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { AccountMark } from '../components/bankLogo/BankMark'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
@@ -75,26 +76,26 @@ const TYPE_LABELS: Record<Account['account_type'], string> = {
 }
 
 /**
- * The card's name row: a credit card's network logo beside its name (the slot stays empty for a card with no
- * network), the name, the type and currency as quiet meta, and the status as a dot and a word.
+ * The card's name row: the account's bank logo (or the cash mark) left of its name (the slot stays empty without one),
+ * the name, and a credit card's network logo at the line's right edge (STU-815); then the type and currency as quiet
+ * meta, and the status as a dot and a word.
  */
 function CardHeading({ account }: { account: Account }) {
   const active = isAccountActive(account)
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-2">
-        {account.account_type === 'credit' && (
-          <span className="shrink-0 empty:hidden" data-testid="account-logo-slot">
-            <AccountNetworkMark account={account} />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+          <span className="flex shrink-0 empty:hidden" data-testid="account-logo-slot">
+            <AccountMark account={account} />
           </span>
-        )}
-        <div className="min-w-0">
-          <p className={`text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
-          <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
-            <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
-            <span data-testid="account-currency">{account.currency}</span>
-          </p>
+          <p className={`min-w-0 break-words text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
+          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
         </div>
+        <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
+          <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
+          <span data-testid="account-currency">{account.currency}</span>
+        </p>
       </div>
       <StatusText tone={active ? 'ok' : 'muted'} className="shrink-0" data-testid="account-status">
         {active ? 'Active' : 'Inactive'}
@@ -496,6 +497,8 @@ const blankForm = (currency: CurrencyCode) => ({
   shares_limit_with_account_id: undefined as number | undefined,
   // A credit card's network; null is none. Sent for credit cards only (STU-813).
   card_network: null as CardNetwork | null,
+  // The account's bank or e-wallet; null is none. Never sent for cash, which has none (STU-815).
+  bank: null as Bank | null,
   due_date: undefined as number | undefined,
   billing_cycle_start: undefined as number | undefined,
   currency,
@@ -801,8 +804,9 @@ export function AccountsPage() {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, ...payload } = formData
+      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, bank, ...payload } = formData
       const isCredit = formData.account_type === 'credit'
+      const isCash = formData.account_type === 'cash'
       if (!isLoan) {
         for (const field of LOAN_FIELDS) delete payload[field]
       }
@@ -838,6 +842,9 @@ export function AccountsPage() {
             ...(changedLink ? { shares_limit_with_account_id: link } : {}),
             // The network goes only when it changes, and only on a card; None sends null to clear it.
             ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
+            // The bank goes only when it changes, and never for cash (the API clears it on a change to cash); None
+            // sends null to clear it.
+            ...(!isCash && bank !== (editing.bank ?? null) ? { bank } : {}),
             ...changedRule(editing),
             ...(isLoan
               ? {
@@ -858,6 +865,7 @@ export function AccountsPage() {
           is_active: isActive,
           tag_ids: selectedTagIds,
           ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
+          ...(!isCash && bank !== null ? { bank } : {}),
           ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
         }).unwrap()
       }
@@ -910,6 +918,7 @@ export function AccountsPage() {
       credit_limit: account.credit_limit ?? undefined,
       shares_limit_with_account_id: account.shares_limit_with_account_id ?? undefined,
       card_network: account.card_network ?? null,
+      bank: account.bank ?? null,
       due_date: account.due_date,
       billing_cycle_start: account.billing_cycle_start,
       currency: (account.currency as CurrencyCode) || defaultCurrency,
@@ -1128,15 +1137,13 @@ export function AccountsPage() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
-                {shownNetwork(actionAccount) !== null ? (
-                  <div className="flex items-center gap-2">
-                    <AccountNetworkMark account={actionAccount} className="shrink-0" />
-                    <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
-                  </div>
-                ) : (
-                  <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
-                )}
+              <div className="min-w-0 flex-1">
+                {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
+                <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+                  <AccountMark account={actionAccount} />
+                  <h2 className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                  <AccountNetworkMark account={actionAccount} className="ml-auto shrink-0" />
+                </div>
                 <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
                 {(actionAccount.is_spending_wallet || actionAccount.my_role !== 'owner') && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -1375,6 +1382,24 @@ export function AccountsPage() {
                   <p className="mt-1 text-xs text-muted">A loan account keeps its type.</p>
                 )}
               </div>
+
+              {/* Any account but cash may name its bank or e-wallet (STU-815); its logo shows beside the name. */}
+              {formData.account_type !== 'cash' && (
+                <div>
+                  <label className="label" htmlFor="account-form-bank">Bank</label>
+                  <select
+                    id="account-form-bank"
+                    value={formData.bank ?? ''}
+                    onChange={(e) => setFormData({ ...formData, bank: BANKS.find((b) => b.key === e.target.value)?.key ?? null })}
+                    className="select-field focus-ring"
+                  >
+                    <option value="">None</option>
+                    {BANKS.map((b) => (
+                      <option key={b.key} value={b.key}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               
               {formData.account_type !== 'credit' && formData.account_type !== 'loan' && (
                 <div>

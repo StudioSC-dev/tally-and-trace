@@ -46,6 +46,12 @@ interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** Let the meta lines wrap rather than cut, for a row with no opener: every fact it carries stays readable. */
   wrap?: boolean
   /**
+   * On a phone, the meta line and every line under it take the row's full width under the title and the amount, and
+   * the meta line's own parts are its flex items, so a part may take a line of its own (`basis-full`): for a row whose
+   * meta must never be cut beside a wide amount (STU-815). From `sm` up the row is laid out as any other.
+   */
+  wideMeta?: boolean
+  /**
    * Opens the row's record. The title becomes a button named after it, and its hit area stretches over the whole row
    * (`.row-open`), so a click anywhere but the row's own controls opens the record. The row itself is not a control,
    * so its controls (the actions, a detail's buttons, the "+N") are never inside another one.
@@ -61,7 +67,7 @@ interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
  * controls, then the amount. A row with one meta line is 56px between rules on desktop and 64px
  * on a phone. A row that opens its record takes `onOpen`; other attributes pass through to the `<article>`.
  */
-export function Row({ title, badges, tags = [], meta, status, details = [], actions, amount, kind, wrap = false, onOpen, openDisabled = false, className = '', ...rest }: RowProps) {
+export function Row({ title, badges, tags = [], meta, status, details = [], actions, amount, kind, wrap = false, wideMeta = false, onOpen, openDisabled = false, className = '', ...rest }: RowProps) {
   const lines = details.filter((d) => d !== undefined && d !== null && d !== false && d !== '')
   const lineRef = useRef<HTMLDivElement>(null)
   const rulerRef = useRef<HTMLSpanElement>(null)
@@ -108,6 +114,19 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
   const hidden = tags.slice(shown)
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
   const cut = wrap ? 'break-words' : 'truncate'
+  // `wideMeta` on a phone: a grid with the title and the amount (and any actions) on its first line, and each line under
+  // the title across the whole row; the left column's box and the meta text's box drop out (`contents`). The amount's
+  // figure takes the title's 24px line (rather than its own 26px), so the first line keeps the title line's height.
+  const wide = {
+    grid: wideMeta ? `max-sm:grid max-sm:gap-x-3 max-sm:gap-y-0 ${actions !== undefined ? 'max-sm:grid-cols-[minmax(0,1fr)_auto_auto]' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'}` : '',
+    left: wideMeta ? 'max-sm:contents' : '',
+    first: wideMeta ? 'max-sm:col-start-1 max-sm:row-start-1' : '',
+    line: wideMeta ? 'max-sm:col-span-full' : '',
+    metaLine: wideMeta ? 'max-sm:col-span-full max-sm:flex-wrap max-sm:gap-y-0' : '',
+    metaText: wideMeta ? 'max-sm:contents' : '',
+    trailing: wideMeta ? 'max-sm:row-start-1' : '',
+    amount: wideMeta ? 'max-sm:[&>*]:leading-6' : '',
+  }
   return (
     <article
       className={`block rounded-none border-b border-line px-4 py-3 last:border-b-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:py-2 ${onOpen ? 'row-opener relative' : ''} ${className}`}
@@ -115,9 +134,9 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
       data-testid="row"
       data-row-kind={kind}
     >
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div ref={lineRef} className="flex min-w-0 items-center gap-2">
+      <div className={`flex items-center gap-3 ${wide.grid}`}>
+        <div className={`min-w-0 flex-1 ${wide.left}`}>
+          <div ref={lineRef} className={`flex min-w-0 items-center gap-2 ${wide.first}`}>
             {onOpen ? (
               <button
                 type="button"
@@ -173,37 +192,37 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
             )}
           </div>
           {status !== undefined ? (
-            <div data-testid="row-meta" className="flex min-w-0 items-center gap-3 text-xs text-muted">
+            <div data-testid="row-meta" className={`flex min-w-0 items-center gap-3 text-xs text-muted ${wide.metaLine}`}>
               {status}
-              {meta !== undefined && <p className={`${cut} min-w-0 space-x-3`}>{meta}</p>}
+              {meta !== undefined && <p className={`${cut} min-w-0 space-x-3 ${wide.metaText}`}>{meta}</p>}
             </div>
           ) : (
             meta !== undefined && (
-              <p data-testid="row-meta" className={`${cut} space-x-3 text-xs text-muted`}>
+              <p data-testid="row-meta" className={`${cut} space-x-3 text-xs text-muted ${wide.line}`}>
                 {meta}
               </p>
             )
           )}
           {open && hidden.length > 0 && (
-            <div id={restId} data-testid="row-meta" data-row-tags-rest className="mt-1 flex flex-wrap items-center gap-1.5">
+            <div id={restId} data-testid="row-meta" data-row-tags-rest className={`mt-1 flex flex-wrap items-center gap-1.5 ${wide.line}`}>
               {hidden.map((tag) => (
                 <TagChip key={tag.id} tag={tag} />
               ))}
             </div>
           )}
           {lines.map((line, i) => (
-            <div key={i} data-testid="row-meta" className="mt-1 break-words text-xs text-body">
+            <div key={i} data-testid="row-meta" className={`mt-1 break-words text-xs text-body ${wide.line}`}>
               {line}
             </div>
           ))}
         </div>
         {actions !== undefined && (
-          <div data-testid="row-actions" className="row-actions flex shrink-0 items-center gap-2">
+          <div data-testid="row-actions" className={`row-actions flex shrink-0 items-center gap-2 ${wide.trailing}`}>
             {actions}
           </div>
         )}
         {amount !== undefined && (
-          <div data-testid="row-amount" className="shrink-0 text-right">
+          <div data-testid="row-amount" className={`shrink-0 text-right ${wide.trailing} ${wide.amount}`}>
             {amount}
           </div>
         )}
