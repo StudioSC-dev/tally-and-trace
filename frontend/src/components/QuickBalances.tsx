@@ -255,7 +255,8 @@ export function QuickBalances() {
   const { currencyCode } = useCurrency()
   const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
   const [editing, setEditing] = useState(false)
-  const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
+  // Refetched on focus with the tiles, so a listed tile's bank and network follow an edit made elsewhere.
+  const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 }, { refetchOnFocus: true })
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
   // A tile's bank and a card tile's network come from the account list, or from the account itself when the list does
   // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash

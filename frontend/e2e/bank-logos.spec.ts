@@ -250,6 +250,8 @@ interface Api {
   put: (id: number) => Record<string, unknown>[]
   /** The account as the store now holds it. */
   stored: (id: number) => Account | undefined
+  /** Replaces the stored account, as an edit elsewhere would: the list and its detail answer it from now on. */
+  set: (account: Account) => void
   /** Refuses the next `PUT /accounts/{id}` with a 422, as the API refuses a bad bank. */
   refuseNextPut: (id: number) => void
 }
@@ -368,6 +370,7 @@ async function fake(page: Page, world: World): Promise<Api> {
     createdIds: () => [...createdIds],
     put: (id) => [...(puts.get(id) ?? [])],
     stored: (id) => store.get(id),
+    set: (account) => void store.set(account.id, account),
     refuseNextPut: (id) => void refused.add(id),
   }
 }
@@ -1268,6 +1271,59 @@ test.describe('Quick-balance tiles follow the refreshed tile', () => {
     await expect(cardTile.locator(CARD_LOGO_ROOT), 'no stale network logo').toHaveCount(0)
     await shot(page, 'tile-type-refresh')
   })
+})
+
+// ─── STU-816 ────────────────────────────────────────────────────────────────────────────────────
+
+/** What a quick-balance tile shows apart from its logos: its name, its figures and where it links. */
+const tileIdentity = async (tile: Locator): Promise<{ name: string; figures: string; href: string | null }> => ({
+  name: await tile.getByTestId('quick-balance-name').innerText(),
+  figures: await tile.getByTestId('quick-balance-figures').innerText(),
+  href: await tile.getAttribute('href'),
+})
+
+/** A pinned account whose bank (and a card's network) changes or is cleared, and the marks its tile shows before and after. */
+interface RefreshCase {
+  key: string
+  account: Account
+  changed: Pick<Account, 'bank' | 'card_network'>
+  before: string[]
+  after: string[]
+}
+
+const LISTED_CASES: RefreshCase[] = [
+  { key: 'pinned savings, changed', account: bdoSavings, changed: { bank: 'bpi' }, before: ['bdo'], after: ['bpi'] },
+  { key: 'pinned savings, cleared', account: bdoSavings, changed: { bank: null }, before: ['bdo'], after: [] },
+  { key: 'pinned card, changed', account: metroCard, changed: { bank: 'bpi', card_network: 'visa' }, before: ['metrobank', 'mastercard'], after: ['bpi', 'visa'] },
+  { key: 'pinned card, cleared', account: metroCard, changed: { bank: null, card_network: null }, before: ['metrobank', 'mastercard'], after: [] },
+]
+
+const slug = (s: string): string => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+
+test.describe('Focus refresh updates logos for listed quick-balance accounts', () => {
+  for (const c of LISTED_CASES) {
+    test(`Focus refresh updates logos for listed quick-balance accounts: ${c.key}`, async ({ page }) => {
+      const api = await openDashboard(page, { ...surfaces, tiles: [tileOf(c.account), tileOf(payroll)] })
+      const tile = tileOfId(page, c.account.id)
+      expect(await markKinds(tile), 'the logos at page load').toEqual(c.before)
+      const identity = await tileIdentity(tile)
+
+      // The account is edited elsewhere; the tiles answer again on focus, unchanged.
+      api.set({ ...c.account, ...c.changed })
+      const reads = api.mock.count('GET', '/dashboard/quick-balances')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logos" }).toEqual(c.after)
+      if (c.changed.bank) await expectBank(tile, c.changed.bank)
+      if (c.changed.card_network) await expect(tile.locator(`${CARD_LOGO_ROOT}[data-card-network="${c.changed.card_network}"]`)).toBeVisible()
+      await page.waitForLoadState('networkidle')
+
+      expect(await markKinds(tile), 'no stale logo comes back').toEqual(c.after)
+      expect(await tileIdentity(tile), 'the name, figures and link stay the same').toEqual(identity)
+      expect(api.detailIds(), 'a listed account is never looked up').toEqual([])
+      await shot(page, `focus-refresh-listed-${slug(c.key)}`)
+    })
+  }
 })
 
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
