@@ -28,7 +28,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick, chipOf } = require('./_picker.cjs')
+const { pick, chipOf, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -83,7 +83,9 @@ const postedBox = (modal) => modal.getByRole('checkbox', { name: 'Mark as posted
 const recurringSelect = (modal) => modal.locator('select:has(option[value=""])')
 const chip = chipOf
 // The dialog's pickers are compact (STU-580): a chosen value shows as one line, 'true' when it starts with `name`.
+// Account and Destination are the account dropdown (STU-818): its trigger shows the chosen account's name.
 const chosen = async (group, name) => {
+  if ((await group.getAttribute('data-account-select-trigger')) !== null) return (await accountShown(group)).startsWith(name) ? 'true' : 'false'
   const line = group.locator('[data-picker-value]')
   return (await line.count()) === 1 && ((await line.textContent()) || '').trim().startsWith(name) ? 'true' : 'false'
 }
@@ -199,11 +201,10 @@ async function openPage(browser, user, scenario, { dialog = true } = {}) {
   return { ctx, page, native, log, creates, modal }
 }
 
-/** Description, the account chip (if not already selected) and the posted amount. */
+/** Description, the account (if not already chosen) and the posted amount. */
 async function fillEntry(modal, description, amount, account = 'Sav Checking') {
   await control(modal, 'description').fill(description)
-  const accountChip = chip(control(modal, 'account_id'), account)
-  const selected = (await accountChip.count()) > 0 && (await accountChip.getAttribute('data-selected')) === 'true'
+  const selected = (await chosen(control(modal, 'account_id'), account)) === 'true'
   if (!selected) await pick(control(modal, 'account_id'), account)
   await control(modal, 'amount').fill(String(amount))
 }
@@ -307,7 +308,7 @@ async function scenarioA(browser) {
       const got = {
         description: await control(again, 'description').inputValue(),
         amount: await control(again, 'amount').inputValue(),
-        selected: await control(again, 'account_id').locator('[data-selected="true"]').count(),
+        selected: (await accountShown(control(again, 'account_id'))) === '' ? 0 : 1,
         notices: await noticeOf(again).count(),
         notice: await textOf(noticeOf(again)),
       }
@@ -825,7 +826,7 @@ async function scenarioG(browser) {
       const got = {
         description: await control(again, 'description').inputValue(),
         amount: await control(again, 'amount').inputValue(),
-        selected: await control(again, 'account_id').locator('[data-selected="true"]').count(),
+        selected: (await accountShown(control(again, 'account_id'))) === '' ? 0 : 1,
         notice: await textOf(noticeOf(again)),
         error: await formErrorOf(again).count(),
       }
@@ -912,7 +913,7 @@ async function scenarioH2(browser) {
     const controls = {
       posted: postedBox(modal),
       currency,
-      account: control(modal, 'account_id').getByRole('button').first(),
+      account: control(modal, 'account_id'),
       type: chip(modal, 'Expense'),
       category: control(modal, 'category_id').getByRole('button').first(),
       tag: modal.locator('[data-testid="tag-picker"] button').first(),

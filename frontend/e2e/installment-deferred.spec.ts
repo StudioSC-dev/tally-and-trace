@@ -29,6 +29,7 @@ import type {
   UpcomingOccurrences,
   User,
 } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -419,14 +420,10 @@ async function openAdd(page: Page): Promise<Locator> {
   return dialog
 }
 
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(dialog: Locator, name: string): Promise<void> {
-  const field = dialog.locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(dialog, 'account_id', name)
+  await expect(accountTrigger(dialog, 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 /** Fills a card purchase as an installment: description, card, Installment on, the total and a month pick. */
@@ -719,7 +716,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   // The draft is back as typed, with the refusal shown in the Installment section.
   const reopened = dialogOf(page)
   await expect(reopened.getByPlaceholder('Add notes about this transaction')).toHaveValue('Laptop')
-  await expect(reopened.locator('[data-field="account_id"] [data-picker-value]')).toContainText('Sample Visa')
+  await expect(reopened.locator('[data-field="account_id"] [data-account-option-name]')).toContainText('Sample Visa')
   await expect(reopened.getByRole('textbox', { name: 'Purchase total' })).toHaveValue('10000')
   await expect(reopened.getByTestId('installment-summary-months')).toHaveText('3 months')
   await expect(reopened.getByTestId('installment-error')).toHaveText(STALE_CLOSE)
@@ -766,7 +763,7 @@ test('background_close_day_change_keeps_choice_and_sends_original_anchor', async
   const accountReads = api.count('GET', '/accounts/')
   releasePosted()
   await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
-  await expect(dialog.locator('[data-field="account_id"] [data-picker-value]')).toContainText('Sample Visa Signature')
+  await expect(dialog.locator('[data-field="account_id"] [data-account-option-name]')).toContainText('Sample Visa Signature')
 
   // The choice stays as it was made: the same closes, the same selection, the same preview.
   await expect(deferToggle(dialog)).toBeChecked()
@@ -798,7 +795,7 @@ test('removed_cycle_while_open_saves_deferred_plan_on_selected_close', async ({ 
   const accountReads = api.count('GET', '/accounts/')
   releasePosted()
   await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
-  await expect(dialog.locator('[data-field="account_id"] [data-picker-value]')).toContainText('Sample Visa Signature')
+  await expect(dialog.locator('[data-field="account_id"] [data-account-option-name]')).toContainText('Sample Visa Signature')
 
   // The toggle and the chosen close stay.
   await expect(deferToggle(dialog)).toBeChecked()

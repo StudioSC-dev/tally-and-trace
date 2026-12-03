@@ -17,6 +17,7 @@
 // Usage: node frontend/e2e/card-pay-cross-currency.cjs
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
+const { pick, accountShown, accountOptions } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -126,7 +127,7 @@ async function scenario(browser, viewport) {
 
     // pay_dialog_same_currency_unchanged: the default payer is the card's USD account.
     let dialog = await open()
-    check(`same_currency@${tag} the USD payer is preselected`, await dialog.locator('[data-testid="card-pay-from"]').inputValue(), String(usd.id))
+    check(`same_currency@${tag} the USD payer is preselected`, await accountShown(dialog.locator('[data-testid="card-pay-from"]')), usd.name)
     check(`same_currency@${tag} no sent field`, await dialog.locator('[data-testid="card-pay-sent"]').count(), 0)
     check(`same_currency@${tag} the label stays Amount (USD)`, await text(dialog.locator('[data-testid="card-pay-amount-label"]')), 'Amount (USD)')
     await dialog.locator('[data-testid="card-pay-amount"]').fill('25')
@@ -139,9 +140,9 @@ async function scenario(browser, viewport) {
 
     // pay_dialog_cross_currency
     dialog = await open()
-    const options = await dialog.locator('[data-testid="card-pay-from"] option').allTextContents()
+    const options = await accountOptions(dialog.locator('[data-testid="card-pay-from"]'))
     check(`cross_currency@${tag} the PHP account is offered`, options.some((o) => o.includes(php.name)), true)
-    await dialog.locator('[data-testid="card-pay-from"]').selectOption(String(php.id))
+    await pick(dialog.locator('[data-testid="card-pay-from"]'), php.name)
     check(`cross_currency@${tag} the sent field shows, in PHP`, await text(dialog.locator('[data-testid="card-pay-sent-label"]')), 'Amount sent (PHP)')
     check(`cross_currency@${tag} the amount is the card's received figure`, await text(dialog.locator('[data-testid="card-pay-amount-label"]')), 'Amount received by the card (USD)')
     check(`cross_currency@${tag} no horizontal overflow`, await noOverflow(), true)

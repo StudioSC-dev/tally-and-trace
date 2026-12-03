@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CardStatements } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -155,15 +156,10 @@ const named = (name: string): RegExp => new RegExp(`^${name}$`, 'i')
 const openAdd = (p: Page, data: HouseholdData = household): Promise<void> =>
   openDialog(p, '/transactions', (q) => q.getByTestId('page-header').getByRole('button', { name: named('add transaction') }), data)
 
-/** Picks an account in the transaction form's account picker, opening the folded field first when it is folded. */
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  const field = top(page).locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(top(page), 'account_id', name)
+  await expect(accountTrigger(top(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 /** Adds a transaction the server refuses: the dialog closes and the save comes back as a failed toast. */
@@ -1364,12 +1360,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1386,6 +1377,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'Metrobank Savings Savings PHP',
       'Change',
       'Income',
       'Expense',
@@ -1403,12 +1395,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1425,6 +1412,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'HSBC Red Mastercard Credit card PHP',
       'Change',
       'Income',
       'Expense',
@@ -1523,6 +1511,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'BPI Payroll Checking PHP',
       'Change',
       'Income',
       'Expense',
@@ -1539,12 +1528,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1595,6 +1579,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Edit transaction'],
     buttons: [
       'Close transaction modal',
+      'GCash E-wallet PHP',
       'Change',
       'Income',
       'Expense',

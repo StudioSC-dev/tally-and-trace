@@ -171,24 +171,16 @@ async function scenarioA(browser) {
     from = log.length
     await submit(page, modal)
     const group = control(modal, 'account_id')
-    // The account field has no value, so its panel is open; the error focuses its search box (STU-580).
-    const search = group.locator('input[data-picker-search]')
-    await checkFieldError(page, modal, 'a.account', 'account_id', 'Please select an account for this transaction.', search)
-    await h.check('a.account.group', 'B', async () => {
+    // The account field is the account dropdown (STU-818): the error focuses its trigger, which it describes (checked
+    // in checkFieldError), and the trigger is marked invalid and named by the Account label first.
+    await checkFieldError(page, modal, 'a.account', 'account_id', 'Please select an account for this transaction.', group)
+    await h.check('a.account.trigger', 'B', async () => {
       const got = await group.evaluate((el) => ({
-        role: el.getAttribute('role'),
-        label: document.getElementById(el.getAttribute('aria-labelledby') || '')?.textContent?.trim() ?? null,
+        popup: el.getAttribute('aria-haspopup'),
+        label: document.getElementById((el.getAttribute('aria-labelledby') || '').split(' ')[0])?.textContent?.trim() ?? null,
         invalid: el.getAttribute('aria-invalid'),
       }))
-      return (got.role === 'group' && got.label === 'Account' && got.invalid === null) || `group ${JSON.stringify(got)}`
-    })
-    await h.check('a.account.search-described', 'B', async () => {
-      const id = await search.getAttribute('aria-describedby')
-      return id === 'transaction-account_id-error' || `search aria-describedby ${id}`
-    })
-    await h.check('a.account.chips-described', 'B', async () => {
-      const ids = await group.getByRole('button').evaluateAll((els) => els.map((el) => el.getAttribute('aria-describedby')))
-      return (ids.length > 0 && ids.every((id) => id === 'transaction-account_id-error')) || `chips ${JSON.stringify(ids)}`
+      return (got.popup === 'listbox' && got.label === 'Account' && got.invalid === 'true') || `trigger ${JSON.stringify(got)}`
     })
     await h.check('a.account.no-post', 'B', async () => {
       const n = createsIn(log, from)

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { Account, Category, QuickBalances, Tag, WishlistItem } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -231,15 +232,10 @@ interface Saved {
   row: (page: Page) => Locator
 }
 
-/** Picks an account in a form's account picker, opening the folded field first when it is folded. */
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  const field = dialogOf(page).locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(dialogOf(page), 'account_id', name)
+  await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 /** Valid forms for the saves AC6 clicks: each fills only what its form requires. */

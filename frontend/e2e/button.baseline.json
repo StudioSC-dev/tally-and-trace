@@ -2958,55 +2958,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
-            "name": "BPI Payroll(PHP)",
+            "name": "Choose an account",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "BDO Joint household(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -3014,7 +2976,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
@@ -3022,7 +2985,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
@@ -3030,7 +2994,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
@@ -3038,7 +3003,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
@@ -3046,7 +3012,8 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
@@ -3054,34 +3021,38 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)BDO Joint household(PHP)This is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountChoose an accountThis is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
       },
       "transaction-create-installment": {
         "controls": [
@@ -3091,7 +3062,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -3099,15 +3080,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
-          },
-          {
-            "name": "Change",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
@@ -3115,7 +3089,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
@@ -3123,7 +3098,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
@@ -3131,7 +3107,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
@@ -3139,7 +3116,8 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
@@ -3147,42 +3125,47 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Change",
             "height": 44,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red MastercardCredit cardPHPThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -10784,7 +10767,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "GCashE-walletPHP",
           "Change",
           "Income",
           "Expense",
@@ -11040,7 +11023,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "BPI PayrollCheckingPHP",
           "Change",
           "Income",
           "Expense",
@@ -11235,14 +11218,17 @@
           "1",
           "Next",
           "Close transaction modal",
+          "HSBC Red MastercardCredit cardPHP",
           "Close",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
-          "Change",
+          "Uncategorized",
+          "Groceries",
+          "Dining out",
+          "Utilities",
+          "Transport",
+          "Rent",
+          "Subscriptions",
+          "Health",
+          "Household help",
           "Income",
           "Expense",
           "Transfer",
@@ -11317,7 +11303,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
@@ -11461,7 +11447,6 @@
       "transactions | Add transaction | 1": {
         "fields": [
           "text:",
-          "search:",
           "number:",
           "date:2026-03-12",
           "date:",
@@ -11527,12 +11512,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "Choose an account",
           "Change",
           "Income",
           "Expense",
@@ -15033,55 +15013,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
-            "name": "BPI Payroll(PHP)",
+            "name": "Choose an account",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "BDO Joint household(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -15089,74 +15031,83 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)BDO Joint household(PHP)This is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountChoose an accountThis is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
       },
       "transaction-create-installment": {
         "controls": [
@@ -15166,7 +15117,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -15174,90 +15135,92 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
-          },
-          {
-            "name": "Change",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Change",
             "height": 44,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red MastercardCredit cardPHPThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -22776,7 +22739,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "GCashE-walletPHP",
           "Change",
           "Income",
           "Expense",
@@ -23028,7 +22991,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "BPI PayrollCheckingPHP",
           "Change",
           "Income",
           "Expense",
@@ -23220,14 +23183,17 @@
           "1",
           "Next",
           "Close transaction modal",
+          "HSBC Red MastercardCredit cardPHP",
           "Close",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
-          "Change",
+          "Uncategorized",
+          "Groceries",
+          "Dining out",
+          "Utilities",
+          "Transport",
+          "Rent",
+          "Subscriptions",
+          "Health",
+          "Household help",
           "Income",
           "Expense",
           "Transfer",
@@ -23301,7 +23267,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
@@ -23447,7 +23413,6 @@
       "transactions | Add transaction | 1": {
         "fields": [
           "text:",
-          "search:",
           "number:",
           "date:2026-03-12",
           "date:",
@@ -23508,12 +23473,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "Choose an account",
           "Change",
           "Income",
           "Expense",

@@ -1,0 +1,643 @@
+// STU-818: the account dropdown (pick one). Each row shows the bank logo, the name, a "bank · type" line, the currency
+// and a credit card's network logo; rows are grouped by account type under sticky headings and headed by a Recent
+// group when the list is long; search matches the name or the bank. On desktop the list is a popup driven from a
+// combobox; on a phone it is a modal bottom sheet. It replaces the transaction form's Account and Destination and the
+// card payment's Pay from. The API is faked in the browser: the household fixture plus a few accounts with banks.
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { Account, CardCreditDetail, TransactionInput } from '@tally-trace/shared'
+import { accountListOf, accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { acct, household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { apiRoute, mockApi } from './support/mockApi'
+import type { ApiMock } from './support/mockApi'
+import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
+
+/** How long the first render may take: the preview server is cold on a spec's first visit. */
+const READY_MS = 15_000
+
+const bdoPlatinum = acct({ id: 401, name: 'Platinum', account_type: 'credit', balance: -1200, credit_limit: 50000, bank: 'bdo', card_network: 'visa' })
+const bpiPlatinum = acct({ id: 402, name: 'Platinum', account_type: 'credit', balance: -800, credit_limit: 50000, bank: 'bpi', card_network: 'mastercard' })
+const pesoSavings = acct({ id: 403, name: 'Peso savings', account_type: 'savings', balance: 5000, bank: 'unionbank' })
+const cafeFund = acct({ id: 404, name: 'Café fund', account_type: 'savings', balance: 900 })
+const pagibig = acct({ id: 405, name: 'Pag-IBIG loan', account_type: 'loan', balance: -100000, bank: 'landbank' })
+const maya = acct({ id: 406, name: 'Maya', account_type: 'e_wallet', balance: 300, bank: 'maya' })
+const BANKED: Account[] = [bdoPlatinum, bpiPlatinum, pesoSavings, cafeFund, pagibig, maya]
+
+/** The household's six accounts and six more with banks: twelve options, so the list is long enough for Recent. */
+const world: HouseholdData = { ...household, accounts: [...household.accounts, ...BANKED] }
+const byId = (id: number): Account => {
+  const found = world.accounts.find((a) => a.id === id)
+  if (!found) throw new Error(`no account ${id}`)
+  return found
+}
+const CASH = byId(14)
+const PAYROLL = byId(11)
+const CARD = byId(15)
+
+/** The household card's credit detail with one closed, open statement, so the card payment shows its Pay from. */
+const cardCredit: CardCreditDetail = {
+  account_id: CARD.id,
+  name: CARD.name,
+  currency: 'PHP',
+  credit: null,
+  rule: null,
+  statements: [
+    {
+      close_date: '2026-02-20',
+      due_date: '2026-03-13',
+      due_overridden: false,
+      computed_due_date: '2026-03-13',
+      status: 'open',
+      owed: 5000,
+      clear_through: 5000,
+      outstanding: 5000,
+      incomplete: false,
+      minimum_due: { amount: 500, remaining: 500, source: 'statement', reason: null, complete: true, assumptions: [], inputs: null },
+      unposted_installments: 0,
+      unposted_postable: 0,
+    },
+  ],
+  open_cycle: null,
+  unposted: null,
+}
+
+// ─── Opening the surfaces ───────────────────────────────────────────────────────────────────────
+
+async function openTransactions(page: Page, data: HouseholdData = world): Promise<ApiMock> {
+  const api = await mockHousehold(page, data)
+  await mockApi(page, [...householdCreateRoutes(data), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, cardCredit)])
+  await page.goto('/transactions')
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+const formOf = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+
+async function openForm(page: Page, data: HouseholdData = world): Promise<{ api: ApiMock; form: Locator }> {
+  const api = await openTransactions(page, data)
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  return { api, form: formOf(page) }
+}
+
+async function openCardPay(page: Page): Promise<Locator> {
+  await openTransactions(page)
+  await expandDue(page)
+  await page.getByTestId('due-pay').first().click()
+  const dialog = page.getByTestId('card-pay-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(accountTrigger(dialog, 'card-pay-from')).toBeVisible()
+  return dialog
+}
+
+/** Fills the rest of Add transaction, saves it and returns what was sent. */
+async function save(form: Locator, api: ApiMock, description: string): Promise<TransactionInput> {
+  const before = api.bodies('POST', '/transactions/').length
+  await form.getByPlaceholder('Add notes about this transaction').fill(description)
+  await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(before + 1)
+  await expect(form).toBeHidden()
+  return api.bodies('POST', '/transactions/')[before] as TransactionInput
+}
+
+// ─── Locators ───────────────────────────────────────────────────────────────────────────────────
+
+/** The open list's rows of one type group (never the Recent group's copies). */
+const groupRows = (list: Locator): Locator => list.locator('[data-account-group]:not([data-account-group="recent"]) [role="option"]')
+const rowOf = (list: Locator, id: number): Locator => groupRows(list).and(list.locator(`[data-account-id="${id}"]`))
+const isPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 0) < 640
+/** The open popup (desktop) or sheet (phone) of a list. */
+const surfaceOf = (list: Locator): Locator => list.locator('xpath=ancestor::*[@data-account-select-popup or @data-account-select-sheet][1]')
+const searchOf = (page: Page): Locator => page.getByRole('combobox', { name: 'Search accounts' })
+const focusedId = (page: Page): Promise<string> => page.evaluate(() => document.activeElement?.id ?? '')
+const focusedIn = (scope: Locator): Promise<boolean> => scope.evaluate((el) => el.contains(document.activeElement))
+
+// ─── AC1, AC2: rows and groups ──────────────────────────────────────────────────────────────────
+
+test.describe('Each row shows the logo, name, bank line, currency and network', () => {
+  test('rows: a bank logo, the cash mark or none, the bank and type line, the currency and a card network logo', async ({ page }) => {
+    const { form } = await openForm(page)
+    const list = await openAccountList(form, 'account_id')
+    await expect(list.getByRole('option')).toHaveCount(12)
+
+    const bdo = rowOf(list, bdoPlatinum.id)
+    await expect(bdo.locator('img[data-bank="bdo"]')).toHaveCount(1)
+    await expect(bdo.locator('[data-account-option-name]')).toHaveText('Platinum')
+    await expect(bdo.locator('[data-account-option-detail]')).toHaveText('BDO · Credit card')
+    await expect(bdo.locator('[data-account-option-currency]')).toHaveText('PHP')
+    await expect(bdo.locator('[data-card-network="visa"]')).toHaveCount(1)
+    await expect(bdo).toHaveAccessibleName('Platinum, BDO, credit card, PHP')
+
+    const bpi = rowOf(list, bpiPlatinum.id)
+    await expect(bpi.locator('img[data-bank="bpi"]')).toHaveCount(1)
+    await expect(bpi.locator('[data-account-option-detail]')).toHaveText('BPI · Credit card')
+    await expect(bpi.locator('[data-card-network="mastercard"]')).toHaveCount(1)
+    await expect(bpi).toHaveAccessibleName('Platinum, BPI, credit card, PHP')
+
+    const cash = rowOf(list, CASH.id)
+    await expect(cash.locator('[data-account-mark="cash"]')).toHaveCount(1)
+    await expect(cash.locator('img[data-bank]')).toHaveCount(0)
+    await expect(cash.locator('[data-account-option-detail]')).toHaveText('Cash')
+    await expect(cash).toHaveAccessibleName('Cash on hand, cash, PHP')
+
+    // No bank: no mark, and the type alone on the second line.
+    const plain = rowOf(list, cafeFund.id)
+    await expect(plain.locator('[data-account-option-mark] > *')).toHaveCount(0)
+    await expect(plain.locator('[data-account-option-detail]')).toHaveText('Savings')
+    await expect(plain).toHaveAccessibleName('Café fund, savings, PHP')
+    // Only a credit card has a network logo.
+    await expect(rowOf(list, pesoSavings.id).locator('[data-card-network]')).toHaveCount(0)
+    await shot(page, 'rows')
+  })
+
+  test('two Platinum cards at different banks each save their own id', async ({ page }) => {
+    for (const card of [bdoPlatinum, bpiPlatinum]) {
+      const { api, form } = await openForm(page)
+      const bank = card.bank === 'bdo' ? 'BDO' : 'BPI'
+      await chooseAccount(form, 'account_id', `Platinum, ${bank}`)
+      await expect(accountTrigger(form, 'account_id').locator('[data-account-option-detail]')).toHaveText(`${bank} · Credit card`)
+      const sent = await save(form, api, `Platinum ${bank}`)
+      expect(sent.account_id, `${bank} Platinum saves its own id`).toBe(card.id)
+    }
+  })
+
+  test('options with the same name, bank, type and currency get a visible ordinal by id order', async ({ page }) => {
+    const twin = acct({ ...bdoPlatinum, id: 407 })
+    const { form } = await openForm(page, { ...world, accounts: [...world.accounts, twin] })
+    const list = await openAccountList(form, 'account_id')
+    await expect(rowOf(list, bdoPlatinum.id)).toHaveAccessibleName('Platinum, BDO, credit card, PHP (1)')
+    await expect(rowOf(list, twin.id)).toHaveAccessibleName('Platinum, BDO, credit card, PHP (2)')
+    await expect(rowOf(list, bdoPlatinum.id).locator('[data-account-option-detail]')).toHaveText('BDO · Credit card (1)')
+    await expect(rowOf(list, twin.id).locator('[data-account-option-detail]')).toHaveText('BDO · Credit card (2)')
+    // The BPI card's name differs, so it has no ordinal.
+    await expect(rowOf(list, bpiPlatinum.id)).toHaveAccessibleName('Platinum, BPI, credit card, PHP')
+  })
+
+  test('rows are grouped Debit, Credit, E-wallet, Cash, Loan, then Shared, under headings that stay in view', async ({ page }) => {
+    const { form } = await openForm(page)
+    const list = await openAccountList(form, 'account_id')
+    const headings = list.locator('[data-account-group]:not([data-account-group="recent"]) [data-account-group-heading]')
+    await expect(headings).toHaveText(['Debit', 'Credit', 'E-wallet', 'Cash', 'Loan', 'Shared', 'Debit'])
+    const group = (key: string): Promise<string[]> =>
+      list.locator(`[data-account-group="${key}"] > [role="group"] > [role="option"]`).evaluateAll((all) => all.map((o) => o.getAttribute('data-account-id') ?? ''))
+    // Sorted by name inside each group.
+    expect(await group('debit')).toEqual([PAYROLL, cafeFund, byId(12), pesoSavings].map((a) => String(a.id)))
+    expect(await group('credit')).toEqual([CARD, bdoPlatinum, bpiPlatinum].map((a) => String(a.id)))
+    expect(await group('e_wallet')).toEqual([byId(13), maya].map((a) => String(a.id)))
+    expect(await group('cash')).toEqual([String(CASH.id)])
+    expect(await group('loan')).toEqual([String(pagibig.id)])
+    expect(await group('shared:debit')).toEqual(['16'])
+
+    // Scrolled to the Debit group's second row: its heading stays pinned at the top of the list, over its rows.
+    const debit = list.locator('[data-account-group-heading="debit"]')
+    await expect(debit).toHaveCSS('position', 'sticky')
+    await list.evaluate((el, id) => {
+      if (!(el instanceof HTMLElement)) return
+      const row = el.querySelector<HTMLElement>(`[data-account-group="debit"] [data-account-id="${id}"]`)
+      if (row) el.scrollTop = row.offsetTop - el.offsetTop
+    }, cafeFund.id)
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    const listTop = await list.evaluate((el) => el.getBoundingClientRect().top)
+    await expect.poll(() => debit.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(Math.round(listTop))
+    // The group's first row has scrolled up out of view, under the heading.
+    const first = await rowOf(list, PAYROLL.id).evaluate((el) => el.getBoundingClientRect().top)
+    expect(first, 'the first Debit row is scrolled past').toBeLessThan(listTop)
+    await expect(list.locator('[data-account-group-heading="credit"]')).toHaveCSS('position', 'sticky')
+    // The nested Shared group's heading sits under the Shared heading.
+    await expect(list.locator('[data-account-group-heading="shared:debit"]')).toHaveClass(/top-8/)
+    await shot(page, 'sticky-heading')
+  })
+})
+
+// ─── AC3: search ────────────────────────────────────────────────────────────────────────────────
+
+test('typing filters by account name or bank name, ignoring case and accents, and says when nothing fits', async ({ page }) => {
+  const { form } = await openForm(page)
+  const list = await openAccountList(form, 'account_id')
+  const search = searchOf(page)
+  await expect(search).toBeFocused()
+  const shown = (): Promise<string[]> => list.getByRole('option').evaluateAll((all) => all.map((o) => o.getAttribute('data-account-id') ?? ''))
+
+  // A bank's display name, in any case.
+  await search.fill('union')
+  await expect.poll(shown).toEqual([String(pesoSavings.id)])
+  await search.fill('bdo')
+  // The BDO card by its bank, and "BDO Joint household" by its name.
+  await expect.poll(shown).toEqual([String(bdoPlatinum.id), '16'])
+  // Without the accent.
+  await search.fill('CAFE')
+  await expect.poll(shown).toEqual([String(cafeFund.id)])
+  // The Recent group is hidden while searching.
+  await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
+
+  await search.fill('zzz')
+  await expect(list.getByRole('option')).toHaveCount(0)
+  await expect(surfaceOf(list).getByText('No matches', { exact: true }).first()).toBeVisible()
+  await expect(search).not.toHaveAttribute('aria-activedescendant', /./)
+  await shot(page, 'no-matches')
+})
+
+// ─── AC4: keyboard and axe (desktop) ────────────────────────────────────────────────────────────
+
+test.describe('The desktop keyboard sequence', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 640, 'the popup and its keys are the desktop layout')
+
+  test('open, arrows with the active row in view, filtering moves the active row, Enter picks', async ({ page }) => {
+    const { form } = await openForm(page)
+    const trigger = accountTrigger(form, 'account_id')
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).not.toHaveAttribute('aria-controls', /./)
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const list = await accountListOf(trigger)
+    const search = searchOf(page)
+    await expect(search).toBeFocused()
+    await expect(search).toHaveAttribute('aria-expanded', 'true')
+    await expect(search).toHaveAttribute('aria-controls', (await list.getAttribute('id')) ?? 'missing')
+    await expect(list).toHaveRole('listbox')
+
+    // No value: the first row is active. Each arrow moves it, and it stays in view.
+    const options = list.getByRole('option')
+    const ids = await options.evaluateAll((all) => all.map((o) => o.id))
+    await expect(search).toHaveAttribute('aria-activedescendant', ids[0])
+    await page.keyboard.press('ArrowDown')
+    await expect(search).toHaveAttribute('aria-activedescendant', ids[1])
+    await page.keyboard.press('ArrowUp')
+    await expect(search).toHaveAttribute('aria-activedescendant', ids[0])
+    for (let i = 1; i < ids.length; i++) await page.keyboard.press('ArrowDown')
+    const last = ids[ids.length - 1]
+    await expect(search).toHaveAttribute('aria-activedescendant', last)
+    await expect(list.locator(`[id="${last}"]`)).toBeInViewport({ ratio: 1 })
+    await expect(list.locator(`[id="${last}"]`)).toHaveClass(/is-active/)
+
+    // Filtering away the active row moves it to the first match; no match clears it.
+    await search.fill('maya')
+    const mayaRow = list.getByRole('option').first()
+    await expect(search).toHaveAttribute('aria-activedescendant', (await mayaRow.getAttribute('id')) ?? 'missing')
+    await search.fill('zzz')
+    await expect(search).not.toHaveAttribute('aria-activedescendant', /./)
+    // Enter with nothing listed picks nothing and keeps the list open.
+    await page.keyboard.press('Enter')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await search.fill('maya')
+    await page.keyboard.press('Enter')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAccessibleName('Account Maya Maya · E-wallet PHP')
+  })
+
+  test('Escape closes without change; Tab and Shift+Tab close without change and move on as if the list were not there', async ({ page }) => {
+    const { form } = await openForm(page)
+    const trigger = accountTrigger(form, 'account_id')
+    await chooseAccount(form, 'account_id', 'GCash')
+    const name = 'Account GCash E-wallet PHP'
+    await expect(trigger).toHaveAccessibleName(name)
+
+    // Where Tab and Shift+Tab go from the closed trigger.
+    await trigger.focus()
+    await page.keyboard.press('Tab')
+    const after = await focusedId(page)
+    const afterHtml = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? '')
+    await trigger.focus()
+    await page.keyboard.press('Shift+Tab')
+    const beforeHtml = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? '')
+
+    for (const [key, landing] of [['Escape', null], ['Tab', afterHtml], ['Shift+Tab', beforeHtml]] as const) {
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+      await expect(searchOf(page)).toBeFocused()
+      // The active row moves, but nothing is picked.
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press(key)
+      await expect(trigger, `${key} closes the list`).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.locator('[data-account-select-popup]')).toHaveCount(0)
+      await expect(trigger, `${key} changes nothing`).toHaveAccessibleName(name)
+      if (landing === null) await expect(trigger, 'Escape returns focus to the trigger').toBeFocused()
+      else expect(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? ''), `${key} moves on`).toBe(landing)
+    }
+    expect(after, 'Tab left the trigger').not.toBe(await trigger.getAttribute('id'))
+    // The form is still open: one Escape closed only the list.
+    await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  })
+
+  test('axe reports no violations with the list open', async ({ page }) => {
+    const { form } = await openForm(page)
+    await chooseAccount(form, 'account_id', 'Peso savings')
+    const list = await openAccountList(form, 'account_id')
+    await expect(list.getByRole('option').first()).toBeVisible()
+    const { violations } = await new AxeBuilder({ page }).include('[data-account-select-popup]').include('[data-account-select-trigger]').analyze()
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+  })
+})
+
+// ─── AC5: inside the card payment dialog and the transaction form ───────────────────────────────
+
+test.describe('Nested in a dialog', () => {
+  test('card payment: the list opens over the dialog, one Escape closes only the list, and the draft and the default Pay from survive', async ({ page }) => {
+    const dialog = await openCardPay(page)
+    const trigger = accountTrigger(dialog, 'card-pay-from')
+    // The default payer: the card's own payment account.
+    await expect(trigger).toHaveAccessibleName('Pay from BPI Payroll Checking PHP')
+    const amount = dialog.locator('input[type="number"]').first()
+    await amount.fill('1234.5')
+
+    await trigger.click()
+    const list = await accountListOf(trigger)
+    // It portals into the dialog's overlay host, so the inert app root behind it never cuts it off.
+    await expect(dialog.locator('[data-overlay-host]').locator(isPhone(page) ? '[data-account-select-sheet]' : '[data-account-select-popup]')).toHaveCount(1)
+    await expect(list.getByRole('option').first()).toBeVisible()
+    await expect(searchOf(page)).toBeFocused()
+    await shot(page, 'card-pay-open')
+    await page.keyboard.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog, 'one Escape closes only the list').toBeVisible()
+    await expect(trigger).toBeFocused()
+    await expect(amount).toHaveValue('1234.5')
+    await expect(trigger).toHaveAccessibleName('Pay from BPI Payroll Checking PHP')
+
+    // A pick changes the payer and keeps the draft; the next Escape closes the dialog.
+    await chooseAccount(dialog, 'card-pay-from', 'GCash')
+    await expect(trigger).toHaveAccessibleName('Pay from GCash E-wallet PHP')
+    await expect(amount).toHaveValue('1234.5')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  test('card payment on desktop: Tab from the search box closes the list and moves on inside the dialog', async ({ page }) => {
+    test.skip(isPhone(page), 'the phone sheet owns Tab; covered below')
+    const dialog = await openCardPay(page)
+    const trigger = accountTrigger(dialog, 'card-pay-from')
+    await trigger.focus()
+    await page.keyboard.press('Tab')
+    const next = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? '')
+    await trigger.click()
+    await expect(searchOf(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? '')).toBe(next)
+    expect(await focusedIn(dialog), 'focus stays in the dialog').toBe(true)
+  })
+
+  test('on a phone the sheet owns Tab and the dialog behind it is inert until it closes', async ({ page }) => {
+    test.skip(!isPhone(page), 'the bottom sheet is the phone layout')
+    const dialog = await openCardPay(page)
+    const trigger = accountTrigger(dialog, 'card-pay-from')
+    const amount = dialog.locator('input[type="number"]').first()
+    await amount.fill('99')
+    await trigger.click()
+    const sheet = page.getByRole('dialog', { name: 'Pay from' })
+    await expect(sheet).toHaveAttribute('aria-modal', 'true')
+    await expect(searchOf(page)).toBeFocused()
+    const inert = (l: Locator): Promise<boolean> => l.evaluate((el) => el.closest('[inert]') !== null)
+    expect(await inert(dialog.getByTestId('card-pay-submit')), 'the dialog behind the sheet is inert').toBe(true)
+    expect(await inert(searchOf(page)), 'the sheet is not').toBe(false)
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(i % 2 === 0 ? 'Tab' : 'Shift+Tab')
+      await page.keyboard.press('Tab')
+      expect(await focusedIn(sheet), 'Tab stays in the sheet').toBe(true)
+    }
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(sheet).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(await inert(dialog.getByTestId('card-pay-submit')), 'inert is lifted').toBe(false)
+    await expect(amount).toHaveValue('99')
+    await expect(trigger).toHaveAccessibleName(/^Pay from BPI Payroll/)
+    // The dialog's own Tab trap is back.
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    expect(await focusedIn(dialog)).toBe(true)
+    // Escape on the sheet closes only the sheet.
+    await trigger.click()
+    await expect(sheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    await expect(trigger).toBeFocused()
+  })
+
+  test('transaction form: the list opens over the form, Escape closes only the list, and the draft survives', async ({ page }) => {
+    const { form } = await openForm(page)
+    await form.getByPlaceholder('Add notes about this transaction').fill('Draft survives')
+    const trigger = accountTrigger(form, 'account_id')
+    await trigger.click()
+    const list = await accountListOf(trigger)
+    await expect(page.locator('[data-overlay-host]').locator(isPhone(page) ? '[data-account-select-sheet]' : '[data-account-select-popup]')).toHaveCount(1)
+    await expect(list.getByRole('option').first()).toBeVisible()
+    if (isPhone(page)) {
+      const sheet = page.getByRole('dialog', { name: 'Account' })
+      await expect(sheet).toBeVisible()
+      expect(await form.evaluate((el) => el.closest('[inert]') !== null), 'the form behind the sheet is inert').toBe(true)
+      await page.keyboard.press('Shift+Tab')
+      expect(await focusedIn(sheet)).toBe(true)
+    } else {
+      // The popup sits over the form, below the trigger.
+      const t = await trigger.boundingBox()
+      const p = await surfaceOf(list).boundingBox()
+      expect(t && p && p.y >= t.y + t.height, 'the popup opens under the trigger').toBe(true)
+    }
+    await shot(page, 'form-open')
+    await page.keyboard.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+    await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Draft survives')
+    expect(await form.evaluate((el) => el.closest('[inert]') !== null), 'inert is lifted').toBe(false)
+  })
+})
+
+// ─── AC6, AC7: the trigger, the popup and the phone sheet ───────────────────────────────────────
+
+test('the closed trigger is an underlined field showing the logo, name, bank line and currency; the list has the dialog shadow and radius', async ({ page }) => {
+  const { form } = await openForm(page)
+  await chooseAccount(form, 'account_id', 'Platinum, BDO')
+  const trigger = accountTrigger(form, 'account_id')
+  await expect(trigger.locator('img[data-bank="bdo"]')).toBeVisible()
+  await expect(trigger.locator('[data-account-option-name]')).toHaveText('Platinum')
+  await expect(trigger.locator('[data-account-option-detail]')).toHaveText('BDO · Credit card')
+  await expect(trigger.locator('[data-account-option-currency]')).toHaveText('PHP')
+  await expect(trigger.locator('[data-card-network="visa"]')).toBeVisible()
+  // An underline and no box.
+  const box = await trigger.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { top: s.borderTopWidth, left: s.borderLeftWidth, right: s.borderRightWidth, bottom: s.borderBottomWidth, radius: s.borderTopLeftRadius, bg: s.backgroundColor }
+  })
+  expect(box).toEqual({ top: '0px', left: '0px', right: '0px', bottom: '1px', radius: '0px', bg: 'rgba(0, 0, 0, 0)' })
+  await shot(page, 'trigger')
+
+  if (isPhone(page)) return
+  await trigger.click()
+  const popup = page.locator('[data-account-select-popup]')
+  const panel = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
+  // Tailwind's shadow utility puts two empty ring layers before the shadow itself; they draw nothing.
+  const style = (l: Locator) =>
+    l.evaluate((el) => ({
+      shadow: getComputedStyle(el).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''),
+      radius: getComputedStyle(el).borderTopLeftRadius,
+    }))
+  const [p, d] = [await style(popup), await style(panel)]
+  expect(p.shadow, 'the dialog shadow').toBe(d.shadow)
+  expect(p.radius, 'the dialog radius').toBe(d.radius)
+  expect(p.shadow).not.toBe('none')
+})
+
+test('at 390 px on a touch device the list is a bottom sheet whose trigger, rows and Done are at least 44 px', async ({ page }) => {
+  test.skip(!isPhone(page), 'the phone layout')
+  const { form } = await openForm(page)
+  const trigger = accountTrigger(form, 'account_id')
+  const big = async (l: Locator, what: string) => {
+    const b = await l.boundingBox()
+    expect(b && b.width >= 44 && b.height >= 44, `${what} is at least 44 px each way (${JSON.stringify(b)})`).toBe(true)
+  }
+  await big(trigger, 'the trigger')
+  await trigger.click()
+  const sheet = page.getByRole('dialog', { name: 'Account' })
+  await expect(sheet).toHaveAttribute('aria-modal', 'true')
+  // At the bottom of the viewport.
+  const s = await sheet.boundingBox()
+  expect(s && Math.round(s.y + s.height), 'the sheet sits on the bottom edge').toBe(844)
+  for (const row of await sheet.getByRole('option').all()) {
+    await row.scrollIntoViewIfNeeded()
+    await big(row, `row ${await row.getAttribute('aria-label')}`)
+  }
+  await big(sheet.getByRole('button', { name: 'Done', exact: true }), 'Done')
+  await shot(page, 'sheet')
+  // A pick closes the sheet.
+  await sheet.getByRole('option', { name: /^Maya,/ }).last().click()
+  await expect(sheet).toHaveCount(0)
+  await expect(trigger).toHaveAccessibleName('Account Maya Maya · E-wallet PHP')
+})
+
+// ─── AC8: saved values and validation ───────────────────────────────────────────────────────────
+
+test.describe('The transaction form keeps its values and validation', () => {
+  test('Account: an error with focus and describe, cleared by a valid pick, and the same value saved', async ({ page }) => {
+    const { api, form } = await openForm(page)
+    const trigger = accountTrigger(form, 'account_id')
+    await form.getByPlaceholder('Add notes about this transaction').fill('No account yet')
+    await form.locator('input[type="number"][placeholder="0.00"]').first().fill('50')
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    const error = form.getByText('Please select an account for this transaction.')
+    await expect(error).toBeVisible()
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-invalid', 'true')
+    const errorId = await error.getAttribute('id')
+    await expect(trigger).toHaveAttribute('aria-describedby', errorId ?? 'missing')
+    expect(api.count('POST', '/transactions/')).toBe(0)
+    await chooseAccount(form, 'account_id', 'Peso savings')
+    await expect(error).toHaveCount(0)
+    await expect(trigger).not.toHaveAttribute('aria-invalid', /./)
+    const sent = await save(form, api, 'Account saved')
+    expect(sent.account_id).toBe(pesoSavings.id)
+  })
+
+  test('Destination: no account equal to the source, can be cleared, keeps its error, and saves both ids', async ({ page }) => {
+    const { api, form } = await openForm(page)
+    await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+    await chooseAccount(form, 'account_id', 'BPI Payroll')
+    const destination = accountTrigger(form, 'transfer_to_account_id')
+    const list = await openAccountList(form, 'transfer_to_account_id')
+    await expect(list.locator(`[data-account-id="${PAYROLL.id}"]`), 'the source is not offered').toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // Saved with no destination: the error, focus and describe; a pick clears it.
+    await form.getByPlaceholder('Add notes about this transaction').fill('Transfer')
+    for (const input of await form.locator('input[data-field="amount"]:visible, input[data-field="projected_amount"]:visible').all()) await input.fill('500')
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    const error = form.getByText('Please select a destination account for this transfer.')
+    await expect(error).toBeVisible()
+    await expect(destination).toBeFocused()
+    await expect(destination).toHaveAttribute('aria-describedby', (await error.getAttribute('id')) ?? 'missing')
+    await chooseAccount(form, 'transfer_to_account_id', 'Maya')
+    await expect(error).toHaveCount(0)
+    await expect(destination).toHaveAccessibleName('Destination account Maya Maya · E-wallet PHP')
+
+    // Picking the chosen account again clears it.
+    await chooseAccount(form, 'transfer_to_account_id', 'Maya')
+    await expect(destination).toHaveAccessibleName('Destination account Choose an account')
+    await chooseAccount(form, 'transfer_to_account_id', 'Peso savings')
+    const sent = await save(form, api, 'Transfer saved')
+    expect([sent.account_id, sent.transfer_to_account_id]).toEqual([PAYROLL.id, pesoSavings.id])
+  })
+
+  test('Destination keeps its empty text when the source is the only account', async ({ page }) => {
+    const only: HouseholdData = { ...household, accounts: household.accounts.map((a) => (a.id === PAYROLL.id ? a : { ...a, permissions: { ...a.permissions, can_add_transactions: false } })) }
+    const { form } = await openForm(page, only)
+    await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+    await chooseAccount(form, 'account_id', 'BPI Payroll')
+    const list = await openAccountList(form, 'transfer_to_account_id')
+    await expect(list.getByRole('option')).toHaveCount(0)
+    await expect(surfaceOf(list).getByText('Select a different source account to see destinations.')).toBeVisible()
+  })
+})
+
+// ─── AC9: the Recent group ──────────────────────────────────────────────────────────────────────
+
+test.describe('The Recent group', () => {
+  const recentIds = async (list: Locator): Promise<number[]> =>
+    (await list.locator('[data-account-group="recent"] [role="option"]').evaluateAll((all) => all.map((o) => o.getAttribute('data-account-id') ?? ''))).map(Number)
+
+  test('selected, then recents, then the eligible pinned main account; recents are written only after a save', async ({ page }) => {
+    const pinned: HouseholdData = { ...world, user: { ...world.user, main_account_id: maya.id } }
+    const { api, form } = await openForm(page, pinned)
+    let list = await openAccountList(form, 'account_id')
+    await expect(list.locator('[data-account-group-heading="recent"]')).toHaveText('Recent')
+    // Nothing picked or saved yet: the pin alone.
+    expect(await recentIds(list)).toEqual([maya.id])
+    // A pick is selected but not yet recent; a search hides the group.
+    await chooseAccount(form, 'account_id', 'Peso savings')
+    list = await openAccountList(form, 'account_id')
+    expect(await recentIds(list)).toEqual([pesoSavings.id, maya.id])
+    await searchOf(page).fill('a')
+    await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    // Closing the form without a save writes no recent.
+    await page.getByRole('button', { name: 'Close transaction modal' }).click()
+    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    list = await openAccountList(formOf(page), 'account_id')
+    expect(await recentIds(list)).toEqual([maya.id])
+    await page.keyboard.press('Escape')
+
+    // After a save it is recent, for this user only.
+    await chooseAccount(formOf(page), 'account_id', 'Platinum, BPI')
+    await save(formOf(page), api, 'Recent')
+    const stored = await page.evaluate((id) => window.localStorage.getItem(`tt:recent:${id}:account`), pinned.user.id)
+    expect(JSON.parse(stored ?? '[]')).toEqual([bpiPlatinum.id])
+    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    list = await openAccountList(formOf(page), 'account_id')
+    expect(await recentIds(list)).toEqual([bpiPlatinum.id, maya.id])
+  })
+
+  test('an ineligible pin is left out, another user’s recents are not shown, and a short list has no Recent group', async ({ page }) => {
+    // The pin is an account the user cannot add transactions to.
+    const data: HouseholdData = {
+      ...world,
+      user: { ...world.user, main_account_id: pagibig.id },
+      accounts: world.accounts.map((a) => (a.id === pagibig.id ? { ...a, permissions: { ...a.permissions, can_add_transactions: false } } : a)),
+    }
+    await page.addInitScript(
+      ({ other, mine }: { other: string; mine: string }) => {
+        window.localStorage.setItem(other, JSON.stringify([401]))
+        window.localStorage.setItem(mine, JSON.stringify([406]))
+      },
+      { other: `tt:recent:${data.user.id + 1}:account`, mine: `tt:recent:${data.user.id}:account` },
+    )
+    const { form } = await openForm(page, data)
+    const list = await openAccountList(form, 'account_id')
+    expect(await recentIds(list), 'my recent only, and no ineligible pin').toEqual([maya.id])
+    await expect(list.locator(`[data-account-id="${pagibig.id}"]`)).toHaveCount(0)
+  })
+
+  test('eight options or fewer show no Recent group', async ({ page }) => {
+    const { form } = await openForm(page, { ...household, user: { ...household.user, main_account_id: PAYROLL.id } })
+    const list = await openAccountList(form, 'account_id')
+    await expect(list.getByRole('option')).toHaveCount(6)
+    await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
+  })
+})

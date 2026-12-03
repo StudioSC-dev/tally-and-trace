@@ -5,6 +5,11 @@
 // grouped list, every option a full-width row. A pick, Escape or a click outside closes
 // it. Other pickers (the transaction filters) are unchanged.
 //
+// STU-818: Account and Destination are no longer compact pickers but the account dropdown
+// (`AccountSelect`), a trigger whose list opens over the page; its own checks are
+// e2e/account-select.spec.ts. Here the account is set through it, the checks below that
+// name the account read the trigger, and the compact-panel checks are the category's.
+//
 // (1) a field with a value is one line of at most 56 px: its text, no row, no panel;
 // (4) a field with no value starts open, Escape there only clears the search and a click
 // outside leaves it open, and an empty required account shows its error, described by it,
@@ -33,7 +38,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick } = require('./_picker.cjs')
+const { pick, openAccountList, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -62,7 +67,6 @@ const isFocused = (locator) => locator.evaluate((el) => el === document.activeEl
 const activeText = (page) => page.evaluate(() => (document.activeElement?.textContent || document.activeElement?.tagName || '').trim())
 const boxHeight = async (locator) => (await locator.boundingBox()).height
 const lineText = async (group) => (await group.innerText()).replace(/\s+/g, ' ').trim()
-const headingsIn = (group) => group.locator('[data-picker-heading]').evaluateAll((els) => els.map((el) => el.getAttribute('data-picker-heading')))
 
 /** Waits (bounded) until `locator` holds the focus. */
 async function waitFocus(page, locator, timeout = 5000) {
@@ -108,14 +112,20 @@ async function openAddForm(browser, contextOptions = {}) {
   const modal = formModal(page)
   await modal.waitFor()
   await h.waitQuiet(page)
-  await control(modal, 'account_id').locator('button').first().waitFor()
+  await control(modal, 'account_id').waitFor()
   return { ctx, page, native, modal, posts }
 }
 
-/** Chooses an account and a category, both by pick, leaving both fields collapsed. */
+/** The account dropdown is closed with focus on its trigger (STU-818). */
+async function waitTriggerClosed(page, trigger) {
+  await trigger.and(page.locator('[aria-expanded="false"]')).waitFor({ timeout: 5000 }).catch(() => {})
+  await waitFocus(page, trigger)
+}
+
+/** Chooses an account and a category, both by pick, leaving both fields closed. */
 async function chooseBoth(page, modal) {
   await pick(control(modal, 'account_id'), NAMES[0])
-  await waitClosed(page, control(modal, 'account_id'))
+  await waitTriggerClosed(page, control(modal, 'account_id'))
   await pick(control(modal, 'category_id'), /^Groceries/)
   await waitClosed(page, control(modal, 'category_id'))
 }
@@ -127,55 +137,41 @@ async function scenario1(browser) {
   try {
     const acct = control(modal, 'account_id')
     const cat = control(modal, 'category_id')
-    await h.check('4.account-starts-open', 'B', async () =>
-      ((await changeOf(acct).count()) === 0 && (await panelOf(acct).count()) === 1 && (await rowsOf(acct).count()) > 0) || 'account field is not open')
+    await h.check('4.account-starts-closed', 'B', async () =>
+      ((await acct.getAttribute('aria-expanded')) === 'false' && (await accountShown(acct)) === '') || 'the account dropdown is open or has a value')
     await h.check('1.category-starts-as-line', 'B', async () => {
       const text = await lineText(cat)
       return (text === 'Uncategorized Change' && (await cat.locator('[data-picker-id]').count()) === 0) || `text ${JSON.stringify(text)}`
     })
-    // No value: Escape only clears the search, and a click outside leaves the panel open.
-    await searchOf(acct).fill('Alpha')
-    await searchOf(acct).focus()
-    await page.keyboard.press('Escape')
-    await h.check('4.no-value-escape-clears-search-only', 'B', async () => {
-      const got = { query: await searchOf(acct).inputValue(), panel: await panelOf(acct).count(), modal: await modal.count(), focus: await isFocused(searchOf(acct)) }
-      return (got.query === '' && got.panel === 1 && got.modal === 1 && got.focus) || JSON.stringify(got)
-    })
-    await page.keyboard.press('Escape')
-    await h.check('4.no-value-second-escape-keeps-panel', 'B', async () =>
-      ((await panelOf(acct).count()) === 1 && (await modal.count()) === 1) || `panel ${await panelOf(acct).count()}, modal ${await modal.count()}`)
-    await control(modal, 'description').click()
-    await h.check('4.no-value-outside-click-stays-open', 'B', async () =>
-      ((await panelOf(acct).count()) === 1 && (await rowsOf(acct).count()) > 0) || 'the panel closed')
     // AC10: an empty required account.
     await control(modal, 'description').fill('Compact required')
     await control(modal, 'amount').fill('12')
     await modal.getByRole('button', { name: 'Add transaction', exact: true }).click()
     const error = modal.locator('[data-testid="field-error-account_id"]')
     await error.waitFor({ timeout: 5000 })
-    await waitFocus(page, searchOf(acct))
+    await waitFocus(page, acct)
     await h.check('4.required-account-error-shown', 'B', async () =>
       ((await error.textContent()) || '').trim() === 'Please select an account for this transaction.' || `error ${JSON.stringify(await error.textContent())}`)
     await h.check('4.required-account-error-described', 'B', async () => {
       const id = await error.getAttribute('id')
-      const got = { group: await acct.getAttribute('aria-describedby'), search: await searchOf(acct).getAttribute('aria-describedby') }
-      return (!!id && got.group === id && got.search === id) || `error ${id}, ${JSON.stringify(got)}`
+      const got = { trigger: await acct.getAttribute('aria-describedby'), invalid: await acct.getAttribute('aria-invalid') }
+      return (!!id && got.trigger === id && got.invalid === 'true') || `error ${id}, ${JSON.stringify(got)}`
     })
-    await h.check('4.required-account-focus-in-search', 'B', async () => (await isFocused(searchOf(acct))) || `active ${await activeText(page)}`)
+    await h.check('4.required-account-focus-on-trigger', 'B', async () => (await isFocused(acct)) || `active ${await activeText(page)}`)
     await h.check('4.required-account-no-post', 'B', async () => posts.length === 0 || `${posts.length} POST(s)`)
     await pick(acct, NAMES[1])
-    await waitClosed(page, acct)
+    await waitTriggerClosed(page, acct)
     await pick(cat, /^Groceries/)
     await waitClosed(page, cat)
-    await h.check('1.account-line-text', 'B', async () => {
-      const text = await lineText(acct)
-      return text === `${NAMES[1]} (PHP) Change` || `text ${JSON.stringify(text)}`
+    await h.check('1.account-trigger-shows-value', 'B', async () => {
+      const got = { name: await accountShown(acct), expanded: await acct.getAttribute('aria-expanded') }
+      return (got.name === NAMES[1] && got.expanded === 'false') || JSON.stringify(got)
     })
     await h.check('1.category-line-text', 'B', async () => {
       const text = await lineText(cat)
       return text === 'Groceries Change' || `text ${JSON.stringify(text)}`
     })
-    for (const [key, group] of [['account', acct], ['category', cat]]) {
+    for (const [key, group] of [['category', cat]]) {
       await h.check(`1.${key}-no-row-no-panel`, 'B', async () => {
         const n = [await group.locator('[data-picker-id]').count(), await group.locator('[data-picker-toggle]').count(), await group.locator('input[type="search"]').count(), await panelOf(group).count()]
         return n.every((x) => x === 0) || `rows, toggle, search, panel ${JSON.stringify(n)}`
@@ -196,24 +192,20 @@ async function scenario2(browser) {
   console.log('\n=== (2)(5) Change opens an inline panel: search, leading, Recent, groups, as rows')
   const { ctx, page, native, modal } = await openAddForm(browser, PHONE)
   try {
-    const acct = control(modal, 'account_id')
     const cat = control(modal, 'category_id')
     await chooseBoth(page, modal)
-    const change = changeOf(acct)
-    await h.check('5.change-is-button-named-after-field', 'B', async () => {
-      const name = await change.evaluate((el) => el.tagName)
-      const btn = acct.getByRole('button', { name: /^Change Account\b.*Cpk Alpha/ })
-      return (name === 'BUTTON' && (await btn.count()) === 1) || `tag ${name}, named matches ${await btn.count()}`
-    })
+    // The account's own list is the account dropdown's (STU-818, e2e/account-select.spec.ts); the panel checks that
+    // were the account's are the category's, the compact picker that remains.
+    const change = changeOf(cat)
     await h.check('5.collapsed-aria-expanded-false', 'B', async () => (await change.getAttribute('aria-expanded')) === 'false' || 'not false')
-    await openField(page, acct)
+    await openField(page, cat)
     await h.check('5.expanded-aria-expanded-true', 'B', async () => {
-      const got = { expanded: await change.getAttribute('aria-expanded'), controls: await change.getAttribute('aria-controls'), panel: await panelOf(acct).getAttribute('id') }
+      const got = { expanded: await change.getAttribute('aria-expanded'), controls: await change.getAttribute('aria-controls'), panel: await panelOf(cat).getAttribute('id') }
       return (got.expanded === 'true' && !!got.panel && got.controls === got.panel) || JSON.stringify(got)
     })
-    await h.check('2.focus-in-search-on-open', 'B', async () => (await isFocused(searchOf(acct))) || `active ${await activeText(page)}`)
+    await h.check('2.focus-in-search-on-open', 'B', async () => (await isFocused(searchOf(cat))) || `active ${await activeText(page)}`)
     await h.check('2.panel-inline-under-line', 'B', async () => {
-      const got = await acct.evaluate((el) => {
+      const got = await cat.evaluate((el) => {
         const line = el.querySelector('[data-picker-line]').getBoundingClientRect()
         const panel = el.querySelector('[data-picker-panel]')
         const r = panel.getBoundingClientRect()
@@ -221,38 +213,10 @@ async function scenario2(browser) {
       })
       return (got.position === 'static' && got.gap >= 0 && got.gap <= 16 && got.inRoot) || JSON.stringify(got)
     })
-    await h.check('2.search-first-then-recent', 'B', async () => {
-      const got = await acct.evaluate((el) => {
-        const panel = el.querySelector('[data-picker-panel]')
-        const search = panel.querySelector('[data-picker-search]')
-        const first = panel.querySelector('[data-picker-option]')
-        return { searchFirst: !!(search.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING), firstGroup: first.closest('[data-picker-group]')?.getAttribute('data-picker-group') ?? null }
-      })
-      const headings = await headingsIn(acct)
-      return (got.searchFirst && got.firstGroup === 'recent' && headings[0] === 'recent' && headings.length > 1) || JSON.stringify({ ...got, headings })
-    })
-    await h.check('2.recent-heading-and-max-5', 'B', async () => {
-      const got = { heading: ((await acct.locator('[data-picker-heading="recent"]').textContent()) || '').trim(), n: await acct.locator('[data-picker-group="recent"] [data-picker-id]').count() }
-      return (got.heading === 'Recent' && got.n >= 1 && got.n <= 5) || JSON.stringify(got)
-    })
     await h.check('2.recent-holds-the-current-value', 'B', async () =>
-      ((await acct.locator('[data-picker-group="recent"] [data-picker-id][data-selected="true"]').count()) === 1) || 'the chosen account is not in Recent')
-    await h.check('2.rows-full-width-and-stacked', 'B', async () => {
-      const got = await acct.locator('[data-picker-list]').evaluate((list) => {
-        const rows = [...list.querySelectorAll('button[data-picker-option]')]
-        const inner = list.clientWidth
-        const narrow = rows.filter((b) => {
-          const groupBox = b.parentElement.getBoundingClientRect()
-          return Math.abs(b.getBoundingClientRect().width - groupBox.width) > 1 || b.getBoundingClientRect().width < inner * 0.8
-        }).map((b) => b.textContent.trim())
-        const tops = rows.map((b) => Math.round(b.getBoundingClientRect().top))
-        const chips = rows.filter((b) => b.classList.contains('inline-flex')).length
-        return { n: rows.length, narrow, distinctTops: new Set(tops).size, chips }
-      })
-      return (got.n >= 9 && got.narrow.length === 0 && got.distinctTops === got.n && got.chips === 0) || JSON.stringify(got)
-    })
+      ((await cat.locator('[data-picker-group="recent"] [data-picker-id][data-selected="true"]').count()) === 1) || 'the chosen category is not in Recent')
     await h.check('2.check-mark-on-current-value-only', 'B', async () => {
-      const got = await acct.evaluate((el) => {
+      const got = await cat.evaluate((el) => {
         const rows = [...el.querySelectorAll('[data-picker-option]')]
         return {
           selectedWithMark: rows.filter((b) => b.dataset.selected === 'true' && b.querySelector('[data-picker-check] svg[viewBox="0 0 256 256"]') !== null).length,
@@ -262,37 +226,10 @@ async function scenario2(browser) {
       })
       return (got.selected >= 1 && got.selectedWithMark === got.selected && got.markOnOthers === 0) || JSON.stringify(got)
     })
-    await h.check('2.list-max-height-scrolls-vertically', 'B', async () => {
-      const m = await acct.locator('[data-picker-list]').evaluate((el) => ({ max: getComputedStyle(el).maxHeight, oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight }))
-      return (m.max !== 'none' && ['auto', 'scroll'].includes(m.oy) && m.sh > m.ch) || JSON.stringify(m)
-    })
-    await h.check('2.long-name-wraps-in-panel', 'B', async () => {
-      const got = await acct.evaluate((el, long) => {
-        const row = [...el.querySelectorAll('[data-picker-option]')].find((b) => b.textContent.startsWith(long))
-        const list = el.querySelector('[data-picker-list]')
-        if (!row) return { missing: true }
-        const r = row.getBoundingClientRect()
-        const l = list.getBoundingClientRect()
-        return { h: Math.round(r.height), inside: r.left >= l.left - 0.5 && r.right <= l.right + 0.5, title: row.getAttribute('title') }
-      }, LONG)
-      return (got.h > 44 && got.inside && got.title.startsWith(LONG)) || JSON.stringify(got)
-    })
     await h.check('2.no-sideways-scroll-at-390', 'B', async () => {
-      const m = await acct.evaluate((el) => {
-        const panel = el.querySelector('[data-picker-panel]')
-        const list = el.querySelector('[data-picker-list]')
-        let scroller = el.parentElement
-        while (scroller && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
-        return { panel: [panel.scrollWidth, panel.clientWidth], list: [list.scrollWidth, list.clientWidth], dialog: scroller ? [scroller.scrollWidth, scroller.clientWidth] : null }
-      })
-      const same = (pair) => pair !== null && pair[0] === pair[1]
       const wide = await sidewaysScrollers(page)
-      return (same(m.panel) && same(m.list) && same(m.dialog) && wide.length === 0) || JSON.stringify({ ...m, wide })
+      return wide.length === 0 || JSON.stringify(wide)
     })
-    // The category panel: the leading "Uncategorized" row first, then Recent.
-    await change.click()
-    await waitClosed(page, acct)
-    await openField(page, cat)
     await h.check('2.category-leading-row-then-recent', 'B', async () => {
       const got = await cat.evaluate((el) => {
         const rows = [...el.querySelectorAll('[data-picker-list] [data-picker-option]')]
@@ -311,34 +248,39 @@ async function scenario3(browser) {
   console.log('\n=== (3) a pick, Escape or a click outside closes; focus on Change does not reopen')
   const { ctx, page, native, modal } = await openAddForm(browser)
   try {
+    // The account is the account dropdown (STU-818): a pick, Escape and a press outside close its list.
     const acct = control(modal, 'account_id')
-    const change = changeOf(acct)
+    const popup = page.locator('[data-account-select-popup]')
+    const openAccount = async () => {
+      await acct.click()
+      await page.locator('[data-account-select-search]').waitFor()
+    }
     await pick(acct, NAMES[0])
-    await waitClosed(page, acct)
+    await waitTriggerClosed(page, acct)
     await h.check('3.row-pick-closed-with-value', 'B', async () => {
-      const text = await lineText(acct)
-      return (text === `${NAMES[0]} (PHP) Change` && (await change.getAttribute('aria-expanded')) === 'false') || `text ${JSON.stringify(text)}`
+      const got = { name: await accountShown(acct), expanded: await acct.getAttribute('aria-expanded') }
+      return (got.name === NAMES[0] && got.expanded === 'false') || JSON.stringify(got)
     })
-    await h.check('3.focus-on-change-after-pick', 'B', async () => (await isFocused(change)) || `active ${await activeText(page)}`)
-    await h.check('3.focus-did-not-expand', 'B', async () =>
-      ((await change.getAttribute('aria-expanded')) === 'false' && (await acct.locator('[data-picker-id]').count()) === 0 && (await acct.getAttribute('data-picker')) === 'line') || 'field reopened')
+    await h.check('3.focus-on-trigger-after-pick', 'B', async () => (await isFocused(acct)) || `active ${await activeText(page)}`)
+    await h.check('3.focus-did-not-open', 'B', async () =>
+      ((await acct.getAttribute('aria-expanded')) === 'false' && (await popup.count()) === 0) || 'the list reopened')
     // Escape changes nothing.
-    await openField(page, acct)
+    await openAccount()
     await page.keyboard.press('Escape')
-    await waitClosed(page, acct)
+    await waitTriggerClosed(page, acct)
     await h.check('3.escape-closes-keeps-value', 'B', async () => {
-      const text = await lineText(acct)
-      return (text === `${NAMES[0]} (PHP) Change` && (await change.getAttribute('aria-expanded')) === 'false' && (await modal.count()) === 1) || `text ${JSON.stringify(text)}, modal ${await modal.count()}`
+      const got = { name: await accountShown(acct), expanded: await acct.getAttribute('aria-expanded'), modal: await modal.count() }
+      return (got.name === NAMES[0] && got.expanded === 'false' && got.modal === 1) || JSON.stringify(got)
     })
-    await h.check('3.escape-focus-on-change-stays-closed', 'B', async () =>
-      ((await isFocused(change)) && (await change.getAttribute('aria-expanded')) === 'false' && (await panelOf(acct).count()) === 0) || `active ${await activeText(page)}`)
-    // A click outside the field closes it and changes nothing.
-    await openField(page, acct)
+    await h.check('3.escape-focus-on-trigger-stays-closed', 'B', async () =>
+      ((await isFocused(acct)) && (await acct.getAttribute('aria-expanded')) === 'false' && (await popup.count()) === 0) || `active ${await activeText(page)}`)
+    // A press outside the list closes it and changes nothing.
+    await openAccount()
     await modal.getByRole('heading', { name: 'Add transaction', exact: true }).click()
-    await acct.locator('[data-picker-change][aria-expanded="false"]').waitFor({ timeout: 5000 }).catch(() => {})
+    await acct.and(page.locator('[aria-expanded="false"]')).waitFor({ timeout: 5000 }).catch(() => {})
     await h.check('3.outside-click-closes-keeps-value', 'B', async () => {
-      const got = { text: await lineText(acct), panel: await panelOf(acct).count(), modal: await modal.count() }
-      return (got.text === `${NAMES[0]} (PHP) Change` && got.panel === 0 && got.modal === 1) || JSON.stringify(got)
+      const got = { name: await accountShown(acct), popup: await popup.count(), modal: await modal.count() }
+      return (got.name === NAMES[0] && got.popup === 0 && got.modal === 1) || JSON.stringify(got)
     })
     // A pick from the grouped list (a category found by search).
     const cat = control(modal, 'category_id')
@@ -372,34 +314,32 @@ async function scenario3(browser) {
   }
 }
 
-// (5): search hides Recent and filters the groups; Enter picks one match and never submits.
+// (5): search hides Recent and filters the groups; Enter picks the active match and never submits.
 async function scenario5(browser) {
-  console.log('\n=== (5) search hides Recent and filters; Enter picks the one match, never submits')
+  console.log('\n=== (5) search hides Recent and filters; Enter picks the active match, never submits')
   const { ctx, page, native, modal, posts } = await openAddForm(browser)
   try {
+    // The account dropdown (STU-818): its search box is in the list it opens, which Enter picks from.
     const acct = control(modal, 'account_id')
     await chooseBoth(page, modal)
-    await openField(page, acct)
-    const search = searchOf(acct)
+    const list = await openAccountList(acct)
+    const search = page.locator('[data-account-select-search]')
     await search.fill('Checking')
     await h.check('5.search-hides-recent', 'B', async () => {
-      const got = { recent: await acct.locator('[data-picker-group="recent"]').count(), headings: await headingsIn(acct) }
+      const got = { recent: await list.locator('[data-account-group="recent"]').count(), headings: await list.locator('[data-account-group-heading]').evaluateAll((els) => els.map((el) => el.getAttribute('data-account-group-heading'))) }
       return (got.recent === 0 && !got.headings.includes('recent')) || JSON.stringify(got)
     })
     await h.check('5.search-filters-groups-no-duplicates', 'B', async () => {
-      const names = await acct.locator('[data-picker-id]').evaluateAll((els) => els.map((el) => el.childNodes[0].textContent.trim()))
+      const names = await list.locator('[data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
       const want = NAMES.filter((n) => n.includes('Checking')).sort()
       return (JSON.stringify([...names].sort()) === JSON.stringify(want) && new Set(names).size === names.length) || `rows ${JSON.stringify(names)}`
     })
-    await page.keyboard.press('Enter')
-    await h.check('5.enter-many-picks-nothing', 'B', async () =>
-      ((await changeOf(acct).getAttribute('aria-expanded')) === 'true' && posts.length === 0 && (await modal.count()) === 1) || `expanded ${await changeOf(acct).getAttribute('aria-expanded')}, ${posts.length} POST(s)`)
     await search.fill('Delta')
     await page.keyboard.press('Enter')
-    await waitClosed(page, acct)
+    await waitTriggerClosed(page, acct)
     await h.check('5.enter-one-match-picks', 'B', async () => {
-      const text = await lineText(acct)
-      return text === `${NAMES[3]} (PHP) Change` || `text ${JSON.stringify(text)}`
+      const got = { name: await accountShown(acct), expanded: await acct.getAttribute('aria-expanded') }
+      return (got.name === NAMES[3] && got.expanded === 'false') || JSON.stringify(got)
     })
     await h.check('5.enter-never-submits', 'B', async () => (posts.length === 0 && (await modal.count()) === 1) || `${posts.length} POST(s)`)
   } finally {
@@ -413,15 +353,17 @@ async function scenarioK(browser) {
   console.log('\n=== (k) keyboard: Enter on Change, ArrowDown into the rows, ArrowUp back to search')
   const { ctx, page, native, modal } = await openAddForm(browser)
   try {
-    const acct = control(modal, 'account_id')
+    // The account's keyboard path is the account dropdown's (STU-818, e2e/account-select.spec.ts); this is the
+    // category's, the compact picker that remains.
+    const group = control(modal, 'category_id')
     await chooseBoth(page, modal)
-    await changeOf(acct).focus()
+    await changeOf(group).focus()
     await page.keyboard.press('Enter')
-    await searchOf(acct).waitFor()
-    await waitFocus(page, searchOf(acct))
+    await searchOf(group).waitFor()
+    await waitFocus(page, searchOf(group))
     await h.check('k.enter-on-change-opens-with-focus-in-search', 'B', async () =>
-      ((await changeOf(acct).getAttribute('aria-expanded')) === 'true' && (await isFocused(searchOf(acct)))) || `active ${await activeText(page)}`)
-    const rows = rowsOf(acct)
+      ((await changeOf(group).getAttribute('aria-expanded')) === 'true' && (await isFocused(searchOf(group)))) || `active ${await activeText(page)}`)
+    const rows = rowsOf(group)
     await page.keyboard.press('ArrowDown')
     await h.check('k.arrow-down-from-search-to-first-row', 'B', async () => (await isFocused(rows.nth(0))) || `active ${await activeText(page)}`)
     await page.keyboard.press('ArrowDown')
@@ -429,7 +371,7 @@ async function scenarioK(browser) {
     await page.keyboard.press('ArrowUp')
     await h.check('k.arrow-up-to-first-row', 'B', async () => (await isFocused(rows.nth(0))) || `active ${await activeText(page)}`)
     await page.keyboard.press('ArrowUp')
-    await h.check('k.arrow-up-from-first-row-to-search', 'B', async () => (await isFocused(searchOf(acct))) || `active ${await activeText(page)}`)
+    await h.check('k.arrow-up-from-first-row-to-search', 'B', async () => (await isFocused(searchOf(group))) || `active ${await activeText(page)}`)
     await h.check('k.window-did-not-scroll-sideways', 'B', async () => (await page.evaluate(() => window.scrollX)) === 0 || 'window.scrollX moved')
     // Down to a row that is not the current value, and Enter picks it.
     await page.keyboard.press('ArrowDown')
@@ -441,14 +383,14 @@ async function scenarioK(browser) {
     }
     await h.check('k.reached-another-row', 'S', async () => target !== '' || 'no other row reached')
     await page.keyboard.press('Enter')
-    await waitClosed(page, acct)
+    await waitClosed(page, group)
     await h.check('k.enter-on-row-picks-and-focuses-change', 'B', async () => {
-      const text = await lineText(acct)
-      return (text === `${target} (PHP) Change` && (await isFocused(changeOf(acct)))) || `text ${JSON.stringify(text)}, active ${await activeText(page)}`
+      const text = await lineText(group)
+      return (text === `${target} Change` && (await isFocused(changeOf(group)))) || `text ${JSON.stringify(text)}, active ${await activeText(page)}`
     })
     await h.check('k.rows-keep-data-attributes', 'B', async () => {
-      await openField(page, acct)
-      const got = await acct.locator('[data-picker-list] [data-picker-id]').evaluateAll((els) => els.map((el) => ({ tag: el.tagName, sel: el.getAttribute('data-selected') })))
+      await openField(page, group)
+      const got = await group.locator('[data-picker-list] [data-picker-id]').evaluateAll((els) => els.map((el) => ({ tag: el.tagName, sel: el.getAttribute('data-selected') })))
       return (got.length > 0 && got.every((x) => x.tag === 'BUTTON') && got.some((x) => x.sel === 'true')) || JSON.stringify(got.slice(0, 3))
     })
   } finally {
@@ -463,7 +405,8 @@ async function scenario6(browser) {
   const { ctx, page, native, modal } = await openAddForm(browser, PHONE)
   try {
     await chooseBoth(page, modal)
-    const small = () => modal.evaluate((el) => [...el.querySelectorAll('[data-field="account_id"] button, [data-field="category_id"] button')]
+    // The account is the dropdown's trigger (STU-818) and, open, its sheet's rows and Done.
+    const small = () => page.evaluate(() => [...document.querySelectorAll('button[data-field="account_id"], [data-field="category_id"] button, [data-account-select-sheet] [role="option"], [data-account-select-sheet] button')]
       .map((b) => ({ name: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width) }))
       .filter((x) => x.h < 44 || x.w < 44))
     await h.check('6.collapsed-targets-44px', 'B', async () => {
@@ -476,32 +419,44 @@ async function scenario6(browser) {
     })
     await h.check('6.long-name-stays-one-line', 'B', async () => {
       await pick(control(modal, 'account_id'), LONG)
-      await waitClosed(page, control(modal, 'account_id'))
+      await waitTriggerClosed(page, control(modal, 'account_id'))
       const got = await control(modal, 'account_id').evaluate((el) => {
-        const v = el.querySelector('[data-picker-value]')
+        const v = el.querySelector('[data-account-option-name]')
         const cs = getComputedStyle(v)
         const doc = document.scrollingElement
-        return { text: v.textContent, title: v.getAttribute('title'), lines: Math.round(v.getBoundingClientRect().height / parseFloat(cs.lineHeight)), truncated: v.scrollWidth > v.clientWidth, line: el.getBoundingClientRect().height, doc: doc.scrollWidth <= doc.clientWidth + 1 }
+        return { text: v.textContent, lines: Math.round(v.getBoundingClientRect().height / parseFloat(cs.lineHeight)), truncated: v.scrollWidth > v.clientWidth, doc: doc.scrollWidth <= doc.clientWidth + 1 }
       })
-      return (got.text.startsWith(LONG) && got.title.startsWith(LONG) && got.lines === 1 && got.truncated && got.line <= 56 && got.doc) || JSON.stringify(got)
+      return (got.text === LONG && got.lines === 1 && got.truncated && got.doc) || JSON.stringify(got)
     })
-    await h.check('6.long-name-in-change-accessible-name', 'B', async () =>
-      (await control(modal, 'account_id').getByRole('button', { name: new RegExp(`^Change Account .*${LONG}`) }).count()) === 1 || 'Change name lacks the full value')
-    // One open at a time: opening the category (a press outside the account) closes the account.
-    for (const key of ['account_id', 'category_id']) {
-      await openField(page, control(modal, key))
-      await h.check(`6.open-${key}-rows-44px`, 'B', async () => {
-        const s = await small()
-        const n = await control(modal, key).locator('[data-picker-option]').count()
-        return (n > 0 && s.length === 0) || `${n} rows, small ${JSON.stringify(s)}`
-      })
-      await h.check(`6.open-${key}-nothing-scrolls-sideways`, 'B', async () => {
-        const w = await sidewaysScrollers(page)
-        return w.length === 0 || JSON.stringify(w)
-      })
-    }
-    await h.check('6.opening-category-closed-account', 'B', async () =>
-      ((await panelOf(control(modal, 'account_id')).count()) === 0 && (await changeOf(control(modal, 'account_id')).getAttribute('aria-expanded')) === 'false') || 'the account panel is still open')
+    await h.check('6.long-name-in-trigger-accessible-name', 'B', async () =>
+      (await modal.getByRole('button', { name: new RegExp(`^Account ${LONG}`) }).count()) === 1 || 'the trigger name lacks the full value')
+    // Open, the account's list is a sheet over the page (a coarse pointer at 390 px); Done closes it.
+    const acct = control(modal, 'account_id')
+    await openAccountList(acct)
+    await page.locator('[data-account-select-sheet]').waitFor()
+    await h.check('6.open-account_id-rows-44px', 'B', async () => {
+      const s = await small()
+      const n = await page.locator('[data-account-select-sheet] [role="option"]').count()
+      return (n > 0 && s.length === 0) || `${n} rows, small ${JSON.stringify(s)}`
+    })
+    await h.check('6.open-account_id-nothing-scrolls-sideways', 'B', async () => {
+      const w = await sidewaysScrollers(page)
+      return w.length === 0 || JSON.stringify(w)
+    })
+    await page.locator('[data-account-select-done]').click()
+    await waitTriggerClosed(page, acct)
+    await openField(page, control(modal, 'category_id'))
+    await h.check('6.open-category_id-rows-44px', 'B', async () => {
+      const s = await small()
+      const n = await control(modal, 'category_id').locator('[data-picker-option]').count()
+      return (n > 0 && s.length === 0) || `${n} rows, small ${JSON.stringify(s)}`
+    })
+    await h.check('6.open-category_id-nothing-scrolls-sideways', 'B', async () => {
+      const w = await sidewaysScrollers(page)
+      return w.length === 0 || JSON.stringify(w)
+    })
+    await h.check('6.account-closed-while-category-open', 'B', async () =>
+      ((await page.locator('[data-account-select-sheet]').count()) === 0 && (await acct.getAttribute('aria-expanded')) === 'false') || 'the account sheet is still open')
   } finally {
     await d.checkNoNativeDialogs(h, '6', native)
     await ctx.close()
@@ -542,18 +497,17 @@ async function scenario7(browser) {
   }
 }
 
-// (8): the form is shorter collapsed than open, same run, same data.
+// (8): the form is shorter with the category collapsed than open, same run, same data.
 async function scenario8(browser) {
-  console.log('\n=== (8) the fields collapsed is shorter than either open')
+  console.log('\n=== (8) the category collapsed is shorter than open')
   const { ctx, page, native, modal } = await openAddForm(browser, PHONE)
   try {
     await chooseBoth(page, modal)
-    const acct = control(modal, 'account_id')
     const cat = control(modal, 'category_id')
     const formHeight = () => modal.locator('form').evaluate((el) => el.scrollHeight)
     const collapsed = await formHeight()
-    // One field open at a time (a press on the other's Change is outside it), so each is measured alone.
-    for (const [key, group] of [['account', acct], ['category', cat]]) {
+    // The account's list opens over the page (STU-818), so only the category's panel adds height to the form.
+    for (const [key, group] of [['category', cat]]) {
       await openField(page, group)
       const open = await formHeight()
       const row = await rowsOf(group).first().evaluate((el) => el.getBoundingClientRect().height)
