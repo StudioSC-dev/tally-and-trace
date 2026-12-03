@@ -663,3 +663,58 @@ test.describe('Loan From before the date', () => {
     expect(api.count('POST', `/accounts/${housingLoan.id}/loan-prepayment`)).toBe(0)
   })
 })
+
+test.describe('Account routing stored values outside the offered list', () => {
+  test('Overflow to shows an enabled Current account when Paid from takes its stored account', async ({ page }) => {
+    const routed: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, payment_overflow_account_id: 12 } : a)) }
+    const { api, form } = await openAccountForm(page, routed, /HSBC Red Mastercard/, 'payment_account_id', true)
+    await expect(shown(form, 'payment_overflow_account_id')).toHaveText('Metrobank Savings')
+    await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
+    const overflow = accountTrigger(form, 'payment_overflow_account_id')
+    await expect(overflow).toBeEnabled()
+    await expect(overflow).toContainText('Current account')
+    await openAccountList(form, 'payment_overflow_account_id')
+    await expect(page.getByRole('option', { name: 'Current account' })).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
+    const sent = api.bodies('PUT', '/accounts/15')[0] as Record<string, unknown>
+    expect(sent.payment_account_id).toBe(12)
+    expect('payment_overflow_account_id' in sent).toBe(false)
+  })
+
+  test('Overflow to clears that Current account with null', async ({ page }) => {
+    const routed: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, payment_overflow_account_id: 12 } : a)) }
+    const { api, form } = await openAccountForm(page, routed, /HSBC Red Mastercard/, 'payment_account_id', true)
+    await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
+    await openAccountList(form, 'payment_overflow_account_id')
+    await page.getByRole('option', { name: 'Not set' }).click()
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
+    expect((api.bodies('PUT', '/accounts/15')[0] as Record<string, unknown>).payment_overflow_account_id).toBeNull()
+  })
+
+  test('a loan Paid from in another currency shows an enabled Current account, stays out of an unchanged save and clears with null', async ({ page }) => {
+    const dollarPayer: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === housingLoan.id ? { ...a, payment_account_id: 602 } : a)) }
+    const { api, form } = await openAccountForm(page, dollarPayer, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    const trigger = accountTrigger(form, 'payment_account_id')
+    await expect(trigger).toBeEnabled()
+    await expect(trigger).toContainText('Current account')
+    await openAccountList(form, 'payment_account_id')
+    await expect(page.getByRole('option', { name: 'Current account' })).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', `/accounts/${housingLoan.id}`).length).toBe(1)
+    expect('payment_account_id' in (api.bodies('PUT', `/accounts/${housingLoan.id}`)[0] as object)).toBe(false)
+  })
+
+  test('a loan Paid from in another currency clears with null', async ({ page }) => {
+    const dollarPayer: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === housingLoan.id ? { ...a, payment_account_id: 602 } : a)) }
+    const { api, form } = await openAccountForm(page, dollarPayer, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    await openAccountList(form, 'payment_account_id')
+    await page.getByRole('option', { name: 'Not set' }).click()
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', `/accounts/${housingLoan.id}`).length).toBe(1)
+    expect((api.bodies('PUT', `/accounts/${housingLoan.id}`)[0] as Record<string, unknown>).payment_account_id).toBeNull()
+  })
+})

@@ -680,11 +680,14 @@ export function AccountsPage() {
           a.owner_id != null &&
           a.owner_id === editingAccount?.owner_id),
   )
-  // A stored route the picker can't offer (the owner's account, not shared with you)
-  // stays selected as it is, under a neutral name, and is left out of the save.
-  const storedRoute = (field: 'payment_account_id' | 'payment_overflow_account_id') => {
+  // What each routing field offers: Overflow to never repeats Paid from, and a loan is paid in its own currency.
+  const overflowAccounts = fundingAccounts.filter((a) => a.id !== formData.payment_account_id)
+  const loanFundingAccounts = fundingAccounts.filter((a) => a.currency === formData.currency)
+  // A stored route the field can't offer (the owner's account, not shared with you, or one
+  // the field's own list leaves out) stays selected as it is, under a neutral name, and is left out of the save.
+  const storedRoute = (field: 'payment_account_id' | 'payment_overflow_account_id', offered: readonly Account[]) => {
     const stored = editingAccount?.[field]
-    if (stored == null || stored !== formData[field] || fundingAccounts.some((a) => a.id === stored)) {
+    if (stored == null || stored !== formData[field] || offered.some((a) => a.id === stored)) {
       return undefined
     }
     return { label: 'Current account' }
@@ -1648,7 +1651,7 @@ export function AccountsPage() {
                           labelledBy="account-form-paid-from-label"
                           dataField="payment_account_id"
                           leading={{ label: 'Not set' }}
-                          stored={storedRoute('payment_account_id')}
+                          stored={storedRoute('payment_account_id', fundingAccounts)}
                         />
                       </div>
 
@@ -1656,7 +1659,7 @@ export function AccountsPage() {
                         <label className="label" id="account-form-overflow-to-label" htmlFor="account-form-overflow-to">Overflow to</label>
                         <AccountSelect
                           id="account-form-overflow-to"
-                          groups={accountPickerGroups(fundingAccounts.filter((a) => a.id !== formData.payment_account_id))}
+                          groups={accountPickerGroups(overflowAccounts)}
                           value={formData.payment_overflow_account_id}
                           onChange={(id) => setFormData({ ...formData, payment_overflow_account_id: typeof id === 'number' ? id : undefined })}
                           disabled={!formData.payment_account_id}
@@ -1664,7 +1667,7 @@ export function AccountsPage() {
                           labelledBy="account-form-overflow-to-label"
                           dataField="payment_overflow_account_id"
                           leading={{ label: 'Not set' }}
-                          stored={storedRoute('payment_overflow_account_id')}
+                          stored={storedRoute('payment_overflow_account_id', overflowAccounts)}
                         />
                         <p className="mt-1 text-xs text-muted">
                           Used when "Paid from" can't cover the statement on its own.
@@ -1807,14 +1810,14 @@ export function AccountsPage() {
                   <div>
                     <label className="label" id="account-loan-paid-from-label">Paid from</label>
                     <AccountSelect
-                      groups={accountPickerGroups(fundingAccounts.filter((a) => a.currency === formData.currency))}
+                      groups={accountPickerGroups(loanFundingAccounts)}
                       value={formData.payment_account_id}
                       onChange={(id) => setFormData({ ...formData, payment_account_id: typeof id === 'number' ? id : undefined })}
                       label="Paid from"
                       labelledBy="account-loan-paid-from-label"
                       dataField="payment_account_id"
                       leading={{ label: 'Not set' }}
-                      stored={storedRoute('payment_account_id')}
+                      stored={storedRoute('payment_account_id', loanFundingAccounts)}
                     />
                     <p className="mt-1 text-xs text-muted">
                       The account each payment is expected to leave in the forecast, in the loan's currency.
