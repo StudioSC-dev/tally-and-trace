@@ -1307,18 +1307,21 @@ test.describe('Focus refresh updates logos for listed quick-balance accounts', (
       const tile = tileOfId(page, c.account.id)
       expect(await markKinds(tile), 'the logos at page load').toEqual(c.before)
       const identity = await tileIdentity(tile)
+      const companion = tileOfId(page, payroll.id).getByTestId('quick-balance-figures')
+      await expect(companion, 'the companion tile starts at another balance').not.toContainText('73,456')
 
-      // The account is edited elsewhere; the tiles answer again on focus, unchanged.
+      // The account is edited elsewhere. The tiles answer again on focus: the account's tile unchanged, the companion
+      // tile at a new balance, so the refreshed answer shows on the page.
       api.set({ ...c.account, ...c.changed })
+      await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [tileOf(c.account), { ...tileOf(payroll), balance: 73456 }] })])
       const reads = api.mock.count('GET', '/dashboard/quick-balances')
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect(companion, 'the refreshed tiles are shown').toContainText('73,456')
       await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logos" }).toEqual(c.after)
       if (c.changed.bank) await expectBank(tile, c.changed.bank)
       if (c.changed.card_network) await expect(tile.locator(`${CARD_LOGO_ROOT}[data-card-network="${c.changed.card_network}"]`)).toBeVisible()
-      await page.waitForLoadState('networkidle')
 
-      expect(await markKinds(tile), 'no stale logo comes back').toEqual(c.after)
       expect(await tileIdentity(tile), 'the name, figures and link stay the same').toEqual(identity)
       expect(api.detailIds(), 'a listed account is never looked up').toEqual([])
       await shot(page, `focus-refresh-listed-${slug(c.key)}`)
