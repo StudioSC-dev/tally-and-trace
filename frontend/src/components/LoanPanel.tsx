@@ -246,11 +246,13 @@ export function LoanActions({
   }
 
   const optionalNumber = (value: string) => (value.trim() === '' ? undefined : Number(value))
+  // The payer as the dropdown offers it: one a refresh made ineligible counts as none, as the native select's empty option did.
+  const fromAccountId = eligibleFunding.some((a) => a.id === form.from_account_id) ? form.from_account_id : undefined
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
-    if (form.from_account_id === undefined) {
+    if (fromAccountId === undefined) {
       setFromError('Choose an account')
       event.currentTarget.querySelector<HTMLElement>('[data-field="from_account_id"]')?.focus()
       return
@@ -262,7 +264,7 @@ export function LoanActions({
       return
     }
     const common = {
-      from_account_id: form.from_account_id,
+      from_account_id: fromAccountId,
       transaction_date: form.date ? `${form.date}T00:00:00` : undefined,
       is_posted: form.is_posted,
     }
@@ -293,7 +295,7 @@ export function LoanActions({
   // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
   // on the Save press, before the browser's. Only a field above it that fails its own check still goes first.
   const checkFromFirst = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (form.from_account_id !== undefined) return
+    if (fromAccountId !== undefined) return
     const formEl = event.currentTarget.form
     const from = formEl?.querySelector<HTMLElement>('[data-field="from_account_id"]')
     if (!formEl || !from) return
@@ -395,7 +397,7 @@ export function LoanActions({
             <label className="label" id="loan-from-label">From account</label>
             <AccountSelect
               groups={accountPickerGroups(eligibleFunding)}
-              value={form.from_account_id}
+              value={fromAccountId}
               onChange={(id) => {
                 setForm({ ...form, from_account_id: id === undefined ? undefined : Number(id) })
                 setFromError(null)

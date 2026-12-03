@@ -4,11 +4,12 @@
 // add panel shows the bank logo and bank line. The API is faked in the browser: the household fixture.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { CardStatements, User, WishlistItem } from '@tally-trace/shared'
+import type { Account, CardStatements, PaginatedResponse, User, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import {
   acct,
   household,
+  HOUSEHOLD_NOW,
   householdCreateRoutes,
   householdDialogRoutes,
   householdSaveRoutes,
@@ -19,7 +20,7 @@ import {
   withLoan,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { apiRoute, mockApi } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 
 const READY_MS = 15_000
@@ -797,5 +798,39 @@ test.describe('The saved value of each pick', () => {
     expect(sent.name).toBe('HSBC Red')
     expect('payment_account_id' in sent).toBe(false)
     expect('payment_overflow_account_id' in sent).toBe(false)
+  })
+})
+
+test.describe('Loan From after a refresh', () => {
+  test('a payer that turns inactive while the form is open blocks the save as an empty one does', async ({ page }) => {
+    const loanWorld = withLoan(world)
+    const paymentPath = `/accounts/${housingLoan.id}/loan-payment`
+    await mockHousehold(page, loanWorld)
+    const api = await mockApi(page, [loanScheduleRoute()], {
+      allow: [...householdSaveRoutes(loanWorld), ...householdDialogRoutes(loanWorld), errorRoute('POST', paymentPath, 400, 'That account is inactive.')],
+    })
+    await page.goto('/accounts')
+    await page.waitForLoadState('networkidle')
+    // With a tag filter on, routing reads the whole list through a live query, which a save refreshes.
+    await page.getByLabel('Filter by tag').selectOption({ label: 'Household' })
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await page.getByRole('button', { name: 'Record payment' }).click()
+    const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
+    await chooseAccount(form, 'from_account_id', 'Metrobank Savings')
+    const refreshed = loanWorld.accounts.map((a) => (a.id === 12 ? { ...a, is_active: false } : a))
+    await addRoutes(page, [apiRoute<PaginatedResponse<Account>>('GET', '/accounts/', { items: refreshed, total: refreshed.length, has_more: false })])
+    // The frozen clock would stamp the refresh with the list's own time: a minute on, it is the newer copy, as it is live.
+    await page.clock.setFixedTime(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
+    await form.locator('button[type="submit"]').click()
+    await expect(form.getByText('That account is inactive.')).toBeVisible()
+    expect(api.count('POST', paymentPath)).toBe(1)
+    // The refreshed list no longer offers the payer, so Save stops as it does on an empty From and sends nothing.
+    await form.locator('button[type="submit"]').click()
+    await expect(form.getByTestId('field-error-from_account_id')).toHaveText('Choose an account')
+    const trigger = accountTrigger(form, 'from_account_id')
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toContainText('Select account')
+    expect(api.requests().filter((r) => r === `POST ${paymentPath}`)).toHaveLength(1)
   })
 })
