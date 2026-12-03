@@ -2,7 +2,7 @@ import { LoadingLine } from './Loading'
 import { useState } from 'react'
 import { movedText, RECORD_DATE_MIN, recordDateError, recordDateMax } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from './PickerOptGroups'
+import { AccountSelect } from './AccountSelect'
 import {
   Account,
   useGetLoanScheduleQuery,
@@ -218,6 +218,8 @@ export function LoanActions({
   const [recordPrepayment, { isLoading: isPrepaying }] = useRecordLoanPrepaymentMutation()
   const [mode, setMode] = useState<Mode>(null)
   const [error, setError] = useState<string | null>(null)
+  // The From account's own message: a native bubble can't attach to the dropdown's button, so an empty field stops the save here.
+  const [fromError, setFromError] = useState<string | null>(null)
   const [form, setForm] = useState({
     amount: '',
     principal: '',
@@ -231,6 +233,7 @@ export function LoanActions({
 
   const open = (next: Exclude<Mode, null>) => {
     setError(null)
+    setFromError(null)
     setForm({
       amount: '',
       principal: '',
@@ -244,9 +247,15 @@ export function LoanActions({
 
   const optionalNumber = (value: string) => (value.trim() === '' ? undefined : Number(value))
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
+    if (form.from_account_id === undefined) {
+      setFromError('Choose an account')
+      event.currentTarget.querySelector<HTMLElement>('[data-field="from_account_id"]')?.focus()
+      return
+    }
+    setFromError(null)
     const dateError = recordDateError(form.date)
     if (dateError) {
       setError(dateError)
@@ -362,16 +371,26 @@ export function LoanActions({
             </>
           )}
           <div>
-            <label className="label">From account</label>
-            <select
-              value={form.from_account_id ?? ''}
-              onChange={(e) => setForm({ ...form, from_account_id: parseInt(e.target.value) || undefined })}
-              className="select-field focus-ring"
-              required
-            >
-              <option value="">Select account</option>
-              <PickerOptGroups groups={accountPickerGroups(eligibleFunding)} />
-            </select>
+            <label className="label" id="loan-from-label">From account</label>
+            <AccountSelect
+              groups={accountPickerGroups(eligibleFunding)}
+              value={form.from_account_id}
+              onChange={(id) => {
+                setForm({ ...form, from_account_id: id === undefined ? undefined : Number(id) })
+                setFromError(null)
+              }}
+              label="From account"
+              labelledBy="loan-from-label"
+              dataField="from_account_id"
+              describedBy={fromError ? 'loan-from-error' : undefined}
+              invalid={fromError !== null}
+              leading={{ label: 'Select account' }}
+            />
+            {fromError && (
+              <p id="loan-from-error" className="mt-1 text-xs text-danger" role="alert" data-testid="field-error-from_account_id">
+                {fromError}
+              </p>
+            )}
           </div>
           <div>
             <label className="label">Date</label>
