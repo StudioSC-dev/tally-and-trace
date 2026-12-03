@@ -872,3 +872,21 @@ test.describe('Recurring fields with a value their list no longer offers', () =>
     await expect(accountTrigger(dialog, 'transfer_to_account_id')).toContainText('None (a payment)')
   })
 })
+
+test.describe('Recurring Transfer to saved value', () => {
+  test('Transfer to sends the picked account as transfer_to_account_id', async ({ page }) => {
+    await mockHousehold(page, world)
+    const api = await mockApi(page, householdCreateRoutes(world), { allow: householdSaveRoutes(world) })
+    await page.goto('/allocations')
+    await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
+    await expect(dialog.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+    await dialog.locator('input[type="text"]').first().fill('Savings sweep')
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    await dialog.locator('input[data-field="amount"]').fill('5000')
+    await chooseAccount(dialog, 'transfer_to_account_id', 'Metrobank Savings')
+    await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+    await expect.poll(() => api.bodies('POST', '/budget-entries/').length).toBe(1)
+    expect(api.bodies('POST', '/budget-entries/')[0]).toMatchObject({ account_id: PAYROLL, transfer_to_account_id: 12 })
+  })
+})
