@@ -732,10 +732,9 @@ test.describe('The saved value of each pick', () => {
     await page.getByRole('button', { name: 'Record payment' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await chooseAccount(form, 'from_account_id', 'Metrobank Savings')
-    const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/accounts/${housingLoan.id}/loan-payment`))
     await form.locator('button[type="submit"]').click()
-    expect((await sent).postDataJSON()).toMatchObject({ from_account_id: 12 })
-    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(1)
+    await expect.poll(() => api.bodies('POST', `/accounts/${housingLoan.id}/loan-payment`).length).toBe(1)
+    expect(api.bodies('POST', `/accounts/${housingLoan.id}/loan-payment`)[0]).toMatchObject({ from_account_id: 12 })
   })
 
   test('Shares credit limit with sends the picked card', async ({ page }) => {
