@@ -37,6 +37,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const { allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
+const { accountShown, accountOptions } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -284,7 +285,7 @@ async function plannedPayment(browser) {
   await openPanel(page, card.id)
   const dialog = await openDialog(page)
   check('(b) Full is prefilled', Number(await dialog.locator('[data-testid="card-pay-amount"]').inputValue()), before.clear_through)
-  check('(b) the payer defaults to the card\'s payment account', Number(await dialog.locator('[data-testid="card-pay-from"]').inputValue()), bank.id)
+  check('(b) the payer defaults to the card\'s payment account', await accountShown(dialog.locator('[data-testid="card-pay-from"]')), bank.name)
   await dialog.locator('[data-testid="card-pay-amount"]').fill('500')
   await dialog.locator('[data-testid="card-pay-date"]').fill(day)
   check('(b) the dialog flags a planned payment', await text(dialog.locator('[data-testid="card-pay-planned-note"]')),
@@ -370,7 +371,7 @@ async function foreignPayer(browser) {
   await uiLogin(page, owner)
   await openPanel(page, card.id)
   const dialog = await openDialog(page)
-  const options = await dialog.locator('[data-testid="card-pay-from"] option').allTextContents()
+  const options = await accountOptions(dialog.locator('[data-testid="card-pay-from"]'))
   check('(e) the PHP account is offered', options.includes(bank.name), true)
   check('(e) the USD account is offered too', options.includes(usd.name), true)
   await ctx.close()
@@ -491,7 +492,7 @@ async function noPaymentAccount(browser) {
   check('(i) the card has a statement row', (await statementRows(page, card.id)).length, 1)
   const dialog = await openRowDialog(page, card.id)
   check('(i) Full is prefilled', Number(await dialog.locator('[data-testid="card-pay-amount"]').inputValue()), L.clear_through)
-  check('(i) an account to pay from is chosen', Number(await dialog.locator('[data-testid="card-pay-from"]').inputValue()) > 0, true)
+  check('(i) an account to pay from is chosen', (await accountShown(dialog.locator('[data-testid="card-pay-from"]'))) !== '', true)
   const paid = payResponse(page, card.id)
   await dialog.locator('[data-testid="card-pay-submit"]').click()
   check('(i) the payment is 201', (await paid).status(), 201)

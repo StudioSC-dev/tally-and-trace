@@ -20,6 +20,7 @@ import type {
   QuickBalanceTile,
   Transaction,
 } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { a11y } from './support/a11y'
 import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
 import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } from './support/fixtures/household'
@@ -1178,12 +1179,7 @@ test.describe('Card logos preserve existing account and row behavior', () => {
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
     await expect(form).toBeVisible()
     await form.locator('input[placeholder="Add notes about this transaction"]').fill('Refused card purchase')
-    const field = form.locator('[data-field="account_id"]')
-    const chip = field.getByRole('button', { name: new RegExp(`^${mastercard.name}`) })
-    const change = field.locator('[data-picker-change][aria-expanded="false"]')
-    await chip.or(change).first().waitFor()
-    if ((await chip.count()) === 0) await change.click()
-    await chip.first().click()
+    await chooseAccount(form, 'account_id', mastercard.name)
     await form.getByRole('button', { name: 'Expense', exact: true }).click()
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('777')
     await form.getByRole('button', { name: 'Add transaction', exact: true }).click()

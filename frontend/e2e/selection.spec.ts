@@ -9,11 +9,13 @@ import { spawnSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountInput, BudgetEntryInput, TransactionInput } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import {
+  acct,
   allAccountDetailRoutes,
   createAccountRoute,
   createdAccount,
@@ -45,8 +47,11 @@ const DARK_PRIMARY = 'rgb(147, 205, 169)'
 const DARK_INK = 'rgb(229, 238, 231)'
 
 type Name = string | RegExp
-/** How a group marks its choice: `aria-pressed`, a tab's `aria-selected`, a pager's `aria-current`, a switch. */
-type Kind = 'pressed' | 'tab' | 'current' | 'switch'
+/**
+ * How a group marks its choice: `aria-pressed`, a tab's `aria-selected`, a pager's `aria-current`, a switch, or a
+ * listbox option's `aria-selected` (the account dropdown, STU-818).
+ */
+type Kind = 'pressed' | 'tab' | 'current' | 'switch' | 'option'
 
 /** One inventoried group: where it lives, how to show it, the choice the tests make and what that choice does. */
 interface Group {
@@ -93,7 +98,8 @@ interface Group {
   submit?: (page: Page, api: ApiMock) => Promise<void>
 }
 
-const roleOf = (kind: Kind): 'button' | 'tab' | 'switch' => (kind === 'tab' ? 'tab' : kind === 'switch' ? 'switch' : 'button')
+const roleOf = (kind: Kind): 'button' | 'tab' | 'switch' | 'option' =>
+  kind === 'tab' ? 'tab' : kind === 'switch' ? 'switch' : kind === 'option' ? 'option' : 'button'
 const itemsOf = (page: Page, g: Group): Locator => (g.items ? g.items(page) : g.group(page).getByRole(roleOf(g.kind)))
 const optionOf = (page: Page, g: Group, name: Name): Locator =>
   g.kind === 'switch' ? g.group(page) : itemsOf(page, g).and(page.getByRole(roleOf(g.kind), { name, exact: typeof name === 'string' }))
@@ -136,18 +142,36 @@ async function openFilters(page: Page, data: HouseholdData = household): Promise
 
 const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
 
-async function openTransactionDialog(page: Page): Promise<ApiMock> {
-  const api = await openPage(page, '/transactions', 'Transactions', household, householdCreateRoutes(household))
+async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
+  const api = await openPage(page, '/transactions', 'Transactions', data, householdCreateRoutes(data))
   await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
 }
 
-/** Picks an account in the transaction dialog's compact account field, which then folds to one line. */
+/** Picks an account in the transaction dialog's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  await dialogOf(page).getByRole('group', { name: /^(From account|Account)$/ }).getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  await expect(dialogOf(page).locator('[data-field="account_id"] [data-picker-value]')).toContainText(name)
+  await chooseAccount(dialogOf(page), 'account_id', name)
+  await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
+
+/** The household and three more accounts: more than eight options, so the account dropdown heads its list with Recent. */
+const longHousehold: HouseholdData = {
+  ...household,
+  accounts: [
+    ...household.accounts,
+    acct({ id: 401, name: 'Peso savings', account_type: 'savings', balance: 5000, bank: 'unionbank' }),
+    acct({ id: 402, name: 'Maya', account_type: 'e_wallet', balance: 300, bank: 'maya' }),
+    acct({ id: 403, name: 'Café fund', account_type: 'savings', balance: 900 }),
+  ],
+}
+
+/** The open list of an account dropdown, by the field's name, and its options outside the Recent group. */
+const accountListOf = (page: Page, name: string): Locator => page.getByRole('listbox', { name, exact: true })
+const accountOptionsOf = (page: Page, name: string): Locator =>
+  accountListOf(page, name).locator('[data-account-group]:not([data-account-group="recent"]) [role="option"]')
+/** The name an account dropdown's trigger shows. */
+const accountShownOf = (page: Page, field: string): Locator => accountTrigger(dialogOf(page), field).locator('[data-account-option-name]')
 
 /** The compact field's "Change" button, which opens its rows again. */
 const changeOf = (page: Page, field: string): Locator => dialogOf(page).locator(`[data-field="${field}"] [data-picker-change]`)
@@ -490,21 +514,50 @@ const INVENTORY: Group[] = [
   {
     key: 'transaction-dialog-account',
     route: '/transactions (Add transaction)',
-    what: 'Add transaction: Account rows (AccountPicker compact rows, Segment)',
-    kind: 'pressed',
+    what: 'Add transaction: Account rows (AccountSelect options, selectionClass)',
+    kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
       await pickAccount(page, 'BPI Payroll')
-      await changeOf(page, 'account_id').click()
+      await openAccountList(dialogOf(page), 'account_id')
       return api
     },
-    group: (page) => dialogOf(page).getByRole('group', { name: 'Account' }),
-    items: (page) => dialogOf(page).locator('[data-field="account_id"] [data-picker-option]'),
-    selected: /^BPI Payroll/,
-    other: /^HSBC Red Mastercard/,
+    group: (page) => accountListOf(page, 'Account'),
+    items: (page) => accountOptionsOf(page, 'Account'),
+    selected: /^BPI Payroll,/,
+    other: /^HSBC Red Mastercard,/,
     reopen: async (page) => {
-      await changeOf(page, 'account_id').click()
+      await openAccountList(dialogOf(page), 'account_id')
+    },
+    effect: 'An expense on the HSBC card offers the Installment section; on BPI Payroll it does not',
+    before: async (page) => {
+      await expect(page.getByTestId('installment-section')).toHaveCount(0)
+    },
+    after: async (page) => {
+      await expect(page.getByTestId('installment-section')).toBeVisible()
+    },
+  },
+  {
+    key: 'transaction-dialog-account-recent',
+    route: '/transactions (Add transaction, more than eight accounts)',
+    what: 'Add transaction: Account rows with the Recent group listed (AccountSelect options, selectionClass)',
+    kind: 'option',
+    dialog: true,
+    open: async (page) => {
+      const api = await openTransactionDialog(page, longHousehold)
+      await pickAccount(page, 'BPI Payroll')
+      const list = await openAccountList(dialogOf(page), 'account_id')
+      await expect(list.locator('[data-account-group="recent"] [data-account-id="11"]')).toHaveCount(1)
+      return api
+    },
+    group: (page) => accountListOf(page, 'Account'),
+    // Every option, the Recent group's included.
+    items: (page) => accountListOf(page, 'Account').getByRole('option'),
+    selected: /^BPI Payroll, [^,]+, PHP$/,
+    other: /^HSBC Red Mastercard, [^,]+, PHP$/,
+    reopen: async (page) => {
+      await openAccountList(dialogOf(page), 'account_id')
     },
     effect: 'An expense on the HSBC card offers the Installment section; on BPI Payroll it does not',
     before: async (page) => {
@@ -517,32 +570,32 @@ const INVENTORY: Group[] = [
   {
     key: 'transaction-dialog-destination',
     route: '/transactions (Add transaction, Transfer)',
-    what: 'Add transaction: Destination account rows (AccountPicker compact rows, Segment)',
-    kind: 'pressed',
+    what: 'Add transaction: Destination account rows (AccountSelect options, selectionClass)',
+    kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
       await dialogOf(page).getByRole('group', { name: 'Transaction type' }).getByRole('button', { name: 'Transfer' }).click()
       await pickAccount(page, 'BPI Payroll')
-      await dialogOf(page).getByRole('group', { name: 'Destination account', exact: true }).getByRole('button', { name: /^Metrobank Savings/ }).click()
-      await changeOf(page, 'transfer_to_account_id').click()
+      await chooseAccount(dialogOf(page), 'transfer_to_account_id', 'Metrobank Savings')
+      await openAccountList(dialogOf(page), 'transfer_to_account_id')
       return api
     },
-    group: (page) => dialogOf(page).getByRole('group', { name: 'Destination account', exact: true }),
-    items: (page) => dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]'),
-    selected: /^Metrobank Savings/,
-    other: /^GCash/,
+    group: (page) => accountListOf(page, 'Destination account'),
+    items: (page) => accountOptionsOf(page, 'Destination account'),
+    selected: /^Metrobank Savings,/,
+    other: /^GCash,/,
     reopen: async (page) => {
-      await changeOf(page, 'transfer_to_account_id').click()
+      await openAccountList(dialogOf(page), 'transfer_to_account_id')
     },
-    effect: 'GCash becomes the destination: the field reads GCash (PHP); the source, BPI Payroll, is never offered',
+    effect: 'GCash becomes the destination: the field reads GCash; the source, BPI Payroll, is never offered',
     before: async (page) => {
-      await expect(lineOf(page, 'transfer_to_account_id')).toHaveText('Metrobank Savings (PHP)')
-      await expect(dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]').filter({ hasText: 'BPI Payroll' })).toHaveCount(0)
+      await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('Metrobank Savings')
+      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
     },
     after: async (page) => {
-      await expect(lineOf(page, 'transfer_to_account_id')).toHaveText('GCash (PHP)')
-      await expect(dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]').filter({ hasText: 'BPI Payroll' })).toHaveCount(0)
+      await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('GCash')
+      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
     },
   },
   {
@@ -1127,6 +1180,7 @@ const ariaStates = (items: Locator, kind: Kind): Promise<(string | null)[]> =>
       els.map((e) => {
         if (k === 'pressed') return e.getAttribute('aria-pressed')
         if (k === 'tab') return e.getAttribute('role') === 'tab' ? e.getAttribute('aria-selected') : 'not a tab'
+        if (k === 'option') return e.getAttribute('role') === 'option' ? e.getAttribute('aria-selected') : 'not an option'
         if (k === 'switch') return e.getAttribute('role') === 'switch' ? e.getAttribute('aria-checked') : 'not a switch'
         return e.getAttribute('aria-current') === 'page' ? 'true' : e.hasAttribute('aria-current') ? 'other' : 'false'
       }),
@@ -1145,8 +1199,18 @@ async function expectAriaChoice(page: Page, g: Group, name: Name): Promise<void>
   expect(states.length, `${g.key} has controls`).toBeGreaterThan(1)
   expect(states.filter((s) => s === 'true'), `${g.key}: exactly one control is marked chosen`).toEqual(['true'])
   expect(states.every((s) => s === 'true' || s === 'false'), `${g.key}: every control carries the attribute (${JSON.stringify(states)})`).toBe(true)
-  const attr = g.kind === 'pressed' ? 'aria-pressed' : g.kind === 'tab' ? 'aria-selected' : 'aria-current'
+  const attr = g.kind === 'pressed' ? 'aria-pressed' : g.kind === 'tab' || g.kind === 'option' ? 'aria-selected' : 'aria-current'
   await expect(optionOf(page, g, name)).toHaveAttribute(attr, g.kind === 'current' ? 'page' : 'true')
+  if (g.kind === 'option') {
+    // A listbox's options as assistive tech reads them: one selected, and no two with the same name.
+    const read = (await g.group(page).ariaSnapshot())
+      .split('\n')
+      .map((line) => /^\s*- option "(.*)"( \[selected\])?/.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+    expect(read.filter((m) => m[2] !== undefined), `${g.key}: exactly one option is read as selected`).toHaveLength(1)
+    const names = read.map((m) => m[1])
+    expect(names.filter((n, i) => names.indexOf(n) !== i), `${g.key}: no two options share a name`).toEqual([])
+  }
 }
 
 /** Saves the evidence screenshot: full page, or the viewport for a dialog (a fixed overlay). */

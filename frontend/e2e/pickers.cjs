@@ -19,6 +19,11 @@
 // collapsed quick row; (f4) Reset filters clears both pickers; (f5) the 50-name cap and its message. Every scenario checks that
 // no browser dialog fired.
 //
+// STU-818: Account and Destination Account are the account dropdown (`AccountSelect`), not compact pickers: a trigger
+// that opens a list over the page (its search box, a Recent group of the selected, recent and pinned accounts once
+// there are more than 8, then the groups). Scenarios (3) to (8) and (a) to (c) read the account from that list, and
+// the Category from its compact picker as before.
+//
 // Starts its own API and web app against a throwaway database (./_local_stack.cjs) and
 // seeds through the API. Not wired into CI and not part of `pnpm build`. Run steps: see
 // ./README.md.
@@ -31,7 +36,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick, chipOf } = require('./_picker.cjs')
+const { pick, chipOf, openAccountList, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -77,13 +82,24 @@ const isFocused = (locator) => locator.evaluate((el) => el === document.activeEl
 const activeText = (page) => page.evaluate(() => (document.activeElement?.textContent || document.activeElement?.tagName || '').trim())
 /** The option ids rendered in a picker, in DOM order. */
 const idsIn = (group) => group.locator('[data-picker-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-picker-id')))
-const namesIn = (group) => group.locator('[data-picker-id]').evaluateAll((els) => els.map((el) => el.childNodes[0]?.textContent?.trim() ?? ''))
 const dupes = (ids) => ids.filter((id, i) => ids.indexOf(id) !== i)
 // A compact panel lists a recent option twice, in Recent and in its group.
 const recentOf = (group) => group.locator('[data-picker-group="recent"]')
 const groupIdsIn = (group) => group.locator('[data-picker-group]:not([data-picker-group="recent"]) [data-picker-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-picker-id')))
-const groupNamesIn = (group) => group.locator('[data-picker-group]:not([data-picker-group="recent"]) [data-picker-id]').evaluateAll((els) => els.map((el) => el.childNodes[0]?.textContent?.trim() ?? ''))
-const searchOf = (group) => group.locator('input[data-picker-search]')
+// The account dropdown (STU-818): `list` is the listbox the trigger opens (`openAccountList`); a recent account is
+// listed twice, in Recent and in its group.
+const accountSearch = (page) => page.locator('[data-account-select-search]')
+const accountIdsIn = (list) => list.locator('[data-account-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-account-id')))
+const accountNamesIn = (list) => list.locator('[data-account-id] [data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
+const accountRecentIdsIn = (list) => list.locator('[data-account-group="recent"] [data-account-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-account-id')))
+const accountGroupIdsIn = (list) => list.locator('[data-account-group]:not([data-account-group="recent"]) [data-account-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-account-id')))
+const accountGroupNamesIn = (list) => list.locator('[data-account-group]:not([data-account-group="recent"]) [data-account-id] [data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
+const accountHeadingsIn = (list) => list.locator('[data-account-group-heading]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
+const accountOption = (list, name) => list.locator('[data-account-id]').filter({ has: list.page().locator('[data-account-option-name]', { hasText: new RegExp(`^${name}$`) }) })
+const closeAccountList = async (page, trigger) => {
+  await page.keyboard.press('Escape')
+  await trigger.and(page.locator('[aria-expanded="false"]')).waitFor({ timeout: 5000 })
+}
 
 const loanBody = (name) => ({
   name, account_type: 'loan', loan_kind: 'auto', balance: -100000, currency: 'PHP',
@@ -118,7 +134,7 @@ async function openAddForm(page) {
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)
-  await control(modal, 'account_id').locator('button').first().waitFor()
+  await control(modal, 'account_id').waitFor()
   return modal
 }
 
@@ -142,18 +158,21 @@ async function scenario3(browser) {
     try {
       let modal = await openAddForm(page)
       let group = control(modal, 'account_id')
-      await h.check('3.flat.mode', 'B', async () => (await group.getAttribute('data-picker')) === 'flat' || `data-picker ${await group.getAttribute('data-picker')}`)
-      await h.check('3.flat.no-toggle-no-recent', 'B', async () => {
-        const n = [await toggleOf(group).count(), await recentOf(group).count(), await searchOf(group).count()]
-        return (n[0] === 0 && n[1] === 0 && n[2] === 1) || `toggle, recent, search ${JSON.stringify(n)}`
+      // 8 accounts: no Recent group, even with one chosen; every account listed once.
+      await pick(group, 'S Account 1')
+      let list = await openAccountList(group)
+      await h.check('3.flat.no-recent', 'B', async () => {
+        const n = [await list.locator('[data-account-group="recent"]').count(), await accountSearch(page).count()]
+        return (n[0] === 0 && n[1] === 1) || `recent, search ${JSON.stringify(n)}`
       })
-      await h.check('3.flat.all-eight-in-api-order', 'B', async () => {
-        const list = await client.get(small.user.token, '/accounts/?is_active=true&limit=100')
-        const items = Array.isArray(list) ? list : list.items
-        const want = items.map((a) => String(a.id))
-        const got = await idsIn(group)
-        return (got.length === 8 && JSON.stringify(got) === JSON.stringify(want)) || `chips ${JSON.stringify(got)}, API ${JSON.stringify(want)}`
+      await h.check('3.flat.all-eight-once', 'B', async () => {
+        const all = await client.get(small.user.token, '/accounts/?is_active=true&limit=100')
+        const items = Array.isArray(all) ? all : all.items
+        const want = items.map((a) => String(a.id)).sort()
+        const got = await accountIdsIn(list)
+        return (got.length === 8 && JSON.stringify([...got].sort()) === JSON.stringify(want)) || `options ${JSON.stringify(got)}, API ${JSON.stringify(want)}`
       })
+      await closeAccountList(page, group)
       await h.check('3.flat.category-transfer-flat', 'B', async () => {
         await modal.getByRole('button', { name: 'Transfer', exact: true }).click()
         const cat = control(modal, 'category_id')
@@ -168,10 +187,14 @@ async function scenario3(browser) {
       await h.waitQuiet(page)
       modal = await openAddForm(page)
       group = control(modal, 'account_id')
+      // 9 accounts: the chosen one heads a Recent group.
+      await pick(group, 'S Account 1')
+      list = await openAccountList(group)
       await h.check('3.nine.recent-group', 'B', async () => {
-        const got = { mode: await group.getAttribute('data-picker'), toggle: await toggleOf(group).count(), recent: await recentOf(group).locator('[data-picker-id]').count(), groups: (await groupIdsIn(group)).length }
-        return (got.mode === 'expanded' && got.toggle === 0 && got.recent === 5 && got.groups === 9) || JSON.stringify(got)
+        const got = { recent: (await accountRecentIdsIn(list)).length, groups: (await accountGroupIdsIn(list)).length }
+        return (got.recent === 1 && got.groups === 9) || JSON.stringify(got)
       })
+      await closeAccountList(page, group)
     } finally {
       await d.checkNoNativeDialogs(h, '3.small', native)
       await ctx.close()
@@ -182,31 +205,28 @@ async function scenario3(browser) {
   try {
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')
-    await h.check('3.open-with-recent', 'B', async () => {
-      const got = {
-        mode: await group.getAttribute('data-picker'),
-        recent: await recentOf(group).locator('[data-picker-id]').count(),
-        groups: (await groupIdsIn(group)).length,
-        toggle: await toggleOf(group).count(),
-        search: await searchOf(group).count(),
-        panel: await group.locator('[data-picker-panel][id]').count(),
-      }
-      return (got.mode === 'expanded' && got.recent === 5 && got.groups === 17 && got.toggle === 0 && got.search === 1 && got.panel === 1) || JSON.stringify(got)
+    await h.check('3.closed-without-value', 'B', async () => {
+      const got = { expanded: await group.getAttribute('aria-expanded'), shown: await accountShown(group) }
+      return (got.expanded === 'false' && got.shown === '') || JSON.stringify(got)
     })
-    await h.check('3.target-not-in-recent', 'S', async () =>
-      (await chipOf(recentOf(group), 'P Home Loan').count()) === 0 || 'P Home Loan is already in Recent')
-    await chipOf(group, 'P Home Loan').click()
-    await h.check('3.pick-collapses', 'B', async () => {
-      const got = { mode: await group.getAttribute('data-picker'), chips: (await idsIn(group)).length, line: ((await group.locator('[data-picker-value]').textContent()) || '').trim() }
-      return (got.mode === 'line' && got.chips === 0 && got.line === 'P Home Loan (PHP)') || JSON.stringify(got)
+    let list = await openAccountList(group)
+    await h.check('3.open-without-recent', 'B', async () => {
+      const got = { recent: (await accountRecentIdsIn(list)).length, groups: (await accountGroupIdsIn(list)).length, search: await accountSearch(page).count() }
+      return (got.recent === 0 && got.groups === 17 && got.search === 1) || JSON.stringify(got)
     })
-    await h.check('3.focus-on-change', 'B', async () => (await isFocused(changeOf(group))) || `active ${await activeText(page)}`)
-    await changeOf(group).click()
-    const picked = chipOf(group, 'P Home Loan').first()
+    await accountOption(list, 'P Home Loan').first().click()
+    await h.check('3.pick-closes', 'B', async () => {
+      const got = { expanded: await group.getAttribute('aria-expanded'), shown: await accountShown(group), hint: ((await group.locator('[data-account-option-currency]').textContent()) || '').trim() }
+      return (got.expanded === 'false' && got.shown === 'P Home Loan' && got.hint === 'PHP') || JSON.stringify(got)
+    })
+    await h.check('3.focus-on-trigger', 'B', async () => (await isFocused(group)) || `active ${await activeText(page)}`)
+    list = await openAccountList(group)
     await h.check('3.picked-selected-first', 'B', async () => {
-      const ids = await idsIn(group)
-      return ((await picked.getAttribute('data-selected')) === 'true' && ids[0] === String(acct['P Home Loan'].id)) || `rows ${JSON.stringify(await namesIn(group))}`
+      const ids = await accountIdsIn(list)
+      const first = list.locator('[data-account-id]').first()
+      return ((await first.getAttribute('aria-selected')) === 'true' && ids[0] === String(acct['P Home Loan'].id)) || `rows ${JSON.stringify(await accountNamesIn(list))}`
     })
+    await closeAccountList(page, group)
     await h.check('3.recording-in', 'B', async () => {
       const text = await modal.getByText(/^Recording in /).textContent().catch(() => '')
       return text.includes('PHP') || `recording line ${JSON.stringify(text)}`
@@ -234,17 +254,20 @@ async function scenario3(browser) {
     // The destination: tap again clears.
     await modal.getByRole('button', { name: 'Transfer', exact: true }).click()
     const dest = control(modal, 'transfer_to_account_id')
+    list = await openAccountList(dest)
     await h.check('3.destination-excludes-source', 'B', async () => {
-      const names = await groupNamesIn(dest)
+      const names = await accountGroupNamesIn(list)
       return (names.length === 16 && !names.includes('P Home Loan')) || `destination options ${names.length}: ${JSON.stringify(names)}`
     })
+    await closeAccountList(page, dest)
     await pick(dest, 'P Maya')
-    await reopen(dest)
-    await h.check('3.destination-picked', 'B', async () => (await chipOf(dest, 'P Maya').first().getAttribute('data-selected')) === 'true' || 'P Maya not selected')
-    await chipOf(dest, 'P Maya').first().click()
+    list = await openAccountList(dest)
+    const maya = accountOption(list, 'P Maya').first()
+    await h.check('3.destination-picked', 'B', async () => (await maya.getAttribute('aria-selected')) === 'true' || 'P Maya not selected')
+    await maya.click()
     await h.check('3.destination-cleared-on-retap', 'B', async () => {
-      const n = await dest.locator('[data-selected="true"]').count()
-      return n === 0 || `${n} selected`
+      const got = { expanded: await dest.getAttribute('aria-expanded'), shown: await accountShown(dest) }
+      return (got.expanded === 'false' && got.shown === '') || JSON.stringify(got)
     })
   } finally {
     await d.checkNoNativeDialogs(h, '3', native)
@@ -264,12 +287,13 @@ async function scenario4(browser) {
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')
     await pick(group, 'P Maya')
-    await reopen(group)
+    const list = await openAccountList(group)
     const states = {}
-    states.recent = await recentOf(group).locator('[data-picker-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-picker-id')))
-    states.expanded = await groupIdsIn(group)
-    await searchOf(group).fill('p')
-    states.search = await idsIn(group)
+    states.recent = await accountRecentIdsIn(list)
+    states.expanded = await accountGroupIdsIn(list)
+    await accountSearch(page).fill('p')
+    states.search = await accountIdsIn(list)
+    await closeAccountList(page, group)
     const cat = control(modal, 'category_id')
     await reopen(cat)
     states.categories = await groupIdsIn(cat)
@@ -281,7 +305,8 @@ async function scenario4(browser) {
     await h.check('4.search.complete-without-recent', 'B', async () => states.search.length === 17 || `${states.search.length} rows while searching "p"`)
     await h.check('4.recent.selected-and-recents-once', 'B', async () => {
       const [maya, cash] = [String(acct['P Maya'].id), String(acct['P Cash'].id)]
-      return (states.recent[0] === maya && states.recent[1] === cash && states.recent.length === 5) || `recent ${JSON.stringify(states.recent)}`
+      // STU-818: Recent is the selected, recent and pinned accounts only, with no group-order fill.
+      return (states.recent[0] === maya && states.recent[1] === cash && states.recent.length === 2) || `recent ${JSON.stringify(states.recent)}`
     })
   } finally {
     await d.checkNoNativeDialogs(h, '4', native)
@@ -289,9 +314,9 @@ async function scenario4(browser) {
   }
 }
 
-// (5) A failed save focuses the search box; aria-describedby on the group, the search box and its rows.
+// (5) A failed save focuses the account trigger; aria-describedby on the trigger and, open, its search box.
 async function scenario5(browser) {
-  console.log('\n=== (5) No account: the error focuses the account search box')
+  console.log('\n=== (5) No account: the error focuses the account trigger')
   const { ctx, page, native, creates } = await openTransactions(browser)
   try {
     const modal = await openAddForm(page)
@@ -305,24 +330,25 @@ async function scenario5(browser) {
         const text = ((await fieldError(modal, 'account_id').textContent().catch(() => '')) || '').trim()
         return text === 'Please select an account for this transaction.' || `error ${JSON.stringify(text)}`
       })
-      await h.check(`5.${state}.focus-search`, 'B', async () => (await isFocused(searchOf(group))) || `active ${await activeText(page)}`)
+      await h.check(`5.${state}.focus-trigger`, 'B', async () => (await isFocused(group)) || `active ${await activeText(page)}`)
       await h.check(`5.${state}.described`, 'B', async () => {
         const errorId = await fieldError(modal, 'account_id').getAttribute('id')
-        const groupDesc = await group.getAttribute('aria-describedby')
-        const searchDesc = await searchOf(group).getAttribute('aria-describedby')
-        const buttons = await group.locator('button').evaluateAll((els) => els.map((el) => el.getAttribute('aria-describedby')))
-        return (!!errorId && groupDesc === errorId && searchDesc === errorId && buttons.length > 0 && buttons.every((id) => id === errorId)) || `group ${groupDesc}, search ${searchDesc}, buttons ${JSON.stringify(buttons)}, error ${errorId}`
+        const got = { trigger: await group.getAttribute('aria-describedby'), invalid: await group.getAttribute('aria-invalid') }
+        await openAccountList(group)
+        got.search = await accountSearch(page).getAttribute('aria-describedby')
+        await closeAccountList(page, group)
+        return (!!errorId && got.trigger === errorId && got.search === errorId && got.invalid === 'true') || `${JSON.stringify(got)}, error ${errorId}`
       })
       if (state === 'first') await control(modal, 'description').focus()
     }
     await h.check('5.no-post', 'B', async () => creates.length === 0 || `${creates.length} POST(s)`)
-    // A transfer with no destination focuses the destination's search box.
+    // A transfer with no destination focuses the destination's trigger.
     await pick(group, 'P Bpi Checking')
     await modal.getByRole('button', { name: 'Transfer', exact: true }).click()
     await submit(page, modal)
     const dest = control(modal, 'transfer_to_account_id')
     await fieldError(modal, 'transfer_to_account_id').waitFor({ timeout: 3000 }).catch(() => {})
-    await h.check('5.destination.focus-search', 'B', async () => (await isFocused(searchOf(dest))) || `active ${await activeText(page)}`)
+    await h.check('5.destination.focus-trigger', 'B', async () => (await isFocused(dest)) || `active ${await activeText(page)}`)
     await pick(dest, 'P Maya')
     await h.check('5.destination.cleared-on-pick', 'B', async () =>
       (await fieldError(modal, 'transfer_to_account_id').count()) === 0 || 'the destination error is still shown')
@@ -406,9 +432,9 @@ async function scenario6(browser) {
   }
 }
 
-// (7) Phone: 360 x 740, panels open, no sideways scroll, every button at least 44 px tall.
+// (7) Phone: 360 x 740, the lists open, no sideways scroll, every button and row at least 44 px tall.
 async function scenario7(browser) {
-  console.log('\n=== (7) 360 x 740: no sideways scroll and 44 px buttons with the panels open')
+  console.log('\n=== (7) 360 x 740: no sideways scroll and 44 px targets with the lists open')
   const { ctx, page, native } = await openTransactions(browser, owner, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
   try {
     const modal = await openAddForm(page)
@@ -422,76 +448,82 @@ async function scenario7(browser) {
         const style = getComputedStyle(el)
         if (['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) wide.push(`${el.tagName}.${el.className} ${el.scrollWidth}>${el.clientWidth}`)
       }
-      const outside = [...document.querySelectorAll('[data-picker] button')].filter((b) => {
+      // The compact category picker, and the account dropdown's trigger and, open, its sheet (STU-818).
+      const targets = [...document.querySelectorAll('[data-picker] button, [data-account-select-trigger], [data-account-select-sheet] [role="option"], [data-account-select-sheet] button')]
+      const outside = targets.filter((b) => {
         const r = b.getBoundingClientRect()
         return r.left < -0.5 || r.right > window.innerWidth + 0.5
       }).map((b) => b.textContent.trim())
-      const short = [...document.querySelectorAll('[data-picker] button')]
+      const short = targets
         .map((b) => ({ name: b.textContent.trim(), h: b.getBoundingClientRect().height }))
         .filter((x) => x.h < 44)
-      const n = document.querySelectorAll('[data-picker] button').length
-      return { wide, outside, short, n }
+      return { wide, outside, short, n: targets.length }
     })
-    // The account (no value) starts open; the category opens with Change.
-    for (const state of ['account-open', 'both-open']) {
-      if (state === 'both-open') await reopen(cat)
+    // The account's list is a sheet on a phone (modal: one list open at a time); the category opens with Change.
+    for (const state of ['account-open', 'category-open']) {
+      if (state === 'account-open') await openAccountList(group)
+      else {
+        await page.locator('[data-account-select-done]').click()
+        await group.and(page.locator('[aria-expanded="false"]')).waitFor({ timeout: 5000 })
+        await reopen(cat)
+      }
       const got = await measure()
       await h.check(`7.${state}.no-sideways-scroll`, 'B', async () =>
         (got.wide.length === 0 && got.outside.length === 0) || `wide ${JSON.stringify(got.wide)}, outside ${JSON.stringify(got.outside)}`)
       await h.check(`7.${state}.buttons-44px`, 'B', async () =>
         (got.n > 0 && got.short.length === 0) || `${got.short.length} of ${got.n} below 44 px: ${JSON.stringify(got.short.slice(0, 5))}`)
+      if (state === 'account-open') {
+        await h.check('7.account-open.sheet-all-17', 'S', async () => {
+          const n = [await page.locator('[data-account-select-sheet]').count(), (await accountGroupIdsIn(page.locator('[data-account-select-sheet] [role="listbox"]'))).length]
+          return (n[0] === 1 && n[1] === 17) || `sheet, options ${JSON.stringify(n)}`
+        })
+      }
     }
-    await h.check('7.both-open.all-17', 'S', async () => (await groupIdsIn(group)).length === 17 || 'the panel is not open')
     await pick(group, 'P Joint Card')
-    await reopen(group)
-    await h.check('7.tap-picks', 'B', async () =>
-      (await chipOf(group, 'P Joint Card').first().getAttribute('data-selected')) === 'true' || 'P Joint Card not selected')
+    await h.check('7.tap-picks', 'B', async () => (await accountShown(group)) === 'P Joint Card' || `shows ${await accountShown(group)}`)
   } finally {
     await d.checkNoNativeDialogs(h, '7', native)
     await ctx.close()
   }
 }
 
-// (8) Keyboard only: Tab to the open panel's search box, type, Enter on the one match.
+// (8) Keyboard only: Tab to the account trigger, Enter opens it, typing filters, Escape closes, Enter picks.
 async function scenario8(browser) {
   console.log('\n=== (8) Keyboard only: a non-recent account by Tab, Enter and typing')
   const { ctx, page, native, creates } = await openTransactions(browser)
   try {
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')
-    await h.check('8.target-not-in-recent', 'S', async () =>
-      (await chipOf(recentOf(group), 'P Metrobank MC').count()) === 0 || 'P Metrobank MC is already in Recent')
+    const search = accountSearch(page)
     await control(modal, 'description').focus()
     await page.keyboard.type('Picker keys')
-    const search = searchOf(group)
     let reached = false
     for (let i = 0; i < 12 && !reached; i++) {
       await page.keyboard.press('Tab')
-      reached = await isFocused(search)
+      reached = await isFocused(group)
     }
-    await h.check('8.tab-reaches-search', 'B', async () => reached || `active ${await activeText(page)}`)
-    // Escape clears the search; with no value the panel is the field and stays open.
+    await h.check('8.tab-reaches-trigger', 'B', async () => reached || `active ${await activeText(page)}`)
+    await page.keyboard.press('Enter')
+    await search.waitFor({ timeout: 5000 }).catch(() => {})
+    await h.check('8.enter-opens-with-focus-in-search', 'B', async () =>
+      ((await group.getAttribute('aria-expanded')) === 'true' && (await isFocused(search))) || `active ${await activeText(page)}`)
+    // Escape closes the list only: nothing chosen, the dialog stays, focus back on the trigger.
     await page.keyboard.type('zz')
     await page.keyboard.press('Escape')
-    await h.check('8.escape-clears', 'B', async () =>
-      ((await search.inputValue()) === '' && (await isFocused(search))) || `search ${JSON.stringify(await search.inputValue())}`)
-    await page.keyboard.press('Escape')
-    await h.check('8.escape-keeps-panel-without-value', 'B', async () =>
-      ((await search.count()) === 1 && (await group.getAttribute('data-picker')) === 'expanded' && (await modal.count()) === 1) || `mode ${await group.getAttribute('data-picker')}, modal ${await modal.count()}`)
-    await search.focus()
-    // Two matches: Enter picks nothing.
-    await page.keyboard.type('m')
-    await page.keyboard.press('Enter')
-    await h.check('8.enter-many-no-pick', 'B', async () => {
-      const n = await group.locator('[data-selected="true"]').count()
-      return (n === 0 && creates.length === 0 && (await search.count()) === 1) || `${n} selected, ${creates.length} POST(s)`
+    await h.check('8.escape-closes-list-only', 'B', async () => {
+      const got = { expanded: await group.getAttribute('aria-expanded'), shown: await accountShown(group), modal: await modal.count(), focus: await isFocused(group) }
+      return (got.expanded === 'false' && got.shown === '' && got.modal === 1 && got.focus) || JSON.stringify(got)
     })
-    await page.keyboard.type('etro')
+    // ArrowDown opens it too; typing filters to one match and Enter picks it.
+    await page.keyboard.press('ArrowDown')
+    await search.waitFor({ timeout: 5000 }).catch(() => {})
+    await page.keyboard.type('metro')
     await page.keyboard.press('Enter')
-    const line = group.locator('[data-picker-value]')
-    await h.check('8.enter-one-picks', 'B', async () =>
-      ((await line.textContent()) === 'P Metrobank MC (PHP)' && (await group.getAttribute('data-picker')) === 'line') || 'P Metrobank MC not picked')
-    await h.check('8.focus-on-change', 'B', async () => (await isFocused(changeOf(group))) || `active ${await activeText(page)}`)
+    await h.check('8.enter-picks', 'B', async () => {
+      const got = { expanded: await group.getAttribute('aria-expanded'), shown: await accountShown(group) }
+      return (got.expanded === 'false' && got.shown === 'P Metrobank MC') || JSON.stringify(got)
+    })
+    await h.check('8.focus-on-trigger', 'B', async () => (await isFocused(group)) || `active ${await activeText(page)}`)
     await h.check('8.no-submit', 'B', async () => creates.length === 0 || `${creates.length} POST(s) from Enter`)
   } finally {
     await d.checkNoNativeDialogs(h, '8', native)
@@ -513,15 +545,15 @@ async function scenarioA(browser) {
     await h.waitQuiet(page)
     modal = await openAddForm(page)
     const group = control(modal, 'account_id')
-    const recent = chipOf(recentOf(group), 'P Petty Cash')
+    const list = await openAccountList(group)
     await h.check('a.recent-first-in-recent', 'B', async () => {
-      const got = { mode: await group.getAttribute('data-picker'), n: await recent.count(), first: (await namesIn(group))[0] }
-      return (got.mode === 'expanded' && got.n === 1 && got.first === 'P Petty Cash') || JSON.stringify(got)
+      const got = { recent: await list.locator('[data-account-group="recent"] [data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim())), first: (await accountNamesIn(list))[0] }
+      return (JSON.stringify(got.recent) === JSON.stringify(['P Petty Cash']) && got.first === 'P Petty Cash') || JSON.stringify(got)
     })
-    await recent.click()
+    await list.locator('[data-account-group="recent"] [data-account-id]').first().click()
     await h.check('a.one-tap', 'B', async () => {
-      const got = { line: ((await group.locator('[data-picker-value]').textContent()) || '').trim(), toggles: await toggleOf(group).count(), mode: await group.getAttribute('data-picker') }
-      return (got.line === 'P Petty Cash (PHP)' && got.toggles === 0 && got.mode === 'line') || JSON.stringify(got)
+      const got = { shown: await accountShown(group), expanded: await group.getAttribute('aria-expanded') }
+      return (got.shown === 'P Petty Cash' && got.expanded === 'false') || JSON.stringify(got)
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'a', native)
@@ -529,34 +561,37 @@ async function scenarioA(browser) {
   }
 }
 
-// (b) Group headings: Recent, then ACCOUNT_GROUPS order, Shared last with its own type groups; names sorted.
+// (b) Group headings: ACCOUNT_GROUPS order (Recent first once there is one), Shared last with its own type groups; names sorted.
 async function scenarioB(browser) {
   console.log('\n=== (b) Group headings in order, Recent first, Shared last, names sorted inside a group')
   const { ctx, page, native } = await openTransactions(browser)
   try {
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')
+    const list = await openAccountList(group)
+    // STU-818: no account chosen, recent or pinned yet, so no Recent group.
     await h.check('b.headings', 'B', async () => {
-      const got = await group.locator('[data-picker-heading]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
-      return JSON.stringify(got) === JSON.stringify(['Recent', ...WANT_HEADINGS]) || `headings ${JSON.stringify(got)}`
+      const got = await accountHeadingsIn(list)
+      return JSON.stringify(got) === JSON.stringify(WANT_HEADINGS) || `headings ${JSON.stringify(got)}`
     })
     await h.check('b.shared-nested', 'B', async () => {
-      const got = await group.locator('[data-picker-group="shared"] [data-picker-id]').evaluateAll((els) => els.map((el) => el.childNodes[0].textContent.trim()))
+      const got = await list.locator('[data-account-group="shared"] [data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
       return JSON.stringify(got) === JSON.stringify(['P Joint Household', 'P Joint Card']) || `shared ${JSON.stringify(got)}`
     })
     await h.check('b.sorted-in-group', 'B', async () => {
-      const got = await group.locator('[data-picker-group="e_wallet"] [data-picker-id]').evaluateAll((els) => els.map((el) => el.childNodes[0].textContent.trim()))
+      const got = await list.locator('[data-account-group="e_wallet"] [data-account-option-name]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
       return JSON.stringify(got) === JSON.stringify(['P Café Wallet', 'P Coins Wallet', 'P GCash', 'P Maya']) || `e-wallet ${JSON.stringify(got)}`
     })
     await h.check('b.group-labelled', 'B', async () => {
-      const label = await group.locator('[data-picker-group="credit"]').evaluate((el) =>
+      const label = await list.locator('[data-account-group="credit"] > [role="group"]').evaluate((el) =>
         document.getElementById(el.getAttribute('aria-labelledby') || '')?.textContent?.trim() ?? null)
       return label === 'Credit' || `credit group label ${label}`
     })
     await h.check('b.currency-hint', 'B', async () => {
-      const text = (await chipOf(group, 'P Wise USD').first().textContent()).trim()
-      return text === 'P Wise USD(USD)' || `chip ${JSON.stringify(text)}`
+      const text = ((await accountOption(list, 'P Wise USD').first().locator('[data-account-option-currency]').textContent()) || '').trim()
+      return text === 'USD' || `currency ${JSON.stringify(text)}`
     })
+    await closeAccountList(page, group)
     await h.check('b.category-no-heading', 'B', async () => {
       const cat = control(modal, 'category_id')
       await reopen(cat)
@@ -576,8 +611,9 @@ async function scenarioC(browser) {
   try {
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')
-    const search = searchOf(group)
-    const live = group.locator('[data-picker-matches]')
+    const list = await openAccountList(group)
+    const search = accountSearch(page)
+    const live = page.locator('[data-account-select-status]')
     await h.check('c.live-polite', 'B', async () => (await live.getAttribute('aria-live')) === 'polite' || 'not aria-live=polite')
     const cases = [
       ['bpi', '2 matches', ['P Bpi Checking', 'P Bpi Visa'], ['Debit', 'Credit']],
@@ -590,8 +626,8 @@ async function scenarioC(browser) {
       await h.check(`c.${q}`, 'B', async () => {
         const got = {
           text: ((await live.textContent()) || '').trim(),
-          names: await namesIn(group),
-          headings: await group.locator('[data-picker-heading]').evaluateAll((els) => els.map((el) => el.textContent.trim())),
+          names: await accountNamesIn(list),
+          headings: await accountHeadingsIn(list),
         }
         const ok = got.text === text && JSON.stringify(got.names) === JSON.stringify(names) && JSON.stringify(got.headings) === JSON.stringify(headings)
         return ok || JSON.stringify(got)
@@ -599,8 +635,9 @@ async function scenarioC(browser) {
     }
     await search.fill('')
     await h.check('c.cleared', 'B', async () => {
-      const got = { text: ((await live.textContent()) || '').trim(), n: (await groupIdsIn(group)).length, recent: await recentOf(group).count() }
-      return (got.text === '' && got.n === 17 && got.recent === 1) || JSON.stringify(got)
+      // STU-818: no account chosen, recent or pinned, so no Recent group.
+      const got = { text: ((await live.textContent()) || '').trim(), n: (await accountGroupIdsIn(list)).length, recent: await list.locator('[data-account-group="recent"]').count() }
+      return (got.text === '' && got.n === 17 && got.recent === 0) || JSON.stringify(got)
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'c', native)

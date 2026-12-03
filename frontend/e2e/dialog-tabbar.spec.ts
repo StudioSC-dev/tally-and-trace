@@ -24,6 +24,7 @@ import type {
   UpcomingOccurrences,
   User,
 } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -193,8 +194,8 @@ const transaction: DialogCase = {
   controls: [
     'Close transaction modal',
     'Add notes about this transaction',
-    'Search accounts',
-    'DT Checking(PHP)',
+    // The account dropdown's trigger (STU-818), shown with no account chosen yet.
+    'Choose an account',
     'Change',
     'Income',
     'Expense',
@@ -204,7 +205,7 @@ const transaction: DialogCase = {
   minFields: 12,
   fill: async (overlay) => {
     await overlay.locator('input[placeholder="Add notes about this transaction"]').fill('Tab bar probe')
-    await overlay.locator('[data-field="account_id"]').getByRole('button', { name: /^DT Checking/ }).click()
+    await chooseAccount(overlay, 'account_id', 'DT Checking')
     await overlay.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
     return overlay.getByRole('button', { name: /^Add transaction$/ })
   },

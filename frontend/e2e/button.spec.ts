@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { Account, Category, QuickBalances, Tag, WishlistItem } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -220,6 +221,8 @@ interface Surface {
   fill?: Record<string, (page: Page) => Promise<void>>
   /** For a seeded save that adds or changes a list row: what the lists read once it lands, and that row. */
   saved?: Record<string, Saved>
+  /** A migrated control whose name another control on the surface shares, by name: the test id that pins it. */
+  targets?: Record<string, string>
 }
 
 /**
@@ -231,15 +234,10 @@ interface Saved {
   row: (page: Page) => Locator
 }
 
-/** Picks an account in a form's account picker, opening the folded field first when it is folded. */
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  const field = dialogOf(page).locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(dialogOf(page), 'account_id', name)
+  await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 /** Valid forms for the saves AC6 clicks: each fills only what its form requires. */
@@ -481,6 +479,8 @@ const DIALOGS: Surface[] = [
       return api
     },
     migrated: ['Change', 'Add transaction', 'Save and add another', 'Cancel'],
+    // The Category field shows a "Change" of its own; this case is the installment's.
+    targets: { Change: 'installment-change' },
     fill: { 'Add transaction': fillInstallment, 'Save and add another': fillInstallment },
     saved: { 'Add transaction': SAVED_INSTALLMENT, 'Save and add another': SAVED_INSTALLMENT },
   },
@@ -879,13 +879,14 @@ async function controlAt(scope: Locator, name: string, nth: number): Promise<Loc
   return scope.locator('button, a').nth(index)
 }
 
-/** Each migrated control once, with its occurrence among controls of the same name. */
+/** Each migrated control once, with its occurrence among controls of the same name (and its test id when pinned). */
 const migratedCases = (s: Surface): { name: string; nth: number; key: string }[] => {
   const seen = new Map<string, number>()
   return s.migrated.map((name) => {
     const nth = seen.get(name) ?? 0
     seen.set(name, nth + 1)
-    return { name, nth, key: `${s.key} | ${name} | ${nth + 1}` }
+    const pin = s.targets?.[name]
+    return { name, nth, key: `${s.key} | ${pin ? `${name} [${pin}]` : name} | ${nth + 1}` }
   })
 }
 
@@ -1170,7 +1171,12 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         if (seed) await seed(page)
         const saved = s.saved?.[c.name]
         if (saved) await addRoutes(page, saved.routes)
-        const target = await controlAt(scopeOf(page, s), c.name, c.nth)
+        const pin = s.targets?.[c.name]
+        const target = pin ? scopeOf(page, s).getByTestId(pin) : await controlAt(scopeOf(page, s), c.name, c.nth)
+        if (pin) {
+          await expect(target, `${c.key} is the control with test id ${pin}`).toHaveAttribute('data-testid', pin)
+          await expect(target, `${c.key} is named ${c.name}`).toHaveAccessibleName(c.name)
+        }
         const project = testInfo.project.name
         const enabled = await target.isEnabled()
         const seen = enabled ? await effectOf(page, target, saved?.row(page)) : null

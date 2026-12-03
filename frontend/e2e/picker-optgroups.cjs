@@ -20,6 +20,7 @@
 // Usage: node frontend/e2e/picker-optgroups.cjs [scenario]
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
+const { openAccountList, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -56,6 +57,25 @@ async function shape(select) {
     }
     return { loose, groups }
   })
+}
+/**
+ * The card Pay dialog's Pay from is the account dropdown (STU-818), not a select: the same shape, read from its open
+ * list (an option's value is its account id, its text the shown name), then the list is closed again.
+ */
+async function dropdownShape(trigger) {
+  const list = await openAccountList(trigger)
+  await list.getByRole('option').first().waitFor()
+  const got = await list.evaluate((el) => {
+    const pair = (o) => [o.getAttribute('data-account-id'), (o.querySelector('[data-account-option-name]')?.textContent ?? '').trim()]
+    const loose = [...el.querySelectorAll('[role="option"]')].filter((o) => !o.closest('[role="group"]')).map(pair)
+    const groups = [...el.querySelectorAll('[role="group"]')].map((g) => ({
+      label: (document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ?? '').trim(),
+      options: [...g.querySelectorAll('[role="option"]')].map(pair),
+    }))
+    return { loose, groups }
+  })
+  await trigger.page().keyboard.press('Escape')
+  return got
 }
 const labelsOf = (s) => s.groups.map((g) => g.label)
 const idsOf = (s) => s.groups.flatMap((g) => g.options.map(([v]) => Number(v)))
@@ -173,11 +193,11 @@ async function scenarioC(browser) {
     const sel = page.locator('[data-testid="card-pay-from"]')
     await sel.waitFor()
     await h.waitQuiet(page)
-    const s = await shape(sel)
+    const s = await dropdownShape(sel)
     await h.check('c.groups', 'B', async () => same(labelsOf(s), ['Debit', 'E-wallet', 'Cash']))
     await h.check('c.no-placeholder', 'B', async () => same(s.loose, []))
     await h.check('c.eligible-payers-only', 'B', async () => same(idsOf(s).sort(), [A.bank.id, A.bank2.id, A.wallet.id, A.cash.id, A.usd.id].sort()))
-    await h.check('c.default-payer-kept', 'B', async () => (await sel.inputValue()) === String(A.bank.id) || `selected ${await sel.inputValue()}`)
+    await h.check('c.default-payer-kept', 'B', async () => (await accountShown(sel)) === A.bank.name || `shows ${await accountShown(sel)}`)
   } finally {
     await ctx.close()
   }
