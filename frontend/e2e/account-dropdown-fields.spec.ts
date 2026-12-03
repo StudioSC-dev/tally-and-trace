@@ -890,3 +890,21 @@ test.describe('Recurring Transfer to saved value', () => {
     expect(api.bodies('POST', '/budget-entries/')[0]).toMatchObject({ account_id: PAYROLL, transfer_to_account_id: 12 })
   })
 })
+
+test.describe('Recurring Account clears the Day errors', () => {
+  test('changing the Account clears a Day of month error, as the select did', async ({ page }) => {
+    const dialog = await openRecurring(page, world)
+    await dialog.locator('input[type="text"]').first().fill('Water delivery')
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    await dialog.locator('input[data-field="amount"]').fill('250')
+    await dialog.locator('select[data-field="day"]').selectOption('day')
+    await dialog.locator('input[data-field="day_of_month"]').evaluate((el) => {
+      if (el instanceof HTMLInputElement) el.value = '45'
+    })
+    await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+    const error = dialog.getByTestId('field-error-day_of_month')
+    await expect(error).toBeVisible()
+    await chooseAccount(dialog, 'account_id', 'Metrobank Savings')
+    await expect(error).toHaveCount(0)
+  })
+})

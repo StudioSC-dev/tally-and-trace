@@ -211,11 +211,13 @@ export function RecurringEntryFormModal({
       </p>
     ) : null
   // Editing a field clears its message (a changed date or cadence also clears the day's).
+  const clearFieldError = (key: RecurringFieldKey) =>
+    setFieldErrors((prev) =>
+      (['day', 'day_of_month'] as const).reduce<FieldErrors<RecurringFieldKey>>(withoutError, withoutError(prev, key)))
   const handleFormChange = (e: React.ChangeEvent<HTMLFormElement>) => {
     const key = (e.target as HTMLElement).dataset.field as RecurringFieldKey | undefined
     if (!key) return
-    setFieldErrors((prev) =>
-      (['day', 'day_of_month'] as const).reduce<FieldErrors<RecurringFieldKey>>(withoutError, withoutError(prev, key)))
+    clearFieldError(key)
   }
   // The browser keeps owning every required/min/max/step; only its popup is replaced. The
   // `invalid` events fire in tree order during the submit's validity check, so the first one
@@ -599,7 +601,8 @@ export function RecurringEntryFormModal({
                 groups={accountPickerGroups(accountChoices)}
                 value={offered(accountChoices, subscriptionForm.account_id || undefined)}
                 onChange={(id) => {
-                  setFieldErrors((prev) => withoutError(prev, 'account_id'))
+                  // The dropdown fires no change event on the form, so it clears as the select's did.
+                  clearFieldError('account_id')
                   handleSubscriptionAccountChange(typeof id === 'number' ? id : 0)
                 }}
                 dataField="account_id"
