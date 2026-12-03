@@ -308,8 +308,12 @@ export function AccountSelect({
     setMode(sheet ? 'sheet' : 'popup')
     // Placed before it shows, so the search box is visible (and can take focus) on the first paint.
     if (!sheet) place()
-    // The chosen option is active first (its selected listing), else the first option.
-    const chosen = rows.find((r) => r.selected && !r.disabled) ?? enabledRows[0]
+    // The chosen account is active first: its Recent copy when listed, so Recent stays in view and the arrows walk the
+    // shortcuts, else its selected row; with none, the first option.
+    const chosen =
+      enabledRows.find((r) => r.recent === true && value !== undefined && r.option?.id === value) ??
+      rows.find((r) => r.selected && !r.disabled) ??
+      enabledRows[0]
     setActiveState(chosen?.domId ?? null)
     setQuery('')
     setOpen(true)

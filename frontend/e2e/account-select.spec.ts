@@ -764,6 +764,30 @@ test.describe('The Recent group', () => {
     await expect(rowOf(list, pesoSavings.id)).toHaveAttribute('aria-selected', 'true')
   })
 
+  test('reopened with an account late in the list, its Recent copy is active, Recent is in view and ArrowDown reaches the next shortcut', async ({ page }) => {
+    const pinned: HouseholdData = { ...world, user: { ...world.user, main_account_id: maya.id } }
+    const { form } = await openForm(page, pinned)
+    // The shared account is the last row of the list.
+    const late = byId(16)
+    await chooseAccount(form, 'account_id', late.name)
+    const list = await openAccountList(form, 'account_id')
+    expect(await recentIds(list)).toEqual([late.id, maya.id])
+    const recentRow = (id: number): Locator => list.locator(`[data-account-group="recent"] [role="option"][data-account-id="${id}"]`)
+    const activeId = (): Promise<string | null> => searchOf(page).getAttribute('aria-activedescendant')
+    // The selection stays on the account's row in its group.
+    await expect(rowOf(list, late.id)).toHaveAttribute('aria-selected', 'true')
+    await expect(recentRow(late.id)).toHaveAttribute('aria-selected', 'false')
+    await expect(list.locator('[role="option"][aria-selected="true"]')).toHaveCount(1)
+    // Active on open: the chosen account's Recent copy, with the Recent group in view.
+    expect.soft(await activeId(), 'the Recent copy is active on open').toBe(await recentRow(late.id).getAttribute('id'))
+    await expect.soft(list.locator('[data-account-group-heading="recent"]'), 'the Recent heading is in view').toBeInViewport()
+    await expect.soft(recentRow(late.id), 'the Recent copy is in view').toBeInViewport()
+    // ArrowDown moves to the next Recent shortcut, the pin.
+    await page.keyboard.press('ArrowDown')
+    expect.soft(await activeId(), 'ArrowDown reaches the next Recent row').toBe(await recentRow(maya.id).getAttribute('id'))
+    await expect.soft(recentRow(maya.id), 'the next Recent row is in view').toBeInViewport()
+  })
+
   test('eight options or fewer show no Recent group', async ({ page }) => {
     const { form } = await openForm(page, { ...household, user: { ...household.user, main_account_id: PAYROLL.id } })
     const list = await openAccountList(form, 'account_id')
