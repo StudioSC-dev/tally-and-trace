@@ -160,8 +160,12 @@ test.describe('Recurring entry Account', () => {
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
     await dialog.locator('input[type="text"]').first().fill('Water delivery')
+    // With a valid Amount the app's own check flags the empty Account (both empty flags the Amount first, as on main).
+    await dialog.locator('input[data-field="amount"]').fill('250')
     await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
     await expect(dialog.getByText('Please select an account to post this recurring entry into.')).toBeVisible()
+    await expect(accountTrigger(dialog, 'account_id')).toBeFocused()
+    await expect(accountTrigger(dialog, 'account_id')).toHaveAttribute('aria-describedby', 'recurring-account_id-error')
     await chooseAccount(dialog, 'account_id', 'BPI Payroll')
     await expect(dialog.getByText('Please select an account to post this recurring entry into.')).toHaveCount(0)
     await listIsAboveAndEscapeClosesOnlyIt(page, dialog, 'account_id')
@@ -590,5 +594,16 @@ test.describe('Picking the chosen account again changes nothing', () => {
     await chooseAccount(page.locator('main'), 'main-account', 'BPI Payroll')
     await expect.poll(() => api.bodies('PUT', '/auth/me').length).toBeGreaterThan(0)
     expect(api.bodies('PUT', '/auth/me')).toEqual([{ main_account_id: PAYROLL }])
+  })
+})
+
+test.describe('Recurring Account validation order', () => {
+  test('with Account and Amount both empty the Amount is flagged first', async ({ page }) => {
+    const dialog = await openRecurring(page, world)
+    await dialog.locator('input[type="text"]').first().fill('Water delivery')
+    await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+    await expect(dialog.getByTestId('field-error-amount')).toHaveText('Please enter an amount greater than zero.')
+    await expect(dialog.locator('input[data-field="amount"]')).toBeFocused()
+    await expect(dialog.getByTestId('field-error-account_id')).toHaveCount(0)
   })
 })

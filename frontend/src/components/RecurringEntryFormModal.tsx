@@ -588,7 +588,6 @@ export function RecurringEntryFormModal({
                   setFieldErrors((prev) => withoutError(prev, 'account_id'))
                   handleSubscriptionAccountChange(typeof id === 'number' ? id : 0)
                 }}
-                required
                 dataField="account_id"
                 label="Account"
                 labelledBy="recurring-account-label"

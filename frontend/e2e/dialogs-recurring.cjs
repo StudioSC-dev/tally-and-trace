@@ -138,7 +138,7 @@ async function scenarioA(browser) {
   }
 }
 
-// (b) No account: the dropdown's required input is empty, so the form's own check catches it.
+// (b) No account: the dropdown carries no required constraint, so the form's own check catches it.
 async function scenarioB(browser) {
   console.log('\n=== (b) no account selected: an inline error on the account, nothing sent')
   const { ctx, page, native, log } = await openAllocations(browser)

@@ -4252,7 +4252,6 @@
       "allocations-recurring | Add recurring entry | 1": {
         "fields": [
           "text:",
-          "text:",
           "select-one:0",
           "select-one:PHP",
           "number:",
@@ -16364,7 +16363,6 @@
       },
       "allocations-recurring | Add recurring entry | 1": {
         "fields": [
-          "text:",
           "text:",
           "select-one:0",
           "select-one:PHP",
