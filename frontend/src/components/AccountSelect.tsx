@@ -129,7 +129,8 @@ function OptionLine({
 }) {
   const hidden = decorative || undefined
   const holder = markHolder(option)
-  const detail = [option?.detail, ordinal === null ? undefined : `(${ordinal})`].filter((s) => s !== undefined && s !== '').join(' ')
+  const detail = option?.detail ?? ''
+  const ordinalText = ordinal === null ? '' : `(${ordinal})`
   return (
     <>
       <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
@@ -139,9 +140,16 @@ function OptionLine({
         <span className={`block truncate text-sm ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
           {label}
         </span>
-        {detail !== '' && (
-          <span className="block truncate text-xs font-normal text-muted" data-account-option-detail="">
-            {detail}
+        {(detail !== '' || ordinalText !== '') && (
+          // The bank line is cut short when it is too long; the ordinal never is, so it does not shrink.
+          <span className="flex min-w-0 text-xs font-normal text-muted" data-account-option-detail="">
+            {detail !== '' && <span className="min-w-0 truncate">{detail}</span>}
+            {detail !== '' && ordinalText !== '' && ' '}
+            {ordinalText !== '' && (
+              <span className={`shrink-0 whitespace-nowrap${detail !== '' ? ' ml-1' : ''}`} data-account-option-ordinal="">
+                {ordinalText}
+              </span>
+            )}
           </span>
         )}
       </span>

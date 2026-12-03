@@ -178,6 +178,53 @@ test.describe('Each row shows the logo, name, bank line, currency and network', 
     await expect(rowOf(list, bpiPlatinum.id)).toHaveAccessibleName('Platinum, BPI, credit card, PHP')
   })
 
+  test('the ordinal stays in view when a long bank line is cut short in a narrow row', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    const long = { name: 'Security Platinum', account_type: 'credit', balance: -50, credit_limit: 9000, bank: 'security_bank', card_network: 'visa' } as const
+    const first = acct({ id: 408, ...long })
+    const second = acct({ id: 409, ...long })
+    const { form } = await openForm(page, { ...world, accounts: [...world.accounts, first, second] })
+    await chooseAccount(form, 'account_id', 'Security Platinum, Security Bank, credit card, PHP (2)')
+    const list = await openAccountList(form, 'account_id')
+    /** Where "(n)" is drawn in a second line: inside every box that clips it, or the first box that cuts it off. */
+    const ordinalSeen = (detail: Locator, want: string): Promise<string> =>
+      detail.evaluate((root, text) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const at = n.textContent?.indexOf(text) ?? -1
+          if (at === -1) continue
+          const range = document.createRange()
+          range.setStart(n, at)
+          range.setEnd(n, at + text.length)
+          const r = range.getBoundingClientRect()
+          if (r.width === 0) return `${text} has no width`
+          for (let el = n.parentElement; el; el = el.parentElement) {
+            const cs = getComputedStyle(el)
+            if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+            const c = el.getBoundingClientRect()
+            if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5) {
+              return `${text} at ${Math.round(r.left)}–${Math.round(r.right)}px is cut off by ${el.tagName.toLowerCase()} ${el.getAttribute('data-account-option-detail') !== null ? '[data-account-option-detail]' : ''} at ${Math.round(c.left)}–${Math.round(c.right)}px`
+            }
+          }
+          return 'shown'
+        }
+        return `no ${text}`
+      }, want)
+    for (const [account, ordinal] of [[first, '(1)'], [second, '(2)']] as const) {
+      const row = rowOf(list, account.id)
+      await row.scrollIntoViewIfNeeded()
+      const detail = row.locator('[data-account-option-detail]')
+      // The bank line really is cut short: it is wider than its box.
+      expect(await detail.evaluate((el) => el.scrollWidth > el.clientWidth || (el.firstElementChild instanceof HTMLElement && el.firstElementChild.scrollWidth > el.firstElementChild.clientWidth)), 'the bank line is cut short').toBe(true)
+      expect(await ordinalSeen(detail, ordinal), `the row's ${ordinal} is drawn in full`).toBe('shown')
+    }
+    await shot(page, 'ordinal-narrow')
+    await page.keyboard.press('Escape')
+    const shown = accountTrigger(form, 'account_id').locator('[data-account-option-detail]')
+    expect(await ordinalSeen(shown, '(2)'), 'the trigger’s (2) is drawn in full').toBe('shown')
+    await expect(accountTrigger(form, 'account_id')).toHaveAccessibleName(/Security Bank · Credit card \(2\)/)
+  })
+
   test('rows are grouped Debit, Credit, E-wallet, Cash, Loan, then Shared, under headings that stay in view', async ({ page }) => {
     const { form } = await openForm(page)
     const list = await openAccountList(form, 'account_id')
