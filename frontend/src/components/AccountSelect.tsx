@@ -112,21 +112,28 @@ function OptionLine({
   label,
   selected,
   check,
+  decorative,
 }: {
   option?: PickerOption
   ordinal: number | null
   label: string
   selected: boolean
   check: boolean
+  /**
+   * The text is hidden from assistive tech too: a row is named by its D7 name instead. The logos always are: the bank
+   * is in the second line, and the trigger's name is its visible text.
+   */
+  decorative: boolean
 }) {
+  const hidden = decorative || undefined
   const holder = markHolder(option)
   const detail = [option?.detail, ordinal === null ? undefined : `(${ordinal})`].filter((s) => s !== undefined && s !== '').join(' ')
   return (
     <>
-      <span className="flex w-11 shrink-0 justify-center" data-account-option-mark="">
+      <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
         <AccountMark account={holder} size="meta" />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1" aria-hidden={hidden}>
         <span className={`block truncate text-sm ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
           {label}
         </span>
@@ -136,14 +143,18 @@ function OptionLine({
           </span>
         )}
       </span>
-      {holder !== null && <AccountNetworkMark account={holder} size="meta" className="shrink-0" />}
+      {holder !== null && (
+        <span className="flex shrink-0" aria-hidden="true">
+          <AccountNetworkMark account={holder} size="meta" />
+        </span>
+      )}
       {option?.hint !== undefined && (
-        <span className="shrink-0 text-xs font-medium text-muted" data-account-option-currency="">
+        <span className="shrink-0 text-xs font-medium text-muted" aria-hidden={hidden} data-account-option-currency="">
           {option.hint}
         </span>
       )}
       {check && (
-        <span className="flex w-5 shrink-0 justify-center text-accent" data-account-option-check="">
+        <span className="flex w-5 shrink-0 justify-center text-accent" aria-hidden={hidden} data-account-option-check="">
           {selected && <Icon name="check" />}
         </span>
       )}
@@ -280,6 +291,8 @@ export function AccountSelect({
     if (disabled) return
     const sheet = typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches
     setMode(sheet ? 'sheet' : 'popup')
+    // Placed before it shows, so the search box is visible (and can take focus) on the first paint.
+    if (!sheet) place()
     // The chosen option is active first (its first listing), else the first option.
     const chosen = rows.find((r) => r.selected && !r.disabled) ?? enabledRows[0]
     setActiveState(chosen?.domId ?? null)
@@ -439,7 +452,6 @@ export function AccountSelect({
       role="option"
       aria-selected={row.selected}
       aria-disabled={row.disabled || undefined}
-      aria-label={rowLabel(row)}
       data-account-option={row.kind}
       data-account-id={row.option ? String(row.option.id) : undefined}
       data-active={row.domId === active ? 'true' : undefined}
@@ -453,12 +465,16 @@ export function AccountSelect({
       }${row.disabled ? ' cursor-not-allowed opacity-50' : ''}`}
     >
       {row.kind === 'option' && row.option ? (
-        <OptionLine option={row.option} ordinal={ordinalOf(row.option)} label={row.option.label} selected={row.selected} check />
+        <>
+          <OptionLine option={row.option} ordinal={ordinalOf(row.option)} label={row.option.label} selected={row.selected} check decorative />
+          {/* The D7 name, read in place of the visible parts. */}
+          <span className="sr-only">{rowLabel(row)}</span>
+        </>
       ) : (
         <>
           <span className="w-11 shrink-0" />
           <span className="min-w-0 flex-1 truncate text-sm">{rowLabel(row)}</span>
-          <span className="flex w-5 shrink-0 justify-center text-accent" data-account-option-check="">
+          <span className="flex w-5 shrink-0 justify-center text-accent" aria-hidden="true" data-account-option-check="">
             {row.selected && <Icon name="check" />}
           </span>
         </>
@@ -611,19 +627,19 @@ export function AccountSelect({
         onKeyDown={onTriggerKeyDown}
         className="input-field focus-ring flex min-h-11 items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {current ? (
-          <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} />
-        ) : (
-          <>
-            <span className="w-11 shrink-0" />
-            <span className={`min-w-0 flex-1 truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
-          </>
-        )}
+        {/* The field's name is its label and what it shows, word for word. */}
+        <span id={valueId} className="flex min-w-0 flex-1 items-center gap-3">
+          {current ? (
+            <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} />
+          ) : (
+            <>
+              <span className="w-11 shrink-0" />
+              <span className={`min-w-0 flex-1 truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
+            </>
+          )}
+        </span>
         <span className="shrink-0 text-muted">
           <Icon name="caret-down" />
-        </span>
-        <span id={valueId} className="sr-only">
-          {valueText}
         </span>
       </button>
       {required && (

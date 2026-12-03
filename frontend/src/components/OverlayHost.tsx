@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 
 /**
  * Where a modal surface's own overlays go (STU-818): a popup portals into the host element of the surface it is
@@ -41,6 +41,6 @@ export function useOverlayHostSurface() {
     }),
     [element],
   )
-  const trapSuspended = (): boolean => suspensions.current > 0
+  const trapSuspended = useCallback((): boolean => suspensions.current > 0, [])
   return { value, hostRef: setElement, trapSuspended }
 }

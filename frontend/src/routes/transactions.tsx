@@ -11,7 +11,7 @@ import type {
   SharedFullTransaction,
 } from '../store/api'
 import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFormProjectedAmount, fieldErrorProps, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, localToday, manilaToday, pageWindow, scheduledRange, postedCycleHint, postingDateField, postingDay, RECORD_DATE_MIN, recordDateError, recordDateMax, relativeEntryDay, rowAmount, toTotal, transactionDate, transactionDescription, transactionStatus, transferAccountFields, withoutError, completionShown, pendingTargets } from '@tally-trace/shared'
-import { AUTOFILL_FIELDS, autofillForm, cleanFormForType } from '@tally-trace/shared'
+import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
@@ -45,6 +45,8 @@ import type { InstallmentDeferral, InstallmentPreview } from '../components/tran
 import { installmentErrorProps } from '../components/transactions/installmentField'
 import type { InstallmentField } from '../components/transactions/installmentField'
 import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
 import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
@@ -818,6 +820,9 @@ export function TransactionsPage() {
   // The form pickers' recent choices on this device, written only after a save succeeds.
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
+  // The form's account dropdowns, grouped by account type, and the form's overlay host, where their lists open.
+  const writableAccountGroups = useMemo(() => accountPickerGroups(writableAccounts), [writableAccounts])
+  const formOverlayHost = useOverlayHostSurface()
   // Accounts looked up by id because they are not in `accounts` (inactive, or past its first 100); null when the
   // lookup found no such account. A transfer's destination is looked up to classify its row (STU-811), and any
   // account a listed row or a Due statement names for its card network logo (STU-813): all through `lookUpAccount`,
@@ -1107,6 +1112,7 @@ export function TransactionsPage() {
       ),
     [writableAccounts, formData.account_id, formData.transfer_from_account_id]
   )
+  const transferDestinationGroups = useMemo(() => accountPickerGroups(transferDestinationOptions), [transferDestinationOptions])
 
   const matchingBudgetEntries = useMemo(() => {
     if (formData.transaction_type === 'transfer') {
@@ -4215,6 +4221,7 @@ export function TransactionsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-xl">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h2 className="text-xl font-semibold text-ink">
@@ -4263,9 +4270,8 @@ export function TransactionsPage() {
                 <label className="label" id="transaction-account-label">
                   {formData.transaction_type === 'transfer' ? 'From account' : 'Account'}
                 </label>
-                <AccountPicker
-                  mode="single"
-                  accounts={writableAccounts}
+                <AccountSelect
+                  groups={writableAccountGroups}
                   value={formData.account_id || undefined}
                   onChange={(id) => {
                     if (typeof id !== 'number') return
@@ -4275,9 +4281,10 @@ export function TransactionsPage() {
                   recentIds={recentAccounts.recentIds}
                   pinnedId={user?.main_account_id ?? undefined}
                   dataField="account_id"
-                  compact
+                  label={formData.transaction_type === 'transfer' ? 'From account' : 'Account'}
                   labelledBy="transaction-account-label"
                   describedBy={fieldErrorProps(fieldErrors, 'account_id', fieldErrorId('account_id'))['aria-describedby']}
+                  invalid={Boolean(fieldErrors.account_id)}
                 />
                 <FieldErrorText field="account_id" message={fieldErrors.account_id} />
                 <p className="mt-2 text-xs text-muted">
@@ -4295,10 +4302,9 @@ export function TransactionsPage() {
               {formData.transaction_type === 'transfer' && (
               <div>
                   <label className="label" id="transaction-destination-label">Destination account</label>
-                  <AccountPicker
-                    mode="single"
+                  <AccountSelect
                     deselectable
-                    accounts={transferDestinationOptions}
+                    groups={transferDestinationGroups}
                     value={formData.transfer_to_account_id}
                     onChange={(id) => {
                       const account = transferDestinationOptions.find((a) => a.id === id)
@@ -4315,9 +4321,10 @@ export function TransactionsPage() {
                     recentIds={recentAccounts.recentIds}
                     pinnedId={user?.main_account_id ?? undefined}
                     dataField="transfer_to_account_id"
-                    compact
+                    label="Destination account"
                     labelledBy="transaction-destination-label"
                     describedBy={fieldErrorProps(fieldErrors, 'transfer_to_account_id', fieldErrorId('transfer_to_account_id'))['aria-describedby']}
+                    invalid={Boolean(fieldErrors.transfer_to_account_id)}
                     emptyText="Select a different source account to see destinations."
                   />
                   <FieldErrorText field="transfer_to_account_id" message={fieldErrors.transfer_to_account_id} />
@@ -4821,6 +4828,8 @@ export function TransactionsPage() {
                 </Button>
               </div>
             </form>
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>
