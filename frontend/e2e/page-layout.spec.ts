@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { accountTrigger } from './support/accountSelect'
 import { HOUSEHOLD_TODAY, household, householdViewRoutes, householdWishlistRoutes, mockHousehold, wishlistRoutes, withDollars, withFiveCurrencies } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { ITEMS, PLAN_OK } from './support/fixtures/wishlistPlan'
@@ -510,7 +511,8 @@ async function wishlistFormState(page: Page): Promise<WishlistFormState> {
     critical: await form.getByRole('radio', { name: /^Critical/ }).isChecked(),
     level: await pressed(form.getByRole('group', { name: 'How much you want it' })),
     targetDate: await form.locator('input[type="date"]').inputValue(),
-    payFrom: await form.locator('#wishlist-pay-from').inputValue(),
+    // The dropdown's trigger shows the account's name, or its leading text for none (STU-819).
+    payFrom: await accountTrigger(form, 'wishlist-pay-from').evaluate((el) => (el.querySelector('[data-account-option-name]') ?? el).textContent?.trim() ?? ''),
     payment: (await pressed(form.getByRole('group', { name: 'Payment' }))) ?? '',
     months: (await months.count()) > 0 ? await months.inputValue() : null,
     link: await form.getByPlaceholder('https://...').inputValue(),
@@ -526,7 +528,7 @@ const WISHLIST_DEFAULTS: WishlistFormState = {
   critical: false,
   level: 'Medium',
   targetDate: '',
-  payFrom: '0',
+  payFrom: 'No account',
   payment: 'Full',
   months: null,
   link: '',
@@ -693,7 +695,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
     critical: false,
     level: 'High',
     targetDate: '2026-09-30',
-    payFrom: String(EDIT_ITEM.account_id),
+    payFrom: household.accounts.find((a) => a.id === EDIT_ITEM.account_id)?.name ?? '',
     payment: 'Installments',
     months: '6',
     link: 'https://example.com/phone',

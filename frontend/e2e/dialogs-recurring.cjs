@@ -20,6 +20,7 @@
 // Usage: node frontend/e2e/dialogs-recurring.cjs [scenario]
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
+const { pick } = require('./_picker.cjs')
 const d = require('./_dialogs.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
@@ -43,7 +44,8 @@ const posts = (log) => log.filter((r) => r.method === 'POST' && pathOf(r.url).en
 const modalClose = (page) => page.getByLabel('Close allocation modal')
 const addForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
 const editForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
-const field = (form, key) => form.locator(`[data-field="${key}"]`)
+// A required account dropdown also has a hidden input carrying its data-field, so the first match (the dropdown's button) is the field.
+const field = (form, key) => form.locator(`[data-field="${key}"]`).first()
 
 /** A fresh signed-in page on Allocations, its native dialogs tracked and its requests logged. */
 async function openAllocations(browser) {
@@ -68,7 +70,7 @@ async function openAddForm(page) {
 /** Fills the add form so every field is valid, then lets the caller break one. */
 async function fillValid(form, name) {
   await field(form, 'name').fill(name)
-  await field(form, 'account_id').selectOption({ label: bank.name })
+  await pick(field(form, 'account_id'), bank.name)
   await field(form, 'amount').fill('250')
 }
 
@@ -103,7 +105,7 @@ async function scenarioA(browser) {
   const { ctx, page, native, log } = await openAllocations(browser)
   try {
     const form = await openAddForm(page)
-    await field(form, 'account_id').selectOption({ label: bank.name })
+    await pick(field(form, 'account_id'), bank.name)
     // Two fields fail the browser's check in this attempt; only the first is shown and focused.
     const firstBefore = posts(log)
     await form.getByRole('button', { name: 'Save recurring entry' }).click()
@@ -136,7 +138,7 @@ async function scenarioA(browser) {
   }
 }
 
-// (b) No account: the placeholder option has a value, so the form's own check catches it.
+// (b) No account: the dropdown's required input is empty, so the form's own check catches it.
 async function scenarioB(browser) {
   console.log('\n=== (b) no account selected: an inline error on the account, nothing sent')
   const { ctx, page, native, log } = await openAllocations(browser)

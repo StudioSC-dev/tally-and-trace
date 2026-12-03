@@ -570,6 +570,8 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
     ({ fills, sunkenFill }) => {
       const boxed = (e: Element): boolean => {
         if (e.getClientRects().length === 0) return false
+        // STU-819: an account mark (a bank logo or the cash tile) is a logo, not a panel, so it may sit in an option.
+        if (e.classList.contains('account-mark')) return false
         const s = getComputedStyle(e)
         const bordered = ['top', 'right', 'bottom', 'left'].some(
           (side) => parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0 && s.getPropertyValue(`border-${side}-style`) !== 'none',
@@ -583,7 +585,7 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
         return false
       })
       const quick = document.querySelector('[data-testid="quick-balances"]')
-      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => getComputedStyle(e).backgroundColor === sunkenFill) : []
+      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => !e.classList.contains('account-mark') && getComputedStyle(e).backgroundColor === sunkenFill) : []
       return { boxes: boxes.length, nested: nested.map(name), sunken: sunken.map(name) }
     },
     { fills: [SURFACE, SUNKEN], sunkenFill: SUNKEN },
