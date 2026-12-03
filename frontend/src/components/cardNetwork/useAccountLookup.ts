@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useDispatch } from 'react-redux'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDispatch, useStore } from 'react-redux'
 import type { Account } from '@tally-trace/shared'
 import { accountingApi } from '../../store/api'
-import type { AppDispatch } from '../../store'
+import type { AppDispatch, RootState } from '../../store'
 
 /**
  * Accounts by id, for the logos beside account names (STU-813): an account in `known` (a list the page already
@@ -13,6 +13,11 @@ import type { AppDispatch } from '../../store'
  * data's next answer. While the data is fetched again (`answer` undefined) the last answer's accounts stay. `ids`
  * should hold only ids the caller can see (a redacted account has none). Nothing is fetched until `known` has loaded.
  *
+ * An answer's request for an id can find one made under an earlier answer still in flight (STU-816). The API cache
+ * then skips the new request and hands back the earlier one's result, which may predate the data. So the lookup waits
+ * for that request, ignores its result, and asks again, but only while the ask still stands: the hook is mounted, its
+ * latest answer is still the one asked under, and the id is still wanted and still not in `known`.
+ *
  * The lookup returns the account, or undefined while it is unknown, still loading or its request failed.
  */
 export function useAccountLookup(
@@ -21,6 +26,7 @@ export function useAccountLookup(
   answer: string | undefined,
 ): (id: number | null | undefined) => Account | undefined {
   const dispatch = useDispatch<AppDispatch>()
+  const store = useStore<RootState>()
   // Each fetched account with the answer it was fetched under; null when its request failed.
   const [fetched, setFetched] = useState<ReadonlyMap<number, { answer: string; account: Account | null }>>(() => new Map())
   // The answer each id was last asked for under.
@@ -34,22 +40,51 @@ export function useAccountLookup(
     () => [...new Set(ids.filter((id): id is number => id != null))].sort((a, b) => a - b).join(','),
     [ids],
   )
+  const wantedIds = useMemo(() => new Set(wanted === '' ? [] : wanted.split(',').map(Number)), [wanted])
+
+  // What the latest commit saw, read by an ask that waited. Written at commit, never during a render, so a render React
+  // abandons changes nothing.
+  const latest = useRef({ answer: current, wanted: wantedIds, byId })
+  useLayoutEffect(() => {
+    latest.current = { answer: current, wanted: wantedIds, byId }
+  })
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
-    if (known === undefined || current === undefined || wanted === '') return
-    for (const id of wanted.split(',').map(Number)) {
-      if (byId.has(id) || asked.current.get(id) === current) continue
-      asked.current.set(id, current)
+    if (known === undefined || current === undefined || wantedIds.size === 0) return
+    const ask = (id: number, under: string) => {
       // Unsubscribed, so a later save does not refetch it, and asked of the API each time, never a cached answer.
-      const keep = (account: Account | null) => {
-        if (asked.current.get(id) === current) setFetched((prev) => new Map(prev).set(id, { answer: current, account }))
+      const request = dispatch(accountingApi.endpoints.getAccount.initiate(id, { subscribe: false, forceRefetch: true }))
+      if (accountingApi.endpoints.getAccount.select(id)(store.getState()).requestId !== request.requestId) {
+        // Skipped: a request made under an earlier answer is in flight. Its result is not this answer's; once it
+        // settles, ask again if the ask still stands.
+        const again = () => {
+          const now = latest.current
+          if (mounted.current && now.answer === under && now.wanted.has(id) && !now.byId.has(id)) ask(id, under)
+        }
+        request.then(again, again)
+        return
       }
-      dispatch(accountingApi.endpoints.getAccount.initiate(id, { subscribe: false, forceRefetch: true }))
+      const keep = (account: Account | null) => {
+        if (asked.current.get(id) === under) setFetched((prev) => new Map(prev).set(id, { answer: under, account }))
+      }
+      request
         .unwrap()
         .then(keep)
         .catch(() => keep(null))
     }
-  }, [byId, current, dispatch, known, wanted])
+    for (const id of wantedIds) {
+      if (byId.has(id) || asked.current.get(id) === current) continue
+      asked.current.set(id, current)
+      ask(id, current)
+    }
+  }, [byId, current, dispatch, known, store, wantedIds])
 
   return useCallback(
     (id: number | null | undefined) => {
