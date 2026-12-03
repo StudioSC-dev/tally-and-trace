@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useStore } from 'react-redux'
+import { QueryStatus } from '@reduxjs/toolkit/query'
 import type { Account } from '@tally-trace/shared'
 import { accountingApi } from '../../store/api'
 import type { AppDispatch, RootState } from '../../store'
@@ -16,7 +17,9 @@ import type { AppDispatch, RootState } from '../../store'
  * An answer's request for an id can find one made under an earlier answer still in flight (STU-816). The API cache
  * then skips the new request and hands back the earlier one's result, which may predate the data. So the lookup waits
  * for that request, ignores its result, and asks again, but only while the ask still stands: the hook is mounted, its
- * latest answer is still the one asked under, and the id is still wanted and still not in `known`.
+ * latest answer is still the one asked under, and the id is still wanted and still not in `known`. When that request
+ * settles while the cache still holds the id as pending (a request the cache no longer tracks, after a save dropped the
+ * entry mid-flight), the lookup asks again only once the entry leaves pending, never straight away.
  *
  * The lookup returns the account, or undefined while it is unknown, still loading or its request failed.
  */
@@ -49,10 +52,15 @@ export function useAccountLookup(
     latest.current = { answer: current, wanted: wantedIds, byId }
   })
   const mounted = useRef(false)
+  // The store subscriptions of asks waiting for a pending entry to settle, each its own unsubscribe.
+  const waits = useRef(new Set<() => void>())
   useEffect(() => {
     mounted.current = true
+    const pending = waits.current
     return () => {
       mounted.current = false
+      for (const stop of pending) stop()
+      pending.clear()
     }
   }, [])
 
@@ -64,9 +72,23 @@ export function useAccountLookup(
       if (accountingApi.endpoints.getAccount.select(id)(store.getState()).requestId !== request.requestId) {
         // Skipped: a request made under an earlier answer is in flight. Its result is not this answer's; once it
         // settles, ask again if the ask still stands.
-        const again = () => {
+        const stands = () => {
           const now = latest.current
-          if (mounted.current && now.answer === under && now.wanted.has(id) && !now.byId.has(id)) ask(id, under)
+          return mounted.current && now.answer === under && now.wanted.has(id) && !now.byId.has(id)
+        }
+        const pending = () => accountingApi.endpoints.getAccount.select(id)(store.getState()).status === QueryStatus.pending
+        const again = () => {
+          if (!stands()) return
+          if (!pending()) return ask(id, under)
+          // Still pending: a request the cache no longer tracks, so asking now would be skipped and settle at once,
+          // over and over. Wait for the entry to leave pending (or for the ask to lapse), then ask.
+          const stop = store.subscribe(() => {
+            if (stands() && pending()) return
+            stop()
+            waits.current.delete(stop)
+            if (stands()) ask(id, under)
+          })
+          waits.current.add(stop)
         }
         request.then(again, again)
         return
