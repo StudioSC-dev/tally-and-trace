@@ -162,7 +162,7 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
 | (none) | 0 | `rounded-none` | rows, the selection rule |
 | `--radius-sm` | 4px | `rounded-sm` | buttons, chips |
 | `--radius-md` | 6px | `rounded-md` | panels (`.card`, `.stat-card`), list sheets |
-| `--radius-lg` | 12px | `rounded-lg` | dialogs |
+| `--radius-lg` | 12px | `rounded-lg` | dialogs, and the account dropdown's open list (it is an overlay at dialog level) |
 
 Fields have no box. They are written on a ruled line (an underline in `line-strong`).
 
@@ -171,6 +171,9 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
 - None on the page: panels separate by tone (leaf on pad) and one rule.
 - Dialogs only: `--elev-dialog: 0 20px 40px -18px rgb(12 19 15 / .45)` (utility
   `shadow-dialog`) with `radius-lg`. The shadow is the scrim colour.
+- The account dropdown's open list (the desktop popup and the phone sheet) is an overlay
+  at dialog level, so it takes the same `shadow-dialog` and `radius-lg` (the sheet rounds
+  its top corners only).
 
 ## Icons
 
@@ -199,7 +202,8 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
   not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
   (cards, the account dialog and the account page header), the dashboard's quick
-  balances, the Due card's statement rows and transaction rows. The icon and colour guards
+  balances, the Due card's statement rows, transaction rows and the account pickers (the
+  account dropdown's trigger and rows, before the currency). The icon and colour guards
   exempt this one file and these rendered marks, nothing else. On cards, headers and
   quick-balance tiles it sits at the right edge of the name's line; on rows it gives its
   slot to the card's bank logo when the card has one.
@@ -331,6 +335,31 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
     line (`status`) outside the text that is cut, so the facts after it are cut instead.
   - An action on a state (Mark paid, Charged, Posted) stays a secondary `Button`.
   - "Overdue" and negative balances are the only red text.
+- **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
+  - Picks one account. The closed trigger is a field: an underline and no box, showing the
+    chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
+    caret. With no choice it shows the caller's placeholder (default "Choose an account").
+  - The open list has a search box ("Search accounts or banks"; it matches the name or the
+    bank, ignoring case and accents), then the rows grouped by type (Debit, Credit,
+    E-wallet, Cash, Loan, then a Shared section) under headings that stay in view while
+    their group scrolls. With more than 8 options and no search, a Recent group heads the
+    list: the chosen account, the user's recent picks, then the pinned main account.
+  - A row, 44px tall at least: the bank logo in a 44×16 slot on the left (the cash mark
+    for cash, nothing for an account with no bank), the name (14px, 500) over a second
+    line with the bank name and type (`muted`, 12px), a credit card's network logo, the
+    currency (`muted`), and a check in the last slot on the chosen row. Same-named rows
+    get "(1)", "(2)" on their second line.
+  - Selected: the selection rule (`selectionClass`: leaf, ink 600, the spine rule) and the
+    check. Focused (the active row the arrow keys move, which Enter picks): a 2px `accent`
+    outline inside the row (`.account-option.is-active`), so a selected row keeps its rule.
+  - Desktop: a popup under the trigger (over it when there is more room above),
+    `shadow-dialog` and `radius-lg`. Phone (a coarse pointer under 640px): a bottom sheet
+    with the field's name, the search box, the rows and a full-width Done.
+  - It portals into its dialog's overlay host (`OverlayHost`), else the body. Each row's
+    accessible name is "name, bank, type, currency".
+  - Hooks: `data-account-select-trigger`, `data-account-select-popup`,
+    `data-account-select-sheet`, `data-account-option`, `data-account-id`,
+    `data-account-group`, `data-account-group-heading`.
 - **Empty state (`EmptyState`, `frontend/src/components/EmptyState.tsx`):**
   - The sentence that says what is missing (`text-base`, `body`), then one primary
     `Button` for the next step. Left-aligned on the page, with no card chrome.
@@ -355,6 +384,7 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `ListSheet` and `Row` | landed (STU-681) | one leaf sheet with ruled rows, figures on one right edge (see below) |
 | `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
 | `EmptyState` | landed (STU-692) | an empty list's message and its one action (see above) |
+| `AccountSelect` | landed (STU-818) | the account dropdown: pick one account, with bank logos (see above) |
 | `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 
 ## Layout concept
