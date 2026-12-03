@@ -718,3 +718,85 @@ test.describe('Account routing stored values outside the offered list', () => {
     expect((api.bodies('PUT', `/accounts/${housingLoan.id}`)[0] as Record<string, unknown>).payment_account_id).toBeNull()
   })
 })
+
+test.describe('The saved value of each pick', () => {
+  test('Loan From sends the picked account as from_account_id', async ({ page }) => {
+    const loanWorld = withLoan(world)
+    await mockHousehold(page, loanWorld)
+    const api = await mockApi(page, [loanScheduleRoute()], {
+      allow: [...householdSaveRoutes(loanWorld), ...householdDialogRoutes(loanWorld), apiRoute('POST', `/accounts/${housingLoan.id}/loan-payment`, { id: 990 }, 201)],
+    })
+    await page.goto('/accounts')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await page.getByRole('button', { name: 'Record payment' }).click()
+    const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
+    await chooseAccount(form, 'from_account_id', 'Metrobank Savings')
+    const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/accounts/${housingLoan.id}/loan-payment`))
+    await form.locator('button[type="submit"]').click()
+    expect((await sent).postDataJSON()).toMatchObject({ from_account_id: 12 })
+    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(1)
+  })
+
+  test('Shares credit limit with sends the picked card', async ({ page }) => {
+    const { api, form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'shares_limit_with_account_id', true)
+    await chooseAccount(form, 'shares_limit_with_account_id', 'Visa B')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
+    expect((api.bodies('PUT', '/accounts/15')[0] as Record<string, unknown>).shares_limit_with_account_id).toBe(605)
+  })
+
+  test('Account routing Overflow to sends the picked account', async ({ page }) => {
+    const { api, form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'payment_overflow_account_id', true)
+    await chooseAccount(form, 'payment_overflow_account_id', 'Metrobank Savings')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
+    const sent = api.bodies('PUT', '/accounts/15')[0] as Record<string, unknown>
+    expect(sent.payment_overflow_account_id).toBe(12)
+    expect('payment_account_id' in sent).toBe(false)
+  })
+
+  test('Recurring Overflow account sends the picked account', async ({ page }) => {
+    await mockHousehold(page, world)
+    const api = await mockApi(page, householdCreateRoutes(world), { allow: householdSaveRoutes(world) })
+    await page.goto('/allocations')
+    await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
+    await expect(dialog.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+    await dialog.locator('input[type="text"]').first().fill('Water delivery')
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    await dialog.locator('input[data-field="amount"]').fill('250')
+    await chooseAccount(dialog, 'overflow_account_id', 'Metrobank Savings')
+    await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+    await expect.poll(() => api.bodies('POST', '/budget-entries/').length).toBe(1)
+    expect(api.bodies('POST', '/budget-entries/')[0]).toMatchObject({ account_id: PAYROLL, overflow_account_id: 12 })
+  })
+
+  test('a loan Paid from sends the picked account', async ({ page }) => {
+    const { api, form } = await openAccountForm(page, mix, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', `/accounts/${housingLoan.id}`).length).toBe(1)
+    expect((api.bodies('PUT', `/accounts/${housingLoan.id}`)[0] as Record<string, unknown>).payment_account_id).toBe(12)
+  })
+
+  test('a shared admin keeps a visible but ineligible stored target out of an unrelated update', async ({ page }) => {
+    const adminPerms = { ...base.permissions, can_edit_settings: true }
+    // 603 is the owner's checking, shared with the caller as a viewer: listed, but not a target they can pick.
+    const shared: HouseholdData = {
+      ...mix,
+      accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, my_role: 'admin' as const, owner_id: 2, owner_name: 'Jun R.', permissions: adminPerms, payment_account_id: 603 } : a)),
+    }
+    const { api, form } = await openAccountForm(page, shared, /HSBC Red Mastercard/, 'payment_account_id', true)
+    await expect(accountTrigger(form, 'payment_account_id')).toContainText('Current account')
+    expect(await offeredIds(page, form, 'payment_account_id')).toEqual([16])
+    const name = form.getByPlaceholder('Enter account name')
+    await name.fill('HSBC Red')
+    await form.getByRole('button', { name: 'Update account', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
+    const sent = api.bodies('PUT', '/accounts/15')[0] as Record<string, unknown>
+    expect(sent.name).toBe('HSBC Red')
+    expect('payment_account_id' in sent).toBe(false)
+    expect('payment_overflow_account_id' in sent).toBe(false)
+  })
+})
