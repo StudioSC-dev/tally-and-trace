@@ -556,3 +556,39 @@ test.describe('The phone sheet over app chrome', () => {
     await expect(accountTrigger(dialog, 'account_id')).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+test.describe('Picking the chosen account again changes nothing', () => {
+  test('Recurring Account re-picked keeps a currency set by hand', async ({ page }) => {
+    const dialog = await openRecurring(page, world)
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    const currency = dialog.locator('select').filter({ has: page.locator('option[value="USD"]') })
+    await currency.selectOption('USD')
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    await expect(currency).toHaveValue('USD')
+  })
+
+  test('Settings Main account re-picked sends no update', async ({ page }) => {
+    const api = await openSettings(page, { ...world, user: { ...world.user, main_account_id: PAYROLL } })
+    const trigger = page.getByTestId('main-account')
+    await expect(trigger).toContainText('BPI Payroll')
+    await chooseAccount(page.locator('main'), 'main-account', 'BPI Payroll')
+    await expect(trigger).toBeEnabled()
+    await trigger.click()
+    await page.getByRole('option', { name: /None \(all cash accounts\)/ }).click()
+    await expect.poll(() => api.bodies('PUT', '/auth/me').length).toBeGreaterThan(0)
+    expect(api.bodies('PUT', '/auth/me')).toEqual([{ main_account_id: null }])
+  })
+
+  test('Settings None re-picked sends no update', async ({ page }) => {
+    const api = await openSettings(page)
+    const trigger = page.getByTestId('main-account')
+    await expect(trigger).toContainText('None (all cash accounts)')
+    await trigger.click()
+    await page.getByRole('option', { name: /None \(all cash accounts\)/ }).click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeEnabled()
+    await chooseAccount(page.locator('main'), 'main-account', 'BPI Payroll')
+    await expect.poll(() => api.bodies('PUT', '/auth/me').length).toBeGreaterThan(0)
+    expect(api.bodies('PUT', '/auth/me')).toEqual([{ main_account_id: PAYROLL }])
+  })
+})

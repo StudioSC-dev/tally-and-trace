@@ -321,8 +321,13 @@ export function AccountSelect({
 
   const choose = (row: Row) => {
     if (row.disabled) return
-    if (row.kind === 'leading') onChange(undefined)
-    else if (row.kind === 'option' && row.option) onChange(deselectable && value === row.option.id ? undefined : row.option.id)
+    // As a native select, picking the chosen option again changes nothing, unless the field clears that way.
+    if (row.kind === 'leading') {
+      if (value !== undefined) onChange(undefined)
+    } else if (row.kind === 'option' && row.option) {
+      if (value !== row.option.id) onChange(row.option.id)
+      else if (deselectable) onChange(undefined)
+    }
     close(true)
   }
 
