@@ -8,11 +8,14 @@ import {
   categoryNamePickerGroups,
   categoryPickerGroups,
   filterPickerGroups,
+  pickerOptionNames,
   pushRecent,
   quickPicks,
+  recentPicks,
   stepPickerRow,
   type PickerGroup,
 } from './pickerOptions'
+import type { Bank, CardNetwork } from '../types/api'
 
 const acct = (
   id: number,
@@ -68,7 +71,40 @@ describe('accountPickerGroups', () => {
       id: 1,
       label: 'Wise',
       hint: 'USD',
+      bank: null,
+      cardNetwork: null,
+      accountType: 'checking',
+      detail: 'Checking',
     })
+  })
+
+  const banked = (id: number, name: string, account_type: AccountType, bank: Bank | null, card_network: CardNetwork | null = null) => ({
+    ...acct(id, name, account_type),
+    bank,
+    card_network,
+  })
+
+  it('carries the bank, a credit card network, the type and the second line', () => {
+    const tree = accountPickerGroups([
+      banked(1, 'Platinum', 'credit', 'bdo', 'visa'),
+      banked(2, 'Platinum', 'credit', 'metrobank', 'mastercard'),
+      banked(3, 'Payroll', 'savings', 'bpi', 'visa'),
+      banked(4, 'Wallet', 'e_wallet', 'gcash'),
+      banked(5, 'Cash on hand', 'cash', 'bdo'),
+      banked(6, 'Plain card', 'credit', null),
+    ])
+    const options = tree.flatMap((g) => g.options)
+    const pick = (id: number) => {
+      const o = options.find((x) => x.id === id)
+      return [o?.bank, o?.cardNetwork, o?.accountType, o?.detail]
+    }
+    expect(pick(1)).toEqual(['bdo', 'visa', 'credit', 'BDO · Credit card'])
+    expect(pick(2)).toEqual(['metrobank', 'mastercard', 'credit', 'Metrobank · Credit card'])
+    // Only a credit card has a network; cash never has a bank.
+    expect(pick(3)).toEqual(['bpi', null, 'savings', 'BPI · Savings'])
+    expect(pick(4)).toEqual(['gcash', null, 'e_wallet', 'GCash · E-wallet'])
+    expect(pick(5)).toEqual([null, null, 'cash', 'Cash'])
+    expect(pick(6)).toEqual([null, null, 'credit', 'Credit card'])
   })
 
   it('has no empty groups and no Shared group without shared accounts', () => {
@@ -227,6 +263,25 @@ describe('filterPickerGroups', () => {
     expect(r.groups[1].children?.map((c) => [c.key, ids(c)])).toEqual([['shared:credit', [4]]])
   })
 
+  it('matches the bank display name, ignoring case and accents', () => {
+    const banks: PickerGroup[] = [
+      {
+        key: 'credit',
+        label: 'Credit',
+        options: [
+          { id: 1, label: 'Platinum', bank: 'security_bank' },
+          { id: 2, label: 'Platinum', bank: 'metrobank' },
+          { id: 3, label: 'Rewards', bank: null },
+        ],
+      },
+    ]
+    expect(ids(filterPickerGroups(banks, 'security').groups[0])).toEqual([1])
+    expect(ids(filterPickerGroups(banks, 'MÉTRO').groups[0])).toEqual([2])
+    // The key is not the name: "security_bank" is "Security Bank".
+    expect(filterPickerGroups(banks, 'security_bank').count).toBe(0)
+    expect(ids(filterPickerGroups(banks, 'platinum').groups[0])).toEqual([1, 2])
+  })
+
   it('matches cafe against Café and the reverse', () => {
     expect(filterPickerGroups(groups, 'cafe').count).toBe(1)
     const accented: PickerGroup[] = [{ key: 'k', label: null, options: [{ id: 1, label: 'Cafe' }] }]
@@ -250,6 +305,61 @@ describe('filterPickerGroups', () => {
     const before = JSON.stringify(groups)
     filterPickerGroups(groups, 'bpi')
     expect(JSON.stringify(groups)).toBe(before)
+  })
+})
+
+describe('recentPicks', () => {
+  it('is empty at FLAT_LIMIT options or fewer', () => {
+    expect(recentPicks(flat(FLAT_LIMIT), { selected: [1], recentIds: [2], pinnedId: 3 })).toEqual([])
+  })
+
+  it('lists selected, recents, then the pin, without the group-order fill', () => {
+    expect(recentPicks(flat(12), { selected: [5], recentIds: [9, 5, 2], pinnedId: 7 })).toEqual([5, 9, 2, 7])
+    expect(recentPicks(flat(12))).toEqual([])
+  })
+
+  it('leaves out a pin that is not an option, and unknown recents', () => {
+    expect(recentPicks(flat(12), { recentIds: [40, 3], pinnedId: 99 })).toEqual([3])
+  })
+
+  it('caps at the limit but keeps the selected id', () => {
+    expect(recentPicks(flat(12), { selected: [12], recentIds: [1, 2, 3, 4, 5, 6], pinnedId: 7 })).toEqual([12, 1, 2, 3, 4])
+  })
+})
+
+describe('pickerOptionNames', () => {
+  const card = (id: number, bank: Bank | null, currency = 'PHP') =>
+    ({ id, label: 'Platinum', hint: currency, bank, accountType: 'credit' as const })
+
+  it('names an account by its name, bank, type and currency', () => {
+    const names = pickerOptionNames([{ key: 'credit', label: 'Credit', options: [card(1, 'bdo'), card(2, 'metrobank')] }])
+    expect(names.get(1)).toEqual({ name: 'Platinum, BDO, credit card, PHP', ordinal: null })
+    expect(names.get(2)).toEqual({ name: 'Platinum, Metrobank, credit card, PHP', ordinal: null })
+  })
+
+  it('leaves out what an option does not have', () => {
+    const names = pickerOptionNames([{ key: 'k', label: null, options: [card(1, null), { id: 2, label: 'Account 2' }] }])
+    expect(names.get(1)?.name).toBe('Platinum, credit card, PHP')
+    expect(names.get(2)?.name).toBe('Account 2')
+  })
+
+  it('gives options that still share a name ordinals by id order, across groups', () => {
+    const names = pickerOptionNames([
+      { key: 'credit', label: 'Credit', options: [card(9, 'bdo'), card(4, 'bdo'), card(5, 'bdo', 'USD')] },
+      { key: 'shared', label: 'Shared', options: [], children: [{ key: 'shared:credit', label: 'Credit', options: [card(7, 'bdo')] }] },
+    ])
+    expect(names.get(4)).toEqual({ name: 'Platinum, BDO, credit card, PHP (1)', ordinal: 1 })
+    expect(names.get(7)).toEqual({ name: 'Platinum, BDO, credit card, PHP (2)', ordinal: 2 })
+    expect(names.get(9)).toEqual({ name: 'Platinum, BDO, credit card, PHP (3)', ordinal: 3 })
+    expect(names.get(5)).toEqual({ name: 'Platinum, BDO, credit card, USD', ordinal: null })
+  })
+
+  it('counts an option listed twice once', () => {
+    const names = pickerOptionNames([
+      { key: 'recent', label: 'Recent', options: [card(1, 'bdo')] },
+      { key: 'credit', label: 'Credit', options: [card(1, 'bdo'), card(2, 'bpi')] },
+    ])
+    expect(names.get(1)).toEqual({ name: 'Platinum, BDO, credit card, PHP', ordinal: null })
   })
 })
 
