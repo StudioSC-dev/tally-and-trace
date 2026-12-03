@@ -6,7 +6,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, CardCreditDetail, TransactionInput } from '@tally-trace/shared'
+import type { Account, CardCreditDetail, CardPaymentInput, TransactionInput } from '@tally-trace/shared'
 import { accountListOf, accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { acct, household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -368,6 +368,36 @@ test.describe('Nested in a dialog', () => {
     await expect(amount).toHaveValue('1234.5')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
+  })
+
+  test('card payment: Pay from offers exactly the card’s payers, and the payment saves the payer picked', async ({ page }) => {
+    const dialog = await openCardPay(page)
+    // The payment's answer: the household's created transaction stands in for the transfer into the card.
+    const created = householdCreateRoutes(world).find((r) => r.method === 'POST' && r.path === '/transactions/')
+    if (!created) throw new Error('no created transaction route')
+    const api = await mockApi(page, [{ ...created, path: `/cards/${CARD.id}/payments` }])
+    const trigger = accountTrigger(dialog, 'card-pay-from')
+    await trigger.click()
+    const list = await accountListOf(trigger)
+    await expect(list.getByRole('option').first()).toBeVisible()
+    const offered = await list.getByRole('option').evaluateAll((all) => all.map((o) => Number(o.getAttribute('data-account-id'))))
+    // The base's payer set (`cardPayers` in @tally-trace/shared, which e2e cannot import at run time): every account the
+    // user can add to, active, not a credit card or a loan and not the card. Left out: the card (15), the two
+    // Platinum cards (401, 402) and the loan (405).
+    const expected = [PAYROLL.id, 12, 13, CASH.id, 16, pesoSavings.id, cafeFund.id, maya.id]
+    expect([...new Set(offered)].sort((a, b) => a - b), 'Pay from offers the base payer set, each once').toEqual([...expected].sort((a, b) => a - b))
+    expect(offered, 'no payer is listed twice').toHaveLength(expected.length)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toHaveAccessibleName(/^Pay from BPI Payroll/)
+
+    // A payer other than the default one is the one the payment is sent from.
+    expect(pesoSavings.id, 'the pick is not the default payer').not.toBe(PAYROLL.id)
+    await chooseAccount(dialog, 'card-pay-from', 'Peso savings')
+    await expect(trigger).toHaveAccessibleName(/^Pay from Peso savings/)
+    await dialog.getByTestId('card-pay-submit').click()
+    await expect.poll(() => api.bodies('POST', `/cards/${CARD.id}/payments`).length).toBe(1)
+    const sent = api.bodies('POST', `/cards/${CARD.id}/payments`)[0] as CardPaymentInput
+    expect(sent.from_account_id, 'the payment is from the payer picked').toBe(pesoSavings.id)
   })
 
   test('card payment on desktop: Tab from the search box closes the list and moves on inside the dialog', async ({ page }) => {
