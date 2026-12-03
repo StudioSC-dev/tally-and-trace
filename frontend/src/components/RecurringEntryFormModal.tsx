@@ -506,6 +506,30 @@ export function RecurringEntryFormModal({
     }
   }
 
+  // What each account field offers. A draft value a field no longer offers shows as the field's first row, as the
+  // native select showed it, and stays in the draft (the save is unchanged).
+  const accountChoices = writableAccounts
+    .filter((account) => account.account_type !== 'loan')
+    .filter((account) => {
+      // Paying a loan: only accounts in the loan's currency.
+      const destination = subscriptionForm.transfer_to_account_id
+        ? accountsById.get(subscriptionForm.transfer_to_account_id)
+        : undefined
+      return destination?.account_type !== 'loan' || account.currency === destination.currency
+    })
+  const overflowChoices = writableAccounts.filter(
+    (a) => a.id !== subscriptionForm.account_id && a.account_type !== 'loan' && !a.is_spending_wallet,
+  )
+  const transferChoices = writableAccounts
+    .filter((a) => a.account_type !== 'credit' && a.id !== subscriptionForm.account_id)
+    .filter((a) => {
+      // A loan is paid only from an account in its own currency.
+      const source = accountsById.get(subscriptionForm.account_id)
+      return a.account_type !== 'loan' || !source || a.currency === source.currency
+    })
+  const offered = (choices: readonly Account[], id: number | undefined): number | undefined =>
+    id !== undefined && choices.some((a) => a.id === id) ? id : undefined
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/60 px-4 py-6">
       <div className="min-h-full flex items-center justify-center">
@@ -572,18 +596,8 @@ export function RecurringEntryFormModal({
             <label className="block text-sm font-medium text-body" id="recurring-account-label">Account</label>
             <div className="mt-1">
               <AccountSelect
-                groups={accountPickerGroups(
-                  writableAccounts
-                    .filter((account) => account.account_type !== 'loan')
-                    .filter((account) => {
-                      // Paying a loan: only accounts in the loan's currency.
-                      const destination = subscriptionForm.transfer_to_account_id
-                        ? accountsById.get(subscriptionForm.transfer_to_account_id)
-                        : undefined
-                      return destination?.account_type !== 'loan' || account.currency === destination.currency
-                    }),
-                )}
-                value={subscriptionForm.account_id || undefined}
+                groups={accountPickerGroups(accountChoices)}
+                value={offered(accountChoices, subscriptionForm.account_id || undefined)}
                 onChange={(id) => {
                   setFieldErrors((prev) => withoutError(prev, 'account_id'))
                   handleSubscriptionAccountChange(typeof id === 'number' ? id : 0)
@@ -630,10 +644,8 @@ export function RecurringEntryFormModal({
               <label className="block text-sm font-medium text-body" id="recurring-overflow-label">Overflow account (optional)</label>
               <div className="mt-1">
                 <AccountSelect
-                  groups={accountPickerGroups(
-                    writableAccounts.filter((a) => a.id !== subscriptionForm.account_id && a.account_type !== 'loan' && !a.is_spending_wallet),
-                  )}
-                  value={subscriptionForm.overflow_account_id}
+                  groups={accountPickerGroups(overflowChoices)}
+                  value={offered(overflowChoices, subscriptionForm.overflow_account_id)}
                   onChange={(id) => setSubscriptionForm((prev) => ({ ...prev, overflow_account_id: typeof id === 'number' ? id : undefined }))}
                   label="Overflow account (optional)"
                   labelledBy="recurring-overflow-label"
@@ -650,16 +662,8 @@ export function RecurringEntryFormModal({
               <label className="block text-sm font-medium text-body" id="recurring-transfer-label">Transfer to (optional)</label>
               <div className="mt-1">
                 <AccountSelect
-                  groups={accountPickerGroups(
-                    writableAccounts
-                      .filter((a) => a.account_type !== 'credit' && a.id !== subscriptionForm.account_id)
-                      .filter((a) => {
-                        // A loan is paid only from an account in its own currency.
-                        const source = accountsById.get(subscriptionForm.account_id)
-                        return a.account_type !== 'loan' || !source || a.currency === source.currency
-                      }),
-                  )}
-                  value={subscriptionForm.transfer_to_account_id}
+                  groups={accountPickerGroups(transferChoices)}
+                  value={offered(transferChoices, subscriptionForm.transfer_to_account_id)}
                   onChange={(id) => handleSubscriptionTransferToChange(typeof id === 'number' ? id : undefined)}
                   disabled={accountsById.get(subscriptionForm.account_id)?.account_type === 'credit'}
                   label="Transfer to (optional)"
