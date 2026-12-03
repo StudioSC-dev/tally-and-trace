@@ -77,6 +77,8 @@ interface Row {
   option?: PickerOption
   disabled: boolean
   selected: boolean
+  /** A copy in the Recent group: never the selected listing, and named apart from the account's row in its group. */
+  recent?: boolean
 }
 
 interface Block {
@@ -229,7 +231,8 @@ export function AccountSelect({
     () => (q === '' ? recentPicks(groups, { selected: value === undefined ? [] : [value], recentIds, pinnedId }) : []),
     [groups, q, value, recentIds, pinnedId],
   )
-  // The list: the leading and stored options, the Recent group, then the groups. A recent option is listed twice.
+  // The list: the leading and stored options, the Recent group, then the groups. A recent option is listed twice: the
+  // row in its type group is the account's one selected listing, and the Recent copy is a shortcut named ", recent".
   const { lead, blocks } = useMemo(() => {
     const matchesQuery = (text: string): boolean => q === '' || text.toLocaleLowerCase('en').includes(q.toLocaleLowerCase('en'))
     const optionRow = (o: PickerOption, section: string): Row => ({
@@ -237,7 +240,8 @@ export function AccountSelect({
       kind: 'option',
       option: o,
       disabled: false,
-      selected: value !== undefined && o.id === value,
+      selected: section !== 'recent' && value !== undefined && o.id === value,
+      recent: section === 'recent',
     })
     const build = (g: PickerGroup, depth: number): Block => ({
       key: g.key,
@@ -293,7 +297,7 @@ export function AccountSelect({
     setMode(sheet ? 'sheet' : 'popup')
     // Placed before it shows, so the search box is visible (and can take focus) on the first paint.
     if (!sheet) place()
-    // The chosen option is active first (its first listing), else the first option.
+    // The chosen option is active first (its selected listing), else the first option.
     const chosen = rows.find((r) => r.selected && !r.disabled) ?? enabledRows[0]
     setActiveState(chosen?.domId ?? null)
     setQuery('')
@@ -467,8 +471,8 @@ export function AccountSelect({
       {row.kind === 'option' && row.option ? (
         <>
           <OptionLine option={row.option} ordinal={ordinalOf(row.option)} label={row.option.label} selected={row.selected} check decorative />
-          {/* The D7 name, read in place of the visible parts. */}
-          <span className="sr-only">{rowLabel(row)}</span>
+          {/* The D7 name, read in place of the visible parts; a Recent copy says so, so no two options share a name. */}
+          <span className="sr-only">{row.recent ? `${rowLabel(row)}, recent` : rowLabel(row)}</span>
         </>
       ) : (
         <>

@@ -15,6 +15,7 @@ import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import {
+  acct,
   allAccountDetailRoutes,
   createAccountRoute,
   createdAccount,
@@ -141,8 +142,8 @@ async function openFilters(page: Page, data: HouseholdData = household): Promise
 
 const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
 
-async function openTransactionDialog(page: Page): Promise<ApiMock> {
-  const api = await openPage(page, '/transactions', 'Transactions', household, householdCreateRoutes(household))
+async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
+  const api = await openPage(page, '/transactions', 'Transactions', data, householdCreateRoutes(data))
   await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
@@ -152,6 +153,17 @@ async function openTransactionDialog(page: Page): Promise<ApiMock> {
 async function pickAccount(page: Page, name: string): Promise<void> {
   await chooseAccount(dialogOf(page), 'account_id', name)
   await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
+}
+
+/** The household and three more accounts: more than eight options, so the account dropdown heads its list with Recent. */
+const longHousehold: HouseholdData = {
+  ...household,
+  accounts: [
+    ...household.accounts,
+    acct({ id: 401, name: 'Peso savings', account_type: 'savings', balance: 5000, bank: 'unionbank' }),
+    acct({ id: 402, name: 'Maya', account_type: 'e_wallet', balance: 300, bank: 'maya' }),
+    acct({ id: 403, name: 'Café fund', account_type: 'savings', balance: 900 }),
+  ],
 }
 
 /** The open list of an account dropdown, by the field's name, and its options outside the Recent group. */
@@ -515,6 +527,35 @@ const INVENTORY: Group[] = [
     items: (page) => accountOptionsOf(page, 'Account'),
     selected: /^BPI Payroll,/,
     other: /^HSBC Red Mastercard,/,
+    reopen: async (page) => {
+      await openAccountList(dialogOf(page), 'account_id')
+    },
+    effect: 'An expense on the HSBC card offers the Installment section; on BPI Payroll it does not',
+    before: async (page) => {
+      await expect(page.getByTestId('installment-section')).toHaveCount(0)
+    },
+    after: async (page) => {
+      await expect(page.getByTestId('installment-section')).toBeVisible()
+    },
+  },
+  {
+    key: 'transaction-dialog-account-recent',
+    route: '/transactions (Add transaction, more than eight accounts)',
+    what: 'Add transaction: Account rows with the Recent group listed (AccountSelect options, selectionClass)',
+    kind: 'option',
+    dialog: true,
+    open: async (page) => {
+      const api = await openTransactionDialog(page, longHousehold)
+      await pickAccount(page, 'BPI Payroll')
+      const list = await openAccountList(dialogOf(page), 'account_id')
+      await expect(list.locator('[data-account-group="recent"] [data-account-id="11"]')).toHaveCount(1)
+      return api
+    },
+    group: (page) => accountListOf(page, 'Account'),
+    // Every option, the Recent group's included.
+    items: (page) => accountListOf(page, 'Account').getByRole('option'),
+    selected: /^BPI Payroll, [^,]+, PHP$/,
+    other: /^HSBC Red Mastercard, [^,]+, PHP$/,
     reopen: async (page) => {
       await openAccountList(dialogOf(page), 'account_id')
     },
@@ -1160,6 +1201,16 @@ async function expectAriaChoice(page: Page, g: Group, name: Name): Promise<void>
   expect(states.every((s) => s === 'true' || s === 'false'), `${g.key}: every control carries the attribute (${JSON.stringify(states)})`).toBe(true)
   const attr = g.kind === 'pressed' ? 'aria-pressed' : g.kind === 'tab' || g.kind === 'option' ? 'aria-selected' : 'aria-current'
   await expect(optionOf(page, g, name)).toHaveAttribute(attr, g.kind === 'current' ? 'page' : 'true')
+  if (g.kind === 'option') {
+    // A listbox's options as assistive tech reads them: one selected, and no two with the same name.
+    const read = (await g.group(page).ariaSnapshot())
+      .split('\n')
+      .map((line) => /^\s*- option "(.*)"( \[selected\])?/.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+    expect(read.filter((m) => m[2] !== undefined), `${g.key}: exactly one option is read as selected`).toHaveLength(1)
+    const names = read.map((m) => m[1])
+    expect(names.filter((n, i) => names.indexOf(n) !== i), `${g.key}: no two options share a name`).toEqual([])
+  }
 }
 
 /** Saves the evidence screenshot: full page, or the viewport for a dialog (a fixed overlay). */

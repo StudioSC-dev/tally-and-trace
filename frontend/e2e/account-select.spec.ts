@@ -634,6 +634,29 @@ test.describe('The Recent group', () => {
     await expect(list.locator(`[data-account-id="${pagibig.id}"]`)).toHaveCount(0)
   })
 
+  test('with the Recent group listed, exactly one option is selected and no two options share a name', async ({ page }) => {
+    const pinned: HouseholdData = { ...world, user: { ...world.user, main_account_id: maya.id } }
+    const { form } = await openForm(page, pinned)
+    await chooseAccount(form, 'account_id', 'Peso savings')
+    const list = await openAccountList(form, 'account_id')
+    // D4 is unchanged: the pick heads Recent, then the pin, and the groups follow in their order.
+    expect(await recentIds(list)).toEqual([pesoSavings.id, maya.id])
+    await expect(list.locator('[data-account-group-heading]')).toHaveText(['Recent', 'Debit', 'Credit', 'E-wallet', 'Cash', 'Loan', 'Shared', 'Debit'])
+    // Every option as assistive tech reads it: its accessible name and whether it is selected.
+    const read = (await list.ariaSnapshot())
+      .split('\n')
+      .map((line) => /^\s*- option "(.*)"( \[selected\])?/.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m) => ({ name: m[1], selected: m[2] !== undefined }))
+    expect(read, 'twelve accounts and two Recent copies').toHaveLength(14)
+    expect(read.filter((o) => o.selected), 'exactly one option is selected').toHaveLength(1)
+    const names = read.map((o) => o.name)
+    expect(names.filter((n, i) => names.indexOf(n) !== i), 'no two options share a name').toEqual([])
+    await expect(list.locator('[role="option"][aria-selected="true"]')).toHaveCount(1)
+    // The selected option is the account's row in its type group.
+    await expect(rowOf(list, pesoSavings.id)).toHaveAttribute('aria-selected', 'true')
+  })
+
   test('eight options or fewer show no Recent group', async ({ page }) => {
     const { form } = await openForm(page, { ...household, user: { ...household.user, main_account_id: PAYROLL.id } })
     const list = await openAccountList(form, 'account_id')
