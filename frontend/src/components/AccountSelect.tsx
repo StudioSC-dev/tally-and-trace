@@ -603,7 +603,8 @@ export function AccountSelect({
           portalTarget,
         )
       : createPortal(
-          <div ref={sheetRef} data-account-select-sheet="" className="fixed inset-0 z-10">
+          // On the body (no surface's host) the sheet stacks as a page dialog does (z-50), over the app's navigation.
+          <div ref={sheetRef} data-account-select-sheet="" className={`fixed inset-0 ${host ? 'z-10' : 'z-50'}`}>
             <div className="absolute inset-0 bg-scrim/60" aria-hidden="true" onClick={() => close(true)} />
             <div
               id={sheetId}

@@ -516,3 +516,43 @@ test.describe('AC2 stored values', () => {
     expect((api.bodies('PUT', '/accounts/15')[0] as { payment_account_id?: number | null }).payment_account_id).toBeNull()
   })
 })
+
+// ─── Audit fixes: each field behaves as its native select did ──────────────────────────────────────────────────
+
+/**
+ * Whether the open phone sheet's Done button is the topmost element at its centre (nothing paints over it). The open
+ * sheet makes the rest of the page inert, which also takes it out of hit testing, so the probe lifts that for a moment:
+ * it asks what is painted on top, not what takes the tap.
+ */
+const doneIsOnTop = (page: Page): Promise<boolean> =>
+  page.locator('[data-account-select-done]').evaluate((el) => {
+    const inert = Array.from(document.querySelectorAll('[inert]'))
+    for (const n of inert) n.removeAttribute('inert')
+    const box = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    for (const n of inert) n.setAttribute('inert', '')
+    return hit !== null && el.contains(hit)
+  })
+
+test.describe('The phone sheet over app chrome', () => {
+  test('Settings Main account sheet is drawn above the bottom navigation', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'the sheet opens on a phone')
+    await openSettings(page)
+    await page.getByTestId('main-account').click()
+    await expect(page.locator('[data-account-select-done]')).toBeVisible()
+    await page.screenshot({ path: info.outputPath('settings-sheet.png') })
+    expect(await doneIsOnTop(page), 'nothing covers the Done button').toBe(true)
+    await page.locator('[data-account-select-done]').click()
+    await expect(page.getByTestId('main-account')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('a modal-hosted sheet still opens above its dialog and the navigation', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'the sheet opens on a phone')
+    const dialog = await openRecurring(page, world)
+    await openAccountList(dialog, 'account_id')
+    await expect(page.locator('[data-account-select-done]')).toBeVisible()
+    expect(await doneIsOnTop(page), 'nothing covers the Done button').toBe(true)
+    await page.locator('[data-account-select-done]').click()
+    await expect(accountTrigger(dialog, 'account_id')).toHaveAttribute('aria-expanded', 'false')
+  })
+})
