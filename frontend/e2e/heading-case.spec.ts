@@ -637,13 +637,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'View previous month',
       'View next month',
       'Filters',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
-      'BDO Joint household (PHP)',
       'All types',
       'Income',
       'Expense',
@@ -703,13 +698,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'View previous month',
         'View next month',
         'Filters',
+        // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
         'All accounts',
-        'BPI Payroll (PHP)',
-        'Metrobank Savings (PHP)',
-        'GCash (PHP)',
-        'Cash on hand (PHP)',
-        'HSBC Red Mastercard (PHP)',
-        'BDO Joint household (PHP)',
         'All types',
         'Income',
         'Expense',
@@ -803,6 +793,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'All',
       'Active',
       'Paused',
+      // STU-820: the Subscriptions section's Account filter is the account dropdown.
+      'All accounts',
       'Disney+ Premium',
       'Spotify Duo',
       'Charged',
@@ -835,6 +827,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'All',
         'Active',
         'Paused',
+        // STU-820: the Subscriptions section's Account filter is the account dropdown.
+        'All accounts',
         'Disney+ Premium',
         'Spotify Duo',
         'Charged',
@@ -1691,12 +1685,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Household help',
       'Rent',
       'All 11 categories',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
       'Daily',
       'Weekly',
       'Monthly',
@@ -1715,6 +1705,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       "Target account balance Track a single account's balance against a goal.",
       'Combined account total Watch a collection of accounts grow together.',
       'Savings transactions total Sum the transfers tagged as savings over time.',
+      // STU-820: the Account field is the account dropdown.
+      'Select account',
       'Active',
       'Create savings tracker',
       'Cancel',
@@ -1741,12 +1733,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Household help',
       'Rent',
       'All 11 categories',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
       'Daily',
       'Weekly',
       'Monthly',
@@ -2216,7 +2204,8 @@ const ACTIONS: ActionCase[] = [
       await openPage(p, '/allocations?tab=savings')
       await p.getByRole('button', { name: 'Add savings goal', exact: true }).click()
       await top(p).locator('input[type="text"]').first().fill('Pet care fund')
-      await top(p).locator('select').first().selectOption('12')
+      // STU-820: the Account field is the account dropdown; 12 is Metrobank Savings.
+      await chooseAccount(top(p), 'account_id', 'Metrobank Savings')
       for (const amount of await top(p).locator('input[type="number"]').all()) {
         if ((await amount.inputValue()) === '') await amount.fill('3000')
       }

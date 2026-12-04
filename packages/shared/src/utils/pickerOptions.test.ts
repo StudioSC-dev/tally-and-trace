@@ -325,6 +325,12 @@ describe('recentPicks', () => {
   it('caps at the limit but keeps the selected id', () => {
     expect(recentPicks(flat(12), { selected: [12], recentIds: [1, 2, 3, 4, 5, 6], pinnedId: 7 })).toEqual([12, 1, 2, 3, 4])
   })
+
+  // STU-820: a pick-several list's Recent group has every selected id first, in selection order, then recents and the pin.
+  it('lists every selected id first for a pick-several list, past the limit', () => {
+    expect(recentPicks(flat(12), { selected: [10, 3], recentIds: [5, 3, 1], pinnedId: 7 })).toEqual([10, 3, 5, 1, 7])
+    expect(recentPicks(flat(12), { selected: [1, 2, 3, 4, 5, 6], recentIds: [9], pinnedId: 7 })).toEqual([1, 2, 3, 4, 5, 6])
+  })
 })
 
 describe('pickerOptionNames', () => {

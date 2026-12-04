@@ -360,6 +360,25 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   - Hooks: `data-account-select-trigger`, `data-account-select-popup`,
     `data-account-select-sheet`, `data-account-option`, `data-account-id`,
     `data-account-group`, `data-account-group-heading`.
+- **Account filter (`AccountMultiSelect`, `frontend/src/components/AccountMultiSelect.tsx`):**
+  - Picks several accounts (the Transactions Accounts filter, a savings tracker's accounts
+    and a budget's accounts). The closed trigger is the same field, showing up to three
+    stacked logos of the chosen accounts and their count ("3 accounts"), or the caller's
+    empty text ("All accounts", or a muted prompt for a field that needs one).
+  - The open list is the dropdown's: the same search, Recent group (D4) and rows, each
+    with a native checkbox, and an "Only" button (named "Only <account name>") outside the
+    checkbox's label that keeps that account alone. Each type group is a fieldset whose
+    legend holds the group's checkbox ("All Debit"; partly checked when some are, and
+    scoped to the rows the search matches), its count ("2 of 4") and a collapse toggle.
+    A footer holds Clear and Done. Changes apply as they are made; the popup is not modal.
+  - An id the caller holds that is no longer offered stays chosen, as a name-only row the
+    user can clear.
+  - Desktop: the dropdown's popup. Phone: the same bottom sheet, with Clear and Done.
+  - Hooks: `data-account-select-trigger` with `data-account-multi`,
+    `data-account-multi-logos`, `data-account-multi-value`, `data-account-option`,
+    `data-account-check`, `data-account-only`, `data-account-group-check`,
+    `data-account-group-toggle`, `data-account-group-count`, `data-account-select-clear`,
+    `data-account-select-done`.
 - **Empty state (`EmptyState`, `frontend/src/components/EmptyState.tsx`):**
   - The sentence that says what is missing (`text-base`, `body`), then one primary
     `Button` for the next step. Left-aligned on the page, with no card chrome.
@@ -385,6 +404,7 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
 | `EmptyState` | landed (STU-692) | an empty list's message and its one action (see above) |
 | `AccountSelect` | landed (STU-818) | the account dropdown: pick one account, with bank logos (see above) |
+| `AccountMultiSelect` | landed (STU-820) | the account filter: pick several accounts, with bank logos (see above) |
 | `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 
 ## Layout concept

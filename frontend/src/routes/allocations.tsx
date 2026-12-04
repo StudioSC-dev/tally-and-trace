@@ -51,13 +51,15 @@ import {
 } from '@tally-trace/shared'
 import type { CardCredit, FieldErrors, KindGroup, KindGroupKey, RecurringAction, RecurringSectionView, RecurringSortKey, RecurringStatusFilter } from '@tally-trace/shared'
 import { accountPickerGroups, matchesRecurringSearch, parseAllocationsTab } from '@tally-trace/shared'
-import type { AllocationsTab } from '@tally-trace/shared'
-import { PickerOptGroups } from '../components/PickerOptGroups'
+import type { AllocationsTab, PickerGroup } from '@tally-trace/shared'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { useConfirm } from '../hooks/useConfirm'
-import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
+import { CategoryPicker } from '../components/GroupedPicker'
+import { AccountMultiSelect } from '../components/AccountMultiSelect'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -468,6 +470,7 @@ export function AllocationsPage() {
   // A refusal with no single field to fix, or a control the form does not wire.
   const [formError, setFormError] = useState('')
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
+  const formOverlayHost = useOverlayHostSurface()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
 
@@ -511,6 +514,7 @@ export function AllocationsPage() {
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   // Allocations are private to their owner, so only the caller's own accounts can back one.
   const ownAccounts = useMemo(() => accounts.filter((a) => a.my_role === 'owner'), [accounts])
+  const ownAccountGroups = useMemo(() => accountPickerGroups(ownAccounts), [ownAccounts])
   // An empty list offers its create action only to someone who could save one: an allocation needs an account of
   // their own, a recurring entry an account they can add records to (RecurringEntryFormModal's writable accounts).
   // A viewer, whose accounts are all shared with them to read, sees the sentence alone.
@@ -916,6 +920,12 @@ export function AllocationsPage() {
   const focusField = (key: AllocationFieldKey) => {
     const el = fieldRefs.current[key]
     if (!el) return
+    // An account dropdown or filter (STU-820) focuses its trigger.
+    const trigger = el.querySelector<HTMLElement>('[data-account-select-trigger]')
+    if (trigger) {
+      trigger.focus()
+      return
+    }
     // A chip group focuses its selected chip, else its first chip. A picker's toggle comes
     // before its chips in the DOM, so it is passed over while there is a chip.
     const group = el.getAttribute('role') === 'group' ? el : el.querySelector<HTMLElement>('[role="group"][data-field]')
@@ -1978,7 +1988,20 @@ export function AllocationsPage() {
       if (state.accountId !== null && !options.some((option) => option.id === state.accountId)) {
         options.push({ id: state.accountId, name: accountNames.get(state.accountId) ?? `Account ${state.accountId}` })
       }
-      return [{ group, state, visible, page: clampRecurringPage(state.page, visible.length), options }]
+      // The filter's dropdown (STU-820): an id the page's accounts hold shows its logo and bank line in its type group;
+      // the rest (a counterpart not loaded, an "Account N") are name-only rows after them.
+      const known = options.flatMap((option) => {
+        const account = accountsById.get(option.id)
+        return account ? [account] : []
+      })
+      const unresolved = options.filter((option) => !accountsById.has(option.id))
+      const accountGroups: PickerGroup[] = [
+        ...accountPickerGroups(known),
+        ...(unresolved.length > 0
+          ? [{ key: 'unresolved', label: 'Other accounts', options: unresolved.map((option) => ({ id: option.id, label: option.name })) }]
+          : []),
+      ]
+      return [{ group, state, visible, page: clampRecurringPage(state.page, visible.length), options, accountGroups }]
     })
   }, [recurringEntries, recurringSearch, sectionStates, heldSections, knownSections, accountsById, categoriesById])
 
@@ -1995,7 +2018,7 @@ export function AllocationsPage() {
   }, [recurringSections])
 
   const renderSectionControls = (section: (typeof recurringSections)[number]) => {
-    const { group, state, options } = section
+    const { group, state, options, accountGroups } = section
     const key = group.key
     const label = group.label
     return (
@@ -2037,25 +2060,22 @@ export function AllocationsPage() {
           />
         )}
         {options.length > 0 && (
-          <label className="inline-flex items-center gap-2 text-sm text-body">
-            <span>Account</span>
-            <select
-              aria-label={`Account for ${label}`}
-              data-testid={`${key}-account`}
-              value={state.accountId === null ? '' : String(state.accountId)}
-              onChange={(event) =>
-                patchSection(key, { accountId: event.target.value === '' ? null : Number(event.target.value), page: 1 })
-              }
-              className="select-field focus-ring"
-            >
-              <option value="">All accounts</option>
-              {options.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="inline-flex items-center gap-2 text-sm text-body">
+            <span id={`${key}-account-label`}>
+              Account<span className="sr-only"> for {label}</span>
+            </span>
+            <div className="w-60">
+              <AccountSelect
+                groups={accountGroups}
+                value={state.accountId ?? undefined}
+                onChange={(id) => patchSection(key, { accountId: typeof id === 'number' ? id : null, page: 1 })}
+                label={`Account for ${label}`}
+                labelledBy={`${key}-account-label`}
+                testId={`${key}-account`}
+                leading={{ label: 'All accounts' }}
+              />
+            </div>
+          </div>
         )}
       </div>
     )
@@ -2475,6 +2495,7 @@ export function AllocationsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-2xl">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-start justify-between mb-4">
               <div className="space-y-1">
                 <h2 className="text-xl font-semibold text-ink">
@@ -2548,24 +2569,29 @@ export function AllocationsPage() {
                   )}
                       {needsSingleAccount && (
               <div>
-                <label className="block text-sm font-medium text-body">Account</label>
-                <select
-                      value={allocationForm.account_id}
-                      onChange={(e) =>
-                        setAllocationForm((prev) => ({
-                          ...prev,
-                          account_id: parseInt(e.target.value),
-                        }))
-                      }
-                  className="mt-1 block w-full border border-line px-3 py-2"
-                  required
-                  ref={bindField('account_id')}
-                  data-field="account_id"
-                  {...fieldProps('account_id')}
-                >
-                      <option value={0}>Select account</option>
-                      <PickerOptGroups groups={accountPickerGroups(ownAccounts)} />
-                </select>
+                <label className="block text-sm font-medium text-body" id="allocation-account-label">Account</label>
+                <div className="mt-1" ref={bindField('account_id')}>
+                  <AccountSelect
+                    groups={ownAccountGroups}
+                    value={allocationForm.account_id || undefined}
+                    unmatchedAsLeading
+                    onChange={(id) => {
+                      // The dropdown fires no change event on the form, so it clears as the select's did.
+                      setFormError('')
+                      clearFieldErrors('account_id')
+                      setAllocationForm((prev) => ({
+                        ...prev,
+                        account_id: typeof id === 'number' ? id : 0,
+                      }))
+                    }}
+                    dataField="account_id"
+                    label="Account"
+                    labelledBy="allocation-account-label"
+                    describedBy={fieldProps('account_id')['aria-describedby']}
+                    invalid={Boolean(fieldErrors.account_id)}
+                    leading={{ label: 'Select account' }}
+                  />
+                </div>
                 {renderFieldError('account_id')}
               </div>
                       )}
@@ -2576,10 +2602,9 @@ export function AllocationsPage() {
                           <label className="block text-sm font-medium text-body" id="allocation-savings-accounts-label">
                             Accounts to aggregate
                           </label>
-                          <div ref={bindField('savings_account_ids')}>
-                            <AccountPicker
-                              mode="multi"
-                              accounts={ownAccounts}
+                          <div className="mt-1" ref={bindField('savings_account_ids')}>
+                            <AccountMultiSelect
+                              groups={ownAccountGroups}
                               value={selectedSavingsAccountIds}
                               onChange={(ids) => {
                                 clearFieldErrors('savings_account_ids')
@@ -2588,8 +2613,12 @@ export function AllocationsPage() {
                               recentIds={recentAccounts.recentIds}
                               pinnedId={user?.main_account_id ?? undefined}
                               dataField="savings_account_ids"
+                              label="Accounts to aggregate"
                               labelledBy="allocation-savings-accounts-label"
                               describedBy={fieldProps('savings_account_ids')['aria-describedby']}
+                              invalid={Boolean(fieldErrors.savings_account_ids)}
+                              emptyText="Choose at least one account"
+                              emptyIsPrompt
                             />
                           </div>
                           {renderFieldError('savings_account_ids')}
@@ -2664,10 +2693,9 @@ export function AllocationsPage() {
                     </p>
                     <div className="mt-4">
                       <label className="block text-sm font-medium text-body" id="allocation-budget-accounts-label">Accounts</label>
-                      <div ref={bindField('budget_account_ids')}>
-                        <AccountPicker
-                          mode="multi"
-                          accounts={ownAccounts}
+                      <div className="mt-1" ref={bindField('budget_account_ids')}>
+                        <AccountMultiSelect
+                          groups={ownAccountGroups}
                           value={selectedBudgetAccountIds}
                           onChange={(ids) => {
                             clearFieldErrors('budget_account_ids')
@@ -2676,17 +2704,11 @@ export function AllocationsPage() {
                           recentIds={recentAccounts.recentIds}
                           pinnedId={user?.main_account_id ?? undefined}
                           dataField="budget_account_ids"
+                          label="Accounts"
                           labelledBy="allocation-budget-accounts-label"
                           describedBy={fieldProps('budget_account_ids')['aria-describedby']}
-                          leading={[
-                            {
-                              key: 'all',
-                              label: 'All accounts',
-                              selected: selectedBudgetAccountIds.length === 0,
-                              onClick: () => setSelectedBudgetAccountIds([]),
-                              disabled: selectedBudgetAccountIds.length === 0,
-                            },
-                          ]}
+                          emptyText="All accounts"
+                          unlisted={inactiveBudgetAccountIds.map((id) => ({ id, label: `Inactive account ${id}` }))}
                         />
                       </div>
                       {inactiveBudgetAccountIds.length > 0 && (
@@ -2981,6 +3003,9 @@ export function AllocationsPage() {
                 </Button>
               </div>
             </form>
+            {/* The account pickers' lists open here (STU-820), over the dialog rather than under it. */}
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>

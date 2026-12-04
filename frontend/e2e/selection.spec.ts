@@ -262,8 +262,8 @@ async function saveRecurringEntry(page: Page, api: ApiMock): Promise<BudgetEntry
 async function saveAllocation(page: Page, api: ApiMock, name: string): Promise<unknown> {
   await dialogOf(page).locator('input[type="text"]').first().fill(name)
   // A combined-total tracker has no single Account select (STU-778).
-  const accountSelect = dialogOf(page).locator('select[data-field="account_id"]')
-  if (await accountSelect.count()) await accountSelect.selectOption('11')
+  // STU-820: the Account field is the account dropdown; 11 is BPI Payroll.
+  if (await accountTrigger(dialogOf(page), 'account_id').count()) await chooseAccount(dialogOf(page), 'account_id', 'BPI Payroll')
   // The empty amounts: a budget's spending limit, a savings tracker's target.
   for (const amount of await dialogOf(page).locator('input[type="number"]').all()) {
     if ((await amount.inputValue()) === '') await amount.fill('3000')
@@ -304,7 +304,11 @@ const duePager = (slug: string, tab: string, range: string, firstOnPage2: string
   },
 })
 
-/** The conversion inventory: every converted group, one entry per place it is used, with its existing effect. */
+/**
+ * The conversion inventory: every converted group, one entry per place it is used, with its existing effect. The
+ * Transactions Accounts filter and a savings tracker's Accounts to aggregate are no longer chips (STU-820): they are the
+ * account filter, whose rows are native checkboxes, covered by account-filter.spec.ts.
+ */
 const INVENTORY: Group[] = [
   {
     key: 'transactions-list-view',
@@ -369,26 +373,6 @@ const INVENTORY: Group[] = [
     after: async (page, seen) => {
       await expect.poll(() => lastCall(seen, '/transactions/')?.searchParams.getAll('transaction_types')).toEqual(['credit'])
       await expect(visibleText(page, 'Logo design, Kapé Co.')).toBeVisible()
-      await expect(page.getByText('Puregold weekly groceries', { exact: true })).toHaveCount(0)
-    },
-  },
-  {
-    key: 'transactions-accounts',
-    route: '/transactions',
-    what: 'Filters: Accounts, All accounts / each account (AccountPicker chips, Segment)',
-    kind: 'pressed',
-    open: (page) => openFilters(page),
-    group: (page) => page.locator('[data-field="filter_accounts"]'),
-    selected: 'All accounts',
-    other: /^GCash/,
-    disabled: 'All accounts',
-    effect: 'GCash asks for account_ids=13: only GCash rows stay; All accounts is disabled while chosen',
-    before: async (page) => {
-      await expect(visibleText(page, 'Puregold weekly groceries')).toBeVisible()
-    },
-    after: async (page, seen) => {
-      await expect.poll(() => lastCall(seen, '/transactions/')?.searchParams.getAll('account_ids')).toEqual(['13'])
-      await expect(visibleText(page, 'Grab to Makati')).toBeVisible()
       await expect(page.getByText('Puregold weekly groceries', { exact: true })).toHaveCount(0)
     },
   },
@@ -853,36 +837,6 @@ const INVENTORY: Group[] = [
     },
     submit: async (page, api) => {
       expect(await saveAllocation(page, api, 'Snacks')).toEqual({ category_ids: [22, 23], account_ids: [] })
-    },
-  },
-  {
-    key: 'allocations-savings-accounts',
-    route: '/allocations (Savings, Add savings goal)',
-    what: 'Savings tracker: Accounts to aggregate (AccountPicker chips, Segment, multi-select)',
-    kind: 'pressed',
-    multi: 'toggle',
-    dialog: true,
-    open: async (page) => {
-      const api = await openAllocations(page)
-      await page.getByRole('button', { name: 'Savings', exact: true }).click()
-      await page.getByRole('button', { name: 'Add savings goal', exact: true }).click()
-      await dialogOf(page).getByRole('button', { name: /Combined account total/ }).click()
-      await dialogOf(page).locator('[data-field="savings_account_ids"]').getByRole('button', { name: /^BPI Payroll/ }).click()
-      return api
-    },
-    group: (page) => dialogOf(page).locator('[data-field="savings_account_ids"]'),
-    items: (page) => dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed]'),
-    selected: /^BPI Payroll/,
-    other: /^GCash/,
-    effect: 'GCash joins BPI Payroll: the tracker is created aggregating account_ids [11, 13]',
-    before: async (page) => {
-      await expect(dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed="true"]')).toHaveCount(1)
-    },
-    after: async (page) => {
-      await expect(dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed="true"]')).toHaveCount(2)
-    },
-    submit: async (page, api) => {
-      expect(await saveAllocation(page, api, 'House fund')).toEqual({ goal_mode: 'multi_account', account_ids: [11, 13] })
     },
   },
   {

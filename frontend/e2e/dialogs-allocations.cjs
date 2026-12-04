@@ -235,7 +235,7 @@ async function scenarioE(browser) {
 
 // (f) A combined-total savings tracker with no account chosen.
 async function scenarioF(browser) {
-  console.log('\n=== (f) a combined-total tracker with no account: an inline error on the account chips, nothing sent')
+  console.log('\n=== (f) a combined-total tracker with no account: an inline error on the account filter, nothing sent')
   const { ctx, page, native, log } = await openAllocations(browser, 'Savings')
   try {
     const form = await openAddForm(page, savingsForm)
@@ -243,7 +243,8 @@ async function scenarioF(browser) {
     await form.getByRole('button', { name: 'Combined account total' }).click()
     const before = posts(log)
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
-    await checkGroupError(page, form, log, 'f', 'savings_account_ids', 'Choose at least one account to aggregate for this savings tracker.', before)
+    // STU-820: the accounts are the account filter, one trigger: it is invalid, described by the error and focused.
+    await checkFieldError(page, form, log, 'f', 'savings_account_ids', 'Choose at least one account to aggregate for this savings tracker.', before)
   } finally {
     await d.checkNoNativeDialogs(h, 'f', native)
     await ctx.close()
@@ -279,7 +280,7 @@ async function scenarioG(browser) {
     await line.waitFor({ timeout: 3000 }).catch(() => null)
     await h.check('g.saving-again-clears', 'B', async () => {
       await form.getByRole('button', { name: 'Target account balance' }).click()
-      await field(form, 'account_id').selectOption(String(bank.id))
+      await pick(field(form, 'account_id'), bank.name)
       await form.getByRole('button', { name: 'Create savings tracker' }).click()
       await page.getByLabel('Close allocation modal').waitFor({ state: 'detached', timeout: 5000 }).catch(() => null)
       return (await line.count()) === 0 || 'the line stayed'

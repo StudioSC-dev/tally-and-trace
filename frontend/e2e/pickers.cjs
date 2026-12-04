@@ -13,16 +13,20 @@
 // is at least 44 px tall; (8) a non-recent account picked by keyboard only; (a) a recent
 // account is one tap; (b) group headings, Recent first, then ACCOUNT_GROUPS order with
 // Shared last; (c) "No matches" and the live count. PR 3, the transaction list's filters: (f1) the Accounts filter
-// is multi select behind an "All accounts" chip and sends the picked account_ids; (f2) a
+// is the account filter, "All accounts" when none is chosen, and sends the picked account_ids; (f2) a
 // category name used in two kinds is one choice, selected once, with "All categories" and
-// "No category" ahead of the chips; (f3) a selected non-recent account stays in the
-// collapsed quick row; (f4) Reset filters clears both pickers; (f5) the 50-name cap and its message. Every scenario checks that
+// "No category" ahead of the chips; (f3) a selected non-recent account heads the
+// filter's Recent group; (f4) Reset filters clears both pickers; (f5) the 50-name cap and its message. Every scenario checks that
 // no browser dialog fired.
 //
 // STU-818: Account and Destination Account are the account dropdown (`AccountSelect`), not compact pickers: a trigger
 // that opens a list over the page (its search box, a Recent group of the selected, recent and pinned accounts once
 // there are more than 8, then the groups). Scenarios (3) to (8) and (a) to (c) read the account from that list, and
 // the Category from its compact picker as before.
+//
+// STU-820: the transaction list's Accounts filter and a savings tracker's Accounts to aggregate are the account filter
+// (`AccountMultiSelect`): a trigger that opens the same list with a checkbox on each row, Clear and Done. Scenarios
+// (f1), (f3), (f4) and (g2) read and drive it through ./_picker.cjs (`pick` ticks or clears one account, then Done).
 //
 // Starts its own API and web app against a throwaway database (./_local_stack.cjs) and
 // seeds through the API. Not wired into CI and not part of `pnpm build`. Run steps: see
@@ -36,7 +40,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick, chipOf, openAccountList, accountShown } = require('./_picker.cjs')
+const { pick, chipOf, openAccountList, accountShown, accountOptions, accountsShown, clearAccounts } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -673,16 +677,15 @@ async function openFilters(browser) {
   return t
 }
 
-// (f1) The Accounts filter: "All accounts" leading chip, multi select, and the account_ids on the wire.
+// (f1) The Accounts filter: the account filter, "All accounts" when none is chosen, and the account_ids on the wire.
 async function scenarioF1(browser) {
-  console.log('\n=== (f1) Accounts filter: multi select over the grouped picker; account_ids on the wire')
+  console.log('\n=== (f1) Accounts filter: the account filter (pick several); account_ids on the wire')
   const { ctx, page, native, seen } = await openFilters(browser)
   try {
     const group = filterGroup(page, 'filter_accounts')
-    const all = group.locator('[data-picker-leading="all"]')
-    await h.check('f1.collapsed-with-all-chip-selected', 'B', async () => {
-      const got = { mode: await group.getAttribute('data-picker'), all: await all.getAttribute('data-selected'), disabled: await all.isDisabled(), toggle: ((await toggleOf(group).textContent()) || '').trim() }
-      return (got.mode === 'collapsed' && got.all === 'true' && got.disabled && /^All 10 accounts/.test(got.toggle)) || JSON.stringify(got)
+    await h.check('f1.closed-reads-all-accounts', 'B', async () => {
+      const got = { multi: await group.getAttribute('data-account-multi'), shown: await accountsShown(group), offered: (await accountOptions(group)).length }
+      return (got.multi !== null && got.shown === 'All accounts' && got.offered === 10) || JSON.stringify(got)
     })
     await pick(group, 'F Wise USD')
     await h.waitQuiet(page)
@@ -693,21 +696,21 @@ async function scenarioF1(browser) {
       const got = lastReq(seen)
       return (sameSet(got.accounts, want)) || JSON.stringify({ got, want })
     })
-    await h.check('f1.panel-stays-open-all-chip-off', 'B', async () => {
-      const got = { mode: await group.getAttribute('data-picker'), all: await all.getAttribute('data-selected'), count: ((await group.locator('[data-picker-count]').textContent()) || '').trim() }
-      return (got.mode === 'expanded' && got.all === null && got.count === '2 selected') || JSON.stringify(got)
+    await h.check('f1.trigger-counts-two', 'B', async () => {
+      const got = await accountsShown(group)
+      return got === '2 accounts' || JSON.stringify(got)
     })
-    await chipOf(group, 'F Wise USD').click()
+    await pick(group, 'F Wise USD')
     await h.waitQuiet(page)
-    await h.check('f1.untoggle-removes-one', 'B', async () => {
+    await h.check('f1.untick-removes-one', 'B', async () => {
       const got = lastReq(seen).accounts
       return sameSet(got, [String(filt.acct['F Maya'].id)]) || JSON.stringify(got)
     })
-    await all.click()
+    await clearAccounts(group)
     await h.waitQuiet(page)
-    await h.check('f1.all-accounts-clears', 'B', async () => {
-      const got = { req: lastReq(seen).accounts, sel: await selectedIn(group), all: await all.getAttribute('data-selected') }
-      return (got.req.length === 0 && got.sel.length === 0 && got.all === 'true') || JSON.stringify(got)
+    await h.check('f1.clear-means-all-accounts', 'B', async () => {
+      const got = { req: lastReq(seen).accounts, shown: await accountsShown(group) }
+      return (got.req.length === 0 && got.shown === 'All accounts') || JSON.stringify(got)
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'f1', native)
@@ -846,24 +849,28 @@ async function scenarioF2(browser) {
   }
 }
 
-// (f3) A selected filter is never hidden: a non-recent account stays first in the collapsed row.
+// (f3) A selected filter is never hidden: a non-recent account, once chosen, heads the Recent group (D4).
 async function scenarioF3(browser) {
-  console.log('\n=== (f3) A non-recent account, selected then collapsed, is still in the quick row')
+  console.log('\n=== (f3) A non-recent account, once selected, heads the Recent group of the account filter')
   const { ctx, page, native } = await openFilters(browser)
   try {
     const group = filterGroup(page, 'filter_accounts')
     const target = 'F Car Loan'
-    await h.check('f3.not-in-quick-row-at-first', 'B', async () => {
-      const n = await chipOf(group, target).count()
-      return n === 0 || `chip present: ${n}`
+    const want = String(filt.acct[target].id)
+    await h.check('f3.not-recent-at-first', 'B', async () => {
+      const list = await openAccountList(group)
+      const ids = await accountRecentIdsIn(list)
+      await closeAccountList(page, group)
+      return !ids.includes(want) || `already recent: ${JSON.stringify(ids)}`
     })
     await pick(group, target)
     await h.waitQuiet(page)
-    await toggleOf(group).click()
-    await h.check('f3.collapsed-shows-it-first-and-selected', 'B', async () => {
-      const ids = await idsIn(group)
-      const got = { mode: await group.getAttribute('data-picker'), first: ids[0], sel: await selectedIn(group), count: ((await group.locator('[data-picker-count]').textContent()) || '').trim() }
-      return (got.mode === 'collapsed' && got.first === String(filt.acct[target].id) && sameSet(got.sel, [got.first]) && got.count === '1 selected') || JSON.stringify(got)
+    await h.check('f3.reopened-it-heads-recent-and-is-checked', 'B', async () => {
+      const list = await openAccountList(group)
+      const ids = await accountRecentIdsIn(list)
+      const checked = await list.locator(`[data-account-group="recent"] [data-account-id="${want}"] [data-account-check]`).isChecked()
+      await closeAccountList(page, group)
+      return (ids[0] === want && checked && (await accountsShown(group)) === '1 account') || JSON.stringify({ ids, checked })
     })
     await h.check('f3.recents-are-read-only', 'B', async () => {
       const got = await page.evaluate((key) => localStorage.getItem(key), `tt:recent:${filt.id}:account`)
@@ -898,14 +905,13 @@ async function scenarioF4(browser) {
     await h.check('f4.reset-clears-both-pickers', 'B', async () => {
       const got = {
         req: lastReq(seen),
-        accountsSel: await selectedIn(accounts),
+        accountsShown: await accountsShown(accounts),
         catsSel: await selectedIn(cats),
-        allAcc: await accounts.locator('[data-picker-leading="all"]').getAttribute('data-selected'),
         allCat: await cats.locator('[data-picker-leading="all"]').getAttribute('data-selected'),
         none: await cats.locator('[data-picker-leading="none"]').getAttribute('data-selected'),
         pills: await page.locator('[aria-label="Active filters"]').count(),
       }
-      const ok = got.req.accounts.length === 0 && got.req.names.length === 0 && got.req.none === null && got.accountsSel.length === 0 && got.catsSel.length === 0 && got.allAcc === 'true' && got.allCat === 'true' && got.none === null && got.pills === 0
+      const ok = got.req.accounts.length === 0 && got.req.names.length === 0 && got.req.none === null && got.accountsShown === 'All accounts' && got.catsSel.length === 0 && got.allCat === 'true' && got.none === null && got.pills === 0
       return ok || JSON.stringify(got)
     })
   } finally {
@@ -947,24 +953,40 @@ async function scenarioG2(browser) {
     const group = control(form, 'savings_account_ids')
     await group.waitFor()
     await h.check('g2.own-accounts-only', 'B', async () => {
-      const got = { mode: await group.getAttribute('data-picker'), toggle: await toggleOf(group).textContent() }
-      return (got.mode === 'collapsed' && /^All 15 accounts/.test(got.toggle)) || JSON.stringify(got)
+      const got = { multi: await group.getAttribute('data-account-multi'), offered: (await accountOptions(group)).length }
+      return (got.multi !== null && got.offered === 15) || JSON.stringify(got)
     })
-    await pick(group, 'P Wise USD')
+    // Picked out of fixture order, so the order sent is the order picked.
     await pick(group, 'P Cash')
+    await pick(group, 'P Wise USD')
+    // Reopened with a selection, the list leads with Recent (the selection at open, D4) before the type groups.
+    const list = await openAccountList(group)
+    await h.check('g2.recent-first', 'B', async () => {
+      const got = {
+        first: await list.locator('[data-account-group-heading]').first().getAttribute('data-account-group-heading'),
+        lead: await list.locator('[data-account-group="recent"] [data-account-option]').evaluateAll((els) => els.slice(0, 2).map((el) => Number(el.getAttribute('data-account-id')))),
+      }
+      return (got.first === 'recent' && JSON.stringify(got.lead) === JSON.stringify([acct['P Cash'].id, acct['P Wise USD'].id])) || JSON.stringify(got)
+    })
     await h.check('g2.headings', 'B', async () => {
-      const got = await headingsOf(group)
+      const got = await list
+        .locator('[data-account-group-heading]:not([data-account-group-heading="recent"]) span[id]')
+        .evaluateAll((els) => els.map((el) => el.textContent.trim()))
       return JSON.stringify(got) === JSON.stringify(['Debit', 'Credit', 'E-wallet', 'Cash', 'Loan']) || `headings ${JSON.stringify(got)}`
     })
+    await closeAccountList(page, group)
     await h.check('g2.no-single-account', 'B', async () => (await field(form, 'account_id').count()) === 0 || 'a single Account select is shown for a combined total')
     await field(form, 'name').fill('Picker G2 tracker')
     await field(form, 'target_amount').fill('5000')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await page.getByLabel('Close allocation modal').waitFor({ state: 'detached', timeout: 6000 }).catch(() => null)
+    // The POST body is captured as the request goes out: wait for it before reading it.
+    for (let waited = 0; creates.length === 0 && waited < 6000; waited += 100) await page.waitForTimeout(100)
     await h.check('g2.post-body-account-ids', 'B', async () => {
       const ids = creates.length === 1 ? (creates[0]?.configuration?.account_ids ?? null) : null
-      const want = [acct['P Wise USD'].id, acct['P Cash'].id].sort((a, b) => a - b)
-      return (Array.isArray(ids) && JSON.stringify([...ids].sort((a, b) => a - b)) === JSON.stringify(want)) || `posts ${creates.length}, body ${JSON.stringify(creates[0])}`
+      // The ids in the order picked.
+      const want = [acct['P Cash'].id, acct['P Wise USD'].id]
+      return JSON.stringify(ids) === JSON.stringify(want) || `posts ${creates.length}, body ${JSON.stringify(creates[0])}`
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'g2', native)

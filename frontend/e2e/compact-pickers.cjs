@@ -479,17 +479,17 @@ async function scenario7(browser) {
     await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await page.locator('[data-field="filter_accounts"]').waitFor()
     await h.check('7.filters-have-no-change-button', 'B', async () => {
-      const n = await page.locator('[data-field="filter_accounts"] [data-picker-change], [data-field="filter_categories"] [data-picker-change]').count()
-      const modes = await page.locator('[data-field="filter_accounts"], [data-field="filter_categories"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picker')))
+      const n = await page.locator('[data-field="filter_categories"] [data-picker-change]').count()
+      const modes = await page.locator('[data-field="filter_categories"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-picker')))
       return (n === 0 && modes.every((m) => m !== 'line')) || `change ${n}, modes ${JSON.stringify(modes)}`
     })
-    await h.check('7.filters-keep-chips-not-rows', 'B', async () => {
+    // STU-820: the Accounts filter is the account filter (a trigger opening a list of checkboxes), not chips.
+    await h.check('7.accounts-filter-is-the-account-filter', 'B', async () => {
       const got = await page.locator('[data-field="filter_accounts"]').evaluate((el) => ({
-        rows: el.querySelectorAll('[data-picker-option], [data-picker-panel], [data-picker-list]').length,
-        chips: [...el.querySelectorAll('[data-picker-id]')].filter((b) => b.classList.contains('inline-flex')).length,
-        ids: el.querySelectorAll('[data-picker-id]').length,
+        trigger: el.hasAttribute('data-account-select-trigger') && el.hasAttribute('data-account-multi'),
+        chips: el.querySelectorAll('[data-picker-id]').length,
       }))
-      return (got.rows === 0 && got.ids > 0 && got.chips === got.ids) || JSON.stringify(got)
+      return (got.trigger && got.chips === 0) || JSON.stringify(got)
     })
   } finally {
     await d.checkNoNativeDialogs(h, '7', native)
