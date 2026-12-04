@@ -958,21 +958,34 @@ async function scenarioG2(browser) {
     })
     await pick(group, 'P Wise USD')
     await pick(group, 'P Cash')
+    // Reopened with a selection, the list leads with Recent (the selection at open, D4) before the type groups.
+    const list = await openAccountList(group)
+    await h.check('g2.recent-first', 'B', async () => {
+      const got = {
+        first: await list.locator('[data-account-group-heading]').first().getAttribute('data-account-group-heading'),
+        lead: await list.locator('[data-account-group="recent"] [data-account-option]').evaluateAll((els) => els.slice(0, 2).map((el) => Number(el.getAttribute('data-account-id')))),
+      }
+      return (got.first === 'recent' && JSON.stringify(got.lead) === JSON.stringify([acct['P Wise USD'].id, acct['P Cash'].id])) || JSON.stringify(got)
+    })
     await h.check('g2.headings', 'B', async () => {
-      const list = await openAccountList(group)
-      const got = await list.locator('[data-account-group-heading] span[id]').evaluateAll((els) => els.map((el) => el.textContent.trim()))
-      await closeAccountList(page, group)
+      const got = await list
+        .locator('[data-account-group-heading]:not([data-account-group-heading="recent"]) span[id]')
+        .evaluateAll((els) => els.map((el) => el.textContent.trim()))
       return JSON.stringify(got) === JSON.stringify(['Debit', 'Credit', 'E-wallet', 'Cash', 'Loan']) || `headings ${JSON.stringify(got)}`
     })
+    await closeAccountList(page, group)
     await h.check('g2.no-single-account', 'B', async () => (await field(form, 'account_id').count()) === 0 || 'a single Account select is shown for a combined total')
     await field(form, 'name').fill('Picker G2 tracker')
     await field(form, 'target_amount').fill('5000')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await page.getByLabel('Close allocation modal').waitFor({ state: 'detached', timeout: 6000 }).catch(() => null)
+    // The POST body is captured as the request goes out: wait for it before reading it.
+    for (let waited = 0; creates.length === 0 && waited < 6000; waited += 100) await page.waitForTimeout(100)
     await h.check('g2.post-body-account-ids', 'B', async () => {
       const ids = creates.length === 1 ? (creates[0]?.configuration?.account_ids ?? null) : null
-      const want = [acct['P Wise USD'].id, acct['P Cash'].id].sort((a, b) => a - b)
-      return (Array.isArray(ids) && JSON.stringify([...ids].sort((a, b) => a - b)) === JSON.stringify(want)) || `posts ${creates.length}, body ${JSON.stringify(creates[0])}`
+      // The ids in the order picked.
+      const want = [acct['P Wise USD'].id, acct['P Cash'].id]
+      return JSON.stringify(ids) === JSON.stringify(want) || `posts ${creates.length}, body ${JSON.stringify(creates[0])}`
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'g2', native)
