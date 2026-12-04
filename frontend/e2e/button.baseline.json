@@ -350,56 +350,11 @@
           {
             "name": "All accounts",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "BPI Payroll(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Daily",
@@ -474,7 +429,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)Period history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -4106,11 +4061,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -5279,11 +5229,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -5343,11 +5288,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -11715,12 +11655,6 @@
           "View next month",
           "Filters",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
           "All types",
           "Income",
           "Expense",
@@ -12508,56 +12442,11 @@
           {
             "name": "All accounts",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "BPI Payroll(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Daily",
@@ -12632,7 +12521,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)Period history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -16218,11 +16107,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -17407,11 +17291,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -17470,11 +17349,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -23754,12 +23628,6 @@
           "View next month",
           "Filters",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
           "All types",
           "Income",
           "Expense",

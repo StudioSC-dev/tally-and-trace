@@ -44,7 +44,8 @@ import { InstallmentSection, InstallmentFieldError } from '../components/transac
 import type { InstallmentDeferral, InstallmentPreview } from '../components/transactions/InstallmentSection'
 import { installmentErrorProps } from '../components/transactions/installmentField'
 import type { InstallmentField } from '../components/transactions/installmentField'
-import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
+import { CategoryPicker } from '../components/GroupedPicker'
+import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useRecentPicks } from '../hooks/useRecentPicks'
@@ -822,6 +823,8 @@ export function TransactionsPage() {
   const recentCategories = useRecentPicks('category')
   // The form's account dropdowns, grouped by account type, and the form's overlay host, where their lists open.
   const writableAccountGroups = useMemo(() => accountPickerGroups(writableAccounts), [writableAccounts])
+  // The Accounts filter offers every account the caller can see.
+  const filterAccountGroups = useMemo(() => accountPickerGroups(accounts), [accounts])
   const formOverlayHost = useOverlayHostSurface()
   // Accounts looked up by id because they are not in `accounts` (inactive, or past its first 100); null when the
   // lookup found no such account. A transfer's destination is looked up to classify its row (STU-811), and any
@@ -3506,25 +3509,17 @@ export function TransactionsPage() {
             </div>
             <div>
               <h3 id="filter-accounts-heading" className="text-sm font-semibold text-body">Accounts</h3>
-              <div className="mt-2">
-                <AccountPicker
-                  mode="multi"
-                  accounts={accounts}
+              <div className="mt-2 sm:max-w-md">
+                <AccountMultiSelect
+                  groups={filterAccountGroups}
                   value={selectedAccountIds}
                   onChange={(ids) => setSelectedAccountIds(ids.filter((id): id is number => typeof id === 'number'))}
                   recentIds={recentAccounts.recentIds}
                   pinnedId={user?.main_account_id ?? undefined}
                   dataField="filter_accounts"
+                  label="Accounts"
                   labelledBy="filter-accounts-heading"
-                  leading={[
-                    {
-                      key: 'all',
-                      label: 'All accounts',
-                      selected: selectedAccountIds.length === 0,
-                      onClick: () => setSelectedAccountIds([]),
-                      disabled: selectedAccountIds.length === 0,
-                    },
-                  ]}
+                  emptyText="All accounts"
                 />
               </div>
             </div>
