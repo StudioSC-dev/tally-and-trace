@@ -508,6 +508,17 @@ test('AC8 the allocation Account keeps its required guard and message, focuses t
   expect(posts(api)[0]).toHaveProperty('account_id', maya.id)
 })
 
+test('AC8 on a touch device the allocation Account search box is at least 44 px tall', async ({ page }) => {
+  test.skip(!isPhone(page), 'the touch layout')
+  const { form } = await openSavingsForm(page, false)
+  const trigger = accountTrigger(form, 'account_id')
+  await trigger.click()
+  const search = (await surfaceOf(trigger)).locator('[data-account-select-search]')
+  await expect(search).toBeVisible()
+  const box = await search.boundingBox()
+  expect(box?.height ?? 0, 'the search box height').toBeGreaterThanOrEqual(44)
+})
+
 const PERMS: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
 const transferEntry = (over: Partial<FullBudgetEntry>): FullBudgetEntry => ({
   view: 'full',
