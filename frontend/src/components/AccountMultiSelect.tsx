@@ -225,8 +225,11 @@ export function AccountMultiSelect({
       return next
     })
 
-  /** One account's row: its checkbox (named by the D7 name) holding the row's look, then "Only" outside the label. */
-  const renderOption = (o: PickerOption, section: string): ReactNode => {
+  /**
+   * One account's row: its checkbox (named by the D7 name) holding the row's look, then "Only" outside the label.
+   * `margin` is the scroll margin its controls keep above them, so a focused row comes out from under the sticky headings.
+   */
+  const renderOption = (o: PickerOption, section: string, margin: string): ReactNode => {
     const checked = selected.has(o.id)
     const isRecent = section === 'recent'
     const name = isRecent ? `${nameOf(o)}, recent` : nameOf(o)
@@ -241,7 +244,7 @@ export function AccountMultiSelect({
         <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 pl-3 pr-2">
           <input
             type="checkbox"
-            className="focus-ring h-5 w-5 shrink-0 border-line text-ink"
+            className={`focus-ring ${margin} h-5 w-5 shrink-0 border-line text-ink`}
             checked={checked}
             onChange={(event) => commit(setIdsChecked(value, [o.id], event.target.checked))}
             data-account-check=""
@@ -252,7 +255,7 @@ export function AccountMultiSelect({
         </label>
         <Button
           variant="quiet"
-          className="min-h-11 shrink-0 px-2 text-xs"
+          className={`${margin} min-h-11 shrink-0 px-2 text-xs`}
           aria-label={`Only ${name}`}
           onClick={() => commit([o.id])}
           data-account-only=""
@@ -290,7 +293,8 @@ export function AccountMultiSelect({
   )
 
   // A group is a fieldset: its legend holds the group checkbox (every account in scope: checked, partly or clear) and
-  // the collapse button; its rows hide while it is collapsed, and the selection stays as it is.
+  // the collapse button; its rows hide while it is collapsed, and the selection stays as it is. The legend stays in view
+  // while its group scrolls; a nested group's sits under its parent's.
   const renderGroup = (b: GroupBlock): ReactNode => {
     const headingId = `${baseId}-h-${domSafe(b.key)}`
     const rowsId = `${baseId}-g-${domSafe(b.key)}`
@@ -299,7 +303,10 @@ export function AccountMultiSelect({
     const count = b.ids.filter((id) => selected.has(id)).length
     return (
       <fieldset key={b.key} data-account-group={b.key} aria-labelledby={headingId} className={`m-0 min-w-0 border-0 p-0${b.depth > 0 ? ' pl-3' : ''}`}>
-        <legend className="flex w-full min-h-11 items-center p-0 pr-1" data-account-group-heading={b.key}>
+        <legend
+          className={`sticky ${b.depth > 0 ? 'top-11' : 'top-0'} z-10 flex w-full min-h-11 items-center bg-surface p-0 pr-1`}
+          data-account-group-heading={b.key}
+        >
           <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 pl-3 pr-2">
             <input
               type="checkbox"
@@ -332,7 +339,7 @@ export function AccountMultiSelect({
           </Button>
         </legend>
         <div id={rowsId} hidden={isCollapsed}>
-          {b.options.map((o) => renderOption(o, b.key))}
+          {b.options.map((o) => renderOption(o, b.key, b.depth > 0 ? 'scroll-mt-28' : 'scroll-mt-14'))}
           {b.children.map(renderGroup)}
         </div>
       </fieldset>
@@ -382,12 +389,12 @@ export function AccountMultiSelect({
         {unlistedShown.map(renderUnlisted)}
         {recent.length > 0 && (
           <fieldset data-account-group="recent" aria-labelledby={recentHeadingId} className="m-0 min-w-0 border-0 p-0">
-            <legend className="flex w-full min-h-8 items-center p-0 px-3" data-account-group-heading="recent">
+            <legend className="sticky top-0 z-10 flex w-full min-h-8 items-center bg-surface p-0 px-3" data-account-group-heading="recent">
               <span id={recentHeadingId} className="text-xs font-semibold text-muted">
                 Recent
               </span>
             </legend>
-            {recent.map((o) => renderOption(o, 'recent'))}
+            {recent.map((o) => renderOption(o, 'recent', 'scroll-mt-11'))}
           </fieldset>
         )}
         {blocks.map(renderGroup)}

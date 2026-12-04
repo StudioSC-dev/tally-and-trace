@@ -15,6 +15,7 @@ import type { Account, Allocation, BudgetEntry, FullBudgetEntry, RecordPermissio
 import { accountTrigger, chooseAccount, closeAccountList, openAccountList, optionName } from './support/accountSelect'
 import {
   acct,
+  editorPerms,
   household,
   householdCreateRoutes,
   householdSaveRoutes,
@@ -357,6 +358,88 @@ test.describe('AC3 group checkboxes', () => {
     await expect(checkOf(list, 'Maya')).toBeChecked()
     await closeAccountList(body(page), 'filter_accounts')
     expect(lastFilter(seen), 'collapsing changed nothing').toEqual(['406'])
+  })
+})
+
+test.describe('AC3 group headings stay in view', () => {
+  /** Fourteen more debit accounts of Mara's and fourteen of Jun's shared with her: both groups outgrow the list. */
+  const spare = (i: number, shared: boolean): Account =>
+    acct({
+      id: (shared ? 700 : 600) + i,
+      name: `${shared ? 'Joint' : 'Spare'} account ${String(i).padStart(2, '0')}`,
+      account_type: 'checking',
+      balance: 100,
+      ...(shared ? { my_role: 'editor' as const, is_shared: null, owner_id: 2, owner_name: 'Jun R.', permissions: editorPerms } : {}),
+    })
+  const tall: HouseholdData = {
+    ...world,
+    accounts: [...world.accounts, ...Array.from({ length: 14 }, (_, i) => spare(i + 1, false)), ...Array.from({ length: 14 }, (_, i) => spare(i + 1, true))],
+  }
+
+  /** The list scrolled so that `row` sits on its bottom edge (`end`) or its top edge (`start`). */
+  const scrollRowTo = (row: Locator, edge: 'start' | 'end'): Promise<void> =>
+    row.evaluate((el, at) => {
+      const box = el.closest('[data-account-select-list]')
+      if (!(box instanceof HTMLElement)) return
+      const r = el.getBoundingClientRect()
+      const b = box.getBoundingClientRect()
+      box.scrollTop += at === 'start' ? r.top - b.top : r.bottom - b.bottom
+    }, edge)
+
+  /** `el`'s box, and whether it lies inside the list's visible box with nothing drawn over its centre. */
+  const seenIn = (el: Locator): Promise<{ inside: boolean; onTop: boolean; top: number; bottom: number }> =>
+    el.evaluate((node) => {
+      const box = node.closest('[data-account-select-list]')
+      const r = node.getBoundingClientRect()
+      const b = box?.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return {
+        inside: b !== undefined && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5,
+        onTop: hit !== null && (hit === node || node.contains(hit) || node.closest('label')?.contains(hit) === true),
+        top: r.top,
+        bottom: r.bottom,
+      }
+    })
+  const rowsOf = (list: Locator, key: string): Locator => list.locator(`[data-account-group="${key}"] > div > [data-account-option]`)
+  const headingOf = (list: Locator, key: string): Locator => list.locator(`[data-account-group-heading="${key}"]`)
+
+  test('AC3 a group heading stays over its last rows, a nested Shared heading under its parent, and a focused row is not hidden under them', async ({ page }) => {
+    await openFilter(page, tall)
+    const list = await openAccountList(body(page), 'filter_accounts')
+    const debitRows = rowsOf(list, 'debit')
+    const sharedRows = rowsOf(list, 'shared:debit')
+    expect(await debitRows.count()).toBeGreaterThan(14)
+    expect(await sharedRows.count()).toBeGreaterThan(14)
+    // The groups are taller than the list, so their last rows scroll their headings' natural places out of view.
+    expect(await list.evaluate((el) => el.clientHeight)).toBeLessThan((await debitRows.count()) * 44)
+
+    await scrollRowTo(debitRows.last(), 'end')
+    const debitCheck = await seenIn(groupCheck(list, 'Debit'))
+    expect(debitCheck, 'the Debit group checkbox is in view and uncovered over its last row').toMatchObject({ inside: true, onTop: true })
+    expect((await seenIn(debitRows.last())).inside, 'the last Debit row is in view').toBe(true)
+
+    await scrollRowTo(sharedRows.last(), 'end')
+    const shared = await seenIn(groupCheck(list, 'Shared'))
+    const sharedDebit = await seenIn(groupCheck(list, 'Shared Debit'))
+    expect(shared, 'the Shared group checkbox is in view and uncovered').toMatchObject({ inside: true, onTop: true })
+    expect(sharedDebit, 'the Shared Debit group checkbox is in view and uncovered').toMatchObject({ inside: true, onTop: true })
+    const parentHeading = await seenIn(headingOf(list, 'shared'))
+    const childHeading = await seenIn(headingOf(list, 'shared:debit'))
+    expect(childHeading.top, 'the nested heading sits under its parent').toBeGreaterThanOrEqual(parentHeading.bottom - 0.5)
+    await shot(page, 'group-heading-sticky')
+
+    // A row scrolled up under the headings comes out from under them when it takes focus.
+    for (const [rows, key] of [
+      [debitRows, 'debit'],
+      [sharedRows, 'shared:debit'],
+    ] as const) {
+      const row = rows.nth(6)
+      await scrollRowTo(row, 'start')
+      await row.getByRole('checkbox').focus()
+      await expect(row.getByRole('checkbox')).toBeFocused()
+      const heading = await seenIn(headingOf(list, key))
+      await expect.poll(async () => (await seenIn(row)).top, `a focused ${key} row is below its heading`).toBeGreaterThanOrEqual(heading.bottom - 0.5)
+    }
   })
 })
 
