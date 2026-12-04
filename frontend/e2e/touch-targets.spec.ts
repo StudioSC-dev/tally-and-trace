@@ -278,7 +278,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "All"', 41, 32],
     ['button "Active"', 64, 32],
     ['button "Paused"', 72, 32],
-    ['select#subscription-account', 181, 40],
+    // STU-820: the section's Account filter is the account dropdown (was a 181x40 select): a 240px trigger at the dropdown's 44px height.
+    ['button#subscription-account', 240, 44],
     ['button#row-open', 1230, 57],
     ['button#row-open (2)', 1230, 57],
     ['button#entry-charged-button', 66, 24],
@@ -292,7 +293,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "All" (2)', 41, 32],
     ['button "Active" (2)', 64, 32],
     ['button "Paused" (2)', 72, 32],
-    ['select#cash-account', 177, 40],
+    // STU-820: the section's Account filter is the account dropdown (was a 177x40 select): a 240px trigger at the dropdown's 44px height.
+    ['button#cash-account', 240, 44],
     ['button#row-open (4)', 1230, 57],
     ['button#entry-mark-paid-button', 74, 24],
     ['button#row-open (5)', 1230, 57],
@@ -313,7 +315,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "All" (3)', 41, 32],
     ['button "Active" (3)', 64, 32],
     ['button "Paused" (3)', 72, 32],
-    ['select#other-account', 121, 40],
+    // STU-820: the section's Account filter is the account dropdown (was a 121x40 select): a 240px trigger at the dropdown's 44px height.
+    ['button#other-account', 240, 44],
     ['button#row-open (9)', 1230, 56],
     ['button#entry-mark-received-button', 98, 24],
   ],
