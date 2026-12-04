@@ -908,3 +908,74 @@ test.describe('Recurring Account clears the Day errors', () => {
     await expect(error).toHaveCount(0)
   })
 })
+
+test.describe('Recurring leading row clears a value the list no longer offers', () => {
+  test('picking None on an Overflow its list no longer offers saves no overflow account', async ({ page }) => {
+    await mockHousehold(page, world)
+    const api = await mockApi(page, householdCreateRoutes(world), { allow: householdSaveRoutes(world) })
+    await page.goto('/allocations')
+    await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
+    await expect(dialog.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+    await dialog.locator('input[type="text"]').first().fill('Water delivery')
+    await dialog.locator('input[data-field="amount"]').fill('250')
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
+    await chooseAccount(dialog, 'overflow_account_id', 'Metrobank Savings')
+    await chooseAccount(dialog, 'account_id', 'Metrobank Savings')
+    await expect(accountTrigger(dialog, 'overflow_account_id')).toContainText('None')
+    await openAccountList(dialog, 'overflow_account_id')
+    await page.getByRole('option', { name: 'None', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+    await expect.poll(() => api.bodies('POST', '/budget-entries/').length).toBe(1)
+    const sent = api.bodies('POST', '/budget-entries/')[0] as Record<string, unknown>
+    expect(sent.account_id).toBe(12)
+    // An add form leaves an empty overflow out of the body, as on main.
+    expect('overflow_account_id' in sent).toBe(false)
+  })
+
+  test('picking None (a payment) on a stored Transfer to the list does not offer clears it with null', async ({ page }) => {
+    const isMeralco = (e: HouseholdData['entries'][number]): boolean => e.view === 'full' && e.name === 'Meralco'
+    const meralco = mix.entries.find(isMeralco)
+    if (!meralco || meralco.view !== 'full') throw new Error('the fixture has no Meralco')
+    const stale: HouseholdData = { ...mix, entries: mix.entries.map((e) => (isMeralco(e) ? { ...e, transfer_to_account_id: 604 } : e)) }
+    await mockHousehold(page, stale)
+    const api = await mockApi(page, [], {
+      allow: [...householdSaveRoutes(stale), ...householdDialogRoutes(stale), apiRoute('PUT', `/budget-entries/${meralco.id}`, { ...meralco, transfer_to_account_id: null })],
+    })
+    await page.goto('/allocations?tab=recurring')
+    await page.waitForLoadState('networkidle')
+    await page.getByLabel('Search recurring entries').fill('Meralco')
+    await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Meralco', { exact: true }) }).first().getByText('Meralco', { exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
+    await expect(dialog.getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
+    await expect(accountTrigger(dialog, 'transfer_to_account_id')).toContainText('None (a payment)')
+    await openAccountList(dialog, 'transfer_to_account_id')
+    await page.getByRole('option', { name: 'None (a payment)', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Update recurring entry', exact: true }).click()
+    await expect.poll(() => api.bodies('PUT', `/budget-entries/${meralco.id}`).length).toBe(1)
+    expect((api.bodies('PUT', `/budget-entries/${meralco.id}`)[0] as Record<string, unknown>).transfer_to_account_id).toBeNull()
+  })
+
+  test('picking Select account on an Account its list no longer offers empties it and the app guard stops the save', async ({ page }) => {
+    const isMeralco = (e: HouseholdData['entries'][number]): boolean => e.view === 'full' && e.name === 'Meralco'
+    const meralco = mix.entries.find(isMeralco)
+    if (!meralco || meralco.view !== 'full') throw new Error('the fixture has no Meralco')
+    const stale: HouseholdData = { ...mix, entries: mix.entries.map((e) => (isMeralco(e) ? { ...e, account_id: 603 } : e)) }
+    await mockHousehold(page, stale)
+    const api = await mockApi(page, [], {
+      allow: [...householdSaveRoutes(stale), ...householdDialogRoutes(stale), apiRoute('PUT', `/budget-entries/${meralco.id}`, meralco)],
+    })
+    await page.goto('/allocations?tab=recurring')
+    await page.waitForLoadState('networkidle')
+    await page.getByLabel('Search recurring entries').fill('Meralco')
+    await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Meralco', { exact: true }) }).first().getByText('Meralco', { exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
+    await expect(dialog.getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
+    await expect(accountTrigger(dialog, 'account_id')).toContainText('Select account')
+    await openAccountList(dialog, 'account_id')
+    await page.getByRole('option', { name: 'Select account', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Update recurring entry', exact: true }).click()
+    await expect(dialog.getByTestId('field-error-account_id')).toHaveText('Please select an account to post this recurring entry into.')
+    expect(api.count('PUT', `/budget-entries/${meralco.id}`)).toBe(0)
+  })
+})

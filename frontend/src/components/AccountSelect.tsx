@@ -59,6 +59,11 @@ export interface AccountSelectProps {
   /** Picking the chosen option again clears the value. */
   deselectable?: boolean
   leading?: AccountSelectLeading
+  /**
+   * A value no option holds (and no `stored` names) shows as the leading row, as a native select shows its first
+   * option; picking the leading row still clears it.
+   */
+  unmatchedAsLeading?: boolean
   stored?: AccountSelectStored
   /** Shown in the open list when there is nothing to pick. */
   emptyText?: string
@@ -198,6 +203,7 @@ export function AccountSelect({
   disabled = false,
   deselectable = false,
   leading,
+  unmatchedAsLeading = false,
   stored,
   emptyText,
   placeholder = 'Choose an account',
@@ -233,6 +239,7 @@ export function AccountSelect({
   const names = useMemo(() => pickerOptionNames(groups), [groups])
   const current = value === undefined ? undefined : byId.get(value)
   const showStored = stored !== undefined && value !== undefined && current === undefined
+  const shownAsLeading = unmatchedAsLeading && leading !== undefined && value !== undefined && current === undefined && !showStored
   const nameOf = (o: PickerOption): string => names.get(o.id)?.name ?? o.label
   const ordinalOf = (o: PickerOption): number | null => names.get(o.id)?.ordinal ?? null
 
@@ -264,7 +271,7 @@ export function AccountSelect({
     })
     const leadRows: Row[] = []
     if (leading && matchesQuery(leading.label)) {
-      leadRows.push({ domId: `${baseId}-leading`, kind: 'leading', disabled: false, selected: value === undefined })
+      leadRows.push({ domId: `${baseId}-leading`, kind: 'leading', disabled: false, selected: value === undefined || shownAsLeading })
     }
     if (showStored && stored && matchesQuery(stored.label)) {
       leadRows.push({ domId: `${baseId}-stored`, kind: 'stored', disabled: stored.disabled === true, selected: true })
@@ -283,7 +290,7 @@ export function AccountSelect({
     }
     out.push(...filtered.groups.map((g) => build(g, 0)))
     return { lead: leadRows, blocks: out }
-  }, [baseId, byId, filtered, leading, recent, showStored, stored, value, q])
+  }, [baseId, byId, filtered, leading, recent, shownAsLeading, showStored, stored, value, q])
 
   const rows = useMemo(() => [...lead, ...rowsOf(blocks)], [lead, blocks])
   const enabledRows = useMemo(() => rows.filter((r) => !r.disabled), [rows])
@@ -641,7 +648,7 @@ export function AccountSelect({
     ? nameOf(current)
     : showStored && stored
       ? stored.label
-      : value === undefined && leading
+      : (value === undefined || shownAsLeading) && leading
         ? leading.label
         : placeholder
   return (

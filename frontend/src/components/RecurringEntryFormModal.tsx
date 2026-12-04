@@ -509,7 +509,7 @@ export function RecurringEntryFormModal({
   }
 
   // What each account field offers. A draft value a field no longer offers shows as the field's first row, as the
-  // native select showed it, and stays in the draft (the save is unchanged).
+  // native select showed it, and stays in the draft until that row is picked (an untouched save sends it).
   const accountChoices = writableAccounts
     .filter((account) => account.account_type !== 'loan')
     .filter((account) => {
@@ -529,9 +529,6 @@ export function RecurringEntryFormModal({
       const source = accountsById.get(subscriptionForm.account_id)
       return a.account_type !== 'loan' || !source || a.currency === source.currency
     })
-  const offered = (choices: readonly Account[], id: number | undefined): number | undefined =>
-    id !== undefined && choices.some((a) => a.id === id) ? id : undefined
-
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/60 px-4 py-6">
       <div className="min-h-full flex items-center justify-center">
@@ -599,7 +596,8 @@ export function RecurringEntryFormModal({
             <div className="mt-1">
               <AccountSelect
                 groups={accountPickerGroups(accountChoices)}
-                value={offered(accountChoices, subscriptionForm.account_id || undefined)}
+                value={subscriptionForm.account_id || undefined}
+                unmatchedAsLeading
                 onChange={(id) => {
                   // The dropdown fires no change event on the form, so it clears as the select's did.
                   clearFieldError('account_id')
@@ -648,7 +646,8 @@ export function RecurringEntryFormModal({
               <div className="mt-1">
                 <AccountSelect
                   groups={accountPickerGroups(overflowChoices)}
-                  value={offered(overflowChoices, subscriptionForm.overflow_account_id)}
+                  value={subscriptionForm.overflow_account_id}
+                  unmatchedAsLeading
                   onChange={(id) => setSubscriptionForm((prev) => ({ ...prev, overflow_account_id: typeof id === 'number' ? id : undefined }))}
                   label="Overflow account (optional)"
                   labelledBy="recurring-overflow-label"
@@ -666,7 +665,8 @@ export function RecurringEntryFormModal({
               <div className="mt-1">
                 <AccountSelect
                   groups={accountPickerGroups(transferChoices)}
-                  value={offered(transferChoices, subscriptionForm.transfer_to_account_id)}
+                  value={subscriptionForm.transfer_to_account_id}
+                  unmatchedAsLeading
                   onChange={(id) => handleSubscriptionTransferToChange(typeof id === 'number' ? id : undefined)}
                   disabled={accountsById.get(subscriptionForm.account_id)?.account_type === 'credit'}
                   label="Transfer to (optional)"
