@@ -826,11 +826,11 @@ test.describe('Loan From after a refresh', () => {
     await expect(form.getByText('That account is inactive.')).toBeVisible()
     expect(api.count('POST', paymentPath)).toBe(1)
     // The refreshed list no longer offers the payer, so Save stops as it does on an empty From and sends nothing.
+    const trigger = accountTrigger(form, 'from_account_id')
+    await expect(trigger).toContainText('Select account')
     await form.locator('button[type="submit"]').click()
     await expect(form.getByTestId('field-error-from_account_id')).toHaveText('Choose an account')
-    const trigger = accountTrigger(form, 'from_account_id')
     await expect(trigger).toBeFocused()
-    await expect(trigger).toContainText('Select account')
     expect(api.requests().filter((r) => r === `POST ${paymentPath}`)).toHaveLength(1)
   })
 })
