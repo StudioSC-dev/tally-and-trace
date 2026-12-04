@@ -28,6 +28,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
+const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -252,7 +253,7 @@ async function toggles(browser) {
   await page.getByRole('button', { name: 'Add recurring entry' }).click()
   await formClose(page).waitFor()
   const add = addForm(page)
-  await add.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) }).selectOption({ label: 'B Checking' })
+  await pick(add.locator('[data-account-select-trigger][data-field="account_id"]'), 'B Checking')
   check('(b) the new-entry form defaults to Manual', await add.getByTestId('recurring-settlement').inputValue(), 'manual')
   await add.locator('input[type="text"]').first().fill('B Water')
   await add.locator('input[type="number"]').first().fill('300')
@@ -290,7 +291,7 @@ async function toggles(browser) {
   await page.getByRole('button', { name: 'Add recurring entry' }).click()
   await formClose(page).waitFor()
   const add2 = addForm(page)
-  await add2.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) }).selectOption({ label: 'B Checking' })
+  await pick(add2.locator('[data-account-select-trigger][data-field="account_id"]'), 'B Checking')
   await add2.locator('input[type="text"]').first().fill('B Internet')
   await add2.locator('input[type="number"]').first().fill('1200')
   await add2.getByTestId('recurring-settlement').selectOption('autopay')

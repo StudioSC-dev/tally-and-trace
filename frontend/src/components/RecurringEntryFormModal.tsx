@@ -28,6 +28,8 @@ import {
 import type { BankKind, BillingKindChoice, DaySetting, FieldErrors, ScheduleContext, Settlement } from '@tally-trace/shared'
 import { accountPickerGroups, categoryPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from './PickerOptGroups'
+import { AccountSelect } from './AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { RecurringScheduleFields } from './RecurringScheduleFields'
 import { useCreateBudgetEntryMutation, useUpdateBudgetEntryMutation } from '../store/api'
 import type { Account, Allocation, BudgetEntry, Category, FullBudgetEntry, SharedFullBudgetEntry } from '../store/api'
@@ -180,6 +182,9 @@ export function RecurringEntryFormModal({
   // One inline message per field, shown under it in place of a browser popup (STU-410).
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<RecurringFieldKey>>({})
   const fieldRefs = useRef<Partial<Record<RecurringFieldKey, HTMLElement | null>>>({})
+  const formRef = useRef<HTMLFormElement>(null)
+  // The modal's overlay host (STU-818): an account list opens over the modal, inside it.
+  const overlayHost = useOverlayHostSurface()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
   const bindField = (key: RecurringFieldKey) => (el: HTMLElement | null) => {
@@ -189,7 +194,10 @@ export function RecurringEntryFormModal({
     fieldErrorProps(fieldErrors, key, `recurring-${key}-error`)
   const fail = (key: RecurringFieldKey, message: string) => {
     setFieldErrors({ [key]: message })
-    fieldRefs.current[key]?.focus()
+    // An account field is the dropdown's button, found in the form by its data-field.
+    const target =
+      fieldRefs.current[key] ?? formRef.current?.querySelector<HTMLElement>(`[data-account-select-trigger][data-field="${key}"]`)
+    target?.focus()
   }
   const renderFieldError = (key: RecurringFieldKey) =>
     fieldErrors[key] ? (
@@ -203,11 +211,13 @@ export function RecurringEntryFormModal({
       </p>
     ) : null
   // Editing a field clears its message (a changed date or cadence also clears the day's).
+  const clearFieldError = (key: RecurringFieldKey) =>
+    setFieldErrors((prev) =>
+      (['day', 'day_of_month'] as const).reduce<FieldErrors<RecurringFieldKey>>(withoutError, withoutError(prev, key)))
   const handleFormChange = (e: React.ChangeEvent<HTMLFormElement>) => {
     const key = (e.target as HTMLElement).dataset.field as RecurringFieldKey | undefined
     if (!key) return
-    setFieldErrors((prev) =>
-      (['day', 'day_of_month'] as const).reduce<FieldErrors<RecurringFieldKey>>(withoutError, withoutError(prev, key)))
+    clearFieldError(key)
   }
   // The browser keeps owning every required/min/max/step; only its popup is replaced. The
   // `invalid` events fire in tree order during the submit's validity check, so the first one
@@ -498,10 +508,32 @@ export function RecurringEntryFormModal({
     }
   }
 
+  // What each account field offers. A draft value a field no longer offers shows as the field's first row, as the
+  // native select showed it, and stays in the draft until that row is picked (an untouched save sends it).
+  const accountChoices = writableAccounts
+    .filter((account) => account.account_type !== 'loan')
+    .filter((account) => {
+      // Paying a loan: only accounts in the loan's currency.
+      const destination = subscriptionForm.transfer_to_account_id
+        ? accountsById.get(subscriptionForm.transfer_to_account_id)
+        : undefined
+      return destination?.account_type !== 'loan' || account.currency === destination.currency
+    })
+  const overflowChoices = writableAccounts.filter(
+    (a) => a.id !== subscriptionForm.account_id && a.account_type !== 'loan' && !a.is_spending_wallet,
+  )
+  const transferChoices = writableAccounts
+    .filter((a) => a.account_type !== 'credit' && a.id !== subscriptionForm.account_id)
+    .filter((a) => {
+      // A loan is paid only from an account in its own currency.
+      const source = accountsById.get(subscriptionForm.account_id)
+      return a.account_type !== 'loan' || !source || a.currency === source.currency
+    })
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/60 px-4 py-6">
       <div className="min-h-full flex items-center justify-center">
       <div className="bg-surface p-6 w-full max-w-2xl">
+        <OverlayHostContext.Provider value={overlayHost.value}>
         <div className="flex items-start justify-between mb-4">
           <div className="space-y-1">
             <h2 className="text-xl font-semibold text-ink">
@@ -520,7 +552,7 @@ export function RecurringEntryFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
+        <form ref={formRef} onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <div>
                 <label className="block text-sm font-medium text-body">Name</label>
                 <input
@@ -560,31 +592,25 @@ export function RecurringEntryFormModal({
                 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-body">Account</label>
-            <select
-                    value={subscriptionForm.account_id}
-                    onChange={(e) => handleSubscriptionAccountChange(parseInt(e.target.value))}
-              className="mt-1 block w-full border border-line px-3 py-2"
-              required
-              ref={bindField('account_id')}
-              data-field="account_id"
-              {...fieldProps('account_id')}
-            >
-                    <option value={0}>Select account</option>
-                    <PickerOptGroups
-                      groups={accountPickerGroups(
-                        writableAccounts
-                          .filter((account) => account.account_type !== 'loan')
-                          .filter((account) => {
-                            // Paying a loan: only accounts in the loan's currency.
-                            const destination = subscriptionForm.transfer_to_account_id
-                              ? accountsById.get(subscriptionForm.transfer_to_account_id)
-                              : undefined
-                            return destination?.account_type !== 'loan' || account.currency === destination.currency
-                          }),
-                      )}
-                    />
-            </select>
+            <label className="block text-sm font-medium text-body" id="recurring-account-label">Account</label>
+            <div className="mt-1">
+              <AccountSelect
+                groups={accountPickerGroups(accountChoices)}
+                value={subscriptionForm.account_id || undefined}
+                unmatchedAsLeading
+                onChange={(id) => {
+                  // The dropdown fires no change event on the form, so it clears as the select's did.
+                  clearFieldError('account_id')
+                  handleSubscriptionAccountChange(typeof id === 'number' ? id : 0)
+                }}
+                dataField="account_id"
+                label="Account"
+                labelledBy="recurring-account-label"
+                describedBy={fieldProps('account_id')['aria-describedby']}
+                invalid={Boolean(fieldErrors.account_id)}
+                leading={{ label: 'Select account' }}
+              />
+            </div>
             {renderFieldError('account_id')}
                 </div>
                 {editingBudgetEntry && isSharedFull(editingBudgetEntry) ? (
@@ -616,45 +642,39 @@ export function RecurringEntryFormModal({
 
           {subscriptionForm.entry_type === 'expense' && (
             <div>
-              <label className="block text-sm font-medium text-body">Overflow account (optional)</label>
-              <select
-                value={subscriptionForm.overflow_account_id ?? 0}
-                onChange={(e) => setSubscriptionForm((prev) => ({ ...prev, overflow_account_id: parseInt(e.target.value) || undefined }))}
-                className="mt-1 block w-full border border-line px-3 py-2"
-              >
-                <option value={0}>None</option>
-                <PickerOptGroups
-                  groups={accountPickerGroups(
-                    writableAccounts.filter((a) => a.id !== subscriptionForm.account_id && a.account_type !== 'loan' && !a.is_spending_wallet),
-                  )}
+              <label className="block text-sm font-medium text-body" id="recurring-overflow-label">Overflow account (optional)</label>
+              <div className="mt-1">
+                <AccountSelect
+                  groups={accountPickerGroups(overflowChoices)}
+                  value={subscriptionForm.overflow_account_id}
+                  unmatchedAsLeading
+                  onChange={(id) => setSubscriptionForm((prev) => ({ ...prev, overflow_account_id: typeof id === 'number' ? id : undefined }))}
+                  label="Overflow account (optional)"
+                  labelledBy="recurring-overflow-label"
+                  dataField="overflow_account_id"
+                  leading={{ label: 'None' }}
                 />
-              </select>
+              </div>
               <p className="mt-1 text-xs text-muted">If the primary account can't cover a payment, the shortfall is drawn from here.</p>
             </div>
           )}
 
           {subscriptionForm.entry_type === 'expense' && (
             <div>
-              <label className="block text-sm font-medium text-body">Transfer to (optional)</label>
-              <select
-                value={subscriptionForm.transfer_to_account_id ?? 0}
-                onChange={(e) => handleSubscriptionTransferToChange(parseInt(e.target.value) || undefined)}
-                className="mt-1 block w-full border border-line px-3 py-2"
-                disabled={accountsById.get(subscriptionForm.account_id)?.account_type === 'credit'}
-              >
-                <option value={0}>None (a payment)</option>
-                <PickerOptGroups
-                  groups={accountPickerGroups(
-                    writableAccounts
-                      .filter((a) => a.account_type !== 'credit' && a.id !== subscriptionForm.account_id)
-                      .filter((a) => {
-                        // A loan is paid only from an account in its own currency.
-                        const source = accountsById.get(subscriptionForm.account_id)
-                        return a.account_type !== 'loan' || !source || a.currency === source.currency
-                      }),
-                  )}
+              <label className="block text-sm font-medium text-body" id="recurring-transfer-label">Transfer to (optional)</label>
+              <div className="mt-1">
+                <AccountSelect
+                  groups={accountPickerGroups(transferChoices)}
+                  value={subscriptionForm.transfer_to_account_id}
+                  unmatchedAsLeading
+                  onChange={(id) => handleSubscriptionTransferToChange(typeof id === 'number' ? id : undefined)}
+                  disabled={accountsById.get(subscriptionForm.account_id)?.account_type === 'credit'}
+                  label="Transfer to (optional)"
+                  labelledBy="recurring-transfer-label"
+                  dataField="transfer_to_account_id"
+                  leading={{ label: 'None (a payment)' }}
                 />
-              </select>
+              </div>
               <p className="mt-1 text-xs text-muted">
                 Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is
                 paid from. Not available from or to a credit card. A loan is listed only when the account above is
@@ -942,6 +962,8 @@ export function RecurringEntryFormModal({
           </div>
           )}
         </form>
+        <div ref={overlayHost.hostRef} className="contents" data-overlay-host="" />
+        </OverlayHostContext.Provider>
       </div>
       </div>
     </div>

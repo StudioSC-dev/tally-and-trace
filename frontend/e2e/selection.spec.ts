@@ -251,7 +251,7 @@ async function saveTransaction(page: Page, api: ApiMock): Promise<TransactionInp
 /** Fills the rest of Add recurring entry and saves it. */
 async function saveRecurringEntry(page: Page, api: ApiMock): Promise<BudgetEntryInput> {
   await dialogOf(page).locator('input[type="text"]').first().fill('Water delivery')
-  await dialogOf(page).locator('select').first().selectOption('11')
+  await chooseAccount(dialogOf(page), 'account_id', 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"]').first().fill('350')
   await dialogOf(page).getByRole('button', { name: 'Save recurring entry', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/budget-entries/').length).toBe(1)

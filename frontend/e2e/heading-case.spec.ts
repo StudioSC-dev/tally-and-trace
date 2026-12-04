@@ -1035,6 +1035,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Toggle theme',
       'MS Mara Santos',
+      // STU-819: the Main account dropdown's trigger shows its leading row.
+      'None (all cash accounts)',
       'JSON',
       'CSV (ZIP)',
       'Add category',
@@ -1048,6 +1050,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: [
         'Toggle theme',
         'MS',
+        'None (all cash accounts)',
         'JSON',
         'CSV (ZIP)',
         'Add category',
@@ -1633,10 +1636,14 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'add recurring entry dialog': {
     headings: ['Add recurring entry'],
     titles: ['Add recurring entry'],
+    // STU-819: the Account, Overflow account and Transfer to dropdown triggers.
     buttons: [
       'Close allocation modal',
       'Expense',
       'Income',
+      'Select account',
+      'None',
+      'None (a payment)',
       'Keep running',
       'On date',
       'After runs',
@@ -1654,6 +1661,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Close allocation modal',
       'Expense',
       'Income',
+      'BPI Payroll Checking PHP',
+      'None',
+      'None (a payment)',
       'Keep running',
       'On date',
       'After runs',
@@ -1751,12 +1761,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Add item'],
     titles: ['Add item'],
     // STU-780 added the Payment choice's two segments; STU-791 added the want levels.
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'Full', 'Installments', 'Add', 'Cancel'],
+    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Add', 'Cancel'],
   },
   'edit wishlist item dialog': {
     headings: ['Edit item'],
     titles: ['Edit item'],
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'Full', 'Installments', 'Update', 'Cancel'],
+    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Update', 'Cancel'],
   },
   'add account dialog': {
     headings: ['Create account'],
@@ -1766,7 +1776,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'add account dialog, credit card': {
     headings: ['Create account', 'Credit card settings'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'Active', 'Create account', 'Cancel'],
+    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Active', 'Create account', 'Cancel'],
   },
   'account actions dialog': {
     headings: ['BPI Payroll', 'Balance', 'Status'],
@@ -1820,6 +1830,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Change date',
       'Record payment',
       'Extra principal',
+      'BPI Payroll Checking PHP',
       'Save',
       'Cancel',
       'View transactions',
@@ -2164,7 +2175,7 @@ const ACTIONS: ActionCase[] = [
       await openPage(p, '/allocations?tab=recurring')
       await p.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
       await top(p).locator('input[type="text"]').first().fill('Water delivery')
-      await top(p).locator('select').first().selectOption('11')
+      await chooseAccount(top(p), 'account_id', 'BPI Payroll')
       await top(p).locator('input[type="number"]').first().fill('350')
       return top(p).getByRole('button', { name: 'Save recurring entry', exact: true })
     },

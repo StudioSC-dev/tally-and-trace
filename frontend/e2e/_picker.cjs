@@ -11,7 +11,8 @@
 // chip, `pick` opens it, finds the list from the trigger's `aria-controls` (the listbox, or on a
 // phone the sheet dialog holding it) and clicks the option whose shown name is `name` (or,
 // failing that, starts with it, as a chip's would).
-// `accountShown`, `accountOptions` and `openAccountList` read a dropdown for the checks.
+// `accountShown`, `accountOptions` and `openAccountList` read a dropdown for the checks; `pickLeading` picks its leading
+// option (the "None" or "Not set" row that clears it).
 //
 // Usage:
 //   const { pick, chipOf } = require('./_picker.cjs')
@@ -83,6 +84,15 @@ async function openAccountList(given, timeout = 10000) {
   return trigger.page().locator(`[id="${id}"][role="listbox"], [id="${id}"] [role="listbox"]`)
 }
 
+/** Picks the dropdown `trigger`'s leading option (its "None" or "Not set": clears the value), opening it first. */
+async function pickLeading(trigger, timeout = 10000) {
+  const list = await openAccountList(trigger, timeout)
+  const lead = list.locator('[data-account-option="leading"]')
+  await lead.waitFor({ timeout })
+  await lead.click()
+  return lead
+}
+
 /** The account name the dropdown `trigger` shows, or '' when it shows its placeholder or empty text. */
 async function accountShown(trigger) {
   const name = trigger.locator('[data-account-option-name]')
@@ -134,4 +144,4 @@ async function pick(scope, name, { timeout = 10000 } = {}) {
   return chip.first()
 }
 
-module.exports = { pick, chipOf, pickAccountOption, openAccountList, accountShown, accountOptions }
+module.exports = { pick, chipOf, pickAccountOption, pickLeading, openAccountList, accountShown, accountOptions }

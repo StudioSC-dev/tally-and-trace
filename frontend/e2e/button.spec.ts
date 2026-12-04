@@ -253,7 +253,7 @@ const fillInstallment = async (page: Page): Promise<void> => {
 }
 const fillRecurring = async (page: Page): Promise<void> => {
   await dialogOf(page).locator('input[type="text"]').first().fill('Water delivery')
-  await dialogOf(page).locator('select').first().selectOption('11')
+  await chooseAccount(dialogOf(page), 'account_id', 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"]').first().fill('350')
 }
 const fillAllocation = async (page: Page): Promise<void> => {

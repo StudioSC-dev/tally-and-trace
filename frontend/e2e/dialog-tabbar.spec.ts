@@ -233,7 +233,7 @@ const otherDialogs: DialogCase[] = [
     minFields: 18,
     fill: async (overlay) => {
       await overlay.locator('input[type="text"]').first().fill('Rent')
-      await overlay.locator('select').first().selectOption({ label: 'DT Checking' })
+      await chooseAccount(overlay, 'account_id', 'DT Checking')
       await overlay.locator('input[type="number"]').first().fill('100')
       return overlay.getByRole('button', { name: 'Save recurring entry', exact: true })
     },

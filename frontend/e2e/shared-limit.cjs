@@ -31,6 +31,7 @@
 // linked card (a) first)
 const { startLocalStack } = require('./_local_stack.cjs')
 const dialogs = require('./_dialogs.cjs')
+const { accountOptions, accountShown, pick, pickLeading } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -117,7 +118,8 @@ const openAccounts = async (page) => {
 const typeSelect = (page) => page.locator('select').filter({ has: page.locator('option[value="credit"]') })
 const linkSelect = (page) => page.locator('#account-shares-limit-with')
 const limitLabel = (page) => page.locator('label.label').filter({ hasText: /^Credit limit$/ })
-const optionNames = async (select) => select.locator('option').evaluateAll((os) => os.map((o) => o.textContent?.trim()))
+// The names the account dropdown offers, its leading row (no name of its own) as "None".
+const optionNames = async (trigger) => (await accountOptions(trigger)).map((name) => (name === '' ? 'None' : name))
 const noDialog = (scenario, native) => check(`${scenario} no native dialog fired`, native.count, 0)
 
 const AMEX_LIMIT = 480000
@@ -155,7 +157,7 @@ async function createLinked(browser) {
   await openAccounts(page)
   await fillNewCard(page, 'BDO Platinum Mastercard')
   check('(a) Credit limit shows while no card is chosen', await limitLabel(page).count(), 1)
-  await linkSelect(page).selectOption(String(amex.id))
+  await pick(linkSelect(page), amex.name)
   check('(a) choosing the Amex hides Credit limit', await limitLabel(page).count(), 0)
   check('(a) and says whose limit is used',
     (await page.locator('[data-testid="account-form-uses-limit"]').textContent())?.trim(), `Uses BDO Amex's limit of ${peso(AMEX_LIMIT)}`)
@@ -237,7 +239,7 @@ async function eligibleOnly(browser) {
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   check('(c) the Platinum may pick the Amex only', await optionNames(linkSelect(page)), ['None', 'BDO Amex'])
-  check('(c) and starts on the Amex', await linkSelect(page).inputValue(), String(amex.id))
+  check('(c) and starts on the Amex', await accountShown(linkSelect(page)), amex.name)
   noDialog('(c)', native)
   await ctx.close()
 }
@@ -284,7 +286,7 @@ async function unlink(browser) {
   await page.getByRole('button', { name: 'Edit account' }).click()
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
-  await linkSelect(page).selectOption('')
+  await pickLeading(linkSelect(page))
   check('(e) None brings Credit limit back', await limitLabel(page).count(), 1)
   const sent = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${platinum.id}`))
   await page.getByRole('button', { name: 'Update account', exact: true }).click()

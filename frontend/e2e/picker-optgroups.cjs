@@ -1,6 +1,8 @@
-// Browser checks for the native account and category dropdowns, which keep their <select>
-// and gain <optgroup> headings: accounts under Debit, Credit, E-wallet, Cash and Loan (the
-// Accounts page's labels), categories under Expense, Income and Transfer.
+// Browser checks for the grouped account and category dropdowns: accounts under Debit, Credit, E-wallet,
+// Cash and Loan (the Accounts page's labels), categories under Expense, Income and Transfer. The category and
+// savings-form Account pickers are native <select>s with <optgroup>s; every other account field is the account
+// dropdown (STU-818, STU-819), whose open list is read here as the same shape (its leading and stored rows
+// outside any group, then the groups). The rows' ids are `data-account-id`; a leading or stored row has none (null).
 // (a) the recurring entry form: Account (S2), Category (S3), Overflow account (S4) and
 //     Transfer to (S5) are grouped, each keeps its own filter (S2 and S4 list no loan, S5
 //     lists the loan and no card), the placeholder stays first and outside any group, every
@@ -20,7 +22,7 @@
 // Usage: node frontend/e2e/picker-optgroups.cjs [scenario]
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
-const { openAccountList, accountShown } = require('./_picker.cjs')
+const { openAccountList, accountShown, pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -66,7 +68,7 @@ async function dropdownShape(trigger) {
   const list = await openAccountList(trigger)
   await list.getByRole('option').first().waitFor()
   const got = await list.evaluate((el) => {
-    const pair = (o) => [o.getAttribute('data-account-id'), (o.querySelector('[data-account-option-name]')?.textContent ?? '').trim()]
+    const pair = (o) => [o.getAttribute('data-account-id'), (o.querySelector('[data-account-option-name]')?.textContent ?? o.textContent ?? '').replace(/\s+/g, ' ').trim()]
     const loose = [...el.querySelectorAll('[role="option"]')].filter((o) => !o.closest('[role="group"]')).map(pair)
     const groups = [...el.querySelectorAll('[role="group"]')].map((g) => ({
       label: (document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ?? '').trim(),
@@ -89,6 +91,8 @@ async function newPage(browser) {
   return { ctx, page }
 }
 const field = (form, key) => form.locator(`[data-field="${key}"]`)
+/** An account dropdown's trigger by its data-field (the required one's hidden input carries the same data-field). */
+const trigger = (scope, key) => scope.locator(`[data-account-select-trigger][data-field="${key}"]`)
 
 // (a) The recurring entry form.
 async function scenarioA(browser) {
@@ -100,9 +104,10 @@ async function scenarioA(browser) {
     await page.getByLabel('Close allocation modal').waitFor()
     await h.waitQuiet(page)
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
-    const account = await shape(field(form, 'account_id'))
+    const accountTrigger = trigger(form, 'account_id')
+    const account = await dropdownShape(accountTrigger)
     await h.check('a.account.groups', 'B', async () => same(labelsOf(account), ['Debit', 'Credit', 'E-wallet', 'Cash']))
-    await h.check('a.account.placeholder-first-and-outside', 'B', async () => same(account.loose, [['0', 'Select account']]))
+    await h.check('a.account.placeholder-first-and-outside', 'B', async () => same(account.loose, [[null, 'Select account']]))
     await h.check('a.account.no-loan-and-filtered-set', 'B', async () => same(idsOf(account).sort(), [A.bank.id, A.bank2.id, A.card.id, A.wallet.id, A.cash.id, A.usd.id, A.payCard.id, A.orphan.id].sort()))
     await h.check('a.account.sorted-by-name-within-group', 'B', async () => same(namesIn(account, 'Debit'), ['Alpha Checking', 'Dollar Checking', 'Zeta Savings']))
     await h.check('a.account.option-text-is-the-name', 'B', async () => same(namesIn(account, 'Cash'), ['Pocket Cash']))
@@ -120,20 +125,20 @@ async function scenarioA(browser) {
       return (new Set(ids).size === ids.length && ids.length === A.categoryCount) || `${ids.length} of ${A.categoryCount}`
     })
 
-    const overflow = await shape(form.locator('select').filter({ has: page.locator('option', { hasText: /^None$/ }) }))
-    await h.check('a.overflow.filter-kept', 'B', async () => same(overflow.loose, [['0', 'None']]) === true && same(idsOf(overflow).sort(), [A.bank.id, A.bank2.id, A.cash.id, A.card.id, A.usd.id, A.payCard.id, A.orphan.id].sort()))
+    const overflow = await dropdownShape(trigger(form, 'overflow_account_id'))
+    await h.check('a.overflow.filter-kept', 'B', async () => same(overflow.loose, [[null, 'None']]) === true && same(idsOf(overflow).sort(), [A.bank.id, A.bank2.id, A.cash.id, A.card.id, A.usd.id, A.payCard.id, A.orphan.id].sort()))
     await h.check('a.overflow.no-spending-wallet-or-loan', 'B', async () => !idsOf(overflow).includes(A.wallet.id) && !idsOf(overflow).includes(A.loan.id) || 'a wallet or loan is offered')
 
-    await field(form, 'account_id').selectOption(String(A.bank.id))
-    const transfer = await shape(form.locator('select').filter({ has: page.locator('option', { hasText: 'None (a payment)' }) }))
-    await h.check('a.transfer.placeholder-first-and-outside', 'B', async () => same(transfer.loose, [['0', 'None (a payment)']]))
+    await pick(accountTrigger, A.bank.name)
+    const transfer = await dropdownShape(trigger(form, 'transfer_to_account_id'))
+    await h.check('a.transfer.placeholder-first-and-outside', 'B', async () => same(transfer.loose, [[null, 'None (a payment)']]))
     await h.check('a.transfer.filter-kept', 'B', async () => same(idsOf(transfer).sort(), [A.bank2.id, A.wallet.id, A.cash.id, A.loan.id, A.usd.id].sort()))
     await h.check('a.transfer.loan-in-its-own-group', 'B', async () => same(namesIn(transfer, 'Loan'), ['Car Loan']))
 
     // The saved payload is unchanged: ids as numbers.
     await field(form, 'name').fill('Optgroup rent')
     await field(form, 'amount').fill('250')
-    await field(form, 'account_id').selectOption(String(A.bank2.id))
+    await pick(accountTrigger, A.bank2.name)
     await form.locator('select').filter({ has: page.locator('option', { hasText: 'Uncategorized' }) }).selectOption(String(A.expense.id))
     const saved = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/budget-entries/'))
     await form.getByRole('button', { name: 'Save recurring entry' }).click()
@@ -213,12 +218,12 @@ async function scenarioD(browser) {
     await h.waitQuiet(page)
     await page.locator('article').filter({ has: page.getByText('Car Loan', { exact: true }) }).locator('[role="button"]').first().click()
     await page.getByRole('button', { name: 'Record payment', exact: true }).first().click()
-    const sel = page.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) })
+    const sel = trigger(page, 'from_account_id')
     await sel.waitFor()
     await h.waitQuiet(page)
-    const s = await shape(sel)
+    const s = await dropdownShape(sel)
     await h.check('d.groups', 'B', async () => same(labelsOf(s), ['Debit', 'Cash']))
-    await h.check('d.placeholder-first-and-outside', 'B', async () => same(s.loose, [['', 'Select account']]))
+    await h.check('d.placeholder-first-and-outside', 'B', async () => same(s.loose, [[null, 'Select account']]))
     await h.check('d.loan-currency-only', 'B', async () => same(idsOf(s).sort(), [A.bank.id, A.bank2.id, A.cash.id].sort()))
   } finally {
     await ctx.close()
@@ -231,30 +236,29 @@ async function scenarioE(browser) {
   const { ctx, page } = await newPage(browser)
   try {
     await page.goto(`${stack.webUrl}/accounts`)
-    const after = (text) => page.locator('label', { hasText: text }).locator('xpath=following-sibling::select').first()
     await page.getByRole('button', { name: 'Add account', exact: true }).click()
     await page.getByPlaceholder('Enter account name').fill('Form card')
     await page.locator('select').filter({ has: page.locator('option[value="credit"]') }).first().selectOption('credit')
     await page.getByRole('button', { name: 'Show details' }).click()
-    const paid = after('Paid from')
-    const over = after('Overflow to')
+    const paid = trigger(page, 'payment_account_id')
+    const over = trigger(page, 'payment_overflow_account_id')
     await paid.waitFor()
-    const p = await shape(paid)
+    const p = await dropdownShape(paid)
     await h.check('e.card-paid-from.groups', 'B', async () => same(labelsOf(p), ['Debit', 'Cash']))
-    await h.check('e.card-paid-from.placeholder-first-and-outside', 'B', async () => same(p.loose, [['', 'Not set']]))
+    await h.check('e.card-paid-from.placeholder-first-and-outside', 'B', async () => same(p.loose, [[null, 'Not set']]))
     await h.check('e.card-paid-from.set', 'B', async () => same(idsOf(p).sort(), [A.bank.id, A.bank2.id, A.cash.id, A.usd.id].sort()))
-    await paid.selectOption(String(A.bank.id))
-    const o = await shape(over)
+    await pick(paid, A.bank.name)
+    const o = await dropdownShape(over)
     await h.check('e.card-overflow.groups', 'B', async () => same(labelsOf(o), ['Debit', 'Cash']))
     await h.check('e.card-overflow.not-the-payer', 'B', async () => same(idsOf(o).sort(), [A.bank2.id, A.cash.id, A.usd.id].sort()))
-    await h.check('e.card-overflow.placeholder-first-and-outside', 'B', async () => same(o.loose, [['', 'Not set']]))
+    await h.check('e.card-overflow.placeholder-first-and-outside', 'B', async () => same(o.loose, [[null, 'Not set']]))
 
     await page.locator('select').filter({ has: page.locator('option[value="credit"]') }).first().selectOption('loan')
-    const lp = after('Paid from')
+    const lp = trigger(page, 'payment_account_id')
     await lp.waitFor()
-    const l = await shape(lp)
+    const l = await dropdownShape(lp)
     await h.check('e.loan-paid-from.groups', 'B', async () => same(labelsOf(l), ['Debit', 'Cash']))
-    await h.check('e.loan-paid-from.placeholder-first-and-outside', 'B', async () => same(l.loose, [['', 'Not set']]))
+    await h.check('e.loan-paid-from.placeholder-first-and-outside', 'B', async () => same(l.loose, [[null, 'Not set']]))
     await h.check('e.loan-paid-from.currency-filter', 'B', async () => same(idsOf(l).sort(), [A.bank.id, A.bank2.id, A.cash.id].sort()))
   } finally {
     await ctx.close()
@@ -267,25 +271,25 @@ async function scenarioF(browser) {
   const { ctx, page } = await newPage(browser)
   try {
     await page.goto(`${stack.webUrl}/settings`)
-    const sel = page.locator('#main-account')
+    const sel = page.locator('[data-account-select-trigger][data-testid="main-account"]')
     await sel.waitFor()
     await h.waitQuiet(page)
-    const s = await shape(sel)
+    const s = await dropdownShape(sel)
     await h.check('f.groups', 'B', async () => labelsOf(s).join('|') === 'Debit|Cash' || `got ${labelsOf(s)}`)
-    await h.check('f.none-first-and-outside', 'B', async () => same(s.loose, [['', 'None (all cash accounts)']]))
+    await h.check('f.none-first-and-outside', 'B', async () => same(s.loose, [[null, 'None (all cash accounts)']]))
     await h.check('f.pinnable-set-and-text', 'B', async () => {
       const t = namesIn(s, 'Debit')
-      return same(t, ['Alpha Checking (PHP)', 'Dollar Checking (USD)', 'Zeta Savings (PHP)'])
+      return same(t, ['Alpha Checking', 'Dollar Checking', 'Zeta Savings'])
     })
     const put = page.waitForResponse((r) => r.request().method() !== 'GET' && /\/auth\/me|\/users\/me|main/.test(r.url()))
-    await sel.selectOption(String(A.bank2.id))
+    await pick(sel, A.bank2.name)
     const res = await put.catch(() => null)
     await h.waitQuiet(page)
     await h.check('f.saved-value', 'B', async () => {
       const me = await client.get(owner.token, '/auth/me')
       return me.main_account_id === A.bank2.id || `main_account_id ${me.main_account_id} (${res ? res.status() : 'no request'})`
     })
-    await h.check('f.value-kept-after-save', 'B', async () => (await sel.inputValue()) === String(A.bank2.id) || `selected ${await sel.inputValue()}`)
+    await h.check('f.value-kept-after-save', 'B', async () => (await accountShown(sel)) === A.bank2.name || `shows ${await accountShown(sel)}`)
   } finally {
     await ctx.close()
   }
@@ -302,12 +306,12 @@ async function scenarioG(browser) {
     await page.locator('article').filter({ has: page.getByText('Orphan Card', { exact: true }) }).locator('[role="button"]').first().click()
     await page.getByRole('button', { name: 'Edit account' }).click()
     await page.getByRole('button', { name: 'Show details' }).click()
-    const paid = page.locator('label', { hasText: 'Paid from' }).locator('xpath=following-sibling::select').first()
+    const paid = trigger(page, 'payment_account_id')
     await paid.waitFor()
-    const s = await shape(paid)
+    const s = await dropdownShape(paid)
     await h.check('g.setup-payer-not-offered', 'S', async () => !idsOf(s).includes(A.gone.id) || 'the inactive payer is offered')
-    await h.check('g.current-account-after-placeholder', 'B', async () => same(s.loose, [['', 'Not set'], [String(A.gone.id), 'Current account']]))
-    await h.check('g.current-account-selected', 'B', async () => (await paid.inputValue()) === String(A.gone.id) || `selected ${await paid.inputValue()}`)
+    await h.check('g.current-account-after-placeholder', 'B', async () => same(s.loose, [[null, 'Not set'], [null, 'Current account']]))
+    await h.check('g.current-account-selected', 'B', async () => (await paid.innerText()).includes('Current account') || `shows ${await paid.innerText()}`)
     await h.check('g.offered-payers-grouped', 'B', async () => labelsOf(s).join('|') === 'Debit|Cash' || `got ${labelsOf(s)}`)
   } finally {
     await ctx.close()
