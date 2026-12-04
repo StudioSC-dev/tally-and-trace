@@ -480,7 +480,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const api = await openEverything(page, [apiRoute<Allocation>('POST', '/allocations/', created, 201)])
     await cardOf(page, IDS.desk).getByRole('button', { name: 'Savings target' }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
-    await form.locator('[data-field="account_id"]').selectOption({ label: 'Metrobank Savings' })
+    await chooseAccount(form, 'account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.count('POST', '/allocations/')).toBe(1)
     // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
+import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { household, mockHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
@@ -342,8 +343,8 @@ const CASES: readonly FilterCase[] = [
     name: 'accounts',
     panel: true,
     expected: expectedIds(...MARCH, (t) => touches(t, GCASH_ID)),
-    apply: (p) => pressIn(p, 'filter_accounts', /^GCash/),
-    clear: (p) => pressIn(p, 'filter_accounts', 'All accounts'),
+    apply: (p) => chooseAccount(p.locator('body'), 'filter_accounts', 'GCash'),
+    clear: (p) => clearAccounts(p.locator('body'), 'filter_accounts'),
   },
   {
     name: 'transaction types',

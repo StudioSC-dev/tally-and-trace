@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, CardCredit, Category, PaginatedResponse, User, WishlistItem } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { householdWishlistRoutes } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
@@ -191,7 +192,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect(page.getByTestId('field-error-account_id')).toBeVisible()
     expect(api.bodies('POST', '/allocations/')).toHaveLength(0)
-    await field(form, 'account_id').selectOption(String(everyday.id))
+    await chooseAccount(form, 'account_id', 'Everyday')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.bodies('POST', '/allocations/').length).toBe(1)
     const body = createBody(api)
@@ -207,8 +208,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await expect(field(form, 'account_id')).toHaveCount(0)
     await expect(field(form, 'savings_account_ids')).toHaveCount(1)
     await field(form, 'name').fill('House fund')
-    await field(form, 'savings_account_ids').getByRole('button', { name: /^Joint savings/ }).click()
-    await field(form, 'savings_account_ids').getByRole('button', { name: /^Everyday/ }).click()
+    await chooseAccount(form, 'savings_account_ids', ['Joint savings', 'Everyday'])
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.bodies('POST', '/allocations/').length).toBe(1)
     const body = createBody(api)
@@ -293,12 +293,12 @@ test.describe('savings form tracking mode (STU-778)', () => {
     const form = await addForm(page, /^Create savings tracker/)
     const currency = form.getByLabel('Currency', { exact: true })
     await expect(currency).toHaveValue('PHP')
-    await field(form, 'account_id').selectOption(String(dollar.id))
+    await chooseAccount(form, 'account_id', 'Dollar savings')
     await expect(currency).toHaveValue('USD')
     await expect(form.getByTestId('target-amount-symbol')).toHaveText('$')
-    await field(form, 'account_id').selectOption(String(everyday.id))
+    await chooseAccount(form, 'account_id', 'Everyday')
     await expect(currency).toHaveValue('PHP')
-    await field(form, 'account_id').selectOption(String(dollar.id))
+    await chooseAccount(form, 'account_id', 'Dollar savings')
     await field(form, 'name').fill('Dollar trip')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.bodies('POST', '/allocations/').length).toBe(1)
@@ -311,8 +311,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await form.getByRole('button', { name: 'Combined account total' }).click()
     const currency = form.getByLabel('Currency', { exact: true })
     await expect(currency).toHaveValue('PHP')
-    await field(form, 'savings_account_ids').getByRole('button', { name: /^Dollar savings/ }).click()
-    await field(form, 'savings_account_ids').getByRole('button', { name: /^Everyday/ }).click()
+    await chooseAccount(form, 'savings_account_ids', ['Dollar savings', 'Everyday'])
     await expect(currency).toHaveValue('USD')
     await field(form, 'name').fill('Mixed fund')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
@@ -323,7 +322,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
   test("currency is the user's default currency in savings transactions total mode", async ({ page }) => {
     const api = await openAllocations(page, 'Savings', [groceries, savingsCategory], { ...user, default_currency: 'USD' })
     const form = await addForm(page, /^Create savings tracker/)
-    await field(form, 'account_id').selectOption(String(everyday.id))
+    await chooseAccount(form, 'account_id', 'Everyday')
     await form.getByRole('button', { name: 'Savings transactions total' }).click()
     const currency = form.getByLabel('Currency', { exact: true })
     await expect(currency).toHaveValue('USD')
@@ -336,7 +335,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
   test('currency is PHP in savings transactions total mode for a PHP user', async ({ page }) => {
     const api = await openAllocations(page, 'Savings')
     const form = await addForm(page, /^Create savings tracker/)
-    await field(form, 'account_id').selectOption(String(dollar.id))
+    await chooseAccount(form, 'account_id', 'Dollar savings')
     await form.getByRole('button', { name: 'Savings transactions total' }).click()
     const currency = form.getByLabel('Currency', { exact: true })
     await expect(currency).toHaveValue('PHP')
@@ -350,10 +349,10 @@ test.describe('savings form tracking mode (STU-778)', () => {
     const api = await openAllocations(page, 'Savings')
     const form = await addForm(page, /^Create savings tracker/)
     const currency = form.getByLabel('Currency', { exact: true })
-    await field(form, 'account_id').selectOption(String(dollar.id))
+    await chooseAccount(form, 'account_id', 'Dollar savings')
     await expect(currency).toHaveValue('USD')
     await currency.selectOption('EUR')
-    await field(form, 'account_id').selectOption(String(everyday.id))
+    await chooseAccount(form, 'account_id', 'Everyday')
     await expect(currency).toHaveValue('EUR')
     await field(form, 'name').fill('Euro trip')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
@@ -407,7 +406,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await expect(currency).toHaveValue('EUR')
     await expect(field(form, 'target_amount')).toHaveValue('1000')
     // The explicit pick wins over the chosen account's currency.
-    await field(form, 'account_id').selectOption(String(dollar.id))
+    await chooseAccount(form, 'account_id', 'Dollar savings')
     await expect(currency).toHaveValue('EUR')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.bodies('POST', '/allocations/').length).toBe(1)
