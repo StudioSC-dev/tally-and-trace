@@ -212,7 +212,8 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
 
 // ─── AC2: saved ids outside the options ─────────────────────────────────────────────────────────
 
-test('AC2 budget envelope ids saved outside the options stay selected as removable rows and are saved unless removed', async ({ page }) => {
+/** The Dining out envelope saved with Maya and account 9, which the household no longer has. */
+async function openDiningBudgets(page: Page): Promise<{ api: ApiMock; dining: Allocation; editDining: () => Promise<Locator> }> {
   const dining = savedAllocation({
     id: 66,
     name: 'Dining out',
@@ -234,6 +235,11 @@ test('AC2 budget envelope ids saved outside the options stay selected as removab
     await expect(form).toBeVisible()
     return form
   }
+  return { api, dining, editDining }
+}
+
+test('AC2 budget envelope ids saved outside the options stay selected as removable rows and are saved unless removed', async ({ page }) => {
+  const { api, dining, editDining } = await openDiningBudgets(page)
   const puts = (): Record<string, unknown>[] => api.bodies('PUT', `/allocations/${dining.id}`) as Record<string, unknown>[]
 
   let form = await editDining()
@@ -255,6 +261,25 @@ test('AC2 budget envelope ids saved outside the options stay selected as removab
   await form.getByRole('button', { name: 'Update allocation' }).click()
   await expect.poll(() => puts().length).toBe(2)
   expect(puts()[1]).toHaveProperty('configuration.account_ids', [maya.id])
+})
+
+test('AC2 on a phone removing an unavailable account with Space keeps focus in the sheet and Tab still cycles in it', async ({ page }) => {
+  test.skip(!isPhone(page), 'the phone sheet')
+  const { editDining } = await openDiningBudgets(page)
+  const form = await editDining()
+  const trigger = accountTrigger(form, 'budget_account_ids')
+  await openAccountList(form, 'budget_account_ids')
+  const sheet = await surfaceOf(trigger)
+  const orphan = sheet.locator('[data-account-option="unlisted"]').getByRole('checkbox', { name: 'Inactive account 9' })
+  await orphan.focus()
+  await page.keyboard.press('Space')
+  await expect(sheet.locator('[data-account-option="unlisted"]')).toHaveCount(0)
+  await expect(sheet.locator(':focus')).toHaveCount(1)
+  const stops = await sheet.locator('input:not([disabled]), button:not([disabled])').count()
+  for (let i = 0; i <= stops; i++) {
+    await page.keyboard.press('Tab')
+    await expect(sheet.locator(':focus')).toHaveCount(1)
+  }
 })
 
 // ─── AC3: group checkboxes, search scope and collapsing ─────────────────────────────────────────
@@ -519,7 +544,7 @@ test('AC8 on a touch device the allocation Account search box is at least 44 px 
   expect(box?.height ?? 0, 'the search box height').toBeGreaterThanOrEqual(44)
 })
 
-const PERMS: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
+const PERMS: RecordPermissions ={ can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
 const transferEntry = (over: Partial<FullBudgetEntry>): FullBudgetEntry => ({
   view: 'full',
   id: 3901,

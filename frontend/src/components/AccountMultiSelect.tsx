@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import {
@@ -122,6 +122,17 @@ export function AccountMultiSelect({
   const popupRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  // A removed unavailable-account row takes its focus with it: the row's neighbour (or the search box) gets it instead.
+  const refocusAfterRemove = useRef<{ from: HTMLElement; to: HTMLElement | null } | null>(null)
+  useLayoutEffect(() => {
+    const pending = refocusAfterRemove.current
+    if (!pending) return
+    refocusAfterRemove.current = null
+    if (pending.from.isConnected) return
+    const to = pending.to?.isConnected ? pending.to : searchRef.current
+    to?.focus()
+  })
 
   const options = useMemo(() => flattenOptions(groups), [groups])
   const byId = useMemo(() => {
@@ -258,7 +269,14 @@ export function AccountMultiSelect({
           type="checkbox"
           className="focus-ring h-5 w-5 shrink-0 border-line text-ink"
           checked={selected.has(u.id)}
-          onChange={(event) => commit(setIdsChecked(value, [u.id], event.target.checked))}
+          onChange={(event) => {
+            if (!event.target.checked) {
+              const checks = Array.from(listRef.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])
+              const at = checks.indexOf(event.target)
+              refocusAfterRemove.current = { from: event.target, to: checks[at + 1] ?? checks[at - 1] ?? null }
+            }
+            commit(setIdsChecked(value, [u.id], event.target.checked))
+          }}
           data-account-check=""
         />
         <span className="w-11 shrink-0" />
@@ -356,7 +374,7 @@ export function AccountMultiSelect({
           No matches
         </p>
       )}
-      <div id={listId} data-account-select-list="" data-account-multi-list="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1">
+      <div ref={listRef} id={listId} data-account-select-list="" data-account-multi-list="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1">
         {unlistedShown.map(renderUnlisted)}
         {recent.length > 0 && (
           <fieldset data-account-group="recent" aria-labelledby={recentHeadingId} className="m-0 min-w-0 border-0 p-0">
