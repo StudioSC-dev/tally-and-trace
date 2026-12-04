@@ -1,28 +1,13 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { filterPickerGroups, pickerOptionNames, recentPicks } from '@tally-trace/shared'
 import type { PickerGroup, PickerId, PickerOption } from '@tally-trace/shared'
-import { AccountMark } from './bankLogo/BankMark'
-import type { MarkHolder } from './bankLogo/banks'
-import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
-import { Button } from './Button'
+import { AccountSheet, OptionLine } from './AccountListParts'
+import { domSafe, flattenOptions, isPhoneNow, useOverlayEffects, usePhoneLayout, usePopupPlacement } from './accountOverlay'
 import { Icon } from './Icon'
 import { useOverlayHost } from './OverlayHost'
 import { selectionClass } from '../utils/selection'
-
-/** A phone: a coarse pointer at a narrow width. The list opens as a bottom sheet there. */
-const PHONE = '(pointer: coarse) and (max-width: 639.98px)'
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-/** Body children that are never made inert. */
-const NEVER_INERT = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK'])
-/** The open list's tallest height on desktop, and its gap from the trigger and the viewport's edges (px). */
-const POPUP_MAX = 360
-const POPUP_MIN = 160
-const POPUP_WIDTH_MIN = 320
-const GAP = 4
-const EDGE = 8
 
 /** The option for an empty value ("None"), listed first. Picking it clears the value. */
 export interface AccountSelectLeading {
@@ -95,87 +80,8 @@ interface Block {
   children: Block[]
 }
 
-const domSafe = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, '_')
-
-const markHolder = (o: PickerOption | undefined): MarkHolder | null =>
-  o?.accountType === undefined ? null : { account_type: o.accountType, bank: o.bank ?? null, card_network: o.cardNetwork ?? null }
-
-function flatten(groups: readonly PickerGroup[]): PickerOption[] {
-  const out: PickerOption[] = []
-  for (const g of groups) {
-    out.push(...g.options)
-    if (g.children) out.push(...flatten(g.children))
-  }
-  return out
-}
-
 /** Every row of the blocks, in order. */
 const rowsOf = (blocks: readonly Block[]): Row[] => blocks.flatMap((b) => [...b.rows, ...rowsOf(b.children)])
-
-/** The logo slot, the name and its second line, the network logo, the currency and the check, as a row and the trigger show them. */
-function OptionLine({
-  option,
-  ordinal,
-  label,
-  selected,
-  check,
-  decorative,
-}: {
-  option?: PickerOption
-  ordinal: number | null
-  label: string
-  selected: boolean
-  check: boolean
-  /**
-   * The text is hidden from assistive tech too: a row is named by its D7 name instead. The logos always are: the bank
-   * is in the second line, and the trigger's name is its visible text.
-   */
-  decorative: boolean
-}) {
-  const hidden = decorative || undefined
-  const holder = markHolder(option)
-  const detail = option?.detail ?? ''
-  const ordinalText = ordinal === null ? '' : `(${ordinal})`
-  return (
-    <>
-      <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
-        <AccountMark account={holder} size="meta" />
-      </span>
-      <span className="min-w-0 flex-1" aria-hidden={hidden}>
-        <span className={`block truncate text-sm ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
-          {label}
-        </span>
-        {(detail !== '' || ordinalText !== '') && (
-          // The bank line is cut short when it is too long; the ordinal never is, so it does not shrink.
-          <span className="flex min-w-0 text-xs font-normal text-muted" data-account-option-detail="">
-            {detail !== '' && <span className="min-w-0 truncate">{detail}</span>}
-            {detail !== '' && ordinalText !== '' && ' '}
-            {ordinalText !== '' && (
-              <span className={`shrink-0 whitespace-nowrap${detail !== '' ? ' ml-1' : ''}`} data-account-option-ordinal="">
-                {ordinalText}
-              </span>
-            )}
-          </span>
-        )}
-      </span>
-      {holder !== null && (
-        <span className="flex shrink-0" aria-hidden="true">
-          <AccountNetworkMark account={holder} size="meta" />
-        </span>
-      )}
-      {option?.hint !== undefined && (
-        <span className="shrink-0 text-xs font-medium text-muted" aria-hidden={hidden} data-account-option-currency="">
-          {option.hint}
-        </span>
-      )}
-      {check && (
-        <span className="flex w-5 shrink-0 justify-center text-accent" aria-hidden={hidden} data-account-option-check="">
-          {selected && <Icon name="check" />}
-        </span>
-      )}
-    </>
-  )
-}
 
 /**
  * Pick one account (STU-818, docs/design-system.md "Account dropdown"). The closed field is an underlined trigger
@@ -219,18 +125,18 @@ export function AccountSelect({
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'popup' | 'sheet'>('popup')
   // Whether the next open is the phone sheet, so the closed trigger says what it opens.
-  const [phone, setPhone] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches)
+  const phone = usePhoneLayout()
   const [query, setQuery] = useState('')
   const [activeState, setActiveState] = useState<string | null>(null)
-  const [pos, setPos] = useState<CSSProperties | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const { pos, place, clear: clearPos } = usePopupPlacement(triggerRef)
   const searchRef = useRef<HTMLInputElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   // Whether closing returns focus to the trigger (a pick, Escape, Done, Tab), read as the open state is torn down.
   const refocus = useRef(false)
 
-  const options = useMemo(() => flatten(groups), [groups])
+  const options = useMemo(() => flattenOptions(groups), [groups])
   const byId = useMemo(() => {
     const map = new Map<PickerId, PickerOption>()
     for (const o of options) if (!map.has(o.id)) map.set(o.id, o)
@@ -300,18 +206,19 @@ export function AccountSelect({
     if (open && active !== activeState) setActiveState(active)
   }, [open, active, activeState])
 
-  const close = useCallback((returnFocus: boolean) => {
-    refocus.current = returnFocus
-    setOpen(false)
-    setQuery('')
-    setPos(null)
-  }, [])
-  const closeRef = useRef(close)
-  closeRef.current = close
+  const close = useCallback(
+    (returnFocus: boolean) => {
+      refocus.current = returnFocus
+      setOpen(false)
+      setQuery('')
+      clearPos()
+    },
+    [clearPos],
+  )
 
   const openList = () => {
     if (disabled) return
-    const sheet = typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches
+    const sheet = isPhoneNow()
     setMode(sheet ? 'sheet' : 'popup')
     // Placed before it shows, so the search box is visible (and can take focus) on the first paint.
     if (!sheet) place()
@@ -338,86 +245,7 @@ export function AccountSelect({
     close(true)
   }
 
-  // Desktop: the popup sits under the trigger, or over it when there is more room above, inside the viewport.
-  const place = useCallback(() => {
-    const trigger = triggerRef.current
-    if (!trigger) return
-    const r = trigger.getBoundingClientRect()
-    const vw = document.documentElement.clientWidth
-    const vh = window.innerHeight
-    const below = vh - r.bottom - GAP - EDGE
-    const above = r.top - GAP - EDGE
-    const up = below < Math.min(POPUP_MAX, 240) && above > below
-    const maxHeight = Math.max(POPUP_MIN, Math.min(POPUP_MAX, up ? above : below))
-    const width = Math.min(Math.max(r.width, POPUP_WIDTH_MIN), vw - 2 * EDGE)
-    const left = Math.min(Math.max(EDGE, r.left), vw - width - EDGE)
-    setPos(up ? { left, width, maxHeight, bottom: vh - r.top + GAP } : { left, width, maxHeight, top: r.bottom + GAP })
-  }, [])
-
-  // While open: focus in the search box, one Escape closes only the list, and on a phone the sheet is modal (the
-  // rest is inert and the surface's Tab trap is suspended). Undone on close, and focus goes back to the trigger.
-  useLayoutEffect(() => {
-    if (!open) return
-    const trigger = triggerRef.current
-    const made: Element[] = []
-    let resume: (() => void) | null = null
-    if (mode === 'sheet') {
-      resume = host?.suspendTrap() ?? null
-      for (let el: Element | null = sheetRef.current; el && el.parentElement && el !== document.body; el = el.parentElement) {
-        for (const sibling of Array.from(el.parentElement.children)) {
-          if (sibling === el || NEVER_INERT.has(sibling.tagName) || sibling.hasAttribute('inert')) continue
-          sibling.setAttribute('inert', '')
-          made.push(sibling)
-        }
-      }
-    } else {
-      place()
-    }
-    searchRef.current?.focus({ preventScroll: true })
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      event.preventDefault()
-      closeRef.current(true)
-    }
-    document.addEventListener('keydown', onKey, { capture: true })
-    return () => {
-      document.removeEventListener('keydown', onKey, { capture: true })
-      // Inert off first: an inert element can't take focus back.
-      for (const el of made) el.removeAttribute('inert')
-      resume?.()
-      if (refocus.current && trigger?.isConnected) trigger.focus({ preventScroll: true })
-      refocus.current = false
-    }
-  }, [open, mode, host, place])
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(PHONE)
-    const update = () => setPhone(media.matches)
-    update()
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
-
-  // Desktop: a press outside the popup and the trigger closes it, changing nothing; scrolling and resizing move it.
-  useEffect(() => {
-    if (!open || mode !== 'popup') return
-    const onDown = (event: PointerEvent) => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (popupRef.current?.contains(target) || triggerRef.current?.contains(target)) return
-      closeRef.current(false)
-    }
-    document.addEventListener('pointerdown', onDown, { capture: true })
-    window.addEventListener('scroll', place, { capture: true })
-    window.addEventListener('resize', place)
-    return () => {
-      document.removeEventListener('pointerdown', onDown, { capture: true })
-      window.removeEventListener('scroll', place, { capture: true })
-      window.removeEventListener('resize', place)
-    }
-  }, [open, mode, place])
+  useOverlayEffects({ open, mode, host, triggerRef, focusRef: searchRef, popupRef, sheetRef, refocus, close, place })
 
   // The active option scrolls into view (its scroll margin clears the sticky headings).
   useEffect(() => {
@@ -448,7 +276,7 @@ export function AccountSelect({
       flushSync(() => {
         setOpen(false)
         setQuery('')
-        setPos(null)
+        clearPos()
       })
     }
   }
@@ -457,29 +285,6 @@ export function AccountSelect({
     if (open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
     event.preventDefault()
     openList()
-  }
-
-  // The phone sheet owns Tab: it cycles through the sheet's own controls.
-  const trapSheetTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
-    const items = Array.from(sheetRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!first || !last) {
-      event.preventDefault()
-      return
-    }
-    const focused = document.activeElement
-    if (!sheetRef.current?.contains(focused)) {
-      event.preventDefault()
-      first.focus()
-    } else if (event.shiftKey && focused === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && focused === last) {
-      event.preventDefault()
-      first.focus()
-    }
   }
 
   const rowLabel = (row: Row): string =>
@@ -615,29 +420,9 @@ export function AccountSelect({
           portalTarget,
         )
       : createPortal(
-          // On the body (no surface's host) the sheet stacks as a page dialog does (z-50), over the app's navigation.
-          <div ref={sheetRef} data-account-select-sheet="" className={`fixed inset-0 ${host ? 'z-10' : 'z-50'}`}>
-            <div className="absolute inset-0 bg-scrim/60" aria-hidden="true" onClick={() => close(true)} />
-            <div
-              id={sheetId}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={sheetTitleId}
-              onKeyDown={trapSheetTab}
-              className="absolute inset-x-0 bottom-0 flex flex-col rounded-t-lg bg-surface shadow-dialog"
-              style={{ maxHeight: '85vh' }}
-            >
-              <h2 id={sheetTitleId} className="px-4 pb-2 pt-4 text-lg font-semibold text-ink">
-                {label}
-              </h2>
-              {list}
-              <div className="safe-area-bottom border-t border-line px-4 py-3">
-                <Button variant="primary" className="w-full" onClick={() => close(true)} data-account-select-done="">
-                  Done
-                </Button>
-              </div>
-            </div>
-          </div>,
+          <AccountSheet sheetRef={sheetRef} sheetId={sheetId} titleId={sheetTitleId} label={label} onClose={() => close(true)} onHost={host !== null}>
+            {list}
+          </AccountSheet>,
           portalTarget,
         )
 
