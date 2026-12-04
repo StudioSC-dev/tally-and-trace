@@ -157,6 +157,10 @@ export function useOverlayEffects({ open, mode, host, triggerRef, focusRef, popu
   }, [open, mode, place, popupRef, triggerRef])
 }
 
+/** The controls inside `container` that Tab reaches, in order. */
+export const focusablesIn = (container: HTMLElement | null): HTMLElement[] =>
+  Array.from(container?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
+
 /** The phone sheet owns Tab: it cycles through the sheet's own controls. */
 export function trapSheetTab(event: ReactKeyboardEvent<HTMLElement>, sheet: HTMLElement | null): void {
   if (event.key !== 'Tab') return
