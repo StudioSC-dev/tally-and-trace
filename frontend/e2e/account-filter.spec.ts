@@ -212,8 +212,11 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
 
 // ─── AC2: saved ids outside the options ─────────────────────────────────────────────────────────
 
-/** The Dining out envelope saved with Maya and account 9, which the household no longer has. */
-async function openDiningBudgets(page: Page): Promise<{ api: ApiMock; dining: Allocation; editDining: () => Promise<Locator> }> {
+/** The Dining out envelope saved with `accountIds`: by default Maya and account 9, which the household no longer has. */
+async function openDiningBudgets(
+  page: Page,
+  accountIds: number[] = [maya.id, 9],
+): Promise<{ api: ApiMock; dining: Allocation; editDining: () => Promise<Locator> }> {
   const dining = savedAllocation({
     id: 66,
     name: 'Dining out',
@@ -224,7 +227,7 @@ async function openDiningBudgets(page: Page): Promise<{ api: ApiMock; dining: Al
     period_frequency: 'monthly',
     period_start: '2026-03-01',
     period_end: '2026-03-31',
-    configuration: { category_ids: [23], account_ids: [maya.id, 9] },
+    configuration: { category_ids: [23], account_ids: accountIds },
   })
   const data: HouseholdData = { ...world, allocations: world.allocations.map((a): Allocation => (a.id === dining.id ? dining : a)) }
   const api = await openAllocations(page, 'budgets', data)
@@ -275,6 +278,28 @@ test('AC2 on a phone removing an unavailable account with Space keeps focus in t
   await page.keyboard.press('Space')
   await expect(sheet.locator('[data-account-option="unlisted"]')).toHaveCount(0)
   await expect(sheet.locator(':focus')).toHaveCount(1)
+  const stops = await sheet.locator('input:not([disabled]), button:not([disabled])').count()
+  for (let i = 0; i <= stops; i++) {
+    await page.keyboard.press('Tab')
+    await expect(sheet.locator(':focus')).toHaveCount(1)
+  }
+})
+
+test('AC2 on a phone removing the only unavailable account with Space focuses the first account row, not a group checkbox', async ({ page }) => {
+  test.skip(!isPhone(page), 'the phone sheet')
+  // Only account 9 saved, no recents and no main account: the list has no Recent group, so a group heading comes next.
+  const { editDining } = await openDiningBudgets(page, [9])
+  const form = await editDining()
+  const trigger = accountTrigger(form, 'budget_account_ids')
+  const list = await openAccountList(form, 'budget_account_ids')
+  const sheet = await surfaceOf(trigger)
+  await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
+  const firstRow = list.locator('[data-account-option="option"]').first()
+  const firstName = await firstRow.locator('[data-account-option-name]').textContent()
+  await sheet.locator('[data-account-option="unlisted"]').getByRole('checkbox', { name: 'Inactive account 9' }).focus()
+  await page.keyboard.press('Space')
+  await expect(sheet.locator('[data-account-option="unlisted"]')).toHaveCount(0)
+  await expect(checkOf(list, firstName ?? '')).toBeFocused()
   const stops = await sheet.locator('input:not([disabled]), button:not([disabled])').count()
   for (let i = 0; i <= stops; i++) {
     await page.keyboard.press('Tab')

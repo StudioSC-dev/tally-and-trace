@@ -271,7 +271,10 @@ export function AccountMultiSelect({
           checked={selected.has(u.id)}
           onChange={(event) => {
             if (!event.target.checked) {
-              const checks = Array.from(listRef.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])
+              // Account rows only (never a group checkbox), and only the ones shown (not in a collapsed group).
+              const checks = Array.from(listRef.current?.querySelectorAll<HTMLInputElement>('[data-account-option] [data-account-check]') ?? []).filter(
+                (el) => el === event.target || el.getClientRects().length > 0,
+              )
               const at = checks.indexOf(event.target)
               refocusAfterRemove.current = { from: event.target, to: checks[at + 1] ?? checks[at - 1] ?? null }
             }
