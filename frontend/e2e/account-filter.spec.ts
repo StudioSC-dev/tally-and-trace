@@ -454,6 +454,50 @@ test.describe('AC3 group headings stay in view', () => {
       await expect.poll(async () => (await seenIn(row)).top, `a focused ${key} row is below its heading`).toBeGreaterThanOrEqual(heading.bottom - 0.5)
     }
   })
+
+  test('AC3 the Shared heading controls stay tappable while a Shared subgroup heading scrolls out under it', async ({ page }) => {
+    const credit = (i: number): Account =>
+      acct({
+        id: 800 + i,
+        name: `Joint card ${i}`,
+        account_type: 'credit',
+        balance: -100,
+        credit_limit: 5000,
+        my_role: 'editor' as const,
+        is_shared: null,
+        owner_id: 2,
+        owner_name: 'Jun R.',
+        permissions: editorPerms,
+      })
+    await openFilter(page, { ...tall, accounts: [...tall.accounts, ...Array.from({ length: 14 }, (_, i) => credit(i + 1))] })
+    const list = await openAccountList(body(page), 'filter_accounts')
+    const subgroup = list.locator('[data-account-group="shared:debit"]')
+    expect(await list.locator('[data-account-group^="shared:"]').count(), 'Shared has more than one subgroup').toBeGreaterThan(1)
+    expect(await list.evaluate((el) => el.clientHeight), 'the first Shared subgroup is taller than the list').toBeLessThan(await subgroup.evaluate((el) => el.getBoundingClientRect().height))
+    // Scroll so the first subgroup's bottom sits 50px under the list's top: its outgoing heading is pushed across the Shared heading.
+    await subgroup.evaluate((el) => {
+      const box = el.closest('[data-account-select-list]')
+      if (!(box instanceof HTMLElement)) return
+      box.scrollTop += el.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + 50)
+    })
+    const parent = headingOf(list, 'shared')
+    const child = await headingOf(list, 'shared:debit').boundingBox()
+    const top = (await parent.boundingBox())?.y ?? 0
+    expect(child?.y ?? 0, 'the outgoing subgroup heading is crossing the Shared heading').toBeLessThan(top + 44)
+    const hits = await parent.evaluate((legend) => {
+      const check = legend.querySelector('input[type="checkbox"]')
+      const toggle = legend.querySelector('[data-account-group-toggle]')
+      const at = (el: Element | null): boolean => {
+        if (el === null) return false
+        const r = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return hit !== null && (hit === el || el.contains(hit) || el.closest('label')?.contains(hit) === true)
+      }
+      return { check: at(check), toggle: at(toggle) }
+    })
+    expect(hits.check, 'the All Shared checkbox takes the tap').toBe(true)
+    expect(hits.toggle, 'the Shared collapse button takes the tap').toBe(true)
+  })
 })
 
 // ─── AC4: Only and Clear ────────────────────────────────────────────────────────────────────────

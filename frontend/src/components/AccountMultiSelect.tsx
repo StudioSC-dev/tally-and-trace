@@ -304,7 +304,7 @@ export function AccountMultiSelect({
     return (
       <fieldset key={b.key} data-account-group={b.key} aria-labelledby={headingId} className={`m-0 min-w-0 border-0 p-0${b.depth > 0 ? ' pl-3' : ''}`}>
         <legend
-          className={`sticky ${b.depth > 0 ? 'top-11' : 'top-0'} z-10 flex w-full min-h-11 items-center bg-surface p-0 pr-1`}
+          className={`sticky ${b.depth > 0 ? 'top-11 z-10' : 'top-0 z-20'} flex w-full min-h-11 items-center bg-surface p-0 pr-1`}
           data-account-group-heading={b.key}
         >
           <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 pl-3 pr-2">
