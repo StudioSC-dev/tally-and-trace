@@ -308,6 +308,19 @@ test('AC2 on a phone removing the only unavailable account with Space focuses th
   }
 })
 
+test('AC2 a search that matches only an unavailable saved account shows its row and announces 1 match', async ({ page }) => {
+  const { editDining } = await openDiningBudgets(page)
+  const form = await editDining()
+  const trigger = accountTrigger(form, 'budget_account_ids')
+  const list = await openAccountList(form, 'budget_account_ids')
+  const surface = await surfaceOf(trigger)
+  await surface.locator('[data-account-select-search]').fill('Inactive account')
+  await expect(list.locator('[data-account-option="unlisted"]').getByRole('checkbox', { name: 'Inactive account 9' })).toBeVisible()
+  await expect(list.locator('[data-account-option="option"]')).toHaveCount(0)
+  await expect(surface.locator('[data-account-select-status]')).toHaveText('1 match')
+  await expect(surface.locator('[data-account-select-no-matches]')).toHaveCount(0)
+})
+
 // ─── AC3: group checkboxes, search scope and collapsing ─────────────────────────────────────────
 
 test.describe('AC3 group checkboxes', () => {

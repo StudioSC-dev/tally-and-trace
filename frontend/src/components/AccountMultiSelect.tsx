@@ -348,7 +348,9 @@ export function AccountMultiSelect({
 
   const recentHeadingId = `${baseId}-h-recent`
   const nothing = options.length === 0 && unlisted.length === 0
-  const status = q === '' ? '' : filtered.count === 0 ? 'No matches' : `${filtered.count} ${filtered.count === 1 ? 'match' : 'matches'}`
+  // The matches: the offered accounts and the saved ids outside them (each listed when it matches too).
+  const matches = filtered.count + unlistedShown.length
+  const status = q === '' ? '' : matches === 0 ? 'No matches' : `${matches} ${matches === 1 ? 'match' : 'matches'}`
 
   const list = (
     <>
@@ -380,7 +382,7 @@ export function AccountMultiSelect({
           No accounts
         </p>
       )}
-      {!nothing && q !== '' && filtered.count === 0 && unlistedShown.length === 0 && (
+      {!nothing && q !== '' && matches === 0 && (
         <p className="px-4 py-3 text-sm text-muted" data-account-select-no-matches="">
           No matches
         </p>
