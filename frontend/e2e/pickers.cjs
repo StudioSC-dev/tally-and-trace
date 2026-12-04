@@ -956,8 +956,9 @@ async function scenarioG2(browser) {
       const got = { multi: await group.getAttribute('data-account-multi'), offered: (await accountOptions(group)).length }
       return (got.multi !== null && got.offered === 15) || JSON.stringify(got)
     })
-    await pick(group, 'P Wise USD')
+    // Picked out of fixture order, so the order sent is the order picked.
     await pick(group, 'P Cash')
+    await pick(group, 'P Wise USD')
     // Reopened with a selection, the list leads with Recent (the selection at open, D4) before the type groups.
     const list = await openAccountList(group)
     await h.check('g2.recent-first', 'B', async () => {
@@ -965,7 +966,7 @@ async function scenarioG2(browser) {
         first: await list.locator('[data-account-group-heading]').first().getAttribute('data-account-group-heading'),
         lead: await list.locator('[data-account-group="recent"] [data-account-option]').evaluateAll((els) => els.slice(0, 2).map((el) => Number(el.getAttribute('data-account-id')))),
       }
-      return (got.first === 'recent' && JSON.stringify(got.lead) === JSON.stringify([acct['P Wise USD'].id, acct['P Cash'].id])) || JSON.stringify(got)
+      return (got.first === 'recent' && JSON.stringify(got.lead) === JSON.stringify([acct['P Cash'].id, acct['P Wise USD'].id])) || JSON.stringify(got)
     })
     await h.check('g2.headings', 'B', async () => {
       const got = await list
@@ -984,7 +985,7 @@ async function scenarioG2(browser) {
     await h.check('g2.post-body-account-ids', 'B', async () => {
       const ids = creates.length === 1 ? (creates[0]?.configuration?.account_ids ?? null) : null
       // The ids in the order picked.
-      const want = [acct['P Wise USD'].id, acct['P Cash'].id]
+      const want = [acct['P Cash'].id, acct['P Wise USD'].id]
       return JSON.stringify(ids) === JSON.stringify(want) || `posts ${creates.length}, body ${JSON.stringify(creates[0])}`
     })
   } finally {
