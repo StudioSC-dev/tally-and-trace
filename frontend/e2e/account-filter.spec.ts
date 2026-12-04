@@ -381,6 +381,36 @@ test('AC4 Only keeps that account alone and Clear empties the selection, each na
   await expect(filterTrigger(page).locator('[data-account-multi-value]')).toHaveText('All accounts')
 })
 
+test('AC4 Clear pressed with Enter or Space moves focus to Done and focus stays in the open filter', async ({ page }) => {
+  await openFilter(page)
+  const trigger = filterTrigger(page)
+  for (const key of ['Enter', 'Space'] as const) {
+    await chooseAccount(body(page), 'filter_accounts', ['Maya', 'GCash'])
+    await trigger.click()
+    const surface = await surfaceOf(trigger)
+    const clear = surface.getByRole('button', { name: 'Clear', exact: true })
+    await clear.focus()
+    await page.keyboard.press(key)
+    await expect(clear).toBeDisabled()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(surface.getByRole('button', { name: 'Done', exact: true }), `Done has focus after ${key}`).toBeFocused()
+    if (isPhone(page)) {
+      // The sheet still sees Tab: it cycles inside the sheet both ways.
+      const stops = await surface.locator('input:not([disabled]), button:not([disabled])').count()
+      for (const step of ['Tab', 'Shift+Tab'] as const) {
+        for (let i = 0; i <= stops; i++) {
+          await page.keyboard.press(step)
+          await expect(surface.locator(':focus'), `${step} ${i} stays in the sheet`).toHaveCount(1)
+        }
+      }
+    } else {
+      await page.keyboard.press('Shift+Tab')
+      await expect(surface.locator(':focus'), 'Shift+Tab stays in the popup').toHaveCount(1)
+    }
+    await closeAccountList(body(page), 'filter_accounts')
+  }
+})
+
 // ─── AC5: the closed trigger ────────────────────────────────────────────────────────────────────
 
 test('AC5 the closed trigger shows up to three logos of the selected accounts in the order picked and their count', async ({ page }) => {

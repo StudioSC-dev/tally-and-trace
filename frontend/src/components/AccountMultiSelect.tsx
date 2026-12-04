@@ -121,6 +121,7 @@ export function AccountMultiSelect({
   const searchRef = useRef<HTMLInputElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
+  const doneRef = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
   // A removed unavailable-account row takes its focus with it: the row's neighbour (or the search box) gets it instead.
@@ -396,10 +397,19 @@ export function AccountMultiSelect({
 
   const footer = (
     <div className="flex items-center justify-between gap-2">
-      <Button variant="quiet" disabled={value.length === 0} onClick={() => commit([])} data-account-select-clear="">
+      <Button
+        variant="quiet"
+        disabled={value.length === 0}
+        onClick={() => {
+          // Clear disables itself: focus moves to Done first, so it never drops out of the open list.
+          doneRef.current?.focus()
+          commit([])
+        }}
+        data-account-select-clear=""
+      >
         Clear
       </Button>
-      <Button variant="primary" className={mode === 'sheet' ? 'flex-1' : undefined} onClick={() => close(true)} data-account-select-done="">
+      <Button ref={doneRef} variant="primary" className={mode === 'sheet' ? 'flex-1' : undefined} onClick={() => close(true)} data-account-select-done="">
         Done
       </Button>
     </div>
