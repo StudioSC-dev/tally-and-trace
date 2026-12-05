@@ -2897,7 +2897,11 @@ export interface StatementDatesMovedRow {
   /** The transaction's day (`YYYY-MM-DD`). */
   day: string
   description: string
-  amount: number
+  /** In the card's currency; null for a foreign charge with no stored rate (see `original_*`). */
+  amount: number | null
+  /** The charge in its own currency; set only when `amount` is null. */
+  original_amount?: number | null
+  original_currency?: string | null
   from_close: string
   to_close: string
 }

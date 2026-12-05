@@ -436,6 +436,22 @@ test.describe('per-statement dates on the card page', () => {
     })
   }
 
+  test('a moved foreign charge with no rate shows in its own currency', async ({ page }) => {
+    await openApp(page, (call) => {
+      const base = closeNov3(call.body.dry_run !== false)
+      return {
+        status: 200,
+        body: {
+          ...base,
+          moved_rows: [{ transaction_id: 33, day: '2026-11-03', description: 'Hotel', amount: null, original_amount: 120, original_currency: 'USD', from_close: open.close, to_close: '2026-11-03' }],
+        },
+      }
+    })
+    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await page.getByTestId('statement-dates-close').fill('2026-11-03')
+    await expect(page.getByTestId('statement-dates-moved-row')).toContainText('Hotel · USD 120.00 (no exchange rate yet) moves')
+  })
+
   test('go back to the usual dates', async ({ page }) => {
     let world: World | null = null
     const { calls, world: held } = await openApp(page, (call) => {

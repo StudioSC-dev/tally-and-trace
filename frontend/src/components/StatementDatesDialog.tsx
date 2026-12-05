@@ -10,6 +10,7 @@ import { apiErrorMessage } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import { formatSigned } from '../utils/amount'
+import { formatCoded } from '../utils/fx'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -20,6 +21,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 /** "Oct 4" for a `YYYY-MM-DD` day; anything else as it is. */
 const dayLabel = (value: string): string =>
   DAY.test(value) ? `${MONTHS[Number(value.slice(5, 7)) - 1] ?? ''} ${Number(value.slice(8, 10))}` : value
+
+/** A moved row's amount: the card's currency, or the charge's own with a note when it has no stored rate. */
+function movedAmount(row: StatementDatesReport['moved_rows'][number], currency: CurrencyCode): string {
+  if (row.amount !== null) return formatSigned(row.amount, currency)
+  if (row.original_amount == null || !row.original_currency) return 'a foreign charge (no exchange rate yet)'
+  return `${formatCoded(row.original_amount, row.original_currency as CurrencyCode)} (no exchange rate yet)`
+}
 
 /** What the two date inputs hold. `usual` is "Go back to the usual dates": both go back to the card's own. */
 export interface DatesDraft {
@@ -165,7 +173,7 @@ export function StatementDatesView(props: ViewProps) {
               <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
                 {report.moved_rows.map((row) => (
                   <li key={row.transaction_id} data-testid="statement-dates-moved-row">
-                    {dayLabel(row.day)} · {row.description} · {formatSigned(row.amount, currency)} moves from the {dayLabel(row.from_close)} statement to the {dayLabel(row.to_close)} one
+                    {dayLabel(row.day)} · {row.description} · {movedAmount(row, currency)} moves from the {dayLabel(row.from_close)} statement to the {dayLabel(row.to_close)} one
                   </li>
                 ))}
               </ul>

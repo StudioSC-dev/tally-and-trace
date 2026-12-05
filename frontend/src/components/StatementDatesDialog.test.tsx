@@ -107,6 +107,19 @@ describe('StatementDatesView', () => {
     expect(confirmDisabled(plain)).toBe(false)
   })
 
+  it('a moved row with no stored rate shows the charge in its own currency', () => {
+    const html = render({
+      kind: 'review',
+      report: report({
+        moved_rows: [
+          { transaction_id: 12, day: '2026-10-03', description: 'Hotel', amount: null, original_amount: 120, original_currency: 'USD', from_close: '2026-10-02', to_close: '2026-10-03' },
+        ],
+      }),
+    })
+    expect(html).toContain('Hotel')
+    expect(html).toMatch(/120\.00[^<]*\(no exchange rate yet\) moves from the Oct 2 statement to the Oct 3 one/)
+  })
+
   it('a refused report shows its reasons and cannot be saved', () => {
     const html = render({ kind: 'refused', report: report({ refused: true, reasons: ['The close must stay in its month.'] }) })
     expect(html).toContain('The close must stay in its month.')
