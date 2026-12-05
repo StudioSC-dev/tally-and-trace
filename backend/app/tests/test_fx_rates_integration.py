@@ -49,7 +49,8 @@ def test_fx_rates_follows_received_amount_on_the_single_head():
 
 
 def test_every_currency_has_a_seed_row():
-    assert set(SEED) == {c.value for c in CurrencyType}
+    # TWD was added later, by its own migration (a8c2e4f6b1d9) that seeds its row.
+    assert set(SEED) | {"TWD"} == {c.value for c in CurrencyType}
 
 
 @pytest.fixture
@@ -96,7 +97,7 @@ def test_fx_rates_upgrade_seeds_ten_rows_and_downgrades(scratch_url):
             assert {r.currency: r.per_usd for r in rows} == SEED
             assert {(r.as_of, r.fetched_at, r.source) for r in rows} == {
                 (date(2026, 10, 12), EPOCH, SOURCE)}
-            assert {r.currency for r in rows} == {c.value for c in CurrencyType}
+            assert {r.currency for r in rows} == {c.value for c in CurrencyType} - {"TWD"}
 
         _alembic(scratch_url, "downgrade", PREVIOUS)
         with engine.begin() as c:
@@ -155,7 +156,8 @@ def test_refresh_task_writes_through_its_own_session(scratch_url, monkeypatch):
         def fetch(self):
             Provider.calls += 1
             return {c.value: (Decimal("2") if c.value != "USD" else Decimal("1"),
-                              date(2026, 11, 1)) for c in CurrencyType}
+                              date(2026, 11, 1)) for c in CurrencyType
+                    if c.value in SEED}  # the database is at FX, before TWD's row existed
 
     now = datetime(2026, 11, 2, 0, 0)
     refresher = fx.Refresher(provider=Provider(), clock=lambda: now,
