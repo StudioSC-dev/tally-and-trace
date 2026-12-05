@@ -13,6 +13,7 @@ export function getCurrencyLogoSymbol(currencyCode?: string): string {
     case 'CHF': return 'CHF'
     case 'CNY': return '¥'
     case 'SGD': return 'S$'
+    case 'TWD': return 'NT$'
     default: return '₱'
   }
 }
@@ -28,6 +29,7 @@ export type CurrencyCode =
   | 'CHF'
   | 'CNY'
   | 'SGD'
+  | 'TWD'
 
 export interface CurrencyConfig {
   symbol: string
@@ -108,6 +110,13 @@ export const CURRENCY_CONFIGS: Record<CurrencyCode, CurrencyConfig> = {
     thousandsSeparator: ',',
     decimalSeparator: '.',
   },
+  TWD: {
+    symbol: 'NT$',
+    position: 'before',
+    decimalPlaces: 2,
+    thousandsSeparator: ',',
+    decimalSeparator: '.',
+  },
 }
 
 /**
@@ -163,4 +172,5 @@ export const SUPPORTED_CURRENCIES: CurrencyCode[] = [
   'CHF',
   'CNY',
   'SGD',
+  'TWD',
 ]
