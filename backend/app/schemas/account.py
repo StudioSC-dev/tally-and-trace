@@ -157,6 +157,13 @@ class AccountFields(AccountBase):
         from_attributes = True
 
 
+class StatementCloseOut(BaseModel):
+    """A statement's close as the bank printed it (STU-827): ``month`` "YYYY-MM"
+    is the month it closes in, ``close`` the actual close in that month."""
+    month: str
+    close: date
+
+
 class DirectAccountResponse(AccountFields):
     """An account as a caller with a direct role sees it.
 
@@ -165,6 +172,8 @@ class DirectAccountResponse(AccountFields):
     the loan terms and ``auto_post_enabled`` are null unless ``my_role`` is "owner" or "admin". ``is_shared``
     is set only for the owner (true when the account has an account share or
     carries the owner's Household tag); null for every other role.
+    ``statement_closes`` lists a credit card's moved statement closes, oldest
+    first (``[]`` for none); null for any other account.
     """
     my_role: Literal["owner", "admin", "editor", "viewer"]
     permissions: AccountPermissions
@@ -172,6 +181,7 @@ class DirectAccountResponse(AccountFields):
     owner_id: int
     owner_name: Optional[str] = None
     is_shared: Optional[bool] = None
+    statement_closes: Optional[List[StatementCloseOut]] = None
 
 
 class TagViewerAccountResponse(BaseModel):

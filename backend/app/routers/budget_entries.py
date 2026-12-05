@@ -88,7 +88,8 @@ from app.services.recurring_kinds import (
 from app.services.recurrence import (
     DAY_FIELDS, MONTH_FAMILY, DayRuleError, canon, resolve_day_fields,
 )
-from app.services.statements import load_due_overrides, statement_close, statement_due_date
+from app.services.statements import (
+    load_close_overrides, load_due_overrides, statement_close, statement_due_date, usual_close)
 
 router = APIRouter()
 
@@ -381,7 +382,11 @@ def _installment_on_close(db: Session, entry_in: BudgetEntryCreate, sent: dict):
     if sent.get("day_rule") is not None or sent.get("anchor_day") not in (None, close_day):
         raise HTTPException(status_code=422, detail=INSTALLMENT_CLOSE_MESSAGE)
     on = canon(entry_in.next_occurrence)
-    close = statement_close(card, on.date())
+    # The statement holding the day, under the card's actual closes; the entry
+    # stores that month's usual close (its nominal date), and a moved close
+    # makes it effective on the actual one (``payment_dates.load_close_moves``).
+    actual = statement_close(card, on.date(), closes=load_close_overrides(db, [card.id])[card.id])
+    close = usual_close(close_day, actual.year, actual.month)
     return on.replace(year=close.year, month=close.month, day=close.day), {
         "anchor_day": close_day}
 
@@ -1252,9 +1257,11 @@ def set_occurrence_date(
                                 overlap=body.mode == "overlap")
         result = {"occurrence_date": day, "effective_date": body.effective_date}
     if card is not None:
+        closes = load_close_overrides(db, [card.id])[card.id]
         due = statement_due_date(card, body.effective_date,
-                                 due_overrides=load_due_overrides(db, [card.id])[card.id])
-        result["statement_close"] = statement_close(card, body.effective_date)
+                                 due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                 closes=closes)
+        result["statement_close"] = statement_close(card, body.effective_date, closes=closes)
         result["statement_due"] = due.date() if due is not None else None
     db.commit()
     return result

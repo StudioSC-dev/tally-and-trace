@@ -105,7 +105,8 @@ from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry, BudgetEntryType
 from app.models.transaction import Transaction, TransactionType, pending_face
 from app.services.statements import (
-    iter_cycles_from, load_due_overrides, on_statement, resolve_cycle_fields, statement_day,
+    iter_cycles_from, load_close_overrides, load_due_overrides, on_statement,
+    resolve_cycle_fields, statement_day,
 )
 
 ZERO = Decimal("0")
@@ -466,7 +467,8 @@ def _card_household_cover(db: Session, card: Account, paying_ids: set, start: da
     today = start.date()
     days = [statement_day(line, today) for line in [*lines, *projected]]
     cycles = list(iter_cycles_from(card, min(days), datetime.min, through=max(days),
-                                   due_overrides=load_due_overrides(db, [card.id])[card.id]))
+                                   due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                   closes=load_close_overrides(db, [card.id])[card.id]))
     paying = [(when, amount, src in paying_ids and readable(row))
               for when, amount, src, row in payments]
     owed, in_scope = _settle_with_sources(cycles, lines, paying, projected, recurring,

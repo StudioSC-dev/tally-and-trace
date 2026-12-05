@@ -119,7 +119,7 @@ class Steps:
         if row is None:
             return
         card = self.db.get(Account, row.account_id)
-        close = statement_close(card, row.transaction_date.date())
+        close = statement_close(card, row.transaction_date.date(), closes={})
         if close is not None:
             row.posting_date = datetime.combine(close, time()) + timedelta(
                 days=self.rng.randint(-1, 5), hours=self.rng.choice([0, 17]))
@@ -172,13 +172,14 @@ class Steps:
             self.db.delete(self.rng.choice(existing))
             return
         cycles = list(iter_cycles_from(card, today - timedelta(days=400), datetime.min,
-                                       through=today + timedelta(days=40), due_overrides={}))
+                                       through=today + timedelta(days=40), due_overrides={},
+                                       closes={}))
         cycle = self.rng.choice(cycles)
         close = cycle["close"].date()
         due = max(cycle["computed_due"].date() + timedelta(days=self.rng.randint(-3, 3)),
                   close + timedelta(days=1))
         overrides = load_due_overrides(self.db, [card.id])[card.id]
-        if close in overrides or due_override_conflicts(card, {**overrides, close: due}):
+        if close in overrides or due_override_conflicts(card, {**overrides, close: due}, closes={}):
             return
         self.db.add(CardStatementDueOverride(account_id=card.id, statement_close=close,
                                              due_date=due, created_by_actor=self.owner))

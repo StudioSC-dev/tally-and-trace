@@ -48,7 +48,8 @@ from app.services import forecast as fc
 from app.services.fx import FxRates, get_fx
 from app.services.minimum_due import statement_minimums
 from app.services.statements import (
-    computed_due, due_in_order, load_due_overrides, resolve_cycle_fields, statement_close,
+    computed_due, due_in_order, load_close_overrides, load_due_overrides, resolve_cycle_fields,
+    statement_close,
     open_cycle_summary, statement_lines, statement_summaries,
 )
 
@@ -196,7 +197,8 @@ def get_card_credit(
         "rule": rule.model_dump(mode="json") if rule is not None else None,
         "statements": card_statements(db, current_user, card, fx, redactor, unposted),
         "open_cycle": card_credit.open_cycle(
-            card, manila_today(), due_overrides=load_due_overrides(db, [card.id])[card.id]),
+            card, manila_today(), due_overrides=load_due_overrides(db, [card.id])[card.id],
+            closes=load_close_overrides(db, [card.id])[card.id]),
         "unposted": card_credit.unposted_summary(unposted),
     }
 
@@ -384,9 +386,9 @@ def reconcile_statement(
         reconciliation=applied.reconciliation), model=ReconcileOut)
 
 
-def _closed_statement(card: Account, close_date: str) -> date:
-    """``close_date`` as a date, when it is the close of one of the card's
-    statements and before Manila's today (a closed statement); else 422.
+def _closed_statement(db: Session, card: Account, close_date: str) -> date:
+    """``close_date`` as a date, when it is the (actual) close of one of the
+    card's statements and before Manila's today (a closed statement); else 422.
     400 for a card without cycle settings."""
     if resolve_cycle_fields(card) is None:
         raise HTTPException(status_code=400,
@@ -395,7 +397,8 @@ def _closed_statement(card: Account, close_date: str) -> date:
         day = date.fromisoformat(close_date)
     except ValueError:
         day = None
-    if day is None or statement_close(card, day) != day or day >= manila_today():
+    closes = load_close_overrides(db, [card.id])[card.id]
+    if day is None or statement_close(card, day, closes=closes) != day or day >= manila_today():
         raise HTTPException(status_code=422, detail="Not a closed statement of this card")
     return day
 
@@ -418,7 +421,7 @@ def set_statement_minimum(
     statement closed before Manila's today. Returns ``{close_date, amount}``.
     """
     card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(card, close_date)
+    day = _closed_statement(db, card, close_date)
     reconcile.store_minimum(db, card, day, body.amount, current_user.id)
     db.commit()
     return {"close_date": day.isoformat(), "amount": _amount(body.amount)}
@@ -437,7 +440,7 @@ def clear_statement_minimum(
     was entered.
     """
     card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(card, close_date)
+    day = _closed_statement(db, card, close_date)
     db.query(CardStatementMinimum).filter(
         CardStatementMinimum.account_id == card.id,
         CardStatementMinimum.statement_close == day,
@@ -446,8 +449,8 @@ def clear_statement_minimum(
     return Response(status_code=204)
 
 
-def _due_statement(card: Account, close_date: str) -> date:
-    """``close_date`` as a date, when it is the close of one of the card's
+def _due_statement(db: Session, card: Account, close_date: str) -> date:
+    """``close_date`` as a date, when it is the (actual) close of one of the card's
     statements that is closed (before Manila's today) or one of the next
     ``DUE_FUTURE_CYCLES`` not yet closed; else 422. 400 for a card without
     cycle settings."""
@@ -459,14 +462,15 @@ def _due_statement(card: Account, close_date: str) -> date:
     except ValueError:
         day = None
     today = manila_today()
-    if day is not None and statement_close(card, day) == day:
+    closes = load_close_overrides(db, [card.id])[card.id]
+    if day is not None and statement_close(card, day, closes=closes) == day:
         if day < today:
             return day
-        upcoming = statement_close(card, today)
+        upcoming = statement_close(card, today, closes=closes)
         for _ in range(DUE_FUTURE_CYCLES):
             if day == upcoming:
                 return day
-            upcoming = statement_close(card, upcoming + timedelta(days=1))
+            upcoming = statement_close(card, upcoming + timedelta(days=1), closes=closes)
     raise HTTPException(status_code=422,
                         detail="Not a closed or upcoming statement of this card")
 
@@ -481,7 +485,7 @@ def _locked_due_statement(db: Session, user: User, account_id: int,
     card = locking.lock_accounts(db, [card.id])[card.id]
     if card.account_type != AccountType.CREDIT:  # converted while this waited for the lock
         raise HTTPException(status_code=400, detail="Only a credit card has available credit")
-    return card, _due_statement(card, close_date)
+    return card, _due_statement(db, card, close_date)
 
 
 @router.put("/{account_id}/statements/{close_date}/due-date")
@@ -528,7 +532,8 @@ def clear_statement_due(
     overrides = load_due_overrides(db, [card.id])[card.id]
     if day in overrides:
         rest = {close: due for close, due in overrides.items() if close != day}
-        if not due_in_order(card, day, rest):
+        if not due_in_order(card, day, rest,
+                            closes=load_close_overrides(db, [card.id])[card.id]):
             raise HTTPException(
                 status_code=409,
                 detail="Clearing it would put this statement's due on or past a neighbouring "

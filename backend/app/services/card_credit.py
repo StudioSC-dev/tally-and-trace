@@ -109,7 +109,8 @@ from app.services.payment_dates import Moved, effective, extend, load_entry_over
 from app.services.recurring_kinds import entry_kind, is_card_installment, is_kind_eligible
 from app.services.walk_limit import walk_capped
 from app.services.statements import (
-    _split_card_rows, iter_cycles_from, load_due_overrides, payment_received,
+    _split_card_rows, iter_cycles_from, load_close_overrides, load_due_overrides,
+    payment_received,
     resolve_cycle_fields, statement_day, statement_history, statement_summaries,
 )
 
@@ -633,14 +634,15 @@ def _group_credit(primary: Account, members: List[Account], parts: List[dict],
     } for card in members}
 
 
-def open_cycle(card: Account, today: date, *, due_overrides) -> Optional[dict]:
+def open_cycle(card: Account, today: date, *, due_overrides, closes) -> Optional[dict]:
     """``{close_date, due_date, due_overridden, computed_due_date}`` of the
     cycle open on ``today`` (its close is today or later), or None for a card
     without cycle settings. ``due_overrides`` is the card's
     ``statements.load_due_overrides`` entry: ``due_date`` is the printed due
-    when one was entered, ``computed_due_date`` the rolled one."""
+    when one was entered, ``computed_due_date`` the rolled one (from the actual
+    close). ``closes`` is its ``statements.load_close_overrides`` entry."""
     cycle = next(iter_cycles_from(card, today, datetime.min, through=today,
-                                  due_overrides=due_overrides), None)
+                                  due_overrides=due_overrides, closes=closes), None)
     if cycle is None:
         return None
     return {"close_date": cycle["close"].date().isoformat(),
@@ -653,7 +655,7 @@ def closed_statements(db: Session, user, card: Account, fx: Optional[FxRates],
                       viewable_ids: Optional[Iterable[int]] = None,
                       card_rows=None, due_overrides=None, *,
                       with_lines: bool = False, stored=None,
-                      today: Optional[date] = None) -> List[dict]:
+                      today: Optional[date] = None, closes=None) -> List[dict]:
     """The card's closed statements, oldest first: ``statement_summaries`` on
     Manila's midnight over the caller's viewable accounts, kept while the close
     is before Manila's today (a statement closing today can still take
@@ -662,8 +664,9 @@ def closed_statements(db: Session, user, card: Account, fx: Optional[FxRates],
     statements in the snapshot (``statements_due``).
 
     ``viewable_ids`` and ``card_rows`` (a ``statements._card_rows`` result
-    covering the card) and ``due_overrides`` (the card's
-    ``statements.load_due_overrides`` entry) let a caller walking many cards
+    covering the card), ``due_overrides`` (the card's
+    ``statements.load_due_overrides`` entry) and ``closes`` (its
+    ``statements.load_close_overrides`` entry) let a caller walking many cards
     look them up once; by default each is read for this card.
 
     Figures only by default; ``with_lines`` reads ``statement_history``
@@ -684,11 +687,12 @@ def closed_statements(db: Session, user, card: Account, fx: Optional[FxRates],
         viewable_ids = viewable_account_ids(db, user)
     if with_lines:
         history = statement_history(db, card, midnight, viewable_ids, fx=fx,
-                                    card_rows=card_rows, due_overrides=due_overrides)
+                                    card_rows=card_rows, due_overrides=due_overrides,
+                                    closes=closes)
     else:
         history = statement_summaries(db, card, midnight, viewable_ids, fx=fx,
                                       card_rows=card_rows, due_overrides=due_overrides,
-                                      stored=stored)
+                                      stored=stored, closes=closes)
     return [s for s in history if s["close"].date() < today]
 
 
@@ -703,7 +707,8 @@ class UnpostedMonth:
 
 
 def unposted_months(db: Session, card: Account, caller,
-                    due_overrides=None, today: Optional[date] = None) -> List[UnpostedMonth]:
+                    due_overrides=None, today: Optional[date] = None,
+                    closes=None) -> List[UnpostedMonth]:
     """The months the card's statements leave out because no recorder has run.
 
     Over the card's active, reviewed card installments (any creator, as
@@ -721,7 +726,9 @@ def unposted_months(db: Session, card: Account, caller,
     Ordered by close, day, then entry id. Counts only, never amounts; the
     callers are the managers' surfaces (``statements_due``, the credit detail).
     ``due`` is the cycle's printed due when one was entered; ``due_overrides``
-    is the card's ``statements.load_due_overrides`` entry, read when None.
+    is the card's ``statements.load_due_overrides`` entry, read when None, and
+    ``closes`` its ``statements.load_close_overrides`` entry, read when None: a
+    month is placed on the cycle of its effective date under the actual closes.
     ``today`` is the request's day (``ctx.today``); ``manila_today()`` by default.
     """
     from app.services.posting import post_plan
@@ -733,6 +740,8 @@ def unposted_months(db: Session, card: Account, caller,
         return []
     if due_overrides is None:
         due_overrides = load_due_overrides(db, [card.id])[card.id]
+    if closes is None:
+        closes = load_close_overrides(db, [card.id])[card.id]
     held = held_occurrences(db, entries, today)
     forced = load_entry_overrides(db, [e.id for e in entries])
     pending = {(entry_id, fc._naive(when).date())
@@ -750,7 +759,7 @@ def unposted_months(db: Session, card: Account, caller,
                 continue
             billed_on = effective(forced.get(entry.id), day)
             cycle = next(iter_cycles_from(card, billed_on, datetime.min, through=billed_on,
-                                          due_overrides=due_overrides), None)
+                                          due_overrides=due_overrides, closes=closes), None)
             if cycle is None or cycle["close"].date() >= today:
                 continue
             out.append(UnpostedMonth(entry_id=entry.id, day=day, close=cycle["close"].date(),
@@ -824,13 +833,15 @@ def statements_due(ctx: RequestContext) -> List[dict]:
     card_rows, stored = (statements_store.read_card_rows(db, cards, viewable_ids, today)
                          if cards else (None, {}))
     overrides = load_due_overrides(db, [c.id for c in cards])
+    closes = load_close_overrides(db, [c.id for c in cards])
     items = []
     for card in sorted(cards, key=lambda a: (a.name, a.id)):
         closed = closed_statements(db, user, card, fx, viewable_ids=viewable_ids,
                                    card_rows=card_rows, due_overrides=overrides[card.id],
-                                   stored=stored.get(card.id), today=today)
+                                   stored=stored.get(card.id), today=today,
+                                   closes=closes[card.id])
         months = unposted_months(db, card, user, due_overrides=overrides[card.id],
-                                 today=today)
+                                 today=today, closes=closes[card.id])
         latest_clear = closed[-1]["clear_through"] if closed else _ZERO
         owed = [s for s in closed if s["owed"] > 0] if latest_clear > 0 else []
         if not owed and not months:
@@ -893,12 +904,13 @@ def amount_due(db: Session, user, cards: List[Account], fx: Optional[FxRates]
     # every row ``unbilled`` sums is among them (it is after the latest close).
     card_rows, stored = statements_store.read_card_rows(db, cards, viewable_ids, today)
     overrides = load_due_overrides(db, ids)
+    closes = load_close_overrides(db, ids)
     by_card, unbilled_sources = card_rows
     out = {}
     for card in cards:
         closed = closed_statements(db, user, card, fx, viewable_ids=viewable_ids,
                                    card_rows=card_rows, due_overrides=overrides[card.id],
-                                   stored=stored.get(card.id))
+                                   stored=stored.get(card.id), closes=closes[card.id])
         latest_clear = closed[-1]["clear_through"] if closed else _ZERO
         owed = [s for s in closed if s["owed"] > 0] if latest_clear > 0 else []
         unbilled = None

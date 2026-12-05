@@ -99,12 +99,16 @@ class Budget(NamedTuple):
 # (``"archive_state":null,"archived":false``, 38 bytes, at these figures; no statement):
 # the budget-entries byte ceilings rose by exactly those bytes per entry listed
 # (owner 15,293 to 15,939, editor 4,447 to 4,637).
+# STU-827 added ``statement_closes`` to every direct-role account (null, or a card's moved
+# closes, ``[]`` at these figures): the accounts lists' byte ceilings rose to the measured
+# result (owner 10,764 to 11,044, editor 1,813 to 1,859, viewer 1,815 to 1,861); it is
+# read with the printed dues, so no statement was added.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_939, 0, 0, 29),
-    ("owner", "accounts"): Budget(12, 10_764, 0, 0, 16),
+    ("owner", "accounts"): Budget(12, 11_044, 0, 0, 16),
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
@@ -113,7 +117,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),
     ("editor", "budget-entries"): Budget(16, 4_637, 0, 0, 10),
-    ("editor", "accounts"): Budget(10, 1_813, 0, 0, 5),
+    ("editor", "accounts"): Budget(10, 1_859, 0, 0, 5),
     ("editor", "transactions"): Budget(14, 8_878, 0, 0, 27),
     ("editor", SUGGESTIONS): Budget(4, 1_492, 0, 0, 1),
     ("editor", "statements"): Budget(14, 47_875, 431, 0, 436),
@@ -121,7 +125,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("viewer", "due"): Budget(56, 30_039, 45, 1, 182),
     ("viewer", "installment-plans"): Budget(9, 61, 0, 0, 5),
     ("viewer", "budget-entries"): Budget(9, 39, 0, 0, 1),
-    ("viewer", "accounts"): Budget(10, 1_815, 0, 0, 5),
+    ("viewer", "accounts"): Budget(10, 1_861, 0, 0, 5),
     ("viewer", "transactions"): Budget(14, 3_824, 0, 0, 21),
     ("viewer", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("viewer", "statements"): Budget(14, 36_670, 427, 0, 434),
@@ -403,7 +407,7 @@ def test_fixture_contains_the_awkward_statement_cases(realistic, sw_db, sw_clien
     for t in sw_db.query(Transaction).filter(Transaction.user_id == owner,
                                               Transaction.posting_date.isnot(None)):
         card = sw_db.get(Account, t.account_id)
-        if t.posting_date.date() > statement_close(card, t.transaction_date.date()):
+        if t.posting_date.date() > statement_close(card, t.transaction_date.date(), closes={}):
             late += 1
     assert late >= 15
 
@@ -423,8 +427,8 @@ def test_fixture_contains_the_awkward_statement_cases(realistic, sw_db, sw_clien
     card_d = sw_db.get(Account, acc["card_d"])
     payments = sw_db.query(Transaction).filter(Transaction.transfer_to_account_id == card_d.id,
                                                Transaction.is_posted.is_(True)).all()
-    assert any(statement_close(card_d, p.transaction_date.date()) == statement_close(card_d, today)
-               for p in payments)
+    assert any(statement_close(card_d, p.transaction_date.date(), closes={})
+               == statement_close(card_d, today, closes={}) for p in payments)
 
     # An unposted foreign-currency charge on a card.
     foreign = sw_db.query(Transaction).filter(

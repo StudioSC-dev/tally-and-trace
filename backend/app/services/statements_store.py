@@ -27,6 +27,9 @@ The design and the operating notes are in ``docs/statements-store.md``. In short
   savepoint and released by rolling back to it once the rows are read, so a
   transaction that reads a card and then writes it never upgrades a shared hold
   (STU-623).
+- A card's moved closes (``card_statement_close_overrides``, STU-827) decide its
+  cycles here as on a read (``_closes``). A write of them bypasses the hook, so
+  it calls ``reset_cards`` in its transaction.
 - ``STATEMENTS_STORE=off`` makes reads replay every row, as before; the write
   hook always runs, so turning the store back on is safe.
 """
@@ -46,10 +49,11 @@ from sqlalchemy.orm import Session
 from app.core.time import manila_today
 from app.models.account import Account, AccountType
 from app.models.card_statement import CardStatement, CardStatementState
+from app.models.card_statement_close_override import CardStatementCloseOverride
 from app.models.transaction import Transaction, TransactionType
 from app.services.statements import (
-    StoredCycles, _card_rows, _split_card_rows, cycle_balances, iter_cycles_from, place_days,
-    resolve_cycle_fields, statement_close, statement_day,
+    Closes, StoredCycles, _card_rows, _split_card_rows, cycle_balances, iter_cycles_from,
+    load_close_overrides, place_days, resolve_cycle_fields, statement_close, statement_day,
 )
 
 # Namespace of the per-card advisory key (the owner budget lock is 226, STU-226).
@@ -59,6 +63,7 @@ _T = Transaction.__table__
 _A = Account.__table__
 _S = CardStatement.__table__
 _ST = CardStatementState.__table__
+_O = CardStatementCloseOverride.__table__
 
 # The transaction fields that decide where a row is placed and what it adds.
 _FIELDS = ("account_id", "transaction_type", "amount", "transaction_date", "is_posted",
@@ -88,11 +93,25 @@ def _is_card(card) -> bool:
         resolve_cycle_fields(card) is not None
 
 
-def last_close_before(card, day: date) -> date:
+def last_close_before(card, day: date, *, closes: Closes) -> date:
     """The card's last close strictly before ``day``: the start of the window
-    holding ``day``."""
-    cycle = next(iter_cycles_from(card, day, datetime.min, through=day, due_overrides={}))
+    holding ``day``, under the card's moved ``closes``."""
+    cycle = next(iter_cycles_from(card, day, datetime.min, through=day, due_overrides={},
+                                  closes=closes))
     return cycle["window_start"].date()
+
+
+def _closes(conn, ids: Iterable[int]) -> Dict[int, Dict[Tuple[int, int], date]]:
+    """``{card id: moved closes}`` (``statements.load_close_overrides``' shape) read
+    on ``conn``, every id a key; one query."""
+    ids = sorted(set(ids))
+    out: Dict[int, Dict[Tuple[int, int], date]] = {cid: {} for cid in ids}
+    if not ids:
+        return out
+    for row in conn.execute(select(_O.c.account_id, _O.c.cycle_month, _O.c.close_date)
+                            .where(_O.c.account_id.in_(ids))):
+        out[row.account_id][(row.cycle_month.year, row.cycle_month.month)] = row.close_date
+    return out
 
 
 def _midnight(day: date) -> datetime:
@@ -154,13 +173,17 @@ LEFT JOIN card_statements AS s ON s.card_id = k.id
 """
 
 
-def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint: bool
+def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint: bool,
+                   closes: Optional[Dict[int, Closes]] = None
                    ) -> Tuple[Set[int], dict, Dict[int, StoredCycles]]:
     """``(locked, states, stored)``: the cards whose lock this transaction holds
     after taking ``fresh``'s shared (``_LOCK_AND_READ``), their states, and
     ``load``'s result. With ``savepoint`` the holds are taken after
     ``_READ_SAVEPOINT``, set in the same round trip, and released when the
-    caller rolls back to it (``_release_read``)."""
+    caller rolls back to it (``_release_read``). ``closes`` is the cards' moved
+    closes, read on ``conn`` when None."""
+    if closes is None:
+        closes = _closes(conn, [c.id for c in cards])
     # Several statements in one parameterised execute: this relies on psycopg2 (the
     # app's driver, ``requirements.txt``), which binds parameters on the client and
     # sends one simple query; no server-side prepared statements are configured
@@ -181,7 +204,8 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
         if row.close is not None:
             found.setdefault(row.card_id, {})[row.close] = (Decimal(row.line_balance),
                                                             row.line_count)
-    bounds = {c.id: min(states[c.id].materialized_through, last_close_before(c, day))
+    bounds = {c.id: min(states[c.id].materialized_through,
+                        last_close_before(c, day, closes=closes.get(c.id, {})))
               for c in cards if _usable(c, states)}
     return locked, states, {
         cid: StoredCycles(through=bounds[cid],
@@ -247,15 +271,16 @@ def posted_lines(conn, card_id: int, after: Optional[date], through: date
 
 
 def cycle_rows(card, lines: Sequence[Tuple[object, date]], first: Optional[date],
-               through: date) -> List[dict]:
+               through: date, *, closes: Closes) -> List[dict]:
     """``card_statements`` rows for every cycle from the one holding ``first`` (with
     None, the one holding the earliest of ``lines``) through the one closing on
-    ``through``, empty ones included, from ``lines`` (``posted_lines``)."""
+    ``through``, empty ones included, from ``lines`` (``posted_lines``), under the
+    card's moved ``closes``."""
     starts = [day for _, day in lines] + ([first] if first is not None else [])
     if not starts:
         return []
     cycles = list(iter_cycles_from(card, min(starts), datetime.min, through=through,
-                                   due_overrides={}))
+                                   due_overrides={}, closes=closes))
     cycles = [c for c in cycles if c["close"].date() <= through]
     placed = place_days([day for _, day in lines], cycles)
     balances = cycle_balances([line for line, _ in lines], placed, len(cycles))
@@ -298,15 +323,18 @@ def _forget(conn, card_id: int) -> None:
     conn.execute(delete(_ST).where(_ST.c.card_id == card_id))
 
 
-def materialize(conn, card, state, today: date) -> None:
+def materialize(conn, card, state, today: date, closes: Optional[Closes] = None) -> None:
     """Bring the card's stored rows up to its last close before ``today``. The
     caller holds the card's lock and read ``state`` after taking it.
 
     From ``materialized_through`` on when the state is current; from scratch
     (its old rows deleted) when there is none or it was kept under another close
-    day (settings changed by a path the hook did not see)."""
+    day (settings changed by a path the hook did not see). ``closes`` is the
+    card's moved closes, read on ``conn`` when None."""
+    if closes is None:
+        closes = _closes(conn, [card.id])[card.id]
     close_day = _close_day(card)
-    target = last_close_before(card, today)
+    target = last_close_before(card, today, closes=closes)
     through = None
     if state is not None and state.close_day == close_day:
         through = state.materialized_through
@@ -316,31 +344,32 @@ def materialize(conn, card, state, today: date) -> None:
         return
     lines = posted_lines(conn, card.id, through, target)
     first = through + timedelta(days=1) if through is not None else None
-    _upsert(conn, cycle_rows(card, lines, first, target))
+    _upsert(conn, cycle_rows(card, lines, first, target, closes=closes))
     _set_state(conn, card.id, target, close_day)
 
 
-def repopulate(conn, card_id: int, card, today: date) -> None:
+def repopulate(conn, card_id: int, card, today: date, closes: Optional[Closes] = None) -> None:
     """Delete the card's stored statements and recompute every closed cycle under
     its current settings (none when it is no longer a modellable credit card).
     The caller holds the card's lock."""
     _forget(conn, card_id)
     if _is_card(card):
-        materialize(conn, card, None, today)
+        materialize(conn, card, None, today, closes)
 
 
-def recompute(conn, card, closes: Set[date]) -> None:
-    """Recompute the stored cycles closing on ``closes`` from the rows. The
-    caller holds the card's lock."""
-    if not closes:
+def recompute(conn, card, targets: Set[date], *, closes: Closes) -> None:
+    """Recompute the stored cycles closing on ``targets`` from the rows, under the
+    card's moved ``closes``. The caller holds the card's lock."""
+    if not targets:
         return
     windows = {close: next(iter_cycles_from(card, close, datetime.min, through=close,
-                                            due_overrides={}))["window_start"].date()
-               for close in closes}
-    low, high = min(windows.values()), max(closes)
+                                            due_overrides={}, closes=closes)
+                           )["window_start"].date()
+               for close in targets}
+    low, high = min(windows.values()), max(targets)
     rows = cycle_rows(card, posted_lines(conn, card.id, low, high),
-                      low + timedelta(days=1), high)
-    _upsert(conn, [row for row in rows if row["close"] in closes])
+                      low + timedelta(days=1), high, closes=closes)
+    _upsert(conn, [row for row in rows if row["close"] in targets])
 
 
 # --- reads -----------------------------------------------------------------------------------
@@ -357,10 +386,11 @@ def catch_up(db: Session, cards: Sequence, today: date) -> None:
         conn = own.connection()
         locked = _try_lock_all(conn, {c.id for c in cards})
         fresh, states = _cards(conn, locked), _states(conn, locked)
+        closes = _closes(conn, [cid for cid in locked if _is_card(fresh.get(cid))])
         for card_id in locked:
             card = fresh.get(card_id)
             if _is_card(card):
-                materialize(conn, card, states.get(card_id), today)
+                materialize(conn, card, states.get(card_id), today, closes[card_id])
         own.commit()
 
 
@@ -370,9 +400,10 @@ def _usable(card, states) -> bool:
             and state.close_day == _close_day(card))
 
 
-def _behind(card, states, today: date) -> bool:
+def _behind(card, states, today: date, closes: Closes) -> bool:
     return (not _usable(card, states)
-            or states[card.id].materialized_through < last_close_before(card, today))
+            or states[card.id].materialized_through
+            < last_close_before(card, today, closes=closes))
 
 
 def load(db: Session, cards: Sequence, day: date, *, catch_up_first: bool = True,
@@ -393,6 +424,8 @@ def load(db: Session, cards: Sequence, day: date, *, catch_up_first: bool = True
     today = manila_today()
     held = _held(db)
     kept = set(held)
+    # The moved closes decide every bound below (request-cached in a context).
+    closes = load_close_overrides(db, [c.id for c in cards])
 
     # The stored rows and the rows the read then takes (``_card_rows``) must be one
     # view: a writer committing between the two would leave a cycle it changed
@@ -404,10 +437,10 @@ def load(db: Session, cards: Sequence, day: date, *, catch_up_first: bool = True
     fresh = [c.id for c in cards if c.id not in held]
     if fresh and catch_up_first and not _savepoint:
         first = _states(conn, fresh)
-        behind = [c for c in cards if c.id in fresh and _behind(c, first, today)]
+        behind = [c for c in cards if c.id in fresh and _behind(c, first, today, closes[c.id])]
         if behind:
             catch_up(db, behind, today)
-    locked, states, stored = _lock_and_read(conn, cards, day, fresh, _savepoint)
+    locked, states, stored = _lock_and_read(conn, cards, day, fresh, _savepoint, closes)
     held.update(locked)
     if not (_savepoint and catch_up_first):
         return stored
@@ -417,14 +450,14 @@ def load(db: Session, cards: Sequence, day: date, *, catch_up_first: bool = True
     # card still behind later (its catch-up skipped) has those cycles replayed.
     checked = _per_transaction(db, "statements_store_checked")
     behind = [c for c in cards if c.id in fresh and c.id in locked and c.id not in checked
-              and _behind(c, states, today)]
+              and _behind(c, states, today, closes[c.id])]
     checked.update(c.id for c in cards if c.id in locked)
     if not behind:
         return stored
     _release_read(conn)
     held.intersection_update(kept)
     catch_up(db, behind, today)
-    locked, _, stored = _lock_and_read(conn, cards, day, fresh, True)
+    locked, _, stored = _lock_and_read(conn, cards, day, fresh, True, closes)
     held.update(locked)
     return stored
 
@@ -608,21 +641,23 @@ def apply_changes(conn, touched: Dict[int, Set[date]], repop: Set[int]) -> None:
     _lock(conn, ids)
     today = manila_today()
     states = _states(conn, ids)
+    closes = _closes(conn, ids)
     for cid in ids:
         card = cards[cid]
         state = states.get(cid)
         if cid in repop:
             if state is not None or _is_card(card):
-                repopulate(conn, cid, card, today)
+                repopulate(conn, cid, card, today, closes[cid])
             continue
         if not _is_card(card) or state is None or state.materialized_through is None:
             continue
         if state.close_day != _close_day(card):
-            repopulate(conn, cid, card, today)
+            repopulate(conn, cid, card, today, closes[cid])
             continue
         through = state.materialized_through
-        recompute(conn, card, {statement_close(card, day) for day in touched.get(cid, ())
-                               if day <= through})
+        recompute(conn, card, {statement_close(card, day, closes=closes[cid])
+                               for day in touched.get(cid, ()) if day <= through},
+                  closes=closes[cid])
 
 
 # --- verification (the statements_store command, tests) -------------------------------------
@@ -644,11 +679,12 @@ def verify_card(db: Session, card, viewable_ids: Iterable[int], today: date, fx=
     rows = list(conn.execute(select(_S).where(_S.c.card_id == card.id)))
     through = state.materialized_through if state is not None else None
     close_day = _close_day(card)
+    closes = _closes(conn, [card.id])[card.id]
     rows_equal = True
     if through is not None:
         expected = {r["close"]: (Decimal(r["line_balance"]), r["line_count"])
                     for r in cycle_rows(card, posted_lines(conn, card.id, None, through),
-                                        None, through)}
+                                        None, through, closes=closes)}
         found = {r.close: (Decimal(r.line_balance), r.line_count) for r in rows}
         rows_equal = (
             state.close_day == close_day
@@ -669,7 +705,7 @@ def verify_card(db: Session, card, viewable_ids: Iterable[int], today: date, fx=
         "card_id": card.id,
         "stored_rows": len(rows),
         "materialized": through is not None,
-        "behind": through is None or through < last_close_before(card, today),
+        "behind": through is None or through < last_close_before(card, today, closes=closes),
         "rows_equal": rows_equal,
         "summaries_equal": repr(from_store) == repr(replay),
     }

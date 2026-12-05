@@ -63,7 +63,12 @@ from app.models.transaction import Transaction, TransactionType
 from app.services import installment_redate
 from app.services.statements import (
     _clamp_day, _row_amount, _split_card_rows, cycle_balances, due_override_conflicts,
-    iter_cycles_from, place_days, resolve_cycle_fields, statement_close, statement_day)
+    iter_cycles_from, load_close_overrides, moved_close_refusal, place_days,
+    resolve_cycle_fields, statement_close, statement_day)
+
+# The change is refused while the card has a moved statement close (STU-827, owner
+# decision 2026-12-05), so both views close on the usual day of every month.
+USUAL: dict = {}
 
 
 class _Refused(Exception):
@@ -216,7 +221,7 @@ def _placed(lines: list, view, today: date) -> Placed:
     a line item under ``view``'s settings, read on ``today``."""
     found: Dict[date, list] = {}
     for line in lines:
-        close = statement_close(view, statement_day(line, today))
+        close = statement_close(view, statement_day(line, today), closes=USUAL)
         found.setdefault(close, []).append(line)
     return {close: (len(held), sum((_signed(x) for x in held), Decimal("0")),
                     frozenset(_line_id(x) for x in held))
@@ -230,7 +235,7 @@ def _total(lines: list, view, today: date) -> Tuple[Decimal, int]:
     if not days:
         return Decimal("0"), 0
     cycles = list(iter_cycles_from(view, min(days), datetime.min, through=max(days),
-                                   due_overrides={}))
+                                   due_overrides={}, closes=USUAL))
     placed = place_days(days, cycles)
     balances = cycle_balances(lines, placed, len(cycles))
     return sum(balances, Decimal("0")), sum(1 for i in placed if i is not None)
@@ -269,7 +274,8 @@ def _plan_moves(db: Session, card: Account, old_view, new_view, new_day: int, to
     for kind, rows, plan in (("printed due", dues, plan_dues),
                              ("minimum due", minimums, plan_minimums)):
         for row in rows:
-            if statement_close(old_view, row.statement_close) != row.statement_close:
+            if statement_close(old_view, row.statement_close,
+                               closes=USUAL) != row.statement_close:
                 reasons.append(f"{kind} {row.id} is on {row.statement_close}, not a statement "
                                "close of the card")
                 continue
@@ -279,7 +285,8 @@ def _plan_moves(db: Session, card: Account, old_view, new_view, new_day: int, to
         reasons.append(f"printed due {row.id} ({row.due_date}) would not be after its new "
                        f"close {close}")
     if not late:
-        conflicts = due_override_conflicts(new_view, {c: r.due_date for r, c in plan_dues})
+        conflicts = due_override_conflicts(new_view, {c: r.due_date for r, c in plan_dues},
+                                           closes=USUAL)
         for close in conflicts:
             reasons.append(f"the printed due on the statement closing {close} would be out of "
                            "order with its neighbours")
@@ -319,17 +326,19 @@ def _gap_plan(db: Session, entry_id: int, old_view, new_view, new_day: int, toda
     refused = []
     for row in rows:
         billed = _billed_on(row)
-        landed = statement_close(new_view, billed)
-        if landed >= new_close(statement_close(old_view, billed), new_day):
+        landed = statement_close(new_view, billed, closes=USUAL)
+        if landed >= new_close(statement_close(old_view, billed, closes=USUAL), new_day):
             # The redate's own mapping: the close of the statement its date is on.
-            occurrences[row.id] = statement_close(new_view, row.transaction_date.date())
+            occurrences[row.id] = statement_close(new_view, row.transaction_date.date(),
+                                                  closes=USUAL)
             continue
         if not row.is_posted:
             refused.append(f"entry {entry_id}: pending linked transaction {row.id} falls "
                            "between the old and the new close; post it first")
             continue
         identity = (row.occurrence_date or row.transaction_date).date()
-        shifts.add(_month_index(statement_close(new_view, identity)) - _month_index(landed))
+        shifts.add(_month_index(statement_close(new_view, identity, closes=USUAL))
+                   - _month_index(landed))
         kept[row.id] = occurrences[row.id] = landed
     if not kept and not refused:
         return None
@@ -340,8 +349,10 @@ def _gap_plan(db: Session, entry_id: int, old_view, new_view, new_day: int, toda
                            f"would both stand for the occurrence on {day}")
         by_day.setdefault(day, txn_id)
     if not refused:
-        next_close = statement_close(new_view, max(occurrences.values()) + timedelta(days=1))
-        same_month = new_close(statement_close(old_view, entry.next_occurrence.date()), new_day)
+        next_close = statement_close(new_view, max(occurrences.values()) + timedelta(days=1),
+                                     closes=USUAL)
+        same_month = new_close(statement_close(old_view, entry.next_occurrence.date(),
+                                               closes=USUAL), new_day)
         if len(shifts) != 1 or _month_index(same_month) - _month_index(next_close) not in shifts:
             refused.append(f"entry {entry_id}: its unpaid schedule would not move by whole "
                            f"cycles (next occurrence {entry.next_occurrence.date()} -> "
@@ -401,6 +412,9 @@ def _change(db: Session, result: ChangeResult, accept_history_shift: bool,
         raise _Refused("the closing day must be from 1 to 31")
     if result.new_day == card.billing_cycle_start:
         raise _Refused(f"it already closes on day {result.new_day}")
+    moved_closes = moved_close_refusal(load_close_overrides(db, [card.id])[card.id])
+    if moved_closes is not None:
+        raise _Refused(moved_closes)
     old_day, new_day = card.billing_cycle_start, result.new_day
     old_view, new_view = _view(card, old_day), _view(card, new_day)
     reasons = result.reasons
@@ -450,7 +464,8 @@ def _change(db: Session, result: ChangeResult, accept_history_shift: bool,
     for model, kind in ((CardStatementDueOverride, "printed due"),
                         (CardStatementMinimum, "minimum due")) if moved else ():
         for row in db.query(model).filter(model.account_id == card.id).order_by(model.id):
-            if statement_close(new_view, row.statement_close) != row.statement_close:
+            if statement_close(new_view, row.statement_close,
+                               closes=USUAL) != row.statement_close:
                 reasons.append(f"{kind} {row.id} would be on {row.statement_close}, not a "
                                "close of the card")
     lines = _lines(db, card)

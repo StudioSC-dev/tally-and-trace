@@ -133,7 +133,7 @@ def _overrides(rng: random.Random, card: Account, first: date, last: date) -> di
     if engine.resolve_cycle_fields(card) is None:
         return out
     for cycle in engine.iter_cycles_from(card, first, datetime.min, through=last,
-                                         due_overrides={}):
+                                         due_overrides={}, closes={}):
         if rng.random() < 0.2:
             close = cycle["close"].date()
             due = cycle["computed_due"].date() + timedelta(days=rng.randint(-3, 3))
@@ -144,7 +144,7 @@ def _overrides(rng: random.Random, card: Account, first: date, last: date) -> di
 def _todays(rng: random.Random, card: Account, first: date, last: date) -> list:
     """Ten days: a close, the day after one, month ends, a leap day, and spread days."""
     closes = [c["close"].date() for c in engine.iter_cycles_from(
-        card, first, datetime.min, through=last, due_overrides={})] or [first]
+        card, first, datetime.min, through=last, due_overrides={}, closes={})] or [first]
     close = rng.choice(closes)
     picks = [close, close + timedelta(days=1), date(2024, 2, 29), date(2025, 2, 28),
              date(2024, 4, 30), date(2025, 1, 31), first - timedelta(days=3),

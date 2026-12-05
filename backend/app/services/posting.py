@@ -55,7 +55,8 @@ from app.services.forecast import (
 )
 from app.services.payment_dates import (
     CLEAR_OUT_OF_ORDER, OVERRIDE_REACH, Moved, clear_all, clear_override, effective, effective_at,
-    extend, in_order, load_entry_overrides, load_loan_overrides, refuse_forced_date, set_override,
+    default_effective, extend, in_order, load_entry_overrides, load_forced_dates,
+    load_loan_overrides, refuse_forced_date, set_override,
 )
 from app.services.recurrence import LAST_WEEKDAY, MONTH_FAMILY
 from app.services.walk_limit import walk_capped
@@ -99,9 +100,24 @@ def schedule_walk(entry, through: date) -> List[datetime]:
 
 
 def _moved(db: Session, entry) -> Moved:
-    """``entry``'s forced dates, read now: a caller holding the entry lock sees
-    every override written before it."""
+    """``entry``'s effective dates off the schedule, read now: its forced dates over
+    its statement-close moves (``payment_dates.load_entry_overrides``). A caller
+    holding the entry lock sees every override written before it."""
     return load_entry_overrides(db, [entry.id]).get(entry.id, {})
+
+
+def _forced(db: Session, entry) -> Moved:
+    """``entry``'s explicit forced dates only (``payment_dates.load_forced_dates``):
+    the ones a user set, which a clear, a cascade or an Undo writes."""
+    return load_forced_dates(db, [entry.id]).get(entry.id, {})
+
+
+def _closes_of(db: Session, card: Optional[Account]):
+    """``card``'s moved statement closes (``statements.load_close_overrides``), {}
+    without a card."""
+    from app.services.statements import load_close_overrides
+
+    return load_close_overrides(db, [card.id])[card.id] if card is not None else {}
 
 
 def due_walk(db: Session, entry, through: date) -> List[datetime]:
@@ -295,12 +311,13 @@ ALREADY_RECORDED = "This occurrence is already recorded; change the transaction'
 STATEMENT_CLOSED = "That date is on a statement that has already closed"
 
 
-def refuse_closed_statement(card: Account, day: date) -> None:
+def refuse_closed_statement(card: Account, day: date, *, closes) -> None:
     """422 for a ``day`` inside a closed statement of ``card``. A card with no
-    cycle has no statements to close."""
+    cycle has no statements to close. ``closes`` is the card's moved closes
+    (``statements.load_close_overrides``)."""
     from app.services.statements import statement_close
 
-    close = statement_close(card, day)
+    close = statement_close(card, day, closes=closes)
     if close is not None and close < manila_today():
         raise HTTPException(status_code=422, detail=STATEMENT_CLOSED)
 
@@ -314,7 +331,9 @@ def plan_forced_date(db: Session, entry, day: date, forced: date,
     422 when ``day`` is not an occurrence of the walk; 409 when a row, posted or
     pending, is linked to it; 422 past the reach, out of order or outside the
     record dates, and on ``card`` (a locked credit account) inside a closed
-    statement: that is what the bank printed. ``overlap`` lets ``forced`` equal
+    statement: that is what the bank printed. ``forced`` equal to the date the
+    occurrence has with no forced date (its statement-close move, else ``day``,
+    ``payment_dates.default_effective``) clears instead. ``overlap`` lets ``forced`` equal
     the next occurrence's effective date (never the previous one's), and only
     when that occurrence exists: the last of a capped or end-dated schedule
     stays strict. Every other refusal stands. The date options
@@ -323,12 +342,12 @@ def plan_forced_date(db: Session, entry, day: date, forced: date,
     previous, following = _neighbours(db, entry, day)
     if occurrence_links(db, entry, day):
         raise HTTPException(status_code=409, detail=ALREADY_RECORDED)
-    if forced == day:
+    if forced == default_effective(db, entry.id, day):
         return False
     refuse_forced_date(day, forced, previous, following,
                        overlap and _next_is_scheduled(entry, day))
     if card is not None:
-        refuse_closed_statement(card, forced)
+        refuse_closed_statement(card, forced, closes=_closes_of(db, card))
     return True
 
 
@@ -337,9 +356,10 @@ def set_forced_date(db: Session, entry, actor: User, day: date, forced: date,
     """Force the occurrence on the nominal ``day`` to ``forced``, without committing.
 
     The caller holds the owner's budget lock and then the entry lock; the
-    refusals are ``plan_forced_date``'s. ``forced`` equal to ``day`` clears the
-    override instead (``clear_forced_date``), which restores what the schedule
-    says even on a closed statement.
+    refusals are ``plan_forced_date``'s. ``forced`` equal to the date with no
+    forced date (``day``, or its statement-close move) clears the override
+    instead (``clear_forced_date``), which restores what the schedule says even
+    on a closed statement.
     """
     if not plan_forced_date(db, entry, day, forced, card, overlap):
         clear_forced_date(db, entry, day)
@@ -348,14 +368,14 @@ def set_forced_date(db: Session, entry, actor: User, day: date, forced: date,
 
 
 def clear_forced_date(db: Session, entry, day: date) -> None:
-    """Clear the override on the nominal ``day`` if there is one, without
-    committing. A 409 when the neighbours were forced past the nominal date, so
-    clearing would break the order; a row left on a date no longer in the walk
-    is inert, and goes."""
-    if day in _moved(db, entry) and any(
+    """Clear the explicit override on the nominal ``day`` if there is one, without
+    committing. A 409 when the neighbours were forced past the date it returns to
+    (``day``, or its statement-close move), so clearing would break the order; a
+    row left on a date no longer in the walk is inert, and goes."""
+    if day in _forced(db, entry) and any(
             occ.date() == day for occ in schedule_walk(entry, day)):
         previous, following = _neighbours(db, entry, day)
-        if not in_order(previous, day, following):
+        if not in_order(previous, default_effective(db, entry.id, day), following):
             raise HTTPException(status_code=409, detail=CLEAR_OUT_OF_ORDER)
     clear_override(db, day, budget_entry_id=entry.id)
 
@@ -424,12 +444,13 @@ def _oldest_unrecorded(entry, posted: Counter) -> Optional[datetime]:
 
 def plan_cascade(entry, day: date, chosen: date, *, links: List[Tuple[date, bool]],
                  moved: Moved, card: Optional[Account] = None,
-                 installment: bool = False) -> CascadePlan:
+                 installment: bool = False, closes=None) -> CascadePlan:
     """The schedule after delaying the occurrence on the nominal ``day`` to
     ``chosen`` and every later one with it; an ``HTTPException`` for a refusal.
     Reads nothing: ``links`` is ``[(day, is_posted)]`` of the entry's linked rows
     (``_linked_rows``), ``moved`` its forced dates, ``card`` its credit account
-    and ``installment`` whether it is a card installment.
+    (``closes`` its moved statement closes) and ``installment`` whether it is a
+    card installment.
 
     Refused: semi-monthly, ``last_weekday`` and card installments; a ``day`` that
     is not the oldest occurrence no posted row stands for (422, naming it), or
@@ -473,7 +494,7 @@ def plan_cascade(entry, day: date, chosen: date, *, links: List[Tuple[date, bool
     if later_linked:
         raise HTTPException(status_code=409, detail=cascade_recorded(later_linked[0]))
     if card is not None:
-        refuse_closed_statement(card, chosen)
+        refuse_closed_statement(card, chosen, closes=closes or {})
 
     month = entry.cadence in MONTH_FAMILY
     next_occurrence = datetime.combine(chosen, _naive(entry.next_occurrence).time())
@@ -524,8 +545,11 @@ def _cascade_plan(db: Session, entry, day: date, chosen: date, account: Optional
     """``plan_cascade`` over what the database holds now: ``(plan, moved)``."""
     links = [(_naive(when).date(), is_posted)
              for _, when, _, is_posted in _linked_rows(db, [entry.id], occurrence_match=True)]
-    moved = _moved(db, entry)
+    # The explicit forced dates: a cascade clears and an Undo restores these
+    # (a card installment, whose close moves are implicit, cannot cascade).
+    moved = _forced(db, entry)
     plan = plan_cascade(entry, day, chosen, links=links, moved=moved, card=card,
+                        closes=_closes_of(db, card),
                         installment=is_card_installment(entry, account))
     return plan, moved
 
@@ -620,7 +644,8 @@ def date_options(db: Session, entry, day: date, chosen: date, account: Optional[
                      if occ.date() > day and effective(moved, occ.date()) == following]
         overlap.update(payments=payments,
                        total=sum((Decimal(str(p["amount"])) for p in payments), Decimal("0")),
-                       statement_close=statement_close(card, following) if card else None)
+                       statement_close=statement_close(
+                           card, following, closes=_closes_of(db, card)) if card else None)
 
     plan = None
 
@@ -634,8 +659,9 @@ def date_options(db: Session, entry, day: date, chosen: date, account: Optional[
     if plan is not None:
         moves = cascade_moves(entry, plan, moved)
         if card is not None:
+            closes = _closes_of(db, card)
             for move in moves:
-                move["statement_close"] = statement_close(card, move["to"])
+                move["statement_close"] = statement_close(card, move["to"], closes=closes)
         else:
             for move in moves:
                 move["statement_close"] = None
@@ -705,7 +731,7 @@ def undo_cascade(db: Session, entry, actor: User, token: str) -> None:
     if payload.get("entry_id") != entry.id:
         raise HTTPException(status_code=422, detail=CASCADE_UNDO_GONE)
     if (payload["version"] != _iso(entry.updated_at)
-            or payload["after"] != _schedule_state(entry, _moved(db, entry))
+            or payload["after"] != _schedule_state(entry, _forced(db, entry))
             or payload["links"] != _links_fingerprint(db, entry)):
         raise HTTPException(status_code=409, detail=CASCADE_UNDO_STALE)
 
@@ -1809,8 +1835,9 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
             envelope = {"allocation_name": allocation.name}
     past_cycles = False
     if card is not None:
+        closes = _closes_of(db, card)
         for occ in missed:
-            close = statement_close(card, effective(moved, occ.date()))
+            close = statement_close(card, effective(moved, occ.date()), closes=closes)
             if close is not None and close < today:
                 past_cycles = True
                 break
