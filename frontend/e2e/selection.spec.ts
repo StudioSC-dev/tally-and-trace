@@ -330,8 +330,8 @@ const INVENTORY: Group[] = [
       await expect(page.getByTestId('scheduled-view').getByText('Palengke run').first()).toBeVisible()
     },
     gone: {
-      controls: ['Transactions pages › 1'],
-      why: 'Scheduled replaces the month list, and the list pager goes with it',
+      controls: ['Period › Month', 'Period › Year', 'Transactions pages › 1'],
+      why: 'Scheduled replaces the month list, and the period switch and list pager go with it',
       check: async (page) => {
         await expect(page.getByRole('navigation', { name: 'Transactions pages' })).toHaveCount(0)
       },
