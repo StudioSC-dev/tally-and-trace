@@ -57,6 +57,8 @@ import { keepsRetainedActual } from '../utils/retainedActual'
 import { SlowReload, Spinner } from '../components/Loading'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
+import { isLatestPeriod, periodRange, shownYear, stepPeriod, switchPeriod } from '../utils/period'
+import type { Period } from '../utils/period'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { RowAccountMark } from '../components/bankLogo/BankMark'
@@ -208,8 +210,6 @@ const pageItems = (pages: number, page: number): number[] => {
 const getMonthStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1)
 
 const getMonthEnd = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0)
-
-const isSameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
 
 // A loan payment stores its principal as the amount and its interest as the fee;
 // the form and the posting flow work with the whole payment, in whole cents.
@@ -613,6 +613,8 @@ export function TransactionsPage() {
   const defaultMonthStartRef = useRef(getMonthStart(new Date()))
   const defaultMonthEndRef = useRef(getMonthEnd(defaultMonthStartRef.current))
   const [currentMonth, setCurrentMonth] = useState<Date>(defaultMonthStartRef.current)
+  // Month or Year (STU-825): Month on every load and after Reset filters. `currentMonth` anchors either.
+  const [period, setPeriod] = useState<Period>('month')
   const [startDate, setStartDate] = useState<string>(() => formatDateInput(defaultMonthStartRef.current))
   const [endDate, setEndDate] = useState<string>(() => formatDateInput(defaultMonthEndRef.current))
   const [isCustomRange, setIsCustomRange] = useState(false)
@@ -654,6 +656,7 @@ export function TransactionsPage() {
     setSelectedTag(undefined)
     setScheduledFrom('')
     setScheduledThrough('')
+    setPeriod('month')
     setCurrentMonth(freshStart)
     setStartDate(formatDateInput(freshStart))
     setEndDate(formatDateInput(freshEnd))
@@ -732,25 +735,35 @@ export function TransactionsPage() {
   }, [startDate, endDate])
 
   const todayMonthStart = useMemo(() => getMonthStart(new Date()), [])
-  const currentMonthLabel = useMemo(() => formatMonthYear(currentMonth), [currentMonth])
-  const isAtCurrentMonth = useMemo(
-    () => isSameMonth(currentMonth, todayMonthStart),
-    [currentMonth, todayMonthStart]
+  const currentPeriodLabel = useMemo(
+    () => (period === 'year' ? String(shownYear(currentMonth, todayMonthStart)) : formatMonthYear(currentMonth)),
+    [period, currentMonth, todayMonthStart]
+  )
+  const isAtLatestPeriod = useMemo(
+    () => isLatestPeriod(period, currentMonth, todayMonthStart),
+    [period, currentMonth, todayMonthStart]
   )
 
-  const handleMonthChange = useCallback(
+  const handlePeriodStep = useCallback(
     (direction: 'prev' | 'next') => {
       setIsCustomRange(false)
-      setCurrentMonth((prev) => {
-        if (direction === 'next' && isSameMonth(prev, todayMonthStart)) {
-          return prev
-        }
-        const next = new Date(prev)
-        next.setMonth(prev.getMonth() + (direction === 'next' ? 1 : -1))
-        return getMonthStart(next)
-      })
+      setCurrentMonth((prev) => stepPeriod(period, prev, direction, todayMonthStart))
     },
-    [todayMonthStart]
+    [period, todayMonthStart]
+  )
+
+  // Switching snaps back to the automatic range, as a step does: Year keeps the year shown, Month goes to the current
+  // month in the current year and to January in an earlier one.
+  const handlePeriodSwitch = useCallback(
+    (next: Period) => {
+      if (next === period) {
+        return
+      }
+      setIsCustomRange(false)
+      setPeriod(next)
+      setCurrentMonth((prev) => switchPeriod(next, prev, todayMonthStart))
+    },
+    [period, todayMonthStart]
   )
 
   const toggleCategoryFilter = useCallback((name: string) => {
@@ -783,11 +796,12 @@ export function TransactionsPage() {
     if (isCustomRange) {
       return
     }
-    const nextStart = formatDateInput(currentMonth)
-    const nextEnd = formatDateInput(getMonthEnd(currentMonth))
+    const range = periodRange(period, currentMonth, todayMonthStart)
+    const nextStart = formatDateInput(range.start)
+    const nextEnd = formatDateInput(range.end)
     setStartDate((prev) => (prev === nextStart ? prev : nextStart))
     setEndDate((prev) => (prev === nextEnd ? prev : nextEnd))
-  }, [currentMonth, isCustomRange])
+  }, [currentMonth, isCustomRange, period, todayMonthStart])
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
@@ -3355,8 +3369,8 @@ export function TransactionsPage() {
         onLookUpAccount={lookUpLogoAccount}
       />
 
-      {/* The list's controls (STU-687): the view switch, then one toolbar row of search, month and Filters. The other
-          filters open under it. */}
+      {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
+          period (STU-825), and Filters. The other filters open under it. */}
       <div ref={listCardRef} className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
           <div className="flex items-center justify-between gap-2">
@@ -3401,26 +3415,40 @@ export function TransactionsPage() {
               />
             </div>
             {!isScheduled && (
+            <>
+            <SegmentedControl
+              className="flex shrink-0 bg-sunken sm:p-1"
+              aria-label="Period"
+              data-testid="transactions-period"
+              options={[
+                { value: 'month', label: 'Month', testId: 'period-month' },
+                { value: 'year', label: 'Year', testId: 'period-year' },
+              ]}
+              value={period}
+              onChange={handlePeriodSwitch}
+              segmentClassName="px-1.5 py-1.5 text-sm focus-ring sm:px-3"
+            />
             <div className="flex shrink-0 items-center gap-1" data-testid="transactions-month">
               <Button
                 variant="secondary"
-                onClick={() => handleMonthChange('prev')}
+                onClick={() => handlePeriodStep('prev')}
                 className="px-2 py-1"
-                aria-label="View previous month"
+                aria-label={period === 'year' ? 'View previous year' : 'View previous month'}
               >
                 <Icon name="caret-left" />
               </Button>
-              <span className="whitespace-nowrap px-1 text-sm font-semibold text-ink">{currentMonthLabel}</span>
+              <span className="whitespace-nowrap px-1 text-sm font-semibold text-ink">{currentPeriodLabel}</span>
               <Button
                 variant="secondary"
-                onClick={() => handleMonthChange('next')}
+                onClick={() => handlePeriodStep('next')}
                 className="px-2 py-1"
-                aria-label="View next month"
-                disabled={isAtCurrentMonth}
+                aria-label={period === 'year' ? 'View next year' : 'View next month'}
+                disabled={isAtLatestPeriod}
               >
                 <Icon name="caret-right" />
               </Button>
             </div>
+            </>
             )}
             <Button
               variant="secondary"
@@ -3494,7 +3522,9 @@ export function TransactionsPage() {
                       : 'From tomorrow, through a year ahead'
                     : isCustomRange
                       ? 'Custom range selected'
-                      : 'Automatically showing whole-month activity'}
+                      : period === 'year'
+                        ? 'Automatically showing whole-year activity'
+                        : 'Automatically showing whole-month activity'}
                 </p>
               </div>
               {hasActiveFilters && (
@@ -3666,7 +3696,7 @@ export function TransactionsPage() {
             )}
             {!isScheduled && isCustomRange && (
               <p className="text-xs text-muted">
-                Month navigation will snap back to calendar months. Use reset to return to the current month view.
+                Month and year navigation snap back to whole months or years. Use reset to return to the current month view.
               </p>
             )}
                     </div>

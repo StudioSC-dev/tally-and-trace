@@ -226,7 +226,11 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button#view-to-date', 79, 44],
     ['button#view-scheduled', 99, 44],
     // STU-687 (AC4): search, the month picker and Filters share one toolbar row; the search fills what is left.
-    ['input[text]#transactions-search', 556, 40],
+    // STU-825: the Month | Year switch joins the row between the search and the month picker, so the search is 133px
+    // narrower (556 before): the two segments, the switch's 4px padding on each side and an 8px gap.
+    ['input[text]#transactions-search', 423, 40],
+    ['button#period-month', 64, 32],
+    ['button#period-year', 53, 32],
     ['button "View previous month"', 38, 30],
     ['button "View next month"', 38, 30],
     ['button "Spending breakdown"', 182, 38],
