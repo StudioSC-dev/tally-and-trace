@@ -599,6 +599,15 @@ export const accountingApi = createApi({
       query: ({ id, data }) => ({ url: `budget-entries/${id}/auto-post`, method: 'POST', body: data }),
       invalidatesTags: ['BudgetEntry', 'Transaction', 'Account', 'Due'],
     }),
+    // Archive a finished installment (STU-826); Unarchive brings it back and keeps it from auto-archiving.
+    archiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/archive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
+    }),
+    unarchiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/unarchive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
+    }),
     // Settlement of a cash entry (autopay or manual): what turning it on would post, and the toggle. On posts
     // each missed occurrence on its own day, so it invalidates what a posting does.
     getEntryAutoPostPreview: builder.query<AutoPostPreview, number>({
@@ -1085,6 +1094,8 @@ export const {
   useReviewInstallmentMutation,
   useReviewInstallmentsMutation,
   useSetInstallmentAutoPostMutation,
+  useArchiveBudgetEntryMutation,
+  useUnarchiveBudgetEntryMutation,
   useGetEntryAutoPostPreviewQuery,
   useLazyGetEntryAutoPostPreviewQuery,
   useSetEntryAutoPostMutation,
