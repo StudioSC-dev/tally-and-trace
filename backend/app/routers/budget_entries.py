@@ -73,6 +73,7 @@ from app.schemas.budget_entry import (
     zero_remaining_allowed,
 )
 from app.schemas.transaction import TransactionOut
+from app.services import archive as archive_svc
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import payment_dates
@@ -123,11 +124,18 @@ def _attach_occurrence_counts(db: Session, entries: list) -> list:
     ``occurrences_paid`` stays ``None`` for open-ended entries, where "n of m" is
     meaningless. The count is ``forecast.occurrences_paid``, which the
     installment plans list (``missed.installment_plans``) shares.
+
+    ``archived`` (STU-826) is computed here too, on Manila's today of the request
+    (services/archive.py): a finished card installment the user archived, or one
+    left automatic whose last payment's month has passed. False for every other
+    entry; nothing is written.
     """
     paid = occurrences_paid(db, entries)
+    archived = archive_svc.archived_flags(db, entries)
     for entry in entries:
         entry.occurrences_paid = paid[entry.id]
         entry.next_occurrence_amount = next_occurrence_amount(entry)
+        entry.archived = archived[entry.id]
     return entries
 
 
@@ -971,6 +979,10 @@ def update_budget_entry(
                                 and entry.transfer_to_account_id == stored_transfer):
         loan_svc.transfers_stopped(db, [stored_transfer])
 
+    # A plan the edit brings back to life forgets its archive choice (STU-826); an
+    # account change alone keeps it (services/archive.py ``forget_if_live``).
+    archive_svc.forget_if_live(entry)
+
     # Set explicitly so every successful edit moves the version the guard
     # reads, a tag-only edit (no column change) included.
     entry.updated_at = utc_now()
@@ -1773,3 +1785,49 @@ def set_auto_post(
     db.commit()
     db.refresh(entry)
     return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
+
+
+NOT_FINISHED_MESSAGE = "Only a finished installment can be archived"
+
+
+def _set_archive_state(db: Session, current_user: User, entry_id: int, state: str):
+    """Store ``state`` on a finished card installment (services/archive.py).
+
+    Anyone who can edit the entry, under its lock (PUT's rule: 404 for anyone
+    else); any entry that is not a finished installment is a 409 and nothing
+    changes. ``updated_at`` moves, so a copy opened before it is stale."""
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    entry = locking.lock_entry(db, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    if not archive_svc.is_finished(entry, account):
+        raise HTTPException(status_code=409, detail=NOT_FINISHED_MESSAGE)
+    entry.archive_state = state
+    entry.updated_at = utc_now()
+    db.commit()
+    db.refresh(entry)
+    return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
+
+
+@router.post("/{entry_id}/archive", response_model=BudgetEntryOut)
+def archive_budget_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Archive a finished card installment (STU-826): ``archive_state`` "archived"."""
+    return _set_archive_state(db, current_user, entry_id, archive_svc.ARCHIVED)
+
+
+@router.post("/{entry_id}/unarchive", response_model=BudgetEntryOut)
+def unarchive_budget_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Unarchive a finished card installment (STU-826): ``archive_state`` "kept", so it
+    stays in the main list in every later month."""
+    return _set_archive_state(db, current_user, entry_id, archive_svc.KEPT)

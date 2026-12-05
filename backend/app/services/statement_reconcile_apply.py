@@ -154,6 +154,7 @@ from app.models.statement_reconciliation import (
 from app.models.transaction import Transaction, TransactionType, transfer_sides
 from app.models.user import CurrencyType, User
 from app.schemas.statement_reconcile import AccountStatement, BankStatement, StatementLine
+from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
 from app.services.recurring_kinds import is_capped
 from app.services.statements import (
@@ -649,13 +650,16 @@ def _give_back(entry: BudgetEntry, txn: Transaction) -> None:
     returns to that occurrence, a completed installment is active again, and
     auto-post is turned off as a schedule edit moving the next date earlier turns
     it off (``routers/budget_entries.py``), so the next run does not post the
-    occurrence again. The caller holds the entry's lock; ``txn`` is then unlinked."""
+    occurrence again. A plan given back a payment is live again, so it forgets its
+    archive choice (STU-826, ``archive.forget_if_live``). The caller holds the
+    entry's lock; ``txn`` is then unlinked."""
     if not entry.is_active and entry.max_occurrences == 0:
         entry.is_active = True
     entry.max_occurrences += 1
     entry.next_occurrence = txn.occurrence_date
     entry.installment_reviewed_at = None
     entry.auto_post_enabled = False
+    archive_svc.forget_if_live(entry)
     entry.updated_at = utc_now()
 
 
