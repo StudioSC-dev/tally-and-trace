@@ -21,7 +21,7 @@ import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { PayableDetailDialog } from '../components/payables/PayableDetailDialog'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
-import { heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
+import { ordinalDay, heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
 import { Skeleton, SkeletonRows } from '../components/Loading'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { Button } from '../components/Button'
@@ -39,23 +39,13 @@ export const Route = createFileRoute('/')({
 })
 
 
-const getOrdinalSuffix = (day: number) => {
-  if (day % 100 >= 11 && day % 100 <= 13) return 'th'
-  switch (day % 10) {
-    case 1: return 'st'
-    case 2: return 'nd'
-    case 3: return 'rd'
-    default: return 'th'
-  }
-}
-
 const formatDateWithOrdinal = (value: Date) => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Unknown date'
   const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date)
   const day = date.getDate()
   const year = date.getFullYear()
-  return `${month} ${day}${getOrdinalSuffix(day)}, ${year}`
+  return `${month} ${ordinalDay(day)}, ${year}`
 }
 
 /** A backend ISO date or datetime ("2026-10-31", "2026-10-31T00:00:00") as a local calendar day. */
