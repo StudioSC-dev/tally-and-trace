@@ -118,6 +118,8 @@ def _no_amount(output):
     body = "\n".join(line for line in output.splitlines() if not line.startswith(("fingerprint:", "target:")))
     assert not re.search(r"\d+\.\d+", body), body
     assert not re.search(r"\d,\d{3}", body), body
+    # Row ids are not amounts; they grow as other tests add rows, so take them out first.
+    body = re.sub(r"\brow \d+", "row", body)
     for figure in ("7351", "9162", "5100", "3300", "4400", "6600", "2750", "850"):
         assert figure not in body, (figure, body)
 
