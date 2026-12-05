@@ -74,6 +74,11 @@ the same transaction. Today: the demo reset (`core/seed.py::_delete_demo_data`) 
 (`cutover_load/reset.py::delete_owner_rows`). `test_statements_store_guard.py` scans `app/` and `scripts/`
 and fails on any new bulk write to `transactions` or `accounts` that is not reviewed in its `ALLOWED` list.
 
+**Moved statement closes.** A card's moved closes (`card_statement_close_overrides`, docs/statement-dates.md)
+decide its cycles here as on a read (`_closes`). Writing them bypasses the hook, so the dates edit
+(`services/statement_dates.py`) calls `statements_store.reset_cards` in its own transaction, after its last
+flush: the card's stored rows are forgotten and the next read rebuilds them under the new closes.
+
 ## Kill switch
 
 `STATEMENTS_STORE=off` (or `0`, `false`, `no`) makes every read replay every row, as before PERF-6. The write

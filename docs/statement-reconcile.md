@@ -154,8 +154,11 @@ A second dry run of the same file afterwards shows only `matched` actions.
 Each refusal writes nothing.
 
 - **The close does not match.** The statement closes on a day other than the card's
-  cycle close. The rows would sit on other cycles, so the diff has no row actions. Change
-  the closing day first (the closing-day change), then reconcile.
+  cycle close. The rows would sit on other cycles, so the diff has no row actions. When
+  only this statement (or its neighbour) closed on another day, set its dates from the
+  printed statement first (`POST /cards/{id}/statements/{close}/dates`,
+  docs/statement-dates.md), then reconcile. When the bank moved the card's closing day
+  for good, change the closing day first (the closing-day change), then reconcile.
 - **Not a closed statement**, or a card with no statement cycle, or an account that is not
   a credit card.
 - **Not the card's owner or admin.** The access check is the service's, as on the
