@@ -411,8 +411,8 @@ export function AllocationsPage() {
   )
   const [reviewFor, setReviewFor] = useState<{ entryId: number; name: string } | null>(null)
   const [turningOffId, setTurningOffId] = useState<number | null>(null)
-  // The entry whose Archive or Unarchive is in flight.
-  const [archivingId, setArchivingId] = useState<number | null>(null)
+  // The entries whose Archive or Unarchive is in flight; each finishes on its own.
+  const [archivingIds, setArchivingIds] = useState<ReadonlySet<number>>(() => new Set())
   const [markPaidFor, setMarkPaidFor] = useState<{ entry: FullBudgetEntry | SharedFullBudgetEntry; action: RecurringAction } | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
   const [actionAllocation, setActionAllocation] = useState<Allocation | null>(null)
@@ -1076,14 +1076,18 @@ export function AllocationsPage() {
   // Archive or unarchive a finished installment; on a failure the row stays where it was and the error is toasted.
   const handleArchive = useCallback(
     async (entry: BudgetEntry, archive: boolean) => {
-      setArchivingId(entry.id)
+      setArchivingIds((prev) => new Set(prev).add(entry.id))
       try {
         await (archive ? archiveEntry(entry.id) : unarchiveEntry(entry.id)).unwrap()
         await loadBudgetEntriesRef.current()
       } catch (error) {
         showToast(apiErrorMessage(error) || (archive ? 'Could not archive this entry.' : 'Could not unarchive this entry.'))
       } finally {
-        setArchivingId(null)
+        setArchivingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(entry.id)
+          return next
+        })
       }
     },
     [archiveEntry, unarchiveEntry, loadBudgetEntriesRef, showToast]
@@ -1875,7 +1879,7 @@ export function AllocationsPage() {
               {canArchive(entry) && (
                 <Button
                   variant="secondary"
-                  disabled={archivingId === entry.id}
+                  disabled={archivingIds.has(entry.id)}
                   onClick={(event) => {
                     event.stopPropagation()
                     void handleArchive(entry, true)
@@ -1890,7 +1894,7 @@ export function AllocationsPage() {
               {canUnarchive(entry) && (
                 <Button
                   variant="secondary"
-                  disabled={archivingId === entry.id}
+                  disabled={archivingIds.has(entry.id)}
                   onClick={(event) => {
                     event.stopPropagation()
                     void handleArchive(entry, false)

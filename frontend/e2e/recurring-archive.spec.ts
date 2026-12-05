@@ -17,6 +17,8 @@ const VIEW_ONLY: RecordPermissions = { can_edit: false, can_delete: false, can_p
 /** The household's accounts: BPI Payroll, Metrobank Savings, GCash, Cash on hand, the HSBC card. */
 const [PAYROLL, , GCASH, , CARD] = [11, 12, 13, 14, 15]
 
+const HOUSEHOLD_TAG = { id: 41, name: 'Household', color: '#3f6b5c', is_system: true }
+
 const two = (n: number): string => String(n).padStart(2, '0')
 /** `2026-03-12` is the fixed "today" of the household fixture. */
 const day = (offset: number): string => {
@@ -77,6 +79,8 @@ interface Fake {
   posts: string[]
   /** Answers the next POST of that action with this failure instead (it stays until cleared). */
   fail: { archive?: Failure; unarchive?: Failure }
+  /** Holds the POST for an entry (by id) until its promise settles, so a request can stay in flight. */
+  gates: Map<number, Promise<void>>
 }
 
 const json = (body: unknown, status = 200): { status: number; contentType: string; body: string } => ({
@@ -89,7 +93,7 @@ async function open(page: Page, entries: BudgetEntry[]): Promise<Fake> {
   const data: HouseholdData = { ...household, entries }
   await mockHousehold(page, data)
   await addRoutes(page, [...householdViewRoutes(household), ...householdWishlistRoutes()])
-  const fake: Fake = { entries: [...entries], posts: [], fail: {} }
+  const fake: Fake = { entries: [...entries], posts: [], fail: {}, gates: new Map() }
   await page.route(
     (url) => url.pathname === '/api/v1/budget-entries/',
     async (route) => {
@@ -97,7 +101,10 @@ async function open(page: Page, entries: BudgetEntry[]): Promise<Fake> {
       const query = new URL(route.request().url()).searchParams
       const after = Number(query.get('after_id') ?? 0)
       const limit = Number(query.get('limit') ?? 50)
-      const matches = fake.entries.filter((e) => e.id > after).sort((a, b) => a.id - b.id)
+      const tag = query.get('tag')
+      const matches = fake.entries
+        .filter((e) => e.id > after && (tag === null || (e.view === 'full' && e.tags.some((t) => t.id === Number(tag)))))
+        .sort((a, b) => a.id - b.id)
       const items = matches.slice(0, limit)
       const body: PaginatedResponse<BudgetEntry> = { items, total: matches.length, has_more: items.length < matches.length }
       return route.fulfill(json(body))
@@ -110,6 +117,7 @@ async function open(page: Page, entries: BudgetEntry[]): Promise<Fake> {
       const action = parts.pop() as 'archive' | 'unarchive'
       const id = Number(parts.pop())
       fake.posts.push(`${action}:${id}`)
+      await fake.gates.get(id)
       const failure = fake.fail[action]
       if (failure) return route.fulfill(json({ detail: failure.detail }, failure.status))
       const found = fake.entries.find((e) => e.id === id)
@@ -225,6 +233,31 @@ test.describe('Recurring archive', () => {
     await unarchiveButton.click()
     await expect(toggle(page, 'installment')).toHaveText(/Archived \(1\)/)
     expect((await mainTitles(page, 'installment')).sort()).toEqual(['Bike plan', 'Laptop plan'])
+  })
+
+  test('keeps each archive button busy until its own request finishes', async ({ page }) => {
+    const first = finished('Phone plan')
+    const second = finished('Bike plan')
+    const fake = await open(page, [first, second])
+    let releaseFirst = (): void => undefined
+    let releaseSecond = (): void => undefined
+    fake.gates.set(first.id, new Promise<void>((resolve) => (releaseFirst = resolve)))
+    fake.gates.set(second.id, new Promise<void>((resolve) => (releaseSecond = resolve)))
+    const main = section(page, 'installment')
+    const firstButton = rowOf(main, 'Phone plan').getByTestId('entry-archive')
+    const secondButton = rowOf(main, 'Bike plan').getByTestId('entry-archive')
+    await firstButton.click()
+    await expect(firstButton).toBeDisabled()
+    await secondButton.click()
+    await expect.poll(() => fake.posts.length).toBe(2)
+    await expect(secondButton).toBeDisabled()
+    await expect(firstButton, 'the first request is still in flight').toBeDisabled()
+    releaseSecond()
+    await expect(toggle(page, 'installment')).toHaveText(/Archived \(1\)/)
+    await expect(firstButton, 'the second finishing does not free the first').toBeDisabled()
+    releaseFirst()
+    await expect(toggle(page, 'installment')).toHaveText(/Archived \(2\)/)
+    expect([...fake.posts].sort()).toEqual([`archive:${first.id}`, `archive:${second.id}`].sort())
   })
 
   test('loads an automatically archived installment into Archived', async ({ page }) => {
@@ -371,12 +404,49 @@ test.describe('Recurring archive', () => {
     await expect(archivedPager(page, key)).toContainText('1–5 of 7')
   })
 
+  test('resets both pagers when the tag or the account changes', async ({ page }) => {
+    // Twelve live and twelve archived plans: ten carry the tag, eight of those sit on GCash. Every filtered list still
+    // spans two pages, so a pager that merely clamped would stay on page 2.
+    const live = Array.from({ length: 12 }, (_, i) =>
+      installment(`Live ${two(i + 1)}`, 3, {
+        tags: i < 10 ? [HOUSEHOLD_TAG] : [],
+        account_id: i < 8 ? GCASH : CARD,
+        next_occurrence: day(10 + i),
+      }),
+    )
+    const done = Array.from({ length: 12 }, (_, i) =>
+      archivedPlan(`Done ${two(i + 1)}`, {
+        tags: i < 10 ? [HOUSEHOLD_TAG] : [],
+        account_id: i < 8 ? GCASH : CARD,
+        next_occurrence: day(-60 + i),
+      }),
+    )
+    await open(page, [...live, ...done])
+    const key = 'installment'
+    await expand(page, key)
+    await expect(pager(page, key)).toContainText('1–5 of 12')
+    await expect(archivedPager(page, key)).toContainText('1–5 of 12')
+    await goToPage(pager(page, key), 2)
+    await goToPage(archivedPager(page, key), 2)
+    await expect(pager(page, key)).toContainText('6–10 of 12')
+    await expect(archivedPager(page, key)).toContainText('6–10 of 12')
+    await page.getByTestId('tag-filter').selectOption('41')
+    await expect(pager(page, key), 'the tag change reset the main pager').toContainText('1–5 of 10')
+    await expect(archivedPager(page, key), 'the tag change reset the archived pager').toContainText('1–5 of 10')
+    await goToPage(pager(page, key), 2)
+    await goToPage(archivedPager(page, key), 2)
+    await expect(pager(page, key)).toContainText('6–10 of 10')
+    await expect(archivedPager(page, key)).toContainText('6–10 of 10')
+    await chooseAccount(page.locator('main'), `${key}-account`, 'GCash')
+    await expect(pager(page, key), 'the account change reset the main pager').toContainText('1–5 of 8')
+    await expect(archivedPager(page, key), 'the account change reset the archived pager').toContainText('1–5 of 8')
+  })
+
   test('keeps Archived collapsed with its count', async ({ page }) => {
     await open(page, [
       installment('Laptop plan', 4),
       archivedPlan('Phone plan'),
       archivedPlan('Bike plan', {}, true),
-      archivedPlan('Console plan', { kind: 'bill', account_id: CARD }),
       entry('Gym', { kind: 'cash' }),
     ])
     // Collapsed by default, with the count of what matches.
@@ -392,13 +462,9 @@ test.describe('Recurring archive', () => {
     await toggle(page, 'installment').click()
     await expect(toggle(page, 'installment')).toHaveAttribute('aria-expanded', 'false')
     await expect(archivedList(page, 'installment')).toHaveCount(0)
-    // A section whose only entries are archived still shows, with its heading and disclosure, not the generic empty text.
-    expect(await mainTitles(page, 'bill')).toEqual([])
-    await expect(headerCount(page, 'bill')).toHaveText('0')
-    await expect(page.getByTestId('bill-all-archived')).toHaveText('Every entry here is archived.')
-    await expect(page.getByTestId('bill-empty')).toHaveCount(0)
-    await expect(toggle(page, 'bill')).toHaveText(/Archived \(1\)/)
-    await expect(toggle(page, 'bill')).toHaveAttribute('aria-expanded', 'false')
+    // Only a finished installment is ever archived, so no other section has a disclosure.
+    await expect(page.getByTestId('bill-archived')).toHaveCount(0)
+    await expect(toggle(page, 'bill')).toHaveCount(0)
     // No archived entries: no disclosure.
     await expect(section(page, 'cash')).toBeVisible()
     await expect(page.getByTestId('cash-archived')).toHaveCount(0)
@@ -409,5 +475,10 @@ test.describe('Recurring archive', () => {
     await page.getByTestId('recurring-search').fill('Bike')
     await expect(toggle(page, 'installment')).toHaveText(/Archived \(1\)/)
     await expect(toggle(page, 'installment')).toHaveAttribute('aria-expanded', 'false')
+    // A section whose only matching entries are archived still shows, with its heading and disclosure, not the generic empty text.
+    expect(await mainTitles(page, 'installment')).toEqual([])
+    await expect(headerCount(page, 'installment')).toHaveText('0')
+    await expect(page.getByTestId('installment-all-archived')).toHaveText('Every entry here is archived.')
+    await expect(page.getByTestId('installment-empty')).toHaveCount(0)
   })
 })
