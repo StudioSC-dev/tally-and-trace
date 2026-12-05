@@ -174,9 +174,9 @@ export function isFinishedInstallment(entry: BudgetEntry): boolean {
   )
 }
 
-/** Whether the entry sits in the archive; a limited entry never reports it. */
+/** Whether the entry sits in the archive: only a finished installment can; a limited entry never reports it. */
 export function isArchivedEntry(entry: BudgetEntry): boolean {
-  return entry.view !== 'limited' && entry.archived === true
+  return entry.view !== 'limited' && entry.archived === true && isFinishedInstallment(entry)
 }
 
 /** The entries split into the live list and the archive, each in the input order. */

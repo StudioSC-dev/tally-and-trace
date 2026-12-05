@@ -203,6 +203,19 @@ describe('archives finished installments through recurringList', () => {
     expect(isArchivedEntry(limited(4))).toBe(false)
   })
 
+  it('never treats an archived flag on a non-installment or unfinished entry as archived', () => {
+    const cash = full(1, { kind: 'cash', archived: true })
+    const bill = finished(2, { kind: 'bill', archived: true })
+    const running = finished(3, { max_occurrences: 2, is_active: true, archived: true })
+    for (const e of [cash, bill, running]) {
+      expect(isArchivedEntry(e)).toBe(false)
+      expect(canUnarchive(e)).toBe(false)
+    }
+    const split = splitArchived([cash, bill, running, finished(4, { archived: true })])
+    expect(ids(split.live)).toEqual([1, 2, 3])
+    expect(ids(split.archived)).toEqual([4])
+  })
+
   it('splitArchived keeps view order', () => {
     const a = finished(1, { archived: true })
     const b = full(2)
