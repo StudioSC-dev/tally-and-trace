@@ -7,9 +7,10 @@ import type { StatementDatesReport } from '@tally-trace/shared'
 vi.mock('../store/api', () => ({ useStatementDatesMutation: () => [vi.fn()] }))
 vi.mock('../store/outbox', () => ({ newOutboxId: () => 'key' }))
 
-const { StatementDatesView, datesRequest } = await import('./StatementDatesDialog')
+const { StatementDatesView } = await import('./StatementDatesDialog')
+const { datesRequest } = await import('../utils/statementDates')
 type Phase = import('./StatementDatesDialog').DatesPhase
-type Draft = import('./StatementDatesDialog').DatesDraft
+type Draft = import('../utils/statementDates').DatesDraft
 
 // The owner's case: usual close day 2. The Oct statement starts Oct 4 because Sep closed on Oct 3.
 const report = (over: Partial<StatementDatesReport> = {}): StatementDatesReport => ({

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { addDays, datesBounds, needsHistoryAck, previewLines } from '@tally-trace/shared'
-import type { StatementDatesInput, StatementDatesReport } from '@tally-trace/shared'
+import type { StatementDatesReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { useStatementDatesMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
@@ -11,6 +11,8 @@ import { formatCurrency } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import { formatSigned } from '../utils/amount'
 import { formatCoded } from '../utils/fx'
+import { datesRequest, statementDatesRefusal } from '../utils/statementDates'
+import type { DatesDraft } from '../utils/statementDates'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -27,39 +29,6 @@ function movedAmount(row: StatementDatesReport['moved_rows'][number], currency: 
   if (row.amount !== null) return formatSigned(row.amount, currency)
   if (row.original_amount == null || !row.original_currency) return 'a foreign charge (no exchange rate yet)'
   return `${formatCoded(row.original_amount, row.original_currency as CurrencyCode)} (no exchange rate yet)`
-}
-
-/** What the two date inputs hold. `usual` is "Go back to the usual dates": both go back to the card's own. */
-export interface DatesDraft {
-  start: string
-  close: string
-  usual: boolean
-}
-
-/**
- * The request for a draft. A field the user did not change is left out (unchanged on the server);
- * going back to the usual dates sends null for both.
- */
-export function datesRequest(
-  draft: DatesDraft,
-  initial: { start: string; close: string },
-  options: { dryRun: boolean; acceptHistoryShift: boolean },
-): StatementDatesInput {
-  const flags = { dry_run: options.dryRun, accept_history_shift: options.acceptHistoryShift }
-  if (draft.usual) return { start: null, close: null, ...flags }
-  return {
-    ...(draft.start !== initial.start ? { start: draft.start } : {}),
-    ...(draft.close !== initial.close ? { close: draft.close } : {}),
-    ...flags,
-  }
-}
-
-/** A 409 whose body is a refused report; any other failure is not one. */
-export function statementDatesRefusal(error: unknown): StatementDatesReport | null {
-  const failure = error as { status?: unknown; data?: unknown } | undefined
-  if (failure?.status !== 409 || typeof failure.data !== 'object' || failure.data === null) return null
-  const body = failure.data as Partial<StatementDatesReport>
-  return body.refused === true && Array.isArray(body.reasons) ? (body as StatementDatesReport) : null
 }
 
 /** Where the dialog is. */
