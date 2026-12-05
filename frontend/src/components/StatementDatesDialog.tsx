@@ -5,6 +5,7 @@ import { addDays, datesBounds, needsHistoryAck, previewLines } from '@tally-trac
 import type { StatementDatesInput, StatementDatesReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { useStatementDatesMutation } from '../store/api'
+import { newOutboxId } from '../store/outbox'
 import { apiErrorMessage } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
@@ -261,6 +262,8 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
   const [draft, setDraft] = useState<DatesDraft>({ ...initial, usual: false })
   const [phase, setPhase] = useState<DatesPhase>({ kind: 'idle' })
   const [ack, setAck] = useState(false)
+  // One key per checked report: Try again after an unknown outcome replays the same save.
+  const keyRef = useRef(newOutboxId())
   const attempt = useRef(0)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -295,6 +298,7 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
 
   const check = async (next: DatesDraft) => {
     const mine = ++attempt.current
+    keyRef.current = newOutboxId()
     setAck(false)
     const nothing = !next.usual && next.start === initial.start && next.close === initial.close
     if (nothing || !DAY.test(next.start) || !DAY.test(next.close)) {
@@ -329,6 +333,7 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
         accountId,
         closeDate,
         data: datesRequest(draft, initial, { dryRun: false, acceptHistoryShift: needsHistoryAck(report) }),
+        idempotencyKey: keyRef.current,
       }).unwrap()
       if (mine === attempt.current) onCloseRef.current()
     } catch (error) {

@@ -281,6 +281,8 @@ type DatesAnswer = (call: DatesCall) => { status: number; body: unknown }
 async function openApp(page: Page, answer: DatesAnswer) {
   const world: World = { statements: [jul, sep, oct] }
   const calls: DatesCall[] = []
+  /** The `Idempotency-Key` header of each call, in step with `calls`. */
+  const keys: (string | undefined)[] = []
   await page.clock.setFixedTime(NOW)
   await signedIn(page, user)
   const api = await mockApi(page, [], { allow: stubs(world) })
@@ -288,12 +290,13 @@ async function openApp(page: Page, answer: DatesAnswer) {
     const closeDate = new URL(route.request().url()).pathname.split('/').slice(-2)[0]
     const call: DatesCall = { closeDate, body: route.request().postDataJSON() as StatementDatesInput }
     calls.push(call)
+    keys.push(route.request().headers()['idempotency-key'])
     const reply = answer(call)
     await route.fulfill({ status: reply.status, json: reply.body })
   })
   await page.goto(`/accounts/${CARD_ID}`)
   await expect(page.getByTestId('card-credit-panel')).toBeVisible()
-  return { api, calls, world }
+  return { api, calls, keys, world }
 }
 
 const rowFor = (page: Page, close: string): Locator => page.locator(`[data-testid="card-statement"][data-close="${close}"]`)
@@ -368,6 +371,70 @@ test.describe('per-statement dates on the card page', () => {
     await expect(moved.getByTestId('card-statement-dates-source')).toHaveText('Started Oct 4 and closed Nov 3 from your statement')
     await expect(rowFor(page, oct.close)).toHaveCount(0)
   })
+
+  test('save retries reuse one idempotency key and a fresh save gets a new one', async ({ page }) => {
+    let failSave = true
+    const { calls, keys } = await openApp(page, (call) => {
+      if (call.body.dry_run === false && failSave) {
+        failSave = false
+        return { status: 500, body: { detail: 'Server error' } }
+      }
+      return { status: 200, body: closeNov3(call.body.dry_run !== false) }
+    })
+
+    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await page.getByTestId('statement-dates-close').fill('2026-11-03')
+    await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
+    await page.getByTestId('statement-dates-confirm').click()
+    await expect(page.getByTestId('statement-dates-error')).toBeVisible()
+    await page.getByTestId('statement-dates-retry').click()
+    await expect(page.getByTestId('statement-dates-dialog')).toHaveCount(0)
+
+    // The preview sends no key; the save and its retry send the same one.
+    expect(calls.map((call) => call.body.dry_run)).toEqual([true, false, false])
+    expect(keys[0]).toBeUndefined()
+    expect(keys[1]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[2]).toBe(keys[1])
+
+    // A new check and save in a fresh dialog gets a new key.
+    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await page.getByTestId('statement-dates-close').fill('2026-11-03')
+    await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
+    await page.getByTestId('statement-dates-confirm').click()
+    await expect(page.getByTestId('statement-dates-dialog')).toHaveCount(0)
+    expect(keys).toHaveLength(5)
+    expect(keys[4]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[4]).not.toBe(keys[1])
+  })
+
+  for (const flag of ['reconciled', 'paid'] as const) {
+    test(`confirm requires acknowledgement for history shifts (${flag})`, async ({ page }) => {
+      const shifted = (dryRun: boolean): StatementDatesReport => {
+        const base = closeNov3(dryRun)
+        return {
+          ...base,
+          needs_acknowledgement: true,
+          statements: base.statements.map((statement) => ({ ...statement, [flag]: true, needs_acknowledgement: true })),
+        }
+      }
+      const { calls } = await openApp(page, (call) => ({ status: 200, body: shifted(call.body.dry_run !== false) }))
+
+      await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+      await page.getByTestId('statement-dates-close').fill('2026-11-03')
+      await expect(page.getByTestId('statement-dates-ack')).not.toBeChecked()
+      await expect(page.getByTestId('statement-dates-confirm')).toBeDisabled()
+
+      await page.getByTestId('statement-dates-ack').check()
+      await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
+      await page.getByTestId('statement-dates-confirm').click()
+      await expect(page.getByTestId('statement-dates-dialog')).toHaveCount(0)
+
+      expect(calls).toEqual([
+        { closeDate: oct.close, body: { close: '2026-11-03', dry_run: true, accept_history_shift: false } },
+        { closeDate: oct.close, body: { close: '2026-11-03', dry_run: false, accept_history_shift: true } },
+      ])
+    })
+  }
 
   test('go back to the usual dates', async ({ page }) => {
     let world: World | null = null

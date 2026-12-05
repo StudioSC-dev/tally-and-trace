@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { StatementDatesReport } from '@tally-trace/shared'
 
 vi.mock('../store/api', () => ({ useStatementDatesMutation: () => [vi.fn()] }))
+vi.mock('../store/outbox', () => ({ newOutboxId: () => 'key' }))
 
 const { StatementDatesView, datesRequest } = await import('./StatementDatesDialog')
 type Phase = import('./StatementDatesDialog').DatesPhase
@@ -86,10 +87,11 @@ describe('StatementDatesView', () => {
     expect(confirmDisabled(html)).toBe(false)
   })
 
+  // The dialog itself (tick, Save dates, the request body) is exercised in e2e/statement-dates.spec.ts.
   it.each([
     ['reconciled', { reconciled: true }],
     ['paid', { paid: true }],
-  ] as const)('confirm requires acknowledgement for history shifts (%s)', (_name, flag) => {
+  ] as const)('view gates Save on the acknowledgement for history shifts (%s)', (_name, flag) => {
     const base = report()
     const shifted = report({
       needs_acknowledgement: true,
