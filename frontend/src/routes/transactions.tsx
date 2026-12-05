@@ -441,6 +441,23 @@ type PendingListRow = {
   editClientId: string | null
 }
 
+/** Below Tailwind's `sm` breakpoint, as the layout's `sm:` classes read it. */
+const BELOW_SM = '(max-width: 639.98px)'
+
+/** Whether the viewport is below `sm` now, kept current: on a phone the period switch moves to the top row (STU-825, D9). */
+function useBelowSm(): boolean {
+  const [below, setBelow] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(BELOW_SM).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia(BELOW_SM)
+    const update = () => setBelow(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  return below
+}
+
 /**
  * Places the "Saving…" rows among a date-descending page of rows: before the first row dated
  * earlier. A row dated before the whole page goes at its end only on the last page, and one
@@ -752,6 +769,10 @@ export function TransactionsPage() {
     [period, todayMonthStart]
   )
 
+  // One switch, placed by width (D9): in the top row below `sm`, where the toolbar has no room for it, and between the
+  // search and the stepper from `sm` up.
+  const periodSwitchInTopRow = useBelowSm()
+
   // Switching snaps back to the automatic range, as a step does: Year keeps the year shown, Month goes to the current
   // month in the current year and to January in an earlier one.
   const handlePeriodSwitch = useCallback(
@@ -764,6 +785,22 @@ export function TransactionsPage() {
       setCurrentMonth((prev) => switchPeriod(next, prev, todayMonthStart))
     },
     [period, todayMonthStart]
+  )
+
+  const periodSwitch = (
+    <SegmentedControl
+      // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
+      className={`flex shrink-0 bg-sunken sm:p-1${periodSwitchInTopRow ? ' mr-auto' : ''}`}
+      aria-label="Period"
+      data-testid="transactions-period"
+      options={[
+        { value: 'month', label: 'Month', testId: 'period-month' },
+        { value: 'year', label: 'Year', testId: 'period-year' },
+      ]}
+      value={period}
+      onChange={handlePeriodSwitch}
+      segmentClassName="px-1.5 py-1.5 text-sm focus-ring sm:px-3"
+    />
   )
 
   const toggleCategoryFilter = useCallback((name: string) => {
@@ -3370,7 +3407,8 @@ export function TransactionsPage() {
       />
 
       {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
-          period (STU-825), and Filters. The other filters open under it. */}
+          period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
+          other filters open under it. */}
       <div ref={listCardRef} className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
           <div className="flex items-center justify-between gap-2">
@@ -3385,6 +3423,7 @@ export function TransactionsPage() {
               onChange={showView}
               segmentClassName="min-h-11 px-4 py-2 text-sm focus-ring"
             />
+            {!isScheduled && periodSwitchInTopRow && periodSwitch}
             {!isScheduled && (
             <Button
               variant="secondary"
@@ -3416,18 +3455,7 @@ export function TransactionsPage() {
             </div>
             {!isScheduled && (
             <>
-            <SegmentedControl
-              className="flex shrink-0 bg-sunken sm:p-1"
-              aria-label="Period"
-              data-testid="transactions-period"
-              options={[
-                { value: 'month', label: 'Month', testId: 'period-month' },
-                { value: 'year', label: 'Year', testId: 'period-year' },
-              ]}
-              value={period}
-              onChange={handlePeriodSwitch}
-              segmentClassName="px-1.5 py-1.5 text-sm focus-ring sm:px-3"
-            />
+            {!periodSwitchInTopRow && periodSwitch}
             <div className="flex shrink-0 items-center gap-1" data-testid="transactions-month">
               <Button
                 variant="secondary"

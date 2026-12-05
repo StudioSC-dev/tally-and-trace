@@ -272,7 +272,8 @@ test('AC5 reset filters from year returns to month and the current month', async
 
 // ─── AC6 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('AC6 the switch sits between the search and the stepper on the toolbar row', async ({ page }) => {
+test('AC6 the switch sits between the search and the stepper on the toolbar row', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'D9: below sm the switch sits in the top row')
   await open(page)
   const toolbar = page.getByTestId('transactions-toolbar')
   const search = page.getByTestId('transactions-search')
@@ -311,13 +312,123 @@ test('AC6 the switch sits between the search and the stepper on the toolbar row'
   await expectPressed(page, 'Year')
 })
 
+test('AC6 on the phone the switch sits in the top row and the toolbar stays one line', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'D9: below sm, the 390px phone')
+  await open(page)
+  const toolbar = page.getByTestId('transactions-toolbar')
+  const search = page.getByTestId('transactions-search')
+  const group = periodGroup(page)
+  const view = page.getByRole('group', { name: 'List view' })
+  const breakdown = page.getByRole('button', { name: 'Spending breakdown' })
+  const stepper = page.getByTestId('transactions-month')
+  const filters = page.getByTestId('transactions-filters-toggle')
+  await expect(group).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Period' })).toHaveCount(1)
+  await expect(toolbar.getByRole('group', { name: 'Period' })).toHaveCount(0)
+  await expectPressed(page, 'Month')
+  for (const unit of ['month', 'year'] as const) {
+    if (unit === 'year') await option(page, 'Year').click()
+    await expect(previous(page, unit)).toBeVisible()
+    // The top row: To date | Scheduled, then the switch beside it, then Spending breakdown at the row's end.
+    const v = await boxOf(view)
+    const g = await boxOf(group)
+    const b = await boxOf(breakdown)
+    expect(g.x, `${unit}: the switch starts after To date | Scheduled ends (${v.x + v.width})`).toBeGreaterThanOrEqual(v.x + v.width - 0.5)
+    expect(g.x - (v.x + v.width), `${unit}: the switch sits beside To date | Scheduled, one 8px gap away`).toBeLessThanOrEqual(8.5)
+    expect(g.x + g.width, `${unit}: the switch ends before Spending breakdown starts (${b.x})`).toBeLessThanOrEqual(b.x + 0.5)
+    expect(b.x + b.width, `${unit}: Spending breakdown ends inside the viewport`).toBeLessThanOrEqual(PHONE_WIDTH)
+    const top = v.y + v.height / 2
+    for (const [name, el] of Object.entries({ 'the switch': group, Month: option(page, 'Month'), Year: option(page, 'Year'), 'Spending breakdown': breakdown })) {
+      const box = await boxOf(el)
+      const y = box.y + box.height / 2
+      expect(Math.abs(y - top), `${unit}: ${name}'s centre y (${y}) is within 2px of To date | Scheduled's (${top})`).toBeLessThanOrEqual(2)
+    }
+    const t = await boxOf(toolbar)
+    expect(g.y + g.height, `${unit}: the switch sits above the toolbar row (top ${t.y})`).toBeLessThanOrEqual(t.y + 0.5)
+    // The toolbar row: search, stepper and Filters on one line, none overlapping.
+    const s = await boxOf(search)
+    const m = await boxOf(stepper)
+    const f = await boxOf(filters)
+    expect(s.width, `${unit}: the search's width (${s.width})`).toBeGreaterThanOrEqual(MIN_TARGET)
+    expect(s.x + s.width, `${unit}: the search ends before the stepper starts`).toBeLessThanOrEqual(m.x + 0.5)
+    expect(m.x + m.width, `${unit}: the stepper ends before Filters starts`).toBeLessThanOrEqual(f.x + 0.5)
+    const reference = s.y + s.height / 2
+    for (const [name, el] of Object.entries({ 'the stepper': stepper, previous: previous(page, unit), next: next(page, unit), Filters: filters })) {
+      const box = await boxOf(el)
+      const y = box.y + box.height / 2
+      expect(Math.abs(y - reference), `${unit}: ${name}'s centre y (${y}) is within 2px of the search's (${reference})`).toBeLessThanOrEqual(2)
+    }
+    expect(t.height, `${unit}: the toolbar's height (${t.height})`).toBeLessThanOrEqual(BAR_MAX)
+    await shot(page, `phone-top-row-${unit}`)
+  }
+  await expectPressed(page, 'Year')
+})
+
+/** Where the switch sits: in the top row beside To date | Scheduled, or in the toolbar between the search and the stepper. */
+async function expectSwitchIn(page: Page, place: 'top row' | 'toolbar', what: string): Promise<void> {
+  const toolbar = page.getByTestId('transactions-toolbar')
+  const group = periodGroup(page)
+  await expect(page.getByTestId('transactions-period'), `${what}: one switch on the page`).toHaveCount(1)
+  await expect(group).toBeVisible()
+  await expect(toolbar.getByRole('group', { name: 'Period' }), `${what}: the switch is ${place === 'toolbar' ? '' : 'not '}in the toolbar`).toHaveCount(place === 'toolbar' ? 1 : 0)
+  const g = await boxOf(group)
+  const s = await boxOf(page.getByTestId('transactions-search'))
+  const m = await boxOf(page.getByTestId('transactions-month'))
+  if (place === 'toolbar') {
+    expect(s.x + s.width, `${what}: the search ends before the switch starts`).toBeLessThanOrEqual(g.x + 0.5)
+    expect(g.x + g.width, `${what}: the switch ends before the stepper starts`).toBeLessThanOrEqual(m.x + 0.5)
+    const y = g.y + g.height / 2
+    const reference = s.y + s.height / 2
+    expect(Math.abs(y - reference), `${what}: the switch's centre y (${y}) is within 2px of the search's (${reference})`).toBeLessThanOrEqual(2)
+  } else {
+    const v = await boxOf(page.getByRole('group', { name: 'List view' }))
+    const b = await boxOf(page.getByRole('button', { name: 'Spending breakdown' }))
+    expect(g.x, `${what}: the switch starts after To date | Scheduled ends`).toBeGreaterThanOrEqual(v.x + v.width - 0.5)
+    expect(g.x + g.width, `${what}: the switch ends before Spending breakdown starts`).toBeLessThanOrEqual(b.x + 0.5)
+    const y = g.y + g.height / 2
+    const reference = v.y + v.height / 2
+    expect(Math.abs(y - reference), `${what}: the switch's centre y (${y}) is within 2px of To date | Scheduled's (${reference})`).toBeLessThanOrEqual(2)
+    expect(s.x + s.width, `${what}: the search ends before the stepper starts`).toBeLessThanOrEqual(m.x + 0.5)
+  }
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-testid="transactions-toolbar"]')
+    .include('[data-testid="transactions-period"]')
+    .analyze()
+  expect(violations.map((v) => `${v.impact}: ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${what}: axe on the toolbar and the switch`).toEqual([])
+}
+
+// D9's breakpoint is Tailwind's `sm`, 640px: one pixel below it the switch is in the top row, at it the toolbar. Each
+// test also resizes across the breakpoint and checks the switch moves with the viewport.
+for (const [width, place, other] of [[639, 'top row', 'toolbar'], [640, 'toolbar', 'top row']] as const) {
+  test(`AC6 at ${width} px wide the switch sits in the ${place}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the desktop project sets its own widths here')
+    await page.setViewportSize({ width, height: 900 })
+    await open(page)
+    await expectSwitchIn(page, place, `${width}px, month`)
+    await option(page, 'Year').click()
+    await expectPressed(page, 'Year')
+    await expectSwitchIn(page, place, `${width}px, year`)
+    await shot(page, `breakpoint-${width}`)
+    const across = width === 639 ? 640 : 639
+    await page.setViewportSize({ width: across, height: 900 })
+    await expect(page.getByTestId('transactions-toolbar').getByRole('group', { name: 'Period' })).toHaveCount(other === 'toolbar' ? 1 : 0)
+    await expectSwitchIn(page, other, `resized to ${across}px`)
+    await expectPressed(page, 'Year')
+  })
+}
+
 test('AC6 axe reports no violations on the toolbar in month and year', async ({ page }) => {
   await open(page)
   for (const pressed of ['Month', 'Year'] as const) {
     if (pressed === 'Year') await option(page, 'Year').click()
     await expectPressed(page, pressed)
-    const { violations } = await new AxeBuilder({ page }).include('[data-testid="transactions-toolbar"]').analyze()
-    expect(violations.map((v) => `${v.impact}: ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${pressed}: axe on the toolbar`).toEqual([])
+    // The toolbar and the switch, wherever it sits: inside the toolbar from sm up, in the top row on the phone (D9).
+    await expect(page.getByTestId('transactions-period')).toHaveCount(1)
+    const { violations } = await new AxeBuilder({ page })
+      .include('[data-testid="transactions-toolbar"]')
+      .include('[data-testid="transactions-period"]')
+      .analyze()
+    expect(violations.map((v) => `${v.impact}: ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${pressed}: axe on the toolbar and the switch`).toEqual([])
   }
 })
 
@@ -340,10 +451,23 @@ test('AC6 the phone toolbar does not scroll sideways with either period label', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${label}: page scroll width`).toBeLessThanOrEqual(PHONE_WIDTH)
     const strip = await toolbar.evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }))
     expect(strip.scroll, `${label}: the toolbar's scroll width (${strip.scroll}) is its client width (${strip.client})`).toBeLessThanOrEqual(strip.client)
-    for (const el of [periodGroup(page), page.getByTestId('transactions-month'), page.getByTestId('transactions-filters-toggle')]) {
-      const b = await boxOf(el)
-      expect(b.x + b.width, `${label}: each control ends inside the viewport`).toBeLessThanOrEqual(PHONE_WIDTH)
+    const controls: Record<string, Locator> = {
+      'To date | Scheduled': page.getByRole('group', { name: 'List view' }),
+      'the switch': periodGroup(page),
+      'Spending breakdown': page.getByRole('button', { name: 'Spending breakdown' }),
+      'the search': page.getByTestId('transactions-search'),
+      'the stepper': page.getByTestId('transactions-month'),
+      Filters: page.getByTestId('transactions-filters-toggle'),
     }
+    for (const [name, el] of Object.entries(controls)) {
+      const b = await boxOf(el)
+      expect(b.x, `${label}: ${name} starts inside the viewport`).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width, `${label}: ${name} ends inside the viewport`).toBeLessThanOrEqual(PHONE_WIDTH)
+    }
+    const s = await boxOf(controls['the search'])
+    const m = await boxOf(controls['the stepper'])
+    expect(s.width, `${label}: the search's width (${s.width})`).toBeGreaterThanOrEqual(MIN_TARGET)
+    expect(s.x + s.width, `${label}: the search ends before the stepper starts`).toBeLessThanOrEqual(m.x + 0.5)
     await shot(page, `phone-toolbar-${label.replace(/\s+/g, '-')}`)
   }
   await fits('June 2026')
