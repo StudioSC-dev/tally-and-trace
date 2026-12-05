@@ -363,6 +363,28 @@ def test_revived_plan_is_never_hidden(w, state, path):
     assert _list_item(w, entry)[1]["archived"] is False
 
 
+@pytest.mark.parametrize("state", ["archived", "kept"])
+def test_put_kind_change_clears_archive_state(w, state):
+    entry = _finished(w)
+    _at(w, MIDNIGHT)
+    _set_state(w, entry, state)
+
+    def put_kind(kind):
+        r = w["client"].put(f"{API}/budget-entries/{entry}", json={"billing_kind": kind},
+                            headers=w["o"]["headers"])
+        assert r.status_code == 200, r.text
+
+    put_kind("bill")
+    body = _get(w, entry)
+    assert (body["archived"], body["archive_state"]) == (False, None)
+    assert _stored(w["db"], entry)[0] is None
+
+    put_kind("subscription")
+    body = _get(w, entry)
+    assert (body["archived"], body["archive_state"]) == (True, None)
+    assert _stored(w["db"], entry)[0] is None
+
+
 def test_account_type_change_preserves_archive_state(w):
     card = sw_post(w["client"], w["o"], "/accounts/", {
         "name": "Card K", "account_type": "credit", "balance": 0, "billing_cycle_start": 24,

@@ -979,9 +979,10 @@ def update_budget_entry(
                                 and entry.transfer_to_account_id == stored_transfer):
         loan_svc.transfers_stopped(db, [stored_transfer])
 
-    # A plan the edit brings back to life forgets its archive choice (STU-826); an
-    # account change alone keeps it (services/archive.py ``forget_if_live``).
-    archive_svc.forget_if_live(entry)
+    # An edit that leaves the entry no longer a finished installment (revived, or
+    # turned into a bill) forgets its archive choice (STU-826); an account change
+    # alone keeps it (services/archive.py ``forget_unless_finished``).
+    archive_svc.forget_unless_finished(entry, account)
 
     # Set explicitly so every successful edit moves the version the guard
     # reads, a tag-only edit (no column change) included.

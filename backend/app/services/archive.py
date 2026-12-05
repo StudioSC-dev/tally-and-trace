@@ -13,7 +13,8 @@ entry's latest linked day (``forecast.latest_linked_days``, the rows
 ``occurrences_paid`` counts) and its ``next_occurrence``, both read as calendar dates.
 
 A budget-entry edit or a statement unpost that leaves the schedule live again
-(``forget_if_live``) clears the stored choice, so a revived plan is never hidden and
+(``forget_if_live``), or an edit that makes the entry a bill
+(``forget_unless_finished``), clears the stored choice, so a revived plan is never hidden and
 starts automatic when it finishes again. Only the schedule decides that: an account
 change that makes the entry another kind keeps the choice, and while the entry is not
 an installment it is simply never archived.
@@ -89,4 +90,11 @@ def archived_flags(db: Session, entries) -> Dict[int, bool]:
 def forget_if_live(entry: BudgetEntry) -> None:
     """Clear the stored archive choice when the schedule is no longer finished."""
     if entry.archive_state is not None and not _schedule_finished(entry):
+        entry.archive_state = None
+
+
+def forget_unless_finished(entry: BudgetEntry, account: Optional[Account]) -> None:
+    """Clear the stored archive choice when ``entry`` is no longer a finished installment
+    (a budget-entry edit that revived it or made it a bill)."""
+    if entry.archive_state is not None and not is_finished(entry, account):
         entry.archive_state = None
