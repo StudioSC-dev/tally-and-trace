@@ -398,7 +398,23 @@ describe('a card installment on a card with a printed close', () => {
   })
 
   it('installment create stores the usual close', () => {
+    // The submit path sends the typed date; the server places it on its statement and stores the usual close.
+    const sent = (over: Partial<ScheduleDraft>, account = printed) => {
+      const result = scheduleRequest({ ...installment, ...over }, ctx({ account }))
+      if (!result.ok) throw new Error(result.message)
+      return result.fields
+    }
+    expect(sent({}).next_occurrence).toBe('2026-09-20T00:00:00Z')
     expect(storedFirstOccurrence(installment, ctx({ account: printed }))).toBe('2026-10-02')
     expect(storedFirstOccurrence(installment, ctx({ account: { ...printed, statement_closes: null } }))).toBe('2026-10-02')
+    // Usual close Oct 2, actual close Oct 3: Oct 3 is in October's statement, so it stores Oct 2, not Nov 2.
+    const oct3 = { next_occurrence: '2026-10-03T00:00' }
+    expect(sent(oct3).next_occurrence.slice(0, 10)).toBe('2026-10-03')
+    expect(storedFirstOccurrence({ ...installment, ...oct3 }, ctx({ account: printed }))).toBe('2026-10-02')
+    expect(schedulePreview({ ...installment, ...oct3 }, ctx({ account: printed }))).toMatchObject({
+      dates: ['Oct 3rd, 2026', 'Nov 2nd, 2026', 'Dec 2nd, 2026'],
+    })
+    // Without the printed close Oct 3 belongs to the November statement.
+    expect(storedFirstOccurrence({ ...installment, ...oct3 }, ctx({ account: { ...printed, statement_closes: null } }))).toBe('2026-11-02')
   })
 })

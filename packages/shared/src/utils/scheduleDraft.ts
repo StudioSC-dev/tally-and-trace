@@ -11,7 +11,7 @@ import {
   type EntryDayFields,
   type StoredDayRow,
 } from './entryDayFields'
-import { statementCloseDay, statementCloseInMonth, statementUsualClose, type StatementCycleSettings } from './markPaid'
+import { statementCloseDay, statementCloseInMonth, statementCycleClose, statementUsualClose, type StatementCycleSettings } from './markPaid'
 import { generateOccurrences, isMonthFamily, lastWeekday, type RecurringSchedule } from './recurrence'
 import {
   automaticOffered,
@@ -370,7 +370,10 @@ function draftSchedule(draft: ScheduleDraft, ctx: ScheduleContext): DraftSchedul
   if (state.cardInstallmentCreate && ctx.account) {
     // What the server stores: the usual close of the statement the date is on. A printed close
     // (`statement_closes`) is shown, never stored: the schedule stays on the close day.
-    const close = statementUsualClose(ctx.account, nextOccurrence)
+    // The statement is the one whose actual window holds the day (as the server places it); the
+    // stored date is that statement's month's usual close.
+    const actual = statementCycleClose(ctx.account, nextOccurrence)
+    const close = actual === null ? null : statementUsualClose(ctx.account, `${actual.slice(0, 7)}-01`)
     if (close !== null) nextOccurrence = `${close}${nextOccurrence.slice(10)}`
   }
   const resolved =
