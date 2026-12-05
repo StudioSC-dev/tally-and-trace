@@ -247,6 +247,8 @@ def _id_routes(w):
          {"json": {"entry_version": None, "review_token": "0" * 64, "links": []}}),
         ("post", f"/budget-entries/{w['entry']}/auto-post", {"json": {"enabled": False}}),
         ("get", f"/budget-entries/{w['entry']}/auto-post-preview", {}),
+        ("post", f"/budget-entries/{w['entry']}/archive", {}),
+        ("post", f"/budget-entries/{w['entry']}/unarchive", {}),
         ("get", f"/budget-entries/{w['accountless']}", {}),
         ("put", f"/budget-entries/{w['accountless']}", {"json": {"amount": 1}}),
         ("delete", f"/budget-entries/{w['accountless']}", {}),

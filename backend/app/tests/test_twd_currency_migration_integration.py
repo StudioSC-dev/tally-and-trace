@@ -19,13 +19,14 @@ SEED_SOURCE = "seed currency-api 2026-12-04"
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def test_twd_revision_descends_from_bank_and_is_the_single_head():
+def test_twd_revision_descends_from_bank_on_the_single_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config(str(BACKEND_DIR / "alembic.ini")))
     assert script.get_revision(REVISION).down_revision == PRECEDING
-    assert script.get_heads() == [REVISION]
+    (head,) = script.get_heads()
+    assert REVISION in {rev.revision for rev in script.walk_revisions("base", head)}
 
 
 def _labels(engine):

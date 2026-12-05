@@ -601,6 +601,10 @@ interface RecurringEntryDetail {
   permissions: RecordPermissions
   /** Who created the entry ("First L."). */
   created_by: string | null
+  /** Whether the entry sits in the archive (read-only; absent from an older API). */
+  archived?: boolean
+  /** The owner's archive choice: `archived`, `kept` (unarchived on purpose) or null (automatic). Read-only. */
+  archive_state?: 'archived' | 'kept' | null
 }
 
 /** `view` "full": the creator's own entry. */
@@ -652,6 +656,7 @@ export type BudgetEntryInput = Partial<
     FullBudgetEntry,
     'id' | 'view' | 'tags' | 'permissions' | 'created_by' | 'created_at' | 'updated_at' | 'occurrences_paid' | 'kind'
     | 'installment_reviewed' | 'auto_post_enabled' | 'settlement' | 'end_date' | 'next_occurrence_amount'
+    | 'archived' | 'archive_state'
   >
 > &
   TagIdsInput & {
