@@ -1520,6 +1520,22 @@ def loan_plan(db: Session, loan: Account, through: date, caller: Optional[User] 
     return LoanPlan(due, steps, None)
 
 
+def planned_blockers(db: Session, loan: Account, plan: LoanPlan) -> List[Transaction]:
+    """The pending transfers into ``loan`` that hold ``plan`` back, for a notice to
+    name: empty unless its blocker is ``planned_payment``. They are the covers
+    (``loan_svc.planned_cover_rows``) that pay a nonzero part of the held due date,
+    the first one ``plan`` stops on, in the order they pay it
+    (``loan_svc.cover_contributors``). Reported beside ``loan_plan``, which never
+    reads it."""
+    if plan.blocker != "planned_payment":
+        return []
+    rows = loan_svc.planned_cover_rows(db, loan)
+    paid_by = loan_svc.cover_contributors([(day, owed) for day, _, owed in plan.due],
+                                          [(day, cash, t.id) for t, day, cash in rows])
+    by_id = {t.id: t for t, _, _ in rows}
+    return [by_id[i] for i in paid_by[len(plan.steps)]]
+
+
 def cover_released(db: Session, txn, cover: Tuple[int, date]) -> bool:
     """Whether an edit, already flushed, let go of due dates ``txn`` held as a planned
     payment, ``cover`` being its ``planned_cover`` before the edit. The hold is on a
