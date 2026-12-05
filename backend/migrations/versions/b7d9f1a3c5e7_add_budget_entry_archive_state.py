@@ -7,7 +7,7 @@ nullable with no backfill, so every existing entry starts automatic, and
 ``ck_budget_entries_archive_state`` refuses any other value.
 
 Revision ID: b7d9f1a3c5e7
-Revises: f4b6d8a0c2e3
+Revises: a8c2e4f6b1d9
 Create Date: 2026-12-05
 
 """
@@ -15,7 +15,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "b7d9f1a3c5e7"
-down_revision = "f4b6d8a0c2e3"
+down_revision = "a8c2e4f6b1d9"
 branch_labels = None
 depends_on = None
 

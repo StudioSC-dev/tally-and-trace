@@ -11,7 +11,7 @@ from app.tests.test_minimum_due_rule_integration import BACKEND_DIR, _alembic, s
 from app.tests.test_loan_migration_integration import _db_reachable
 
 REVISION = "b7d9f1a3c5e7"
-PRECEDING = "f4b6d8a0c2e3"
+PRECEDING = "a8c2e4f6b1d9"
 CHECK = "ck_budget_entries_archive_state"
 
 
