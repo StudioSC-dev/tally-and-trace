@@ -159,6 +159,9 @@ test('AC3 year steps one year at a time and stops at the current year', async ({
 test('AC3 a future custom start in year keeps the stepper at the current year', async ({ page }) => {
   const seen = await open(page)
   await option(page, 'Year').click()
+  // Start from 2025, so a stepper left on the old anchor would show 2025, not the capped 2026.
+  await expectMainAfter(seen, () => previous(page, 'year').click(), wire('2025-01-01', '2025-12-31'), 'previous to 2025')
+  await expect(periodLabel(page)).toHaveText('2025')
   await openTransactionFilters(page)
   await page.getByLabel('Custom start date').fill('2028-03-01')
   await expect(panel(page).getByText('Custom range selected', { exact: true })).toBeVisible()
@@ -538,6 +541,8 @@ test('AC7 the switch is hidden in the scheduled view entered from year', async (
   }
   const fromYear = await scheduledFrom(page, 'Year')
   const fromMonth = await scheduledFrom(await context.newPage(), 'Month')
-  expect(fromYear.range[0], 'the Scheduled view starts tomorrow').toMatch(/^2026-06-16/)
-  expect(fromYear, 'the Scheduled view entered from Year asks for and shows the range it does from Month').toEqual(fromMonth)
+  // scheduledRange (packages/shared): from tomorrow, 2026-06-16, through today + 365 days, 2027-06-15.
+  const expected = { range: wire('2026-06-16', '2027-06-15'), line: 'Date range: Jun 16th, 2026 to Jun 15th, 2027' }
+  expect(fromMonth, 'the Scheduled view entered from Month: its request and its Filters line').toEqual(expected)
+  expect(fromYear, 'the Scheduled view entered from Year: its request and its Filters line').toEqual(expected)
 })

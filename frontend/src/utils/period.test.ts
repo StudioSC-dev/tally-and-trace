@@ -63,7 +63,10 @@ describe('stepPeriod', () => {
   it('year: next from the current year never steps past it', () => {
     const anchor = day(2026, 1)
     expect(stepPeriod('year', anchor, 'next', TODAY)).toBe(anchor)
-    expect(shownYear(stepPeriod('year', day(2028, 3), 'next', TODAY), TODAY)).toBe(2026)
+    // The raw anchor comes back: a step to 2029 (shown capped as 2026) would fail here.
+    const future = day(2028, 3)
+    expect(stepPeriod('year', future, 'next', TODAY)).toBe(future)
+    expect(ymd(stepPeriod('year', future, 'next', TODAY))).toBe('2028-03-01')
   })
   it('year: previous from a capped future anchor goes to the year before the current one', () =>
     expect(ymd(stepPeriod('year', day(2028, 3), 'prev', TODAY))).toBe('2025-01-01'))
