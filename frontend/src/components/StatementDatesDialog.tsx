@@ -153,7 +153,7 @@ export function StatementDatesView(props: ViewProps) {
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
               {report.statements.map((statement) => (
                 <li key={statement.close_after} data-testid="statement-dates-total" data-close={statement.close_after}>
-                  Closing {dayLabel(statement.close_after)}: {formatCurrency(statement.total_before, currency)} → {formatCurrency(statement.total_after, currency)}
+                  Closing {dayLabel(statement.close_after)}: {formatCurrency(statement.total_before, currency)} to {formatCurrency(statement.total_after, currency)}
                 </li>
               ))}
             </ul>

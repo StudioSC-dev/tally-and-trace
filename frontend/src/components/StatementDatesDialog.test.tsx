@@ -81,7 +81,7 @@ describe('StatementDatesView', () => {
     expect(html).toContain('Grocery run')
     expect(html).toContain('moves from the Oct 2 statement to the Oct 3 one')
     expect(html).not.toContain('Statement closing')
-    expect(html).toMatch(/Closing Oct 3: [^<]*1,000\.00[^<]* → [^<]*1,250\.50/)
+    expect(html).toMatch(/Closing Oct 3: [^<]*1,000\.00[^<]* to [^<]*1,250\.50/)
     expect(html).toContain('A start of Oct 4 means the Sep statement closed on Oct 3.')
     expect(html).toContain('Save dates')
     expect(html).toContain('Go back to the usual dates')

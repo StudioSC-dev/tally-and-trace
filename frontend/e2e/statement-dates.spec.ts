@@ -354,7 +354,7 @@ test.describe('per-statement dates on the card page', () => {
 
     // The preview lists what moves and each statement's total before and after; nothing is saved yet.
     await expect(page.getByTestId('statement-dates-moved-row')).toContainText('Grocery run')
-    await expect(page.getByTestId('statement-dates-total')).toContainText('1,000.00 → ₱1,250.50')
+    await expect(page.getByTestId('statement-dates-total')).toContainText('1,000.00 to ₱1,250.50')
     await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
     expect(calls).toEqual([{ closeDate: oct.close, body: { close: '2026-11-03', dry_run: true, accept_history_shift: false } }])
     const creditReads = api.count('GET', `/cards/${CARD_ID}/credit`)
