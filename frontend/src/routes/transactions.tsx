@@ -441,16 +441,19 @@ type PendingListRow = {
   editClientId: string | null
 }
 
-/** Below Tailwind's `sm` breakpoint, as the layout's `sm:` classes read it. */
-const BELOW_SM = '(max-width: 639.98px)'
+/**
+ * Tailwind's `sm` query, as the layout's `sm:` classes read it. Below `sm` is its exact complement, never a max-width
+ * query: at a fractional width the two can disagree with each other.
+ */
+const SM = '(min-width: 640px)'
 
 /** Whether the viewport is below `sm` now, kept current: on a phone the period switch moves to the top row (STU-825, D9). */
 function useBelowSm(): boolean {
-  const [below, setBelow] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(BELOW_SM).matches)
+  const [below, setBelow] = useState(() => typeof window.matchMedia === 'function' && !window.matchMedia(SM).matches)
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(BELOW_SM)
-    const update = () => setBelow(media.matches)
+    const media = window.matchMedia(SM)
+    const update = () => setBelow(!media.matches)
     update()
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)

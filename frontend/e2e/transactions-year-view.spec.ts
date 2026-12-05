@@ -417,6 +417,39 @@ for (const [width, place, other] of [[639, 'top row', 'toolbar'], [640, 'toolbar
   })
 }
 
+// A viewport can be a fraction of a pixel wide (a zoomed page or frame), and then `(max-width: 639.98px)` and
+// Tailwind's `sm`, `(min-width: 640px)`, can both match or both miss. The switch must follow `sm` there too, so it
+// always sits in the same layout as the `sm:` classes. A Playwright viewport is whole pixels, so the page is loaded
+// again in an iframe 639.99px wide, zoomed 100 times: Chromium then matches both queries.
+test('AC6 at a fraction of a pixel below 640 px the switch follows the sm layout', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the desktop project sets its own widths here')
+  await open(page)
+  await page.evaluate(() => {
+    const frame = document.createElement('iframe')
+    frame.src = '/transactions'
+    frame.title = 'Transactions at 639.99px'
+    frame.style.cssText = 'width:639.99px;height:900px;border:0;zoom:100'
+    document.body.replaceChildren(frame)
+  })
+  const inner = page.frameLocator('iframe')
+  await expect(inner.getByRole('heading', { level: 1, name: 'Transactions' })).toBeAttached({ timeout: 15_000 })
+  const frame = page.frames().find((f) => f !== page.mainFrame())
+  if (!frame) throw new Error('the iframe has no frame')
+  const media = await frame.evaluate(() => ({
+    width: document.documentElement.getBoundingClientRect().width,
+    sm: window.matchMedia('(min-width: 640px)').matches,
+    belowByMax: window.matchMedia('(max-width: 639.98px)').matches,
+  }))
+  expect(media.width, 'the frame is a fraction of a pixel below 640px').toBeGreaterThan(639.98)
+  expect(media.width, 'the frame is a fraction of a pixel below 640px').toBeLessThan(640)
+  expect(media.belowByMax, `the frame is the edge case: a max-width query agrees with sm (${media.sm})`).toBe(media.sm)
+  await expect(inner.getByTestId('transactions-period')).toHaveCount(1)
+  await expect(
+    inner.getByTestId('transactions-toolbar').getByRole('group', { name: 'Period' }),
+    `the switch is ${media.sm ? '' : 'not '}in the toolbar, as sm ${media.sm ? 'matches' : 'does not match'}`,
+  ).toHaveCount(media.sm ? 1 : 0)
+})
+
 test('AC6 axe reports no violations on the toolbar in month and year', async ({ page }) => {
   await open(page)
   for (const pressed of ['Month', 'Year'] as const) {
