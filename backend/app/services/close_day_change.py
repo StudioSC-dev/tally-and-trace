@@ -168,9 +168,13 @@ def _linked_ids(db: Session, entry_ids: List[int]) -> List[int]:
         db, entry_ids, occurrence_match=True)})
 
 
-def _lock(db: Session, card_id: int) -> Tuple[Optional[Account], List[int]]:
-    """Take every lock in ``core/locking.py`` order; ``(card, entry ids)``."""
-    entries = _open_installments(db, db.get(Account, card_id))
+def _lock(db: Session, card_id: int, installments=None) -> Tuple[Optional[Account], List[int]]:
+    """Take every lock in ``core/locking.py`` order; ``(card, entry ids)``.
+    ``installments(db, card)`` picks the entries to lock (by default
+    ``_open_installments``; ``statement_dates`` locks every card installment
+    charged on the close)."""
+    pick = installments or _open_installments
+    entries = pick(db, db.get(Account, card_id))
     entry_ids = [e.id for e in entries]
     for owner_id in sorted({e.user_id for e in entries}):
         locking.lock_owner_budgets(db, owner_id)
@@ -180,7 +184,7 @@ def _lock(db: Session, card_id: int) -> Tuple[Optional[Account], List[int]]:
     for txn_id in linked:
         locking.lock_transaction(db, txn_id)
     card = locking.lock_accounts(db, [card_id]).get(card_id)
-    if ([e.id for e in _open_installments(db, card)] != entry_ids
+    if ([e.id for e in pick(db, card)] != entry_ids
             or _linked_ids(db, entry_ids) != linked):
         raise _Refused("its installments or their linked transactions changed while they "
                        "were locked; run it again")

@@ -30,6 +30,9 @@ ALLOWED = {
     ("app/core/seed.py", "_delete_demo_data", "query(Account).update"): "reset",
     ("app/core/seed.py", "_delete_demo_data", "query(Account).delete"): "reset",
     ("app/cutover_load/reset.py", "delete_owner_rows", "raw SQL"): "reset",
+    ("app/services/statement_dates.py", "_rekey", "query(model).update"):
+        "model is only the printed due, minimum due or reconciliation, never a ledger table; "
+        "statement_dates.apply resets the card's stored statements after it",
 }
 
 

@@ -103,6 +103,10 @@ class Budget(NamedTuple):
 # closes, ``[]`` at these figures): the accounts lists' byte ceilings rose to the measured
 # result (owner 10,764 to 11,044, editor 1,813 to 1,859, viewer 1,815 to 1,861); it is
 # read with the printed dues, so no statement was added.
+# STU-827 also gave each card-credit statement and the open cycle ``period_start``,
+# ``usual_start``, ``usual_close``, ``close_overridden`` and ``start_overridden`` (132 bytes
+# each, from the closes already loaded: no statement): the owner card-credit byte ceiling
+# rose by exactly those bytes (9,374 to 11,618, 17 statements).
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
@@ -112,7 +116,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
-    ("owner", "card-credit"): Budget(29, 9_374, 431, 0, 543),
+    ("owner", "card-credit"): Budget(29, 11_618, 431, 0, 543),
     ("editor", "snapshot"): Budget(64, 36_062, 54, 1, 197),
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),

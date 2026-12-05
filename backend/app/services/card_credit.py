@@ -640,7 +640,11 @@ def open_cycle(card: Account, today: date, *, due_overrides, closes) -> Optional
     without cycle settings. ``due_overrides`` is the card's
     ``statements.load_due_overrides`` entry: ``due_date`` is the printed due
     when one was entered, ``computed_due_date`` the rolled one (from the actual
-    close). ``closes`` is its ``statements.load_close_overrides`` entry."""
+    close). ``closes`` is its ``statements.load_close_overrides`` entry. It also
+    carries the period fields (``statement_dates.period_fields``: ``period_start``,
+    ``usual_start``, ``usual_close``, ``close_overridden``, ``start_overridden``)."""
+    from app.services.statement_dates import period_fields
+
     cycle = next(iter_cycles_from(card, today, datetime.min, through=today,
                                   due_overrides=due_overrides, closes=closes), None)
     if cycle is None:
@@ -648,7 +652,8 @@ def open_cycle(card: Account, today: date, *, due_overrides, closes) -> Optional
     return {"close_date": cycle["close"].date().isoformat(),
             "due_date": cycle["due"].date().isoformat(),
             "due_overridden": cycle["due_overridden"],
-            "computed_due_date": cycle["computed_due"].date().isoformat()}
+            "computed_due_date": cycle["computed_due"].date().isoformat(),
+            **period_fields(card, cycle["close"].date(), closes)}
 
 
 def closed_statements(db: Session, user, card: Account, fx: Optional[FxRates],

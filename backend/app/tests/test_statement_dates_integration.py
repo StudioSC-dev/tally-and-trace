@@ -12,6 +12,7 @@ the 2nd with its due 21 days later. July's close moved to Jul 1 and October's
 to Oct 3, so the windows are Jun 3-Jul 1, Jul 2-Aug 2, Aug 3-Sep 2, Sep 3-Oct 3,
 Oct 4-Nov 2, Nov 3-Dec 2 and the open Dec 3-Jan 2.
 """
+import uuid
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -25,6 +26,7 @@ from app.services import statements_store
 from app.services.statements import computed_due, statement_history
 from app.tests.conftest import API, hh_household, hh_tag_share, sw_db_reachable, sw_post, sw_share
 from app.tests.test_card_charges_integration import pin_clock
+from app.tests.test_installment_redate import AMOUNT
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
 
@@ -288,3 +290,744 @@ def test_closing_day_change_refused_with_overrides(world):
                    headers=me["headers"])
     assert r.status_code == 200, r.text
     assert _day(db, card) == 5
+
+
+# --- the edit endpoint (POST /cards/{id}/statements/{close}/dates) ------------------------------
+
+TODAY = date(2026, 12, 5)
+
+
+def _dates(world, close, body, *, who=None, key=None, card=None):
+    headers = dict((who or world["me"])["headers"])
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    return world["client"].post(
+        f"{API}/cards/{card or world['card']}/statements/{close}/dates", json=body,
+        headers=headers)
+
+
+def _save(world, close, body, status=200, **kw):
+    r = _dates(world, close, {**body, "dry_run": False}, **kw)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def _closes(db, card):
+    db.rollback()
+    rows = db.execute(text("SELECT cycle_month, close_date FROM card_statement_close_overrides "
+                           "WHERE account_id = :c ORDER BY cycle_month"), {"c": card}).all()
+    db.rollback()
+    return {(m.year, m.month): c for m, c in rows}
+
+
+def _tables(db, card):
+    """Every stored row an edit may write, read straight from the tables."""
+    db.rollback()
+    queries = {
+        "card": "SELECT * FROM accounts WHERE id = :c",
+        "closes": "SELECT * FROM card_statement_close_overrides WHERE account_id = :c ORDER BY id",
+        "rows": "SELECT * FROM transactions WHERE account_id = :c OR transfer_to_account_id = :c "
+                "ORDER BY id",
+        "dues": "SELECT * FROM card_statement_due_overrides WHERE account_id = :c ORDER BY id",
+        "minimums": "SELECT * FROM card_statement_minimums WHERE account_id = :c ORDER BY id",
+        "reconciled": "SELECT * FROM statement_reconciliations WHERE card_id = :c ORDER BY id",
+        "statements": "SELECT * FROM card_statements WHERE card_id = :c ORDER BY close",
+        "state": "SELECT * FROM card_statement_state WHERE card_id = :c",
+        "forced": "SELECT p.* FROM payment_date_overrides p JOIN budget_entries e "
+                  "ON e.id = p.budget_entry_id WHERE e.account_id = :c ORDER BY p.id",
+        "entries": "SELECT * FROM budget_entries WHERE account_id = :c ORDER BY id",
+    }
+    out = {name: [tuple(r) for r in db.execute(text(sql), {"c": card})]
+           for name, sql in queries.items()}
+    db.rollback()
+    return out
+
+
+def _listed(world, card=None):
+    r = world["client"].get(f"{API}/cards/{card or world['card']}/statements",
+                            headers=world["me"]["headers"])
+    assert r.status_code == 200, r.text
+    return r.json()["statements"]
+
+
+def _windows(world, card=None):
+    return {date.fromisoformat(s["close_date"]): (
+        date.fromisoformat(s["window_start"]) + timedelta(days=1), float(s["balance"]))
+        for s in _listed(world, card)}
+
+
+def _verify(db, card, who):
+    db.rollback()
+    got = statements_store.verify_card(db, db.get(Account, card),
+                                       viewable_account_ids(db, db.get(User, who["id"])), TODAY)
+    db.rollback()
+    return got
+
+
+def _txn_dates(db, ids):
+    db.rollback()
+    out = {r.id: (r.transaction_date.date(),
+                  r.occurrence_date.date() if r.occurrence_date else None)
+           for r in db.execute(text("SELECT id, transaction_date, occurrence_date FROM "
+                                    "transactions WHERE id = ANY(:i)"), {"i": list(ids)})}
+    db.rollback()
+    return out
+
+
+def _installment(db, me, card, next_day, *, payments=6, reviewed=False):
+    """A card installment charged on the close (anchored on the close day)."""
+    from app.tests.test_installment_redate import _entry
+    return _entry(db, me, card, next_day, payments=payments, reviewed=reviewed)
+
+
+def _row(db, me, card, day, *, entry=None, posting=None):
+    from app.tests.test_installment_redate import _txn
+    txn = _txn(db, me, card, day, entry=entry)
+    if posting is not None:
+        db.execute(text("UPDATE transactions SET posting_date = :p WHERE id = :t"),
+                   {"p": posting, "t": txn})
+        db.commit()
+    return txn
+
+
+def _put(world, path, body):
+    r = world["client"].put(f"{API}{path}", json=body, headers=world["me"]["headers"])
+    assert r.status_code == 200, r.text
+
+
+def _reconcile(db, card, close, line_balance=0, line_count=0):
+    db.execute(text("INSERT INTO statement_reconciliations (card_id, statement_close, total_due, "
+                    "line_balance, line_count) VALUES (:c, :s, :b, :b, :n)"),
+               {"c": card, "s": close, "b": line_balance, "n": line_count})
+    db.commit()
+
+
+def _pay(world, amount, day):
+    sw_post(world["client"], world["me"], f"/cards/{world['card']}/payments", {
+        "from_account_id": world["savings"], "amount": amount, "payment_date": day})
+
+
+# --- AC1: the owner's history -----------------------------------------------------------------
+
+def test_owner_history_jul2_oct4_dec3_windows_rows_totals_dues(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    ids = {day: _debit(client, me, card, day, amount) for day, amount in CHARGES.items()}
+
+    # The Jul statement started Jul 2: the June statement closed on Jul 1.
+    report = _save(world, "2026-08-02", {"start": "2026-07-02"})
+    assert (report["changed"], report["refused"], report["reasons"]) == (True, False, [])
+    assert (report["close_date_before"], report["close_date_after"], report["period_start"],
+            report["usual_start"], report["usual_close"]) == (
+        "2026-08-02", "2026-08-02", "2026-07-02", "2026-07-03", "2026-08-02")
+    assert [(m["transaction_id"], m["from_close"], m["to_close"])
+            for m in report["moved_rows"]] == [(ids["2026-07-02"], "2026-07-02", "2026-08-02")]
+    # The Oct statement started Oct 4: the Sep statement closed on Oct 3.
+    report = _save(world, "2026-11-02", {"start": "2026-10-04"})
+    assert [(m["transaction_id"], m["from_close"], m["to_close"])
+            for m in report["moved_rows"]] == [(ids["2026-10-03"], "2026-11-02", "2026-10-03")]
+    assert _closes(db, card) == {(2026, 7): date(2026, 7, 1), (2026, 10): date(2026, 10, 3)}
+
+    # The Dec statement starts on Dec 3; today is Dec 5. The windows and totals:
+    windows = _windows(world)
+    assert sorted(windows) == [close for _, close in WINDOWS + [OPEN]]
+    assert {close: start for close, (start, _) in windows.items()} == dict(
+        (close, start) for start, close in WINDOWS + [OPEN])
+    assert {close: total for close, (_, total) in windows.items()} == TOTALS
+    # Each row is on the statement whose window holds its day.
+    for start, close in WINDOWS:
+        r = client.get(f"{API}/cards/{card}/statements/{close}", headers=me["headers"])
+        assert r.status_code == 200, r.text
+        assert sorted(line["transaction_id"] for line in r.json()["lines"]) == sorted(
+            ids[d] for d in CHARGES if start <= date.fromisoformat(d) <= close), close
+    # The dues are counted from the real close.
+    for s in _listed(world):
+        assert s["computed_due_date"] == computed_due(
+            date.fromisoformat(s["close_date"]), 21).isoformat()
+        assert s["due_date"] == s["computed_due_date"]
+    # Card credit carries each statement's period and where its dates come from.
+    r = client.get(f"{API}/cards/{card}/credit", headers=me["headers"])
+    assert r.status_code == 200, r.text
+    credit = r.json()
+    by_close = {s["close_date"]: s for s in credit["statements"]}
+    assert {k: by_close["2026-10-03"][k] for k in (
+        "period_start", "usual_start", "usual_close", "close_overridden",
+        "start_overridden")} == {"period_start": "2026-09-03", "usual_start": "2026-09-03",
+                                 "usual_close": "2026-10-02", "close_overridden": True,
+                                 "start_overridden": False}
+    assert (by_close["2026-11-02"]["period_start"], by_close["2026-11-02"]["start_overridden"],
+            by_close["2026-11-02"]["close_overridden"]) == ("2026-10-04", True, False)
+    assert (by_close["2026-12-02"]["period_start"], by_close["2026-12-02"]["start_overridden"]) == (
+        "2026-11-03", False)
+    assert {k: credit["open_cycle"][k] for k in (
+        "close_date", "period_start", "usual_start", "usual_close", "close_overridden",
+        "start_overridden")} == {"close_date": "2027-01-02", "period_start": "2026-12-03",
+                                 "usual_start": "2026-12-03", "usual_close": "2027-01-02",
+                                 "close_overridden": False, "start_overridden": False}
+    assert credit["open_cycle"]["computed_due_date"] == computed_due(
+        date(2027, 1, 2), 21).isoformat()
+    assert _verify(db, card, me)["rows_equal"]
+
+
+# --- AC3: the 7-day and same-month limits ----------------------------------------------------
+
+def test_close_exactly_seven_days_accepted(world):
+    db, card = world["db"], world["card"]
+    # Sep closes on its usual Sep 2; Sep 9 is exactly 7 days later and before today.
+    report = _save(world, "2026-09-02", {"close": "2026-09-09"})
+    assert report["close_date_after"] == "2026-09-09"
+    # A start of Oct 10 puts October's close on Oct 9, exactly 7 days after Oct 2.
+    report = _save(world, "2026-11-02", {"start": "2026-10-10"})
+    assert report["period_start"] == "2026-10-10"
+    assert _closes(db, card) == {(2026, 9): date(2026, 9, 9), (2026, 10): date(2026, 10, 9)}
+
+
+def _refused_422(world, close, body, words):
+    before = _tables(world["db"], world["card"])
+    for dry_run in (True, False):
+        r = _dates(world, close, {**body, "dry_run": dry_run})
+        assert r.status_code == 422, r.text
+        assert words in r.json()["detail"], r.text
+    assert _tables(world["db"], world["card"]) == before
+
+
+def test_close_outside_seven_days_refused(world):
+    _debit(world["client"], world["me"], world["card"], "2026-09-05", 100)
+    _refused_422(world, "2026-09-02", {"close": "2026-09-10"}, "within 7 days")
+    _refused_422(world, "2026-11-02", {"start": "2026-10-11"}, "within 7 days")
+
+
+def test_close_in_other_month_refused(world):
+    # Aug 31 is 2 days before Sep 2, but in another month.
+    _refused_422(world, "2026-09-02", {"close": "2026-08-31"}, "its own month")
+
+
+def test_start_edit_rejects_invalid_previous_close(world):
+    # A start of Sep 1 means the Sep statement closes on Aug 31: another month.
+    _refused_422(world, "2026-10-02", {"start": "2026-09-01"}, "previous statement closes on")
+    _refused_422(world, "2026-10-02", {"start": "2026-09-01"}, "its own month")
+    # A start of Sep 11 means Sep 10: in September, but 8 days from Sep 2.
+    _refused_422(world, "2026-10-02", {"start": "2026-09-11"}, "within 7 days")
+    # Both boundaries in one edit: the valid close is not written either.
+    _refused_422(world, "2026-10-02", {"start": "2026-09-11", "close": "2026-10-03"},
+                 "within 7 days")
+
+
+# --- AC4: closes and today -------------------------------------------------------------------
+
+def test_closed_statement_close_must_stay_past(world):
+    # The Dec 2 statement is closed; today (Dec 5) or later would reopen it.
+    _refused_422(world, "2026-12-02", {"close": "2026-12-05"}, "stay before today")
+    _refused_422(world, "2026-12-02", {"close": "2026-12-08"}, "stay before today")
+    # The open statement's start moves the Dec 2 close: it must stay before today too.
+    _refused_422(world, "2027-01-02", {"start": "2026-12-06"}, "stay before today")
+    report = _save(world, "2026-12-02", {"close": "2026-12-04"})
+    assert report["close_date_after"] == "2026-12-04"
+
+
+def _card_on_the_10th(world):
+    return _account(world["client"], world["me"], "Card ten", "credit", 0, billing_cycle_start=10,
+                    days_until_due_date=21, credit_limit=200_000)
+
+
+def test_open_statement_close_cannot_move_before_today(world):
+    card = _card_on_the_10th(world)  # open statement Nov 11 - Dec 10
+    before = _tables(world["db"], card)
+    for dry_run in (True, False):
+        r = _dates(world, "2026-12-10", {"close": "2026-12-04", "dry_run": dry_run}, card=card)
+        assert r.status_code == 422, r.text
+        assert "cannot close before today" in r.json()["detail"]
+    assert _tables(world["db"], card) == before
+
+
+def test_open_statement_close_can_move_to_today(world):
+    client, me = world["client"], world["me"]
+    card = _card_on_the_10th(world)
+    report = _save(world, "2026-12-10", {"close": "2026-12-05"}, card=card)
+    assert report["close_date_after"] == "2026-12-05"
+    assert _closes(world["db"], card) == {(2026, 12): date(2026, 12, 5)}
+    r = client.get(f"{API}/cards/{card}/credit", headers=me["headers"])
+    assert r.json()["open_cycle"]["close_date"] == "2026-12-05"
+    assert r.json()["open_cycle"]["close_overridden"] is True
+
+
+# --- AC5: start and close edits --------------------------------------------------------------
+
+def test_start_edit_moves_previous_close_and_previews_rows(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    on_close = _debit(client, me, card, "2026-10-03", 800)
+    _debit(client, me, card, "2026-10-04", 1_600)
+    before = _tables(db, card)
+
+    r = _dates(world, "2026-11-02", {"start": "2026-10-04"})
+    assert r.status_code == 200, r.text
+    preview = r.json()
+    assert (preview["dry_run"], preview["changed"], preview["refused"]) == (True, True, False)
+    assert [(s["close_before"], s["close_after"], s["period_start_before"],
+             s["period_start_after"], s["total_before"], s["total_after"],
+             s["line_count_before"], s["line_count_after"]) for s in preview["statements"]] == [
+        ("2026-10-02", "2026-10-03", "2026-09-03", "2026-09-03", 0, 800, 0, 1),
+        ("2026-11-02", "2026-11-02", "2026-10-03", "2026-10-04", 2_400, 1_600, 2, 1)]
+    (moved,) = preview["moved_rows"]
+    assert moved == {"transaction_id": on_close, "day": "2026-10-03", "description": "Purchase",
+                     "amount": 800, "from_close": "2026-11-02", "to_close": "2026-10-03"}
+    assert _tables(db, card) == before
+
+    saved = _save(world, "2026-11-02", {"start": "2026-10-04"})
+    assert {k: v for k, v in saved.items() if k != "dry_run"} == {
+        k: v for k, v in preview.items() if k != "dry_run"}
+    assert _closes(db, card) == {(2026, 10): date(2026, 10, 3)}
+
+
+def test_close_only_edit_preserves_start(world):
+    db, card = world["db"], world["card"]
+    _save(world, "2026-11-02", {"start": "2026-10-04"})
+    report = _save(world, "2026-11-02", {"close": "2026-11-04"})
+    assert (report["period_start"], report["close_date_after"]) == ("2026-10-04", "2026-11-04")
+    assert [(s["close_before"], s["close_after"]) for s in report["statements"]] == [
+        ("2026-11-02", "2026-11-04"), ("2026-12-02", "2026-12-02")]
+    assert _closes(db, card) == {(2026, 10): date(2026, 10, 3), (2026, 11): date(2026, 11, 4)}
+
+
+def test_null_restores_only_the_selected_boundary(world):
+    db, card = world["db"], world["card"]
+    _save(world, "2026-11-02", {"start": "2026-10-04", "close": "2026-11-04"})
+    report = _save(world, "2026-11-04", {"close": None})
+    assert (report["period_start"], report["close_date_after"]) == ("2026-10-04", "2026-11-02")
+    assert _closes(db, card) == {(2026, 10): date(2026, 10, 3)}
+    _save(world, "2026-11-04", {"close": "2026-11-04"}, status=404)
+    report = _save(world, "2026-11-02", {"start": None})
+    assert (report["period_start"], report["close_date_after"]) == ("2026-10-03", "2026-11-02")
+    assert _closes(db, card) == {}
+
+
+def test_two_boundary_edit_previews_and_saves_atomically(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    oct3 = _debit(client, me, card, "2026-10-03", 800)
+    nov3 = _debit(client, me, card, "2026-11-03", 1_600)
+    _debit(client, me, card, "2026-11-05", 3_200)
+    body = {"start": "2026-10-04", "close": "2026-11-04"}
+    before = _tables(db, card)
+
+    r = _dates(world, "2026-11-02", body)
+    assert r.status_code == 200, r.text
+    preview = r.json()
+    assert [(s["close_before"], s["close_after"], s["total_before"], s["total_after"])
+            for s in preview["statements"]] == [
+        ("2026-10-02", "2026-10-03", 0, 800), ("2026-11-02", "2026-11-04", 800, 1_600),
+        ("2026-12-02", "2026-12-02", 4_800, 3_200)]
+    assert sorted((m["transaction_id"], m["from_close"], m["to_close"])
+                  for m in preview["moved_rows"]) == sorted([
+        (oct3, "2026-11-02", "2026-10-03"), (nov3, "2026-12-02", "2026-11-04")])
+    assert _tables(db, card) == before
+
+    saved = _save(world, "2026-11-02", body)
+    assert saved["statements"] == preview["statements"]
+    assert _closes(db, card) == {(2026, 10): date(2026, 10, 3), (2026, 11): date(2026, 11, 4)}
+    windows = _windows(world)
+    assert windows[date(2026, 10, 3)][1] == 800 and windows[date(2026, 11, 4)][1] == 1_600
+
+
+# --- AC6: dry run, idempotency and the path close --------------------------------------------
+
+def test_dry_run_writes_nothing(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    _debit(client, me, card, "2026-10-03", 800)
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    _row(db, me, card, date(2026, 10, 2), entry=entry)
+    _put(world, f"/cards/{card}/statements/2026-10-02/due-date", {"due_date": "2026-10-26"})
+    _put(world, f"/cards/{card}/statements/2026-10-02/minimum-due", {"amount": 50})
+    _reconcile(db, card, date(2026, 10, 2))
+    _listed(world)  # the store is materialised
+    before = _tables(db, card)
+    keys = db.execute(text("SELECT count(*) FROM idempotency_keys")).scalar()
+    db.rollback()
+
+    for key in (None, str(uuid.uuid4())):
+        r = _dates(world, "2026-10-02", {"close": "2026-10-05", "dry_run": True}, key=key)
+        assert r.status_code == 200, r.text
+        report = r.json()
+        assert report["changed"] is True and report["dry_run"] is True
+        assert report["rekeyed"] == {"due": 1, "minimum": 1, "reconciliation": 1}
+        assert len(report["redated_installment_rows"]) == 1
+        assert _tables(db, card) == before
+    assert db.execute(text("SELECT count(*) FROM idempotency_keys")).scalar() == keys
+    db.rollback()
+
+
+def test_statement_dates_save_retry_is_idempotent(world):
+    db, card = world["db"], world["card"]
+    _debit(world["client"], world["me"], card, "2026-11-03", 400)
+    key = str(uuid.uuid4())
+    body = {"close": "2026-11-04", "dry_run": False}
+    first = _dates(world, "2026-11-02", body, key=key)
+    assert first.status_code == 200, first.text
+    written = _tables(db, card)
+    # The close has moved: the original path names no statement now, but the
+    # identical retry replays the original answer and writes nothing.
+    again = _dates(world, "2026-11-02", body, key=key)
+    assert (again.status_code, again.json()) == (200, first.json())
+    assert _tables(db, card) == written
+    assert _closes(db, card) == {(2026, 11): date(2026, 11, 4)}
+
+
+def test_dates_requires_current_effective_close(world):
+    db, card = world["db"], world["card"]
+    before = _tables(db, card)
+    # Not a close, a future statement past the open one, and not a date.
+    for close in ("2026-11-03", "2027-02-02", "2026-13-02", "soon"):
+        for dry_run in (True, False):
+            r = _dates(world, close, {"close": None, "dry_run": dry_run})
+            assert r.status_code == 404, (close, r.text)
+    assert _tables(db, card) == before
+    key = str(uuid.uuid4())
+    first = _dates(world, "2026-11-02", {"close": "2026-11-04", "dry_run": False}, key=key)
+    assert first.status_code == 200, first.text
+    written = _tables(db, card)
+    # Moved: Nov 2 is no longer the statement's close.
+    r = _dates(world, "2026-11-02", {"close": "2026-11-05", "dry_run": False})
+    assert r.status_code == 404, r.text
+    assert _tables(db, card) == written
+    # The identical retry, original path and key, still answers as the first time.
+    again = _dates(world, "2026-11-02", {"close": "2026-11-04", "dry_run": False}, key=key)
+    assert (again.status_code, again.json()) == (200, first.json())
+    assert _tables(db, card) == written
+
+
+# --- AC7: reconciled or paid statements need acknowledgement ----------------------------------
+
+@pytest.mark.parametrize("state", ["reconciled", "paid"])
+@pytest.mark.parametrize("shift", [True, False], ids=["rows-move", "rows-stay"])
+def test_history_shift_acknowledgement(world, state, shift):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    _debit(client, me, card, "2026-09-02", 500)
+    if state == "paid":
+        _pay(world, 500, "2026-09-20")
+    else:
+        _reconcile(db, card, date(2026, 9, 2), 500, 1)
+    # Sep 1 moves the Sep 2 charge to the Oct statement; Sep 9 moves nothing.
+    body = {"close": "2026-09-01"} if shift else {"close": "2026-09-09"}
+    new_close = date(2026, 9, 1) if shift else date(2026, 9, 9)
+    before = _tables(db, card)
+
+    r = _dates(world, "2026-09-02", body)
+    assert r.status_code == 200, r.text
+    preview = r.json()
+    assert preview["needs_acknowledgement"] is shift
+    sep = preview["statements"][0]
+    assert sep["close_before"] == "2026-09-02"
+    assert (sep["reconciled"], sep["paid"]) == (state == "reconciled", state == "paid")
+    assert sep["needs_acknowledgement"] is shift
+    assert _tables(db, card) == before
+
+    r = _dates(world, "2026-09-02", {**body, "dry_run": False})
+    if shift:
+        assert r.status_code == 409, r.text
+        refused = r.json()
+        assert refused["refused"] is True and refused["changed"] is False
+        assert refused["statements"] == preview["statements"]
+        assert any("reconciled or paid" in x for x in refused["reasons"])
+        assert _tables(db, card) == before
+        r = _dates(world, "2026-09-02", {**body, "dry_run": False,
+                                         "accept_history_shift": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["changed"] is True
+    assert r.json()["history_shift_accepted"] is shift
+    assert _closes(db, card) == {(2026, 9): new_close}
+    if state == "reconciled":
+        db.rollback()
+        assert db.execute(text("SELECT statement_close FROM statement_reconciliations "
+                               "WHERE card_id = :c"), {"c": card}).scalars().all() == [new_close]
+        db.rollback()
+
+
+# --- AC8: printed due, minimum and reconciliation ---------------------------------------------
+
+def test_dependents_follow_moved_close(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    _debit(client, me, card, "2026-09-10", 100)
+    _put(world, f"/cards/{card}/statements/2026-10-02/due-date", {"due_date": "2026-10-26"})
+    _put(world, f"/cards/{card}/statements/2026-10-02/minimum-due", {"amount": 50})
+    _reconcile(db, card, date(2026, 10, 2), 100, 1)
+    report = _save(world, "2026-11-02", {"start": "2026-10-04"})
+    assert report["rekeyed"] == {"due": 1, "minimum": 1, "reconciliation": 1}
+    db.rollback()
+    for table, key in (("card_statement_due_overrides", "account_id"),
+                       ("card_statement_minimums", "account_id"),
+                       ("statement_reconciliations", "card_id")):
+        assert db.execute(text(f"SELECT statement_close FROM {table} WHERE {key} = :c"),
+                          {"c": card}).scalars().all() == [date(2026, 10, 3)], table
+    db.rollback()
+    r = client.get(f"{API}/cards/{card}/statements", headers=me["headers"])
+    by_close = {s["close_date"]: s for s in r.json()["statements"]}
+    oct3 = by_close["2026-10-03"]
+    assert (oct3["due_date"], oct3["due_overridden"], oct3["reconciled"]) == (
+        "2026-10-26", True, True)
+    assert oct3["computed_due_date"] == computed_due(date(2026, 10, 3), 21).isoformat()
+    r = client.get(f"{API}/cards/{card}/credit", headers=me["headers"])
+    (oct3,) = [s for s in r.json()["statements"] if s["close_date"] == "2026-10-03"]
+    assert oct3["minimum_due"]["amount"] == 50
+
+
+def test_due_order_conflict_leaves_save_unapplied(world):
+    db, card = world["db"], world["card"]
+    # Aug's printed due Sep 22 is just before Sep's computed due (Sep 2 + 21 = Sep 23).
+    _put(world, f"/cards/{card}/statements/2026-08-02/due-date", {"due_date": "2026-09-22"})
+    before = _tables(db, card)
+    # Sep closing on Sep 1 would be due on Sep 22: on Aug's printed due. Both
+    # boundaries of the Oct statement stay as they are.
+    for dry_run in (True, False):
+        r = _dates(world, "2026-10-02", {"start": "2026-09-02", "close": "2026-10-03",
+                                         "dry_run": dry_run})
+        assert r.status_code == 409, r.text
+        report = r.json()
+        assert report["refused"] is True and report["changed"] is False
+        assert any("out of order" in x for x in report["reasons"]), r.text
+    assert _tables(db, card) == before
+    # A printed due not after the new close is refused the same way.
+    _put(world, f"/cards/{card}/statements/2026-11-02/due-date", {"due_date": "2026-11-05"})
+    before = _tables(db, card)
+    for dry_run in (True, False):
+        r = _dates(world, "2026-11-02", {"start": "2026-10-04", "close": "2026-11-06",
+                                         "dry_run": dry_run})
+        assert r.status_code == 409, r.text
+        assert any("would not be after the new close" in x for x in r.json()["reasons"])
+    assert _tables(db, card) == before
+
+
+# --- AC9: card installments follow the real close ---------------------------------------------
+
+def test_installment_rows_redated_to_actual_close(world):
+    db, me, card = world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    octr, novr = (_row(db, me, card, date(2026, 10, 2), entry=entry),
+                  _row(db, me, card, date(2026, 11, 2), entry=entry))
+
+    report = _save(world, "2026-11-02", {"start": "2026-10-04"})
+    assert report["redated_installment_rows"] == [
+        {"transaction_id": octr, "old_date": "2026-10-02", "new_date": "2026-10-03"}]
+    assert report["moved_rows"] == []  # still on the Oct statement, now closing Oct 3
+    assert _txn_dates(db, [octr, novr]) == {
+        octr: (date(2026, 10, 3), date(2026, 10, 2)),
+        novr: (date(2026, 11, 2), date(2026, 11, 2))}
+
+    # Moved again, then back to the usual dates: the row follows each time.
+    _save(world, "2026-11-02", {"start": "2026-10-02"})
+    assert _txn_dates(db, [octr])[octr] == (date(2026, 10, 1), date(2026, 10, 2))
+    _save(world, "2026-11-02", {"start": None})
+    assert _txn_dates(db, [octr])[octr] == (date(2026, 10, 2), date(2026, 10, 2))
+
+
+def test_auto_post_uses_actual_close(world):
+    from app.core.database import SessionLocal
+    from app.services.posting import post_due_installments
+
+    db, me, card = world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2026, 11, 2), payments=3, reviewed=True)
+    _save(world, "2026-11-02", {"close": "2026-11-04"})
+
+    session = SessionLocal()
+    try:
+        result = post_due_installments(session, through=TODAY, entry_ids=[entry])
+    finally:
+        session.close()
+    assert result.posted == 2, result
+    db.rollback()
+    rows = db.execute(text("SELECT transaction_date, occurrence_date FROM transactions "
+                           "WHERE budget_entry_id = :e ORDER BY occurrence_date"),
+                      {"e": entry}).all()
+    db.rollback()
+    assert [(r.transaction_date.date(), r.occurrence_date.date()) for r in rows] == [
+        (date(2026, 11, 4), date(2026, 11, 2)), (date(2026, 12, 2), date(2026, 12, 2))]
+    windows = _windows(world)
+    assert windows[date(2026, 11, 4)][1] == float(AMOUNT) == windows[date(2026, 12, 2)][1]
+
+
+def test_installment_forecast_uses_actual_close(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2027, 1, 2), payments=3)
+    # The open statement closes on Jan 5 instead of Jan 2.
+    _save(world, "2027-01-02", {"close": "2027-01-05"})
+
+    r = client.get(f"{API}/budget-entries/{entry}/occurrences", headers=me["headers"])
+    assert r.status_code == 200, r.text
+    effective = {o["occurrence_date"]: o["effective_date"] for o in r.json()["occurrences"]}
+    assert effective["2027-01-02"] == "2027-01-05"
+    r = client.get(f"{API}/forecast/upcoming", params={"days": 60}, headers=me["headers"])
+    assert r.status_code == 200, r.text
+    dates = sorted(i["due_date"] for i in r.json()["items"]
+                   if i["source"] == "budget_entry" and i["source_id"] == entry)
+    assert dates and dates[0] == "2027-01-05", r.json()["items"]
+    assert "2027-01-02" not in dates
+
+
+# --- AC10: posting dates and explicit forced dates --------------------------------------------
+
+def test_installment_posting_date_after_close_refused(world):
+    db, me, card = world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    # Charged on Oct 2, posted by the bank on Oct 3 (10:00 in Manila).
+    row = _row(db, me, card, date(2026, 10, 2), entry=entry, posting=datetime(2026, 10, 3, 2))
+    before = _tables(db, card)
+    for dry_run in (True, False):
+        r = _dates(world, "2026-10-02", {"close": "2026-10-01", "dry_run": dry_run})
+        assert r.status_code == 409, r.text
+        report = r.json()
+        assert report["refused"] is True
+        assert any(f"Installment payment {row} was posted on Oct 3, 2026" in x
+                   for x in report["reasons"]), report["reasons"]
+    assert _tables(db, card) == before
+    # Moving the close later, past the posting day, is fine.
+    report = _save(world, "2026-10-02", {"close": "2026-10-04"})
+    assert report["redated_installment_rows"] == [
+        {"transaction_id": row, "old_date": "2026-10-02", "new_date": "2026-10-04"}]
+
+
+def _force(db, entry, nominal, forced):
+    db.execute(text("INSERT INTO payment_date_overrides (budget_entry_id, occurrence_date, "
+                    "effective_date) VALUES (:e, :n, :f)"), {"e": entry, "n": nominal, "f": forced})
+    db.commit()
+
+
+def test_explicit_forced_date_wins_over_close_move(world):
+    db, me, card = world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    # October's payment was forced to Oct 6, and its row posted then: later than
+    # the proposed close of Oct 1, yet it is left alone.
+    _force(db, entry, date(2026, 10, 2), date(2026, 10, 6))
+    row = _row(db, me, card, date(2026, 10, 6), entry=entry, posting=datetime(2026, 10, 6, 2))
+    db.execute(text("UPDATE transactions SET occurrence_date = '2026-10-02' WHERE id = :t"),
+               {"t": row})
+    db.commit()
+    forced = _tables(db, card)["forced"]
+
+    report = _save(world, "2026-10-02", {"close": "2026-10-01"})
+    assert report["redated_installment_rows"] == []
+    assert _txn_dates(db, [row])[row] == (date(2026, 10, 6), date(2026, 10, 2))
+    assert _tables(db, card)["forced"] == forced
+
+    # A forced date on a neighbouring payment that the new close would pass is refused.
+    _force(db, entry, date(2026, 12, 2), date(2026, 11, 5))
+    before = _tables(db, card)
+    r = _dates(world, "2026-11-02", {"close": "2026-11-06", "dry_run": False})
+    assert r.status_code == 409, r.text
+    assert any("forced payment date" in x for x in r.json()["reasons"]), r.text
+    assert _tables(db, card) == before
+
+
+# --- AC11: back to the usual dates ------------------------------------------------------------
+
+@pytest.mark.parametrize("moved", ["start", "close", "both"])
+def test_back_to_usual_dates_restores_everything(world, moved):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    for day, amount in (("2026-10-03", 800), ("2026-10-20", 100), ("2026-11-03", 1_600)):
+        _debit(client, me, card, day, amount)
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    rows = [_row(db, me, card, date(2026, 10, 2), entry=entry),
+            _row(db, me, card, date(2026, 11, 2), entry=entry)]
+    _put(world, f"/cards/{card}/statements/2026-11-02/due-date", {"due_date": "2026-11-25"})
+    usual = _windows(world)
+    tables = _tables(db, card)
+    body = {"start": {"start": "2026-10-04"}, "close": {"close": "2026-11-04"},
+            "both": {"start": "2026-10-04", "close": "2026-11-04"}}[moved]
+    _save(world, "2026-11-02", body)
+    assert _closes(db, card) != {}
+    actual = "2026-11-04" if moved != "start" else "2026-11-02"
+
+    report = _save(world, actual, {"start": None, "close": None})
+    assert (report["period_start"], report["close_date_after"]) == ("2026-10-03", "2026-11-02")
+    assert _closes(db, card) == {}
+    assert _windows(world) == usual
+    after = _tables(db, card)
+    for name in ("closes", "minimums", "reconciled", "forced", "entries", "card"):
+        assert after[name] == tables[name], name
+    # The printed due is back on the usual close (only its updated_at moved).
+    assert [r[:5] for r in after["dues"]] == [r[:5] for r in tables["dues"]]
+    assert _txn_dates(db, rows) == {rows[0]: (date(2026, 10, 2), date(2026, 10, 2)),
+                                    rows[1]: (date(2026, 11, 2), date(2026, 11, 2))}
+    assert _verify(db, card, me)["rows_equal"]
+
+
+# --- AC13: who may edit -----------------------------------------------------------------------
+
+def test_dates_permissions_shared_card(world):
+    db, me, card, people = world["db"], world["me"], world["card"], world["people"]
+    viewer, editor, stranger, admin, tagged = (
+        people(n, "X") for n in ("Vi", "Ed", "Stranger", "Ad", "Tag"))
+    db.execute(text("UPDATE accounts SET is_active = true WHERE id = :c"), {"c": card})
+    db.commit()
+    r = world["client"].put(f"{API}/accounts/{card}", json={"tag_ids": [hh_household(db, me)]},
+                            headers=me["headers"])
+    assert r.status_code == 200, r.text
+    sw_share(db, card, viewer["id"], "viewer", me["id"])
+    sw_share(db, card, editor["id"], "editor", me["id"])
+    sw_share(db, card, admin["id"], "admin", me["id"])
+    hh_tag_share(db, me, tagged)
+    before = _tables(db, card)
+    for who in (viewer, editor, stranger, tagged):
+        for dry_run in (True, False):
+            r = _dates(world, "2026-11-02", {"close": "2026-11-04", "dry_run": dry_run},
+                       who=who)
+            assert r.status_code == 404, (who["id"], r.text)
+            assert r.json() == {"detail": "Account not found"}
+    assert _tables(db, card) == before
+
+    _save(world, "2026-11-02", {"close": "2026-11-04"}, who=admin)
+    db.rollback()
+    assert db.execute(text("SELECT created_by_actor FROM card_statement_close_overrides "
+                           "WHERE account_id = :c"), {"c": card}).scalar() == admin["id"]
+    db.rollback()
+
+
+# --- AC14 / AC15: only the affected statements, and the store ---------------------------------
+
+def test_dates_change_touches_only_affected_statements(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    other = _card(client, me, "Card D")
+    for c in (card, other):
+        for day in ("2026-08-20", "2026-10-03", "2026-11-03", "2026-11-20"):
+            _debit(client, me, c, day, 100)
+    _pay(world, 150, "2026-09-10")
+    entry = _installment(db, me, card, date(2026, 12, 2))
+    _force(db, entry, date(2026, 9, 2), date(2026, 9, 4))
+    statements = {c: _listed(world, c) for c in (card, other)}
+    other_tables = _tables(db, other)
+    tables = _tables(db, card)
+
+    report = _save(world, "2026-11-02", {"start": "2026-10-04"})
+    assert [s["close_before"] for s in report["statements"]] == ["2026-10-02", "2026-11-02"]
+    assert _tables(db, other) == other_tables
+    assert _listed(world, other) == statements[other]
+    after = _tables(db, card)
+    assert after["forced"] == tables["forced"]
+    db.rollback()
+    paid = db.execute(text("SELECT id, transaction_date, amount FROM transactions "
+                           "WHERE transfer_to_account_id = :c"), {"c": card}).all()
+    db.rollback()
+    assert [(p.transaction_date.date(), float(p.amount)) for p in paid] == [
+        (date(2026, 9, 10), 150)]
+    # Every statement but the two whose period changed reads as before (the overdue
+    # carry moves with the moved row, so compare each statement's own lines).
+    keep = ("close_date", "window_start", "balance", "line_count", "computed_due_date")
+    was = {s["close_date"]: {k: s[k] for k in keep} for s in statements[card]}
+    now = {s["close_date"]: {k: s[k] for k in keep} for s in _listed(world)}
+    for close in set(was) - {"2026-10-02", "2026-11-02"}:
+        assert now[close] == was[close], close
+    assert set(now) == set(was) - {"2026-10-02"} | {"2026-10-03"}
+
+
+def test_store_reset_and_rebuilt_after_override(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    for day in ("2026-08-20", "2026-10-03", "2026-11-03"):
+        _debit(client, me, card, day, 100)
+    _listed(world)
+    assert _tables(db, card)["statements"]  # materialised
+
+    _save(world, "2026-11-02", {"start": "2026-10-04", "close": "2026-11-04"})
+    # Reset in the save's transaction: nothing stored until the next read.
+    tables = _tables(db, card)
+    assert tables["statements"] == [] and tables["state"] == []
+    listed = _listed(world)
+    assert any(s["close_date"] == "2026-10-03" for s in listed)
+    got = _verify(db, card, me)
+    assert got["materialized"] and got["rows_equal"] and got["summaries_equal"], got
+    assert _tables(db, card)["statements"]

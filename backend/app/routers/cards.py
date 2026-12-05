@@ -40,6 +40,7 @@ from app.schemas.close_day import (
     CloseDayChange, CloseDayDue, CloseDayEntry, CloseDayReport, CloseDayRow, CloseDayStatement,
 )
 from app.schemas.minimum_due import MinimumDueRule
+from app.schemas.statement_dates import StatementDatesChange, StatementDatesReport
 from app.schemas.statement_reconcile import ReconcileOut, ReconcileRequest
 from app.schemas.transaction import TransactionCreate, TransactionOut
 from app.services import card_credit
@@ -123,10 +124,14 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     and ``unposted_postable`` count the ``unposted`` months
     (``card_credit.unposted_months``) whose cycle closes on or before that
     statement's close, cumulatively like ``clear_through``: what Full leaves
-    out, and how many of those the caller's Post now would record."""
+    out, and how many of those the caller's Post now would record. Each also
+    carries its period (``statement_dates.period_fields``)."""
+    from app.services.statement_dates import period_fields
+
     history = card_credit.closed_statements(db, user, card, fx, with_lines=True)
     if not history:
         return []
+    closes = load_close_overrides(db, [card.id])[card.id]
     overrides = {row.statement_close: row.amount for row in db.query(CardStatementMinimum)
                  .filter(CardStatementMinimum.account_id == card.id)}
     limit = _minimum_limit(db, user, card)
@@ -154,6 +159,7 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
             "minimum_due": _minimum_out(minimums[i]),
             "unposted_installments": len(left_out),
             "unposted_postable": sum(1 for m in left_out if m.postable),
+            **period_fields(card, close, closes),
         })
     return out
 
@@ -699,3 +705,58 @@ def change_closing_day(
         db.rollback()
         return report
     return finish(idem, db, report.model_dump(mode="json"), model=CloseDayReport)
+
+
+@router.post("/{account_id}/statements/{close_date}/dates", response_model=StatementDatesReport,
+             responses={409: {"model": StatementDatesReport}})
+def change_statement_dates(
+    account_id: int,
+    close_date: str,
+    body: StatementDatesChange,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency),
+):
+    """Set one statement's start and close from the printed statement (STU-827,
+    ``services/statement_dates.py``, docs/statement-dates.md).
+
+    ``close_date`` is the statement's actual close: a closed statement's or the
+    open one's (404 otherwise, read as text after the access check). ``start``
+    moves the previous statement's close to the day before it; ``close`` moves
+    this one's. A field left out keeps its boundary; an explicit null puts it
+    back on its usual date. Owner or admin of the card only (404 otherwise); 400
+    for a non-card or a card without a cycle; 422, nothing written, when a close
+    leaves its month, is more than 7 days from its usual close, or crosses today
+    (a closed statement's close stays before today, the open one's on or after it).
+
+    ``dry_run`` (the default) makes and checks everything, writes nothing and
+    returns the report (200). Without it the edit is committed and the answer is
+    kept under ``Idempotency-Key``. Any refusal, a dry run's included, is a 409
+    whose body is the report, with ``refused`` true and every reason; a save
+    without ``accept_history_shift`` is refused when a reconciled or paid
+    statement would hold other rows or another total (``needs_acknowledgement``).
+    """
+    from app.services import statement_dates
+
+    card = _managed_card(db, current_user, account_id)
+    try:
+        day = date.fromisoformat(close_date)
+    except ValueError:
+        day = None
+    card, entry_ids = statement_dates.lock(db, card.id)
+    given = body.model_fields_set
+    proposal = statement_dates.plan(
+        db, card, day, today=manila_today(),
+        start=body.start if "start" in given else statement_dates.UNCHANGED,
+        new_close=body.close if "close" in given else statement_dates.UNCHANGED)
+    result = statement_dates.apply(db, current_user, card, entry_ids, proposal,
+                                   accept_history_shift=body.accept_history_shift,
+                                   dry_run=body.dry_run)
+    report = StatementDatesReport.model_validate(statement_dates.report(result))
+    if result.status == "refused":
+        db.rollback()
+        return JSONResponse(status_code=409, content=report.model_dump(mode="json"))
+    if body.dry_run:
+        db.rollback()
+        return report
+    return finish(idem, db, report.model_dump(mode="json"), model=StatementDatesReport)
