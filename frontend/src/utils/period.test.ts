@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { isLatestPeriod, periodRange, shownYear, stepPeriod, switchPeriod } from './period'
 
-// Local calendar days, as the page builds them. Today is mid-June 2026.
-const day = (year: number, month: number, date = 1): Date => new Date(year, month - 1, date)
+// Local calendar days, as the page builds them, with the year set exactly (`new Date(99, 0, 1)` is 1999). Today is
+// mid-June 2026.
+const day = (year: number, month: number, date = 1): Date => {
+  const d = new Date(2000, 0, 1)
+  d.setFullYear(year, month - 1, date)
+  return d
+}
 const TODAY = day(2026, 6, 15)
 const ymd = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const range = (r: { start: Date; end: Date }): [string, string] => [ymd(r.start), ymd(r.end)]
 
 describe('shownYear', () => {
@@ -77,4 +82,22 @@ describe('switchPeriod', () => {
     expect(ymd(switchPeriod('month', day(2024, 1), TODAY))).toBe('2024-01-01'))
   it('to month from a capped future anchor goes to the current month', () =>
     expect(ymd(switchPeriod('month', day(2028, 3), TODAY))).toBe('2026-06-01'))
+})
+
+// A custom start can be typed in any year; a year below 100 must stay that year, not 19xx.
+describe('years before 100', () => {
+  it('periodRange keeps years 99 and 100 exact', () => {
+    expect(range(periodRange('year', day(100, 1), TODAY))).toEqual(['0100-01-01', '0100-12-31'])
+    expect(range(periodRange('year', day(99, 7), TODAY))).toEqual(['0099-01-01', '0099-12-31'])
+    expect(range(periodRange('month', day(99, 2), TODAY))).toEqual(['0099-02-01', '0099-02-28'])
+  })
+  it('stepPeriod from year 100 goes back to year 99', () => {
+    expect(ymd(stepPeriod('year', day(100, 1), 'prev', TODAY))).toBe('0099-01-01')
+    expect(ymd(stepPeriod('year', day(99, 1), 'next', TODAY))).toBe('0100-01-01')
+    expect(ymd(stepPeriod('month', day(100, 1), 'prev', TODAY))).toBe('0099-12-01')
+  })
+  it('switchPeriod keeps year 99', () => {
+    expect(ymd(switchPeriod('year', day(99, 5), TODAY))).toBe('0099-01-01')
+    expect(ymd(switchPeriod('month', day(99, 5), TODAY))).toBe('0099-01-01')
+  })
 })

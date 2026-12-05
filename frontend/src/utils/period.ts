@@ -5,7 +5,17 @@
  */
 export type Period = 'month' | 'year'
 
-const monthStart = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1)
+/**
+ * A local calendar day with the year set exactly: `new Date(year, month, day)` reads years 0–99 as 1900–1999, and a
+ * custom start can be typed in any year. Month and day may overflow, as with `new Date`.
+ */
+const localDay = (year: number, month: number, day: number): Date => {
+  const date = new Date(2000, 0, 1)
+  date.setFullYear(year, month, day)
+  return date
+}
+
+const monthStart = (date: Date): Date => localDay(date.getFullYear(), date.getMonth(), 1)
 
 const isSameMonth = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
 
@@ -16,9 +26,9 @@ export const shownYear = (anchor: Date, today: Date): number => Math.min(anchor.
 export const periodRange = (period: Period, anchor: Date, today: Date): { start: Date; end: Date } => {
   if (period === 'year') {
     const year = shownYear(anchor, today)
-    return { start: new Date(year, 0, 1), end: new Date(year, 11, 31) }
+    return { start: localDay(year, 0, 1), end: localDay(year, 11, 31) }
   }
-  return { start: monthStart(anchor), end: new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0) }
+  return { start: monthStart(anchor), end: localDay(anchor.getFullYear(), anchor.getMonth() + 1, 0) }
 }
 
 /** Whether next is spent: the anchor is today's month in Month, or the shown year is today's in Year. */
@@ -32,9 +42,9 @@ export const stepPeriod = (period: Period, anchor: Date, direction: 'prev' | 'ne
   }
   const offset = direction === 'next' ? 1 : -1
   if (period === 'year') {
-    return new Date(shownYear(anchor, today) + offset, 0, 1)
+    return localDay(shownYear(anchor, today) + offset, 0, 1)
   }
-  return new Date(anchor.getFullYear(), anchor.getMonth() + offset, 1)
+  return localDay(anchor.getFullYear(), anchor.getMonth() + offset, 1)
 }
 
 /**
@@ -44,7 +54,7 @@ export const stepPeriod = (period: Period, anchor: Date, direction: 'prev' | 'ne
 export const switchPeriod = (to: Period, anchor: Date, today: Date): Date => {
   const year = shownYear(anchor, today)
   if (to === 'year') {
-    return new Date(year, 0, 1)
+    return localDay(year, 0, 1)
   }
-  return year === today.getFullYear() ? monthStart(today) : new Date(year, 0, 1)
+  return year === today.getFullYear() ? monthStart(today) : localDay(year, 0, 1)
 }
