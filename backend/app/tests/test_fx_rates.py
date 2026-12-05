@@ -11,7 +11,7 @@ import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import httpx
 import pytest
@@ -39,7 +39,7 @@ ALL = [c.value for c in CurrencyType]
 PER_USD = {"USD": Decimal("1"), "PHP": Decimal("58"), "EUR": Decimal("0.9"),
            "GBP": Decimal("0.75"), "JPY": Decimal("150"), "AUD": Decimal("1.4"),
            "CAD": Decimal("1.4"), "CHF": Decimal("0.8"), "CNY": Decimal("6.7"),
-           "SGD": Decimal("1.3")}
+           "SGD": Decimal("1.3"), "TWD": Decimal("32.5")}
 
 
 # --- fakes --------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ class Clock:
 
 
 class CountingProvider:
-    """Returns ``rates`` (all ten by default) or raises ``error``; counts calls."""
+    """Returns ``rates`` (all of them by default) or raises ``error``; counts calls."""
 
     def __init__(self, rates=None, error=None):
         self.rates = dict(PER_USD) if rates is None else rates
@@ -534,3 +534,17 @@ def test_fx_reads_time_only_through_its_clock(monkeypatch):
     assert fx._refresher.clock() == FX_REF
     assert override.rate("USD", "PHP").stale is False
     assert FxRates.offline(None).rate("PHP", "USD").rate == Decimal("0.017241")
+
+
+def test_twd_is_a_known_currency_and_converts_through_usd():
+    payload = _payload(php=62.77060786, twd=32.93744191)
+    rates = CurrencyApiProvider(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=payload))
+    ).fetch()
+    assert rates["TWD"] == (Decimal("32.93744191"), date(2026, 11, 1))
+
+    store = _store(T0)
+    rate = FxRates(store, CountingProvider(), Clock(), lambda: None).rate("TWD", "PHP")
+    assert rate.rate == (PER_USD["PHP"] / PER_USD["TWD"]).quantize(
+        fx.RATE_PLACES, ROUND_HALF_UP)
+    assert rate.rate == Decimal("1.784615")
