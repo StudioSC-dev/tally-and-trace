@@ -30,7 +30,10 @@ on, without changing the card's closing day or the rest of its history (STU-827)
 - A card installment charged on the close keeps its schedule on the usual close
   (its nominal date and `occurrence_date`); a moved close acts as a forced date for
   it, so it is due, shown and posted on the actual close. An explicit forced date
-  (`payment_date_overrides`) on the same occurrence wins.
+  (`payment_date_overrides`) on the same occurrence wins. Auto-post takes in an
+  installment whose month closes on or before the run's day even when its nominal
+  date is later (a close moved earlier), and a new installment starts reviewed and
+  auto-posting when its actual close, not its nominal date, is today or later.
 - A close back on its usual day deletes its row; a row never stores the usual date.
 - The closing-day change is refused while the card has any moved close
   (docs/close-day-change.md).
@@ -43,7 +46,7 @@ is not a credit card, or has no cycle, a 400).
 
 `close_date` is the statement's current actual close: a closed statement's or the
 open one's. Any other date (not a close, a statement after the open one, not a
-date) is a 404, and nothing is written.
+date, a date at the calendar's end) is a 404, and nothing is written.
 
 Body (`StatementDatesChange`):
 
@@ -62,16 +65,20 @@ Answers:
   month or more than 7 days from its usual close (for a start, the implied previous
   close); a closed statement's close moved to today or later; the open statement's
   close moved before today; the previous statement's close (from a start) moved to
-  today or later.
+  today or later; a start with no day before it (`0001-01-01`).
 - **200** with the report for a dry run, and for a save that was written. A save
   honours `Idempotency-Key` (docs/idempotency.md): an identical retry with the same
-  path and key returns the first answer, even after the close has moved.
+  path and key returns the first answer, even after the close has moved. The access
+  check runs before the key is read, so a caller who no longer manages the card
+  gets the 404, not the stored answer.
 - **409** with the report, `refused: true` and every reason (nothing written), from
   a dry run or a save, when:
   - a printed due would not be after its new close, or would be out of order with
     the statements before and after it;
   - a printed due, minimum due or reconciliation is already stored on the new close;
-  - a card installment row on the old close was posted after the new close;
+  - a card installment row on the old close was posted after the new close (a
+    row linked to the installment by hand, with no `occurrence_date`, is checked
+    too, though it is never re-dated);
   - an explicit forced date on a neighbouring installment payment would be out of
     order with the new close;
   - a re-dated row would fall outside the record dates;
@@ -91,7 +98,7 @@ The report (`StatementDatesReport`):
 | `period_start` | The statement's first day after the edit. |
 | `usual_start`, `usual_close` | Its boundaries with no moved close. |
 | `statements[]` | Each statement whose period changes, oldest first: `close_before`, `close_after`, `period_start_before`, `period_start_after`, `total_before`, `total_after` (line-item balance), `line_count_before`, `line_count_after`, `reconciled`, `paid` (a closed statement that holds rows and owes nothing), `needs_acknowledgement`. |
-| `moved_rows[]` | Each line item that changes statement: `transaction_id`, `day`, `description` (the statement detail's description rule), `amount` (a credit is negative), `from_close`, `to_close`. |
+| `moved_rows[]` | Each line item that changes statement: `transaction_id`, `day`, `description` (the statement detail's description rule), `amount` (a credit is negative), `original_amount`, `original_currency`, `from_close`, `to_close`. A foreign-currency row with no stored rate (the statement detail's `unconverted_lines`) is listed with `amount` null and its face in `original_amount` and `original_currency` (null on every other row); it is in no total or line count. |
 | `redated_installment_rows[]` | Each card installment row moved onto the new close: `transaction_id`, `old_date`, `new_date`. |
 | `rekeyed` | `{due, minimum, reconciliation}`: how many move with their statement. |
 | `needs_acknowledgement` | Any statement needs it. |
@@ -116,12 +123,28 @@ any state, each linked row, then the card):
    close of a moved month and standing for that month's occurrence, moves onto the
    new close (`installment_redate.redate_row`; time of day, `occurrence_date` and
    posting date kept, budgets recomputed). Rows of an occurrence with an explicit
-   forced date are left alone.
+   forced date are left alone, and so is a row linked by hand with no
+   `occurrence_date` (after the posting-date check).
 4. `statements_store.reset_cards` forgets the card's stored statements; the next
    read rebuilds them under the new closes.
 
 Other cards, statements whose period does not change, payments and explicit forced
 dates are not touched.
+
+## Writes and reads while a save runs
+
+- The printed minimum's PUT and DELETE check the close, take the card's lock (the
+  one a save holds to its commit) and check it again on the moved closes read
+  afresh: a close moved while they waited is a 409 and nothing is written. The
+  printed due's PUT and DELETE take the lock before they check the close, so a
+  moved close is their usual 422.
+- A stored-statements read takes the moved closes before its shared hold on the
+  store, and reads them again under the hold with the stored rows
+  (`statements_store._lock_and_read`). A card whose closes differ (a save and a
+  rebuild committed in between) has its rows replayed under the closes the read
+  uses, never its stored rows.
+- The closing-day change checks for moved closes before anything else about the
+  card, so a card with only a legacy due day gets the same refusal.
 
 ## Out of scope (follow-ups)
 
