@@ -47,11 +47,15 @@ class StatementDatesStatement(BaseModel):
 class StatementDatesMovedRow(BaseModel):
     """A line item that changes statement. ``day`` is the day that places it
     (its own day, or the later posting day); ``amount`` is signed as on the
-    statement (a credit is negative)."""
+    statement (a credit is negative). A foreign-currency row with no stored
+    rate (the statement detail's ``unconverted_lines``) has no ``amount``: its
+    ``original_amount`` (signed the same way) and ``original_currency`` instead."""
     transaction_id: int
     day: date
     description: str
-    amount: float
+    amount: Optional[float]
+    original_amount: Optional[float] = None
+    original_currency: Optional[str] = None
     from_close: date
     to_close: date
 

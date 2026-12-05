@@ -20,7 +20,9 @@ editing the close moves this one. Each actual close is stored per card and month
    minimum due and reconciliation from the old close to the new close; re-date
    each linked card installment row charged on an old close onto the new close
    (``installment_redate.redate_row``; its ``occurrence_date`` is kept), except
-   on an occurrence with an explicit forced date, which wins; then
+   on an occurrence with an explicit forced date, which wins, and a row linked
+   by hand with no ``occurrence_date`` (checked for its posting date, never
+   re-dated); then
    ``statements_store.reset_cards`` in the same transaction. The rows are
    placed on their statements before and after (``statements.statement_history``
    under the old and the new closes), so the report shows each changed
@@ -165,8 +167,11 @@ def plan(db: Session, card: Account, close: Optional[date], *, start=UNCHANGED,
         raise HTTPException(status_code=400, detail=NO_CYCLE)
     close_day = fields[0]
     before = _read_close_overrides(db, [card.id])[card.id]
-    if (close is None or statement_close(card, close, closes=before) != close
-            or close > statement_close(card, today, closes=before)):
+    try:
+        current = close is not None and statement_close(card, close, closes=before) == close
+    except (OverflowError, ValueError):  # a date at the calendar's end: no statement closes it
+        current = False
+    if not current or close > statement_close(card, today, closes=before):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     month = (close.year, close.month)
     previous = _month_step(*month, -1)
@@ -179,6 +184,9 @@ def plan(db: Session, card: Account, close: Optional[date], *, start=UNCHANGED,
             after[key] = value
 
     if start is not UNCHANGED:
+        if start == date.min:  # no day before it: a start no statement can have
+            raise HTTPException(status_code=422, detail=(
+                f"A start of {_text(start)} is out of range"))
         put(previous, None if start is None else start - timedelta(days=1))
     if new_close is not UNCHANGED:
         put(month, new_close)
@@ -207,10 +215,14 @@ def plan(db: Session, card: Account, close: Optional[date], *, start=UNCHANGED,
 
 @dataclass
 class Placed:
-    """One statement as the rows place it: its total, rows and status."""
+    """One statement as the rows place it: its total, rows and status.
+    ``unconverted`` holds its foreign-currency rows with no stored rate (out of
+    the total and the line count, as on the statement), each as
+    ``(day, original amount, original currency)``."""
     total: Decimal = Decimal("0")
     rows: Dict[int, Tuple[date, Decimal]] = field(default_factory=dict)
     status: Optional[str] = None
+    unconverted: Dict[int, Tuple[date, Decimal, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -230,8 +242,9 @@ class Result:
 
 def _placed(db: Session, card: Account, user, closes: Closes, due_overrides, today: date
             ) -> Tuple[Dict[Month, Placed], Dict[int, Transaction]]:
-    """Each statement's total, rows and status under ``closes``, by month, and the
-    rows by id. A fresh walk of the card's rows (``statement_history``)."""
+    """Each statement's total, rows, unconverted rows and status under ``closes``,
+    by month, and the rows by id. A fresh walk of the card's rows
+    (``statement_history``)."""
     from app.core.access import viewable_account_ids
 
     history = statement_history(db, card, datetime.combine(today, time()),
@@ -246,6 +259,11 @@ def _placed(db: Session, card: Account, user, closes: Closes, due_overrides, tod
             txn = line["transaction"]
             txns[txn.id] = txn
             placed.rows[txn.id] = (line["date"].date(), line["amount"])
+        for line in statement.get("unconverted", ()):
+            txn = line["transaction"]
+            txns[txn.id] = txn
+            placed.unconverted[txn.id] = (line["date"].date(), line["original_amount"],
+                                          line["original_currency"])
         out[(close.year, close.month)] = placed
     return out, txns
 
@@ -343,11 +361,15 @@ def _redate_installments(db: Session, card: Account, entry_ids: List[int], propo
                         f"{_text(nominal)} would be out of order with the new close "
                         f"{_text(new)}. Change that payment date first")
             for _, day, txn_id, _ in linked:
-                if canon(day).date() != nominal:
+                # ``day`` is the occurrence the row stands for, else its own date.
+                if canon(day).date() not in (nominal, old):
                     continue
                 txn = db.get(Transaction, txn_id)
-                if (txn is None or txn.account_id != card.id or txn.occurrence_date is None
+                if (txn is None or txn.account_id != card.id
                         or canon(txn.transaction_date).date() != old):
+                    continue
+                if (txn.occurrence_date is not None
+                        and canon(txn.occurrence_date).date() != nominal):
                     continue
                 if (txn.is_posted and txn.posting_date is not None
                         and manila_day(txn.posting_date) > new):
@@ -355,6 +377,10 @@ def _redate_installments(db: Session, card: Account, entry_ids: List[int], propo
                         f"Installment payment {txn.id} was posted on "
                         f"{_text(manila_day(txn.posting_date))}, after the new close "
                         f"{_text(new)}")
+                    continue
+                if txn.occurrence_date is None:
+                    # Linked by hand, standing for no occurrence: checked above, never
+                    # re-dated (which occurrence it pays is not known).
                     continue
                 try:
                     refuse_record_date(new)
@@ -373,8 +399,10 @@ def _compare(db: Session, user, proposal: Proposal, before: Dict[Month, Placed],
     from app.core.redaction import Redactor
 
     today = proposal.today
-    where_before = {txn: key for key, placed in before.items() for txn in placed.rows}
-    where_after = {txn: key for key, placed in after.items() for txn in placed.rows}
+    where_before = {txn: key for key, placed in before.items()
+                    for txn in (*placed.rows, *placed.unconverted)}
+    where_after = {txn: key for key, placed in after.items()
+                   for txn in (*placed.rows, *placed.unconverted)}
     moved = sorted(txn for txn in set(where_before) | set(where_after)
                    if where_before.get(txn) != where_after.get(txn))
     redactor = Redactor(db, user)
@@ -382,11 +410,18 @@ def _compare(db: Session, user, proposal: Proposal, before: Dict[Month, Placed],
     for txn in moved:
         if txn not in where_before or txn not in where_after:
             continue
-        day, amount = after[where_after[txn]].rows[txn]
+        now = after[where_after[txn]]
+        if txn in now.rows:
+            day, amount = now.rows[txn]
+            figures = {"amount": float(amount)}
+        else:  # no stored rate: its face, as the statement detail's unconverted lines
+            day, original, currency = now.unconverted[txn]
+            figures = {"amount": None, "original_amount": float(original),
+                       "original_currency": getattr(currency, "value", currency)}
         result.moved_rows.append({
             "transaction_id": txn, "day": day,
             "description": redactor.display_description(txns[txn]) or "",
-            "amount": float(amount),
+            **figures,
             "from_close": proposal.close(proposal.before, where_before[txn]),
             "to_close": proposal.close(proposal.after, where_after[txn])})
     empty = Placed()
@@ -398,7 +433,8 @@ def _compare(db: Session, user, proposal: Proposal, before: Dict[Month, Placed],
         is_reconciled = closed and close_before in reconciled
         # An empty statement owes nothing either; only one that held rows counts as paid.
         paid = closed and was.status == "paid" and bool(was.rows)
-        shifted = set(was.rows) != set(now.rows) or was.total != now.total
+        shifted = (set(was.rows) != set(now.rows) or was.total != now.total
+                   or set(was.unconverted) != set(now.unconverted))
         needs = (is_reconciled or paid) and shifted
         result.needs_acknowledgement = result.needs_acknowledgement or needs
         result.statements.append({

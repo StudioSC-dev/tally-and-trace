@@ -49,8 +49,8 @@ from app.services import forecast as fc
 from app.services.fx import FxRates, get_fx
 from app.services.minimum_due import statement_minimums
 from app.services.statements import (
-    computed_due, due_in_order, load_close_overrides, load_due_overrides, resolve_cycle_fields,
-    statement_close,
+    _read_close_overrides, computed_due, due_in_order, load_close_overrides, load_due_overrides,
+    resolve_cycle_fields, statement_close,
     open_cycle_summary, statement_lines, statement_summaries,
 )
 
@@ -409,6 +409,29 @@ def _closed_statement(db: Session, card: Account, close_date: str) -> date:
     return day
 
 
+STATEMENT_MOVED = "This statement's dates changed while saving; reload it and try again"
+
+
+def _locked_closed_statement(db: Session, user: User, account_id: int,
+                             close_date: str) -> tuple:
+    """The card (404 / 400 as ``_managed_card``), locked, and the closed
+    statement's close (``_closed_statement``, 422). The close is checked again
+    after the lock on the moved closes read afresh: a statement-dates save holds
+    the card's lock to its commit (``statement_dates.lock``), so a close it moved
+    while this waited is a 409 and nothing is written under the old close
+    (STU-827)."""
+    card = _managed_card(db, user, account_id)
+    day = _closed_statement(db, card, close_date)
+    card = locking.lock_accounts(db, [card.id])[card.id]
+    if card.account_type != AccountType.CREDIT:  # converted while this waited for the lock
+        raise HTTPException(status_code=400, detail="Only a credit card has available credit")
+    closes = _read_close_overrides(db, [card.id])[card.id]
+    if (resolve_cycle_fields(card) is None
+            or statement_close(card, day, closes=closes) != day):
+        raise HTTPException(status_code=409, detail=STATEMENT_MOVED)
+    return card, day
+
+
 # ``close_date`` is read as text and parsed after the access check, so a caller
 # who may not manage the card gets the same 404 whatever they send.
 @router.put("/{account_id}/statements/{close_date}/minimum-due")
@@ -424,10 +447,10 @@ def set_statement_minimum(
     It replaces that statement's estimate and feeds the next statements'
     overdue carry. Owner or admin only (404 otherwise); 400 for a non-card or
     a card without cycle settings; 422 unless ``close_date`` is the close of a
-    statement closed before Manila's today. Returns ``{close_date, amount}``.
+    statement closed before Manila's today; 409 when the statement's close
+    moved while this waited for the card's lock. Returns ``{close_date, amount}``.
     """
-    card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(db, card, close_date)
+    card, day = _locked_closed_statement(db, current_user, account_id, close_date)
     reconcile.store_minimum(db, card, day, body.amount, current_user.id)
     db.commit()
     return {"close_date": day.isoformat(), "amount": _amount(body.amount)}
@@ -442,11 +465,10 @@ def clear_statement_minimum(
 ):
     """Clear a closed statement's entered minimum, so its estimate shows again.
 
-    The same access and statement checks as the PUT; 204 whether or not one
-    was entered.
+    The same access, statement and lock checks as the PUT; 204 whether or not
+    one was entered.
     """
-    card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(db, card, close_date)
+    card, day = _locked_closed_statement(db, current_user, account_id, close_date)
     db.query(CardStatementMinimum).filter(
         CardStatementMinimum.account_id == card.id,
         CardStatementMinimum.statement_close == day,
@@ -707,6 +729,18 @@ def change_closing_day(
     return finish(idem, db, report.model_dump(mode="json"), model=CloseDayReport)
 
 
+def _managed_card_dependency(
+    account_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Account:
+    """``_managed_card`` as a dependency. Declared before ``idempotency`` on a
+    route, it runs first, so a replay of a stored answer (``IdempotentReplay``,
+    raised by that dependency) is a 404 too for a caller who no longer manages
+    the card."""
+    return _managed_card(db, current_user, account_id)
+
+
 @router.post("/{account_id}/statements/{close_date}/dates", response_model=StatementDatesReport,
              responses={409: {"model": StatementDatesReport}})
 def change_statement_dates(
@@ -715,6 +749,7 @@ def change_statement_dates(
     body: StatementDatesChange,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    card: Account = Depends(_managed_card_dependency),
     idem: Idempotency = Depends(idempotency),
 ):
     """Set one statement's start and close from the printed statement (STU-827,
@@ -735,10 +770,11 @@ def change_statement_dates(
     whose body is the report, with ``refused`` true and every reason; a save
     without ``accept_history_shift`` is refused when a reconciled or paid
     statement would hold other rows or another total (``needs_acknowledgement``).
+    The access check runs before the key is taken or replayed, so a replay is a
+    404 too for a caller who no longer manages the card.
     """
     from app.services import statement_dates
 
-    card = _managed_card(db, current_user, account_id)
     try:
         day = date.fromisoformat(close_date)
     except ValueError:

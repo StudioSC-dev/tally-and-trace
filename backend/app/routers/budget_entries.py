@@ -714,8 +714,10 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
             db, entry, db.get(Account, entry.account_id) if entry.account_id else None)
     # A new installment dated from today starts reviewed and auto-posting; a
     # backdated one starts with both off and waits for its review (Plan B, Q2).
-    if (auto_post_block(entry, db.get(Account, entry.account_id) if entry.account_id else None)
-            is None and _naive(entry.next_occurrence).date() >= manila_today()):
+    # Dated by its effective date: a moved close (STU-827) is when it is charged.
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    if (auto_post_block(entry, account) is None
+            and _first_effective(db, entry, account) >= manila_today()):
         entry.installment_reviewed_at = utc_now()
         entry.auto_post_enabled = True
 
@@ -724,6 +726,21 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
     if tag_ids:
         replace_own_tags(db, BudgetEntry, entry.id, current_user, tag_ids)
     return entry
+
+
+def _first_effective(db: Session, entry: BudgetEntry, account: Optional[Account]) -> date:
+    """The effective date of a new entry's ``next_occurrence``: for a card
+    installment charged on the close (``is_normalised_installment``) on its
+    usual close, that month's actual close (``payment_dates.load_close_moves``'
+    rule, read before the entry has an id); else its own day."""
+    nominal = _naive(entry.next_occurrence).date()
+    if not is_normalised_installment(entry, account):
+        return nominal
+    close_day = installment_close_day(entry, account)
+    if nominal != usual_close(close_day, nominal.year, nominal.month):
+        return nominal
+    closes = load_close_overrides(db, [account.id])[account.id]
+    return closes.get((nominal.year, nominal.month), nominal)
 
 
 ENDED_MESSAGE = "This entry has ended"

@@ -407,6 +407,11 @@ def _change(db: Session, result: ChangeResult, accept_history_shift: bool,
     result.old_day = card.billing_cycle_start
     if card.account_type != AccountType.CREDIT:
         raise _Refused("it is not a credit card")
+    # Before the cycle checks: a card with only a legacy due day can have moved
+    # closes too (its close day is derived), and the way out is the same.
+    moved_closes = moved_close_refusal(load_close_overrides(db, [card.id])[card.id])
+    if moved_closes is not None:
+        raise _Refused(moved_closes)
     if card.billing_cycle_start is None:
         if card.due_date:
             raise _Refused("it has only a legacy due day (due_date); set its closing day "
@@ -416,9 +421,6 @@ def _change(db: Session, result: ChangeResult, accept_history_shift: bool,
         raise _Refused("the closing day must be from 1 to 31")
     if result.new_day == card.billing_cycle_start:
         raise _Refused(f"it already closes on day {result.new_day}")
-    moved_closes = moved_close_refusal(load_close_overrides(db, [card.id])[card.id])
-    if moved_closes is not None:
-        raise _Refused(moved_closes)
     old_day, new_day = card.billing_cycle_start, result.new_day
     old_view, new_view = _view(card, old_day), _view(card, new_day)
     reasons = result.reasons

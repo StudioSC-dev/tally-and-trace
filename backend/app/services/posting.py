@@ -33,7 +33,7 @@ from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_
+from sqlalchemy import Date, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.core import locking
@@ -1307,13 +1307,22 @@ def _auto_post_scope(db: Session, through: date, actor_scope: Optional[User],
     """``[(entry id, creator id)]`` in id order: active, auto-post-on entries that
     ``auto_posts`` admits (a stray flag on anything else is ignored) with a next
     occurrence on or before ``through``, or a later one forced on or before it (a
-    forced date stays within the reach); only ``entry_ids`` when given; for a
-    caller, only entries the caller can edit."""
+    forced date stays within the reach), or a later one whose month's statement
+    closes on or before it (a moved close, STU-827: the effective date of a card
+    installment charged on the close); only ``entry_ids`` when given; for a
+    caller, only entries the caller can edit. The run itself posts by effective
+    date (``due_walk``)."""
     from app.core.access import editable_account_ids
+    from app.models.card_statement_close_override import CardStatementCloseOverride
 
     forced = db.query(PaymentDateOverride.budget_entry_id).filter(
         PaymentDateOverride.budget_entry_id.isnot(None),
         PaymentDateOverride.effective_date <= through)
+    moved_close = db.query(CardStatementCloseOverride.id).filter(
+        CardStatementCloseOverride.account_id == BudgetEntry.account_id,
+        CardStatementCloseOverride.cycle_month
+        == cast(func.date_trunc("month", BudgetEntry.next_occurrence), Date),
+        CardStatementCloseOverride.close_date <= through).exists()
     query = (
         db.query(BudgetEntry, Account)
         .join(Account, Account.id == BudgetEntry.account_id)
@@ -1321,7 +1330,7 @@ def _auto_post_scope(db: Session, through: date, actor_scope: Optional[User],
                 BudgetEntry.auto_post_enabled.is_(True),
                 or_(BudgetEntry.next_occurrence < _day_after(through),
                     and_(BudgetEntry.next_occurrence < _day_after(through) + OVERRIDE_REACH,
-                         BudgetEntry.id.in_(forced))))
+                         or_(BudgetEntry.id.in_(forced), moved_close))))
     )
     if entry_ids is not None:
         query = query.filter(BudgetEntry.id.in_(list(entry_ids)))
