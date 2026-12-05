@@ -333,8 +333,14 @@ test('Account details show the closing day with the right suffix', async ({ page
     const row = page.locator('article').filter({ has: page.getByText('Sample Visa', { exact: true }) })
     await expect(row).toBeVisible()
     await row.locator('[role="button"]').first().click()
-    const line = page.getByTestId('account-statement-line')
+    // The Status block is the heading's parent; it must hold exactly one statement line, and nothing else about one.
+    const status = page.getByRole('heading', { name: 'Status', exact: true }).locator('..')
+    const line = status.getByTestId('account-statement-line')
+    await expect(line).toBeVisible()
     await expect(line).toHaveCount(1)
+    await expect(status.getByText(/statement|due/i)).toHaveCount(1)
+    const statusText = (await status.textContent()) ?? ''
+    expect(statusText).not.toMatch(/days after statement|closes every/i)
     return (await line.textContent()) ?? ''
   }
   for (const [day, text] of SUFFIX_DAYS) {
@@ -342,7 +348,7 @@ test('Account details show the closing day with the right suffix', async ({ page
     const closing = await statementLine({ ...cardAt(day), due_date: day === 9 ? 10 : 9 })
     expect(closing, `closing day ${day}`).toBe(`Statement closes on the ${text} · due 21 days later`)
     // A card with only the legacy due day says that instead.
-    const legacy = await statementLine({ ...cardAt(day), billing_cycle_start: null, days_until_due_date: null, due_date: day })
+    const legacy = await statementLine({ ...cardAt(day), billing_cycle_start: undefined, days_until_due_date: undefined, due_date: day })
     expect(legacy, `legacy due day ${day}`).toBe(`Statement due every ${text}`)
   }
 })
