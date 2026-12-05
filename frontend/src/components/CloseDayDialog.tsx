@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { ordinalDay } from '@tally-trace/shared'
 import type { CloseDayReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { useChangeCloseDayMutation } from '../store/api'
@@ -57,7 +58,7 @@ export function CloseDayStepView({ phase, newDay, ack, titleId, onAck, onConfirm
       <h2 id={titleId} className="text-lg font-semibold text-ink">Change the closing day</h2>
       {phase.kind === 'checking' && (
         <p className="text-sm text-muted" role="status" data-testid="close-day-checking">
-          Checking what moves with the {newDay}th…
+          Checking what moves with the {ordinalDay(newDay)}…
         </p>
       )}
       {phase.kind === 'applying' && !summary && (

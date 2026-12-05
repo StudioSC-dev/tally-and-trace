@@ -105,7 +105,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -2112,7 +2112,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -3663,7 +3663,7 @@
             "floored": true
           }
         ],
-        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
+        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
       }
     },
     "effects": {
@@ -12286,7 +12286,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -14270,7 +14270,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -15804,7 +15804,7 @@
             "floored": true
           }
         ],
-        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
+        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
       }
     },
     "effects": {

@@ -15,6 +15,7 @@ class CurrencyType(str, enum.Enum):
     CHF = "CHF"
     CNY = "CNY"
     SGD = "SGD"
+    TWD = "TWD"
 
 class User(Base):
     __tablename__ = "users"

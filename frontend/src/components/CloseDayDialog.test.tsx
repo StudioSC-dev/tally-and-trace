@@ -34,6 +34,20 @@ const render = (phase: Phase, ack = false) =>
 const confirmDisabled = (html: string) => /<button[^>]*data-testid="close-day-confirm"/.exec(html)?.[0].includes('disabled') ?? null
 
 describe('CloseDayStepView', () => {
+  it('checking line uses the right ordinal suffix', () => {
+    const checking = (day: number) =>
+      renderToStaticMarkup(
+        <CloseDayStepView
+          phase={{ kind: 'checking' }} newDay={day} ack={false} titleId="t"
+          onAck={() => undefined} onConfirm={() => undefined} onCancel={() => undefined}
+          onCheckAgain={() => undefined} onTryAgain={() => undefined}
+        />,
+      )
+    for (const [day, text] of [[3, '3rd'], [1, '1st'], [2, '2nd'], [22, '22nd'], [11, '11th']] as const) {
+      expect(checking(day)).toContain(`Checking what moves with the ${text}…`)
+    }
+  })
+
   it('checking: says so, with Cancel only', () => {
     const html = render({ kind: 'checking' })
     expect(html).toContain('data-testid="close-day-checking"')

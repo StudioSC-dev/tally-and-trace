@@ -170,6 +170,8 @@ const emptyDue: DashboardDue = {
 interface World {
   closeDay: number
   next: string
+  /** A card to list in place of the sample card at `closeDay`. */
+  card?: Account
 }
 
 /** One request to the closing-day route, as the page sent it. */
@@ -180,7 +182,7 @@ interface ClosingDayCall {
 
 const stubs = (world: World, withInstallment: boolean): ApiRoute[] => [
   ...landingStubs().filter((r) => r.path !== '/accounts/'),
-  queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () => accountsPage([checking, cardAt(world.closeDay)])),
+  queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () => accountsPage([checking, world.card ?? cardAt(world.closeDay)])),
   apiRoute<Account>('PUT', `/accounts/${CARD_ID}`, cardAt(NEW_CLOSE)),
   apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [] }),
   apiRoute<CardStatements>('GET', `/accounts/${CARD_ID}/statements`, {
@@ -227,7 +229,7 @@ async function openApp(page: Page, dryRun: CloseDayReport, withInstallment: bool
     }
     await route.fulfill({ json: dryRun })
   })
-  return { api, calls }
+  return { api, calls, world }
 }
 
 async function openForm(page: Page): Promise<void> {
@@ -311,3 +313,42 @@ for (const { width, height } of VIEWPORTS) {
     })
   })
 }
+
+// STU-824: the account details Status block words the card's statement settings once, with the right suffix.
+const SUFFIX_DAYS: ReadonlyArray<readonly [number, string]> = [
+  [1, '1st'],
+  [2, '2nd'],
+  [3, '3rd'],
+  [21, '21st'],
+  [22, '22nd'],
+  [23, '23rd'],
+  [31, '31st'],
+]
+
+test('Account details show the closing day with the right suffix', async ({ page }) => {
+  const { world } = await openApp(page, report({}), false)
+  const statementLine = async (card: Account): Promise<string> => {
+    world.card = card
+    await page.goto('/accounts')
+    const row = page.locator('article').filter({ has: page.getByText('Sample Visa', { exact: true }) })
+    await expect(row).toBeVisible()
+    await row.locator('[role="button"]').first().click()
+    // The Status block is the heading's parent; it must hold exactly one statement line, and nothing else about one.
+    const status = page.getByRole('heading', { name: 'Status', exact: true }).locator('..')
+    const line = status.getByTestId('account-statement-line')
+    await expect(line).toBeVisible()
+    await expect(line).toHaveCount(1)
+    await expect(status.getByText(/statement|due/i)).toHaveCount(1)
+    const statusText = (await status.textContent()) ?? ''
+    expect(statusText).not.toMatch(/days after statement|closes every/i)
+    return (await line.textContent()) ?? ''
+  }
+  for (const [day, text] of SUFFIX_DAYS) {
+    // The closing day wins over a different legacy due day, and the line says it once.
+    const closing = await statementLine({ ...cardAt(day), due_date: day === 9 ? 10 : 9 })
+    expect(closing, `closing day ${day}`).toBe(`Statement closes on the ${text} · due 21 days later`)
+    // A card with only the legacy due day says that instead.
+    const legacy = await statementLine({ ...cardAt(day), billing_cycle_start: undefined, days_until_due_date: undefined, due_date: day })
+    expect(legacy, `legacy due day ${day}`).toBe(`Statement due every ${text}`)
+  }
+})

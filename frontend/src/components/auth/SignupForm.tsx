@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Link } from '@tanstack/react-router'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
+import { CURRENCIES } from './signupCurrencies'
 
 type ValidationError = {
   type: string
@@ -23,19 +24,6 @@ type ApiErrorPayload = {
 interface SignupFormProps {
   onSuccess?: () => void
 }
-
-const CURRENCIES = [
-  { value: 'PHP', label: 'Philippine Peso (PHP)' },
-  { value: 'USD', label: 'US Dollar (USD)' },
-  { value: 'EUR', label: 'Euro (EUR)' },
-  { value: 'GBP', label: 'British Pound (GBP)' },
-  { value: 'JPY', label: 'Japanese Yen (JPY)' },
-  { value: 'AUD', label: 'Australian Dollar (AUD)' },
-  { value: 'CAD', label: 'Canadian Dollar (CAD)' },
-  { value: 'CHF', label: 'Swiss Franc (CHF)' },
-  { value: 'CNY', label: 'Chinese Yuan (CNY)' },
-  { value: 'SGD', label: 'Singapore Dollar (SGD)' },
-]
 
 export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
   const [formData, setFormData] = useState({
