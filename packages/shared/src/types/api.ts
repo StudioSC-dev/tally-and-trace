@@ -119,8 +119,13 @@ export interface Account {
   minimum_due_rule?: MinimumDueRule | null
   /** Day of month the payment is due. Legacy: prefer billing_cycle_start. */
   due_date?: number
-  /** Day of month the statement closes. */
+  /** Day of month the statement closes (the usual close; a statement may close on another day, see `statement_closes`). */
   billing_cycle_start?: number
+  /**
+   * Credit cards: statements that closed on a day other than the usual one, as printed on
+   * the bank's statement. Null or empty when none; absent for a tag viewer.
+   */
+  statement_closes?: StatementCloseOverride[] | null
   /** Days from statement close to payment due. Defaults to 21. */
   days_until_due_date?: number
   /** Credit cards: account the statement payment is funded from. Loans: account payments are funded from. */
@@ -2443,8 +2448,30 @@ export interface MinimumDue {
   } | null
 }
 
+/** A statement that closed on another day than the card's usual close day. */
+export interface StatementCloseOverride {
+  /** The month the statement closes in (`YYYY-MM`). */
+  month: string
+  /** The actual close (`YYYY-MM-DD`), in the same month and within 7 days of the usual close. */
+  close: string
+}
+
+/** The period and date-source fields of a statement or the open cycle. */
+export interface StatementPeriodFields {
+  /** The first day of the statement's period (`YYYY-MM-DD`). */
+  period_start: string
+  /** The period's first day when the previous close is the usual one. */
+  usual_start: string
+  /** The close on the card's usual close day for this statement's month. */
+  usual_close: string
+  /** True when `close_date` is not `usual_close`. */
+  close_overridden: boolean
+  /** True when `period_start` is not `usual_start`. */
+  start_overridden: boolean
+}
+
 /** One closed statement of a card. */
-export interface StatementDue {
+export interface StatementDue extends StatementPeriodFields {
   close_date: string
   /** The due printed on the statement when one was entered (`due_overridden`), else `computed_due_date`. */
   due_date: string
@@ -2487,12 +2514,12 @@ export interface CardCreditDetail {
   /** The six most recent closed statements plus any older one still owed, oldest first. */
   statements: StatementDue[]
   /** The cycle open today; `due_date` and the override fields as on `StatementDue`. */
-  open_cycle: {
+  open_cycle: ({
     close_date: string
     due_date: string
     due_overridden: boolean
     computed_due_date: string
-  } | null
+  } & StatementPeriodFields) | null
   /** Present even when `statements` is empty; null when no installment month is unposted. */
   unposted: CardUnposted | null
 }
@@ -2834,4 +2861,66 @@ export interface QuickBalances {
   pinned: boolean
   max_tiles: number
   tiles: QuickBalanceTile[]
+}
+
+/**
+ * POST /cards/{id}/statements/{close_date}/dates: the printed start and close of a statement.
+ * An omitted field is unchanged; null goes back to the usual date. `dry_run` previews
+ * without saving; `accept_history_shift` lets a save move rows of reconciled or paid statements.
+ */
+export interface StatementDatesInput {
+  start?: string | null
+  close?: string | null
+  dry_run: boolean
+  accept_history_shift: boolean
+}
+
+/** One statement's figures before and after a dates change. */
+export interface StatementDatesStatement {
+  close_before: string
+  close_after: string
+  period_start_before: string
+  period_start_after: string
+  total_before: number
+  total_after: number
+  line_count_before: number
+  line_count_after: number
+  reconciled: boolean
+  paid: boolean
+}
+
+/** A transaction that moves from one statement to another. */
+export interface StatementDatesMovedRow {
+  transaction_id: number
+  /** The transaction's day (`YYYY-MM-DD`). */
+  day: string
+  description: string
+  amount: number
+  from_close: string
+  to_close: string
+}
+
+/** An installment row whose date follows a moved close. */
+export interface StatementDatesRedatedRow {
+  transaction_id: number
+  old_date: string
+  new_date: string
+}
+
+/** Response of the statement dates endpoint (a preview or a save). */
+export interface StatementDatesReport {
+  changed: boolean
+  refused: boolean
+  reasons: string[]
+  close_date_before: string
+  close_date_after: string
+  period_start: string
+  usual_start: string
+  usual_close: string
+  statements: StatementDatesStatement[]
+  moved_rows: StatementDatesMovedRow[]
+  redated_installment_rows: StatementDatesRedatedRow[]
+  /** How many printed dues, minimum dues and reconciliations move with their statement. */
+  rekeyed: { due: number; minimum: number; reconciliation: number }
+  history_shift_accepted: boolean
 }

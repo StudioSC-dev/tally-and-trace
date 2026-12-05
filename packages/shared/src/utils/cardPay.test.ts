@@ -41,6 +41,11 @@ function statement(over: Partial<StatementDue> = {}): StatementDue {
     minimum_due: minimum(),
     unposted_installments: 0,
     unposted_postable: 0,
+    period_start: '2027-02-04',
+    usual_start: '2027-02-04',
+    usual_close: '2027-03-03',
+    close_overridden: false,
+    start_overridden: false,
     ...over,
   }
 }

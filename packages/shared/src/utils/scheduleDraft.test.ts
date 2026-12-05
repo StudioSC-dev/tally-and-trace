@@ -12,11 +12,13 @@ import {
   repeatScheduleOf,
   scheduleRequest,
   schedulePreview,
+  storedFirstOccurrence,
   scheduleState,
   type ScheduleContext,
   type ScheduleDraft,
   type StoredSchedule,
 } from './scheduleDraft'
+import { cappedPaymentDays } from './scheduleDraft'
 
 const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
   cadence: 'monthly',
@@ -373,5 +375,30 @@ describe('weekday and preview for weekly and every-two-weeks', () => {
     const bill = scheduleState({ ...installment, kind_choice: 'bill' }, fixed({ account: noCycle }))
     expect([bill.cadence, bill.cadenceLocked]).toEqual(['weekly', false])
     expect(scheduleState(draft({ cadence: 'weekly' }), ctx({ account: noCycle })).cadence).toBe('weekly')
+  })
+})
+
+describe('a card installment on a card with a printed close', () => {
+  const printed = {
+    account_type: 'credit',
+    billing_cycle_start: 2,
+    statement_closes: [{ month: '2026-10', close: '2026-10-03' }],
+  }
+  const installment = draft({
+    next_occurrence: '2026-09-20T00:00',
+    end_mode: 'after_occurrences',
+    max_occurrences: 3,
+    kind_choice: 'installment',
+  })
+
+  it('installment draft shows the actual close', () => {
+    const preview = schedulePreview(installment, ctx({ account: printed }))
+    expect(preview).toMatchObject({ dates: ['Oct 3rd, 2026', 'Nov 2nd, 2026', 'Dec 2nd, 2026'] })
+    expect(cappedPaymentDays(installment, ctx({ account: printed }))).toEqual(['2026-10-03', '2026-11-02', '2026-12-02'])
+  })
+
+  it('installment create stores the usual close', () => {
+    expect(storedFirstOccurrence(installment, ctx({ account: printed }))).toBe('2026-10-02')
+    expect(storedFirstOccurrence(installment, ctx({ account: { ...printed, statement_closes: null } }))).toBe('2026-10-02')
   })
 })
