@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { BANKS, groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
@@ -28,7 +28,7 @@ import { limitEntries } from '../utils/sharedLimitGroups'
 import type { CreditFallback } from '../components/AccountStatCells'
 import { StatusText } from '../components/StatusText'
 import { apiErrorMessage } from '../utils/apiError'
-import { closeDayChanged, ordinalDay } from '../utils/closeDaySummary'
+import { closeDayChanged } from '../utils/closeDaySummary'
 import { CloseDayDialog } from '../components/CloseDayDialog'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
@@ -701,12 +701,7 @@ export function AccountsPage() {
     if (!close || !days) return null
     const due = new Date(Date.UTC(2026, 0, close))
     due.setUTCDate(due.getUTCDate() + days)
-    const ordinal = (n: number) => {
-      const suffix =
-        n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'
-      return `${n}${suffix}`
-    }
-    return `Closes the ${ordinal(close)}, due around the ${ordinal(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
+    return `Closes the ${ordinalDay(close)}, due around the ${ordinalDay(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
   })()
 
   const loadAccounts = useCallback(
@@ -1194,11 +1189,8 @@ export function AccountsPage() {
                 <p className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${isAccountActive(actionAccount) ? 'text-ink' : 'bg-sunken text-body'}`}>
                   {isAccountActive(actionAccount) ? 'Active' : 'Inactive'}
                 </p>
-                {actionAccount.account_type === 'credit' && actionAccount.due_date && (
-                  <p className="mt-2 text-sm text-muted">Statement closes every {actionAccount.due_date}th</p>
-                )}
-                {actionAccount.account_type === 'credit' && actionAccount.days_until_due_date && (
-                  <p className="text-sm text-muted">Due {actionAccount.days_until_due_date} days after statement</p>
+                {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
+                  <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
                 )}
               </div>
             </div>
