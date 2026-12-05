@@ -104,14 +104,9 @@ export function previewLines(report: StatementDatesReport): string[] {
 }
 
 /**
- * Whether saving needs the user's acknowledgement: the preview is accepted and a reconciled
- * or paid statement would hold other rows or another total.
+ * Whether saving needs the user's acknowledgement: the server's rule, which also catches rows
+ * swapped at an equal count and total. A refused report has nothing to save.
  */
 export function needsHistoryAck(report: StatementDatesReport): boolean {
-  if (report.refused || !report.changed) return false
-  return report.statements.some(
-    (statement) =>
-      (statement.reconciled || statement.paid) &&
-      (statement.total_before !== statement.total_after || statement.line_count_before !== statement.line_count_after),
-  )
+  return !report.refused && report.needs_acknowledgement
 }

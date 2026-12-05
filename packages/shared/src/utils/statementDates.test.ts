@@ -30,6 +30,8 @@ describe('datesBounds', () => {
 })
 
 const report = (over: Partial<StatementDatesReport> = {}): StatementDatesReport => ({
+  card_id: 1,
+  dry_run: true,
   changed: true,
   refused: false,
   reasons: [],
@@ -50,11 +52,13 @@ const report = (over: Partial<StatementDatesReport> = {}): StatementDatesReport 
       line_count_after: 5,
       reconciled: false,
       paid: false,
+      needs_acknowledgement: false,
     },
   ],
   moved_rows: [],
   redated_installment_rows: [],
   rekeyed: { due: 0, minimum: 0, reconciliation: 0 },
+  needs_acknowledgement: false,
   history_shift_accepted: false,
   ...over,
 })
@@ -69,10 +73,9 @@ describe('previewLines and needsHistoryAck', () => {
     expect(previewLines(report({ changed: false }))).toEqual(['Nothing changes.'])
   })
 
-  it('asks for acknowledgement only when a reconciled or paid statement moves', () => {
+  it('asks for acknowledgement when the server says so, unless refused', () => {
     expect(needsHistoryAck(report())).toBe(false)
-    const paid = report().statements.map((s) => ({ ...s, paid: true }))
-    expect(needsHistoryAck(report({ statements: paid }))).toBe(true)
-    expect(needsHistoryAck(report({ statements: paid, refused: true }))).toBe(false)
+    expect(needsHistoryAck(report({ needs_acknowledgement: true }))).toBe(true)
+    expect(needsHistoryAck(report({ needs_acknowledgement: true, refused: true }))).toBe(false)
   })
 })

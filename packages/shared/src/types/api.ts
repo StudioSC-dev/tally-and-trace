@@ -2887,6 +2887,8 @@ export interface StatementDatesStatement {
   line_count_after: number
   reconciled: boolean
   paid: boolean
+  /** True when this statement is reconciled or paid and would hold other rows or another total. */
+  needs_acknowledgement: boolean
 }
 
 /** A transaction that moves from one statement to another. */
@@ -2909,6 +2911,8 @@ export interface StatementDatesRedatedRow {
 
 /** Response of the statement dates endpoint (a preview or a save). */
 export interface StatementDatesReport {
+  card_id: number
+  dry_run: boolean
   changed: boolean
   refused: boolean
   reasons: string[]
@@ -2922,5 +2926,7 @@ export interface StatementDatesReport {
   redated_installment_rows: StatementDatesRedatedRow[]
   /** How many printed dues, minimum dues and reconciliations move with their statement. */
   rekeyed: { due: number; minimum: number; reconciliation: number }
+  /** True when saving needs the user's acknowledgement of changes to reconciled or paid statements. */
+  needs_acknowledgement: boolean
   history_shift_accepted: boolean
 }
