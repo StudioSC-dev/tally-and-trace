@@ -2091,6 +2091,21 @@ def occurrences_paid(db: Session, entries) -> Dict[int, Optional[int]]:
             for e in entries}
 
 
+def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
+    """``{entry id: day}``: the latest calendar day among an entry's
+    ``linked_transactions`` (the rows ``occurrences_paid`` counts, under the same
+    creator and shared-account rules), each row's ``occurrence_date`` else its
+    ``transaction_date``, read as a calendar date; None when none counts. One
+    grouped query for all entries (STU-826, services/archive.py)."""
+    entries = list(entries)
+    latest: Dict[int, Optional[date]] = {e.id: None for e in entries}
+    for entry_id, when in linked_transactions(db, [e.id for e in entries]) if entries else ():
+        day = _naive(when).date() if isinstance(when, datetime) else when
+        if latest[entry_id] is None or day > latest[entry_id]:
+            latest[entry_id] = day
+    return latest
+
+
 def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False) -> List[tuple]:
     """``[(entry id, day, transaction id, is_posted)]``: ``linked_transactions``
     with each row's id and whether it is posted, under the same rule."""

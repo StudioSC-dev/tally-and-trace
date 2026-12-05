@@ -11,6 +11,8 @@ import {
   useUpdateAllocationMutation,
   useDeleteAllocationMutation,
   useSetInstallmentAutoPostMutation,
+  useArchiveBudgetEntryMutation,
+  useUnarchiveBudgetEntryMutation,
 } from '../store/api'
 import type {
   Allocation,
@@ -40,6 +42,10 @@ import {
   recurringAccountOptions,
   recurringPageSlice,
   viewRecurringEntries,
+  splitArchived,
+  isArchivedEntry,
+  canArchive,
+  canUnarchive,
   isOwnerFull,
   isSharedFull,
   RECURRING_ACTION_LABELS,
@@ -338,8 +344,11 @@ const RECURRING_FETCH_LIMIT = 200
 /** A Recurring section's sort and filter, and the page it is on. */
 interface SectionState extends RecurringSectionView {
   page: number
+  /** Whether the section's Archived list is expanded, and the page it is on. */
+  archivedOpen: boolean
+  archivedPage: number
 }
-const DEFAULT_SECTION_STATE: SectionState = { ...DEFAULT_RECURRING_VIEW, page: 1 }
+const DEFAULT_SECTION_STATE: SectionState = { ...DEFAULT_RECURRING_VIEW, page: 1, archivedOpen: false, archivedPage: 1 }
 
 const SORT_OPTIONS: ReadonlyArray<{ value: RecurringSortKey; label: string }> = [
   { value: 'due', label: 'Next due' },
@@ -402,6 +411,8 @@ export function AllocationsPage() {
   )
   const [reviewFor, setReviewFor] = useState<{ entryId: number; name: string } | null>(null)
   const [turningOffId, setTurningOffId] = useState<number | null>(null)
+  // The entries whose Archive or Unarchive is in flight; each finishes on its own.
+  const [archivingIds, setArchivingIds] = useState<ReadonlySet<number>>(() => new Set())
   const [markPaidFor, setMarkPaidFor] = useState<{ entry: FullBudgetEntry | SharedFullBudgetEntry; action: RecurringAction } | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
   const [actionAllocation, setActionAllocation] = useState<Allocation | null>(null)
@@ -477,6 +488,8 @@ export function AllocationsPage() {
   const [triggerAllocations] = useLazyGetAllocationsQuery()
   const [triggerBudgetEntries] = useLazyGetBudgetEntriesQuery()
   const [setAutoPost] = useSetInstallmentAutoPostMutation()
+  const [archiveEntry] = useArchiveBudgetEntryMutation()
+  const [unarchiveEntry] = useUnarchiveBudgetEntryMutation()
   const showToast = useToast()
   const beginBudgetEntriesRequest = useRequestGeneration()
   const beginAllocationsRequest = useRequestGeneration()
@@ -632,7 +645,7 @@ export function AllocationsPage() {
       const next: Partial<Record<KindGroupKey, SectionState>> = {}
       for (const key of KIND_ORDER) {
         const state = prev[key]
-        if (state) next[key] = { ...state, page: 1 }
+        if (state) next[key] = { ...state, page: 1, archivedPage: 1 }
       }
       return next
     })
@@ -1058,6 +1071,26 @@ export function AllocationsPage() {
       }
     },
     [setAutoPost, loadBudgetEntriesRef, showToast]
+  )
+
+  // Archive or unarchive a finished installment; on a failure the row stays where it was and the error is toasted.
+  const handleArchive = useCallback(
+    async (entry: BudgetEntry, archive: boolean) => {
+      setArchivingIds((prev) => new Set(prev).add(entry.id))
+      try {
+        await (archive ? archiveEntry(entry.id) : unarchiveEntry(entry.id)).unwrap()
+        await loadBudgetEntriesRef.current()
+      } catch (error) {
+        showToast(apiErrorMessage(error) || (archive ? 'Could not archive this entry.' : 'Could not unarchive this entry.'))
+      } finally {
+        setArchivingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(entry.id)
+          return next
+        })
+      }
+    },
+    [archiveEntry, unarchiveEntry, loadBudgetEntriesRef, showToast]
   )
 
   const handleBudgetEntrySaved = useCallback(async () => {
@@ -1789,6 +1822,7 @@ export function AllocationsPage() {
         key={entry.id}
         className={`${canEdit ? 'hover:bg-sunken cursor-pointer' : ''} ${ entry.is_active ? '' : 'opacity-60' }`}
         data-paused={entry.is_active ? undefined : 'true'}
+        data-archived={isArchivedEntry(entry) ? 'true' : undefined}
         onOpen={canEdit ? () => openRecurringModal(entry) : undefined}
         title={entry.name}
         badges={entry.is_active ? undefined : <StatusText tone="muted" data-testid="paused-badge">Paused</StatusText>}
@@ -1840,8 +1874,38 @@ export function AllocationsPage() {
           ),
         ]}
         actions={
-          actions.length > 0 || canDeleteOnly ? (
+          actions.length > 0 || canDeleteOnly || canArchive(entry) || canUnarchive(entry) ? (
             <>
+              {canArchive(entry) && (
+                <Button
+                  variant="secondary"
+                  disabled={archivingIds.has(entry.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void handleArchive(entry, true)
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
+                  data-testid="entry-archive"
+                >
+                  Archive
+                </Button>
+              )}
+              {canUnarchive(entry) && (
+                <Button
+                  variant="secondary"
+                  disabled={archivingIds.has(entry.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void handleArchive(entry, false)
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
+                  data-testid="entry-unarchive"
+                >
+                  Unarchive
+                </Button>
+              )}
               {actions.map((action) => (
                 <Button
                   key={action}
@@ -1983,7 +2047,10 @@ export function AllocationsPage() {
       // A section with a filter on, or one Clear filters left, stays with its header though the search leaves it nothing.
       const stays = knownSections.has(key) && (hasRecurringFilter(state) || heldSections.has(key))
       if (group.entries.length === 0 && !stays) return []
-      const visible = viewRecurringEntries(group.entries, state)
+      // The archive is split out after the search and tag filter, then both lists take the section's sort and filters.
+      const { live, archived } = splitArchived(group.entries)
+      const visible = viewRecurringEntries(live, state)
+      const archivedVisible = viewRecurringEntries(archived, state)
       const options = recurringAccountOptions(group.entries, accountNames)
       if (state.accountId !== null && !options.some((option) => option.id === state.accountId)) {
         options.push({ id: state.accountId, name: accountNames.get(state.accountId) ?? `Account ${state.accountId}` })
@@ -2001,7 +2068,20 @@ export function AllocationsPage() {
           ? [{ key: 'unresolved', label: 'Other accounts', options: unresolved.map((option) => ({ id: option.id, label: option.name })) }]
           : []),
       ]
-      return [{ group, state, visible, page: clampRecurringPage(state.page, visible.length), options, accountGroups }]
+      return [
+        {
+          group,
+          state,
+          visible,
+          page: clampRecurringPage(state.page, visible.length),
+          archivedVisible,
+          archivedPage: clampRecurringPage(state.archivedPage, archivedVisible.length),
+          // The header counts the live entries (paused included) after the search, before the section's filters.
+          liveCount: live.length,
+          options,
+          accountGroups,
+        },
+      ]
     })
   }, [recurringEntries, recurringSearch, sectionStates, heldSections, knownSections, accountsById, categoriesById])
 
@@ -2011,7 +2091,10 @@ export function AllocationsPage() {
       let next = prev
       for (const section of recurringSections) {
         const held = prev[section.group.key]
-        if (held && held.page !== section.page) next = { ...next, [section.group.key]: { ...held, page: section.page } }
+        const current = next[section.group.key]
+        if (held && current && (held.page !== section.page || held.archivedPage !== section.archivedPage)) {
+          next = { ...next, [section.group.key]: { ...current, page: section.page, archivedPage: section.archivedPage } }
+        }
       }
       return next
     })
@@ -2055,7 +2138,7 @@ export function AllocationsPage() {
             data-testid={`${key}-status`}
             options={STATUS_OPTIONS}
             value={state.status}
-            onChange={(status: RecurringStatusFilter) => patchSection(key, { status, page: 1 })}
+            onChange={(status: RecurringStatusFilter) => patchSection(key, { status, page: 1, archivedPage: 1 })}
             segmentClassName="px-3 py-1.5 text-sm"
           />
         )}
@@ -2068,7 +2151,7 @@ export function AllocationsPage() {
               <AccountSelect
                 groups={accountGroups}
                 value={state.accountId ?? undefined}
-                onChange={(id) => patchSection(key, { accountId: typeof id === 'number' ? id : null, page: 1 })}
+                onChange={(id) => patchSection(key, { accountId: typeof id === 'number' ? id : null, page: 1, archivedPage: 1 })}
                 label={`Account for ${label}`}
                 labelledBy={`${key}-account-label`}
                 testId={`${key}-account`}
@@ -2128,17 +2211,21 @@ export function AllocationsPage() {
       <>
         {errorAlert}
         {recurringSections.map((section) => {
-          const { group, state, visible, page } = section
+          const { group, state, visible, page, archivedVisible, archivedPage, liveCount } = section
           const key = group.key
           return (
             <section key={key} className="space-y-3" data-testid={`kind-section-${key}`}>
               <header className="flex items-baseline gap-2 border-b border-line pb-1">
                 <h2 className="text-xl font-semibold text-ink">{group.label}</h2>
-                <span className="text-sm text-muted">{group.entries.length}</span>
+                <span className="text-sm text-muted">{liveCount}</span>
               </header>
               {renderSectionControls(section)}
               {renderKindCredit(group)}
-              {visible.length === 0 ? (
+              {visible.length === 0 && archivedVisible.length > 0 && !hasRecurringFilter(state) ? (
+                <p className="text-base text-body" data-testid={`${key}-all-archived`}>
+                  Every entry here is archived.
+                </p>
+              ) : visible.length === 0 ? (
                 <div className="space-y-3" data-testid={`${key}-empty`}>
                   <p className="text-base text-body">
                     No matching entries in this section.
@@ -2148,7 +2235,7 @@ export function AllocationsPage() {
                       variant="secondary"
                       data-testid={`${key}-clear-filters`}
                       onClick={() => {
-                        patchSection(key, { status: 'all', accountId: null, page: 1 })
+                        patchSection(key, { status: 'all', accountId: null, page: 1, archivedPage: 1 })
                         setHeldSections((prev) => new Set(prev).add(key))
                       }}
                     >
@@ -2170,6 +2257,36 @@ export function AllocationsPage() {
                     />
                   )}
                 </>
+              )}
+              {archivedVisible.length > 0 && (
+                <div className="space-y-3" data-testid={`${key}-archived`}>
+                  <button
+                    type="button"
+                    className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                    aria-expanded={state.archivedOpen}
+                    aria-controls={state.archivedOpen ? `${key}-archived-list` : undefined}
+                    data-testid={`${key}-archived-toggle`}
+                    onClick={() => patchSection(key, { archivedOpen: !state.archivedOpen })}
+                  >
+                    <span aria-hidden="true">{state.archivedOpen ? '\u25BE' : '\u25B8'}</span>
+                    Archived ({archivedVisible.length})
+                  </button>
+                  {state.archivedOpen && (
+                    <div id={`${key}-archived-list`} className="space-y-3" data-testid={`${key}-archived-list`}>
+                      <ListSheet>{recurringPageSlice(archivedVisible, archivedPage).map(renderBudgetEntryCard)}</ListSheet>
+                      {archivedVisible.length > RECURRING_PAGE_SIZE && (
+                        <Pager
+                          total={archivedVisible.length}
+                          page={archivedPage}
+                          pageSize={RECURRING_PAGE_SIZE}
+                          onPage={(next) => patchSection(key, { archivedPage: next })}
+                          label={`Archived ${group.label} pages`}
+                          testId={`${key}-archived-pager`}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           )

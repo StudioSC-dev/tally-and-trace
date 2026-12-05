@@ -95,11 +95,15 @@ class Budget(NamedTuple):
 # exactly those bytes per account listed.
 # STU-814 added ``bank`` to every account (``"bank": null``, 12 bytes, at these figures): the
 # same ceilings rose by exactly those bytes per account listed.
+# STU-826 added ``archive_state`` and ``archived`` to every full entry
+# (``"archive_state":null,"archived":false``, 38 bytes, at these figures; no statement):
+# the budget-entries byte ceilings rose by exactly those bytes per entry listed
+# (owner 15,293 to 15,939, editor 4,447 to 4,637).
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
-    ("owner", "budget-entries"): Budget(16, 15_293, 0, 0, 29),
+    ("owner", "budget-entries"): Budget(16, 15_939, 0, 0, 29),
     ("owner", "accounts"): Budget(12, 10_764, 0, 0, 16),
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
@@ -108,7 +112,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("editor", "snapshot"): Budget(64, 36_062, 54, 1, 197),
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),
-    ("editor", "budget-entries"): Budget(16, 4_447, 0, 0, 10),
+    ("editor", "budget-entries"): Budget(16, 4_637, 0, 0, 10),
     ("editor", "accounts"): Budget(10, 1_813, 0, 0, 5),
     ("editor", "transactions"): Budget(14, 8_878, 0, 0, 27),
     ("editor", SUGGESTIONS): Budget(4, 1_492, 0, 0, 1),
