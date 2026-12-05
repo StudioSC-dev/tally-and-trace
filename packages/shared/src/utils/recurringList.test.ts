@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { BudgetEntry, FullBudgetEntry, LimitedBudgetEntry, RecordPermissions, SharedFullBudgetEntry } from '../index'
 import {
-  DEFAULT_RECURRING_VIEW, clampRecurringPage, dueIndicator, entryAccountIds, filterRecurringEntries,
-  hasRecurringFilter, recurringAccountOptions, recurringPageSlice, sortRecurringEntries, viewRecurringEntries,
+  DEFAULT_RECURRING_VIEW, canArchive, canUnarchive, clampRecurringPage, dueIndicator, entryAccountIds, filterRecurringEntries,
+  hasRecurringFilter, isArchivedEntry, isFinishedInstallment, recurringAccountOptions, splitArchived, recurringPageSlice, sortRecurringEntries, viewRecurringEntries,
 } from './recurringList'
 
 const perms: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
@@ -169,5 +169,54 @@ describe('dueIndicator', () => {
     expect(dueIndicator(limited(2, { next_occurrence: '2026-10-19T00:00:00' }), today)).toBeNull()
     const sharedFull: SharedFullBudgetEntry = { ...full(3), view: 'shared_full', category_name: null }
     expect(dueIndicator({ ...sharedFull, next_occurrence: '2026-10-22T00:00:00' }, today)).toEqual({ kind: 'soon', days: 2 })
+  })
+})
+
+describe('archives finished installments through recurringList', () => {
+  const finished = (id: number, over: Partial<FullBudgetEntry> = {}) =>
+    full(id, { kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 0, is_active: false, ...over })
+  const noEdit: RecordPermissions = { ...perms, can_edit: false }
+
+  it('canArchive only for finished editable entries', () => {
+    expect(canArchive(full(1))).toBe(false)
+    expect(canArchive(full(2, { is_active: false }))).toBe(false)
+    expect(canArchive(finished(3))).toBe(true)
+    expect(canArchive(finished(4, { kind: 'bill' }))).toBe(false)
+    expect(canArchive(finished(5, { kind: 'cash' }))).toBe(false)
+    expect(canArchive(limited(6))).toBe(false)
+    expect(canArchive(finished(7, { permissions: noEdit }))).toBe(false)
+    expect(canArchive(finished(8, { archived: true, archive_state: 'archived' }))).toBe(false)
+    expect(canArchive(finished(9, { max_occurrences: 2 }))).toBe(false)
+  })
+
+  it('canUnarchive only for archived editable entries', () => {
+    expect(canUnarchive(finished(1, { archived: true }))).toBe(true)
+    expect(canUnarchive(finished(2))).toBe(false)
+    expect(canUnarchive(finished(3, { archived: true, permissions: noEdit }))).toBe(false)
+    expect(canUnarchive(limited(4))).toBe(false)
+  })
+
+  it('reads finished and archived flags', () => {
+    expect(isFinishedInstallment(finished(1))).toBe(true)
+    expect(isFinishedInstallment(limited(2))).toBe(false)
+    expect(isArchivedEntry(finished(3, { archived: true }))).toBe(true)
+    expect(isArchivedEntry(limited(4))).toBe(false)
+  })
+
+  it('splitArchived keeps view order', () => {
+    const a = finished(1, { archived: true })
+    const b = full(2)
+    const c = finished(3, { archived: true })
+    const d = limited(4)
+    const split = splitArchived([a, b, c, d])
+    expect(ids(split.live)).toEqual([2, 4])
+    expect(ids(split.archived)).toEqual([1, 3])
+  })
+
+  it('status filter puts archived entries under paused', () => {
+    const a = finished(1, { archived: true })
+    const view = { ...DEFAULT_RECURRING_VIEW, status: 'paused' as const }
+    expect(ids(filterRecurringEntries([a], view))).toEqual([1])
+    expect(ids(filterRecurringEntries([a], { ...view, status: 'active' }))).toEqual([])
   })
 })

@@ -159,3 +159,40 @@ export function dueIndicator(entry: BudgetEntry, today: Date = new Date()): DueI
   if (days === 0) return { kind: 'today' }
   return days <= DUE_SOON_DAYS ? { kind: 'soon', days } : null
 }
+
+/**
+ * A finished installment plan: a capped installment with no payments left that has switched itself
+ * off. A limited entry carries none of these fields, so it never counts.
+ */
+export function isFinishedInstallment(entry: BudgetEntry): boolean {
+  return (
+    entry.view !== 'limited' &&
+    entry.kind === 'installment' &&
+    entry.end_mode === 'after_occurrences' &&
+    entry.max_occurrences === 0 &&
+    entry.is_active === false
+  )
+}
+
+/** Whether the entry sits in the archive; a limited entry never reports it. */
+export function isArchivedEntry(entry: BudgetEntry): boolean {
+  return entry.view !== 'limited' && entry.archived === true
+}
+
+/** The entries split into the live list and the archive, each in the input order. */
+export function splitArchived<T extends BudgetEntry>(entries: readonly T[]): { live: T[]; archived: T[] } {
+  const live: T[] = []
+  const archived: T[] = []
+  for (const entry of entries) (isArchivedEntry(entry) ? archived : live).push(entry)
+  return { live, archived }
+}
+
+/** Whether the caller may archive the entry: a finished installment, not yet archived, that they can edit. */
+export function canArchive(entry: BudgetEntry): boolean {
+  return isFinishedInstallment(entry) && !isArchivedEntry(entry) && entry.permissions.can_edit
+}
+
+/** Whether the caller may bring an archived entry back: it is archived and they can edit it. */
+export function canUnarchive(entry: BudgetEntry): boolean {
+  return isArchivedEntry(entry) && entry.permissions.can_edit
+}
