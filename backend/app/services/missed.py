@@ -57,7 +57,7 @@ from app.services.installment_duplicates import held_occurrences
 from app.services.loans import loan_settlement
 from app.services.payment_dates import effective, load_entry_overrides
 from app.services.posting import (
-    OCCURRENCE_HORIZON, PostPlan, first_occurrence, loan_plan, post_plan,
+    OCCURRENCE_HORIZON, LoanPlan, PostPlan, first_occurrence, loan_plan, post_plan,
 )
 from app.services.recurring_kinds import (
     BILLING_KINDS, auto_post_block, auto_posts, entry_kind, is_capped, is_card_installment,
@@ -307,10 +307,48 @@ def _listed_entries(ctx: RequestContext, tag_id: Optional[int],
     return [e for e in entries if access.readable(e) and redactor.view(e) != LIMITED]
 
 
+def _blocking_payment(ctx: RequestContext, loan: Account, plan: LoanPlan) -> Optional[dict]:
+    """``blocking_payment`` on a loan's ``autopay_due`` row: the pending transfer
+    that holds its autopay back (``posting.planned_blockers``' first), for a notice
+    to name and open. Null unless the plan stops on ``planned_payment``, and null
+    when the caller cannot see that row: it must be readable and its source
+    account viewable. ``others`` counts the other rows that hold the same due
+    date which the caller can see. ``amount`` is the cash the row moves (amount
+    and fee) in its own ``currency``, ``date`` its day."""
+    blockers = posting_svc.planned_blockers(ctx.db, loan, plan)
+    if not blockers:
+        return None
+    redactor = ctx.redactor
+    access = redactor.access
+
+    def source(txn: Transaction) -> Optional[int]:
+        return txn.transfer_from_account_id or txn.account_id
+
+    access.load(source(t) for t in blockers)
+
+    def visible(txn: Transaction) -> bool:
+        return access.readable(txn) and redactor.can_view(source(txn))
+
+    named = blockers[0]
+    if not visible(named):
+        return None
+    return {
+        "id": named.id,
+        "description": named.description or "Transfer",
+        "amount": float(Decimal(str(named.amount or 0)) + Decimal(str(named.transfer_fee or 0))),
+        "currency": getattr(named.currency, "value", named.currency),
+        "date": named.transaction_date.date().isoformat(),
+        "source_account_name": access.account(source(named)).name,
+        "others": sum(1 for t in blockers[1:] if visible(t)),
+    }
+
+
 def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
     """``autopay_due``'s rows for the autopay loans the caller manages (only an
     owner or admin sees the flag), planned for the caller by ``loan_plan``.
-    ``account_name`` is the paying account a notice names."""
+    ``account_name`` is the paying account a notice names, and
+    ``blocking_payment`` the planned payment that holds the loan back
+    (``_blocking_payment``), null for any other reason."""
     db, user, redactor, today = ctx.db, ctx.user, ctx.redactor, ctx.today
     loans = db.query(Account).filter(
         Account.account_type == AccountType.LOAN, Account.is_active.is_(True),
@@ -337,6 +375,7 @@ def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
             "oldest": plan.due[0][1].date().isoformat(),
             "state": blocker_state(plan.blocker),
             "block_reason": posting_svc.blocker_reason(plan.blocker),
+            "blocking_payment": _blocking_payment(ctx, loan, plan),
         })
     return out
 

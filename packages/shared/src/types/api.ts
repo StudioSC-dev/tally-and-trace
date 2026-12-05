@@ -1985,6 +1985,26 @@ export interface AutopayDueRow {
   state: InstallmentAutoPostState
   /** Why the payment did not post (`insufficient_funds`, `possible_duplicate`, ...); null when nothing holds it. */
   block_reason: string | null
+  /**
+   * Loan rows only (absent on a cash row): the planned payment that holds the loan back, when `block_reason` is
+   * `planned_payment` and the caller can see that row; null otherwise.
+   */
+  blocking_payment?: AutopayBlockingPayment | null
+}
+
+/** The pending transfer into a loan that holds its autopay back (`AutopayDueRow.blocking_payment`). */
+export interface AutopayBlockingPayment {
+  /** The transaction's id, which Transactions opens with `?edit=<id>`. */
+  id: number
+  description: string
+  /** What it moves (amount and fee), in `currency`. */
+  amount: number
+  currency: CurrencyCode
+  /** Its day (`YYYY-MM-DD`). */
+  date: string
+  source_account_name: string
+  /** How many other planned payments the caller can see hold the same due date. */
+  others: number
 }
 
 /** A recurring card expense with occurrences nobody recorded. */

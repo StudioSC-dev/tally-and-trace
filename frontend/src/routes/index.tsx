@@ -21,7 +21,7 @@ import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { PayableDetailDialog } from '../components/payables/PayableDetailDialog'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
-import { ordinalDay, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
+import { ordinalDay, heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
 import { Skeleton, SkeletonRows } from '../components/Loading'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { Button } from '../components/Button'
@@ -189,9 +189,10 @@ export function Dashboard() {
   const heldNotices = useMemo(
     () => (snapshot?.autopay_due ?? []).flatMap((row) => {
       const text = heldPaymentNotice(row)
-      return text === null ? [] : [{ key: `${row.source}-${row.source_id}`, text }]
+      // A loan held by a planned payment links to it, on the Manila day's side of the Scheduled view.
+      return text === null ? [] : [{ key: `${row.source}-${row.source_id}`, text, link: heldPaymentLink(row, manilaDay) }]
     }),
-    [snapshot],
+    [snapshot, manilaDay],
   )
   const otherUpcoming = useMemo(
     () => (snapshot?.upcoming_this_month ?? []).filter(isOtherUpcoming(fullCardChargeKeys(cardCharges))),
@@ -557,7 +558,22 @@ export function Dashboard() {
           {heldNotices.length > 0 && (
             <ul className="border-b border-line bg-sunken px-4 py-3 text-sm text-warn space-y-1" role="status" data-testid="autopay-notices">
               {heldNotices.map((notice) => (
-                <li key={notice.key} data-testid="autopay-notice">{notice.text}</li>
+                <li key={notice.key} data-testid="autopay-notice">
+                  {notice.text}
+                  {notice.link !== null && (
+                    <>
+                      {' '}
+                      <Link
+                        to="/transactions"
+                        search={{ edit: notice.link.edit, view: notice.link.view }}
+                        className="underline underline-offset-2 focus-ring"
+                        data-testid="autopay-notice-link"
+                      >
+                        {notice.link.label}
+                      </Link>
+                    </>
+                  )}
+                </li>
               ))}
             </ul>
           )}
