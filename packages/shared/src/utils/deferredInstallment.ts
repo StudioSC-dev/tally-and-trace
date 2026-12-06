@@ -1,7 +1,6 @@
-import { statementCloseDay, statementCycleClose } from './markPaid'
+import { statementCloseDay, statementCloseInMonth, statementCycleClose } from './markPaid'
 import type { StatementCycleSettings } from './markPaid'
 import { ENTRY_NEXT_YEARS_AHEAD, recordDateMax } from './recordDates'
-import { daysInMonth } from './recurrence'
 
 /**
  * Buy now, pay later (STU-805): a 0% monthly card installment whose first charge lands on a
@@ -43,8 +42,8 @@ export function deferredCloses(
       month = 1
       year += 1
     }
-    const close = `${pad(year, 4)}-${pad(month)}-${pad(Math.min(closeDay, daysInMonth(year, month)))}`
-    if (close > today && close <= latest) closes.push(close)
+    const close = statementCloseInMonth(card, `${pad(year, 4)}-${pad(month)}`)
+    if (close !== null && close > today && close <= latest) closes.push(close)
   }
   return closes
 }

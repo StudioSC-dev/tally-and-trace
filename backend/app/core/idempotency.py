@@ -57,6 +57,7 @@ OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/cards/{account_id}/payments"),
     ("POST", "/cards/{account_id}/statements/reconcile"),
     ("POST", "/cards/{account_id}/closing-day"),
+    ("POST", "/cards/{account_id}/statements/{close_date}/dates"),
     ("POST", "/accounts/{account_id}/statements/reconcile"),
     ("POST", "/budget-entries/"),
     ("POST", "/budget-entries/{entry_id}/materialize"),

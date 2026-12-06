@@ -39,7 +39,8 @@ from app.core.time import manila_day, manila_today, utc_now
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry
 from app.models.transaction import Transaction, TransactionType
-from app.services.statements import resolve_cycle_fields, statement_close, statement_day
+from app.services.statements import (
+    load_close_overrides, resolve_cycle_fields, statement_close, statement_day)
 
 
 class Refused(Exception):
@@ -102,7 +103,9 @@ def _billed_cards(db: Session, ids: Optional[Iterable[int]] = None) -> dict:
 
 def _move(db: Session, row: Transaction, card: Account, today: date) -> Optional[Move]:
     own = row.transaction_date.date()
-    old, new = statement_close(card, own), statement_close(card, statement_day(row, today))
+    closes = load_close_overrides(db, [card.id])[card.id]
+    old, new = (statement_close(card, own, closes=closes),
+                statement_close(card, statement_day(row, today), closes=closes))
     if old == new:
         return None
     entry = db.get(BudgetEntry, row.budget_entry_id) if row.budget_entry_id else None
@@ -193,7 +196,8 @@ def _repair_row(db: Session, txn_id: int, today: date) -> RepairResult:
     db.expire_all()
     row = db.get(Transaction, txn_id)
     card = db.get(Account, card_id)
-    if statement_close(card, statement_day(row, today)) != move.old_close:
+    if statement_close(card, statement_day(row, today),
+                       closes=load_close_overrides(db, [card.id])[card.id]) != move.old_close:
         raise Refused("it would not return to the statement of its own day")
     if _card_rows_state(db, card_id, row.id) != others_before:
         raise Refused("another row of the card would change")

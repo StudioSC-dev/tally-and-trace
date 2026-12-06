@@ -88,7 +88,8 @@ from app.services.recurring_kinds import (
 from app.services.recurrence import (
     DAY_FIELDS, MONTH_FAMILY, DayRuleError, canon, resolve_day_fields,
 )
-from app.services.statements import load_due_overrides, statement_close, statement_due_date
+from app.services.statements import (
+    load_close_overrides, load_due_overrides, statement_close, statement_due_date, usual_close)
 
 router = APIRouter()
 
@@ -381,7 +382,11 @@ def _installment_on_close(db: Session, entry_in: BudgetEntryCreate, sent: dict):
     if sent.get("day_rule") is not None or sent.get("anchor_day") not in (None, close_day):
         raise HTTPException(status_code=422, detail=INSTALLMENT_CLOSE_MESSAGE)
     on = canon(entry_in.next_occurrence)
-    close = statement_close(card, on.date())
+    # The statement holding the day, under the card's actual closes; the entry
+    # stores that month's usual close (its nominal date), and a moved close
+    # makes it effective on the actual one (``payment_dates.load_close_moves``).
+    actual = statement_close(card, on.date(), closes=load_close_overrides(db, [card.id])[card.id])
+    close = usual_close(close_day, actual.year, actual.month)
     return on.replace(year=close.year, month=close.month, day=close.day), {
         "anchor_day": close_day}
 
@@ -709,8 +714,10 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
             db, entry, db.get(Account, entry.account_id) if entry.account_id else None)
     # A new installment dated from today starts reviewed and auto-posting; a
     # backdated one starts with both off and waits for its review (Plan B, Q2).
-    if (auto_post_block(entry, db.get(Account, entry.account_id) if entry.account_id else None)
-            is None and _naive(entry.next_occurrence).date() >= manila_today()):
+    # Dated by its effective date: a moved close (STU-827) is when it is charged.
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    if (auto_post_block(entry, account) is None
+            and _first_effective(db, entry, account) >= manila_today()):
         entry.installment_reviewed_at = utc_now()
         entry.auto_post_enabled = True
 
@@ -719,6 +726,21 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
     if tag_ids:
         replace_own_tags(db, BudgetEntry, entry.id, current_user, tag_ids)
     return entry
+
+
+def _first_effective(db: Session, entry: BudgetEntry, account: Optional[Account]) -> date:
+    """The effective date of a new entry's ``next_occurrence``: for a card
+    installment charged on the close (``is_normalised_installment``) on its
+    usual close, that month's actual close (``payment_dates.load_close_moves``'
+    rule, read before the entry has an id); else its own day."""
+    nominal = _naive(entry.next_occurrence).date()
+    if not is_normalised_installment(entry, account):
+        return nominal
+    close_day = installment_close_day(entry, account)
+    if nominal != usual_close(close_day, nominal.year, nominal.month):
+        return nominal
+    closes = load_close_overrides(db, [account.id])[account.id]
+    return closes.get((nominal.year, nominal.month), nominal)
 
 
 ENDED_MESSAGE = "This entry has ended"
@@ -1210,7 +1232,9 @@ def set_occurrence_date(
 
     422 on a ``day`` that is not an occurrence of the walk from
     ``next_occurrence``, more than 31 days from ``day``, not strictly between the
-    effective dates of the occurrences either side, or outside the record dates.
+    effective dates of the occurrences either side, or outside the record dates,
+    and on ``day`` itself while a moved statement close dates the occurrence
+    elsewhere (``posting.usual_date_under_moved_close``).
     409 when a row, posted or pending, is linked to the occurrence: its date is
     the transaction's. Returns ``{occurrence_date, effective_date}``.
 
@@ -1252,9 +1276,11 @@ def set_occurrence_date(
                                 overlap=body.mode == "overlap")
         result = {"occurrence_date": day, "effective_date": body.effective_date}
     if card is not None:
+        closes = load_close_overrides(db, [card.id])[card.id]
         due = statement_due_date(card, body.effective_date,
-                                 due_overrides=load_due_overrides(db, [card.id])[card.id])
-        result["statement_close"] = statement_close(card, body.effective_date)
+                                 due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                 closes=closes)
+        result["statement_close"] = statement_close(card, body.effective_date, closes=closes)
         result["statement_due"] = due.date() if due is not None else None
     db.commit()
     return result

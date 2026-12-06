@@ -40,6 +40,7 @@ from app.schemas.close_day import (
     CloseDayChange, CloseDayDue, CloseDayEntry, CloseDayReport, CloseDayRow, CloseDayStatement,
 )
 from app.schemas.minimum_due import MinimumDueRule
+from app.schemas.statement_dates import StatementDatesChange, StatementDatesReport
 from app.schemas.statement_reconcile import ReconcileOut, ReconcileRequest
 from app.schemas.transaction import TransactionCreate, TransactionOut
 from app.services import card_credit
@@ -48,8 +49,9 @@ from app.services import forecast as fc
 from app.services.fx import FxRates, get_fx
 from app.services.minimum_due import statement_minimums
 from app.services.statements import (
-    computed_due, due_in_order, load_due_overrides, resolve_cycle_fields, statement_close,
-    open_cycle_summary, statement_lines, statement_summaries,
+    _month_step, _read_close_overrides, actual_close, computed_due, due_in_order,
+    iter_cycles_from, load_close_overrides, load_due_overrides, resolve_cycle_fields,
+    statement_close, open_cycle_summary, statement_lines, statement_summaries,
 )
 
 router = APIRouter()
@@ -112,20 +114,81 @@ def _minimum_limit(db: Session, user: User, card: Account) -> Optional[Decimal]:
     return fc._money(primary.credit_limit)
 
 
+# A ``StatementDue`` for a statement with nothing recorded on or before it: no total,
+# nothing owed, no minimum (``dates_only_statements``).
+_NO_MINIMUM = {"amount": None, "remaining": None, "source": "unavailable", "reason": None,
+               "complete": False, "assumptions": [], "inputs": None}
+
+
+def dates_only_statements(db: Session, card: Account, history: List[dict], closes,
+                          unposted: List[card_credit.UnpostedMonth]) -> List[dict]:
+    """``StatementDue[]`` (oldest first, each with ``dates_only`` true) for the closed
+    statements whose close is moved, or whose start is (the statement after a moved
+    close), that close before the card's first statement in ``history`` (or with
+    none): no recorded row places them, so ``history`` leaves them out, yet their
+    Edit dates must stay reachable, since the closing-day change is refused until
+    every close is back on its usual day (STU-827, STU-830). Each has its period
+    and dues, a zero total, nothing owed and no minimum. A card with no moved
+    close has none."""
+    from app.services.statement_dates import period_fields
+
+    fields = resolve_cycle_fields(card)
+    if not closes or fields is None:
+        return []
+    today = manila_today()
+    known = {s["close"].date() for s in history}
+    first = min(known) if known else None
+    dues = load_due_overrides(db, [card.id])[card.id]
+    out = []
+    for month in sorted({m for key in closes for m in (key, _month_step(*key, 1))}):
+        close = actual_close(fields[0], closes, *month)
+        if close >= today or close in known or (first is not None and close > first):
+            continue
+        cycle = next(iter_cycles_from(card, close, datetime.min, through=close,
+                                      due_overrides=dues, closes=closes))
+        left_out = [m for m in unposted if m.close <= close]
+        out.append({
+            "close_date": close.isoformat(),
+            "due_date": cycle["due"].date().isoformat(),
+            "due_overridden": cycle["due_overridden"],
+            "computed_due_date": cycle["computed_due"].date().isoformat(),
+            "status": "paid",
+            "owed": 0.0,
+            "clear_through": 0.0,
+            "outstanding": 0.0,
+            "incomplete": False,
+            "minimum_due": dict(_NO_MINIMUM),
+            "unposted_installments": len(left_out),
+            "unposted_postable": sum(1 for m in left_out if m.postable),
+            **period_fields(card, close, closes),
+            "dates_only": True,
+        })
+    return out
+
+
 def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates],
                     redactor: Redactor,
                     unposted: List[card_credit.UnpostedMonth]) -> List[dict]:
     """``StatementDue[]``: the card's closed statements
     (``card_credit.closed_statements``: closed before Manila's today), the six
-    most recent plus any older one still owed, oldest first, each with its
+    most recent plus any older one still owed or whose close or start is moved
+    (so its Edit dates stays reachable: the closing-day change is refused until
+    every close is back on its usual day, STU-827), oldest first, each with its
     minimum amount due (``statement_minimums``). ``unposted_installments``
     and ``unposted_postable`` count the ``unposted`` months
     (``card_credit.unposted_months``) whose cycle closes on or before that
     statement's close, cumulatively like ``clear_through``: what Full leaves
-    out, and how many of those the caller's Post now would record."""
+    out, and how many of those the caller's Post now would record. Each also
+    carries its period (``statement_dates.period_fields``). A moved statement
+    before the card's first recorded one comes first, from
+    ``dates_only_statements``."""
+    from app.services.statement_dates import period_fields
+
     history = card_credit.closed_statements(db, user, card, fx, with_lines=True)
+    closes = load_close_overrides(db, [card.id])[card.id]
+    out = dates_only_statements(db, card, history, closes, unposted)
     if not history:
-        return []
+        return out
     overrides = {row.statement_close: row.amount for row in db.query(CardStatementMinimum)
                  .filter(CardStatementMinimum.account_id == card.id)}
     limit = _minimum_limit(db, user, card)
@@ -134,8 +197,9 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     minimums = statement_minimums(db, card, history, _rule(card), overrides, limit, redactor)
     closed = range(len(history))
     recent = set(closed[-RECENT_STATEMENTS:])
-    listed = [i for i in closed if i in recent or history[i]["owed"] > 0]
-    out = []
+    periods = [period_fields(card, s["close"].date(), closes) for s in history]
+    listed = [i for i in closed if i in recent or history[i]["owed"] > 0
+              or periods[i]["close_overridden"] or periods[i]["start_overridden"]]
     for i in listed:
         statement = history[i]
         close = statement["close"].date()
@@ -153,6 +217,7 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
             "minimum_due": _minimum_out(minimums[i]),
             "unposted_installments": len(left_out),
             "unposted_postable": sum(1 for m in left_out if m.postable),
+            **periods[i],
         })
     return out
 
@@ -196,7 +261,8 @@ def get_card_credit(
         "rule": rule.model_dump(mode="json") if rule is not None else None,
         "statements": card_statements(db, current_user, card, fx, redactor, unposted),
         "open_cycle": card_credit.open_cycle(
-            card, manila_today(), due_overrides=load_due_overrides(db, [card.id])[card.id]),
+            card, manila_today(), due_overrides=load_due_overrides(db, [card.id])[card.id],
+            closes=load_close_overrides(db, [card.id])[card.id]),
         "unposted": card_credit.unposted_summary(unposted),
     }
 
@@ -384,9 +450,9 @@ def reconcile_statement(
         reconciliation=applied.reconciliation), model=ReconcileOut)
 
 
-def _closed_statement(card: Account, close_date: str) -> date:
-    """``close_date`` as a date, when it is the close of one of the card's
-    statements and before Manila's today (a closed statement); else 422.
+def _closed_statement(db: Session, card: Account, close_date: str) -> date:
+    """``close_date`` as a date, when it is the (actual) close of one of the
+    card's statements and before Manila's today (a closed statement); else 422.
     400 for a card without cycle settings."""
     if resolve_cycle_fields(card) is None:
         raise HTTPException(status_code=400,
@@ -395,9 +461,33 @@ def _closed_statement(card: Account, close_date: str) -> date:
         day = date.fromisoformat(close_date)
     except ValueError:
         day = None
-    if day is None or statement_close(card, day) != day or day >= manila_today():
+    closes = load_close_overrides(db, [card.id])[card.id]
+    if day is None or statement_close(card, day, closes=closes) != day or day >= manila_today():
         raise HTTPException(status_code=422, detail="Not a closed statement of this card")
     return day
+
+
+STATEMENT_MOVED = "This statement's dates changed while saving; reload it and try again"
+
+
+def _locked_closed_statement(db: Session, user: User, account_id: int,
+                             close_date: str) -> tuple:
+    """The card (404 / 400 as ``_managed_card``), locked, and the closed
+    statement's close (``_closed_statement``, 422). The close is checked again
+    after the lock on the moved closes read afresh: a statement-dates save holds
+    the card's lock to its commit (``statement_dates.lock``), so a close it moved
+    while this waited is a 409 and nothing is written under the old close
+    (STU-827)."""
+    card = _managed_card(db, user, account_id)
+    day = _closed_statement(db, card, close_date)
+    card = locking.lock_accounts(db, [card.id])[card.id]
+    if card.account_type != AccountType.CREDIT:  # converted while this waited for the lock
+        raise HTTPException(status_code=400, detail="Only a credit card has available credit")
+    closes = _read_close_overrides(db, [card.id])[card.id]
+    if (resolve_cycle_fields(card) is None
+            or statement_close(card, day, closes=closes) != day):
+        raise HTTPException(status_code=409, detail=STATEMENT_MOVED)
+    return card, day
 
 
 # ``close_date`` is read as text and parsed after the access check, so a caller
@@ -415,10 +505,10 @@ def set_statement_minimum(
     It replaces that statement's estimate and feeds the next statements'
     overdue carry. Owner or admin only (404 otherwise); 400 for a non-card or
     a card without cycle settings; 422 unless ``close_date`` is the close of a
-    statement closed before Manila's today. Returns ``{close_date, amount}``.
+    statement closed before Manila's today; 409 when the statement's close
+    moved while this waited for the card's lock. Returns ``{close_date, amount}``.
     """
-    card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(card, close_date)
+    card, day = _locked_closed_statement(db, current_user, account_id, close_date)
     reconcile.store_minimum(db, card, day, body.amount, current_user.id)
     db.commit()
     return {"close_date": day.isoformat(), "amount": _amount(body.amount)}
@@ -433,11 +523,10 @@ def clear_statement_minimum(
 ):
     """Clear a closed statement's entered minimum, so its estimate shows again.
 
-    The same access and statement checks as the PUT; 204 whether or not one
-    was entered.
+    The same access, statement and lock checks as the PUT; 204 whether or not
+    one was entered.
     """
-    card = _managed_card(db, current_user, account_id)
-    day = _closed_statement(card, close_date)
+    card, day = _locked_closed_statement(db, current_user, account_id, close_date)
     db.query(CardStatementMinimum).filter(
         CardStatementMinimum.account_id == card.id,
         CardStatementMinimum.statement_close == day,
@@ -446,8 +535,8 @@ def clear_statement_minimum(
     return Response(status_code=204)
 
 
-def _due_statement(card: Account, close_date: str) -> date:
-    """``close_date`` as a date, when it is the close of one of the card's
+def _due_statement(db: Session, card: Account, close_date: str) -> date:
+    """``close_date`` as a date, when it is the (actual) close of one of the card's
     statements that is closed (before Manila's today) or one of the next
     ``DUE_FUTURE_CYCLES`` not yet closed; else 422. 400 for a card without
     cycle settings."""
@@ -459,14 +548,15 @@ def _due_statement(card: Account, close_date: str) -> date:
     except ValueError:
         day = None
     today = manila_today()
-    if day is not None and statement_close(card, day) == day:
+    closes = load_close_overrides(db, [card.id])[card.id]
+    if day is not None and statement_close(card, day, closes=closes) == day:
         if day < today:
             return day
-        upcoming = statement_close(card, today)
+        upcoming = statement_close(card, today, closes=closes)
         for _ in range(DUE_FUTURE_CYCLES):
             if day == upcoming:
                 return day
-            upcoming = statement_close(card, upcoming + timedelta(days=1))
+            upcoming = statement_close(card, upcoming + timedelta(days=1), closes=closes)
     raise HTTPException(status_code=422,
                         detail="Not a closed or upcoming statement of this card")
 
@@ -481,7 +571,7 @@ def _locked_due_statement(db: Session, user: User, account_id: int,
     card = locking.lock_accounts(db, [card.id])[card.id]
     if card.account_type != AccountType.CREDIT:  # converted while this waited for the lock
         raise HTTPException(status_code=400, detail="Only a credit card has available credit")
-    return card, _due_statement(card, close_date)
+    return card, _due_statement(db, card, close_date)
 
 
 @router.put("/{account_id}/statements/{close_date}/due-date")
@@ -528,7 +618,8 @@ def clear_statement_due(
     overrides = load_due_overrides(db, [card.id])[card.id]
     if day in overrides:
         rest = {close: due for close, due in overrides.items() if close != day}
-        if not due_in_order(card, day, rest):
+        if not due_in_order(card, day, rest,
+                            closes=load_close_overrides(db, [card.id])[card.id]):
             raise HTTPException(
                 status_code=409,
                 detail="Clearing it would put this statement's due on or past a neighbouring "
@@ -699,3 +790,78 @@ def change_closing_day(
         db.rollback()
         return report
     return finish(idem, db, report.model_dump(mode="json"), model=CloseDayReport)
+
+
+def _managed_card_dependency(
+    account_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> Account:
+    """``_managed_card`` as a dependency. Declared before ``idempotency`` on a
+    route, it runs first, so a replay of a stored answer (``IdempotentReplay``,
+    raised by that dependency) is a 404 too for a caller who no longer manages
+    the card."""
+    return _managed_card(db, current_user, account_id)
+
+
+@router.post("/{account_id}/statements/{close_date}/dates", response_model=StatementDatesReport,
+             responses={409: {"model": StatementDatesReport}})
+def change_statement_dates(
+    account_id: int,
+    close_date: str,
+    body: StatementDatesChange,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    card: Account = Depends(_managed_card_dependency),
+    idem: Idempotency = Depends(idempotency),
+):
+    """Set one statement's start and close from the printed statement (STU-827,
+    ``services/statement_dates.py``, docs/statement-dates.md).
+
+    ``close_date`` is the statement's actual close: a closed statement's or the
+    open one's (404 otherwise, read as text after the access check). ``start``
+    moves the previous statement's close to the day before it; ``close`` moves
+    this one's. A field left out keeps its boundary; an explicit null puts it
+    back on its usual date. Owner or admin of the card only (404 otherwise); 400
+    for a non-card or a card without a cycle; 422, nothing written, when a close
+    leaves its month, is more than 7 days from its usual close, or crosses today
+    (a closed statement's close stays before today, the open one's on or after it).
+
+    ``dry_run`` (the default) makes and checks everything, writes nothing and
+    returns the report (200). Without it the edit is committed and the answer is
+    kept under ``Idempotency-Key``. Any refusal, a dry run's included, is a 409
+    whose body is the report, with ``refused`` true and every reason; a save
+    without ``accept_history_shift`` is refused when a reconciled or paid
+    statement would hold other rows or another total (``needs_acknowledgement``).
+    The access check runs before the key is taken or replayed, so a replay is a
+    404 too for a caller who no longer manages the card. It runs again once the
+    card's lock is held, so a caller demoted while the save waited gets the 404
+    and nothing is written.
+    """
+    from app.services import statement_dates
+
+    try:
+        day = date.fromisoformat(close_date)
+    except ValueError:
+        day = None
+    card, entry_ids = statement_dates.lock(db, card.id)
+    # A demotion or a revoke may have committed while the save waited for the locks:
+    # check access again on what stands now, with the same 404 as no access.
+    if account_role(current_user, card) not in MANAGE_ROLES:
+        raise HTTPException(status_code=404, detail="Account not found")
+    given = body.model_fields_set
+    proposal = statement_dates.plan(
+        db, card, day, today=manila_today(),
+        start=body.start if "start" in given else statement_dates.UNCHANGED,
+        new_close=body.close if "close" in given else statement_dates.UNCHANGED)
+    result = statement_dates.apply(db, current_user, card, entry_ids, proposal,
+                                   accept_history_shift=body.accept_history_shift,
+                                   dry_run=body.dry_run)
+    report = StatementDatesReport.model_validate(statement_dates.report(result))
+    if result.status == "refused":
+        db.rollback()
+        return JSONResponse(status_code=409, content=report.model_dump(mode="json"))
+    if body.dry_run:
+        db.rollback()
+        return report
+    return finish(idem, db, report.model_dump(mode="json"), model=StatementDatesReport)

@@ -77,3 +77,19 @@ describe('firstChargeLabel', () => {
     expect(firstChargeLabel('soon', '2026-11-20')).toBe('soon')
   })
 })
+
+describe('deferredCloses with printed closes', () => {
+  it('deferredCloses lists actual closes', () => {
+    const card = {
+      billing_cycle_start: 2,
+      statement_closes: [
+        { month: '2026-07', close: '2026-07-01' },
+        { month: '2026-10', close: '2026-10-03' },
+      ],
+    }
+    // Bought Jun 20: its own close is Jul 1; the next three are Aug 2, Sep 2 and Oct 3.
+    expect(deferredCloses(card, '2026-06-20', '2026-06-20')).toEqual(['2026-08-02', '2026-09-02', '2026-10-03'])
+    // Bought Jul 1 (on the printed close): still its own close.
+    expect(deferredCloses(card, '2026-07-01', '2026-06-20')).toEqual(['2026-08-02', '2026-09-02', '2026-10-03'])
+  })
+})

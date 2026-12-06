@@ -92,6 +92,8 @@ export type {
   CreditStatus,
   MinimumDueRule,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDue,
   StatementDueInput,
   StatementMinimumInput,
@@ -163,6 +165,8 @@ import type {
   CloseDayChangeInput,
   CloseDayReport,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDueInput,
   StatementMinimumInput,
   InstallmentReview,
@@ -366,6 +370,21 @@ export const accountingApi = createApi({
       }),
       // Installments and their rows move (Transaction, BudgetEntry, Allocation), printed dues move
       // (Due, Household, as setStatementDue), and the card's day changes (Account).
+      invalidatesTags: (_result, _error, { data }) =>
+        data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
+    }),
+    // Set or clear the start and close printed on one statement (STU-827). A preview (`dry_run` true)
+    // writes nothing, so it invalidates nothing. A 409 refusal is a report (`refused` true) or `{detail}`;
+    // a 422 is `{detail}`. Rows move between statements and printed dues follow, so a save
+    // invalidates what changeCloseDay does. A save sends `idempotencyKey` as `Idempotency-Key`, so a
+    // retry after a lost response replays the stored result. Owner or admin only (404 otherwise).
+    statementDates: builder.mutation<StatementDatesReport, { accountId: number; closeDate: string; data: StatementDatesInput; idempotencyKey?: string }>({
+      query: ({ accountId, closeDate, data, idempotencyKey }) => ({
+        url: `cards/${accountId}/statements/${closeDate}/dates`,
+        method: 'POST',
+        body: data,
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      }),
       invalidatesTags: (_result, _error, { data }) =>
         data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
     }),
@@ -1042,6 +1061,7 @@ export const {
   useGetCardCreditQuery,
   usePayCardMutation,
   useChangeCloseDayMutation,
+  useStatementDatesMutation,
   useSetStatementMinimumMutation,
   useClearStatementMinimumMutation,
   useSetStatementDueMutation,

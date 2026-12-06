@@ -1274,6 +1274,7 @@ export function TransactionsPage() {
         currency: freshDeferCard.currency,
         cycle: {
           billing_cycle_start: freshDeferCard.billing_cycle_start,
+          statement_closes: freshDeferCard.statement_closes,
           due_date: freshDeferCard.due_date,
           days_until_due_date: freshDeferCard.days_until_due_date,
         },

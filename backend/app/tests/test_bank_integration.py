@@ -354,7 +354,7 @@ FULL_KEYS = {
     "is_spending_wallet", "loan_kind", "loan_annual_rate", "loan_term_months",
     "loan_payment_amount", "loan_first_payment_date", "loan_amortization",
     "loan_payments_made_offset", "is_active", "created_at", "updated_at", "auto_post_enabled",
-    "tags", "my_role", "permissions", "owner_id", "owner_name", "is_shared",
+    "tags", "my_role", "permissions", "owner_id", "owner_name", "is_shared", "statement_closes",
 }
 TAG_VIEWER_KEYS = {"id", "name", "account_type", "card_network", "currency", "balance", "tags",
                    "my_role", "permissions", "owner_name"}

@@ -158,7 +158,8 @@ from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
 from app.services.recurring_kinds import is_capped
 from app.services.statements import (
-    _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_due_overrides,
+    _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_close_overrides,
+    load_due_overrides,
     normalise_lines, resolve_cycle_fields, statement_close, statement_day, statement_lines,
     statement_summaries,
 )
@@ -222,7 +223,8 @@ def store_due_override(db: Session, card: Account, close: date, due: date,
     overrides = load_due_overrides(db, [card.id])[card.id]
     if due <= close:
         raise HTTPException(status_code=422, detail="The due date must be after the close")
-    if not due_in_order(card, close, {**overrides, close: due}):
+    if not due_in_order(card, close, {**overrides, close: due},
+                        closes=load_close_overrides(db, [card.id])[card.id]):
         raise HTTPException(
             status_code=422,
             detail="The due date must fall between the previous and the next statement's "
@@ -282,10 +284,11 @@ def statement_view(db: Session, card: Account, statement: BankStatement) -> sr.A
     if resolve_cycle_fields(card) is None:
         raise HTTPException(status_code=400,
                             detail="This card has no statement cycle (set its closing day)")
-    close = app_close(card, statement.header.close_date, manila_today())
+    closes = load_close_overrides(db, [card.id])[card.id]
+    close = app_close(card, statement.header.close_date, manila_today(), closes=closes)
     overrides = load_due_overrides(db, [card.id])[card.id]
     cycle = next(iter_cycles_from(card, close, datetime.min, through=close,
-                                  due_overrides=overrides))
+                                  due_overrides=overrides, closes=closes))
     minimum = (db.query(CardStatementMinimum.amount)
                .filter(CardStatementMinimum.account_id == card.id,
                        CardStatementMinimum.statement_close == close).scalar())
@@ -294,8 +297,10 @@ def statement_view(db: Session, card: Account, statement: BankStatement) -> sr.A
         minimum_due=Decimal(minimum) if minimum is not None else None)
 
 
-def app_close(card: Account, stated: date, today: date) -> date:
-    """The card's close that a statement closing on ``stated`` is compared with.
+def app_close(card: Account, stated: date, today: date, *, closes) -> date:
+    """The card's close that a statement closing on ``stated`` is compared with,
+    among its actual closes (``closes``, its ``statements.load_close_overrides``
+    entry).
 
     - ``stated`` on or after ``today``: 422, the statement has not closed.
     - ``stated`` a close of the card: that close, 422 unless it is before ``today``.
@@ -306,23 +311,26 @@ def app_close(card: Account, stated: date, today: date) -> date:
     not_closed = HTTPException(status_code=422, detail="Not a closed statement of this card")
     if stated >= today:
         raise not_closed
-    following = statement_close(card, stated)
+    following = statement_close(card, stated, closes=closes)
     if following == stated:
         return stated
-    # One close a month: the one before ``following`` is in the month before it.
+    # One close a month (a moved close stays in its month): the one before
+    # ``following`` is in the month before it.
     previous = statement_close(
-        card, (following.replace(day=1) - timedelta(days=1)).replace(day=1))
+        card, (following.replace(day=1) - timedelta(days=1)).replace(day=1), closes=closes)
     nearest = min((previous, following), key=lambda close: (abs((close - stated).days), close))
     if abs((nearest - stated).days) > NEAR_CLOSE_DAYS:
         raise not_closed
     return nearest
 
 
-def _bounds(card: Account, view: sr.AppStatementView) -> Tuple[date, date]:
-    """``(after, through)``: the window of the statements either side of ``view``'s."""
+def _bounds(card: Account, view: sr.AppStatementView, *, closes) -> Tuple[date, date]:
+    """``(after, through)``: the window of the statements either side of ``view``'s,
+    under the card's actual ``closes``."""
     before = next(iter_cycles_from(card, view.window_start, datetime.min,
-                                   through=view.window_start, due_overrides={}))
-    following = statement_close(card, view.close + timedelta(days=1))
+                                   through=view.window_start, due_overrides={},
+                                   closes=closes))
+    following = statement_close(card, view.close + timedelta(days=1), closes=closes)
     return before["window_start"].date(), following
 
 
@@ -333,7 +341,8 @@ def _kind(line) -> str:
 def load(db: Session, user: User, card: Account, statement: BankStatement, fx) -> Loaded:
     """The card's rows for ``statement`` (see the module docstring)."""
     view = statement_view(db, card, statement)
-    after, through = _bounds(card, view)
+    after, through = _bounds(card, view,
+                             closes=load_close_overrides(db, [card.id])[card.id])
     viewable = viewable_account_ids(db, user)
     by_card, unbilled = _card_rows(db, [card.id], viewable)
     lines, payments = _split_card_rows(card.id, by_card.get(card.id, []), unbilled,
@@ -985,9 +994,10 @@ def _day_on(other: Account, txn: Transaction, when: datetime) -> date:
 
 def _reconciled_on(db: Session, other: Account, day: date) -> Optional[str]:
     """``other``'s reconciled statement holding ``day``, named; None when there is none.
-    A card's is found by its current closing day (``statement_close``)."""
+    A card's is found by its actual closes (``statement_close``)."""
     if other.account_type == AccountType.CREDIT:
-        close = statement_close(other, day)
+        close = statement_close(other, day,
+                                closes=load_close_overrides(db, [other.id])[other.id])
         if close is not None and close in reconciled_closes(db, other.id):
             return f"closing {close.isoformat()}"
         return None

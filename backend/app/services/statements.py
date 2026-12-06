@@ -16,6 +16,15 @@ The cycle contract (see HANDOVER Session 14 for why):
              (a weekend or PH holiday moves it to the day the bank opens;
              the close itself never moves; see app/services/banking_days.py)
 
+A statement's close can be moved (STU-827): when the bank printed another close
+for one statement, ``card_statement_close_overrides`` stores it for that cycle
+month. It is in the same month as the usual close and within 7 days of it, so a
+month still holds exactly one close. Every close here is the ACTUAL close (the
+override, else the usual one): a cycle's window runs from the day after the
+previous month's actual close to its own, so windows never leave a gap or
+overlap. Every cycle walk takes the card's closes (``load_close_overrides``)
+explicitly, as a ``Closes`` map, ``{}`` for none.
+
 A statement is identified by its close. When the owner enters the due date the
 bank printed on a statement (``card_statement_due_overrides``), that date
 replaces the rolled due for that statement and is used as it is, never rolled.
@@ -86,17 +95,25 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, literal, or_, select, union_all
 from sqlalchemy.orm import Session
 
 
 from app.core.time import manila_day
 from app.models.account import Account, AccountType
+from app.models.card_statement_close_override import CardStatementCloseOverride
 from app.models.card_statement_due_override import CardStatementDueOverride
 from app.services.banking_days import next_banking_day
 from app.models.transaction import Transaction, TransactionType, pending_face, transfer_sides
 
 DEFAULT_DAYS_UNTIL_DUE = 21
+
+# One card's moved closes (STU-827): ``{(year, month): actual close}``, the close in
+# that month. A month missing from it closes on its usual day.
+Closes = Mapping[Tuple[int, int], date]
+
+# How far an actual close may sit from its month's usual close (owner, 2026-12-05).
+CLOSE_OVERRIDE_REACH = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -108,9 +125,19 @@ class StoredCycles:
     is on or before ``through`` is counted in exactly one of them (a close with
     no key holds nothing). The reader replays only the rows placed after
     ``through``; see ``app/services/statements_store.py``.
+
+    ``closes`` and ``dues`` are the card's moved closes and printed dues
+    (``load_due_overrides``' shape) read in the same snapshot as the stored
+    rows, under the read's shared hold. A reader builds the card's cycles under
+    these, never under ones read later: a statement-dates save committing after
+    the store read moves both, so later closes would key the cycles by closes
+    the stored balances are not keyed by (a balance drops out), and later dues
+    would miss the printed due of a statement kept on its old close (STU-827).
     """
     through: date
     cycles: Mapping[date, Tuple[Decimal, int]]
+    closes: Closes
+    dues: Mapping[date, date]
 
     def filled(self) -> List[date]:
         """The stored closes holding at least one line item."""
@@ -160,20 +187,118 @@ def resolve_cycle_fields(card: Account) -> Optional[Tuple[int, int]]:
     return None
 
 
-def statement_close(card: Account, day: date) -> Optional[date]:
+def usual_close(close_day: int, year: int, month: int) -> date:
+    """The close of ``year``-``month`` with no override: ``close_day`` clamped to
+    the month's length."""
+    return date(year, month, _clamp_day(year, month, close_day))
+
+
+def actual_close(close_day: int, closes: Closes, year: int, month: int) -> date:
+    """The close of ``year``-``month``: its override in ``closes``, else the usual close."""
+    found = closes.get((year, month))
+    return found if found is not None else usual_close(close_day, year, month)
+
+
+def statement_close(card: Account, day: date, *, closes: Closes) -> Optional[date]:
     """Close of the card's statement whose cycle contains calendar day ``day``.
 
     ``None`` for a card without cycle settings. No due override moves a close,
-    so none is needed here.
+    so none is needed here. ``closes`` is the card's moved closes (a
+    ``load_close_overrides`` entry, ``{}`` for none); it is required, so a
+    caller cannot forget it. Each month's actual close is in that month, so a
+    day after its own month's close is on the next month's statement.
     """
     fields = resolve_cycle_fields(card)
     if fields is None:
         return None
     close_day = fields[0]
     y, m = day.year, day.month
-    if day.day > _clamp_day(y, m, close_day):
+    if day > actual_close(close_day, closes, y, m):
         y, m = _month_step(y, m, 1)
-    return date(y, m, _clamp_day(y, m, close_day))
+    return actual_close(close_day, closes, y, m)
+
+
+def load_close_overrides(db: Session, card_ids: Iterable[int]
+                         ) -> Dict[int, Dict[Tuple[int, int], date]]:
+    """``{card id: {(year, month): actual close}}`` for ``card_ids``, in one query.
+
+    Every id asked for is a key, with ``{}`` when the card has no moved close. In
+    a request with a context (``app/core/context.py``) every account the caller
+    holds a role on is read with the first card, as ``load_due_overrides``. A
+    write of the overrides reads them fresh (``_read_close_overrides``): the
+    context is dropped on a flush, not on an unflushed change. In a context the
+    moved closes are read with the printed dues (``_card_overrides``).
+    """
+    ids = list(dict.fromkeys(card_ids))
+    found = _card_overrides(db, ids)
+    if found is not None:
+        return {cid: dict((found[cid] or ({}, {}))[1]) for cid in ids}
+    return _read_close_overrides(db, ids)
+
+
+def _card_overrides(db: Session, ids: List[int]):
+    """In a request with a context, ``{card id: (printed dues, moved closes)}`` for
+    ``ids`` (None for a card with neither), every account the caller holds a role
+    on read with the first, both tables in one query; None without a context."""
+    from app.core.context import context_of
+
+    ctx = context_of(db)
+    if ctx is None or not ids:
+        return None
+    return ctx.by_id("card_overrides", ids, lambda wanted: _read_card_overrides(db, wanted),
+                     universe=lambda: sorted(ctx.access.roles))
+
+
+def _read_card_overrides(db: Session, ids: List[int]) -> Dict[int, tuple]:
+    if not ids:
+        return {}
+    due, close = CardStatementDueOverride, CardStatementCloseOverride
+    query = union_all(
+        select(due.account_id, literal("due").label("kind"), due.statement_close.label("key"),
+               due.due_date.label("value")).where(due.account_id.in_(ids)),
+        select(close.account_id, literal("close"), close.cycle_month, close.close_date)
+        .where(close.account_id.in_(ids)))
+    out: Dict[int, tuple] = {}
+    for account_id, kind, key, value in db.execute(query):
+        dues, closes = out.setdefault(account_id, ({}, {}))
+        if kind == "due":
+            dues[key] = value
+        else:
+            closes[(key.year, key.month)] = value
+    return out
+
+
+def _read_close_overrides(db: Session, ids: List[int]) -> Dict[int, Dict[Tuple[int, int], date]]:
+    out: Dict[int, Dict[Tuple[int, int], date]] = {cid: {} for cid in ids}
+    if not ids:
+        return out
+    rows = db.query(CardStatementCloseOverride.account_id, CardStatementCloseOverride.cycle_month,
+                    CardStatementCloseOverride.close_date).filter(
+        CardStatementCloseOverride.account_id.in_(ids))
+    for account_id, month, close in rows:
+        out[account_id][(month.year, month.month)] = close
+    return out
+
+
+def close_override_problems(card: Account, closes: Closes) -> List[Tuple[Tuple[int, int], str]]:
+    """``(month, reason)`` for each entry of ``closes`` the card cannot have, oldest first.
+
+    An actual close must be in its own month (owner decision 2026-12-05) and
+    within ``CLOSE_OVERRIDE_REACH`` of that month's usual close. A card without
+    cycle settings can have none. Together these keep every month's close in
+    that month, so closes stay strictly increasing and windows tile.
+    """
+    fields = resolve_cycle_fields(card)
+    out: List[Tuple[Tuple[int, int], str]] = []
+    for (y, m) in sorted(closes):
+        close = closes[(y, m)]
+        if fields is None:
+            out.append(((y, m), "The card has no statement cycle"))
+        elif (close.year, close.month) != (y, m):
+            out.append(((y, m), "A statement's close must stay in its own month"))
+        elif abs(close - usual_close(fields[0], y, m)) > CLOSE_OVERRIDE_REACH:
+            out.append(((y, m), "A statement's close must stay within 7 days of its usual close"))
+    return out
 
 
 def load_due_overrides(db: Session, card_ids: Iterable[int]) -> Dict[int, Dict[date, date]]:
@@ -181,16 +306,13 @@ def load_due_overrides(db: Session, card_ids: Iterable[int]) -> Dict[int, Dict[d
 
     Every id asked for is a key, with ``{}`` when the card has no override. In a
     request with a context (``app/core/context.py``) every account the caller
-    holds a role on is read with the first card.
+    holds a role on is read with the first card, with its moved closes
+    (``_card_overrides``).
     """
-    from app.core.context import context_of
-
     ids = list(dict.fromkeys(card_ids))
-    ctx = context_of(db)
-    if ctx is not None and ids:
-        found = ctx.by_id("due_overrides", ids, lambda wanted: _read_due_overrides(db, wanted),
-                          universe=lambda: sorted(ctx.access.roles))
-        return {cid: dict(found[cid] or {}) for cid in ids}
+    found = _card_overrides(db, ids)
+    if found is not None:
+        return {cid: dict((found[cid] or ({}, {}))[0]) for cid in ids}
     return _read_due_overrides(db, ids)
 
 
@@ -212,12 +334,29 @@ def computed_due(close: date, days_until_due: int) -> date:
     return next_banking_day(close + timedelta(days=days_until_due))
 
 
+def moved_close_refusal(closes: Closes) -> Optional[str]:
+    """Why a closing-day change is refused while the card has moved closes
+    (owner decision 2026-12-05), naming each month; None when it has none.
+    ``POST /cards/{id}/closing-day`` and ``PUT /accounts/{id}`` both use it."""
+    if not closes:
+        return None
+    months = ", ".join(f"{date(y, m, 1):%B %Y}" for y, m in sorted(closes))
+    return (f"This card has statements with their own close dates ({months}). "
+            "Go back to the usual dates first, then change the closing day")
+
+
 def iter_cycles_from(card: Account, first: date, end: datetime,
                      through: Optional[date] = None, *,
-                     due_overrides: Mapping[date, date]) -> Iterator[dict]:
+                     due_overrides: Mapping[date, date], closes: Closes) -> Iterator[dict]:
     """Yield every cycle from the one containing day ``first`` up to those due before ``end``.
 
-    Each cycle is ``{window_start, close, due, computed_due, due_overridden}``.
+    Each cycle is ``{window_start, close, due, computed_due, due_overridden,
+    usual_close, close_overridden, start_overridden}``. ``close`` is the actual
+    close (``closes``, a ``load_close_overrides`` entry, required; ``{}`` for
+    none) and ``window_start`` the previous month's actual close, so consecutive
+    windows tile; ``usual_close`` is the close with no override, and
+    ``close_overridden`` / ``start_overridden`` say whether this close or the
+    previous one was moved. ``computed_due`` is counted from the actual close.
     Walking from the card's first line item, not from the window start, reaches
     back through its history, which is what allocating payments
     oldest-statement-first needs.
@@ -239,16 +378,19 @@ def iter_cycles_from(card: Account, first: date, end: datetime,
     close_day, days_until_due = fields
 
     y, m = first.year, first.month
-    if first.day > _clamp_day(y, m, close_day):
+    if first > actual_close(close_day, closes, y, m):
         y, m = _month_step(y, m, 1)
     while True:
-        close = datetime(y, m, _clamp_day(y, m, close_day))
-        computed = datetime.combine(computed_due(close.date(), days_until_due), time())
-        override = due_overrides.get(close.date())
+        usual = usual_close(close_day, y, m)
+        close_on = actual_close(close_day, closes, y, m)
+        close = datetime.combine(close_on, time())
+        computed = datetime.combine(computed_due(close_on, days_until_due), time())
+        override = due_overrides.get(close_on)
         due = datetime.combine(override, time()) if override is not None else computed
         py, pm = _month_step(y, m, -1)
-        window_start = datetime(py, pm, _clamp_day(py, pm, close_day))
-        if due >= end and (through is None or window_start.date() >= through):
+        start_on = actual_close(close_day, closes, py, pm)
+        window_start = datetime.combine(start_on, time())
+        if due >= end and (through is None or start_on >= through):
             return
         yield {
             "window_start": window_start,
@@ -256,24 +398,28 @@ def iter_cycles_from(card: Account, first: date, end: datetime,
             "due": due,
             "computed_due": computed,
             "due_overridden": override is not None,
+            "usual_close": datetime.combine(usual, time()),
+            "close_overridden": close_on != usual,
+            "start_overridden": start_on != usual_close(close_day, py, pm),
         }
         y, m = _month_step(y, m, 1)
 
 
 def statement_due_date(card: Account, day: date, *,
-                       due_overrides: Mapping[date, date]) -> Optional[datetime]:
+                       due_overrides: Mapping[date, date], closes: Closes) -> Optional[datetime]:
     """Due date of the card's statement whose cycle contains calendar day ``day``.
 
-    ``None`` for a card without cycle settings. ``due_overrides`` as for
-    ``iter_cycles_from``.
+    ``None`` for a card without cycle settings. ``due_overrides`` and ``closes``
+    as for ``iter_cycles_from``.
     """
     # end=datetime.min stops the walk right after the cycle containing ``day``.
     cycle = next(iter_cycles_from(card, day, datetime.min, through=day,
-                                  due_overrides=due_overrides), None)
+                                  due_overrides=due_overrides, closes=closes), None)
     return cycle["due"] if cycle else None
 
 
-def due_in_order(card: Account, close: date, due_overrides: Mapping[date, date]) -> bool:
+def due_in_order(card: Account, close: date, due_overrides: Mapping[date, date], *,
+                 closes: Closes) -> bool:
     """Whether the due of the statement closing on ``close`` keeps the order.
 
     Under ``due_overrides`` its due (the override, else the computed one) is
@@ -281,27 +427,28 @@ def due_in_order(card: Account, close: date, due_overrides: Mapping[date, date])
     and after it (each the override, else the computed due). Strictly
     increasing dues keep the walk's stop, ``settle_projected``'s
     first-cycle-due-on-or-after rule and the overdue carry correct. False when
-    ``close`` is not a close of the card.
+    ``close`` is not a close of the card (an actual close, under ``closes``).
     """
-    if statement_close(card, close) != close:
+    if statement_close(card, close, closes=closes) != close:
         return False
     # The previous close is this cycle's window start (a close of the card).
     previous = next(iter_cycles_from(card, close, datetime.min, through=close,
-                                     due_overrides={}))["window_start"].date()
-    following = statement_close(card, close + timedelta(days=1))
+                                     due_overrides={}, closes=closes))["window_start"].date()
+    following = statement_close(card, close + timedelta(days=1), closes=closes)
     cycles = list(iter_cycles_from(card, previous, datetime.min, through=following,
-                                   due_overrides=due_overrides))
+                                   due_overrides=due_overrides, closes=closes))
     by_close = {c["close"].date(): c["due"].date() for c in cycles}
     due = by_close[close]
     return close < due and by_close[previous] < due < by_close[following]
 
 
-def due_override_conflicts(card: Account, due_overrides: Mapping[date, date]) -> List[date]:
+def due_override_conflicts(card: Account, due_overrides: Mapping[date, date], *,
+                           closes: Closes) -> List[date]:
     """The closes in ``due_overrides`` whose due is out of order (``due_in_order``)
-    under ``card``'s cycle settings, oldest first. Every pair of neighbouring
-    statements with an override between them is checked."""
+    under ``card``'s cycle settings and ``closes``, oldest first. Every pair of
+    neighbouring statements with an override between them is checked."""
     return [close for close in sorted(due_overrides)
-            if not due_in_order(card, close, due_overrides)]
+            if not due_in_order(card, close, due_overrides, closes=closes)]
 
 
 def allocate_payments(balances: List[Decimal], payments: List[Decimal]) -> List[Decimal]:
@@ -731,8 +878,12 @@ def build_statement_payables(
     stored_by_card: Optional[Mapping[int, StoredCycles]] = None,
     recurring_by_card: Optional[Mapping[int, Sequence[tuple]]] = None,
     fx=None,
+    closes_by_card: Optional[Mapping[int, Closes]] = None,
 ) -> List[dict]:
     """Pure core: turn cards + their transactions into dated payable events.
+
+    ``closes_by_card`` is ``load_close_overrides``' result: each card's cycles
+    close on its actual closes (none moved by default).
 
     ``fx`` (stored rates) puts a planned payment from another currency into
     the card's (``payment_received``); without it payments net as stored.
@@ -747,7 +898,9 @@ def build_statement_payables(
     ``stored_by_card`` holds a card's stored closed statements (``StoredCycles``,
     STU-601): its rows then need only the payments and the line items placed
     after ``through``, and each stored cycle's balance is added to what those
-    rows put on it. The events are the same as from every row.
+    rows put on it. The events are the same as from every row. Such a card's
+    cycles close on the stored ``closes`` and are due on the stored ``dues``,
+    not ``closes_by_card``'s and ``due_overrides_by_card``'s.
 
     ``due_overrides_by_card`` is ``load_due_overrides``'s result: each
     statement with a printed due is payable on it (none by default).
@@ -845,7 +998,10 @@ def build_statement_payables(
         bounds = [*days, *filled]
         cycles = list(iter_cycles_from(
             card, min(bounds), end, through=max(bounds),
-            due_overrides=(due_overrides_by_card or {}).get(card.id, {})))
+            due_overrides=(stored.dues if stored is not None
+                           else (due_overrides_by_card or {}).get(card.id, {})),
+            closes=(stored.closes if stored is not None
+                    else (closes_by_card or {}).get(card.id, {}))))
         placed = place_days(days, cycles)
         recorded = cycle_balances(lines, placed[:len(lines)], len(cycles), amount_of)
         if stored is not None:
@@ -956,8 +1112,8 @@ def _card_rows(db: Session, card_ids: List[int], viewable_ids: Iterable[int],
 def _cycles_of(db: Optional[Session], card: Account, today: datetime,
                viewable_ids: Iterable[int], fx, card_rows,
                due_overrides: Optional[Mapping[date, date]], *, with_lines: bool,
-               stored: Optional[StoredCycles] = None, with_counts: bool = False
-               ) -> List[dict]:
+               stored: Optional[StoredCycles] = None, with_counts: bool = False,
+               closes: Optional[Closes] = None) -> List[dict]:
     """The single pass behind ``statement_summaries`` and ``statement_history``.
 
     Every line is read once: its ``statement_day`` is computed once and it is
@@ -972,6 +1128,9 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     ``card_rows`` needing only those rows and the payments
     (``statements_store.read_card_rows``). With ``with_counts`` each statement
     also carries ``window_start`` and ``line_count`` (its line items).
+    ``closes`` is the card's moved closes, read for this card when None; with
+    ``stored`` its ``closes`` and ``dues`` are used instead of ``closes`` and
+    ``due_overrides`` (``StoredCycles``).
     """
     assert not (with_lines and stored is not None), "stored statements carry no lines"
     if resolve_cycle_fields(card) is None:
@@ -1002,10 +1161,15 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     # starts the walk on the same cycle as any of its lines would.
     days = [*line_days, *unconverted_days, *filled]
     last = max(max(days), day)
+    if stored is not None:
+        # The snapshot the stored balances were read under.
+        closes, due_overrides = stored.closes, stored.dues
+    elif closes is None:
+        closes = load_close_overrides(db, [card.id])[card.id] if db is not None else {}
     if due_overrides is None:
         due_overrides = load_due_overrides(db, [card.id])[card.id]
     cycles = list(iter_cycles_from(card, min(days), datetime.min, through=last,
-                                   due_overrides=due_overrides))
+                                   due_overrides=due_overrides, closes=closes))
     line_at = place_days(line_days, cycles)
     unconverted_at = place_days(unconverted_days, cycles)
     has_unconverted = [False] * len(cycles)
@@ -1083,7 +1247,8 @@ def open_cycle_summary(db: Session, card: Account, today: datetime,
     payments = sorted(payments, key=lambda p: p[0].date())
     day = today.date()
     cycle = next(iter_cycles_from(card, day, datetime.min, through=day,
-                                  due_overrides=load_due_overrides(db, [card.id])[card.id]))
+                                  due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                  closes=load_close_overrides(db, [card.id])[card.id]))
     statement = summarise_cycles([cycle], [Decimal("0")], payments, [False], day)[0]
     statement["window_start"] = cycle["window_start"]
     statement["line_count"] = 0
@@ -1094,7 +1259,8 @@ def statement_summaries(db: Optional[Session], card: Account, today: datetime,
                         viewable_ids: Iterable[int], fx=None, card_rows=None,
                         due_overrides: Optional[Mapping[date, date]] = None,
                         stored: Optional[StoredCycles] = None, *,
-                        with_counts: bool = False) -> List[dict]:
+                        with_counts: bool = False,
+                        closes: Optional[Closes] = None) -> List[dict]:
     """The card's recorded statements without their lines, oldest first.
 
     Exactly ``statement_history`` (same arguments, same statements, same
@@ -1111,8 +1277,8 @@ def statement_summaries(db: Optional[Session], card: Account, today: datetime,
     the card's rows and stored statements are read here
     (``statements_store.read_card_rows``, which falls back to every row when
     the store is off); a caller passing ``card_rows`` passes the matching
-    ``stored`` (None: ``card_rows`` holds every row). ``with_counts`` as for
-    ``_cycles_of``.
+    ``stored`` (None: ``card_rows`` holds every row). ``with_counts`` and
+    ``closes`` as for ``_cycles_of``.
     """
     if card_rows is None and db is not None and resolve_cycle_fields(card) is not None:
         from app.services import statements_store
@@ -1121,11 +1287,12 @@ def statement_summaries(db: Optional[Session], card: Account, today: datetime,
             db, [card], viewable_ids, today.date())
         stored = stored_by_card.get(card.id)
     return _cycles_of(db, card, today, viewable_ids, fx, card_rows, due_overrides,
-                      with_lines=False, stored=stored, with_counts=with_counts)
+                      with_lines=False, stored=stored, with_counts=with_counts, closes=closes)
 
 
 def statement_lines(db: Optional[Session], card: Account, close: date, today: datetime,
-                    viewable_ids: Iterable[int], fx=None, card_rows=None) -> Optional[dict]:
+                    viewable_ids: Iterable[int], fx=None, card_rows=None,
+                    closes: Optional[Closes] = None) -> Optional[dict]:
     """``{lines, unconverted}`` of the card's statement closing on ``close``, read on ``today``.
 
     The same two lists ``statement_history`` gives that statement (same
@@ -1133,11 +1300,17 @@ def statement_lines(db: Optional[Session], card: Account, close: date, today: da
     window ``(window_start, close]``; only those rows are normalised. Both
     are empty for a close with nothing on it. None when the card has no
     cycle settings or ``close`` is not one of its closes. ``card_rows`` as
-    for ``statement_history``. Due overrides change no line, so none is read.
+    for ``statement_history``. Due overrides change no line, so none is read;
+    ``closes`` (the card's moved closes, read when None) place the window.
     """
-    if resolve_cycle_fields(card) is None or statement_close(card, close) != close:
+    if resolve_cycle_fields(card) is None:
         return None
-    cycle = next(iter_cycles_from(card, close, datetime.min, through=close, due_overrides={}))
+    if closes is None:
+        closes = load_close_overrides(db, [card.id])[card.id] if db is not None else {}
+    if statement_close(card, close, closes=closes) != close:
+        return None
+    cycle = next(iter_cycles_from(card, close, datetime.min, through=close, due_overrides={},
+                                  closes=closes))
     first_excluded = cycle["window_start"].date()
     by_card, unbilled_sources = (card_rows if card_rows is not None
                                  else _card_rows(db, [card.id], viewable_ids))
@@ -1152,7 +1325,8 @@ def statement_lines(db: Optional[Session], card: Account, close: date, today: da
 
 def statement_history(db: Session, card: Account, today: datetime,
                       viewable_ids: Iterable[int], fx=None, card_rows=None,
-                      due_overrides: Optional[Mapping[date, date]] = None) -> List[dict]:
+                      due_overrides: Optional[Mapping[date, date]] = None,
+                      closes: Optional[Closes] = None) -> List[dict]:
     """The card's recorded statements, oldest first, through the cycle open on ``today``.
 
     Each is ``{close, due, balance, owed, status, lines}``: ``balance`` is the
@@ -1186,9 +1360,10 @@ def statement_history(db: Session, card: Account, today: datetime,
     ``load_due_overrides`` entry, read for this card when None; each
     statement's ``due`` is its printed due when it has one, and it also
     carries ``computed_due`` and ``due_overridden`` (``iter_cycles_from``).
+    ``closes`` is the card's moved closes, read for this card when None.
     """
     return _cycles_of(db, card, today, viewable_ids, fx, card_rows, due_overrides,
-                      with_lines=True)
+                      with_lines=True, closes=closes)
 
 
 def card_payments(db: Session, card: Account, viewable_ids: Iterable[int], fx=None
@@ -1267,6 +1442,8 @@ def get_statement_payables(
                                     normalise=lambda card, lines: normalise_lines(
                                         db, card, lines, fx),
                                     due_overrides_by_card=load_due_overrides(
+                                        db, [c.id for c in cards]),
+                                    closes_by_card=load_close_overrides(
                                         db, [c.id for c in cards]),
                                     stored_by_card=stored_by_card,
                                     recurring_by_card=recurring_payments, fx=fx)

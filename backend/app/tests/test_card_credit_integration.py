@@ -850,7 +850,10 @@ def test_card_without_limit_has_no_credit(sw_client, sw_people, monkeypatch):
     body = _detail(sw_client, me, card)
     assert (body["credit"], body["rule"], body["statements"]) == (None, None, [])
     assert body["open_cycle"] == {"close_date": "2027-03-24", "due_date": "2027-04-14",
-                                  "due_overridden": False, "computed_due_date": "2027-04-14"}
+                                  "due_overridden": False, "computed_due_date": "2027-04-14",
+                                  "period_start": "2027-02-25", "usual_start": "2027-02-25",
+                                  "usual_close": "2027-03-24", "close_overridden": False,
+                                  "start_overridden": False}
 
 
 def test_card_credit_detail_refuses_a_non_card(sw_client, sw_people, monkeypatch):

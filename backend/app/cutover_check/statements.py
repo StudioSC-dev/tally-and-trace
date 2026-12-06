@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from app.core.access import viewable_account_ids
 from app.services.statements import (
-    _card_rows, _split_card_rows, allocate_payments, iter_cycles_from, load_due_overrides,
+    _card_rows, _split_card_rows, allocate_payments, iter_cycles_from, load_close_overrides,
+    load_due_overrides,
     resolve_cycle_fields, statement_balance, statement_day,
 )
 
@@ -48,7 +49,8 @@ def computed_cycles(db: Session, card, owner_id: int, T: datetime) -> List[dict]
     days = [statement_day(row, today) for row in lines]
     cycles = list(iter_cycles_from(card, min(days), datetime.min,
                                    through=(T - timedelta(days=1)).date(),
-                                   due_overrides=load_due_overrides(db, [card.id])[card.id]))
+                                   due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                   closes=load_close_overrides(db, [card.id])[card.id]))
     balances = [statement_balance(lines, c["window_start"], c["close"], today=today)
                 for c in cycles]
     owed = allocate_payments(balances, [amount for _, amount in payments])
