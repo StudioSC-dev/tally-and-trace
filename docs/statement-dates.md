@@ -110,8 +110,10 @@ The report (`StatementDatesReport`):
 
 `GET /cards/{id}/credit` gives each closed statement and the open cycle
 `period_start`, `usual_start`, `usual_close`, `close_overridden` and
-`start_overridden`, and the account payload lists a card's moved closes as
-`statement_closes` (`[{month: "YYYY-MM", close}]`).
+`start_overridden`. Its closed statements are the six most recent plus any older
+one still owed or whose close or start is moved, so a moved date stays editable.
+The account payload lists a card's moved closes as `statement_closes`
+(`[{month: "YYYY-MM", close}]`).
 
 ## What a save writes
 

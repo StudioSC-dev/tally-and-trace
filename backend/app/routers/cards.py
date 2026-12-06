@@ -119,7 +119,9 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
                     unposted: List[card_credit.UnpostedMonth]) -> List[dict]:
     """``StatementDue[]``: the card's closed statements
     (``card_credit.closed_statements``: closed before Manila's today), the six
-    most recent plus any older one still owed, oldest first, each with its
+    most recent plus any older one still owed or whose close or start is moved
+    (so its Edit dates stays reachable: the closing-day change is refused until
+    every close is back on its usual day, STU-827), oldest first, each with its
     minimum amount due (``statement_minimums``). ``unposted_installments``
     and ``unposted_postable`` count the ``unposted`` months
     (``card_credit.unposted_months``) whose cycle closes on or before that
@@ -140,7 +142,9 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     minimums = statement_minimums(db, card, history, _rule(card), overrides, limit, redactor)
     closed = range(len(history))
     recent = set(closed[-RECENT_STATEMENTS:])
-    listed = [i for i in closed if i in recent or history[i]["owed"] > 0]
+    periods = [period_fields(card, s["close"].date(), closes) for s in history]
+    listed = [i for i in closed if i in recent or history[i]["owed"] > 0
+              or periods[i]["close_overridden"] or periods[i]["start_overridden"]]
     out = []
     for i in listed:
         statement = history[i]
@@ -159,7 +163,7 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
             "minimum_due": _minimum_out(minimums[i]),
             "unposted_installments": len(left_out),
             "unposted_postable": sum(1 for m in left_out if m.postable),
-            **period_fields(card, close, closes),
+            **periods[i],
         })
     return out
 

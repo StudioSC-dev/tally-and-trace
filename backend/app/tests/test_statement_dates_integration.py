@@ -1379,3 +1379,33 @@ def test_forcing_an_occurrence_to_its_usual_date_under_a_moved_close_is_a_clear_
     assert r.status_code == 200, r.text
     assert [(f[3], f[4]) for f in _tables(db, card)["forced"]] == [
         (date(2027, 1, 2), date(2027, 1, 4))]
+
+
+def test_credit_keeps_old_paid_statements_with_moved_dates_editable(world):
+    """April's close moved to Apr 4, so May's start moved to Apr 5. Both are paid and
+    older than the six most recent closed statements, yet ``/credit`` still lists
+    them (their Edit dates control), so the moved close can be cleared."""
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    _override(db, card, date(2026, 4, 1), date(2026, 4, 4))
+    _debit(client, me, card, "2026-04-01", 100)
+    _debit(client, me, card, "2026-05-01", 100)
+    _pay(world, 200, "2026-05-10")
+
+    def listed():
+        r = client.get(f"{API}/cards/{card}/credit", headers=me["headers"])
+        assert r.status_code == 200, r.text
+        return {s["close_date"]: s for s in r.json()["statements"]}
+
+    statements = listed()
+    recent = ["2026-07-02", "2026-08-02", "2026-09-02", "2026-10-02", "2026-11-02",
+              "2026-12-02"]
+    assert sorted(statements) == ["2026-04-04", "2026-05-02", *recent], sorted(statements)
+    april, may = statements["2026-04-04"], statements["2026-05-02"]
+    assert (april["status"], april["owed"], april["close_overridden"]) == ("paid", 0, True)
+    assert (may["status"], may["owed"], may["start_overridden"]) == ("paid", 0, True)
+    assert may["period_start"] == "2026-04-05"
+
+    report = _save(world, "2026-04-04", {"close": None})
+    assert report["close_date_after"] == "2026-04-02"
+    assert _closes(db, card) == {}
+    assert sorted(listed()) == recent
