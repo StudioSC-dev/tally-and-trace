@@ -30,7 +30,9 @@ on, without changing the card's closing day or the rest of its history (STU-827)
 - A card installment charged on the close keeps its schedule on the usual close
   (its nominal date and `occurrence_date`); a moved close acts as a forced date for
   it, so it is due, shown and posted on the actual close. An explicit forced date
-  (`payment_date_overrides`) on the same occurrence wins. Auto-post takes in an
+  (`payment_date_overrides`) on the same occurrence wins; forcing it to its
+  nominal date while the close is moved is a 422 (an override never stores its
+  nominal date, and clearing would leave it on the close). Auto-post takes in an
   installment whose month closes on or before the run's day even when its nominal
   date is later (a close moved earlier), and a new installment starts reviewed and
   auto-posting when its actual close, not its nominal date, is today or later.

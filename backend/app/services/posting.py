@@ -311,6 +311,15 @@ ALREADY_RECORDED = "This occurrence is already recorded; change the transaction'
 STATEMENT_CLOSED = "That date is on a statement that has already closed"
 
 
+def usual_date_under_moved_close(day: date, close: date) -> str:
+    """422 text: the nominal ``day`` chosen while its statement's close moved it to
+    ``close``. An override never equals its nominal date
+    (``ck_payment_date_overrides_date_moved``), so that choice cannot be stored."""
+    return (f"This payment is dated on its statement's close, {_short(close)}. Its usual "
+            f"date, {_short(day)}, can't be chosen while that close is moved: pick "
+            "another date or change the statement's dates")
+
+
 def refuse_closed_statement(card: Account, day: date, *, closes) -> None:
     """422 for a ``day`` inside a closed statement of ``card``. A card with no
     cycle has no statements to close. ``closes`` is the card's moved closes
@@ -338,12 +347,19 @@ def plan_forced_date(db: Session, entry, day: date, forced: date,
     when that occurrence exists: the last of a capped or end-dated schedule
     stays strict. Every other refusal stands. The date options
     (``date_options``) run it too, so they refuse with the same text.
+    ``forced`` equal to ``day`` while a moved close dates the occurrence
+    elsewhere is a 422 (``usual_date_under_moved_close``): no override can
+    store it, and clearing would leave it on the close.
     """
     previous, following = _neighbours(db, entry, day)
     if occurrence_links(db, entry, day):
         raise HTTPException(status_code=409, detail=ALREADY_RECORDED)
-    if forced == default_effective(db, entry.id, day):
+    default = default_effective(db, entry.id, day)
+    if forced == default:
         return False
+    if forced == day:
+        raise HTTPException(status_code=422,
+                            detail=usual_date_under_moved_close(day, default))
     refuse_forced_date(day, forced, previous, following,
                        overlap and _next_is_scheduled(entry, day))
     if card is not None:

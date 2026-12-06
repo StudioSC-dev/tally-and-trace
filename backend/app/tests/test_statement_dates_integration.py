@@ -1354,3 +1354,28 @@ def test_installment_row_dated_before_the_close_and_posted_after_the_new_close_r
                    for x in r.json()["reasons"]), r.json()["reasons"]
     assert _tables(db, card) == before
     assert _closes(db, card) == {}
+
+
+def test_forcing_an_occurrence_to_its_usual_date_under_a_moved_close_is_a_clear_422(world):
+    """A Jan 2 occurrence whose statement now closes on Jan 3 is dated Jan 3. Forcing
+    it back to Jan 2 cannot be stored (an override never equals its nominal date)
+    and must not clear to Jan 3 either: a 422 with a sentence, nothing written."""
+    client, db, me = world["client"], world["db"], world["me"]
+    card = world["card"]
+    entry = _installment(db, me, card, date(2027, 1, 2))
+    _save(world, "2027-01-02", {"close": "2027-01-03"})
+    before = _tables(db, card)
+    r = client.put(f"{API}/budget-entries/{entry}/occurrences/2027-01-02/date",
+                   json={"effective_date": "2027-01-02"}, headers=me["headers"])
+    assert r.status_code == 422, r.text
+    assert r.json() == {"detail": (
+        "This payment is dated on its statement's close, Jan 3. Its usual date, Jan 2, "
+        "can't be chosen while that close is moved: pick another date or change the "
+        "statement's dates")}
+    assert _tables(db, card) == before
+    # Another date is still stored as usual.
+    r = client.put(f"{API}/budget-entries/{entry}/occurrences/2027-01-02/date",
+                   json={"effective_date": "2027-01-04"}, headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert [(f[3], f[4]) for f in _tables(db, card)["forced"]] == [
+        (date(2027, 1, 2), date(2027, 1, 4))]

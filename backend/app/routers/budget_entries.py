@@ -1232,7 +1232,9 @@ def set_occurrence_date(
 
     422 on a ``day`` that is not an occurrence of the walk from
     ``next_occurrence``, more than 31 days from ``day``, not strictly between the
-    effective dates of the occurrences either side, or outside the record dates.
+    effective dates of the occurrences either side, or outside the record dates,
+    and on ``day`` itself while a moved statement close dates the occurrence
+    elsewhere (``posting.usual_date_under_moved_close``).
     409 when a row, posted or pending, is linked to the occurrence: its date is
     the transaction's. Returns ``{occurrence_date, effective_date}``.
 
