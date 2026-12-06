@@ -1630,7 +1630,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'mark paid dialog': {
     headings: ['Mark Emergency fund top-up as paid'],
     titles: ['Mark Emergency fund top-up as paid'],
-    buttons: ['Close', 'Mark paid', 'Cancel'],
+    // STU-843: the Pay from dropdown trigger, named after the entry's account.
+    buttons: ['Close', 'BPI Payroll Checking PHP', 'Mark paid', 'Cancel'],
   },
   'pay dialog': {
     headings: ['Pay HSBC Red Mastercard'],
@@ -1692,7 +1693,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'charged dialog': {
     headings: ['Record Netflix Standard'],
     titles: ['Record Netflix Standard'],
-    buttons: ['Close', 'Charged', 'Posted', 'Cancel'],
+    // STU-843: the Pay from dropdown trigger, named after the entry's account.
+    buttons: ['Close', 'HSBC Red Mastercard Credit card PHP', 'Charged', 'Posted', 'Cancel'],
   },
   'add budget envelope dialog': {
     headings: ['Create budget envelope'],

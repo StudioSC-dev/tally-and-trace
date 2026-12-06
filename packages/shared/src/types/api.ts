@@ -858,6 +858,13 @@ export interface BudgetEntryMaterializeInput {
   /** Advance `next_occurrence` to the following one. Defaults to true. */
   advance?: boolean
   /**
+   * Pay from: the account this occurrence's new transaction goes on, for an open-ended expense's
+   * creator. Absent, or the entry's own account, records it on the entry's account as before.
+   */
+  account_id?: number
+  /** True also makes `account_id` the entry's account. Ignored without an `account_id` other than the entry's. */
+  make_entry_account?: boolean
+  /**
    * False records a card expense's occurrence as charged: one pending card debit linked
    * to it. Any other entry answers 400. Defaults to true (posted).
    */
