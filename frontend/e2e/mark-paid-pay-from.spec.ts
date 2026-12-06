@@ -5,7 +5,7 @@
 // from Allocations > Recurring (a direct save) or, for the refused-draft tests, from the Transactions page's Due card,
 // whose Mark paid saves in the background and reopens a refused save on Edit.
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import type {
   Account,
   BudgetEntry,
@@ -123,6 +123,7 @@ const INCOME = entry('Side gig', { entry_type: 'income', amount: 5000, kind: und
 const TRANSFER = entry('Move to savings', { amount: 2000, transfer_to_account_id: 12, kind: undefined })
 const PHONE = entry('Phone plan', { amount: 3200, account_id: CARD_A, kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 4, occurrences_paid: 1 })
 const CAPPED_BILL = bill('Capped bill', { end_mode: 'after_occurrences', max_occurrences: 3 })
+const CAPPED_CASH = entry('Capped cash expense', { amount: 250, end_mode: 'after_occurrences', max_occurrences: 3 })
 const LINKED_PENDING = bill('Linked pending bill')
 const LINKED_POSTED = bill('Linked posted bill')
 const AMBIGUOUS = bill('Ambiguous bill')
@@ -148,7 +149,7 @@ const SHARED: SharedFullBudgetEntry = {
   category_name: null,
 }
 
-const ENTRIES: BudgetEntry[] = [GLOBE, WATER, TRUST, GYM, CLOUD, INCOME, TRANSFER, PHONE, CAPPED_BILL, LINKED_PENDING, LINKED_POSTED, AMBIGUOUS, SHARED]
+const ENTRIES: BudgetEntry[] = [GLOBE, WATER, TRUST, GYM, CLOUD, INCOME, TRANSFER, PHONE, CAPPED_BILL, CAPPED_CASH, LINKED_PENDING, LINKED_POSTED, AMBIGUOUS, SHARED]
 
 interface Listed {
   day: string
@@ -302,6 +303,7 @@ test.describe('Mark paid: Pay from', () => {
       [TRANSFER.name, 'entry-mark-paid-button'],
       [PHONE.name, 'entry-posted-button'],
       [CAPPED_BILL.name, 'entry-posted-button'],
+      [CAPPED_CASH.name, 'entry-mark-paid-button'],
       [LINKED_PENDING.name, 'entry-posted-button'],
       [LINKED_POSTED.name, 'entry-posted-button'],
     ]
@@ -339,8 +341,9 @@ test.describe('Mark paid: Pay from', () => {
     await expect(tick(dialog)).toHaveCount(0)
     await pickAccount(dialog, CARD_B_NAME)
     await expect(tick(dialog)).not.toBeChecked()
+    await tick(dialog).check()
 
-    // Saving from the linked month sends neither field.
+    // Saving from the linked month, after picking and ticking again, sends neither field.
     await occurrence.selectOption('2026-04-18')
     await dialog.getByTestId('mark-paid-submit').click()
     await expect(dialog).toHaveCount(0)
@@ -584,6 +587,8 @@ const dueOccurrence: UpcomingOccurrence = {
 interface Server {
   occurrences: Listed[]
   inactive: Set<number>
+  /** Whether the entry is now capped by a count. */
+  capped?: boolean
 }
 
 function dueData(): HouseholdData {
@@ -604,7 +609,7 @@ async function openDue(page: Page, server: Server, refuse: ApiRoute): Promise<{ 
     ...householdDialogRoutes(data),
     ...householdSaveRoutes(data),
     ...dueRowRoutes(data),
-    queryRoute<EntryOccurrences>('GET', `/budget-entries/${DUE_BILL.id}/occurrences`, () => listing(DUE_BILL, server.occurrences)),
+    queryRoute<EntryOccurrences>('GET', `/budget-entries/${DUE_BILL.id}/occurrences`, () => listing(DUE_BILL, server.occurrences, { capped: server.capped === true })),
     queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () =>
       page_(ACCOUNTS.map((a) => (server.inactive.has(a.id) ? { ...a, is_active: false } : a))),
     ),
@@ -732,6 +737,72 @@ test.describe('Mark paid: a refused background save', () => {
       await expect(tick(reopened)).toHaveCount(0)
       await closeDialog(reopened)
       server.inactive.delete(CARD_B)
+    })
+
+    await test.step('the occurrence is gone, and the asked-for month is refused for a cached plain listing', async () => {
+      // The asked-for month answers 422, so the dialog reads the plain listing; it is slow, so a cached copy is seen first.
+      const occurrencesPath = `/api/v1/budget-entries/${DUE_BILL.id}/occurrences`
+      const isOccurrences = (url: URL): boolean => url.pathname === occurrencesPath
+      const refuseInclude = async (route: Route): Promise<void> => {
+        if (new URL(route.request().url()).searchParams.has('include')) {
+          await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ detail: 'Not an occurrence' }) })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        await route.fallback()
+      }
+      await page.route(isOccurrences, refuseInclude)
+      server.occurrences = [{ day: DUE_DAY }, { day: '2026-04-18' }]
+      const isPlainListing = (response: { url: () => string }): boolean => {
+        const url = new URL(response.url())
+        return isOccurrences(url) && !url.searchParams.has('include')
+      }
+      const plainRead = page.waitForResponse(isPlainListing)
+      const dialog = await openDueDialog(page)
+      await plainRead
+      await expect(dialog.getByTestId('mark-paid-occurrence')).toHaveValue(DUE_DAY)
+      // The draft is for April, a month the reopened dialog has not asked for yet, so that request really runs.
+      await dialog.getByTestId('mark-paid-occurrence').selectOption('2026-04-18')
+      // The open dialog still holds the accounts list read while card B was inactive: another peso account is picked.
+      await pickAccount(dialog, 'BDO Joint household')
+      await tick(dialog).check()
+      await amountField(dialog).fill('1750')
+      // By Edit, March and April were recorded elsewhere: only May is listed, and April is refused with a 422.
+      server.occurrences = [{ day: '2026-05-18' }]
+      const reopened = await refuseAndEdit(page, dialog, reason)
+      // The fresh plain listing decides, not the cached one: May, on the entry's account, with its own amount.
+      await expect(reopened.getByTestId('mark-paid-occurrence')).toHaveValue('2026-05-18')
+      await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
+      await expect(tick(reopened)).toHaveCount(0)
+      await expect(amountField(reopened)).toHaveValue('1699')
+      await closeDialog(reopened)
+      await page.unroute(isOccurrences, refuseInclude)
+    })
+
+    await test.step('a dollar draft restored onto a bill now capped sends the peso prefill', async () => {
+      server.occurrences = [{ day: DUE_DAY }]
+      const dialog = await openDueDialog(page)
+      await pickAccount(dialog, 'Wise USD')
+      await amountField(dialog).fill('30')
+      // Before Edit the bill is capped by a count: Pay from is hidden and the payment falls back to the peso card.
+      server.capped = true
+      const reopened = await refuseAndEdit(page, dialog, reason)
+      await expect(payFrom(reopened)).toHaveCount(0)
+      await expect(reopened.getByText('Amount (PHP)')).toBeVisible()
+      await expect(amountField(reopened)).toHaveValue('1699')
+      const before = sent(api, DUE_BILL).length
+      await reopened.getByTestId('mark-paid-submit').click()
+      await expect(reopened).toHaveCount(0)
+      await expect.poll(() => sent(api, DUE_BILL).length).toBe(before + 1)
+      const last = sent(api, DUE_BILL)[before]
+      expect(last).toMatchObject({ amount: 1699 })
+      expect(last).not.toHaveProperty('account_id')
+      expect(last).not.toHaveProperty('make_entry_account')
+      // That save is refused too; its toast is discarded so the next step finds only its own.
+      const toast = page.getByTestId('save-toast').filter({ hasText: DUE_BILL.name }).filter({ hasText: reason })
+      await toast.getByTestId('save-toast-discard').click()
+      await expect(toast).toHaveCount(0)
+      server.capped = false
     })
 
     await test.step('a dollar draft restored onto a peso bill sends the peso prefill', async () => {

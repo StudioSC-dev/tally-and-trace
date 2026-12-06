@@ -69,15 +69,18 @@ const FOCUSABLE =
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
 /**
- * True once a query has refetched since the dialog opened: it was fetching and now is not (or it is skipped).
- * A reopened refused draft waits for this, so it never judges the draft against a cached listing.
+ * True once a query's answer for its current arguments comes from a request seen in flight while the dialog was open,
+ * and it succeeded (or the query is skipped). A cached answer, such as the plain listing read after a refused
+ * `include`, does not count until its own refetch lands. A reopened refused draft waits for this on every query it
+ * reads, so it never judges the draft against cached data.
  */
-function useRefetched(isFetching: boolean, skip: boolean): boolean {
-  const [started, setStarted] = useState(false)
+function useFreshAnswer(query: { isFetching: boolean; isSuccess: boolean; requestId?: string | undefined }, skip: boolean): boolean {
+  const { isFetching, isSuccess, requestId } = query
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
-    if (isFetching) setStarted(true)
-  }, [isFetching])
-  return skip || (started && !isFetching)
+    if (isFetching && requestId !== undefined) setSeen((known) => (known.has(requestId) ? known : new Set(known).add(requestId)))
+  }, [isFetching, requestId])
+  return skip || (!isFetching && isSuccess && requestId !== undefined && seen.has(requestId))
 }
 
 interface Props {
@@ -189,11 +192,8 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const detailed: EditableEntry | undefined = entry ?? (lookedUp && isDetailed(lookedUp) ? lookedUp : undefined)
   // The entry's accounts, for their currencies (and a card's statement cycle).
   // One not in the first page of the list is looked up by id.
-  const {
-    data: accountsData,
-    isLoading: accountsLoading,
-    isFetching: accountsFetching,
-  } = useGetAccountsQuery({ limit: 200 }, { refetchOnMountOrArgChange: restore !== undefined })
+  const accountsQuery = useGetAccountsQuery({ limit: 200 }, { refetchOnMountOrArgChange: restore !== undefined })
+  const { data: accountsData, isLoading: accountsLoading } = accountsQuery
   const accounts = useMemo(() => new Map((accountsData?.items ?? []).map((a) => [a.id, a])), [accountsData])
   const sourceId = detailed?.account_id ?? null
   const destinationId = detailed?.transfer_to_account_id ?? null
@@ -213,7 +213,8 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const [restored, setRestored] = useState(restore === undefined)
   const [selectedInput, setSelectedInput] = useState<string | null>(null)
   const [dayInput, setDayInput] = useState<string | null>(null)
-  const [amountInput, setAmountInput] = useState<string | null>(null)
+  // The typed amount and the currency it was typed in: a figure is never read in another currency (AC3).
+  const [typedAmount, setTypedAmount] = useState<{ value: string; currency: CurrencyCode } | null>(null)
   // Pay from: the account picked for this one occurrence (null: the entry's own), and the checkbox.
   const [pickInput, setPickInput] = useState<number | null>(null)
   const [makeEntryInput, setMakeEntryInput] = useState(false)
@@ -312,6 +313,16 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const charge = chosen ?? source
   const chargedCurrency: CurrencyCode = charge?.currency ?? detailed?.currency ?? 'PHP'
   const needsCharged = detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
+  const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
+  // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
+  // figure typed in its currency is cleared when the entry's account charges another.
+  const pickFellBack = pickInput !== null && pick === null && listing !== undefined && detailed !== undefined && source !== undefined
+  useEffect(() => {
+    if (!pickFellBack) return
+    setPickInput(null)
+    setMakeEntryInput(false)
+    setTypedAmount((typed) => (typed !== null && typed.currency !== chargedCurrency ? null : typed))
+  }, [pickFellBack, chargedCurrency])
   const needsReceived = destination !== undefined && destination.currency !== chargedCurrency
   const receivedCurrency: CurrencyCode = destination?.currency ?? chargedCurrency
   // A bill or an income varies: its amount is prefilled and editable. A foreign one asks for the charge instead.
@@ -356,9 +367,9 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       : sourceLookup.error || destinationLookup.error
         ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
         : null
-  const entryRefetched = useRefetched(entryLookup.isFetching, entry !== undefined || restore === undefined)
-  const occurrencesRefetched = useRefetched(occurrencesQuery.isFetching, restore === undefined)
-  const accountsRefetched = useRefetched(accountsFetching, restore === undefined)
+  const entryRefetched = useFreshAnswer(entryLookup, entry !== undefined || restore === undefined)
+  const occurrencesRefetched = useFreshAnswer(occurrencesQuery, restore === undefined)
+  const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
   const restoreReady =
     listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched
   const loading =
@@ -380,13 +391,14 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     })
     setSelectedInput(result.occurrenceDate)
     setDayInput(result.day)
-    setAmountInput(result.amount)
+    // A restored figure is in the draft's charge currency (a draft saved before Pay from: the entry account's).
+    setTypedAmount(result.amount === null ? null : { value: result.amount, currency: restore.draft.charge_currency ?? chargedCurrency })
     setPickInput(result.pick)
     setMakeEntryInput(result.makeEntryAccount)
     // No occurrence of the draft survived: the normal default occurrence applies.
     if (result.occurrenceDate === null) setRequested(null)
     setRestored(true)
-  }, [restored, restore, restoreReady, payAccounts, occurrences, source, sourceId])
+  }, [restored, restore, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
 
   const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
 
@@ -535,7 +547,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                       }
                       setDayInput(null)
                       // A figure typed for one occurrence is not another's: each starts from its own default.
-                      setAmountInput(null)
+                      setTypedAmount(null)
                       setReceived('')
                       setError(null)
                     }}
@@ -595,7 +607,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                       const next = id === source.id ? null : id
                       const nextCurrency = (next === null ? source : payAccounts.find((a) => a.id === next))?.currency
                       // A figure typed in one currency is not another's.
-                      if (nextCurrency !== undefined && nextCurrency !== chargedCurrency) setAmountInput(null)
+                      if (nextCurrency !== undefined && nextCurrency !== chargedCurrency) setTypedAmount(null)
                       setPickInput(next)
                       if (next === null) setMakeEntryInput(false)
                       setError(null)
@@ -669,7 +681,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                       min="0"
                       value={amountShown}
                       onChange={(e) => {
-                        setAmountInput(e.target.value)
+                        setTypedAmount({ value: e.target.value, currency: chargedCurrency })
                         setError(null)
                       }}
                       className="input-field pl-7 focus-ring"
