@@ -1289,3 +1289,41 @@ def test_store_read_replays_a_card_whose_closes_moved_before_its_lock(world, mon
     # The store itself is consistent under the new close.
     got = _verify(db, card, me)
     assert got["rows_equal"] and got["summaries_equal"], got
+
+
+def test_statement_list_keeps_every_balance_when_a_close_moves_after_the_store_read(
+        world, monkeypatch):
+    """``GET /cards/{id}/statements`` reads the stored statements, then builds the
+    cycles. A save that moves Oct 2 to Oct 1 can commit in between: the cycles must
+    be built under the closes the stored balances were read under, so the Oct 2
+    balance (300) is not looked up under Oct 1 and dropped."""
+    from app.core.database import SessionLocal
+
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    for day, amount in (("2026-09-20", 100), ("2026-10-02", 200), ("2026-10-20", 400)):
+        _debit(client, me, card, day, amount)
+    _listed(world)  # stored under the usual closes
+    assert _tables(db, card)["statements"]
+    real = statements_store.read_card_rows
+    calls = []
+
+    def save_after_read(*args, **kwargs):
+        got = real(*args, **kwargs)
+        if not calls:
+            calls.append(got[1])
+            other = SessionLocal()
+            try:
+                _override(other, card, date(2026, 10, 1), date(2026, 10, 1))  # Oct 2 -> Oct 1
+            finally:
+                other.close()
+        return got
+
+    monkeypatch.setattr(statements_store, "read_card_rows", save_after_read)
+    listed = {s["close_date"]: float(s["balance"]) for s in _listed(world)}
+    assert calls and card in calls[0]  # the balances came from the store
+    assert (listed.get("2026-10-02"), listed.get("2026-11-02")) == (300, 400), listed
+    assert sum(listed.values()) == 700, listed
+    # The next read is under the moved close, every balance still there.
+    monkeypatch.setattr(statements_store, "read_card_rows", real)
+    listed = {s["close_date"]: float(s["balance"]) for s in _listed(world)}
+    assert (listed.get("2026-10-01"), listed.get("2026-11-02")) == (100, 600), listed

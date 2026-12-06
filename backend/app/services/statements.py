@@ -125,9 +125,16 @@ class StoredCycles:
     is on or before ``through`` is counted in exactly one of them (a close with
     no key holds nothing). The reader replays only the rows placed after
     ``through``; see ``app/services/statements_store.py``.
+
+    ``closes`` is the card's moved closes the stored rows were read under (in
+    the same snapshot, under the read's shared hold). A reader builds the
+    card's cycles under these, never under closes read later: a statement-dates
+    save committing after the store read would key the cycles by closes the
+    stored balances are not keyed by, and a balance would drop out (STU-827).
     """
     through: date
     cycles: Mapping[date, Tuple[Decimal, int]]
+    closes: Closes
 
     def filled(self) -> List[date]:
         """The stored closes holding at least one line item."""
@@ -888,7 +895,8 @@ def build_statement_payables(
     ``stored_by_card`` holds a card's stored closed statements (``StoredCycles``,
     STU-601): its rows then need only the payments and the line items placed
     after ``through``, and each stored cycle's balance is added to what those
-    rows put on it. The events are the same as from every row.
+    rows put on it. The events are the same as from every row. Such a card's
+    cycles close on the stored ``closes``, not ``closes_by_card``'s.
 
     ``due_overrides_by_card`` is ``load_due_overrides``'s result: each
     statement with a printed due is payable on it (none by default).
@@ -987,7 +995,8 @@ def build_statement_payables(
         cycles = list(iter_cycles_from(
             card, min(bounds), end, through=max(bounds),
             due_overrides=(due_overrides_by_card or {}).get(card.id, {}),
-            closes=(closes_by_card or {}).get(card.id, {})))
+            closes=(stored.closes if stored is not None
+                    else (closes_by_card or {}).get(card.id, {}))))
         placed = place_days(days, cycles)
         recorded = cycle_balances(lines, placed[:len(lines)], len(cycles), amount_of)
         if stored is not None:
@@ -1114,7 +1123,8 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     ``card_rows`` needing only those rows and the payments
     (``statements_store.read_card_rows``). With ``with_counts`` each statement
     also carries ``window_start`` and ``line_count`` (its line items).
-    ``closes`` is the card's moved closes, read for this card when None.
+    ``closes`` is the card's moved closes, read for this card when None; with
+    ``stored`` its ``closes`` are used instead (``StoredCycles``).
     """
     assert not (with_lines and stored is not None), "stored statements carry no lines"
     if resolve_cycle_fields(card) is None:
@@ -1147,7 +1157,9 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     last = max(max(days), day)
     if due_overrides is None:
         due_overrides = load_due_overrides(db, [card.id])[card.id]
-    if closes is None:
+    if stored is not None:
+        closes = stored.closes  # the snapshot the stored balances were read under
+    elif closes is None:
         closes = load_close_overrides(db, [card.id])[card.id] if db is not None else {}
     cycles = list(iter_cycles_from(card, min(days), datetime.min, through=last,
                                    due_overrides=due_overrides, closes=closes))

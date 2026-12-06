@@ -193,7 +193,9 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
     under the holds. A card whose moved closes under the holds differ from
     ``closes`` (a statement-dates save committed in between, and its store was
     rebuilt under the new closes) is left out of ``stored``: its stored rows are
-    keyed by closes the caller does not use, so the read replays its rows."""
+    keyed by closes the caller does not use, so the read replays its rows.
+    Each ``StoredCycles`` carries the closes read under the holds, which the
+    caller builds the card's cycles under (a save may commit after the holds)."""
     # Several statements in one parameterised execute: this relies on psycopg2 (the
     # app's driver, ``requirements.txt``), which binds parameters on the client and
     # sends one simple query; no server-side prepared statements are configured
@@ -226,7 +228,8 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
     return locked, states, {
         cid: StoredCycles(through=bounds[cid],
                           cycles={close: v for close, v in found.get(cid, {}).items()
-                                  if close <= bounds[cid]})
+                                  if close <= bounds[cid]},
+                          closes=held_closes.get(cid, {}))
         for cid in bounds}
 
 
