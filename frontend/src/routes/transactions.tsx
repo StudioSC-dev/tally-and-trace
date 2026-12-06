@@ -572,6 +572,9 @@ export function TransactionsPage() {
   // A save is queued in the save outbox (STU-605) and runs in the background: the dialog closes
   // at once, or clears for the next entry. The ref guards a second submit in the same tick.
   const saveInFlight = useRef(false)
+  // True while the future-date confirmation (STU-836) is open: the form is frozen at what was submitted, so a late
+  // description autofill is dropped instead of changing it behind the dialog.
+  const confirmingDate = useRef(false)
   const dispatch = useDispatch<AppDispatch>()
   // The line confirming the last "Save and add another".
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
@@ -1671,7 +1674,7 @@ export function TransactionsPage() {
   // A suggestion picked before the tags have answered waits for them, so none of its tags is dropped as unknown.
   const tagsSettled = tagsQuery.isSuccess || tagsQuery.isError
   const applyAutofill = (suggestion: DescriptionSuggestion) => {
-    if (editingTransaction) return
+    if (editingTransaction || confirmingDate.current) return
     if (!tagsSettled) {
       pendingSuggestion.current = suggestion
       return
@@ -1714,6 +1717,7 @@ export function TransactionsPage() {
     if (!tagsSettled || !pendingSuggestion.current) return
     const suggestion = pendingSuggestion.current
     pendingSuggestion.current = null
+    if (confirmingDate.current) return
     fillFromSuggestion(suggestion)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the tags have answered
   }, [tagsSettled])
@@ -2310,6 +2314,7 @@ export function TransactionsPage() {
           const close = selectedAccount?.account_type === 'credit' ? statementCycleClose(selectedAccount, placedOn) : null
           // Nothing else submits while it is open.
           saveInFlight.current = true
+          confirmingDate.current = true
           const saveAnyway = await askConfirm({
             title: 'Save with a future date?',
             message:
@@ -2320,6 +2325,7 @@ export function TransactionsPage() {
             tone: 'default',
           })
           saveInFlight.current = false
+          confirmingDate.current = false
           if (!saveAnyway) {
             // Every value stays. Focus goes to the date shown, once the confirm dialog has closed and handed focus back.
             focusAfterSave(`[data-field="${onTransactionDate ? 'transaction_date' : 'posting_date'}"]`)

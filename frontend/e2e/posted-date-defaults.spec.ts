@@ -636,6 +636,92 @@ test('a future posting date asks too', async ({ page }) => {
   })
 })
 
+test('a late description autofill leaves the confirmed form alone', async ({ page }) => {
+  const api = await openApp(page)
+  // Every suggestion answer is held until released: an exact match for the typed description, with a category the
+  // user never picked. Registered after the catch-all, so it answers first.
+  let held = 0
+  let release: () => void = () => undefined
+  let gate: Promise<void> = Promise.resolve()
+  const hold = (): void => {
+    gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+  }
+  const SUGGESTIONS = '/api/v1/transactions/description-suggestions'
+  await page.route(
+    (url) => url.pathname === SUGGESTIONS,
+    async (route) => {
+      held++
+      await gate
+      const description = new URL(route.request().url()).searchParams.get('q') ?? ''
+      const suggestion: DescriptionSuggestion = {
+        description,
+        transaction_type: 'debit',
+        account_id: CHECKING_ID,
+        category_id: category.id,
+        tag_ids: [],
+        transfer_from_account_id: null,
+        transfer_to_account_id: null,
+      }
+      await route.fulfill({ json: { items: [suggestion] } })
+    },
+  )
+  const categoryShown = (dialog: Locator): Locator => dialog.locator('[data-field="category_id"] [data-picker-value]')
+
+  /** Fills a future posted entry while its suggestion answer is held, submits, and releases the answer while the confirmation is open. */
+  const submitWithLateAnswer = async (dialog: Locator, description: string): Promise<Locator> => {
+    hold()
+    const asked = held
+    await fillPosted(dialog, { description, date: '2026-11-25' })
+    await expect(categoryShown(dialog)).toContainText('Uncategorized')
+    await expect.poll(() => held, 'the suggestion request is held').toBeGreaterThan(asked)
+    const confirm = await expectConfirm(page, api, addButton(dialog))
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === SUGGESTIONS)
+    release()
+    await answered
+    // The answer's autofill would land within a render; give it time to (wrongly) do so.
+    await page.waitForTimeout(300)
+    await expect(confirm).toBeVisible()
+    await expect(categoryShown(dialog), 'the form behind the confirmation is unchanged').toContainText('Uncategorized')
+    return confirm
+  }
+
+  await test.step('Fix the date', async () => {
+    const dialog = await openAdd(page)
+    const confirm = await submitWithLateAnswer(dialog, 'Weekly groceries')
+    await confirm.getByTestId('confirm-dialog-cancel').click()
+    await expect(confirm).toBeHidden()
+    await expect(txDate(dialog)).toBeFocused()
+    await expect(descriptionOf(dialog)).toHaveValue('Weekly groceries')
+    await expect(accountTrigger(dialog, 'account_id').locator('[data-account-option-name]')).toHaveText('Everyday Checking')
+    await expect(categoryShown(dialog)).toContainText('Uncategorized')
+    await expect(txDate(dialog)).toHaveValue('2026-11-25')
+    await expect(postingDate(dialog)).toHaveValue('2026-11-25')
+    await expect(postedBox(dialog)).toBeChecked()
+    await expect(amountOf(dialog)).toHaveValue('180')
+    expect(writesSent(api)).toBe(0)
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+
+  await test.step('Save anyway', async () => {
+    const dialog = await openAdd(page)
+    const confirm = await submitWithLateAnswer(dialog, 'Market run')
+    await confirm.getByTestId('confirm-dialog-confirm').click()
+    await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(1)
+    const body = api.bodies('POST', '/transactions/')[0] as Record<string, unknown>
+    expect(body).toMatchObject({
+      description: 'Market run',
+      account_id: CHECKING_ID,
+      is_posted: true,
+      transaction_date: '2026-11-25T00:00:00.000Z',
+      posting_date: '2026-11-25T00:00:00.000Z',
+    })
+    expect(body.category_id ?? null, 'the payload has the category the form showed').toBeNull()
+  })
+})
+
 test('planned and past entries save without asking', async ({ page }) => {
   const api = await openApp(page)
 
