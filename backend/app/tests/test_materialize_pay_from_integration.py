@@ -10,7 +10,7 @@ active (checked again under its lock). Without ``account_id``, or with the
 entry's own account, Mark paid is unchanged. Skips without a database.
 
 Reference: Sunday 2026-10-18, 02:00 UTC (10:00 in Manila). The bill's first
-occurrence is Tuesday 2026-10-20; the cards' cycles close on the 23rd.
+occurrence is Tuesday 2026-10-20; the cards' cycles close on the 24th.
 """
 import os
 import uuid
@@ -76,7 +76,7 @@ def _bill(client, who, account_id, **extra):
 
 @pytest.fixture
 def world(sw_client, sw_db, sw_people, monkeypatch):
-    """The creator with PHP checking, PHP cards A and B (cycles close on the 23rd),
+    """The creator with PHP checking, PHP cards A and B (cycles close on the 24th),
     a USD account, a loan and an inactive account; a stranger with an account of
     their own. The clock is frozen at REF."""
     pin_clock(monkeypatch, REF)
@@ -273,6 +273,11 @@ def test_pay_from_currency_and_charged_follow_the_chosen_account(world, engine):
     r = _materialize(w, cash, {"account_id": w["b"], "is_posted": False})
     assert r.status_code == 201, r.text
     assert _rows(engine, cash) == [(r.json()["id"], w["b"], False, FIRST)]
+    assert r.json()["transaction_type"] == "debit"
+    with engine.connect() as conn:
+        stored = conn.execute(text("SELECT transaction_type FROM transactions WHERE id = :t"),
+                              {"t": r.json()["id"]}).scalar_one()
+    assert str(stored).lower() == "debit"
     assert _balances(engine, me["id"]) == before
     assert _get(w, cash)["next_occurrence"][:10] == SECOND
 
@@ -448,14 +453,19 @@ def test_pay_from_multi_user(world, engine):
     # The editor's Pay from: the same 400 whether or not the creator's private
     # debit on B exists, before any row is read.
     ledger, balances, entry_before = _state(engine, w, bill)
+    editor_ledger = _ledger(engine, editor["id"])
     first = _materialize(w, bill, {"account_id": c}, who=editor)
     assert (first.status_code, first.json()["detail"]) == (400, CREATOR_ONLY), first.text
+    assert _state(engine, w, bill) == (ledger, balances, entry_before)
+    assert _ledger(engine, editor["id"]) == editor_ledger
     _hand_row(w, w["b"], bill)
     ledger, balances, entry_before = _state(engine, w, bill)
+    editor_ledger = _ledger(engine, editor["id"])
     second = _materialize(w, bill, {"account_id": c, "make_entry_account": True}, who=editor)
     assert (second.status_code, second.content) == (first.status_code, first.content)
     assert calls == []
     assert _state(engine, w, bill) == (ledger, balances, entry_before)
+    assert _ledger(engine, editor["id"]) == editor_ledger
 
     # The viewer: today's 404, with or without Pay from.
     plain = _materialize(w, bill, who=viewer)
@@ -581,7 +591,8 @@ def test_pay_from_forecast_moves_on(world, engine):
     assert _events(w, bill, days=40) == [(FIRST, w["a"]), (SECOND, w["a"])]
     before = _balances(engine, me["id"])
 
-    # Today (18 Oct) is inside B's open cycle (24 Sep to 23 Oct); paid on the 17th.
+    # Today (18 Oct) is inside B's open cycle (25 Sep to 24 Oct: billing_cycle_start 24 is
+    # the close day); paid on the 17th.
     r = _materialize(w, bill, {"account_id": w["b"], "amount": 1500,
                                "transaction_date": "2026-10-17T00:00:00"})
     assert r.status_code == 201, r.text
@@ -593,9 +604,8 @@ def test_pay_from_forecast_moves_on(world, engine):
     assert after[w["a"]] == before[w["a"]]
 
     on_b = _statement_lines(w, w["b"])
-    open_close = max(on_b)
-    assert open_close >= "2026-10-18"
-    assert [close for close, ids in on_b.items() if txn in ids] == [open_close]
+    assert txn in on_b["2026-10-24"]
+    assert [close for close, ids in on_b.items() if txn in ids] == ["2026-10-24"]
     assert all(txn not in ids for ids in _statement_lines(w, w["a"]).values())
 
 
