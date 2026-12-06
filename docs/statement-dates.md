@@ -117,6 +117,10 @@ The report (`StatementDatesReport`):
 `period_start`, `usual_start`, `usual_close`, `close_overridden` and
 `start_overridden`. Its closed statements are the six most recent plus any older
 one still owed or whose close or start is moved, so a moved date stays editable.
+A moved statement (or the one after it, its start moved) closing before the card's
+first recorded statement is listed too, first, with `dates_only: true`: its period
+and dues, a zero total, nothing owed, no minimum, and never the statement to pay
+(STU-830). A card with no moved close lists exactly what it did.
 The account payload lists a card's moved closes as `statement_closes`
 (`[{month: "YYYY-MM", close}]`).
 

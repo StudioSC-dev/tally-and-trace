@@ -1582,3 +1582,94 @@ def test_forcing_a_forced_occurrence_to_its_usual_date_names_its_forced_date(wor
         "This payment is now dated Jan 4. Its usual date, Jan 2, can't be chosen while "
         "its statement closes on Jan 3: pick another date or change the statement's dates")})
     assert _tables(db, card) == before
+
+
+# --- STU-830: moved statements before the first recorded charge ------------------------------
+
+def _april_moved_then_charge_moved_to_june(world):
+    """Sol's case: a paid April statement's close moved to Apr 4 (so May starts on
+    Apr 5), then its only charge corrected to Jun 10. No recorded row places April
+    or May any more."""
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    charge = _debit(client, me, card, "2026-04-01", 100)
+    _pay(world, 100, "2026-05-10")
+    _save(world, "2026-04-02", {"close": "2026-04-04"})
+    r = client.put(f"{API}/transactions/{charge}",
+                   json={"transaction_date": "2026-06-10T00:00:00"}, headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert _closes(db, card) == {(2026, 4): date(2026, 4, 4)}
+
+
+def _credit_statements(world, card=None):
+    r = world["client"].get(f"{API}/cards/{card or world['card']}/credit",
+                            headers=world["me"]["headers"])
+    assert r.status_code == 200, r.text
+    return r.json()["statements"]
+
+
+RECENT = ["2026-07-02", "2026-08-02", "2026-09-02", "2026-10-02", "2026-11-02", "2026-12-02"]
+
+
+def test_credit_lists_moved_statements_before_the_first_charge(world):
+    _april_moved_then_charge_moved_to_june(world)
+    statements = {s["close_date"]: s for s in _credit_statements(world)}
+    assert list(statements) == ["2026-04-04", "2026-05-02", *RECENT], list(statements)
+    april, may = statements["2026-04-04"], statements["2026-05-02"]
+    assert {k: april[k] for k in ("period_start", "usual_start", "usual_close",
+                                  "close_overridden", "start_overridden")} == {
+        "period_start": "2026-03-03", "usual_start": "2026-03-03", "usual_close": "2026-04-02",
+        "close_overridden": True, "start_overridden": False}
+    assert {k: may[k] for k in ("period_start", "usual_start", "usual_close",
+                                "close_overridden", "start_overridden")} == {
+        "period_start": "2026-04-05", "usual_start": "2026-04-03", "usual_close": "2026-05-02",
+        "close_overridden": False, "start_overridden": True}
+    for row, close in ((april, date(2026, 4, 4)), (may, date(2026, 5, 2))):
+        assert row["dates_only"] is True
+        assert (row["status"], row["owed"], row["clear_through"], row["outstanding"]) == (
+            "paid", 0, 0, 0)
+        assert (row["minimum_due"]["amount"], row["minimum_due"]["source"]) == (
+            None, "unavailable")
+        assert row["due_date"] == row["computed_due_date"] == computed_due(close, 21).isoformat()
+        assert row["due_overridden"] is False
+    # Every recorded statement is as before: no dates_only key.
+    assert all("dates_only" not in statements[c] for c in RECENT)
+
+
+def test_moved_statement_before_first_charge_can_be_reset_and_closing_day_changes(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    _april_moved_then_charge_moved_to_june(world)
+    r = client.post(f"{API}/cards/{card}/closing-day", json={"close_day": 5},
+                    headers=me["headers"])
+    assert r.status_code == 409 and any(GO_BACK in x for x in r.json()["reasons"]), r.text
+
+    # The listed April row's Edit dates: "Go back to the usual dates".
+    april = next(s for s in _credit_statements(world) if s["close_date"] == "2026-04-04")
+    report = _save(world, april["close_date"], {"start": None, "close": None})
+    assert (report["close_date_after"], report["changed"]) == ("2026-04-02", True)
+    assert _closes(db, card) == {}
+    assert [s["close_date"] for s in _credit_statements(world)] == RECENT
+
+    r = client.post(f"{API}/cards/{card}/closing-day", json={"close_day": 5, "dry_run": False},
+                    headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["changed"] is True
+    assert _day(db, card) == 5
+
+
+def test_credit_without_overrides_lists_unchanged(world):
+    """A card with no moved close lists what it always has: the six most recent
+    closed statements plus any older one owed, with exactly the usual keys."""
+    client, me, card = world["client"], world["me"], world["card"]
+    for day, amount in (("2026-03-10", 100), ("2026-04-01", 200), ("2026-11-20", 400)):
+        _debit(client, me, card, day, amount)
+    _pay(world, 100, "2026-03-20")
+    statements = _credit_statements(world)
+    assert [s["close_date"] for s in statements] == ["2026-04-02", *RECENT]
+    keys = {"close_date", "due_date", "due_overridden", "computed_due_date", "status", "owed",
+            "clear_through", "outstanding", "incomplete", "minimum_due",
+            "unposted_installments", "unposted_postable", "period_start", "usual_start",
+            "usual_close", "close_overridden", "start_overridden"}
+    assert all(set(s) == keys for s in statements), statements
+    assert not any(s["close_overridden"] or s["start_overridden"] for s in statements)
+    assert [(s["close_date"], s["owed"]) for s in statements if s["owed"]] == [
+        ("2026-04-02", 200), ("2026-12-02", 400)]

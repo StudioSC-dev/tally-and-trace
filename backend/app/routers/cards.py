@@ -49,9 +49,9 @@ from app.services import forecast as fc
 from app.services.fx import FxRates, get_fx
 from app.services.minimum_due import statement_minimums
 from app.services.statements import (
-    _read_close_overrides, computed_due, due_in_order, load_close_overrides, load_due_overrides,
-    resolve_cycle_fields, statement_close,
-    open_cycle_summary, statement_lines, statement_summaries,
+    _month_step, _read_close_overrides, actual_close, computed_due, due_in_order,
+    iter_cycles_from, load_close_overrides, load_due_overrides, resolve_cycle_fields,
+    statement_close, open_cycle_summary, statement_lines, statement_summaries,
 )
 
 router = APIRouter()
@@ -114,6 +114,58 @@ def _minimum_limit(db: Session, user: User, card: Account) -> Optional[Decimal]:
     return fc._money(primary.credit_limit)
 
 
+# A ``StatementDue`` for a statement with nothing recorded on or before it: no total,
+# nothing owed, no minimum (``dates_only_statements``).
+_NO_MINIMUM = {"amount": None, "remaining": None, "source": "unavailable", "reason": None,
+               "complete": False, "assumptions": [], "inputs": None}
+
+
+def dates_only_statements(db: Session, card: Account, history: List[dict], closes,
+                          unposted: List[card_credit.UnpostedMonth]) -> List[dict]:
+    """``StatementDue[]`` (oldest first, each with ``dates_only`` true) for the closed
+    statements whose close is moved, or whose start is (the statement after a moved
+    close), that close before the card's first statement in ``history`` (or with
+    none): no recorded row places them, so ``history`` leaves them out, yet their
+    Edit dates must stay reachable, since the closing-day change is refused until
+    every close is back on its usual day (STU-827, STU-830). Each has its period
+    and dues, a zero total, nothing owed and no minimum. A card with no moved
+    close has none."""
+    from app.services.statement_dates import period_fields
+
+    fields = resolve_cycle_fields(card)
+    if not closes or fields is None:
+        return []
+    today = manila_today()
+    known = {s["close"].date() for s in history}
+    first = min(known) if known else None
+    dues = load_due_overrides(db, [card.id])[card.id]
+    out = []
+    for month in sorted({m for key in closes for m in (key, _month_step(*key, 1))}):
+        close = actual_close(fields[0], closes, *month)
+        if close >= today or close in known or (first is not None and close > first):
+            continue
+        cycle = next(iter_cycles_from(card, close, datetime.min, through=close,
+                                      due_overrides=dues, closes=closes))
+        left_out = [m for m in unposted if m.close <= close]
+        out.append({
+            "close_date": close.isoformat(),
+            "due_date": cycle["due"].date().isoformat(),
+            "due_overridden": cycle["due_overridden"],
+            "computed_due_date": cycle["computed_due"].date().isoformat(),
+            "status": "paid",
+            "owed": 0.0,
+            "clear_through": 0.0,
+            "outstanding": 0.0,
+            "incomplete": False,
+            "minimum_due": dict(_NO_MINIMUM),
+            "unposted_installments": len(left_out),
+            "unposted_postable": sum(1 for m in left_out if m.postable),
+            **period_fields(card, close, closes),
+            "dates_only": True,
+        })
+    return out
+
+
 def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates],
                     redactor: Redactor,
                     unposted: List[card_credit.UnpostedMonth]) -> List[dict]:
@@ -127,13 +179,16 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     (``card_credit.unposted_months``) whose cycle closes on or before that
     statement's close, cumulatively like ``clear_through``: what Full leaves
     out, and how many of those the caller's Post now would record. Each also
-    carries its period (``statement_dates.period_fields``)."""
+    carries its period (``statement_dates.period_fields``). A moved statement
+    before the card's first recorded one comes first, from
+    ``dates_only_statements``."""
     from app.services.statement_dates import period_fields
 
     history = card_credit.closed_statements(db, user, card, fx, with_lines=True)
-    if not history:
-        return []
     closes = load_close_overrides(db, [card.id])[card.id]
+    out = dates_only_statements(db, card, history, closes, unposted)
+    if not history:
+        return out
     overrides = {row.statement_close: row.amount for row in db.query(CardStatementMinimum)
                  .filter(CardStatementMinimum.account_id == card.id)}
     limit = _minimum_limit(db, user, card)
@@ -145,7 +200,6 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     periods = [period_fields(card, s["close"].date(), closes) for s in history]
     listed = [i for i in closed if i in recent or history[i]["owed"] > 0
               or periods[i]["close_overridden"] or periods[i]["start_overridden"]]
-    out = []
     for i in listed:
         statement = history[i]
         close = statement["close"].date()
