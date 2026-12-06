@@ -22,7 +22,7 @@ from app.core.access import (
     viewable_account_ids,
 )
 from app.core.auth import get_current_active_user
-from app.core.idempotency import Idempotency, finish, idempotency
+from app.core.idempotency import Idempotency, finish, idempotency, idempotency_deferred
 from app.core.context import RequestContext, request_context
 from app.core.database import get_db
 from app.core.redaction import Redactor, serialize_transaction
@@ -658,30 +658,21 @@ def _close_day_report(result, *, dry_run: bool) -> CloseDayReport:
     )
 
 
-def _closing_day_card(
-    account_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-) -> Account:
-    """The card, checked before the idempotency key is taken or replayed."""
-    return _managed_card(db, current_user, account_id)
-
-
 @router.post("/{account_id}/closing-day", response_model=CloseDayReport,
              responses={409: {"model": CloseDayReport}})
 def change_closing_day(
     account_id: int,
     body: CloseDayChange,
-    card: Account = Depends(_closing_day_card),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Change a card's statement closing day, with its installments and dues (STU-747).
 
     Owner or admin of the card only (404 otherwise, checked before an
-    ``Idempotency-Key`` is replayed); 400 for a non-card; 422 for
-    a day outside 1 to 31. The change is ``close_day_change.change_close_day``
+    ``Idempotency-Key`` is replayed, STU-829); 400 for a non-card on a new change
+    (a replay answers an owner or admin even if the account is no longer a card);
+    422 for a day outside 1 to 31. The change is ``close_day_change.change_close_day``
     (docs/close-day-change.md): the card, its printed and minimum dues and its
     open installments with their linked rows move whole or not at all.
 
@@ -694,6 +685,10 @@ def change_closing_day(
     """
     from app.services import close_day_change
 
+    get_account_or_404(db, current_user, account_id, roles=MANAGE_ROLES)
+    if idem.replay is not None:
+        return idem.replay
+    _managed_card(db, current_user, account_id)
     result = close_day_change.change_close_day(
         db, account_id, body.close_day, accept_history_shift=body.accept_history_shift)
     report = _close_day_report(result, dry_run=body.dry_run)
