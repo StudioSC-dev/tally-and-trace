@@ -1452,3 +1452,78 @@ def test_dates_save_rechecks_access_after_the_card_lock(world, monkeypatch, chan
     assert db.execute(text("SELECT count(*) FROM idempotency_keys WHERE user_id = :u"),
                       {"u": admin["id"]}).scalar() == 0
     db.rollback()
+
+
+def test_statement_reads_keep_the_printed_due_when_a_close_moves_after_the_store_read(
+        world, monkeypatch):
+    """Nov 2's statement owes 300 with a printed due of Dec 10 (computed: Nov 23). A
+    real save that moves the close to Nov 1 re-keys the printed due onto Nov 1, and
+    it can commit just after the store read. The read keeps the old close and its
+    balance, so it must keep that close's printed due too: due Dec 10, not overdue,
+    on the statement list and as the payable's date."""
+    from app.core.database import SessionLocal
+    from app.services import statement_dates
+    from app.services.statements import get_statement_payables
+
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    for day, amount in (("2026-10-20", 100), ("2026-11-02", 200), ("2026-11-20", 400)):
+        _debit(client, me, card, day, amount)
+    _put(world, f"/cards/{card}/statements/2026-11-02/due-date", {"due_date": "2026-12-10"})
+    _listed(world)  # stored under the usual closes
+    assert _tables(db, card)["statements"]
+    real = statements_store.read_card_rows
+    calls = []
+
+    def save_after_read(*args, **kwargs):
+        got = real(*args, **kwargs)
+        if not calls:
+            calls.append(got[1])
+            other = SessionLocal()
+            try:  # the save, as the route runs it
+                locked, entry_ids = statement_dates.lock(other, card)
+                proposal = statement_dates.plan(other, locked, date(2026, 11, 2),
+                                                new_close=date(2026, 11, 1), today=TODAY)
+                result = statement_dates.apply(
+                    other, other.get(User, me["id"]), locked, entry_ids, proposal,
+                    accept_history_shift=False, dry_run=False)
+                assert (result.status, result.rekeyed["due"]) == ("changed", 1), result
+                other.commit()
+            finally:
+                other.close()
+        return got
+
+    def moved_back():
+        _clear_overrides(db, card)
+        db.execute(text("UPDATE card_statement_due_overrides SET statement_close = :c "
+                        "WHERE account_id = :a"), {"c": date(2026, 11, 2), "a": card})
+        statements_store.reset_cards(db, [card])
+        db.commit()
+        _listed(world)
+        calls.clear()
+
+    monkeypatch.setattr(statements_store, "read_card_rows", save_after_read)
+    listed = {s["close_date"]: s for s in _listed(world)}
+    assert calls and card in calls[0]  # the balances came from the store
+    nov = listed["2026-11-02"]
+    assert (float(nov["balance"]), float(nov["owed"])) == (300, 300), nov
+    assert (nov["due_date"], nov["due_overridden"], nov["status"]) == (
+        "2026-12-10", True, "open"), nov
+
+    # The payable builder reads the same way.
+    monkeypatch.setattr(statements_store, "read_card_rows", real)
+    moved_back()
+    monkeypatch.setattr(statements_store, "read_card_rows", save_after_read)
+    reader = SessionLocal()
+    try:
+        account = reader.get(Account, card)
+        viewable = viewable_account_ids(reader, reader.get(User, me["id"]))
+        start = datetime.combine(TODAY, time())
+        payables = get_statement_payables(reader, [account], start, start + timedelta(days=60),
+                                          viewable_ids=viewable)
+    finally:
+        reader.rollback()
+        reader.close()
+    assert calls and card in calls[0]
+    nov = [p for p in payables if p["statement_close"].date() == date(2026, 11, 2)]
+    assert [(p["date"].date(), float(p["amount"]), p.get("overdue")) for p in nov] == [
+        (date(2026, 12, 10), -300, None)], payables

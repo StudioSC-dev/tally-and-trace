@@ -151,8 +151,10 @@ dates are not touched.
   (`statements_store._lock_and_read`). A card whose closes differ (a save and a
   rebuild committed in between) has its rows replayed under the closes the read
   uses, never its stored rows. A card read from the store has its cycles built
-  under the closes read with its stored rows (`StoredCycles.closes`), never under
-  closes read later, so a save committing after the store read drops no balance.
+  under the closes and printed dues read with its stored rows
+  (`StoredCycles.closes`, `StoredCycles.dues`), never under ones read later, so a
+  save committing after the store read drops no balance and keeps each kept
+  close's printed due (its status, and its payable's date).
 - The closing-day change checks for moved closes before anything else about the
   card, so a card with only a legacy due day gets the same refusal.
 

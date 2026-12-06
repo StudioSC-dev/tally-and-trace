@@ -157,15 +157,16 @@ _READ_SAVEPOINT = "statements_store_read"
 # asked), the shared holds taken without waiting (a card whose lock a writer or a
 # catch-up holds is left out), then, under them, every card this transaction now
 # holds the lock of (``pg_locks``: these holds, earlier ones, its own writes')
-# with its moved closes, its state and its stored rows. The read is a statement
-# after the holds, so it sees every write committed before them and none after:
-# the moved closes it reads are the ones the stored rows were kept under (a
-# write of them resets the store under the card's lock, STU-827).
+# with its moved closes, its printed dues, its state and its stored rows. The read
+# is a statement after the holds, so it sees every write committed before them and
+# none after: the moved closes and printed dues it reads are the ones the stored
+# rows were kept under (a statement-dates save resets the store under the card's
+# lock, STU-827).
 _LOCK_AND_READ = """
 SELECT count(*) FROM unnest(CAST(:fresh AS integer[])) AS t(id)
 WHERE pg_try_advisory_xact_lock_shared(:ns, id);
 SELECT k.id AS card_id, mc.months AS moved_months, mc.closes AS moved_closes,
-       st.card_id AS state_of, st.materialized_through, st.close_day, s.close, s.line_balance,
+       pd.closes AS due_closes, pd.dues AS due_dates, st.card_id AS state_of, st.materialized_through, st.close_day, s.close, s.line_balance,
        s.line_count
 FROM (SELECT DISTINCT objid::integer AS id FROM pg_locks
       WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted
@@ -174,6 +175,9 @@ FROM (SELECT DISTINCT objid::integer AS id FROM pg_locks
 CROSS JOIN LATERAL (SELECT array_agg(o.cycle_month ORDER BY o.cycle_month) AS months,
                            array_agg(o.close_date ORDER BY o.cycle_month) AS closes
                     FROM card_statement_close_overrides AS o WHERE o.account_id = k.id) AS mc
+CROSS JOIN LATERAL (SELECT array_agg(d.statement_close ORDER BY d.statement_close) AS closes,
+                           array_agg(d.due_date ORDER BY d.statement_close) AS dues
+                    FROM card_statement_due_overrides AS d WHERE d.account_id = k.id) AS pd
 LEFT JOIN card_statement_state AS st ON st.card_id = k.id
 LEFT JOIN card_statements AS s ON s.card_id = k.id
 """
@@ -194,8 +198,9 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
     ``closes`` (a statement-dates save committed in between, and its store was
     rebuilt under the new closes) is left out of ``stored``: its stored rows are
     keyed by closes the caller does not use, so the read replays its rows.
-    Each ``StoredCycles`` carries the closes read under the holds, which the
-    caller builds the card's cycles under (a save may commit after the holds)."""
+    Each ``StoredCycles`` carries the closes and printed dues read under the
+    holds, which the caller builds the card's cycles under (a save may commit
+    after the holds)."""
     # Several statements in one parameterised execute: this relies on psycopg2 (the
     # app's driver, ``requirements.txt``), which binds parameters on the client and
     # sends one simple query; no server-side prepared statements are configured
@@ -207,12 +212,14 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
         conn.info[_READ_SAVEPOINT] = True
     locked, states = set(), {}
     held_closes: Dict[int, Closes] = {}
+    held_dues: Dict[int, Dict[date, date]] = {}
     found: Dict[int, Dict[date, Tuple[Decimal, int]]] = {}
     for row in conn.execute(text(sql), {"ns": LOCK_NS, "fresh": sorted(set(fresh)),
                                         "ids": sorted({c.id for c in cards})}):
         locked.add(row.card_id)
         held_closes[row.card_id] = {(month.year, month.month): close for month, close in
                                     zip(row.moved_months or (), row.moved_closes or ())}
+        held_dues[row.card_id] = dict(zip(row.due_closes or (), row.due_dates or ()))
         if row.state_of is None:
             continue  # held, nothing stored
         states[row.card_id] = row
@@ -229,7 +236,7 @@ def _lock_and_read(conn, cards: Sequence, day: date, fresh: List[int], savepoint
         cid: StoredCycles(through=bounds[cid],
                           cycles={close: v for close, v in found.get(cid, {}).items()
                                   if close <= bounds[cid]},
-                          closes=held_closes.get(cid, {}))
+                          closes=held_closes.get(cid, {}), dues=held_dues.get(cid, {}))
         for cid in bounds}
 
 

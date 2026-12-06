@@ -126,15 +126,18 @@ class StoredCycles:
     no key holds nothing). The reader replays only the rows placed after
     ``through``; see ``app/services/statements_store.py``.
 
-    ``closes`` is the card's moved closes the stored rows were read under (in
-    the same snapshot, under the read's shared hold). A reader builds the
-    card's cycles under these, never under closes read later: a statement-dates
-    save committing after the store read would key the cycles by closes the
-    stored balances are not keyed by, and a balance would drop out (STU-827).
+    ``closes`` and ``dues`` are the card's moved closes and printed dues
+    (``load_due_overrides``' shape) read in the same snapshot as the stored
+    rows, under the read's shared hold. A reader builds the card's cycles under
+    these, never under ones read later: a statement-dates save committing after
+    the store read moves both, so later closes would key the cycles by closes
+    the stored balances are not keyed by (a balance drops out), and later dues
+    would miss the printed due of a statement kept on its old close (STU-827).
     """
     through: date
     cycles: Mapping[date, Tuple[Decimal, int]]
     closes: Closes
+    dues: Mapping[date, date]
 
     def filled(self) -> List[date]:
         """The stored closes holding at least one line item."""
@@ -896,7 +899,8 @@ def build_statement_payables(
     STU-601): its rows then need only the payments and the line items placed
     after ``through``, and each stored cycle's balance is added to what those
     rows put on it. The events are the same as from every row. Such a card's
-    cycles close on the stored ``closes``, not ``closes_by_card``'s.
+    cycles close on the stored ``closes`` and are due on the stored ``dues``,
+    not ``closes_by_card``'s and ``due_overrides_by_card``'s.
 
     ``due_overrides_by_card`` is ``load_due_overrides``'s result: each
     statement with a printed due is payable on it (none by default).
@@ -994,7 +998,8 @@ def build_statement_payables(
         bounds = [*days, *filled]
         cycles = list(iter_cycles_from(
             card, min(bounds), end, through=max(bounds),
-            due_overrides=(due_overrides_by_card or {}).get(card.id, {}),
+            due_overrides=(stored.dues if stored is not None
+                           else (due_overrides_by_card or {}).get(card.id, {})),
             closes=(stored.closes if stored is not None
                     else (closes_by_card or {}).get(card.id, {}))))
         placed = place_days(days, cycles)
@@ -1124,7 +1129,8 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     (``statements_store.read_card_rows``). With ``with_counts`` each statement
     also carries ``window_start`` and ``line_count`` (its line items).
     ``closes`` is the card's moved closes, read for this card when None; with
-    ``stored`` its ``closes`` are used instead (``StoredCycles``).
+    ``stored`` its ``closes`` and ``dues`` are used instead of ``closes`` and
+    ``due_overrides`` (``StoredCycles``).
     """
     assert not (with_lines and stored is not None), "stored statements carry no lines"
     if resolve_cycle_fields(card) is None:
@@ -1155,12 +1161,13 @@ def _cycles_of(db: Optional[Session], card: Account, today: datetime,
     # starts the walk on the same cycle as any of its lines would.
     days = [*line_days, *unconverted_days, *filled]
     last = max(max(days), day)
-    if due_overrides is None:
-        due_overrides = load_due_overrides(db, [card.id])[card.id]
     if stored is not None:
-        closes = stored.closes  # the snapshot the stored balances were read under
+        # The snapshot the stored balances were read under.
+        closes, due_overrides = stored.closes, stored.dues
     elif closes is None:
         closes = load_close_overrides(db, [card.id])[card.id] if db is not None else {}
+    if due_overrides is None:
+        due_overrides = load_due_overrides(db, [card.id])[card.id]
     cycles = list(iter_cycles_from(card, min(days), datetime.min, through=last,
                                    due_overrides=due_overrides, closes=closes))
     line_at = place_days(line_days, cycles)
