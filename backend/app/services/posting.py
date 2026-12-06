@@ -311,12 +311,13 @@ ALREADY_RECORDED = "This occurrence is already recorded; change the transaction'
 STATEMENT_CLOSED = "That date is on a statement that has already closed"
 
 
-def usual_date_under_moved_close(day: date, close: date) -> str:
-    """422 text: the nominal ``day`` chosen while its statement's close moved it to
-    ``close``. An override never equals its nominal date
+def usual_date_under_moved_close(day: date, close: date, current: date) -> str:
+    """422 text: the nominal ``day`` chosen while its statement closes on ``close``
+    instead, the occurrence now dated ``current`` (``close``, or an explicit forced
+    date). An override never equals its nominal date
     (``ck_payment_date_overrides_date_moved``), so that choice cannot be stored."""
-    return (f"This payment is dated on its statement's close, {_short(close)}. Its usual "
-            f"date, {_short(day)}, can't be chosen while that close is moved: pick "
+    return (f"This payment is now dated {_short(current)}. Its usual date, {_short(day)}, "
+            f"can't be chosen while its statement closes on {_short(close)}: pick "
             "another date or change the statement's dates")
 
 
@@ -358,8 +359,9 @@ def plan_forced_date(db: Session, entry, day: date, forced: date,
     if forced == default:
         return False
     if forced == day:
+        current = _forced(db, entry).get(day, default)
         raise HTTPException(status_code=422,
-                            detail=usual_date_under_moved_close(day, default))
+                            detail=usual_date_under_moved_close(day, default, current))
     refuse_forced_date(day, forced, previous, following,
                        overlap and _next_is_scheduled(entry, day))
     if card is not None:

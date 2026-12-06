@@ -1369,9 +1369,8 @@ def test_forcing_an_occurrence_to_its_usual_date_under_a_moved_close_is_a_clear_
                    json={"effective_date": "2027-01-02"}, headers=me["headers"])
     assert r.status_code == 422, r.text
     assert r.json() == {"detail": (
-        "This payment is dated on its statement's close, Jan 3. Its usual date, Jan 2, "
-        "can't be chosen while that close is moved: pick another date or change the "
-        "statement's dates")}
+        "This payment is now dated Jan 3. Its usual date, Jan 2, can't be chosen while "
+        "its statement closes on Jan 3: pick another date or change the statement's dates")}
     assert _tables(db, card) == before
     # Another date is still stored as usual.
     r = client.put(f"{API}/budget-entries/{entry}/occurrences/2027-01-02/date",
@@ -1564,3 +1563,22 @@ def test_installment_row_whose_statement_the_posting_does_not_change_saves(world
             for m in report["moved_rows"]] == [(row, "2026-11-05", "2026-10-07")]
     assert report["redated_installment_rows"] == []
     assert _txn_dates(db, [row])[row] == (date(2026, 10, 4), date(2026, 10, 5))
+
+
+def test_forcing_a_forced_occurrence_to_its_usual_date_names_its_forced_date(world):
+    """The Jan 2 occurrence is forced to Jan 4 and its statement closes on Jan 3.
+    Choosing Jan 2 is the same 422, and its text names the date the payment has
+    now (Jan 4), not the close."""
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    entry = _installment(db, me, card, date(2027, 1, 2))
+    _save(world, "2027-01-02", {"close": "2027-01-03"})
+    r = client.put(f"{API}/budget-entries/{entry}/occurrences/2027-01-02/date",
+                   json={"effective_date": "2027-01-04"}, headers=me["headers"])
+    assert r.status_code == 200, r.text
+    before = _tables(db, card)
+    r = client.put(f"{API}/budget-entries/{entry}/occurrences/2027-01-02/date",
+                   json={"effective_date": "2027-01-02"}, headers=me["headers"])
+    assert (r.status_code, r.json()) == (422, {"detail": (
+        "This payment is now dated Jan 4. Its usual date, Jan 2, can't be chosen while "
+        "its statement closes on Jan 3: pick another date or change the statement's dates")})
+    assert _tables(db, card) == before
