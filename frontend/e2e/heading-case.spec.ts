@@ -2003,7 +2003,8 @@ test("a dialog keeps its trigger's verb: Edit transaction opens Edit transaction
 
 /**
  * The bodies Add transaction and Save changes send for the inputs below, as origin/main (bf2f991) sent them from
- * Create Transaction and Update Transaction, recorded from a run of these two tests on main.
+ * Create Transaction and Update Transaction, recorded from a run of these two tests on main. STU-836: the create's
+ * posting date defaults to its transaction day, sent as UTC midnight, not the frozen clock's moment.
  */
 const MAIN_CREATE_BODY: Record<string, unknown> = {
   account_id: 11,
@@ -2012,7 +2013,7 @@ const MAIN_CREATE_BODY: Record<string, unknown> = {
   description: 'Heading case check',
   transaction_type: 'debit',
   transaction_date: '2026-03-12T00:00:00.000Z',
-  posting_date: '2026-03-12T02:00:00.000Z',
+  posting_date: '2026-03-12T00:00:00.000Z',
   is_posted: true,
   transfer_fee: 0,
   transfer_from_account_id: null,
@@ -2051,18 +2052,23 @@ async function fillTransaction(page: Page): Promise<void> {
   await top(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
 }
 
-test('case changes preserve actions: Add transaction sends the same create as on main', async ({ page }, testInfo) => {
-  const api = await (async () => {
-    await openAdd(page)
-    return mockApi(page, [])
-  })()
-  await fillTransaction(page)
-  await submitOf(page).click()
-  await expect.poll(() => api.bodies('POST', '/transactions/').length, { message: 'one create is sent' }).toBe(1)
-  const body = api.bodies('POST', '/transactions/')[0]
-  if (DUMP) fs.writeFileSync(`${DUMP}.create-${testInfo.project.name}.json`, JSON.stringify(body))
-  expect(body, 'the create body').toEqual(MAIN_CREATE_BODY)
-  await viewportShot(page, 'action-create')
+test.describe(() => {
+  // The transaction day is the browser's: in Manila, the frozen clock's day is the fixture's (STU-836).
+  test.use({ timezoneId: 'Asia/Manila' })
+
+  test('case changes preserve actions: Add transaction sends the same create as on main', async ({ page }, testInfo) => {
+    const api = await (async () => {
+      await openAdd(page)
+      return mockApi(page, [])
+    })()
+    await fillTransaction(page)
+    await submitOf(page).click()
+    await expect.poll(() => api.bodies('POST', '/transactions/').length, { message: 'one create is sent' }).toBe(1)
+    const body = api.bodies('POST', '/transactions/')[0]
+    if (DUMP) fs.writeFileSync(`${DUMP}.create-${testInfo.project.name}.json`, JSON.stringify(body))
+    expect(body, 'the create body').toEqual(MAIN_CREATE_BODY)
+    await viewportShot(page, 'action-create')
+  })
 })
 
 test('case changes preserve actions: Save changes sends the same update as on main', async ({ page }, testInfo) => {
