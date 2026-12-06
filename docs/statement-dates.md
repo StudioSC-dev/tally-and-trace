@@ -72,7 +72,9 @@ Answers:
   honours `Idempotency-Key` (docs/idempotency.md): an identical retry with the same
   path and key returns the first answer, even after the close has moved. The access
   check runs before the key is read, so a caller who no longer manages the card
-  gets the 404, not the stored answer.
+  gets the 404, not the stored answer. It runs again once the locks are held, so
+  a caller demoted or revoked while the save waited gets the 404 and nothing is
+  written.
 - **409** with the report, `refused: true` and every reason (nothing written), from
   a dry run or a save, when:
   - a printed due would not be after its new close, or would be out of order with

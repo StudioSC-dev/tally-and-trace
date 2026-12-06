@@ -1409,3 +1409,46 @@ def test_credit_keeps_old_paid_statements_with_moved_dates_editable(world):
     assert report["close_date_after"] == "2026-04-02"
     assert _closes(db, card) == {}
     assert sorted(listed()) == recent
+
+
+@pytest.mark.parametrize("change", ["demote", "revoke"])
+def test_dates_save_rechecks_access_after_the_card_lock(world, monkeypatch, change):
+    """An admin passes the access check, then is demoted to editor (or loses the
+    share) while the save waits for the card's lock. Access is checked again under
+    the lock: the same 404 as no access, and nothing is written."""
+    from app.core.database import SessionLocal
+    from app.services import statement_dates
+
+    db, card, people = world["db"], world["card"], world["people"]
+    _debit(world["client"], world["me"], card, "2026-11-03", 100)
+    admin = people("Ad", "X")
+    sw_share(db, card, admin["id"], "admin", world["me"]["id"])
+    before = _tables(db, card)
+    real = statement_dates.lock
+    calls = []
+
+    def demoted_while_waiting(session, card_id):
+        calls.append(card_id)
+        other = SessionLocal()
+        try:
+            sql = ("UPDATE account_shares SET role = 'editor'" if change == "demote"
+                   else "DELETE FROM account_shares")
+            other.execute(text(f"{sql} WHERE account_id = :c AND user_id = :u"),
+                          {"c": card, "u": admin["id"]})
+            other.commit()
+        finally:
+            other.close()
+        return real(session, card_id)
+
+    monkeypatch.setattr(statement_dates, "lock", demoted_while_waiting)
+    r = _dates(world, "2026-11-02", {"close": "2026-11-04", "dry_run": False}, who=admin,
+               key=str(uuid.uuid4()))
+    assert calls == [card]
+    assert (r.status_code, r.json()) == (404, {"detail": "Account not found"})
+    after = _tables(db, card)
+    assert after == before
+    assert _closes(db, card) == {}
+    db.rollback()
+    assert db.execute(text("SELECT count(*) FROM idempotency_keys WHERE user_id = :u"),
+                      {"u": admin["id"]}).scalar() == 0
+    db.rollback()

@@ -775,7 +775,9 @@ def change_statement_dates(
     without ``accept_history_shift`` is refused when a reconciled or paid
     statement would hold other rows or another total (``needs_acknowledgement``).
     The access check runs before the key is taken or replayed, so a replay is a
-    404 too for a caller who no longer manages the card.
+    404 too for a caller who no longer manages the card. It runs again once the
+    card's lock is held, so a caller demoted while the save waited gets the 404
+    and nothing is written.
     """
     from app.services import statement_dates
 
@@ -784,6 +786,10 @@ def change_statement_dates(
     except ValueError:
         day = None
     card, entry_ids = statement_dates.lock(db, card.id)
+    # A demotion or a revoke may have committed while the save waited for the locks:
+    # check access again on what stands now, with the same 404 as no access.
+    if account_role(current_user, card) not in MANAGE_ROLES:
+        raise HTTPException(status_code=404, detail="Account not found")
     given = body.model_fields_set
     proposal = statement_dates.plan(
         db, card, day, today=manila_today(),
