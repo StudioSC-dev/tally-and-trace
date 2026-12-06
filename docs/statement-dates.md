@@ -80,11 +80,14 @@ Answers:
   - a printed due would not be after its new close, or would be out of order with
     the statements before and after it;
   - a printed due, minimum due or reconciliation is already stored on the new close;
-  - a card installment row standing for the moved month's occurrence was posted
-    after the new close, whatever its own date (an occurrence with an explicit
-    forced date is exempt; a row linked to the installment by hand, with no
-    `occurrence_date`, is checked when it is on the old close, though it is never
-    re-dated);
+  - a card installment row on the old close was posted after the new close, or
+    another row standing for the moved month's occurrence would leave the
+    statement because of its posting date (posted after the new close and on or
+    before the old one, and not before its own date); a row the edit leaves on
+    the same statement, or moves onto it (a close moved later), is not refused.
+    An occurrence with an explicit forced date is exempt; a row linked to the
+    installment by hand, with no `occurrence_date`, is checked when it is on the
+    old close, though it is never re-dated;
   - an explicit forced date on a neighbouring installment payment would be out of
     order with the new close;
   - a re-dated row would fall outside the record dates;

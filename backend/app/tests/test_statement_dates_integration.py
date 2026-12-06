@@ -1527,3 +1527,40 @@ def test_statement_reads_keep_the_printed_due_when_a_close_moves_after_the_store
     nov = [p for p in payables if p["statement_close"].date() == date(2026, 11, 2)]
     assert [(p["date"].date(), float(p["amount"]), p.get("overdue")) for p in nov] == [
         (date(2026, 12, 10), -300, None)], payables
+
+
+def test_installment_row_whose_statement_the_posting_does_not_change_saves(world):
+    """An unforced Oct 5 occurrence, its row dated Oct 4 and posted Oct 8: on Nov 5's
+    statement under a close of Oct 5 or Oct 6. Moving the close later to Oct 6 and
+    back to Oct 5 leaves it there, so both save and the row is untouched. A row
+    posted Oct 6 joins October's statement when its close moves later to Oct 7:
+    not posted after the new close, so that saves too."""
+    from app.tests.test_installment_redate import _txn
+
+    db, me = world["db"], world["me"]
+    card = _account(world["client"], me, "Card five", "credit", 0, billing_cycle_start=5,
+                    days_until_due_date=21, credit_limit=200_000)
+    entry = _installment(db, me, card, date(2026, 12, 5))
+    row = _txn(db, me, card, date(2026, 10, 4), entry=entry, occurrence=datetime(2026, 10, 5))
+
+    def posted(day):
+        db.execute(text("UPDATE transactions SET posting_date = :p WHERE id = :t"),
+                   {"p": datetime.combine(day, time(2)), "t": row})  # 10:00 in Manila
+        db.commit()
+
+    posted(date(2026, 10, 8))
+    rows = _tables(db, card)["rows"]
+    report = _save(world, "2026-10-05", {"close": "2026-10-06"}, card=card)
+    assert (report["moved_rows"], report["redated_installment_rows"]) == ([], [])
+    assert _closes(db, card) == {(2026, 10): date(2026, 10, 6)}
+    report = _save(world, "2026-10-06", {"close": None}, card=card)
+    assert (report["moved_rows"], report["redated_installment_rows"]) == ([], [])
+    assert _closes(db, card) == {}
+    assert _tables(db, card)["rows"] == rows
+
+    posted(date(2026, 10, 6))
+    report = _save(world, "2026-10-05", {"close": "2026-10-07"}, card=card)
+    assert [(m["transaction_id"], m["from_close"], m["to_close"])
+            for m in report["moved_rows"]] == [(row, "2026-11-05", "2026-10-07")]
+    assert report["redated_installment_rows"] == []
+    assert _txn_dates(db, [row])[row] == (date(2026, 10, 4), date(2026, 10, 5))
