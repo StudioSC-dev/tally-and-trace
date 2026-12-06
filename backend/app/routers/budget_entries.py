@@ -821,29 +821,19 @@ def _is_card(account: Optional[Account]) -> bool:
     return account is not None and account.account_type == AccountType.CREDIT
 
 
-@router.put("/{entry_id}", response_model=BudgetEntryOut)
-def update_budget_entry(
-    entry_id: int,
-    entry_update: BudgetEntryUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
-    # Locked and refreshed before its checks and its tag-link writes (STU-226), so
-    # an edit and a concurrent materialize or delete of the entry take turns.
-    entry = locking.lock_entry(db, entry_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail="Budget entry not found")
-    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
-        raise HTTPException(status_code=404, detail="Budget entry not found")
+def apply_budget_entry_update(db: Session, entry: BudgetEntry, changes: dict,
+                              current_user: User) -> None:
+    """Validate an edit and set it on ``entry``, as ``PUT /budget-entries/{id}``
+    does after its access and stale-copy checks.
+
+    ``changes`` is ``BudgetEntryUpdate.dict(exclude_unset=True)`` without
+    ``expected_updated_at`` (the caller's stale-copy guard); it is copied, not
+    changed. The caller has locked ``entry`` (``locking.lock_entry``) and
+    checked that ``current_user`` may edit it. Nothing is locked, flushed or
+    committed here: the caller commits, or on an HTTPException leaves the
+    session uncommitted (some fields may already be set on the row)."""
     owner = entry.user
-    prospective_data = entry_update.dict(exclude_unset=True)
-    # The stale-copy guard, after the edit check so a caller who cannot edit
-    # gets 404 and learns nothing. Popped so it is never set on the row.
-    if "expected_updated_at" in prospective_data:
-        expected = prospective_data.pop("expected_updated_at")
-        if _as_utc(expected) != _as_utc(entry.updated_at):
-            raise HTTPException(status_code=409, detail=STALE_COPY_MESSAGE)
+    prospective_data = dict(changes)
     _refuse_changed_dates(entry, prospective_data)
     # The creator's private references, which a non-creator is never shown:
     # any request naming one is refused, null included (clearing is a change),
@@ -853,7 +843,7 @@ def update_budget_entry(
         raise HTTPException(
             status_code=400,
             detail="Only the recurring entry's creator can change its category or allocation")
-    # Tags: the caller's own only, on an entry they may edit (checked above).
+    # Tags: the caller's own only, on an entry they may edit (checked by the caller).
     tag_ids = prospective_data.pop("tag_ids", None)
     if tag_ids is not None:
         tag_ids = own_tag_ids(db, current_user, tag_ids)
@@ -1012,6 +1002,31 @@ def update_budget_entry(
     db.add(entry)
     if tag_ids is not None:
         replace_own_tags(db, BudgetEntry, entry.id, current_user, tag_ids)
+
+
+@router.put("/{entry_id}", response_model=BudgetEntryOut)
+def update_budget_entry(
+    entry_id: int,
+    entry_update: BudgetEntryUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    # Locked and refreshed before its checks and its tag-link writes (STU-226), so
+    # an edit and a concurrent materialize or delete of the entry take turns.
+    entry = locking.lock_entry(db, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    prospective_data = entry_update.dict(exclude_unset=True)
+    # The stale-copy guard, after the edit check so a caller who cannot edit
+    # gets 404 and learns nothing. Popped so it is never set on the row.
+    if "expected_updated_at" in prospective_data:
+        expected = prospective_data.pop("expected_updated_at")
+        if _as_utc(expected) != _as_utc(entry.updated_at):
+            raise HTTPException(status_code=409, detail=STALE_COPY_MESSAGE)
+    apply_budget_entry_update(db, entry, prospective_data, current_user)
     db.commit()
     db.refresh(entry)
     return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
