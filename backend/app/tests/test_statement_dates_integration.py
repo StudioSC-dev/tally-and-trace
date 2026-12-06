@@ -1327,3 +1327,30 @@ def test_statement_list_keeps_every_balance_when_a_close_moves_after_the_store_r
     monkeypatch.setattr(statements_store, "read_card_rows", real)
     listed = {s["close_date"]: float(s["balance"]) for s in _listed(world)}
     assert (listed.get("2026-10-01"), listed.get("2026-11-02")) == (100, 600), listed
+
+
+def test_installment_row_dated_before_the_close_and_posted_after_the_new_close_refused(world):
+    """An unforced Oct 5 occurrence, its row dated Oct 4 and posted by the bank on
+    Oct 5: it is on the Oct 5 statement. Moving the close to Oct 3 would put it on
+    November's, so the posting-date check refuses it, though the row is not on the
+    old close."""
+    from app.tests.test_installment_redate import _txn
+
+    db, me = world["db"], world["me"]
+    card = _account(world["client"], me, "Card five", "credit", 0, billing_cycle_start=5,
+                    days_until_due_date=21, credit_limit=200_000)
+    entry = _installment(db, me, card, date(2026, 12, 5))
+    row = _txn(db, me, card, date(2026, 10, 4), entry=entry, occurrence=datetime(2026, 10, 5))
+    db.execute(text("UPDATE transactions SET posting_date = :p WHERE id = :t"),
+               {"p": datetime(2026, 10, 5, 2), "t": row})  # Oct 5, 10:00 in Manila
+    db.commit()
+    assert _txn_dates(db, [row])[row] == (date(2026, 10, 4), date(2026, 10, 5))
+    before = _tables(db, card)
+    for dry_run in (True, False):
+        r = _dates(world, "2026-10-05", {"close": "2026-10-03", "dry_run": dry_run}, card=card)
+        assert r.status_code == 409, r.text
+        assert r.json()["refused"] is True
+        assert any(f"Installment payment {row} was posted on Oct 5, 2026" in x
+                   for x in r.json()["reasons"]), r.json()["reasons"]
+    assert _tables(db, card) == before
+    assert _closes(db, card) == {}

@@ -29,7 +29,8 @@ editing the close moves this one. Each actual close is stored per card and month
    statement's period, total and line count, and each row that changes statement.
 4. Refusals (409, the savepoint rolled back): a printed due not after its new
    close or out of order with its neighbours (``due_override_conflicts``); a
-   moved row's target already taken; a re-dated row posted after its new close;
+   moved row's target already taken; any linked row of the moved month's
+   occurrence (whatever its own date) posted after its new close;
    an explicit forced date on a neighbouring occurrence out of order with the
    new close (``payment_dates.in_order``); a new date outside the record dates;
    and, on a save without ``accept_history_shift``, a reconciled or paid closed
@@ -365,12 +366,16 @@ def _redate_installments(db: Session, card: Account, entry_ids: List[int], propo
                 if canon(day).date() not in (nominal, old):
                     continue
                 txn = db.get(Transaction, txn_id)
-                if (txn is None or txn.account_id != card.id
-                        or canon(txn.transaction_date).date() != old):
+                if txn is None or txn.account_id != card.id:
                     continue
-                if (txn.occurrence_date is not None
-                        and canon(txn.occurrence_date).date() != nominal):
-                    continue
+                on_old = canon(txn.transaction_date).date() == old
+                if txn.occurrence_date is not None:
+                    # Every row standing for this month's occurrence, whatever its own
+                    # date: one dated before the close can still be posted after it.
+                    if canon(txn.occurrence_date).date() != nominal:
+                        continue
+                elif not on_old:
+                    continue  # linked by hand: only a row on the old close is this month's
                 if (txn.is_posted and txn.posting_date is not None
                         and manila_day(txn.posting_date) > new):
                     result.reasons.append(
@@ -378,9 +383,10 @@ def _redate_installments(db: Session, card: Account, entry_ids: List[int], propo
                         f"{_text(manila_day(txn.posting_date))}, after the new close "
                         f"{_text(new)}")
                     continue
-                if txn.occurrence_date is None:
-                    # Linked by hand, standing for no occurrence: checked above, never
-                    # re-dated (which occurrence it pays is not known).
+                if txn.occurrence_date is None or not on_old:
+                    # Linked by hand, standing for no occurrence (which occurrence it
+                    # pays is not known), or dated off the close: checked above, never
+                    # re-dated.
                     continue
                 try:
                     refuse_record_date(new)
