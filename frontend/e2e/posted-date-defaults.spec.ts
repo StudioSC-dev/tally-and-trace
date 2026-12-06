@@ -284,6 +284,12 @@ const amountOf = (dialog: Locator): Locator => dialog.locator('#transaction-amou
 const descriptionOf = (dialog: Locator): Locator => dialog.getByPlaceholder('Add notes about this transaction')
 const confirmOf = (page: Page): Locator => page.getByTestId('confirm-dialog')
 const toasts = (page: Page): Locator => page.getByTestId('save-toast')
+/** The save outbox's unsettled entries, from its localStorage mirror (`outboxStorageKey`, STU-605): queued but unsent saves count. */
+const queuedSaves = (page: Page): Promise<number> =>
+  page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as { entries: unknown[] }).entries.length : 0
+  }, `tt.outbox.v1.${user.id}`)
 
 async function pickAccount(dialog: Locator, name: string): Promise<void> {
   await chooseAccount(dialog, 'account_id', name)
@@ -614,8 +620,10 @@ test('a future posting date asks too', async ({ page }) => {
     const dialog = await openAdd(page)
     await fillPosted(dialog, { description: 'Monthly thing', date: TODAY, posting: '2026-11-25' })
     await dialog.getByTestId('repeat-toggle').check()
+    await expect.poll(() => queuedSaves(page), 'the earlier save has settled').toBe(0)
     const confirm = await expectConfirmAfter(page, api, addButton(dialog), before)
     await expect(page.locator('[data-testid="save-toast"]').filter({ hasText: 'Monthly thing' })).toHaveCount(0)
+    expect(await queuedSaves(page), 'nothing queued before Save anyway').toBe(0)
     await confirm.getByTestId('confirm-dialog-confirm').click()
     await expect.poll(() => api.count('POST', '/transactions/repeating')).toBe(1)
     expect(writesSent(api), 'exactly one write').toBe(before + 1)
@@ -627,7 +635,9 @@ test('a future posting date asks too', async ({ page }) => {
     const dialog = await openEdit(page, 'Stored posting')
     await postingDate(dialog).fill('2026-11-25')
     await dialog.getByTestId('repeat-toggle').check()
+    await expect.poll(() => queuedSaves(page), 'the earlier save has settled').toBe(0)
     const confirm = await expectConfirmAfter(page, api, saveChanges(dialog), before)
+    expect(await queuedSaves(page), 'nothing queued before Save anyway').toBe(0)
     await confirm.getByTestId('confirm-dialog-confirm').click()
     await expect.poll(() => api.count('POST', `/transactions/${STORED.id}/repeat`)).toBe(1)
     expect(writesSent(api), 'exactly one write').toBe(before + 1)

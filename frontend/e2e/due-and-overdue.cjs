@@ -8,8 +8,8 @@
 //   (a) the dashboard is read-only: no Mark paid anywhere, a plain-text missed
 //       count, view-only detail dialogs; a recurring entry is still deletable
 //       from Allocations
-//   (b) the section lists recurring, missed and pending rows with the right
-//       buttons; a row due today is listed once
+//   (b) the section starts collapsed (STU-687) and lists recurring, missed and
+//       pending rows with the right buttons; a row due today is listed once
 //   (c) Mark paid on a cash expense records it and clears the row
 //   (d) Charged then Posted on a card subscription: one pending debit, then
 //       exactly one posted row
@@ -202,16 +202,25 @@ const inputReady = async (page, ms = 10000) => {
   }
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
-/** Signs in and opens Transactions with the section loaded. */
-async function openDue(browser, u) {
+/** Signs in and opens Transactions with the section loaded and expanded (`expand: false` leaves it as it opens). */
+async function openDue(browser, u, { expand = true } = {}) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, u)
-  await openTransactions(page)
+  await openTransactions(page, { expand })
   return { ctx, page }
 }
-async function openTransactions(page) {
+/** The card opens collapsed, its tabs and their counts unmounted (STU-687): it is expanded before its rows are read. */
+async function openTransactions(page, { expand = true } = {}) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
+  if (expand) await expandDue(page)
+  else await settle(page)
+}
+/** Expands the card if it is collapsed, then waits for its counts. */
+async function expandDue(page) {
+  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
+  await page.locator('[data-testid="due-section-toggle"]').waitFor()
+  if (await collapsed.count()) await collapsed.click()
   await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
@@ -336,10 +345,13 @@ async function dashboardReadOnly(browser) {
 async function listing(browser) {
   console.log('\n=== (b) the section lists recurring, missed and pending rows with the right buttons')
   const w = await seed()
-  const { ctx, page } = await openDue(browser, w.u)
+  const { ctx, page } = await openDue(browser, w.u, { expand: false })
   const toggle = page.locator('[data-testid="due-section-toggle"]')
   const list = page.locator('[data-testid="due-list"]')
-  check('(b) the section starts open', await toggle.getAttribute('aria-expanded'), 'true')
+  // STU-687: the card starts collapsed, with no tabs and no list, until it is opened.
+  check('(b) the section starts collapsed', [await toggle.getAttribute('aria-expanded'), await page.locator('[data-testid="due-tabs"]').count(), await list.count()], ['false', 0, 0])
+  await expandDue(page)
+  check('(b) the toggle opens it', await toggle.getAttribute('aria-expanded'), 'true')
   const all = await allDueRows(page)
   check('(b) the count is the number of rows over every page', Number(await page.locator('[data-testid="due-count"]').textContent()), all.length)
   check('(b) the first page has at most 3 rows, and a pager only past 3', [await page.locator('[data-testid="due-row"]').count(), await hasPager(page)],
@@ -634,8 +646,11 @@ async function postingDefaultDay(browser) {
     // until the section has its count. No screen loader ever shields input (STU-605).
     const overlays = () => page.locator('[data-testid="busy-overlay"]').count()
     const ready = () => page.evaluate(() => (document.querySelector('[data-testid="due-count"]')?.textContent ?? '…') !== '…')
+    // The card opens collapsed, its count unmounted (STU-687): it is expanded as soon as its toggle is there.
+    const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
     let settled = 0
     while (!(await ready()) && settled < 3000) {
+      if (await collapsed.count()) await collapsed.click()
       await page.waitForTimeout(40)
       await page.clock.runFor(100)
       settled += 100
@@ -830,9 +845,11 @@ async function pausedEntry(browser) {
   await page.goto(`${stack.webUrl}/allocations`)
   await page.locator('[data-testid^="kind-section-"]').first().waitFor()
   await page.locator('[data-testid="kind-section-cash"] article').filter({ has: page.getByText('Gym', { exact: true }) }).click()
-  await page.getByRole('button', { name: 'Paused', exact: true }).waitFor()
+  // The entry form's status toggle; the page's status filters have "Paused" buttons too.
+  const pausedToggle = page.locator('form').getByRole('button', { name: 'Paused', exact: true })
+  await pausedToggle.waitFor()
   check('(i) no resume note while paused', await page.locator('[data-testid="recurring-resume-note"]').count(), 0)
-  await page.getByRole('button', { name: 'Paused', exact: true }).click()
+  await pausedToggle.click()
   check('(i) the skip note shows on resume', await page.locator('[data-testid="recurring-resume-note"]').count(), 1)
   const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/budget-entries/${w.gym.id}`))
   await page.getByRole('button', { name: 'Update recurring entry' }).click()
@@ -1684,12 +1701,9 @@ async function postedHintEditForm(browser) {
     else document.addEventListener('DOMContentLoaded', start, { once: true })
   })
   await uiLogin(page, u)
-  await page.goto(`${stack.webUrl}/transactions`)
-  const article = page.locator('article[data-transaction-id]').filter({ hasText: 'E7 Charge' }).first()
-  await article.waitFor()
-  await settle(page)
-  await article.click()
-  await page.getByRole('button', { name: 'Edit transaction', exact: true }).click()
+  // The row is dated yesterday, which on the 1st is last month and off the list's month, so its Edit form is opened by
+  // its link (`?edit=`), the same form a row click opens.
+  await page.goto(`${stack.webUrl}/transactions?edit=${row.id}`)
   const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Edit transaction', exact: true }) })
   await modal.waitFor()
   await settle(page)
