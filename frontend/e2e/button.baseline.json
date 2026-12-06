@@ -1347,6 +1347,14 @@
             "look": ""
           },
           {
+            "name": "BPI PayrollCheckingPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": ""
+          },
+          {
             "name": "Mark paid",
             "height": 38,
             "icons": 0,
@@ -1363,7 +1371,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePaid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -1954,6 +1962,15 @@
             "floored": true
           },
           {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Charged",
             "height": 38,
             "icons": 0,
@@ -1981,7 +1998,7 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
@@ -4412,6 +4429,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -4493,6 +4511,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -4574,6 +4593,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4654,6 +4674,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4734,6 +4755,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4814,6 +4836,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4894,6 +4917,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -5124,6 +5148,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -5205,6 +5230,7 @@
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -11965,6 +11991,7 @@
           "1",
           "Next",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -13601,6 +13628,14 @@
             "look": ""
           },
           {
+            "name": "BPI PayrollCheckingPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": ""
+          },
+          {
             "name": "Mark paid",
             "height": 38,
             "icons": 0,
@@ -13617,7 +13652,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePaid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -14192,6 +14227,15 @@
             "floored": true
           },
           {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Charged",
             "height": 44,
             "icons": 0,
@@ -14219,7 +14263,7 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
@@ -16623,6 +16667,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -16706,6 +16751,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -16789,6 +16835,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16871,6 +16918,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16953,6 +17001,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -17035,6 +17084,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -17117,6 +17167,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -17351,6 +17402,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -17434,6 +17486,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -24101,6 +24154,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
