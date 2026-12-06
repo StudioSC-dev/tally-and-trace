@@ -256,6 +256,32 @@ def test_an_apply_replays_its_answer_for_the_same_key(world):
     assert other.status_code == 422  # the same key for another body
 
 
+@pytest.mark.parametrize("change", ["demoted to viewer", "share deleted"])
+def test_a_replay_after_losing_admin_is_404(world, change):
+    """The card's access check runs before a key is replayed, not only on a first call."""
+    db, card, people, me = world["db"], world["card"], world["people"], world["me"]
+    admin = people("Ada", "Admin")
+    share = sw_share(db, card, admin["id"], "admin", me["id"])
+    key = str(uuid.uuid4())
+    first = _post(world, _apply(), who=admin, key=key)
+    assert first.status_code == 200, first.text
+    assert _day(db, card) == 15
+
+    if change == "demoted to viewer":
+        db.execute(text("UPDATE account_shares SET role = 'viewer' WHERE id = :s"), {"s": share})
+    else:
+        db.execute(text("DELETE FROM account_shares WHERE id = :s"), {"s": share})
+    db.commit()
+    # Another user moves the day on, so a replay that ran the change would show.
+    assert _post(world, _apply(16)).status_code == 200
+    assert _day(db, card) == 16
+
+    again = _post(world, _apply(), who=admin, key=key)
+    assert again.status_code == 404, again.text
+    assert again.json() == {"detail": "Account not found"}
+    assert _day(db, card) == 16
+
+
 def test_a_refused_apply_keeps_its_key_free(world):
     db, card = world["db"], world["card"]
     _materialise(world)
