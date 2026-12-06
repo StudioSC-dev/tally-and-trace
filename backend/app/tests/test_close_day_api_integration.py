@@ -7,12 +7,14 @@ fixtures are those of ``test_close_day_change``. Skips without a database.
 """
 import json
 import threading
+import time
 import uuid
 from datetime import date
 
 import pytest
 from sqlalchemy import text
 
+from app.core.idempotency import request_hash
 from app.tests.conftest import API, sw_db_reachable, sw_share
 from app.tests import test_close_day_change as base
 from app.tests import test_installment_close_integration as race
@@ -212,6 +214,31 @@ def test_an_invalid_body_is_422(world, body):
     assert _snapshot(world["db"], world["card"]) == before
 
 
+def test_an_invalid_body_is_422_whoever_asks(world):
+    """The body is checked before the card: a viewer, a stranger and an owner on a
+    non-card get the 422 an owner gets, not a 404 or a 400."""
+    db, card, people, me = world["db"], world["card"], world["people"], world["me"]
+    viewer, stranger = people("Vic", "Viewer"), people("Sam", "Stranger")
+    sw_share(db, card, viewer["id"], "viewer", me["id"])
+    checking = world["client"].post(f"{API}/accounts/", json={
+        "name": "Bank", "account_type": "checking", "balance": 10}, headers=me["headers"]).json()
+    before = _snapshot(db, card)
+    for who, target in ((viewer, card), (stranger, card), (me, checking["id"])):
+        r = _post(world, {"close_day": 0}, who=who, card=target, key=str(uuid.uuid4()))
+        assert r.status_code == 422, (who["id"], target, r.status_code, r.text)
+        assert [e["loc"] for e in r.json()["detail"]] == [["body", "close_day"]], r.text
+    assert _snapshot(db, card) == before
+
+
+def test_a_malformed_card_id_is_one_422(world):
+    """A path id that is not a number is reported once."""
+    r = world["client"].post(f"{API}/cards/abc/closing-day", json=_apply(),
+                             headers={**world["me"]["headers"],
+                                      "Idempotency-Key": str(uuid.uuid4())})
+    assert r.status_code == 422, r.text
+    assert [e["loc"] for e in r.json()["detail"]] == [["path", "account_id"]], r.text
+
+
 # --- AC4: a history shift is refused unless accepted ------------------------------------------
 
 def test_apply_without_accept_history_shift_is_refused_with_the_report(world):
@@ -254,6 +281,50 @@ def test_an_apply_replays_its_answer_for_the_same_key(world):
     assert _day(db, card) == 15
     other = _post(world, _apply(16), key=key)
     assert other.status_code == 422  # the same key for another body
+
+
+@pytest.mark.parametrize("change", ["demoted to viewer", "share deleted"])
+def test_a_replay_after_losing_admin_is_404(world, change):
+    """The card's access check runs before a key is replayed, not only on a first call."""
+    db, card, people, me = world["db"], world["card"], world["people"], world["me"]
+    admin = people("Ada", "Admin")
+    share = sw_share(db, card, admin["id"], "admin", me["id"])
+    key = str(uuid.uuid4())
+    first = _post(world, _apply(), who=admin, key=key)
+    assert first.status_code == 200, first.text
+    assert _day(db, card) == 15
+
+    if change == "demoted to viewer":
+        db.execute(text("UPDATE account_shares SET role = 'viewer' WHERE id = :s"), {"s": share})
+    else:
+        db.execute(text("DELETE FROM account_shares WHERE id = :s"), {"s": share})
+    db.commit()
+    # Another user moves the day on, so a replay that ran the change would show.
+    assert _post(world, _apply(16)).status_code == 200
+    assert _day(db, card) == 16
+
+    again = _post(world, _apply(), who=admin, key=key)
+    assert again.status_code == 404, again.text
+    assert again.json() == {"detail": "Account not found"}
+    assert _day(db, card) == 16
+
+
+def test_a_replay_answers_an_owner_after_the_card_became_another_type(world):
+    """The card-type check guards a new change only: the stored answer still replays,
+    byte for byte; a fresh key is the 400."""
+    db, card = world["db"], world["card"]
+    key = str(uuid.uuid4())
+    first = _post(world, _apply(), key=key)
+    assert first.status_code == 200, first.text
+    db.execute(text("UPDATE accounts SET account_type = 'checking' WHERE id = :c"), {"c": card})
+    db.commit()
+
+    again = _post(world, _apply(), key=key)
+    assert again.status_code == 200, again.text
+    assert again.content == first.content
+    fresh = _post(world, _apply(16), key=str(uuid.uuid4()))
+    assert fresh.status_code == 400, fresh.text
+    assert _day(db, card) == 15
 
 
 def test_a_refused_apply_keeps_its_key_free(world):
@@ -378,3 +449,52 @@ def test_an_apply_waits_for_a_create_holding_the_card_then_runs_again(world, eng
     again = _post(world, _apply())
     assert again.status_code == 200 and len(again.json()["entries"]) == 2, again.text
     assert json.loads(again.text)["changed"] is True
+
+
+def test_a_wait_on_a_held_key_rechecks_access(world, engine, holder):
+    """Another request holds the admin's key; the admin's request waits on it. The
+    admin loses the card and the holder rolls back: the waiting request takes the
+    key, and the access check, run after the wait, is a 404 with nothing changed."""
+    db, card, people, me = world["db"], world["card"], world["people"], world["me"]
+    admin = people("Ada", "Admin")
+    share = sw_share(db, card, admin["id"], "admin", me["id"])
+    key, body = str(uuid.uuid4()), _apply()
+    holder.execute(text(
+        "INSERT INTO idempotency_keys (user_id, key, route, request_hash) "
+        "VALUES (:u, :k, :r, :h)"),
+        {"u": admin["id"], "k": key, "r": f"POST {API}/cards/{card}/closing-day",
+         "h": request_hash(json.dumps(body).encode())})
+    holder_pid = holder.execute(text("SELECT pg_backend_pid()")).scalar()
+    outcome = {}
+
+    def run():
+        try:
+            outcome["result"] = _post(world, body, who=admin, key=key)
+        except BaseException as exc:  # re-raised in the test thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    try:
+        worker.start()
+        deadline, blocked = time.monotonic() + 10, False
+        with engine.connect() as probe:
+            while not blocked and worker.is_alive() and time.monotonic() < deadline:
+                blocked = bool(probe.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE pg_blocking_pids(pid) @> ARRAY[CAST(:h AS integer)]"),
+                    {"h": holder_pid}).scalar())
+                probe.rollback()
+                time.sleep(0.05)
+        assert blocked, ("the request did not wait on the held key", outcome)
+        db.execute(text("DELETE FROM account_shares WHERE id = :s"), {"s": share})
+        db.commit()
+    finally:
+        holder.rollback()
+        worker.join(JOIN_TIMEOUT)
+    assert not worker.is_alive(), "the request did not finish"
+    if "error" in outcome:
+        raise outcome["error"]
+    r = outcome["result"]
+    assert r.status_code == 404, r.text
+    assert r.json() == {"detail": "Account not found"}
+    assert _day(db, card) == 14

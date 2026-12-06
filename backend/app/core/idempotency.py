@@ -22,6 +22,9 @@ How it works (one dependency, ``idempotency``, and one call, ``finish``):
   running the handler. The same key on another route, or with another body, is a
   422. Keys are per user.
 - The daily job deletes rows older than ``RETENTION`` (``purge_expired``).
+- ``idempotency_deferred`` is the same dependency for a route that checks access
+  before it replays (STU-829): a stored answer comes back as ``Idempotency.replay``,
+  no key held, for the handler to return once its check passes.
 
 ``OUTBOX_ENDPOINTS`` lists every route the frontend's save outbox (PERF-10) sends
 with a key; a test fails when one of them lacks the ``idempotency`` dependency.
@@ -69,11 +72,14 @@ class IdempotentReplay(Exception):
 
 
 class Idempotency:
-    """What the dependency hands a handler: the key it holds, or none."""
+    """What the dependency hands a handler: the key it holds, or none; from
+    ``idempotency_deferred``, the stored answer to replay instead (``replay``)."""
 
-    def __init__(self, user_id: Optional[int] = None, key: Optional[uuid.UUID] = None):
+    def __init__(self, user_id: Optional[int] = None, key: Optional[uuid.UUID] = None,
+                 replay: Optional[Response] = None):
         self.user_id = user_id
         self.key = key
+        self.replay = replay
 
     @property
     def active(self) -> bool:
@@ -110,16 +116,9 @@ async def _raw_body(request: Request) -> bytes:
     return await request.body()
 
 
-def idempotency(
-    request: Request,
-    body: bytes = Depends(_raw_body),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-    idempotency_key: Optional[str] = Header(
-        None, alias="Idempotency-Key",
-        description="A UUID the client makes once per save and repeats on every retry."),
-) -> Idempotency:
-    """Take the request's idempotency key, or replay the answer it already has."""
+def _take(request: Request, body: bytes, db: Session, current_user: User,
+          idempotency_key: Optional[str]) -> Idempotency | Response:
+    """The held key (or none), or the stored answer the key already has."""
     if idempotency_key is None:
         return Idempotency()
     try:
@@ -143,14 +142,47 @@ def idempotency(
         .where(IdempotencyKey.user_id == current_user.id, IdempotencyKey.key == key)
     ).first()
     if row is None:  # purged between the two statements: take it as new
-        return idempotency(request, body, db, current_user, idempotency_key)
+        return _take(request, body, db, current_user, idempotency_key)
     if row.route != route or row.request_hash != digest:
         raise HTTPException(
             status_code=422,
             detail="This Idempotency-Key was already used for a different request")
     if row.status_code is None:  # never stored by a finished create: not a replayable answer
         raise HTTPException(status_code=409, detail="This request is still being processed")
-    raise IdempotentReplay(_response(row.status_code, row.response_json, row.response_headers))
+    return _response(row.status_code, row.response_json, row.response_headers)
+
+
+def idempotency(
+    request: Request,
+    body: bytes = Depends(_raw_body),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idempotency_key: Optional[str] = Header(
+        None, alias="Idempotency-Key",
+        description="A UUID the client makes once per save and repeats on every retry."),
+) -> Idempotency:
+    """Take the request's idempotency key, or replay the answer it already has."""
+    taken = _take(request, body, db, current_user, idempotency_key)
+    if isinstance(taken, Response):
+        raise IdempotentReplay(taken)
+    return taken
+
+
+def idempotency_deferred(
+    request: Request,
+    body: bytes = Depends(_raw_body),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idempotency_key: Optional[str] = Header(
+        None, alias="Idempotency-Key",
+        description="A UUID the client makes once per save and repeats on every retry."),
+) -> Idempotency:
+    """``idempotency``, but a stored answer is handed over as ``replay`` (no key held)
+    for the handler to return after its access check (STU-829)."""
+    taken = _take(request, body, db, current_user, idempotency_key)
+    if isinstance(taken, Response):
+        return Idempotency(replay=taken)
+    return taken
 
 
 def finish(
