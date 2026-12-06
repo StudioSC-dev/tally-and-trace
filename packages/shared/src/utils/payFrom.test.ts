@@ -108,6 +108,19 @@ describe('restoreMarkPaidDraft', () => {
     expect(restore({ occurrenceDate: '2027-01-05' })).toEqual({ occurrenceDate: null, day: null, amount: null, pick: null, makeEntryAccount: false })
   })
 
+  it('restores a pick that is now the entry account as the entry account, unticked', () => {
+    expect(restore({ account_id: 1, charge_currency: 'PHP', amount: '800' })).toEqual({
+      occurrenceDate: '2026-11-05', day: '2026-11-07', amount: '800', pick: null, makeEntryAccount: false,
+    })
+  })
+
+  it('restores nothing of the draft when its pick is now the entry account and the occurrence is gone', () => {
+    // The entry moved to the picked account and the occurrence was recorded elsewhere, both before Edit.
+    expect(restore({ occurrenceDate: '2027-01-05', account_id: 1, charge_currency: 'PHP', amount: '800' })).toEqual({
+      occurrenceDate: null, day: null, amount: null, pick: null, makeEntryAccount: false,
+    })
+  })
+
   it('drops a typed USD amount restored onto a PHP bill', () => {
     expect(restore({ account_id: 9, charge_currency: 'USD', amount: '12.50' }, [1]).amount).toBeNull()
   })

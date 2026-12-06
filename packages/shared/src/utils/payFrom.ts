@@ -69,12 +69,13 @@ export interface PayFromRestored {
 /**
  * What a refused Mark paid draft restores, given the listing as it is now.
  *
- * A draft with no Pay from pick (none, or the entry's own account) restores as it always did.
+ * A draft saved without a Pay from pick restores as it always did.
  * A Pay from draft restores its occurrence, date, amount, pick and checkbox only while the
- * occurrence is still listed and unlinked and the account is still offered. Otherwise the pick
- * and checkbox drop; a listed occurrence stays selected, and a typed amount survives only when
- * the account it now charges has the draft's `charge_currency`. An occurrence no longer listed
- * restores nothing of the draft's, so nothing of it carries to another occurrence.
+ * occurrence is still listed and unlinked, and the account is still offered and not now the
+ * entry's own. Otherwise the pick and checkbox drop; a listed occurrence stays selected, and a
+ * typed amount survives only when the account it now charges has the draft's `charge_currency`.
+ * An occurrence no longer listed restores nothing of the draft's, so nothing of it carries to
+ * another occurrence.
  */
 export function restoreMarkPaidDraft(args: {
   draft: PayFromDraftInput
@@ -93,7 +94,8 @@ export function restoreMarkPaidDraft(args: {
     pick: null,
     makeEntryAccount: false,
   }
-  if (draft.account_id === undefined || draft.account_id === args.entryAccountId) return asSaved
+  // Only a draft saved with a pick carries `account_id`; one that never had a pick restores as it always did.
+  if (draft.account_id === undefined) return asSaved
 
   const occurrence = draft.occurrenceDate === null ? undefined : args.occurrences.find((o) => o.occurrence_date === draft.occurrenceDate)
   if (occurrence === undefined) return { occurrenceDate: null, day: null, amount: null, pick: null, makeEntryAccount: false }
@@ -103,7 +105,9 @@ export function restoreMarkPaidDraft(args: {
     return args.currencies.get(accountId) === draft.charge_currency ? draft.amount : null
   }
 
-  const offered = occurrence.linked === null && args.offeredAccountIds.includes(draft.account_id)
+  // A pick that is now the entry's own account (the entry moved to it) restores as the entry's account, unticked.
+  const offered =
+    occurrence.linked === null && draft.account_id !== args.entryAccountId && args.offeredAccountIds.includes(draft.account_id)
   if (offered) {
     return {
       occurrenceDate: draft.occurrenceDate,
