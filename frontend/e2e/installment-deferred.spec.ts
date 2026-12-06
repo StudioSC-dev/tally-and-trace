@@ -834,10 +834,13 @@ test('deferred_plan_disables_posting_date_and_skips_its_check', async ({ page })
   await expect(posting).toHaveValue('2099-01-01')
   await expect(dialog.getByTestId('future-posted-note')).toBeVisible()
 
-  // On again, Save is not stopped by the posting date: the plan is sent.
+  // On again, Save is not stopped by the posting date: the plan is sent, and the future-date confirmation for a posted
+  // transaction (STU-836) never opens, since a deferred plan sends no transaction.
   await deferToggle(dialog).check()
+  await expect(posting).toBeDisabled()
   await save(dialog)
   await expect.poll(() => plans.length).toBe(1)
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0)
   expect(plans[0].body).toMatchObject({ next_occurrence: '2027-01-05T00:00:00Z', anchor_day: 5 })
   await expect(savedToast(page)).toContainText('Installment plan saved')
   expect(api.count('POST', '/transactions/')).toBe(0)

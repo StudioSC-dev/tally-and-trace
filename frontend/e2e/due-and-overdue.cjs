@@ -20,7 +20,8 @@
 //   (e4) a posting date reads as its Manila day in the list and the account page,
 //       in a browser in Los Angeles and in Manila
 //   (e6) a posted date across a card's close shows a hint in the Mark posted form, and saving is not
-//       blocked; (e7) the edit form shows the same hint; (e8) a statement line posted on another day
+//       blocked; (e7) the edit form shows the same hint, in a Manila browser at midday of the fixture's day, and
+//       saving sends the PUT with no confirmation (STU-836); (e8) a statement line posted on another day
 //       than its own reads "posted <day>"
 //   (f) Mark received on an income: STU-540, the amount is prefilled and an edited one posts
 //   (r) STU-540: a pending-linked income's amount starts blank; untouched omits it, typed is sent
@@ -1666,7 +1667,22 @@ async function postedHintEditForm(browser) {
     account_id: c.acct.id, transaction_type: 'debit', amount: 80, description: 'E7 Charge',
     transaction_date: wire(c.own), is_posted: true, posting_date: `${c.today}T00:00:00Z`,
   })
-  const { ctx, page } = await newPage(browser)
+  // A Manila browser at midday of the fixture's Manila day, so neither date is after the page's today (STU-836). Every
+  // in-app confirmation that opens is counted.
+  const { ctx, page } = await newPage(browser, { timezoneId: 'Asia/Manila' })
+  await page.clock.setFixedTime(new Date(`${c.today}T12:00:00+08:00`))
+  await page.addInitScript(() => {
+    window.__confirmsOpened = 0
+    let open = false
+    const probe = () => {
+      const now = document.querySelector('[data-testid="confirm-dialog"]') !== null
+      if (now && !open) window.__confirmsOpened += 1
+      open = now
+    }
+    const start = () => { new MutationObserver(probe).observe(document.documentElement, { childList: true, subtree: true }); probe() }
+    if (document.documentElement) start()
+    else document.addEventListener('DOMContentLoaded', start, { once: true })
+  })
   await uiLogin(page, u)
   await page.goto(`${stack.webUrl}/transactions`)
   const article = page.locator('article[data-transaction-id]').filter({ hasText: 'E7 Charge' }).first()
@@ -1689,6 +1705,7 @@ async function postedHintEditForm(browser) {
   const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/transactions/${row.id}`))
   await modal.getByRole('button', { name: 'Save changes', exact: true }).click()
   check('(e7) saving is not blocked (200)', (await put).status(), 200)
+  check('(e7) saving opens no confirmation', await page.evaluate(() => window.__confirmsOpened), 0)
   await ctx.close()
 }
 

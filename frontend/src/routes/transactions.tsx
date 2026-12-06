@@ -12,7 +12,7 @@ import type {
 } from '../store/api'
 import { ordinalDay, entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFormProjectedAmount, fieldErrorProps, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, localToday, manilaToday, pageWindow, scheduledRange, postedCycleHint, postingDateField, postingDay, RECORD_DATE_MIN, recordDateError, recordDateMax, relativeEntryDay, rowAmount, toTotal, transactionDate, transactionDescription, transactionStatus, transferAccountFields, withoutError, completionShown, pendingTargets } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
-import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, toWireWallTime } from '@tally-trace/shared'
+import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
@@ -380,6 +380,11 @@ type TransactionDraft = {
   installment?: InstallmentDraft
   editing: DetailedTransaction | null
   postedTouched: boolean
+  /**
+   * Whether the posting date was edited by hand (STU-836): an untouched one follows the transaction date. A draft
+   * kept by an earlier build has none and is treated as edited, so its posting date stays as restored.
+   */
+  postingDateTouched?: boolean
 }
 
 /**
@@ -493,30 +498,35 @@ export function TransactionsPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const createInitialFormState = (overrides: Partial<TransactionFormState> = {}): TransactionFormState => ({
-    account_id: 0,
-    category_id: undefined,
-    allocation_id: undefined,
-    budget_entry_id: undefined,
-    amount: undefined,
-    currency: fallbackCurrency,
-    projected_amount: undefined,
-    projected_currency: fallbackCurrency,
-    original_amount: undefined,
-    original_currency: undefined,
-    exchange_rate: undefined,
-    received_amount: undefined,
-    transfer_fee: undefined,
-    description: '',
-    transaction_type: 'debit',
-    transaction_date: localToday(),
-    posting_date: undefined,
-    is_posted: true,
-    transfer_from_account_id: undefined,
-    transfer_to_account_id: undefined,
-    tag_ids: [],
-    ...overrides,
-  })
+  // A posted entry's posting date starts at its transaction date (STU-836), unless the caller names one (an Edit
+  // passes the stored day, or none).
+  const createInitialFormState = (overrides: Partial<TransactionFormState> = {}): TransactionFormState => {
+    const state: TransactionFormState = {
+      account_id: 0,
+      category_id: undefined,
+      allocation_id: undefined,
+      budget_entry_id: undefined,
+      amount: undefined,
+      currency: fallbackCurrency,
+      projected_amount: undefined,
+      projected_currency: fallbackCurrency,
+      original_amount: undefined,
+      original_currency: undefined,
+      exchange_rate: undefined,
+      received_amount: undefined,
+      transfer_fee: undefined,
+      description: '',
+      transaction_type: 'debit',
+      transaction_date: localToday(),
+      posting_date: undefined,
+      is_posted: true,
+      transfer_from_account_id: undefined,
+      transfer_to_account_id: undefined,
+      tag_ids: [],
+      ...overrides,
+    }
+    return 'posting_date' in overrides || !state.is_posted ? state : { ...state, posting_date: state.transaction_date }
+  }
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<DetailedTransaction | null>(null)
@@ -535,6 +545,9 @@ export function TransactionsPage() {
   // True once the user changes the date or the posted box in this dialog session. The
   // future-date note waits for it, so Edit never shows it for a row as loaded.
   const [postedTouched, setPostedTouched] = useState(false)
+  // True once the user edits or clears the posting date (STU-836). Until then a posted entry's posting date follows
+  // its transaction date. Ticking "Mark as posted" sets it to the transaction date and starts following again.
+  const [postingDateTouched, setPostingDateTouched] = useState(false)
   const [dateErrors, setDateErrors] = useState<{ transaction_date?: string | undefined; posting_date?: string | undefined }>({})
   const transactionDateInput = useRef<HTMLInputElement>(null)
   const postingDateInput = useRef<HTMLInputElement>(null)
@@ -1795,13 +1808,14 @@ export function TransactionsPage() {
 
   // The "Mark as posted" box and a future Transaction Date share this: the amount fields
   // swap with the posted state.
+  // Ticking it sets the posting date to the transaction date, which it then follows (STU-836).
   const setPostedState = (checked: boolean) => {
-    const today = localToday()
     setFieldErrors((prev) => withoutErrors(prev, ['amount', 'projected_amount', 'received_amount']))
+    if (checked) setPostingDateTouched(false)
     setFormData((prev) => ({
       ...prev,
       is_posted: checked,
-      posting_date: checked ? prev.posting_date ?? today : undefined,
+      posting_date: checked ? prev.transaction_date : undefined,
       amount: checked ? prev.amount ?? prev.projected_amount : prev.amount,
     }))
   }
@@ -1811,6 +1825,7 @@ export function TransactionsPage() {
     resetAutofill()
     setEditingTransaction(null)
     setPostedTouched(false)
+    setPostingDateTouched(false)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -2120,6 +2135,7 @@ export function TransactionsPage() {
           editingTransaction
             ? { isPosted: editingTransaction.is_posted, postingDate: editingTransaction.posting_date }
             : null,
+          formData.transaction_date,
         ),
         is_posted: formData.is_posted,
         transfer_fee: transferFee,
@@ -2275,10 +2291,6 @@ export function TransactionsPage() {
         repeatBody = { transaction, repeat: repeatScheduleOf(schedule.fields, settlement) }
       }
 
-      // The save leaves the dialog now and runs in the background (STU-605): it is queued in the
-      // outbox, the dialog closes (or clears for the next entry), and a toast and a "Saving…" row
-      // follow it. A refusal comes back as a failed toast whose Edit reopens this form.
-      saveInFlight.current = true
       // The entered figure, not the server's principal (a loan payment's differs).
       const figure = planBody && installmentSplit?.ok
         ? formatCurrency(centavosToAmount(installmentSplit.split.payments.reduce((sum, payment) => sum + payment, 0)), accountCurrency)
@@ -2287,6 +2299,39 @@ export function TransactionsPage() {
           : formatCurrency(projectedAmount ?? 0, projectedCurrency)
       const accountName = selectedAccount?.name ?? 'the account'
       const description = formData.description.trim() || `${TRANSACTION_TYPE_LABELS[formData.transaction_type]} ${figure}`
+
+      // A posted transaction dated after today is confirmed before anything is queued (STU-836). The day shown is the
+      // later of the two dates, the one a card statement places the row on. A deferred plan sends no transaction.
+      if (!planBody && formData.is_posted) {
+        const placedOn =
+          formData.posting_date && formData.posting_date > formData.transaction_date ? formData.posting_date : formData.transaction_date
+        if (placedOn > localToday()) {
+          const onTransactionDate = placedOn === formData.transaction_date
+          const close = selectedAccount?.account_type === 'credit' ? statementCycleClose(selectedAccount, placedOn) : null
+          // Nothing else submits while it is open.
+          saveInFlight.current = true
+          const saveAnyway = await askConfirm({
+            title: 'Save with a future date?',
+            message:
+              `The ${onTransactionDate ? 'transaction date' : 'posting date'} of "${description}" is ${formatEntryDate(placedOn)}, after today.` +
+              (close ? ` It goes on the statement closing ${formatEntryDate(close)}.` : ''),
+            confirmLabel: 'Save anyway',
+            cancelLabel: 'Fix the date',
+            tone: 'default',
+          })
+          saveInFlight.current = false
+          if (!saveAnyway) {
+            // Every value stays. Focus goes to the date shown, once the confirm dialog has closed and handed focus back.
+            focusAfterSave(`[data-field="${onTransactionDate ? 'transaction_date' : 'posting_date'}"]`)
+            return
+          }
+        }
+      }
+
+      // The save leaves the dialog now and runs in the background (STU-605): it is queued in the
+      // outbox, the dialog closes (or clears for the next entry), and a toast and a "Saving…" row
+      // follow it. A refusal comes back as a failed toast whose Edit reopens this form.
+      saveInFlight.current = true
       const editingRow = editingTransaction
       const kind: OutboxKind = repeatBody ? 'repeat' : editingRow ? 'update' : 'create'
       const request: OutboxRequest = planBody
@@ -2306,6 +2351,7 @@ export function TransactionsPage() {
         installment: { ...installment, on: installmentActive, deferred: firstCharge !== null, firstCharge },
         editing: editingRow,
         postedTouched,
+        postingDateTouched,
       }
       dispatch(
         outboxActions.enqueued({
@@ -2359,7 +2405,8 @@ export function TransactionsPage() {
           tag_ids: fresh.tag_ids,
           budget_entry_id: fresh.budget_entry_id,
           allocation_id: fresh.allocation_id,
-          posting_date: fresh.posting_date,
+          // A manual posting date is cleared: a posted entry's follows the kept transaction date again (STU-836).
+          posting_date: prev.is_posted ? prev.transaction_date : undefined,
           exchange_rate: fresh.exchange_rate,
           original_amount: fresh.original_amount,
           original_currency: fresh.original_currency,
@@ -2372,6 +2419,7 @@ export function TransactionsPage() {
         resetRepeat()
         resetInstallment()
         resetAutofill()
+        setPostingDateTouched(false)
         setSavedNotice(`Saving "${formData.description} ${figure}"…`)
         setDateErrors({})
         setFieldErrors({})
@@ -2407,6 +2455,7 @@ export function TransactionsPage() {
     // What the user had in the form is theirs: autofill leaves it alone.
     markChanged(...AUTOFILL_FIELDS)
     setPostedTouched(draft.postedTouched)
+    setPostingDateTouched(draft.postingDateTouched ?? true)
     if (draft.repeatOn) {
       setRepeatOn(true)
       setRepeatDraft(draft.repeatDraft)
@@ -2462,6 +2511,8 @@ export function TransactionsPage() {
     }
     setEditingTransaction(transaction)
     setPostedTouched(false)
+    // A posted row keeps its stored posting day, or none: a transaction date change never moves it (STU-836).
+    setPostingDateTouched(transaction.is_posted)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -4659,9 +4710,11 @@ export function TransactionsPage() {
                       setPostedTouched(true)
                       // A future date starts the row as not posted. Moving the date back never ticks the box.
                       if (formData.is_posted && day > localToday()) setPostedState(false)
+                      // A posted entry's posting date follows until the user edits or clears it (STU-836).
                       setFormData((prev) => ({
                         ...prev,
                         transaction_date: day,
+                        ...(prev.is_posted && !postingDateTouched ? { posting_date: day || undefined } : {}),
                       }))
                       setDateErrors((prev) => ({ ...prev, transaction_date: undefined }))
                     }}
@@ -4687,6 +4740,7 @@ export function TransactionsPage() {
                   type="date"
                   value={formData.posting_date || ''}
                     onChange={(e) => {
+                      setPostingDateTouched(true)
                       setFormData((prev) => ({
                         ...prev,
                         posting_date: e.target.value || undefined,

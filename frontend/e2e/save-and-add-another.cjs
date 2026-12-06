@@ -1,6 +1,7 @@
 // Browser checks for STU-475 on Transactions: "Save and add another" in the Create
 // Transaction dialog. (a) the happy path and the final primary save; (b) what is cleared
-// and kept, including the recurring link, tags and posting date; (c) a transfer between
+// and kept, including the recurring link, tags and posting date (STU-836: a manual posting
+// date is dropped and the next one follows the kept transaction date); (c) a transfer between
 // currencies; (d) the save clears the form at once (`Saving "<desc> <figure>"…`), the
 // form stays usable, a second save queues behind a held one (FIFO) and the primary button
 // closes the dialog at once; (d2) an unrelated request is never held back by a save, and the
@@ -322,9 +323,10 @@ async function scenarioA(browser) {
 }
 
 // (b) The cleared and kept matrix: the recurring link, the tag and the posting date go;
-// category, date and the posted mode stay.
+// category, date and the posted mode stay. STU-836: a manual posting date (a day other than the
+// transaction date) is dropped, and the next entry's posting date follows the kept transaction date.
 async function scenarioB(browser) {
-  console.log('\n=== (b) Save and add another: the recurring link, tags and posting date are cleared')
+  console.log('\n=== (b) Save and add another: the recurring link, tags and manual posting date are cleared')
   const seed = await seedUser('b', { entry: true, tagName: true })
   const { ctx, page, native, creates } = await openPage(browser, seed.user, 'b')
   try {
@@ -332,8 +334,11 @@ async function scenarioB(browser) {
     await recurringSelect(modal).selectOption(String(seed.entry.id))
     await fillEntry(modal, 'Rent', 500)
     await chip(modal.locator('[data-testid="tag-picker"]'), 'Sav Tag').click()
-    const day = today()
-    await control(modal, 'posting_date').fill(day)
+    // Two different non-future days: the transaction date, then a posting date typed by hand.
+    const txDay = addDays(today(), -3)
+    const postedDay = addDays(today(), -1)
+    await control(modal, 'transaction_date').fill(txDay)
+    await control(modal, 'posting_date').fill(postedDay)
     const dateBefore = await control(modal, 'transaction_date').inputValue()
     await clickAnother(page, modal)
     await waitNotice(modal)
@@ -342,7 +347,7 @@ async function scenarioB(browser) {
     await h.check('b.first-body-linked', 'S', async () => {
       const body = creates[0]
       const ok = body && body.budget_entry_id === seed.entry.id && body.allocation_id === seed.allocation.id &&
-        Array.isArray(body.tag_ids) && body.tag_ids.includes(seed.tag.id) && !!body.posting_date
+        Array.isArray(body.tag_ids) && body.tag_ids.includes(seed.tag.id) && body.posting_date === `${postedDay}T00:00:00.000Z`
       return ok || `first body ${JSON.stringify(body)}`
     })
     await h.check('b.recurring-none', 'B', async () => {
@@ -353,9 +358,9 @@ async function scenarioB(browser) {
       const pressed = await modal.locator('[data-testid="tag-picker"] button[aria-pressed="true"]').count()
       return pressed === 0 || `${pressed} tag chip(s) selected`
     })
-    await h.check('b.posting-date-empty', 'B', async () => {
+    await h.check('b.posting-date-is-kept-transaction-date', 'B', async () => {
       const value = await control(modal, 'posting_date').inputValue()
-      return value === '' || `posting date ${JSON.stringify(value)}`
+      return (dateBefore === txDay && value === txDay) || `posting date ${JSON.stringify(value)}, transaction date ${dateBefore}, want ${txDay}`
     })
     await h.check('b.kept', 'B', async () => {
       const got = {
@@ -366,11 +371,23 @@ async function scenarioB(browser) {
       return (got.category === 'true' && got.date === dateBefore && got.posted) || `kept ${JSON.stringify(got)}, date before ${dateBefore}`
     })
 
+    // The manual date did not leak into the next entry: its posting date follows a new transaction date.
+    const nextDay = addDays(today(), -5)
+    await control(modal, 'transaction_date').fill(nextDay)
+    await h.check('b.next-posting-date-follows', 'B', async () => {
+      const got = { posted: await postedBox(modal).isChecked(), posting: await control(modal, 'posting_date').inputValue() }
+      return (got.posted && got.posting === nextDay) || `next entry ${JSON.stringify(got)}, want posting ${nextDay}`
+    })
+
     await control(modal, 'description').fill('Other')
     await control(modal, 'amount').fill('20')
     await clickAnother(page, modal)
     await waitNotice(modal, 'Saving "Other ₱20.00"…')
     await waitCreates(creates, 2)
+    await h.check('b.second-body-posting-date', 'B', async () => {
+      const body = creates[1]
+      return (body && body.posting_date === `${nextDay}T00:00:00.000Z` && body.is_posted === true) || `second body ${JSON.stringify(body)}`
+    })
     await h.check('b.second-body-unlinked', 'B', async () => {
       const body = creates[1]
       const ok = creates.length === 2 && body &&
