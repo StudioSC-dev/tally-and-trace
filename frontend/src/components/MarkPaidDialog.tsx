@@ -16,8 +16,12 @@ import {
   noOccurrenceReason,
   PENDING_AMOUNT_HINT,
   markPaidWireDate,
+  accountPickerGroups,
   omittedRuns,
+  payFromRequestFields,
+  payFromShown,
   postAllDueRange,
+  restoreMarkPaidDraft,
   RECORD_DATE_MIN,
   recordDateError,
   recordDateMax,
@@ -55,11 +59,26 @@ import { outboxActions } from '../store/outbox'
 import { DUE_ENTRY_FORM, dueAction } from '../store/outboxForms'
 import type { MarkPaidDraft } from '../store/outboxForms'
 import { Button } from './Button'
+import { AccountSelect } from './AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
+import { buildMarkPaidDraft } from './markPaidDraft'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
+
+/**
+ * True once a query has refetched since the dialog opened: it was fetching and now is not (or it is skipped).
+ * A reopened refused draft waits for this, so it never judges the draft against a cached listing.
+ */
+function useRefetched(isFetching: boolean, skip: boolean): boolean {
+  const [started, setStarted] = useState(false)
+  useEffect(() => {
+    if (isFetching) setStarted(true)
+  }, [isFetching])
+  return skip || (started && !isFetching)
+}
 
 interface Props {
   entryId: number
@@ -141,12 +160,15 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Where the Pay from list opens: inside the dialog, so the inert app root never cuts it off (STU-818).
+  const overlayHost = useOverlayHostSurface()
+  const { trapSuspended } = overlayHost
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
   // The clicked occurrence is asked for explicitly; one the schedule no longer has (a 422) falls back to the plain list.
   // Opened on the entry's own next date, the first walked occurrence is asked for (an off-day semi-monthly date is not one).
-  const [requested] = useState<string | null>(() => markPaidRequestedOccurrence(occurrenceDate, entry))
+  const [requested, setRequested] = useState<string | null>(() => markPaidRequestedOccurrence(occurrenceDate, entry))
   const [include, setInclude] = useState<string | undefined>(requested ?? undefined)
   const occurrencesQuery = useGetEntryOccurrencesQuery(
     include ? { id: entryId, include } : { id: entryId },
@@ -160,12 +182,18 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   }, [include, occurrencesError])
   const listing = occurrencesQuery.error ? undefined : occurrencesQuery.currentData
 
-  const entryLookup = useGetBudgetEntryQuery(entryId, { skip: entry !== undefined })
+  // A reopened refused draft reads the entry, its occurrences and the accounts as they are now (the failed save
+  // invalidated none of them).
+  const entryLookup = useGetBudgetEntryQuery(entryId, { skip: entry !== undefined, refetchOnMountOrArgChange: restore !== undefined })
   const lookedUp = entryLookup.currentData
   const detailed: EditableEntry | undefined = entry ?? (lookedUp && isDetailed(lookedUp) ? lookedUp : undefined)
   // The entry's accounts, for their currencies (and a card's statement cycle).
   // One not in the first page of the list is looked up by id.
-  const { data: accountsData, isLoading: accountsLoading } = useGetAccountsQuery({ limit: 200 })
+  const {
+    data: accountsData,
+    isLoading: accountsLoading,
+    isFetching: accountsFetching,
+  } = useGetAccountsQuery({ limit: 200 }, { refetchOnMountOrArgChange: restore !== undefined })
   const accounts = useMemo(() => new Map((accountsData?.items ?? []).map((a) => [a.id, a])), [accountsData])
   const sourceId = detailed?.account_id ?? null
   const destinationId = detailed?.transfer_to_account_id ?? null
@@ -181,9 +209,14 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const busy = submitting || postingAll
   const [submittingAction, setSubmittingAction] = useState<RecurringAction | null>(null)
 
-  const [selectedInput, setSelectedInput] = useState<string | null>(restore?.draft.occurrenceDate ?? null)
-  const [dayInput, setDayInput] = useState<string | null>(restore?.draft.day ?? null)
-  const [amountInput, setAmountInput] = useState<string | null>(restore?.draft.amount ?? null)
+  // A reopened refused draft starts blank and takes `restoreMarkPaidDraft`'s answer once the fresh data is in.
+  const [restored, setRestored] = useState(restore === undefined)
+  const [selectedInput, setSelectedInput] = useState<string | null>(null)
+  const [dayInput, setDayInput] = useState<string | null>(null)
+  const [amountInput, setAmountInput] = useState<string | null>(null)
+  // Pay from: the account picked for this one occurrence (null: the entry's own), and the checkbox.
+  const [pickInput, setPickInput] = useState<number | null>(null)
+  const [makeEntryInput, setMakeEntryInput] = useState(false)
   const [received, setReceived] = useState(restore?.draft.received ?? '')
   const [error, setError] = useState<string | null>(restore?.error ?? null)
 
@@ -216,7 +249,8 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   }, [])
 
   const trapTab = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
+    // A phone sheet open over the dialog owns Tab until it closes.
+    if (event.key !== 'Tab' || trapSuspended()) return
     const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
     const first = items[0]
     const last = items[items.length - 1]
@@ -232,7 +266,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       event.preventDefault()
       first.focus()
     }
-  }, [])
+  }, [trapSuspended])
 
   const occurrences = useMemo(() => listing?.occurrences ?? [], [listing])
   const items = useMemo(() => selectItems(occurrences, listing?.omitted ?? 0), [occurrences, listing])
@@ -249,8 +283,35 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const accountsPending =
     (sourceId !== null && source === undefined && !sourceLookup.error) ||
     (destinationId !== null && destination === undefined && !destinationLookup.error)
-  const chargedCurrency: CurrencyCode = source?.currency ?? detailed?.currency ?? 'PHP'
-  const needsCharged = detailed !== undefined && source !== undefined && detailed.currency !== source.currency
+
+  // Pay from (STU-843): open-ended expenses, for the entry's creator, on an unlinked occurrence.
+  const payShown =
+    detailed !== undefined &&
+    source !== undefined &&
+    payFromShown({
+      view: detailed.view,
+      entry_type: detailed.entry_type,
+      transfer_to_account_id: detailed.transfer_to_account_id,
+      capped: listing?.capped ?? false,
+      occurrence: selected,
+    })
+  // Active, non-loan accounts the caller can add transactions to, and the entry's own account whatever it is.
+  const payAccounts = useMemo(() => {
+    const list = (accountsData?.items ?? []).filter(
+      (a) => a.is_active !== false && a.account_type !== 'loan' && a.permissions.can_add_transactions,
+    )
+    if (source && !list.some((a) => a.id === source.id)) list.push(source)
+    return list
+  }, [accountsData, source])
+  const payGroups = useMemo(() => accountPickerGroups(payAccounts), [payAccounts])
+  // The chosen account when it is another one; the pick returns to the entry's own account as null.
+  const pick = payShown && pickInput !== null && pickInput !== sourceId && payAccounts.some((a) => a.id === pickInput) ? pickInput : null
+  const chosen = pick !== null ? payAccounts.find((a) => a.id === pick) : undefined
+  const makeEntryAccount = pick !== null && makeEntryInput
+  // Only the currency and the Charged offer read the chosen account; everything else reads the entry.
+  const charge = chosen ?? source
+  const chargedCurrency: CurrencyCode = charge?.currency ?? detailed?.currency ?? 'PHP'
+  const needsCharged = detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
   const needsReceived = destination !== undefined && destination.currency !== chargedCurrency
   const receivedCurrency: CurrencyCode = destination?.currency ?? chargedCurrency
   // A bill or an income varies: its amount is prefilled and editable. A foreign one asks for the charge instead.
@@ -279,6 +340,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     listing !== undefined &&
     detailed !== undefined &&
     source !== undefined &&
+    chosen === undefined &&
     canPostAllDue({
       kind: listing.kind,
       capped: listing.capped,
@@ -287,8 +349,6 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     })
 
   const ambiguous = selected?.linked === 'ambiguous'
-  const loading =
-    (occurrencesQuery.isFetching && !listing) || (detailed === undefined && !entryLookup.error) || accountsLoading || accountsPending
   const loadError = occurrencesError && !(include && 'status' in occurrencesError && occurrencesError.status === 422)
     ? apiErrorMessage(occurrencesError) || "Couldn't load this entry's occurrences."
     : entryLookup.error
@@ -296,12 +356,53 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       : sourceLookup.error || destinationLookup.error
         ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
         : null
+  const entryRefetched = useRefetched(entryLookup.isFetching, entry !== undefined || restore === undefined)
+  const occurrencesRefetched = useRefetched(occurrencesQuery.isFetching, restore === undefined)
+  const accountsRefetched = useRefetched(accountsFetching, restore === undefined)
+  const restoreReady =
+    listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched
+  const loading =
+    (occurrencesQuery.isFetching && !listing) ||
+    (detailed === undefined && !entryLookup.error) ||
+    accountsLoading ||
+    accountsPending ||
+    (!restored && !loadError)
+  useEffect(() => {
+    if (restored || !restore || !restoreReady) return
+    const currencies = new Map<number, CurrencyCode>(payAccounts.map((a) => [a.id, a.currency]))
+    if (source) currencies.set(source.id, source.currency)
+    const result = restoreMarkPaidDraft({
+      draft: restore.draft,
+      occurrences,
+      offeredAccountIds: payAccounts.map((a) => a.id),
+      entryAccountId: sourceId,
+      currencies,
+    })
+    setSelectedInput(result.occurrenceDate)
+    setDayInput(result.day)
+    setAmountInput(result.amount)
+    setPickInput(result.pick)
+    setMakeEntryInput(result.makeEntryAccount)
+    // No occurrence of the draft survived: the normal default occurrence applies.
+    if (result.occurrenceDate === null) setRequested(null)
+    setRestored(true)
+  }, [restored, restore, restoreReady, payAccounts, occurrences, source, sourceId])
+
   const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
 
   // Each button is a recurring action; the row's kind and type decide which ones, and the opener's goes first.
   const actionRow = { kind, entry_type: detailed?.entry_type ?? null, can_mark_paid: true }
   const primaryAction = action ?? defaultRecurringAction(actionRow)
-  const offered = recurringActionsFor(actionRow, { linked: selected?.linked })
+  const entryOffers = recurringActionsFor(actionRow, { linked: selected?.linked })
+  // Another account follows its own Charged rule: only a credit card offers it, next to the entry's own action.
+  const offered: RecurringAction[] =
+    chosen === undefined
+      ? entryOffers
+      : chosen.account_type === 'credit'
+        ? entryOffers.includes('charged')
+          ? entryOffers
+          : [...entryOffers, 'charged']
+        : entryOffers.filter((a) => a !== 'charged')
   const actions: RecurringAction[] =
     loading || offered.length === 0
       ? [primaryAction]
@@ -318,9 +419,11 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       setError(dateError)
       return
     }
+    const payFrom = { shown: payShown, pick, makeEntryAccount, entryAccountId: sourceId }
     const data: BudgetEntryMaterializeInput = {
       occurrence_date: markPaidWireDate(selected.occurrence_date),
       transaction_date: markPaidWireDate(day),
+      ...payFromRequestFields(payFrom),
     }
     if (submitted === 'charged') data.is_posted = false
     if (sendsAmount) {
@@ -341,9 +444,9 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     }
     setError(null)
     if (background) {
-      const draft: MarkPaidDraft = {
-        entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: amountInput, received,
-      }
+      const draft: MarkPaidDraft = buildMarkPaidDraft({
+        entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: amountInput, received, chargeCurrency: chargedCurrency, payFrom,
+      })
       dispatch(outboxActions.enqueued(dueAction(DUE_ENTRY_FORM, entryId, `Recording "${name}"…`, name, `budget-entries/${entryId}/materialize`, draft, data)))
       onClose()
       return
@@ -362,9 +465,10 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const handlePostAll = async () => {
     setError(null)
     if (background) {
-      const draft: MarkPaidDraft = {
-        entryId, name, occurrenceDate: null, action: action ?? null, day: dayInput, amount: amountInput, received,
-      }
+      const draft: MarkPaidDraft = buildMarkPaidDraft({
+        entryId, name, occurrenceDate: null, action: action ?? null, day: dayInput, amount: amountInput, received, chargeCurrency: chargedCurrency,
+        payFrom: { shown: false, pick: null, makeEntryAccount: false, entryAccountId: sourceId },
+      })
       dispatch(outboxActions.enqueued(dueAction(DUE_ENTRY_FORM, entryId, `Posting "${name}"…`, name, `budget-entries/${entryId}/materialize-due`, draft)))
       onClose()
       return
@@ -395,6 +499,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
           onClick={(event) => event.stopPropagation()}
           onKeyDown={trapTab}
         >
+          <OverlayHostContext.Provider value={overlayHost.value}>
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
@@ -423,6 +528,11 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                     value={selected?.occurrence_date ?? ''}
                     onChange={(e) => {
                       setSelectedInput(e.target.value)
+                      // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
+                      if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
+                        setPickInput(null)
+                        setMakeEntryInput(false)
+                      }
                       setDayInput(null)
                       // A figure typed for one occurrence is not another's: each starts from its own default.
                       setAmountInput(null)
@@ -471,6 +581,52 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
 
               {skipped && (
                 <p className="text-sm text-warn" data-testid="mark-paid-skipped">{skipped}. They stay unrecorded.</p>
+              )}
+
+              {selected && payShown && source && (
+                <div>
+                  <label className="label" id={`${titleId}-from-label`} htmlFor={`${titleId}-from`}>Pay from</label>
+                  <AccountSelect
+                    id={`${titleId}-from`}
+                    groups={payGroups}
+                    value={chosen?.id ?? source.id}
+                    onChange={(id) => {
+                      if (typeof id !== 'number') return
+                      const next = id === source.id ? null : id
+                      const nextCurrency = (next === null ? source : payAccounts.find((a) => a.id === next))?.currency
+                      // A figure typed in one currency is not another's.
+                      if (nextCurrency !== undefined && nextCurrency !== chargedCurrency) setAmountInput(null)
+                      setPickInput(next)
+                      if (next === null) setMakeEntryInput(false)
+                      setError(null)
+                    }}
+                    label="Pay from"
+                    labelledBy={`${titleId}-from-label`}
+                    testId="mark-paid-pay-from"
+                  />
+                  <p className="mt-1 text-xs text-muted" data-testid="mark-paid-pay-from-note">
+                    {chosen === undefined
+                      ? "The entry's account. Pick another for this payment only."
+                      : makeEntryAccount
+                        ? `${name} pays from ${chosen.name} from now on.`
+                        : `This payment only: ${name} stays on ${source.name}.`}
+                  </p>
+                  {chosen !== undefined && (
+                    <label className="mt-2 flex items-start gap-2 text-sm text-ink cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-5 w-5 border-line text-ink focus-ring"
+                        checked={makeEntryAccount}
+                        onChange={(e) => {
+                          setMakeEntryInput(e.target.checked)
+                          setError(null)
+                        }}
+                        data-testid="mark-paid-make-entry-account"
+                      />
+                      <span>Also pay future occurrences from this account</span>
+                    </label>
+                  )}
+                </div>
               )}
 
               {selected && (
@@ -582,6 +738,8 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
             )}
             <Button variant="quiet" onClick={onClose}>Cancel</Button>
           </div>
+          <div ref={overlayHost.hostRef} className="contents" data-overlay-host="" />
+          </OverlayHostContext.Provider>
         </div>
       </div>
     </div>,
