@@ -308,6 +308,12 @@ class BudgetEntryMaterialize(BaseModel):
     # Transfer entries only: what the destination received, in its own currency.
     # Required when the destination's currency differs from the source's.
     received_amount: Optional[float] = Field(None, ge=0)
+    # Pay from (STU-843): the account this occurrence's new transaction goes on.
+    # Absent, or the entry's own account, records as Mark paid always has.
+    account_id: Optional[int] = None
+    # With an ``account_id`` other than the entry's: also make it the entry's
+    # account, in the same commit. Ignored otherwise.
+    make_entry_account: bool = False
 
     @field_validator("transaction_date")
     @classmethod

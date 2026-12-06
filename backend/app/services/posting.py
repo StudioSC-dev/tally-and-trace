@@ -773,18 +773,21 @@ def undo_cascade(db: Session, entry, actor: User, token: str) -> None:
 
 
 def _create(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
-            occurrence: datetime) -> Transaction:
+            occurrence: datetime, account_id: Optional[int] = None) -> Transaction:
     """A new row for ``occurrence``, posted unless ``payload.is_posted`` is
     False (Charged): the materialise create body. Dated
     ``payload.transaction_date`` or the effective date; ``occurrence_date`` stays
-    the nominal ``occurrence``."""
+    the nominal ``occurrence``. On ``account_id`` when given (Pay from, an
+    expense's occurrence only), else on the entry's account; the currency rule
+    below reads that account."""
     from app.routers.transactions import add_transaction, exchange_rate
     from app.schemas.transaction import TransactionCreate
 
+    account_id = account_id or entry.account_id
     # An entry in another currency than its account's (for a transfer, the
     # source's) posts the figure the account was actually charged, which only
     # the caller knows; the entry's own figure is kept as the face.
-    account = db.get(Account, entry.account_id)
+    account = db.get(Account, account_id)
     # The occurrence's own amount: an installment's last bills ``final_amount`` (STU-658).
     face = occurrence_amount(entry, occurrence)
     if account is not None and entry.currency != account.currency:
@@ -808,7 +811,7 @@ def _create(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
         # +amount on the destination, like any other transfer transaction.
         txn_type = TransactionType.TRANSFER
         transfer_fields = {
-            "transfer_from_account_id": entry.account_id,
+            "transfer_from_account_id": account_id,
             "transfer_to_account_id": entry.transfer_to_account_id,
         }
         if "transfer_fee" in payload.model_fields_set:
@@ -831,7 +834,7 @@ def _create(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
         # old occurrence is a 422 here, not a ValidationError from the model.
         refuse_record_date(when)
     txn_create = TransactionCreate(
-        account_id=entry.account_id,
+        account_id=account_id,
         amount=amount,
         transaction_type=txn_type,
         transaction_date=payload.transaction_date or when,
@@ -937,6 +940,36 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
             loan_svc.transfers_stopped(db, [entry.transfer_to_account_id])
     db.flush()
     return Recorded(transaction=txn, outcome=outcome, occurrence=occurrence)
+
+
+def occurrence_taken(db: Session, entry, day: date) -> bool:
+    """Whether any transaction of the entry's creator naming ``entry`` stands on
+    ``day``, on whatever account it sits: its ``occurrence_date`` day, else (a
+    row linked by hand) its ``transaction_date`` day, the day
+    ``occurrence_links`` reads. Unlike that rule, a row is never discounted for
+    its account, so Pay from (STU-843) never records a second row for an
+    occurrence another account already holds."""
+    rows = (db.query(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date))
+            .filter(Transaction.budget_entry_id == entry.id,
+                    Transaction.user_id == entry.user_id)
+            .all())
+    return any(when is not None and _naive(when).date() == day for (when,) in rows)
+
+
+def record_new_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
+                          occurrence: datetime, account_id: Optional[int] = None) -> Recorded:
+    """Record ``occurrence`` as one new row (``_create``, on ``account_id`` when
+    given) and move the schedule past it (``_advance``), without committing.
+
+    Pay from's create-only step (STU-843): unlike ``record_occurrence`` it never
+    posts a linked pending row or takes the already-recorded path; the caller has
+    already refused an occurrence any row stands for (``occurrence_taken``) and
+    a payment that does not advance."""
+    txn = _create(db, entry, actor, payload, occurrence, account_id)
+    # An expense (the caller's rule), so no recurring transfer stops here.
+    _advance(entry, occurrence)
+    db.flush()
+    return Recorded(transaction=txn, outcome=Outcome.CREATED, occurrence=occurrence)
 
 
 OCCURRENCES_FIRST = 30   # the first occurrences from next_occurrence always listed
