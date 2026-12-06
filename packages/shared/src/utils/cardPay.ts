@@ -51,7 +51,8 @@ function minimumChoice(minimum: MinimumDue): Pick<PayChoices, 'minimum' | 'minim
 
 /**
  * What the Pay dialog suggests. L is the latest statement closed before `today` (a
- * statement closing today can still take charges). Null when there is none. `amount` is
+ * statement closing today can still take charges), never a `dates_only` one (listed only
+ * for its moved dates). Null when there is none. `amount` is
  * what the owner typed, to work out the `excess` over Full.
  */
 export function payChoices(
@@ -61,6 +62,7 @@ export function payChoices(
 ): PayChoices | null {
   let latest: StatementDue | null = null
   for (const s of statements) {
+    if (s.dates_only) continue
     if (s.close_date < today && (latest === null || s.close_date > latest.close_date)) latest = s
   }
   if (latest === null) return null

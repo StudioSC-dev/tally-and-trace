@@ -2491,6 +2491,12 @@ export interface StatementDue extends StatementPeriodFields {
   unposted_installments: number
   /** Of those, the months the caller's Post now would record. */
   unposted_postable: number
+  /**
+   * Present (true) only on a statement listed for its moved dates alone: it closes before the
+   * card's first recorded statement, so it has no total, nothing owed and no minimum, and it is
+   * never the statement to pay.
+   */
+  dates_only?: boolean
 }
 
 /** The months of a card's reviewed installments that sit on closed cycles but are not posted. */

@@ -93,6 +93,13 @@ describe('payChoices', () => {
     expect(payChoices([], TODAY)).toBeNull()
   })
 
+  it('never offers a statement listed only for its moved dates', () => {
+    const datesOnly = statement({ close_date: '2027-02-05', dates_only: true, owed: 0, clear_through: 0, status: 'paid' })
+    expect(payChoices([datesOnly], TODAY)).toBeNull()
+    const later = statement({ close_date: '2027-03-03' })
+    expect(payChoices([datesOnly, later], TODAY)?.statement).toBe(later)
+  })
+
   it('starts empty when the latest statement is cleared', () => {
     const choices = payChoices([statement({ clear_through: 0, owed: 0, status: 'paid' })], TODAY)
     expect(choices?.full).toBe(0)
