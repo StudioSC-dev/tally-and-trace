@@ -255,21 +255,46 @@ async function expectDueTab(page, which) {
 }
 
 /**
- * Opens the "Due and overdue" card if it is collapsed, then waits for its count to settle. The card
- * opens collapsed, its tabs and counts unmounted (STU-687), so a script expands it before it reads them.
- * `{ settled: false }` only opens it, for a script that holds the counts on purpose.
+ * Opens the "Due and overdue" card if it is collapsed, selects the tab `tab` (default Due, `null` leaves the
+ * app's own pick) and waits for its count to settle. The card opens collapsed, its tabs and counts unmounted
+ * (STU-687), and an expanded card opens on the first tab that lists anything, which depends on how far its
+ * badges have loaded; selecting the tab makes the result the same on every run. Returns whether the card is
+ * shown: with nothing due, waiting or coming up it is not rendered at all, and `false` is that confirmed absence
+ * (the section never attached within `appearMs`, or it went while loading). A caller that relies on an absent
+ * card asserts the result. A toggle click that fails throws. `{ settled: false }` only opens the card, for a
+ * script that holds the counts on purpose.
  */
-async function expandDueCard(page, { settled = true } = {}) {
+async function expandDueCard(page, { settled = true, tab = 'due', appearMs = 15000 } = {}) {
   const section = page.locator('[data-testid="due-section"]')
   const toggle = page.locator('[data-testid="due-section-toggle"]')
-  // With nothing due, waiting or coming up the card is not rendered at all (STU-687): it shows while it loads, then goes.
-  await Promise.race([toggle.waitFor(), section.waitFor({ state: 'detached' })])
-  if ((await toggle.getAttribute('aria-expanded', { timeout: 2000 }).catch(() => null)) === 'false') await toggle.click({ timeout: 5000 }).catch(() => {})
-  if (!settled) return
+  const attached = await section.waitFor({ timeout: appearMs }).then(() => true, () => false)
+  if (!attached) return false
+  const state = await toggle.getAttribute('aria-expanded', { timeout: 5000 }).catch(() => null)
+  if (state === null) {
+    if ((await section.count()) === 0) return false
+    throw new Error('expandDueCard: the due card has no toggle')
+  }
+  if (state === 'false') {
+    try {
+      await toggle.click({ timeout: 5000 })
+    } catch (e) {
+      if ((await section.count()) === 0) return false
+      throw e
+    }
+  }
+  if (!settled) return true
   await Promise.race([
     page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor(),
     section.waitFor({ state: 'detached' }),
   ])
+  if ((await section.count()) === 0) return false
+  if (tab !== null) {
+    const spec = DUE_TABS.find((t) => t.slug === tab)
+    if (!spec) throw new Error(`expandDueCard: unknown tab "${tab}"`)
+    await page.locator(`[data-testid="${spec.tab}"]`).click({ timeout: 5000 })
+    await page.locator(`[data-testid="${spec.tab}"][aria-selected="true"]`).waitFor({ timeout: 5000 })
+  }
+  return true
 }
 
 /**
