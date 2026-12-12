@@ -29,6 +29,8 @@ import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { expectFullPageCall, expectViewportShot, spyScreenshots } from './support/shotCheck'
+import type { ScreenshotCall } from './support/shotCheck'
 import { signedIn } from './support/signedIn'
 
 const user: User = {
@@ -352,13 +354,17 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
 const missingControls = (probe: Probe, dialog: DialogCase): string[] =>
   dialog.controls.filter((name) => !probe.fieldLabels.includes(name))
 
-async function saved(page: Page, name: string): Promise<void> {
-  expect(fs.existsSync(await shot(page, name))).toBe(true)
+/** Captures the viewport only, for evidence about a fixed layer, and checks the PNG and the screenshot call. */
+async function savedViewport(page: Page, calls: ScreenshotCall[], name: string): Promise<void> {
+  const file = await shot(page, name, { fullPage: false })
+  expect(fs.existsSync(file)).toBe(true)
+  expectViewportShot(page, calls, file)
 }
 
 test.describe('dialogs and the phone tab bar', () => {
   test('phone dialog actions are clear of the tab bar', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'AC1 is asserted at the 390px phone project')
+    const calls = spyScreenshots(page)
     const api = await start(page)
     const overlay = await openDialog(page, transaction)
 
@@ -368,15 +374,19 @@ test.describe('dialogs and the phone tab bar', () => {
     expect.soft(missingControls(probe, transaction), 'controls the probe did not scroll to').toEqual([])
     expect(probe.coveredFields, 'fields under something else once scrolled into view').toEqual([])
     expect(probe.coveredActions, 'action button points that miss the button').toEqual([])
-    await saved(page, 'transaction-end-of-scroll')
+    await savedViewport(page, calls, 'transaction-end-of-scroll')
 
     await (await transaction.fill(overlay)).click()
     await expect.poll(() => api.count('POST', '/transactions/')).toBe(1)
-    await saved(page, 'transaction-saved')
+    // Post-submit evidence stays a full-page capture.
+    const savedFile = await shot(page, 'transaction-saved')
+    expect(fs.existsSync(savedFile)).toBe(true)
+    expectFullPageCall(calls, savedFile)
   })
 
   test('phone all dialogs are clear of the tab bar', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'AC2 is asserted at the 390px phone project')
+    const calls = spyScreenshots(page)
     const api = await start(page)
     const covered: Record<string, string[]> = {}
     const missing: Record<string, string[]> = {}
@@ -388,7 +398,7 @@ test.describe('dialogs and the phone tab bar', () => {
       covered[dialog.name] = [...probe.coveredFields, ...probe.coveredActions]
       missing[dialog.name] = missingControls(probe, dialog)
       short[dialog.name] = probe.fieldCount >= dialog.minFields && probe.actionCount >= 2 ? 0 : probe.fieldCount
-      await saved(page, `${dialog.name}-end-of-scroll`)
+      await savedViewport(page, calls, `${dialog.name}-end-of-scroll`)
       await (await dialog.fill(overlay)).click()
       await expect.poll(() => api.count(dialog.request.method, dialog.request.path)).toBe(1)
       posts[dialog.name] = api.count(dialog.request.method, dialog.request.path)
@@ -403,6 +413,7 @@ test.describe('dialogs and the phone tab bar', () => {
 
   test('tab bar shows with no dialog open', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'AC3 is asserted at the 390px phone project')
+    const calls = spyScreenshots(page)
     await start(page)
     await page.goto('/transactions')
     const bar = page.locator('nav.fixed.bottom-0')
@@ -418,11 +429,12 @@ test.describe('dialogs and the phone tab bar', () => {
     // The safe-area inset is 0 in Chromium, so the bar's bottom edge is the viewport's.
     expect(Math.abs(geometry.bottom - geometry.viewport)).toBeLessThanOrEqual(1)
     expect(geometry.centreInBar, 'the element at the tab bar centre is inside the tab bar').toBe(true)
-    await saved(page, 'tab-bar')
+    await savedViewport(page, calls, 'tab-bar')
   })
 
   test('desktop has no tab bar over dialogs', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'AC4 is asserted at the 1440px desktop project')
+    const calls = spyScreenshots(page)
     await start(page)
     const overlay = await openDialog(page, transaction)
     await expect(page.locator('nav.fixed.bottom-0')).toBeHidden()
@@ -458,6 +470,6 @@ test.describe('dialogs and the phone tab bar', () => {
       expect(misses, `points of button ${i} that miss it`).toEqual([])
       await button.click({ trial: true })
     }
-    await saved(page, 'transaction')
+    await savedViewport(page, calls, 'transaction')
   })
 })

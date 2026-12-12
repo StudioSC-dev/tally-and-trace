@@ -22,6 +22,7 @@ import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { shot } from './support/shot'
+import { expectViewportShot, spyScreenshots } from './support/shotCheck'
 
 const user: User = {
   id: 1,
@@ -164,6 +165,7 @@ const topCentreCovered = (overlay: Locator) => () =>
 
 test.describe('dialog backdrop (STU-644)', () => {
   test('accounts backdrop covers the full viewport', async ({ page }) => {
+    const calls = spyScreenshots(page)
     const overlay = await openDialog(page, ACCOUNT)
     const off = offsets(page, overlay)
     await expect.poll(off.y, { message: 'overlay top edge (y)' }).toBeLessThanOrEqual(TOL)
@@ -172,11 +174,14 @@ test.describe('dialog backdrop (STU-644)', () => {
     expect(Math.abs(m.rect.x)).toBeLessThanOrEqual(TOL)
     expect(Math.abs(m.rect.w - m.viewport.w)).toBeLessThanOrEqual(TOL)
     expect(Math.abs(m.rect.h - m.viewport.h)).toBeLessThanOrEqual(TOL)
-    expect(fs.existsSync(await shot(page, 'accounts-backdrop'))).toBe(true)
+    const file = await shot(page, 'accounts-backdrop', { fullPage: false })
+    expect(fs.existsSync(file)).toBe(true)
+    expectViewportShot(page, calls, file)
   })
 
   for (const c of OTHERS) {
     test(`${c.name} backdrop covers the full viewport`, async ({ page }) => {
+      const calls = spyScreenshots(page)
       const overlay = await openDialog(page, c)
       const off = offsets(page, overlay)
       // The page content fades in under a transform for 0.3s, and a transformed ancestor makes the fixed
@@ -188,14 +193,17 @@ test.describe('dialog backdrop (STU-644)', () => {
       expect(Math.abs(m.rect.y), `${c.name}: overlay y`).toBeLessThanOrEqual(TOL)
       expect(Math.abs(m.rect.w - m.viewport.w), `${c.name}: overlay width`).toBeLessThanOrEqual(TOL)
       expect(Math.abs(m.rect.h - m.viewport.h), `${c.name}: overlay height`).toBeLessThanOrEqual(TOL)
-      await shot(page, `${c.name}-backdrop`)
+      expectViewportShot(page, calls, await shot(page, `${c.name}-backdrop`, { fullPage: false }))
     })
   }
 
   test('top nav is covered by the backdrop', async ({ page }) => {
+    const calls = spyScreenshots(page)
     const overlay = await openDialog(page, ACCOUNT)
     // Poll: during the page's 0.3s fade-in the overlay can still sit below the top edge.
     await expect.poll(topCentreCovered(overlay), { message: 'top-centre point is the overlay or inside it' }).toBe(true)
-    expect(fs.existsSync(await shot(page, 'top-nav-covered'))).toBe(true)
+    const file = await shot(page, 'top-nav-covered', { fullPage: false })
+    expect(fs.existsSync(file)).toBe(true)
+    expectViewportShot(page, calls, file)
   })
 })
