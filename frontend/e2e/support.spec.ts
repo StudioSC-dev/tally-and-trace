@@ -113,8 +113,9 @@ test.describe('support', () => {
       expect(file, `${name}: absolute path of the saved PNG`).toBe(
         path.resolve(testInfo.project.outputDir, 'screens', `support-${name}-${testInfo.project.name}.png`),
       )
-      expect(file.startsWith('/')).toBe(true)
-      expect(file.endsWith(`/test-results/screens/support-${name}-${testInfo.project.name}.png`)).toBe(true)
+      expect(path.isAbsolute(file)).toBe(true)
+      expect(path.basename(testInfo.project.outputDir)).toBe('test-results')
+      expect(path.relative(testInfo.project.outputDir, file)).toBe(path.join('screens', `support-${name}-${testInfo.project.name}.png`))
       expect(fs.existsSync(file)).toBe(true)
       expect(pngSize(file), `${name}: PNG matches the full document`).toEqual({ width: doc.width, height: doc.height })
       const call = calls.filter((c) => c.path === file)
@@ -147,7 +148,9 @@ test.describe('support', () => {
 
     const file = await shot(page, 'viewport', { fullPage: false })
     expect(file).toBe(path.resolve(testInfo.project.outputDir, 'screens', `support-viewport-${testInfo.project.name}.png`))
-    expect(file.endsWith(`/test-results/screens/support-viewport-${testInfo.project.name}.png`)).toBe(true)
+    expect(path.isAbsolute(file)).toBe(true)
+    expect(path.basename(testInfo.project.outputDir)).toBe('test-results')
+    expect(path.relative(testInfo.project.outputDir, file)).toBe(path.join('screens', `support-viewport-${testInfo.project.name}.png`))
     expect(fs.existsSync(file)).toBe(true)
     expect(pngSize(file), 'PNG matches the viewport').toEqual({ width, height })
     expect(calls.filter((c) => c.path === file)).toEqual([{ path: file, fullPage: false, animations: 'disabled' }])

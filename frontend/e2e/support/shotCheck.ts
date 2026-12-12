@@ -24,7 +24,8 @@ export function spyScreenshots(page: Page): ScreenshotCall[] {
 /** Width and height from the PNG's IHDR chunk. */
 export function pngSize(file: string): { width: number; height: number } {
   const bytes = fs.readFileSync(file)
-  expect([bytes[1], bytes[2], bytes[3]], `${file} is a PNG`).toEqual([0x50, 0x4e, 0x47])
+  expect(Array.from(bytes.subarray(0, 8)), `${file} has the PNG signature`).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  expect(Array.from(bytes.subarray(12, 16)), `${file} starts with an IHDR chunk`).toEqual([0x49, 0x48, 0x44, 0x52])
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
 }
 
@@ -59,6 +60,7 @@ const callFor = (calls: ScreenshotCall[], file: string): ScreenshotCall => {
 export function expectViewportShot(page: Page, calls: ScreenshotCall[], file: string): void {
   const viewport = page.viewportSize()
   expect(viewport, 'the page has a fixed viewport').not.toBeNull()
+  // CSS-pixel viewport vs PNG pixels: assumes a device scale factor of 1, which both projects use today.
   expect(pngSize(file), `${path.basename(file)} matches the viewport`).toEqual(viewport)
   expect(callFor(calls, file).fullPage, `${path.basename(file)} fullPage`).toBe(false)
 }

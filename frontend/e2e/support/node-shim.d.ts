@@ -9,6 +9,7 @@ declare module 'node:path' {
     resolve(...parts: string[]): string
     dirname(p: string): string
     relative(from: string, to: string): string
+    isAbsolute(p: string): boolean
   }
   export default path
 }
