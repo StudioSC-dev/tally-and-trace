@@ -9,6 +9,7 @@ declare module 'node:path' {
     resolve(...parts: string[]): string
     dirname(p: string): string
     relative(from: string, to: string): string
+    isAbsolute(p: string): boolean
   }
   export default path
 }
@@ -61,6 +62,6 @@ declare const process: {
 /** A file's bytes, as `fs.readFileSync` without an encoding and Playwright's `body()` give them. */
 interface Buffer extends Uint8Array {
   readUInt32BE(offset: number): number
-  toString(encoding?: 'utf8'): string
+  toString(encoding?: 'utf8' | 'base64'): string
   equals(other: Uint8Array): boolean
 }
