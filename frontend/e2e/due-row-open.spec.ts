@@ -1089,3 +1089,53 @@ test('Due summary, review notice and Today status keep their existing controls',
   await page.getByTestId('due-today-review').click()
   await expectOpened(page, { kind: 'review', name: 'Laptop, 12 months' })
 })
+
+// ─── Account label ───────────────────────────────────────────────────────────────────────────────────────────────
+
+const ACCOUNT_NOT_LISTED = 987_654
+
+/** A row's date-and-status line: its first muted line. */
+const metaLine = (row: Locator): Locator => row.locator('p.text-xs.text-muted').first()
+
+/** `data` with every pending transaction tagged to an account the page's accounts list does not hold. */
+function withUnknownAccount(data: HouseholdData): HouseholdData {
+  const retag = <T extends { account_id: number }>(txn: T): T => ({ ...txn, account_id: ACCOUNT_NOT_LISTED })
+  return {
+    ...data,
+    transactions: data.transactions.map((txn) => (txn.view === 'limited' ? txn : retag(txn))),
+    due: { ...data.due, unposted: { ...data.due.unposted, items: data.due.unposted.items.map((txn) => (txn.view === 'limited' ? txn : retag(txn))) } },
+  }
+}
+
+test('Due and overdue and Not posted yet rows name the account the transaction is tagged to', async ({ page }) => {
+  await open(page, withDueRows(household, ['tied', 'oneOff']), 'due')
+  await expect(metaLine(rowNamed(page, 'due', 'Meralco February bill, pending'))).toHaveText(/^Mar 10th, 2026 · BPI Payroll · Pending/)
+  await showTab(page, 'not-posted')
+  await expect(metaLine(rowNamed(page, 'not-posted', 'Lazada order, pending'))).toHaveText(/^Mar 11th, 2026 · HSBC Red Mastercard · /)
+})
+
+/** A date line with no account name, no `undefined` and no doubled separator. */
+async function expectNoAccountText(line: Locator): Promise<void> {
+  for (const text of ['undefined', '· ·', 'HSBC', 'BPI']) await expect(line).not.toContainText(text)
+}
+
+test('Due and overdue and Not posted yet rows leave the account out when the page does not list it', async ({ page }) => {
+  // The page looks the unlisted account up and is told it is not found.
+  await addRoutes(page, [errorRoute('GET', `/accounts/${ACCOUNT_NOT_LISTED}`, 404, 'Account not found')])
+  await open(page, withUnknownAccount(withDueRows(household, ['tied', 'oneOff'])), 'due')
+  const pending = metaLine(rowNamed(page, 'due', 'Meralco February bill, pending'))
+  await expect(pending).toHaveText(/^Mar 10th, 2026 · Pending(?: · Overdue)?$/)
+  await expectNoAccountText(pending)
+  await showTab(page, 'not-posted')
+  const notPosted = metaLine(rowNamed(page, 'not-posted', 'Lazada order, pending'))
+  const logged = (await notPosted.locator('[data-testid="due-logged"]').innerText()).trim()
+  expect(logged).not.toBe('')
+  await expect(notPosted).toHaveText(`Mar 11th, 2026 · ${logged}`)
+  await expectNoAccountText(notPosted)
+})
+
+test('Limited Due rows name the payable\'s account when the API sent one, and never invent one for a card charge', async ({ page }) => {
+  await open(page, withDueRows(household, ['limitedPayable', 'limitedCharge']), 'due')
+  await expect(metaLine(rowNamed(page, 'due', "Jun's water refill"))).toHaveText('Mar 5th, 2026 · BDO Joint household · Shared item')
+  await expect(metaLine(rowNamed(page, 'due', "Jun's streaming add-on"))).toHaveText('Mar 6th, 2026 · Shared item')
+})

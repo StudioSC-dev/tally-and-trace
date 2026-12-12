@@ -68,6 +68,8 @@ import type {
   NotPostedRow,
   RecurringAction,
   Transaction,
+  FullTransaction,
+  SharedFullTransaction,
   CreditCheck,
   DashboardDue,
   DueLists,
@@ -365,6 +367,8 @@ interface Props {
   onSeeScheduled: () => void
   /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
   accountCurrencies?: ReadonlyMap<number, CurrencyCode>
+  /** Each account's name by id, so a one-off pending row shows the account it is tagged to. */
+  accountNames?: ReadonlyMap<number, string>
   /** An account by id, from the page's list or its lookup: a statement row's card network logo reads its card (STU-813). */
   accountOf?: (id: number) => Account | undefined
   /** Asks the page to look up a card a statement row names, for its logo; the page asks for each account once. */
@@ -395,6 +399,7 @@ export function DueAndOverdueSection({
   onCheckTransaction,
   onSeeScheduled,
   accountCurrencies,
+  accountNames,
   accountOf,
   onLookUpAccount,
 }: Props) {
@@ -934,8 +939,12 @@ export function DueAndOverdueSection({
       </Button>
     ))
 
+  // The account a one-off row is tagged to, by id; undefined when the page does not list it.
+  const transactionAccountName = (txn: FullTransaction | SharedFullTransaction) => accountNames?.get(txn.account_id)
+
   const pendingRow = (row: DuePendingRow) => {
     const txn = row.transaction
+    const accountName = transactionAccountName(txn)
     const accountCurrency = accountCurrencies?.get(txn.account_id)
     const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
     const opener = openTransaction(txn)
@@ -951,7 +960,8 @@ export function DueAndOverdueSection({
         <div>
           <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
           <p className="text-xs text-muted">
-            {formatEntryDate(row.date)} ·{' '}
+            {formatEntryDate(row.date)}
+            {accountName && ` · ${accountName}`} ·{' '}
             {/* A recurring card charge the card already took is Charged (done); any other tied row is still Pending. */}
             {row.action === 'posted' ? (
               <StatusText tone="ok" data-testid="due-pending-state">Charged</StatusText>
@@ -984,9 +994,10 @@ export function DueAndOverdueSection({
     )
   }
 
-  // A one-off pending row in Not posted yet: never overdue, no edit link, "{date} · logged …".
+  // A one-off pending row in Not posted yet: never overdue, no edit link, "{date} · {account} · logged …" (no account when the page does not list it).
   const notPostedRow = (row: NotPostedRow) => {
     const txn = row.transaction
+    const accountName = transactionAccountName(txn)
     const accountCurrency = accountCurrencies?.get(txn.account_id)
     const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
     const opener = openTransaction(txn)
@@ -1003,7 +1014,8 @@ export function DueAndOverdueSection({
         <div>
           <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
           <p className="text-xs text-muted">
-            {formatEntryDate(row.date)} · <span data-testid="due-logged">{row.logged}</span>
+            {formatEntryDate(row.date)}
+            {accountName && ` · ${accountName}`} · <span data-testid="due-logged">{row.logged}</span>
           </p>
         </div>
         <div className="flex-shrink-0 space-y-1 text-right">
@@ -1028,7 +1040,7 @@ export function DueAndOverdueSection({
     >
       <div>
         <p className="text-sm font-medium text-ink">{row.name}</p>
-        <p className="text-xs text-muted">{formatEntryDate(row.date)} · Shared item</p>
+        <p className="text-xs text-muted">{formatEntryDate(row.date)} · {row.accountName ? `${row.accountName} · ` : ''}Shared item</p>
       </div>
       {row.overdue && <StatusText tone="danger" className="flex-shrink-0" data-testid="due-overdue">Overdue</StatusText>}
     </li>

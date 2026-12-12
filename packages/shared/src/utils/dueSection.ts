@@ -115,6 +115,8 @@ export interface DueLimitedRow {
   /** The real day (`original_date` when overdue). */
   date: string
   overdue: boolean
+  /** The payable's account name, when the API sent one; a Limited card charge has no account reference. */
+  accountName?: string
 }
 
 export type DueRecurringRow = DueEntryRow | DueMissedRow | DueLimitedRow
@@ -310,7 +312,7 @@ function missedSources(snapshot: DueLists): MissedSource[] {
 
 function limitedRows(snapshot: DueLists): DueLimitedRow[] {
   const seen = new Map<string, DueLimitedRow>()
-  const add = (row: { public_id: string; display_name: string; date: string; original_date: string | null; overdue: boolean }) => {
+  const add = (row: { public_id: string; display_name: string; date: string; original_date: string | null; overdue: boolean }, accountName?: string) => {
     if (seen.has(row.public_id)) return
     seen.set(row.public_id, {
       kind: 'recurring',
@@ -320,9 +322,10 @@ function limitedRows(snapshot: DueLists): DueLimitedRow[] {
       name: row.display_name,
       date: day(row.original_date ?? row.date),
       overdue: row.overdue,
+      ...(accountName ? { accountName } : {}),
     })
   }
-  for (const payable of snapshot.payables) if (isLimitedEvent(payable)) add(payable)
+  for (const payable of snapshot.payables) if (isLimitedEvent(payable)) add(payable, payable.account?.name)
   for (const card of snapshot.card_charges) for (const charge of card.charges) if (charge.view === 'limited') add(charge)
   return [...seen.values()]
 }

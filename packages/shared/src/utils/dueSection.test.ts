@@ -562,6 +562,22 @@ describe('dueRecurringRows: Limited rows', () => {
     expect(rows.find((r) => r.publicId === 'e2')).toMatchObject({ overdue: true, date: '2026-10-15' })
   })
 
+  it("carries a Limited payable's account name, and none for a card charge or a payable with no account", () => {
+    const rows = limitedOf(
+      dueRecurringRows(
+        snap({
+          payables: [limitedEvent('p1'), { ...limitedEvent('p2'), account: null }],
+          card_charges: [card({ charges: [limitedCharge('c1')] })],
+        }),
+        TODAY,
+        'text',
+      ),
+    )
+    expect(rows.find((r) => r.publicId === 'p1')?.accountName).toBe('Other account')
+    expect(rows.find((r) => r.publicId === 'p2')).not.toHaveProperty('accountName')
+    expect(rows.find((r) => r.publicId === 'c1')).not.toHaveProperty('accountName')
+  })
+
   it('defaults to LIMITED_ROWS', () => {
     expect(dueRecurringRows(s, TODAY)).toEqual(dueRecurringRows(s, TODAY, LIMITED_ROWS))
   })

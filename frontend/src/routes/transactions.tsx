@@ -866,6 +866,10 @@ export function TransactionsPage() {
     () => new Map(accounts.map((account) => [account.id, account.currency as CurrencyCode])),
     [accounts],
   )
+  const accountNames = useMemo(
+    () => new Map(accounts.map((account) => [account.id, account.name])),
+    [accounts],
+  )
   // The form's account pickers offer only accounts the caller may add transactions to
   // (a viewer's shared account can be read and filtered by, never written to).
   const writableAccounts = useMemo(
@@ -3447,6 +3451,7 @@ export function TransactionsPage() {
         onCheckTransaction={lookUpDueDestination}
         onSeeScheduled={seeScheduled}
         accountCurrencies={accountCurrencies}
+        accountNames={accountNames}
         accountOf={accountOf}
         onLookUpAccount={lookUpLogoAccount}
       />
