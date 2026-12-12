@@ -506,6 +506,7 @@ async function pageOpen(browser) {
   // Only then is the card opened (STU-687) to read the result line on its Due tab.
   check('(g) the card is shown', await expandDueCard(page), true)
   await settle(page)
+  check('(g) still exactly one page-open run after the card opened', calls.filter((c) => c.what === 'post-due').map((c) => c.body), [{ trigger: 'page_open' }])
   check('(g) the page says what posted, with no installment wording', (await page.locator('[data-testid="due-page-open-result"]').textContent({ timeout: 10000 }).catch(() => null))?.trim(), 'Posted 2 due payments')
   const rows = await entryRows(u, rent.id)
   check('(g) the rent posted on its own day, linked', rows.map((t) => [day10(t.transaction_date), t.is_posted]), [[today, true]])

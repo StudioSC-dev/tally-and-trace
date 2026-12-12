@@ -399,7 +399,14 @@ async function othersGetNoPanel(browser) {
       await page.locator('[data-testid="card-credit-panel"], [data-testid="card-pay-open"], [data-testid="card-credit-panel-loading"]').count(), 0)
     check(`(f) ${who}: the snapshot lists no card statement`, (await get(u.token, '/dashboard/snapshot')).card_statements_due, [])
     // Nothing is owed to this caller, so the card is not rendered at all (STU-687): the absence is asserted, not assumed.
-    check(`(f) ${who}: the Due card is not shown`, await openTransactions(page), false)
+    // The card stays mounted until all five badges settle, so absence is read after settling and must hold for 1.5 s.
+    await openTransactions(page)
+    let absentSince = null
+    for (const until = Date.now() + 20000; Date.now() < until;) {
+      if ((await page.locator('[data-testid="due-section"]').count()) === 0) { absentSince ??= Date.now(); if (Date.now() - absentSince >= 1500) break } else absentSince = null
+      await page.waitForTimeout(100)
+    }
+    check(`(f) ${who}: the Due card is not shown`, await page.locator('[data-testid="due-section"]').count(), 0)
     check(`(f) ${who}: no statement row and no Pay on any page`,
       (await allDueRows(page)).filter((r) => r.kind === 'statement' || r.buttons.includes('due-pay')).length, 0)
     await ctx.close()

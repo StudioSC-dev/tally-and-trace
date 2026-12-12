@@ -291,10 +291,16 @@ async function expandDueCard(page, { settled = true, tab = 'due', appearMs = 150
   if (tab !== null) {
     const spec = DUE_TABS.find((t) => t.slug === tab)
     if (!spec) throw new Error(`expandDueCard: unknown tab "${tab}"`)
-    await page.locator(`[data-testid="${spec.tab}"]`).click({ timeout: 5000 })
-    await page.locator(`[data-testid="${spec.tab}"][aria-selected="true"]`).waitFor({ timeout: 5000 })
+    try {
+      await page.locator(`[data-testid="${spec.tab}"]`).click({ timeout: 5000 })
+      await page.locator(`[data-testid="${spec.tab}"][aria-selected="true"]`).waitFor({ timeout: 5000 })
+    } catch (e) {
+      // The card may go while its other badges settle (nothing due anywhere): that is an absence, not a failed click.
+      if ((await section.count()) === 0) return false
+      throw e
+    }
   }
-  return true
+  return (await section.count()) > 0
 }
 
 /**
