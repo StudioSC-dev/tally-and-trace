@@ -20,11 +20,15 @@ const detail = {
         complete: false, assumptions: [], inputs: null,
       },
       unposted_installments: 0, unposted_postable: 0,
+      period_start: '2026-10-05', usual_start: '2026-10-05', usual_close: '2026-11-04',
+      close_overridden: false, start_overridden: false,
     },
   ],
   open_cycle: {
     close_date: '2026-12-04', due_date: '2026-12-29', due_overridden: false,
     computed_due_date: '2026-12-29',
+    period_start: '2026-11-05', usual_start: '2026-11-05', usual_close: '2026-12-04',
+    close_overridden: false, start_overridden: false,
   },
   unposted: null,
 } satisfies CardCreditDetail

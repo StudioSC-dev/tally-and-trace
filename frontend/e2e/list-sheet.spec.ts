@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { budgetEntriesFor, colouredHousehold, entryOccurrencesRoute, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -437,12 +438,7 @@ async function addRefusedTransaction(page: Page, description: string): Promise<L
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
   await expect(form).toBeVisible()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)
-  const accountField = form.locator('[data-field="account_id"]')
-  const chip = accountField.getByRole('button', { name: /^Cash on hand/ })
-  const change = accountField.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
+  await chooseAccount(form, 'account_id', 'Cash on hand')
   await form.getByRole('button', { name: 'Expense', exact: true }).click()
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('777')
   await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
@@ -574,6 +570,8 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
     ({ fills, sunkenFill }) => {
       const boxed = (e: Element): boolean => {
         if (e.getClientRects().length === 0) return false
+        // STU-819: an account mark (a bank logo or the cash tile) is a logo, not a panel, so it may sit in an option.
+        if (e.classList.contains('account-mark')) return false
         const s = getComputedStyle(e)
         const bordered = ['top', 'right', 'bottom', 'left'].some(
           (side) => parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0 && s.getPropertyValue(`border-${side}-style`) !== 'none',
@@ -587,7 +585,7 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
         return false
       })
       const quick = document.querySelector('[data-testid="quick-balances"]')
-      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => getComputedStyle(e).backgroundColor === sunkenFill) : []
+      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => !e.classList.contains('account-mark') && getComputedStyle(e).backgroundColor === sunkenFill) : []
       return { boxes: boxes.length, nested: nested.map(name), sunken: sunken.map(name) }
     },
     { fills: [SURFACE, SUNKEN], sunkenFill: SUNKEN },

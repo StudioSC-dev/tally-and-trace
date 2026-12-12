@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Allocation, WishlistFreeFlow } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { household, householdViewRoutes, householdWishlistRoutes, mockHousehold, rankedGoals } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import {
@@ -295,7 +296,7 @@ test.describe('goal pace and underfunded flag (STU-790)', () => {
     await form.locator('[data-field="name"]').fill('Wedding fund')
     const savingsAccount = household.accounts.find((a) => a.account_type === 'savings' && a.my_role === 'owner')
     if (!savingsAccount) throw new Error('the household has no savings account of its own')
-    await form.locator('[data-field="account_id"]').selectOption(String(savingsAccount.id))
+    await chooseAccount(form, 'account_id', savingsAccount.name)
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal')).toHaveCount(ALL.length + 1)

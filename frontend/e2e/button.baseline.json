@@ -105,7 +105,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -350,56 +350,11 @@
           {
             "name": "All accounts",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "BPI Payroll(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Daily",
@@ -474,7 +429,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)Period history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -641,6 +596,15 @@
             "floored": true
           },
           {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Disney+ Premium",
             "height": 24,
             "icons": 0,
@@ -747,6 +711,15 @@
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
             "floored": true
+          },
+          {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Palengke run",
@@ -920,6 +893,15 @@
             "floored": true
           },
           {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Payroll",
             "height": 24,
             "icons": 0,
@@ -938,7 +920,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAllocationsAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsHSBC Red MastercardDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsBDO Joint householdBPI PayrollPalengke runHouseholdHousehold+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salaryHouseholdHousehold+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad waterHouseholdHousehold+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsBPI PayrollPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00DashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAllocationsAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke runHouseholdHousehold+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salaryHouseholdHousehold+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad waterHouseholdHousehold+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00DashboardAccountsTransactionsAllocations"
       },
       "allocations-wishlist": {
         "controls": [
@@ -1365,6 +1347,14 @@
             "look": ""
           },
           {
+            "name": "BPI PayrollCheckingPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": ""
+          },
+          {
             "name": "Mark paid",
             "height": 38,
             "icons": 0,
@@ -1381,7 +1371,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePaid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -1972,6 +1962,15 @@
             "floored": true
           },
           {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Charged",
             "height": 38,
             "icons": 0,
@@ -1999,7 +1998,7 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
@@ -2029,6 +2028,33 @@
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
             "floored": true
+          },
+          {
+            "name": "Select account",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "None",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "None (a payment)",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Keep running",
@@ -2103,7 +2129,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountBPI PayrollMetrobank SavingsHSBC Red MastercardGCashCash on handBDO Joint householdCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneBPI PayrollMetrobank SavingsHSBC Red MastercardBDO Joint householdIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)BPI PayrollMetrobank SavingsGCashCash on handBDO Joint householdMakes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -2170,6 +2196,15 @@
             "variant": null,
             "selection": false,
             "look": ""
+          },
+          {
+            "name": "None (all cash accounts)",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "JSON",
@@ -2420,7 +2455,7 @@
             "look": ""
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosSettingsChoose your cash-flow timeline's main account, manage categories and tags, and export your data.Cash-flow timelineThe timeline opens on your main account's own running balance. You can still switch to all cash accounts there.Main accountNone (all cash accounts)BPI Payroll (PHP)Metrobank Savings (PHP)BDO Joint household (PHP)Export your dataDownload everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.JSONCSV (ZIP)CategoriesColour-coded labels for transactions and budgets.Add categorySalaryIncomeEditDeleteGroceriesExpenseEditDeleteDining outExpenseEditDeleteUtilitiesExpenseEditDeleteTransportExpenseEditDeleteRentExpenseEditDeleteSubscriptionsExpenseEditDeleteHealthExpenseEditDeleteSavings transferTransferEditDeleteFreelanceIncomeEditDeleteHousehold helpExpenseEditDeleteTagsLabel accounts, transactions and recurring entries, then filter by tag.Add tagHouseholdSystemRecolourDeleteJapan tripEditDeleteHousehold sharingShare your Household tag with someone, by their email. They can see your Household-tagged accounts, their balances and your Household-tagged transactions and recurring entries, read-only: they can't change anything, and they see nothing that isn't tagged Household.People who can see your householdNot shared with anyone yet.Add a personLook upDashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosSettingsChoose your cash-flow timeline's main account, manage categories and tags, and export your data.Cash-flow timelineThe timeline opens on your main account's own running balance. You can still switch to all cash accounts there.Main accountNone (all cash accounts)Export your dataDownload everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.JSONCSV (ZIP)CategoriesColour-coded labels for transactions and budgets.Add categorySalaryIncomeEditDeleteGroceriesExpenseEditDeleteDining outExpenseEditDeleteUtilitiesExpenseEditDeleteTransportExpenseEditDeleteRentExpenseEditDeleteSubscriptionsExpenseEditDeleteHealthExpenseEditDeleteSavings transferTransferEditDeleteFreelanceIncomeEditDeleteHousehold helpExpenseEditDeleteTagsLabel accounts, transactions and recurring entries, then filter by tag.Add tagHouseholdSystemRecolourDeleteJapan tripEditDeleteHousehold sharingShare your Household tag with someone, by their email. They can see your Household-tagged accounts, their balances and your Household-tagged transactions and recurring entries, read-only: they can't change anything, and they see nothing that isn't tagged Household.People who can see your householdNot shared with anyone yet.Add a personLook upDashboardAccountsTransactionsAllocations"
       },
       "settings-category": {
         "controls": [
@@ -2958,55 +2993,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
-            "name": "BPI Payroll(PHP)",
+            "name": "Choose an account",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "BDO Joint household(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -3014,7 +3011,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
@@ -3022,7 +3020,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
@@ -3030,7 +3029,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
@@ -3038,7 +3038,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
@@ -3046,7 +3047,8 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
@@ -3054,34 +3056,38 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)BDO Joint household(PHP)This is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountChoose an accountThis is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
       },
       "transaction-create-installment": {
         "controls": [
@@ -3091,7 +3097,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -3099,15 +3115,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
-          },
-          {
-            "name": "Change",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
@@ -3115,7 +3124,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
@@ -3123,7 +3133,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
@@ -3131,7 +3142,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
@@ -3139,7 +3151,8 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
@@ -3147,42 +3160,47 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Change",
             "height": 44,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red MastercardCredit cardPHPThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -3415,6 +3433,24 @@
             "floored": true
           },
           {
+            "name": "Month",
+            "height": 32,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
+          },
+          {
+            "name": "Year",
+            "height": 32,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
+          },
+          {
             "name": "View previous month",
             "height": 30,
             "icons": 1,
@@ -3621,13 +3657,22 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosTransactionsAdd transactionDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledSpending breakdownSearch transactionsMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100DashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosTransactionsAdd transactionDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledSpending breakdownSearch transactionsMonthYearMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100DashboardAccountsTransactionsAllocations"
       },
       "wishlist-item": {
         "controls": [
           {
             "name": "Close wishlist modal",
             "height": 24,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "No account",
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
@@ -3653,7 +3698,7 @@
             "floored": true
           }
         ],
-        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)PrioritycriticalhighmediumlowTarget date (optional)Link (optional)Notes (optional)AddCancel"
+        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
       }
     },
     "effects": {
@@ -4078,11 +4123,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -4225,9 +4265,6 @@
         "fields": [
           "text:",
           "select-one:0",
-          "select-one:0",
-          "select-one:0",
-          "select-one:0",
           "select-one:PHP",
           "number:",
           "select-one:monthly",
@@ -4267,6 +4304,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4279,6 +4317,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4298,11 +4337,15 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close allocation modal",
           "Expense",
           "Income",
+          "Select account",
+          "None",
+          "None (a payment)",
           "Keep running",
           "On date",
           "After runs",
@@ -4349,6 +4392,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4361,6 +4405,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4380,9 +4425,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -4427,6 +4474,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4439,6 +4487,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4458,9 +4507,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -4505,6 +4556,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4517,6 +4569,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4536,9 +4589,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4582,6 +4637,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4594,6 +4650,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4613,9 +4670,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4659,6 +4718,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4671,6 +4731,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4690,9 +4751,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4736,6 +4799,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4748,6 +4812,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4767,9 +4832,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4813,6 +4880,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4825,6 +4893,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4844,9 +4913,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -4891,6 +4962,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4903,6 +4975,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -4922,6 +4995,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
@@ -4964,6 +5038,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -4976,6 +5051,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Rent",
           "Mark paid",
           "Gym membership",
@@ -4994,6 +5070,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -5034,6 +5111,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -5046,6 +5124,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -5065,9 +5144,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -5112,6 +5193,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -5124,6 +5206,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -5143,9 +5226,11 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -5197,6 +5282,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Add",
           "Cancel"
         ],
@@ -5250,11 +5336,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -5314,11 +5395,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -5450,6 +5526,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Update",
           "Cancel"
         ],
@@ -5497,6 +5574,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Update",
           "Cancel"
         ],
@@ -5584,7 +5662,6 @@
       },
       "allocations-wishlist | Savings target | 1": {
         "fields": [
-          "select-one:0",
           "text:Work laptop",
           "textarea:From wishlist: Work laptop",
           "select-one:PHP",
@@ -5628,6 +5705,7 @@
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Select account",
           "Active",
           "Create savings tracker",
           "Cancel"
@@ -5636,7 +5714,6 @@
       },
       "allocations-wishlist | Savings target | 2": {
         "fields": [
-          "select-one:0",
           "text:Rice cooker",
           "textarea:From wishlist: Rice cooker",
           "select-one:PHP",
@@ -5680,6 +5757,7 @@
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Select account",
           "Active",
           "Create savings tracker",
           "Cancel"
@@ -5770,6 +5848,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -5831,6 +5911,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -5900,6 +5982,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -5961,6 +6045,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6022,6 +6108,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6092,6 +6180,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6153,6 +6243,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6212,6 +6304,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6271,6 +6365,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6330,6 +6426,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -6451,9 +6549,9 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Metrobank Savings(PHP)",
-          "Cash on hand(PHP)",
-          "BDO Joint household(PHP)",
+          "Metrobank Savings(PHP)Savings",
+          "Cash on hand(PHP)Cash",
+          "BDO Joint household(PHP)Checking",
           "Details",
           "Emergency fund top-upMar 8th, 2026 · ₱10,000.00Scheduled · Manual · from BPI Payroll",
           "HMO dependent add-onMar 20th, 2026 · ₱1,450.00Scheduled · Manual · from BPI Payroll",
@@ -6942,9 +7040,9 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Metrobank Savings(PHP)",
-          "Cash on hand(PHP)",
-          "BDO Joint household(PHP)",
+          "Metrobank Savings(PHP)Savings",
+          "Cash on hand(PHP)Cash",
+          "BDO Joint household(PHP)Checking",
           "Details",
           "Emergency fund top-upMar 8th, 2026 · ₱10,000.00Scheduled · Manual · from BPI Payroll",
           "HMO dependent add-onMar 20th, 2026 · ₱1,450.00Scheduled · Manual · from BPI Payroll",
@@ -7478,6 +7576,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7490,6 +7589,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7509,6 +7609,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -7545,6 +7646,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7557,6 +7659,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7576,6 +7679,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -7620,6 +7724,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7632,6 +7737,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7651,6 +7757,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -7687,6 +7794,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7699,6 +7807,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7718,6 +7827,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -7762,6 +7872,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7774,6 +7885,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7793,6 +7905,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received"
         ],
@@ -7831,6 +7944,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -7843,6 +7957,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Mark paid",
           "Yaya salary",
@@ -7862,6 +7977,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Water delivery",
           "Mark paid",
           "Payroll",
@@ -7904,6 +8020,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -7976,6 +8093,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8044,6 +8162,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8105,6 +8224,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8166,6 +8286,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8227,6 +8348,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8288,6 +8410,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8349,6 +8472,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8410,6 +8534,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8471,6 +8596,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8532,6 +8658,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8593,6 +8720,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8654,6 +8782,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8715,6 +8844,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8776,6 +8906,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8840,6 +8971,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8914,6 +9046,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -8988,6 +9121,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9062,6 +9196,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9136,6 +9271,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9210,6 +9346,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9284,6 +9421,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9358,6 +9496,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9432,6 +9571,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9506,6 +9646,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9580,6 +9721,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9654,6 +9796,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9722,6 +9865,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9782,6 +9926,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9847,6 +9992,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9915,6 +10061,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -9975,6 +10122,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10038,6 +10186,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10098,6 +10247,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10159,6 +10309,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10219,6 +10370,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10282,6 +10434,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10342,6 +10495,7 @@
           "Allocations",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -10636,6 +10790,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10691,6 +10847,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10758,6 +10916,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10784,7 +10944,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "GCashE-walletPHP",
           "Change",
           "Income",
           "Expense",
@@ -10826,6 +10986,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10890,6 +11052,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10925,7 +11089,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
       "transaction-create | Cancel | 1": {
@@ -10951,6 +11115,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -10984,7 +11150,7 @@
           "text:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "select-one:"
@@ -11013,6 +11179,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11040,7 +11208,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "BPI PayrollCheckingPHP",
           "Change",
           "Income",
           "Expense",
@@ -11059,7 +11227,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
       "transaction-create-installment | Add transaction | 1": {
@@ -11087,6 +11255,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11122,7 +11292,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
+          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
       "transaction-create-installment | Cancel | 1": {
@@ -11148,6 +11318,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11176,15 +11348,15 @@
         ],
         "requests": []
       },
-      "transaction-create-installment | Change | 1": {
+      "transaction-create-installment | Change [installment-change] | 1": {
         "fields": [
           "text:",
-          "search:",
           "text:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:true",
+          "text:6",
           "checkbox:false"
         ],
         "rows": [],
@@ -11209,6 +11381,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11235,20 +11409,17 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Close",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
           "Transfer",
           "Household",
           "Japan trip",
-          "Change",
+          "3",
+          "6",
+          "12",
+          "24",
           "Add transaction",
           "Save and add another",
           "Cancel"
@@ -11260,7 +11431,7 @@
           "text:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "checkbox:false",
@@ -11290,6 +11461,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11317,7 +11490,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
@@ -11336,7 +11509,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
+          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
       "transaction-delete-confirm | Cancel | 1": {
@@ -11367,6 +11540,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11423,6 +11598,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11461,10 +11638,9 @@
       "transactions | Add transaction | 1": {
         "fields": [
           "text:",
-          "search:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "select-one:"
@@ -11501,6 +11677,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11527,12 +11705,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "Choose an account",
           "Change",
           "Income",
           "Expense",
@@ -11583,6 +11756,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11651,16 +11826,12 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
           "All types",
           "Income",
           "Expense",
@@ -11725,6 +11896,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11790,6 +11963,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11816,6 +11991,7 @@
           "1",
           "Next",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -11859,6 +12035,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -11927,6 +12105,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -12000,6 +12180,8 @@
           "To date",
           "Scheduled",
           "Spending breakdown",
+          "Month",
+          "Year",
           "View previous month",
           "View next month",
           "Filters",
@@ -12211,7 +12393,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -12448,56 +12630,11 @@
           {
             "name": "All accounts",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "BPI Payroll(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
-            "floored": true
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Daily",
@@ -12572,7 +12709,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)Period history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -12694,6 +12831,15 @@
             "floored": true
           },
           {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Disney+ Premium",
             "height": 24,
             "icons": 0,
@@ -12800,6 +12946,15 @@
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
             "floored": true
+          },
+          {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Palengke run",
@@ -13000,6 +13155,15 @@
             "floored": true
           },
           {
+            "name": "All accounts",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Payroll",
             "height": 24,
             "icons": 0,
@@ -13054,7 +13218,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAllocationsAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsHSBC Red MastercardDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsBDO Joint householdBPI PayrollPalengke run+1Household+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salary+1Household+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad water+1Household+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccountAll accountsBPI PayrollPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00DashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosAllocationsAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke run+1Household+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salary+1Household+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad water+1Household+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00DashboardAccountsTransactionsAllocations"
       },
       "allocations-wishlist": {
         "controls": [
@@ -13464,6 +13628,14 @@
             "look": ""
           },
           {
+            "name": "BPI PayrollCheckingPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": ""
+          },
+          {
             "name": "Mark paid",
             "height": 38,
             "icons": 0,
@@ -13480,7 +13652,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePaid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overduePay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -14055,6 +14227,15 @@
             "floored": true
           },
           {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
             "name": "Charged",
             "height": 44,
             "icons": 0,
@@ -14082,7 +14263,7 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
@@ -14112,6 +14293,33 @@
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
             "floored": true
+          },
+          {
+            "name": "Select account",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "None",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "None (a payment)",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Keep running",
@@ -14186,7 +14394,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountBPI PayrollMetrobank SavingsHSBC Red MastercardGCashCash on handBDO Joint householdCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneBPI PayrollMetrobank SavingsHSBC Red MastercardBDO Joint householdIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)BPI PayrollMetrobank SavingsGCashCash on handBDO Joint householdMakes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -14213,6 +14421,15 @@
             "variant": null,
             "selection": false,
             "look": ""
+          },
+          {
+            "name": "None (all cash accounts)",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "JSON",
@@ -14495,7 +14712,7 @@
             "look": ""
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosSettingsChoose your cash-flow timeline's main account, manage categories and tags, and export your data.Cash-flow timelineThe timeline opens on your main account's own running balance. You can still switch to all cash accounts there.Main accountNone (all cash accounts)BPI Payroll (PHP)Metrobank Savings (PHP)BDO Joint household (PHP)Export your dataDownload everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.JSONCSV (ZIP)CategoriesColour-coded labels for transactions and budgets.Add categorySalaryIncomeEditDeleteGroceriesExpenseEditDeleteDining outExpenseEditDeleteUtilitiesExpenseEditDeleteTransportExpenseEditDeleteRentExpenseEditDeleteSubscriptionsExpenseEditDeleteHealthExpenseEditDeleteSavings transferTransferEditDeleteFreelanceIncomeEditDeleteHousehold helpExpenseEditDeleteTagsLabel accounts, transactions and recurring entries, then filter by tag.Add tagHouseholdSystemRecolourDeleteJapan tripEditDeleteHousehold sharingShare your Household tag with someone, by their email. They can see your Household-tagged accounts, their balances and your Household-tagged transactions and recurring entries, read-only: they can't change anything, and they see nothing that isn't tagged Household.People who can see your householdNot shared with anyone yet.Add a personLook upDashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosSettingsChoose your cash-flow timeline's main account, manage categories and tags, and export your data.Cash-flow timelineThe timeline opens on your main account's own running balance. You can still switch to all cash accounts there.Main accountNone (all cash accounts)Export your dataDownload everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.JSONCSV (ZIP)CategoriesColour-coded labels for transactions and budgets.Add categorySalaryIncomeEditDeleteGroceriesExpenseEditDeleteDining outExpenseEditDeleteUtilitiesExpenseEditDeleteTransportExpenseEditDeleteRentExpenseEditDeleteSubscriptionsExpenseEditDeleteHealthExpenseEditDeleteSavings transferTransferEditDeleteFreelanceIncomeEditDeleteHousehold helpExpenseEditDeleteTagsLabel accounts, transactions and recurring entries, then filter by tag.Add tagHouseholdSystemRecolourDeleteJapan tripEditDeleteHousehold sharingShare your Household tag with someone, by their email. They can see your Household-tagged accounts, their balances and your Household-tagged transactions and recurring entries, read-only: they can't change anything, and they see nothing that isn't tagged Household.People who can see your householdNot shared with anyone yet.Add a personLook upDashboardAccountsTransactionsAllocations"
       },
       "settings-category": {
         "controls": [
@@ -15033,55 +15250,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
-            "name": "BPI Payroll(PHP)",
+            "name": "Choose an account",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Metrobank Savings(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "GCash(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "Cash on hand(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "HSBC Red Mastercard(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
-          },
-          {
-            "name": "BDO Joint household(PHP)",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -15089,74 +15268,83 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountBPI Payroll(PHP)Metrobank Savings(PHP)GCash(PHP)Cash on hand(PHP)HSBC Red Mastercard(PHP)BDO Joint household(PHP)This is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountChoose an accountThis is the account where the transaction will be recorded.CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferAmount₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripRepeatStarts a recurring entry with this as its first payment.Recurring entry (optional)Link this to one of your recurring income or expenses.NoneRent (Monthly, ₱22,000.00)Meralco (Monthly, ₱4,600.00)PLDT Fibr (Monthly, ₱1,899.00)Netflix Standard (Monthly, ₱549.00)Spotify Duo (Monthly, ₱239.00)Emergency fund top-up (Monthly, ₱10,000.00)HMO dependent add-on (Monthly, ₱1,450.00)Globe Postpaid (Monthly, ₱1,299.00)Maynilad water (Monthly, ₱720.00)Palengke run (Weekly, ₱1,300.00)Yaya salary (Twice a month, ₱4,500.00)Add transactionSave and add anotherCancel"
       },
       "transaction-create-installment": {
         "controls": [
@@ -15166,7 +15354,17 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "HSBC Red MastercardCredit cardPHP",
+            "height": 53,
+            "icons": 3,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
           },
           {
             "name": "Change",
@@ -15174,90 +15372,92 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
-          },
-          {
-            "name": "Change",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Income",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Expense",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Transfer",
-            "height": 32,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Household",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Japan trip",
-            "height": 32,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
           },
           {
             "name": "Change",
             "height": 44,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Add transaction",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save and add another",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 78,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red Mastercard (PHP)ChangeThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
+        "text": "Add transactionLog income, expenses, and projections to keep budgets on track.DescriptionAccountHSBC Red MastercardCredit cardPHPThis is the account where the transaction will be recorded.Recording in PHP (₱)CategoryUncategorizedChangeShowing expense categories.Transaction typeIncomeExpenseTransferThis records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.Purchase total₱Transaction datePosting date (optional)Mark as postedTags (optional)HouseholdJapan tripInstallmentEnter the purchase total and the number of months; the monthly payments are worked out for you.Installment6 monthsChangeBuy now, pay laterThe first charge lands on a later statement.Add transactionSave and add anotherCancel"
       },
       "transaction-delete-confirm": {
         "controls": [
@@ -15428,6 +15628,24 @@
           },
           {
             "name": "Scheduled",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px",
+            "floored": true
+          },
+          {
+            "name": "Month",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "floored": true
+          },
+          {
+            "name": "Year",
             "height": 44,
             "icons": 0,
             "variant": null,
@@ -15687,13 +15905,22 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosTransactionsAdd transactionDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledSpending breakdownSearch transactionsMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100DashboardAccountsTransactionsAllocations"
+        "text": "₱Tally & TraceDashboardForecastAccountsTransactionsAllocationsMSMara SantosTransactionsAdd transactionDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledMonthYearSpending breakdownSearch transactionsMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100DashboardAccountsTransactionsAllocations"
       },
       "wishlist-item": {
         "controls": [
           {
             "name": "Close wishlist modal",
             "height": 24,
+            "icons": 1,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "No account",
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
@@ -15719,7 +15946,7 @@
             "floored": true
           }
         ],
-        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)PrioritycriticalhighmediumlowTarget date (optional)Link (optional)Notes (optional)AddCancel"
+        "text": "Add itemNameEstimated cost₱CurrencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)PrioritycriticalhighmediumlowTarget date (optional)Pay fromNo accountPaymentFullInstallmentsLink (optional)Notes (optional)AddCancel"
       }
     },
     "effects": {
@@ -16130,11 +16357,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -16277,9 +16499,6 @@
         "fields": [
           "text:",
           "select-one:0",
-          "select-one:0",
-          "select-one:0",
-          "select-one:0",
           "select-one:PHP",
           "number:",
           "select-one:monthly",
@@ -16314,6 +16533,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16326,6 +16546,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16348,11 +16569,15 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Close allocation modal",
           "Expense",
           "Income",
+          "Select account",
+          "None",
+          "None (a payment)",
           "Keep running",
           "On date",
           "After runs",
@@ -16398,6 +16623,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16410,6 +16636,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16432,6 +16659,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16439,6 +16667,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -16478,6 +16707,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16490,6 +16720,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16512,6 +16743,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16519,6 +16751,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Charged",
           "Posted",
           "Cancel"
@@ -16558,6 +16791,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16570,6 +16804,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16592,6 +16827,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16599,6 +16835,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16637,6 +16874,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16649,6 +16887,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16671,6 +16910,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16678,6 +16918,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BDO Joint householdCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16716,6 +16957,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16728,6 +16970,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16750,6 +16993,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16757,6 +17001,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16795,6 +17040,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16807,6 +17053,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16829,6 +17076,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16836,6 +17084,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16874,6 +17123,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16886,6 +17136,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16908,6 +17159,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -16915,6 +17167,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -16954,6 +17207,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -16966,6 +17220,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -16988,6 +17243,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -17029,6 +17285,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -17041,6 +17298,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Rent",
           "Mark paid",
           "Gym membership",
@@ -17060,6 +17318,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -17099,6 +17358,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -17111,6 +17371,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -17133,6 +17394,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -17140,6 +17402,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -17179,6 +17442,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -17191,6 +17455,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -17213,6 +17478,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -17220,6 +17486,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "HSBC Red MastercardCredit cardPHP",
           "Posted",
           "Charged",
           "Cancel"
@@ -17266,6 +17533,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Add",
           "Cancel",
           "Dashboard",
@@ -17318,11 +17586,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -17381,11 +17644,6 @@
           "Rent",
           "All 11 categories",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
           "Daily",
           "Weekly",
           "Monthly",
@@ -17514,6 +17772,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Update",
           "Cancel",
           "Dashboard",
@@ -17560,6 +17819,7 @@
           "Edit",
           "Delete",
           "Close wishlist modal",
+          "No account",
           "Update",
           "Cancel",
           "Dashboard",
@@ -17649,7 +17909,6 @@
       },
       "allocations-wishlist | Savings target | 1": {
         "fields": [
-          "select-one:0",
           "text:Work laptop",
           "textarea:From wishlist: Work laptop",
           "select-one:PHP",
@@ -17688,6 +17947,7 @@
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Select account",
           "Active",
           "Create savings tracker",
           "Cancel",
@@ -17700,7 +17960,6 @@
       },
       "allocations-wishlist | Savings target | 2": {
         "fields": [
-          "select-one:0",
           "text:Rice cooker",
           "textarea:From wishlist: Rice cooker",
           "select-one:PHP",
@@ -17739,6 +17998,7 @@
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Select account",
           "Active",
           "Create savings tracker",
           "Cancel",
@@ -17826,6 +18086,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -17886,6 +18148,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -17954,6 +18218,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18014,6 +18280,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18074,6 +18342,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18143,6 +18413,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18203,6 +18475,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18261,6 +18535,8 @@
           "Change date",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18319,6 +18595,8 @@
           "Change date",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18377,6 +18655,8 @@
           "Change date",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -18497,9 +18777,9 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Metrobank Savings(PHP)",
-          "Cash on hand(PHP)",
-          "BDO Joint household(PHP)",
+          "Metrobank Savings(PHP)Savings",
+          "Cash on hand(PHP)Cash",
+          "BDO Joint household(PHP)Checking",
           "Details",
           "Emergency fund top-upMar 8th, 2026 · ₱10,000.00Scheduled · Manual · from BPI Payroll",
           "HMO dependent add-onMar 20th, 2026 · ₱1,450.00Scheduled · Manual · from BPI Payroll",
@@ -18978,9 +19258,9 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Metrobank Savings(PHP)",
-          "Cash on hand(PHP)",
-          "BDO Joint household(PHP)",
+          "Metrobank Savings(PHP)Savings",
+          "Cash on hand(PHP)Cash",
+          "BDO Joint household(PHP)Checking",
           "Details",
           "Emergency fund top-upMar 8th, 2026 · ₱10,000.00Scheduled · Manual · from BPI Payroll",
           "HMO dependent add-onMar 20th, 2026 · ₱1,450.00Scheduled · Manual · from BPI Payroll",
@@ -19503,6 +19783,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19515,6 +19796,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19537,6 +19819,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -19572,6 +19855,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19584,6 +19868,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19606,6 +19891,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -19649,6 +19935,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19661,6 +19948,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19683,6 +19971,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -19718,6 +20007,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19730,6 +20020,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19752,6 +20043,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -19795,6 +20087,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19807,6 +20100,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19829,6 +20123,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Payroll",
           "Mark received",
           "Dashboard",
@@ -19866,6 +20161,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Disney+ Premium",
           "Spotify Duo",
           "Charged",
@@ -19878,6 +20174,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Palengke run",
           "Show 1 more tag: Household",
           "Mark paid",
@@ -19900,6 +20197,7 @@
           "All",
           "Active",
           "Paused",
+          "All accounts",
           "Water delivery",
           "Mark paid",
           "Payroll",
@@ -19941,6 +20239,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20012,6 +20311,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20079,6 +20379,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20139,6 +20440,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20199,6 +20501,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20259,6 +20562,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20319,6 +20623,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20379,6 +20684,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20439,6 +20745,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20499,6 +20806,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20559,6 +20867,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20619,6 +20928,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20679,6 +20989,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20739,6 +21050,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20799,6 +21111,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20862,6 +21175,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -20935,6 +21249,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21008,6 +21323,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21081,6 +21397,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21154,6 +21471,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21227,6 +21545,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21300,6 +21619,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21373,6 +21693,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21446,6 +21767,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21519,6 +21841,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21592,6 +21915,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21665,6 +21989,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21732,6 +22057,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21791,6 +22117,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21855,6 +22182,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21922,6 +22250,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -21981,6 +22310,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22043,6 +22373,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22102,6 +22433,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22162,6 +22494,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22221,6 +22554,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22283,6 +22617,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22342,6 +22677,7 @@
           "₱Tally & Trace",
           "Toggle theme",
           "MSMara Santos",
+          "None (all cash accounts)",
           "JSON",
           "CSV (ZIP)",
           "Add category",
@@ -22629,6 +22965,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22683,6 +23021,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22749,6 +23089,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22776,7 +23118,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "GCashE-walletPHP",
           "Change",
           "Income",
           "Expense",
@@ -22816,6 +23158,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22879,6 +23223,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22919,7 +23265,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
       "transaction-create | Cancel | 1": {
@@ -22939,6 +23285,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -22977,7 +23325,7 @@
           "text:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "select-one:"
@@ -23000,6 +23348,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23028,7 +23378,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "BPI PayrollCheckingPHP",
           "Change",
           "Income",
           "Expense",
@@ -23051,7 +23401,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+          "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
       "transaction-create-installment | Add transaction | 1": {
@@ -23073,6 +23423,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23113,7 +23465,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
+          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
       "transaction-create-installment | Cancel | 1": {
@@ -23133,6 +23485,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23166,15 +23520,15 @@
         ],
         "requests": []
       },
-      "transaction-create-installment | Change | 1": {
+      "transaction-create-installment | Change [installment-change] | 1": {
         "fields": [
           "text:",
-          "search:",
           "text:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:true",
+          "text:6",
           "checkbox:false"
         ],
         "rows": [],
@@ -23193,6 +23547,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23220,20 +23576,17 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Close",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
           "Transfer",
           "Household",
           "Japan trip",
-          "Change",
+          "3",
+          "6",
+          "12",
+          "24",
           "Add transaction",
           "Save and add another",
           "Cancel",
@@ -23249,7 +23602,7 @@
           "text:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "checkbox:false",
@@ -23273,6 +23626,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23301,7 +23656,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "Change",
+          "HSBC Red MastercardCredit cardPHP",
           "Change",
           "Income",
           "Expense",
@@ -23324,7 +23679,7 @@
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
-          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T02:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
+          "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
       "transaction-delete-confirm | Cancel | 1": {
@@ -23349,6 +23704,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23404,6 +23761,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23447,10 +23806,9 @@
       "transactions | Add transaction | 1": {
         "fields": [
           "text:",
-          "search:",
           "number:",
           "date:2026-03-12",
-          "date:",
+          "date:2026-03-12",
           "checkbox:true",
           "checkbox:false",
           "select-one:"
@@ -23481,6 +23839,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23508,12 +23868,7 @@
           "1",
           "Next",
           "Close transaction modal",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
+          "Choose an account",
           "Change",
           "Income",
           "Expense",
@@ -23562,6 +23917,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23629,17 +23986,13 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
           "Filters",
           "All accounts",
-          "BPI Payroll(PHP)",
-          "Metrobank Savings(PHP)",
-          "GCash(PHP)",
-          "Cash on hand(PHP)",
-          "HSBC Red Mastercard(PHP)",
-          "BDO Joint household(PHP)",
           "All types",
           "Income",
           "Expense",
@@ -23702,6 +24055,8 @@
           "Show due items",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23766,6 +24121,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23797,6 +24154,7 @@
           "Transactions",
           "Allocations",
           "Close",
+          "BPI PayrollCheckingPHP",
           "Mark paid",
           "Cancel"
         ],
@@ -23834,6 +24192,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23901,6 +24261,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",
@@ -23973,6 +24335,8 @@
           "Pay",
           "To date",
           "Scheduled",
+          "Month",
+          "Year",
           "Spending breakdown",
           "View previous month",
           "View next month",

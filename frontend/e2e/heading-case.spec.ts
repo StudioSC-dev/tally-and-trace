@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CardStatements } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -155,15 +156,10 @@ const named = (name: string): RegExp => new RegExp(`^${name}$`, 'i')
 const openAdd = (p: Page, data: HouseholdData = household): Promise<void> =>
   openDialog(p, '/transactions', (q) => q.getByTestId('page-header').getByRole('button', { name: named('add transaction') }), data)
 
-/** Picks an account in the transaction form's account picker, opening the folded field first when it is folded. */
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  const field = top(page).locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(top(page), 'account_id', name)
+  await expect(accountTrigger(top(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 /** Adds a transaction the server refuses: the dialog closes and the save comes back as a failed toast. */
@@ -554,6 +550,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'To date',
       'Scheduled',
       'Spending breakdown',
+      'Month',
+      'Year',
       'View previous month',
       'View next month',
       'Filters',
@@ -588,6 +586,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Show',
         'To date',
         'Scheduled',
+        'Month',
+        'Year',
         'Spending breakdown',
         'View previous month',
         'View next month',
@@ -638,16 +638,13 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'To date',
       'Scheduled',
       'Spending breakdown',
+      'Month',
+      'Year',
       'View previous month',
       'View next month',
       'Filters',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
-      'BDO Joint household (PHP)',
       'All types',
       'Income',
       'Expense',
@@ -703,17 +700,14 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Pay',
         'To date',
         'Scheduled',
+        'Month',
+        'Year',
         'Spending breakdown',
         'View previous month',
         'View next month',
         'Filters',
+        // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
         'All accounts',
-        'BPI Payroll (PHP)',
-        'Metrobank Savings (PHP)',
-        'GCash (PHP)',
-        'Cash on hand (PHP)',
-        'HSBC Red Mastercard (PHP)',
-        'BDO Joint household (PHP)',
         'All types',
         'Income',
         'Expense',
@@ -807,6 +801,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'All',
       'Active',
       'Paused',
+      // STU-820: the Subscriptions section's Account filter is the account dropdown.
+      'All accounts',
       'Disney+ Premium',
       'Spotify Duo',
       'Charged',
@@ -839,6 +835,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'All',
         'Active',
         'Paused',
+        // STU-820: the Subscriptions section's Account filter is the account dropdown.
+        'All accounts',
         'Disney+ Premium',
         'Spotify Duo',
         'Charged',
@@ -1039,6 +1037,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Toggle theme',
       'MS Mara Santos',
+      // STU-819: the Main account dropdown's trigger shows its leading row.
+      'None (all cash accounts)',
       'JSON',
       'CSV (ZIP)',
       'Add category',
@@ -1052,6 +1052,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: [
         'Toggle theme',
         'MS',
+        'None (all cash accounts)',
         'JSON',
         'CSV (ZIP)',
         'Add category',
@@ -1092,6 +1093,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'To date',
       'Scheduled',
       'Spending breakdown',
+      'Month',
+      'Year',
       'View previous month',
       'View next month',
       'Filters',
@@ -1103,6 +1106,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Add transaction',
         'To date',
         'Scheduled',
+        'Month',
+        'Year',
         'Spending breakdown',
         'View previous month',
         'View next month',
@@ -1200,6 +1205,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'To date',
       'Scheduled',
       'Spending breakdown',
+      'Month',
+      'Year',
       'View previous month',
       'View next month',
       'Filters',
@@ -1213,6 +1220,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Show',
         'To date',
         'Scheduled',
+        'Month',
+        'Year',
         'Spending breakdown',
         'View previous month',
         'View next month',
@@ -1364,12 +1373,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1386,6 +1390,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'Metrobank Savings Savings PHP',
       'Change',
       'Income',
       'Expense',
@@ -1403,12 +1408,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1425,6 +1425,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'HSBC Red Mastercard Credit card PHP',
       'Change',
       'Income',
       'Expense',
@@ -1451,6 +1452,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'To date',
       'Scheduled',
       'Spending breakdown',
+      'Month',
+      'Year',
       'View previous month',
       'View next month',
       'Filters',
@@ -1487,6 +1490,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Show',
         'To date',
         'Scheduled',
+        'Month',
+        'Year',
         'Spending breakdown',
         'View previous month',
         'View next month',
@@ -1523,6 +1528,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
+      'BPI Payroll Checking PHP',
       'Change',
       'Income',
       'Expense',
@@ -1539,12 +1545,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add transaction'],
     buttons: [
       'Close transaction modal',
-      'BPI Payroll(PHP)',
-      'Metrobank Savings(PHP)',
-      'GCash(PHP)',
-      'Cash on hand(PHP)',
-      'HSBC Red Mastercard(PHP)',
-      'BDO Joint household(PHP)',
+      'Choose an account',
       'Change',
       'Income',
       'Expense',
@@ -1595,6 +1596,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Edit transaction'],
     buttons: [
       'Close transaction modal',
+      'GCash E-wallet PHP',
       'Change',
       'Income',
       'Expense',
@@ -1628,7 +1630,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'mark paid dialog': {
     headings: ['Mark Emergency fund top-up as paid'],
     titles: ['Mark Emergency fund top-up as paid'],
-    buttons: ['Close', 'Mark paid', 'Cancel'],
+    // STU-843: the Pay from dropdown trigger, named after the entry's account.
+    buttons: ['Close', 'BPI Payroll Checking PHP', 'Mark paid', 'Cancel'],
   },
   'pay dialog': {
     headings: ['Pay HSBC Red Mastercard'],
@@ -1648,10 +1651,14 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'add recurring entry dialog': {
     headings: ['Add recurring entry'],
     titles: ['Add recurring entry'],
+    // STU-819: the Account, Overflow account and Transfer to dropdown triggers.
     buttons: [
       'Close allocation modal',
       'Expense',
       'Income',
+      'Select account',
+      'None',
+      'None (a payment)',
       'Keep running',
       'On date',
       'After runs',
@@ -1669,6 +1676,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Close allocation modal',
       'Expense',
       'Income',
+      'BPI Payroll Checking PHP',
+      'None',
+      'None (a payment)',
       'Keep running',
       'On date',
       'After runs',
@@ -1683,7 +1693,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'charged dialog': {
     headings: ['Record Netflix Standard'],
     titles: ['Record Netflix Standard'],
-    buttons: ['Close', 'Charged', 'Posted', 'Cancel'],
+    // STU-843: the Pay from dropdown trigger, named after the entry's account.
+    buttons: ['Close', 'HSBC Red Mastercard Credit card PHP', 'Charged', 'Posted', 'Cancel'],
   },
   'add budget envelope dialog': {
     headings: ['Create budget envelope'],
@@ -1696,12 +1707,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Household help',
       'Rent',
       'All 11 categories',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
       'Daily',
       'Weekly',
       'Monthly',
@@ -1720,6 +1727,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       "Target account balance Track a single account's balance against a goal.",
       'Combined account total Watch a collection of accounts grow together.',
       'Savings transactions total Sum the transfers tagged as savings over time.',
+      // STU-820: the Account field is the account dropdown.
+      'Select account',
       'Active',
       'Create savings tracker',
       'Cancel',
@@ -1746,12 +1755,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Household help',
       'Rent',
       'All 11 categories',
+      // STU-820: the Accounts field is the account filter; its closed trigger is its only button.
       'All accounts',
-      'BPI Payroll (PHP)',
-      'Metrobank Savings (PHP)',
-      'GCash (PHP)',
-      'Cash on hand (PHP)',
-      'HSBC Red Mastercard (PHP)',
       'Daily',
       'Weekly',
       'Monthly',
@@ -1766,12 +1771,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Add item'],
     titles: ['Add item'],
     // STU-780 added the Payment choice's two segments; STU-791 added the want levels.
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'Full', 'Installments', 'Add', 'Cancel'],
+    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Add', 'Cancel'],
   },
   'edit wishlist item dialog': {
     headings: ['Edit item'],
     titles: ['Edit item'],
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'Full', 'Installments', 'Update', 'Cancel'],
+    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Update', 'Cancel'],
   },
   'add account dialog': {
     headings: ['Create account'],
@@ -1781,7 +1786,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'add account dialog, credit card': {
     headings: ['Create account', 'Credit card settings'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'Active', 'Create account', 'Cancel'],
+    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Active', 'Create account', 'Cancel'],
   },
   'account actions dialog': {
     headings: ['BPI Payroll', 'Balance', 'Status'],
@@ -1835,6 +1840,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Change date',
       'Record payment',
       'Extra principal',
+      'BPI Payroll Checking PHP',
       'Save',
       'Cancel',
       'View transactions',
@@ -1999,7 +2005,8 @@ test("a dialog keeps its trigger's verb: Edit transaction opens Edit transaction
 
 /**
  * The bodies Add transaction and Save changes send for the inputs below, as origin/main (bf2f991) sent them from
- * Create Transaction and Update Transaction, recorded from a run of these two tests on main.
+ * Create Transaction and Update Transaction, recorded from a run of these two tests on main. STU-836: the create's
+ * posting date defaults to its transaction day, sent as UTC midnight, not the frozen clock's moment.
  */
 const MAIN_CREATE_BODY: Record<string, unknown> = {
   account_id: 11,
@@ -2008,7 +2015,7 @@ const MAIN_CREATE_BODY: Record<string, unknown> = {
   description: 'Heading case check',
   transaction_type: 'debit',
   transaction_date: '2026-03-12T00:00:00.000Z',
-  posting_date: '2026-03-12T02:00:00.000Z',
+  posting_date: '2026-03-12T00:00:00.000Z',
   is_posted: true,
   transfer_fee: 0,
   transfer_from_account_id: null,
@@ -2047,18 +2054,23 @@ async function fillTransaction(page: Page): Promise<void> {
   await top(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
 }
 
-test('case changes preserve actions: Add transaction sends the same create as on main', async ({ page }, testInfo) => {
-  const api = await (async () => {
-    await openAdd(page)
-    return mockApi(page, [])
-  })()
-  await fillTransaction(page)
-  await submitOf(page).click()
-  await expect.poll(() => api.bodies('POST', '/transactions/').length, { message: 'one create is sent' }).toBe(1)
-  const body = api.bodies('POST', '/transactions/')[0]
-  if (DUMP) fs.writeFileSync(`${DUMP}.create-${testInfo.project.name}.json`, JSON.stringify(body))
-  expect(body, 'the create body').toEqual(MAIN_CREATE_BODY)
-  await viewportShot(page, 'action-create')
+test.describe(() => {
+  // The transaction day is the browser's: in Manila, the frozen clock's day is the fixture's (STU-836).
+  test.use({ timezoneId: 'Asia/Manila' })
+
+  test('case changes preserve actions: Add transaction sends the same create as on main', async ({ page }, testInfo) => {
+    const api = await (async () => {
+      await openAdd(page)
+      return mockApi(page, [])
+    })()
+    await fillTransaction(page)
+    await submitOf(page).click()
+    await expect.poll(() => api.bodies('POST', '/transactions/').length, { message: 'one create is sent' }).toBe(1)
+    const body = api.bodies('POST', '/transactions/')[0]
+    if (DUMP) fs.writeFileSync(`${DUMP}.create-${testInfo.project.name}.json`, JSON.stringify(body))
+    expect(body, 'the create body').toEqual(MAIN_CREATE_BODY)
+    await viewportShot(page, 'action-create')
+  })
 })
 
 test('case changes preserve actions: Save changes sends the same update as on main', async ({ page }, testInfo) => {
@@ -2179,7 +2191,7 @@ const ACTIONS: ActionCase[] = [
       await openPage(p, '/allocations?tab=recurring')
       await p.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
       await top(p).locator('input[type="text"]').first().fill('Water delivery')
-      await top(p).locator('select').first().selectOption('11')
+      await chooseAccount(top(p), 'account_id', 'BPI Payroll')
       await top(p).locator('input[type="number"]').first().fill('350')
       return top(p).getByRole('button', { name: 'Save recurring entry', exact: true })
     },
@@ -2220,7 +2232,8 @@ const ACTIONS: ActionCase[] = [
       await openPage(p, '/allocations?tab=savings')
       await p.getByRole('button', { name: 'Add savings goal', exact: true }).click()
       await top(p).locator('input[type="text"]').first().fill('Pet care fund')
-      await top(p).locator('select').first().selectOption('12')
+      // STU-820: the Account field is the account dropdown; 12 is Metrobank Savings.
+      await chooseAccount(top(p), 'account_id', 'Metrobank Savings')
       for (const amount of await top(p).locator('input[type="number"]').all()) {
         if ((await amount.inputValue()) === '') await amount.fill('3000')
       }

@@ -23,6 +23,8 @@ Settlement = Literal["autopay", "manual"]
 # The Transactions card tab that lists an entry's occurrences
 # (services/recurring_kinds.py ``plan_kind``); null is Due and Upcoming.
 PlanKind = Literal["subscription", "installment"]
+# A finished card installment's archive choice (STU-826); null is automatic.
+ArchiveState = Literal["archived", "kept"]
 
 
 class BudgetEntryBase(BaseModel):
@@ -189,6 +191,10 @@ class BudgetEntryFields(BudgetEntryBase):
     # Read-only (STU-343 Plan B): set by create and the review, never by an edit.
     installment_reviewed: bool = False
     auto_post_enabled: bool = False
+    # STU-826 (services/archive.py): the stored choice, and whether the entry is archived
+    # on the request's Manila day (read-only, derived; never accepted on a write).
+    archive_state: Optional[ArchiveState] = None
+    archived: bool = False
     tags: TagSummaries = tags_response_field()
 
     class Config:
@@ -240,6 +246,8 @@ class SharedFullRecurringEntry(BaseModel):
     settlement: Optional[Settlement] = None
     installment_reviewed: bool = False
     auto_post_enabled: bool = False
+    archive_state: Optional[ArchiveState] = None
+    archived: bool = False
     category_name: Optional[str] = None
     tags: TagSummaries = tags_response_field()
     created_at: datetime
@@ -300,6 +308,12 @@ class BudgetEntryMaterialize(BaseModel):
     # Transfer entries only: what the destination received, in its own currency.
     # Required when the destination's currency differs from the source's.
     received_amount: Optional[float] = Field(None, ge=0)
+    # Pay from (STU-843): the account this occurrence's new transaction goes on.
+    # Absent, or the entry's own account, records as Mark paid always has.
+    account_id: Optional[int] = None
+    # With an ``account_id`` other than the entry's: also make it the entry's
+    # account, in the same commit. Ignored otherwise.
+    make_entry_account: bool = False
 
     @field_validator("transaction_date")
     @classmethod

@@ -1,6 +1,7 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
 import type { NewOutboxEntry, OutboxCompletion, RecurringAction } from '@tally-trace/shared'
+import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
@@ -50,6 +51,12 @@ export interface MarkPaidDraft {
   day: string | null
   amount: string | null
   received: string
+  /** Pay from (STU-843): the account picked for this one occurrence. Absent when none was picked or Pay from was hidden. */
+  account_id?: number
+  /** Present with `account_id`: whether "Also pay future occurrences from this account" was ticked. */
+  make_entry_account?: boolean
+  /** The currency the typed amount was in, so a restore never carries it to another currency. */
+  charge_currency?: CurrencyCode
 }
 
 /** What a card payment was sent with: Edit on a refusal reopens Pay with it. */

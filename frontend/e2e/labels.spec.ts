@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { chooseAccount } from './support/accountSelect'
 import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue, openTransactionFilters } from './support/transactions'
@@ -341,7 +342,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       anchor: 'Automatic (Utilities to bill)',
       text: async (p) => {
         const dialog = await openRecurringEntry(p)
-        await dialog.locator('select[data-field="account_id"]').selectOption({ label: 'HSBC Red Mastercard' })
+        await chooseAccount(dialog, 'account_id', 'HSBC Red Mastercard')
         await expect(dialog.getByTestId('recurring-kind')).toBeVisible()
         return dialog.innerText()
       },

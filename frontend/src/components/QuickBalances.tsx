@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { accountPickerGroups, canAddPin, movePin, tileGroupLabel, tileHasNoLimit, tileLines } from '@tally-trace/shared'
-import type { Account, PickerGroup, QuickBalanceTile, TileLine } from '@tally-trace/shared'
+import type { Account, PickerGroup, PickerOption, QuickBalanceTile, TileLine } from '@tally-trace/shared'
 import { useGetAccountsQuery, useGetQuickBalancesQuery, usePutQuickBalancesMutation } from '../store/api'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatSigned } from '../utils/amount'
@@ -87,6 +87,10 @@ function groupOptionCount(groups: readonly PickerGroup[]): number {
   return groups.reduce((n, g) => n + g.options.length + groupOptionCount(g.children ?? []), 0)
 }
 
+/** What an add option's mark needs: the option's account type, bank and network, or nothing when it carries none. */
+const optionMarkHolder = (o: PickerOption): MarkHolder | null =>
+  o.accountType === undefined ? null : { account_type: o.accountType, bank: o.bank ?? null, card_network: o.cardNetwork ?? null }
+
 function AddGroups({ groups, onPick }: { groups: readonly PickerGroup[]; onPick: (id: number) => void }) {
   return (
     <>
@@ -102,10 +106,19 @@ function AddGroups({ groups, onPick }: { groups: readonly PickerGroup[]; onPick:
                   data-testid="quick-balance-add-option"
                   data-account-id={String(o.id)}
                   onClick={() => onPick(Number(o.id))}
-                  className="inline-flex min-h-11 max-w-full items-center px-3 py-1.5 text-left text-sm font-medium break-words border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
+                  className="inline-flex min-h-11 max-w-full items-center gap-2 px-3 py-1.5 text-left text-sm font-medium break-words border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
                 >
-                  {o.label}
-                  {o.hint !== undefined && <span className="ml-2 text-xs font-normal">({o.hint})</span>}
+                  {/* The bank logo (or the cash mark) and the bank line (STU-819); an account with no bank shows neither mark. */}
+                  <AccountMark account={optionMarkHolder(o)} size="meta" />
+                  <span className="min-w-0">
+                    <span className="block">
+                      {o.label}
+                      {o.hint !== undefined && <span className="ml-2 text-xs font-normal">({o.hint})</span>}
+                    </span>
+                    {o.detail !== undefined && o.detail !== '' && (
+                      <span className="block text-xs font-normal text-muted" data-testid="quick-balance-add-detail">{o.detail}</span>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>

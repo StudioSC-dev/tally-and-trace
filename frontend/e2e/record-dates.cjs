@@ -43,6 +43,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const { showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
+const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -473,7 +474,8 @@ async function loanPayment(browser) {
 
 // ─── (j) The recurring entry form (STU-427) ──────────────────────────────────
 const recurringForm = (page, button) => page.locator('form').filter({ has: page.getByRole('button', { name: button, exact: true }) })
-const recurringField = (form, key) => form.locator(`[data-field="${key}"]`)
+// A required account dropdown also has a hidden input carrying its data-field, so the first match (the dropdown's button) is the field.
+const recurringField = (form, key) => form.locator(`[data-field="${key}"]`).first()
 const recurringError = (form, key) => form.locator(`[data-testid="field-error-${key}"]`)
 const isEntryWrite = (method, id) => (r) =>
   r.request().method() === method && new URL(r.url()).pathname.replace(/\/$/, '').endsWith(id ? `/budget-entries/${id}` : '/budget-entries')
@@ -512,7 +514,7 @@ async function recurringBounds(browser) {
   await form.waitFor()
   await waitQuiet(page)
   await recurringField(form, 'name').fill('Bounded gym')
-  await recurringField(form, 'account_id').selectOption({ label: 'Dates Checking' })
+  await pick(recurringField(form, 'account_id'), 'Dates Checking')
   await recurringField(form, 'amount').fill('250')
   await form.getByRole('button', { name: 'On date', exact: true }).click()
   const next = recurringField(form, 'next_occurrence')

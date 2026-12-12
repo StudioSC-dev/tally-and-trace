@@ -308,7 +308,7 @@ def build_realistic(client, db, today: date, tag: str = "perf") -> Realistic:
     for card_key in ("card_a", "card_b", "card_d"):
         card = db.get(Account, acc[card_key])
         for back in (1, 2, 3, 5, 8):
-            close = statement_close(card, today - timedelta(days=30 * back))
+            close = statement_close(card, today - timedelta(days=30 * back), closes={})
             row(card.id, TransactionType.DEBIT, rng.randrange(800, 4_000),
                 _at(close - timedelta(days=1), 16), f"Posted late {card_key} {back}",
                 posting_date=_at(close + timedelta(days=2), 9),
@@ -317,7 +317,7 @@ def build_realistic(client, db, today: date, tag: str = "perf") -> Realistic:
     # Refunds that exceed the charges: a credit cycle on card C, past and open.
     card_c = db.get(Account, acc["card_c"])
     for back in (1, 0):
-        close = statement_close(card_c, today - timedelta(days=30 * back + 2))
+        close = statement_close(card_c, today - timedelta(days=30 * back + 2), closes={})
         row(card_c.id, TransactionType.DEBIT, 1_500, _at(close - timedelta(days=6), 12),
             "Small purchase")
         # More than every debit on the card in the 32 days to the close (a cycle is shorter),
@@ -353,7 +353,7 @@ def build_realistic(client, db, today: date, tag: str = "perf") -> Realistic:
     # Due-date overrides: the dates the bank printed, on two cards.
     for card_key, back in (("card_a", 1), ("card_a", 2), ("card_c", 1)):
         card = db.get(Account, acc[card_key])
-        close = statement_close(card, today - timedelta(days=30 * back))
+        close = statement_close(card, today - timedelta(days=30 * back), closes={})
         db.add(CardStatementDueOverride(account_id=card.id, statement_close=close,
                                         due_date=close + timedelta(days=24),
                                         created_by_actor=owner.id))

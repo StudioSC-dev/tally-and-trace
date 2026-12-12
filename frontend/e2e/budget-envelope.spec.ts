@@ -13,6 +13,7 @@ import type {
   PaginatedResponse,
   User,
 } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, clearAccounts, closeAccountList, openAccountList, optionName } from './support/accountSelect'
 import { householdWishlistRoutes } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute, sequenceRoute } from './support/mockApi'
@@ -164,7 +165,12 @@ const field = (form: Locator, key: string): Locator => form.locator(`[data-field
 const labelsOf = (form: Locator): Promise<string[]> =>
   form.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
 const carrySwitch = (form: Locator): Locator => form.getByRole('switch', { name: 'Carry over to next period' })
-const accountPicker = (form: Locator): Locator => field(form, 'budget_account_ids')
+const ACCOUNTS = 'budget_account_ids'
+/** What the closed account filter says: "All accounts" or the count chosen. */
+const accountsShown = (form: Locator): Locator => accountTrigger(form, ACCOUNTS).locator('[data-account-multi-value]')
+/** Opens the account filter and returns the checkbox of the account named `name`. */
+const accountCheck = async (form: Locator, name: string): Promise<Locator> =>
+  (await openAccountList(form, ACCOUNTS)).getByRole('checkbox', { name: optionName(name) })
 const pickCategory = (form: Locator): Promise<void> => form.getByRole('button', { name: /Groceries/ }).first().click()
 const snapshot = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByText('Budget snapshot') })
 const detail = (page: Page): Locator => page.getByTestId('budget-detail')
@@ -230,31 +236,32 @@ test.describe('budget form (STU-798)', () => {
     })
     // A new envelope counts every account.
     const form = await addForm(page)
-    const all = accountPicker(form).locator('[data-picker-leading="all"]')
-    await expect(all).toHaveAttribute('aria-pressed', 'true')
-    await expect(all).toBeDisabled()
+    await expect(accountsShown(form)).toHaveText('All accounts')
+    await openAccountList(form, ACCOUNTS)
+    await expect(page.locator('[data-account-select-clear]')).toBeDisabled()
+    await closeAccountList(form, ACCOUNTS)
     await field(form, 'name').fill('Dining')
     await field(form, 'target_amount').fill('3000')
     await pickCategory(form)
-    await accountPicker(form).getByRole('button', { name: /^Everyday/ }).click()
-    await accountPicker(form).getByRole('button', { name: /^Joint savings/ }).click()
-    await expect(all).toHaveAttribute('aria-pressed', 'false')
+    await chooseAccount(form, ACCOUNTS, ['Everyday', 'Joint savings'])
+    await expect(accountsShown(form)).toHaveText('2 accounts')
     await form.getByRole('button', { name: 'Create budget envelope' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('configuration.account_ids', [everyday.id, joint.id])
 
-    // Edit starts from the saved accounts, and All accounts clears them.
+    // Edit starts from the saved accounts, and Clear empties them back to all accounts.
     const edit = await editForm(page)
-    await expect(accountPicker(edit).getByRole('button', { name: /^Joint savings/ })).toHaveAttribute('aria-pressed', 'true')
-    await expect(accountPicker(edit).getByRole('button', { name: /^Everyday/ })).toHaveAttribute('aria-pressed', 'false')
-    await expect(accountPicker(edit).locator('[data-picker-leading="all"]')).toHaveAttribute('aria-pressed', 'false')
+    await expect(accountsShown(edit)).toHaveText('1 account')
+    await expect(await accountCheck(edit, 'Joint savings')).toBeChecked()
+    await expect(await accountCheck(edit, 'Everyday')).not.toBeChecked()
+    await closeAccountList(edit, ACCOUNTS)
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
     expect(bodiesOf(api, 'PUT', `/allocations/${env.id}`)[0]).toHaveProperty('configuration.account_ids', [joint.id])
 
     const again = await editForm(page)
-    await accountPicker(again).locator('[data-picker-leading="all"]').click()
-    await expect(accountPicker(again).locator('[data-picker-leading="all"]')).toHaveAttribute('aria-pressed', 'true')
+    await clearAccounts(again, ACCOUNTS)
+    await expect(accountsShown(again)).toHaveText('All accounts')
     await again.getByRole('button', { name: 'Update allocation' }).click()
     await expect(again).toBeHidden()
     const puts = bodiesOf(api, 'PUT', `/allocations/${env.id}`)
@@ -520,7 +527,8 @@ test.describe('budget form (STU-798)', () => {
     const orphans = edit.getByTestId('budget-inactive-accounts')
     await expect(orphans.getByRole('button')).toHaveCount(1)
     await expect(orphans.getByRole('button', { name: 'Inactive account 9' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(accountPicker(edit).getByRole('button', { name: /^Joint savings/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(await accountCheck(edit, 'Joint savings')).toBeChecked()
+    await closeAccountList(edit, ACCOUNTS)
     // Saved as it is, it keeps the archived id.
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
@@ -1093,7 +1101,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     expect(await labelsOf(form)).toEqual(['Tracking mode', 'Account', 'Name', 'Description', 'Currency', 'Target amount (optional)', 'Monthly target (optional)', 'Target date'])
     await expect(carrySwitch(form)).toHaveCount(0)
     await expect(field(form, 'budget_account_ids')).toHaveCount(0)
-    await field(form, 'account_id').selectOption(String(everyday.id))
+    await chooseAccount(form, 'account_id', 'Everyday')
     await field(form, 'name').fill('Rainy day')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
@@ -1242,7 +1250,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await form.locator('textarea').fill('Eating out')
     await field(form, 'target_amount').fill('3000')
     await pickCategory(form)
-    await accountPicker(form).getByRole('button', { name: /^Joint savings/ }).click()
+    await chooseAccount(form, ACCOUNTS, 'Joint savings')
     await carrySwitch(form).click()
     await form.getByRole('button', { name: 'Create budget envelope' }).click()
     await expect(form.getByTestId('allocation-form-error')).toHaveText('carry_over needs a target_amount or a monthly_target')
@@ -1251,8 +1259,9 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(form.locator('textarea')).toHaveValue('Eating out')
     await expect(field(form, 'target_amount')).toHaveValue('3000')
     await expect(form.getByRole('button', { name: /Groceries/ }).first()).toHaveAttribute('aria-pressed', 'true')
-    await expect(accountPicker(form).getByRole('button', { name: /^Joint savings/ })).toHaveAttribute('aria-pressed', 'true')
-    await expect(accountPicker(form).locator('[data-picker-leading="all"]')).toHaveAttribute('aria-pressed', 'false')
+    await expect(accountsShown(form)).toHaveText('1 account')
+    await expect(await accountCheck(form, 'Joint savings')).toBeChecked()
+    await closeAccountList(form, ACCOUNTS)
     await expect(carrySwitch(form)).toHaveAttribute('aria-checked', 'true')
     await expect(cards).toHaveCount(1)
     await expect(card(page, 'Dining')).toHaveCount(0)
@@ -1271,7 +1280,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await field(edit, 'name').fill('Groceries and more')
     await edit.locator('textarea').fill('Weekly shop')
     await field(edit, 'target_amount').fill('9000')
-    await accountPicker(edit).getByRole('button', { name: /^Everyday/ }).click()
+    await chooseAccount(edit, ACCOUNTS, 'Everyday')
     await carrySwitch(edit).click()
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit.getByTestId('allocation-form-error')).toHaveText('The server could not save this envelope')
@@ -1279,7 +1288,8 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(field(edit, 'name')).toHaveValue('Groceries and more')
     await expect(edit.locator('textarea')).toHaveValue('Weekly shop')
     await expect(field(edit, 'target_amount')).toHaveValue('9000')
-    await expect(accountPicker(edit).getByRole('button', { name: /^Everyday/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(await accountCheck(edit, 'Everyday')).toBeChecked()
+    await closeAccountList(edit, ACCOUNTS)
     await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
     await expect(cards).toHaveCount(2)
     await expect(card(page, 'Groceries and more')).toHaveCount(0)

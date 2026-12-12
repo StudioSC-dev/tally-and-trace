@@ -1,6 +1,7 @@
 import type { ForcedDateCascadeOption, ForcedDateOptions } from '../types/api'
 import { formatCurrency } from './currency'
 import { formatEntryDate } from './entryDate'
+import { ordinalDay } from './ordinal'
 
 /**
  * Forced dates: an occurrence keeps its scheduled day as its identity, and its
@@ -53,11 +54,6 @@ export interface DateChoiceLines {
 
 const dayOfMonth = (day: string): number => Number(day.slice(8, 10))
 
-const ordinal = (n: number): string => {
-  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
-}
-
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
@@ -74,7 +70,7 @@ const withStatement = (text: string, close: string | null): string =>
 function cascadeRepeat(cascade: ForcedDateCascadeOption): string | null {
   const last = cascade.moves[cascade.moves.length - 1]
   if (!last) return null
-  if (cascade.rule === 'day_of_month') return `on the ${ordinal(dayOfMonth(last.to))}`
+  if (cascade.rule === 'day_of_month') return `on the ${ordinalDay(dayOfMonth(last.to))}`
   const prior = cascade.moves[cascade.moves.length - 2]
   if (cascade.rule !== 'days' || !prior) return null
   return `every ${daysBetween(prior.to, last.to)} days`

@@ -18,7 +18,8 @@ import {
 } from '@tally-trace/shared'
 import type { PayChoices } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from './PickerOptGroups'
+import { AccountSelect } from './AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { useGetAccountsQuery, useGetCardCreditQuery, usePayCardMutation, usePostDueInstallmentsMutation } from '../store/api'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useDispatch } from 'react-redux'
@@ -82,6 +83,9 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Where the Pay from list opens: inside the dialog, so the inert app root never cuts it off (STU-818).
+  const overlayHost = useOverlayHostSurface()
+  const { trapSuspended } = overlayHost
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -131,7 +135,8 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   }, [])
 
   const trapTab = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
+    // A phone sheet open over the dialog owns Tab until it closes.
+    if (event.key !== 'Tab' || trapSuspended()) return
     const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
     const first = items[0]
     const last = items[items.length - 1]
@@ -147,7 +152,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       event.preventDefault()
       first.focus()
     }
-  }, [])
+  }, [trapSuspended])
 
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   const payers = useMemo(
@@ -163,6 +168,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
     null
   const payerId = payerInput !== null && payers.some((a) => a.id === payerInput) ? payerInput : defaultPayer
   const payer = payers.find((a) => a.id === payerId)
+  const payerGroups = useMemo(() => accountPickerGroups(payers), [payers])
   const crossCurrency = payer !== undefined && detail !== undefined && payer.currency !== detail.currency
 
   const statements = detail?.statements ?? []
@@ -271,6 +277,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
           onClick={(event) => event.stopPropagation()}
           onKeyDown={trapTab}
         >
+          <OverlayHostContext.Provider value={overlayHost.value}>
           <div className="flex items-start justify-between gap-4">
             <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="card-pay-title">{title}</h2>
             <Button variant="secondary" ref={closeRef} onClick={onClose}>
@@ -370,22 +377,23 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
               )}
 
               <div>
-                <label className="label" htmlFor={`${titleId}-from`}>Pay from</label>
+                <label className="label" id={`${titleId}-from-label`} htmlFor={`${titleId}-from`}>Pay from</label>
                 {payers.length === 0 ? (
                   <p className="text-sm text-warn" data-testid="card-pay-no-payer">No account you can pay from.</p>
                 ) : (
-                  <select
+                  <AccountSelect
                     id={`${titleId}-from`}
-                    value={payerId ?? ''}
-                    onChange={(e) => {
-                      setPayerInput(Number(e.target.value))
+                    groups={payerGroups}
+                    value={payerId ?? undefined}
+                    onChange={(id) => {
+                      if (typeof id !== 'number') return
+                      setPayerInput(id)
                       setError(null)
                     }}
-                    className="select-field focus-ring"
-                    data-testid="card-pay-from"
-                  >
-                    <PickerOptGroups groups={accountPickerGroups(payers)} />
-                  </select>
+                    label="Pay from"
+                    labelledBy={`${titleId}-from-label`}
+                    testId="card-pay-from"
+                  />
                 )}
               </div>
 
@@ -476,6 +484,8 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
             )}
             <Button variant="quiet" onClick={onClose}>Cancel</Button>
           </div>
+          <div ref={overlayHost.hostRef} className="contents" data-overlay-host="" />
+          </OverlayHostContext.Provider>
         </div>
       </div>
     </div>,

@@ -43,7 +43,8 @@ from app.services import statement_reconcile_apply as reconcile
 from app.services.minimum_due import PRESETS as MINIMUM_DUE_PRESETS
 from app.services.fx import FxRates, get_fx
 from app.services.statements import (
-    due_override_conflicts, load_due_overrides, resolve_cycle_fields,
+    due_override_conflicts, load_close_overrides, load_due_overrides, moved_close_refusal,
+    resolve_cycle_fields,
 )
 from app.core.time import manila_day, manila_midnight, naive_utc_now, utc_now
 from datetime import date, datetime, timedelta, timezone
@@ -377,8 +378,15 @@ def _refuse_cycle_identity_change(db: Session, data: dict, account: Account) -> 
     A printed due (``card_statement_due_overrides``) is keyed by its
     statement's close and was checked against the dues of the statements
     either side of it; a card installment is charged on the statement close
-    (``recurring_kinds.is_normalised_installment``). With the fields merged as
+    (``recurring_kinds.is_normalised_installment``); a moved close
+    (``card_statement_close_overrides``, STU-827) was checked against the
+    usual close of its month. With the fields merged as
     ``_validate_card_loan_payments`` merges them, an update is refused (409):
+
+    - while the card has a moved close, when the resolved close day changes or
+      the card stops having a cycle; the message names the months and says to
+      go back to the usual dates first (owner decision 2026-12-05). This is
+      checked first, so it is the answer whatever else the card has;
 
     - while the card has a card installment with payments left
       (``max_occurrences > 0``, active or paused, any creator's), when the
@@ -406,6 +414,10 @@ def _refuse_cycle_identity_change(db: Session, data: dict, account: Account) -> 
     after = (resolve_cycle_fields(merged)
              if data.get("account_type", account.account_type) == AccountType.CREDIT else None)
     close_moved = after is None or before is None or after[0] != before[0]
+    closes = load_close_overrides(db, [account.id])[account.id]
+    refusal = moved_close_refusal(closes)
+    if before is not None and close_moved and refusal is not None:
+        raise HTTPException(status_code=409, detail=refusal)
     if before is not None and close_moved and _has_open_installments(db, account):
         raise HTTPException(
             status_code=409,
@@ -421,7 +433,7 @@ def _refuse_cycle_identity_change(db: Session, data: dict, account: Account) -> 
             detail="This card has statement due dates entered from its statements; change its "
                    "closing day with POST /cards/{account_id}/closing-day, which moves them "
                    "with it")
-    if due_override_conflicts(merged, overrides):
+    if due_override_conflicts(merged, overrides, closes=closes):
         raise HTTPException(
             status_code=409,
             detail="With these days until due, a statement due date entered from a statement "

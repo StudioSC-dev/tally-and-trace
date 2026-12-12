@@ -196,6 +196,8 @@ def _id_routes(w):
          {"json": {"amount": 100, "from_account_id": sb, "payment_date": "2026-10-05"}}),
         ("post", f"/cards/{w['card']}/closing-day",
          {"json": {"close_day": 15, "dry_run": False}}),
+        ("post", f"/cards/{w['card']}/statements/{{close_date}}/dates",
+         {"json": {"close": "2026-10-20", "dry_run": False}}),
         ("post", f"/accounts/{w['bank']}/statements/reconcile",
          {"json": {"dry_run": True, "statement": {
              "header": {"period_start": "2026-09-01", "period_end": "2026-09-30",
@@ -247,6 +249,8 @@ def _id_routes(w):
          {"json": {"entry_version": None, "review_token": "0" * 64, "links": []}}),
         ("post", f"/budget-entries/{w['entry']}/auto-post", {"json": {"enabled": False}}),
         ("get", f"/budget-entries/{w['entry']}/auto-post-preview", {}),
+        ("post", f"/budget-entries/{w['entry']}/archive", {}),
+        ("post", f"/budget-entries/{w['entry']}/unarchive", {}),
         ("get", f"/budget-entries/{w['accountless']}", {}),
         ("put", f"/budget-entries/{w['accountless']}", {"json": {"amount": 1}}),
         ("delete", f"/budget-entries/{w['accountless']}", {}),

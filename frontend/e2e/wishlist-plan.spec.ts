@@ -11,6 +11,7 @@ import {
   newAccountInput,
   rankedGoals,
 } from './support/fixtures/household'
+import { chooseAccount } from './support/accountSelect'
 import { COVERED, SHORT_BY_500 } from './support/fixtures/freeFlow'
 import {
   IDS,
@@ -479,7 +480,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const api = await openEverything(page, [apiRoute<Allocation>('POST', '/allocations/', created, 201)])
     await cardOf(page, IDS.desk).getByRole('button', { name: 'Savings target' }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
-    await form.locator('[data-field="account_id"]').selectOption({ label: 'Metrobank Savings' })
+    await chooseAccount(form, 'account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.count('POST', '/allocations/')).toBe(1)
     // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
@@ -530,7 +531,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
     await dialog.getByPlaceholder('Add notes about this transaction').fill('Desk deposit')
-    await dialog.getByRole('group', { name: /^(From account|Account)$/ }).getByRole('button', { name: /^BPI Payroll/ }).click()
+    await chooseAccount(dialog, 'account_id', 'BPI Payroll')
     await dialog.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
     await dialog.getByRole('button', { name: 'Add transaction', exact: true }).click()
     await expect.poll(() => api.count('POST', '/transactions/')).toBe(1)

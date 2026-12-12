@@ -72,6 +72,7 @@ const util = require('node:util')
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
 const { useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
 const { gate, logRequests, readTexts, recordTexts, sleep, waitQuiet } = require('./_smooth.cjs')
+const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -357,7 +358,7 @@ async function newFromTomorrow(browser) {
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
   await form.locator('input[type="text"]').first().fill('Camera')
   await form.locator('input[type="number"]').first().fill('4000')
-  await form.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) }).selectOption({ label: card.name })
+  await pick(form.locator('[data-account-select-trigger][data-field="account_id"]'), card.name)
   await form.locator('[data-field="next_occurrence"]').fill(`${tomorrow}T00:00`)
   await form.getByRole('button', { name: 'After runs', exact: true }).click()
   await form.locator('[data-field="max_occurrences"]').fill('6')

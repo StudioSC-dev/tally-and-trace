@@ -39,7 +39,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick, chipOf } = require('./_picker.cjs')
+const { pick, chipOf, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -91,6 +91,8 @@ async function until(read, ok, ms = 6000) {
 /** What the form shows in every field autofill may touch, and the ones it must not. */
 async function formState(modal) {
   const line = async (key) => {
+    // Account and Destination are the account dropdown (STU-818); Category is still a compact picker.
+    if (key !== 'category_id') return accountShown(control(modal, key))
     const value = control(modal, key).locator('[data-picker-value]')
     return (await value.count()) === 1 ? ((await value.textContent()) || '').trim() : ''
   }

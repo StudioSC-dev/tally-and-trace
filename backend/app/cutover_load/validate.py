@@ -151,7 +151,7 @@ def row_namespace(row: TransactionIn) -> SimpleNamespace:
 
 
 def card_cycles(card, card_id, rows: Iterable, unbilled: frozenset,
-                boundary: datetime, due_overrides) -> List[dict]:
+                boundary: datetime, due_overrides, closes) -> List[dict]:
     """The card's compared set as of ``boundary`` (plan section 2.5, check 2).
 
     Only posted rows dated before ``boundary`` count. A card with no line item
@@ -161,7 +161,8 @@ def card_cycles(card, card_id, rows: Iterable, unbilled: frozenset,
     is each cycle that still owes something plus that last cycle, even at 0.
     Each is ``{close, due, balance, owed}`` with dates. ``due_overrides`` is
     the card's printed dues by close (``statements.load_due_overrides``):
-    ``{}`` for an input file, the stored ones for a loaded card.
+    ``{}`` for an input file, the stored ones for a loaded card; ``closes`` its
+    moved closes (``statements.load_close_overrides``), the same way.
     """
     kept = [r for r in rows if r.is_posted and naive(r.transaction_date) < boundary]
     lines, payments = _split_card_rows(card_id, kept, unbilled)
@@ -171,7 +172,7 @@ def card_cycles(card, card_id, rows: Iterable, unbilled: frozenset,
     days = [statement_day(line, today) for line in lines]
     through = (boundary - timedelta(days=1)).date()
     cycles = list(iter_cycles_from(card, min(days), datetime.min, through=through,
-                                   due_overrides=due_overrides))
+                                   due_overrides=due_overrides, closes=closes))
     balances = [statement_balance(lines, c["window_start"], c["close"], today=today)
                 for c in cycles]
     owed = allocate_payments(balances, [amount for _, amount in payments])
@@ -388,9 +389,10 @@ class _Checker:
                     continue
                 rows = [row_namespace(t) for t in pre
                         if a.key in (t.account_key, t.to_account_key)]
-                # An input file has no printed dues: they are entered after the load.
+                # An input file has no printed dues or moved closes: they are
+                # entered after the load.
                 computed = card_cycles(card_namespace(a.card), a.key, rows, frozenset(), boundary,
-                                       due_overrides={})
+                                       due_overrides={}, closes={})
                 card_sets[a.key] = computed
                 self._compare_statements(a, computed)
             elif is_loan(a):

@@ -93,7 +93,8 @@ def test_card_with_no_cycle_fields_is_unmodellable():
 
 def test_unmodellable_card_yields_no_cycles():
     card = _card(billing_cycle_start=None, due_date=None)
-    assert list(iter_cycles_from(card, date(2026, 7, 1), datetime(2026, 10, 1), due_overrides={})) == []
+    assert list(iter_cycles_from(card, date(2026, 7, 1), datetime(2026, 10, 1), due_overrides={},
+                                 closes={})) == []
 
 
 # ---------------------------------------------------------------------------
@@ -103,7 +104,7 @@ def test_unmodellable_card_yields_no_cycles():
 def test_cycle_window_and_due_date_for_the_worked_example():
     """Close 24 Jul -> due 14 Aug, covering charges from 25 Jun to 24 Jul."""
     cycles = list(iter_cycles_from(_card(), date(2026, 7, 1), datetime(2026, 8, 31),
-                                   due_overrides={}))
+                                   due_overrides={}, closes={}))
     assert len(cycles) == 1
     cycle = cycles[0]
     assert cycle["close"] == datetime(2026, 7, 24)
@@ -114,20 +115,20 @@ def test_cycle_window_and_due_date_for_the_worked_example():
 def test_walk_starts_at_the_cycle_containing_the_first_day():
     """A first line item after the close day belongs to the next month's cycle."""
     cycles = list(iter_cycles_from(_card(), date(2026, 7, 25), datetime(2026, 10, 1),
-                                   due_overrides={}))
+                                   due_overrides={}, closes={}))
     assert [c["close"] for c in cycles] == [datetime(2026, 8, 24)]
 
 
 def test_due_date_on_the_window_end_is_excluded():
     """Window is half-open [start, end), consistent with the rest of the engine."""
     cycles = list(iter_cycles_from(_card(), date(2026, 7, 1), datetime(2026, 8, 14),
-                                   due_overrides={}))
+                                   due_overrides={}, closes={}))
     assert cycles == []
 
 
 def test_multiple_cycles_across_a_longer_window():
     cycles = list(iter_cycles_from(_card(), date(2026, 7, 1), datetime(2026, 11, 1),
-                                   due_overrides={}))
+                                   due_overrides={}, closes={}))
     assert [c["due"] for c in cycles] == [
         datetime(2026, 8, 14),
         datetime(2026, 9, 14),
@@ -139,7 +140,7 @@ def test_close_day_clamps_to_short_months():
     """Day 31 must not explode on February."""
     card = _card(billing_cycle_start=31, days_until_due_date=21)
     cycles = list(iter_cycles_from(card, date(2027, 2, 1), datetime(2027, 3, 31),
-                                   due_overrides={}))
+                                   due_overrides={}, closes={}))
     assert cycles[0]["close"] == datetime(2027, 2, 28)
 
 
@@ -156,7 +157,7 @@ def _card_a():
 
 def _cycle_closing(card, close, due_overrides=None):
     return next(c for c in iter_cycles_from(card, close, datetime.min, through=close,
-                                            due_overrides=due_overrides or {})
+                                            due_overrides=due_overrides or {}, closes={})
                 if c["close"].date() == close)
 
 
@@ -169,6 +170,9 @@ def test_card_a_nov_2026_due_rolls_past_bonifacio_day():
         "due": datetime(2026, 12, 1),
         "computed_due": datetime(2026, 12, 1),
         "due_overridden": False,
+        "usual_close": datetime(2026, 11, 4),
+        "close_overridden": False,
+        "start_overridden": False,
     }
 
 
@@ -185,7 +189,7 @@ def test_roll_never_moves_close_or_window():
     for close_day, days in ((4, 25), (2, 21), (24, 21), (31, 21), (5, 20)):
         card = _card(billing_cycle_start=close_day, days_until_due_date=days)
         cycles = list(iter_cycles_from(card, date(2026, 1, 1), datetime(2028, 3, 1),
-                                       due_overrides={}))
+                                       due_overrides={}, closes={}))
         assert len(cycles) >= 24
         for cycle in cycles:
             close, start = cycle["close"], cycle["window_start"]
@@ -245,16 +249,16 @@ def test_due_override_is_not_rolled():
     cycle = _cycle_closing(_card_a(), NOV_4, {NOV_4: saturday})
     assert cycle["due"] == datetime(2026, 12, 5)
     assert statement_due_date(_card_a(), date(2026, 10, 20),
-                              due_overrides={NOV_4: saturday}) == datetime(2026, 12, 5)
+                              due_overrides={NOV_4: saturday}, closes={}) == datetime(2026, 12, 5)
 
 
 def test_due_override_leaves_close_and_window_unchanged():
     card = _card_a()
     plain = list(iter_cycles_from(card, date(2026, 9, 1), datetime.min, through=date(2027, 2, 1),
-                                  due_overrides={}))
+                                  due_overrides={}, closes={}))
     overridden = list(iter_cycles_from(card, date(2026, 9, 1), datetime.min,
                                        through=date(2027, 2, 1),
-                                       due_overrides={NOV_4: date(2026, 12, 3)}))
+                                       due_overrides={NOV_4: date(2026, 12, 3)}, closes={}))
     assert [(c["window_start"], c["close"], c["computed_due"]) for c in plain] == [
         (c["window_start"], c["close"], c["computed_due"]) for c in overridden]
     assert [c["due"] for c in overridden if c["due_overridden"]] == [datetime(2026, 12, 3)]
@@ -281,34 +285,35 @@ def test_due_overrides_keyword_is_required():
     import pytest
 
     with pytest.raises(TypeError):
-        list(iter_cycles_from(_card_a(), NOV_4, datetime.min, through=NOV_4))
+        list(iter_cycles_from(_card_a(), NOV_4, datetime.min, through=NOV_4, closes={}))
     with pytest.raises(TypeError):
-        list(iter_cycles_from(_card_a(), NOV_4, datetime.min, NOV_4, {}))
+        list(iter_cycles_from(_card_a(), NOV_4, datetime.min, NOV_4, {}, closes={}))
     with pytest.raises(TypeError):
-        statement_due_date(_card_a(), NOV_4)
+        statement_due_date(_card_a(), NOV_4, closes={})
 
 
 def test_statement_close_helper():
     card = _card_a()
-    assert statement_close(card, date(2026, 11, 4)) == date(2026, 11, 4)
-    assert statement_close(card, date(2026, 10, 5)) == date(2026, 11, 4)
-    assert statement_close(card, date(2026, 11, 5)) == date(2026, 12, 4)
+    assert statement_close(card, date(2026, 11, 4), closes={}) == date(2026, 11, 4)
+    assert statement_close(card, date(2026, 10, 5), closes={}) == date(2026, 11, 4)
+    assert statement_close(card, date(2026, 11, 5), closes={}) == date(2026, 12, 4)
     # Clamped to short months, as the walk clamps it.
     end_of_month = _card(billing_cycle_start=31)
-    assert statement_close(end_of_month, date(2027, 2, 1)) == date(2027, 2, 28)
-    assert statement_close(end_of_month, date(2027, 2, 28)) == date(2027, 2, 28)
-    assert statement_close(end_of_month, date(2027, 3, 1)) == date(2027, 3, 31)
-    assert statement_close(end_of_month, date(2028, 2, 29)) == date(2028, 2, 29)
+    assert statement_close(end_of_month, date(2027, 2, 1), closes={}) == date(2027, 2, 28)
+    assert statement_close(end_of_month, date(2027, 2, 28), closes={}) == date(2027, 2, 28)
+    assert statement_close(end_of_month, date(2027, 3, 1), closes={}) == date(2027, 3, 31)
+    assert statement_close(end_of_month, date(2028, 2, 29), closes={}) == date(2028, 2, 29)
     # A legacy card (due day 14, 21 days) closes on the 24th.
     legacy = _card(billing_cycle_start=None, due_date=14, days_until_due_date=21)
-    assert statement_close(legacy, date(2026, 7, 24)) == date(2026, 7, 24)
-    assert statement_close(legacy, date(2026, 7, 25)) == date(2026, 8, 24)
-    assert statement_close(_card(billing_cycle_start=None, due_date=None), NOV_4) is None
+    assert statement_close(legacy, date(2026, 7, 24), closes={}) == date(2026, 7, 24)
+    assert statement_close(legacy, date(2026, 7, 25), closes={}) == date(2026, 8, 24)
+    assert statement_close(_card(billing_cycle_start=None, due_date=None), NOV_4, closes={}) is None
     # The walk agrees on every day of two years.
     for day in (date(2026, 1, 1) + timedelta(days=n) for n in range(731)):
         for c in (card, end_of_month, legacy):
-            walked = next(iter_cycles_from(c, day, datetime.min, through=day, due_overrides={}))
-            assert statement_close(c, day) == walked["close"].date()
+            walked = next(iter_cycles_from(c, day, datetime.min, through=day, due_overrides={},
+                                           closes={}))
+            assert statement_close(c, day, closes={}) == walked["close"].date()
 
 
 # ---------------------------------------------------------------------------
@@ -868,7 +873,8 @@ def test_statement_day_unposted_cases():
     # Dated before today in the open cycle: today is in the same cycle.
     nov_3 = date(2026, 11, 3)
     assert statement_day(_row(1, posted=False), nov_3) == nov_3
-    assert statement_close(card, nov_3) == statement_close(card, date(2026, 11, 1))
+    assert (statement_close(card, nov_3, closes={})
+            == statement_close(card, date(2026, 11, 1), closes={}))
     # In a closed cycle: today, so the open statement.
     assert statement_day(_row(4, posted=False), NOV_7) == NOV_7
     assert _closes5([_row(4, "250.00", posted=False)]) == {date(2026, 12, 5): Decimal("250.00")}

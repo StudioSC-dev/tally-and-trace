@@ -1,12 +1,5 @@
-import { formatEntryDate } from '@tally-trace/shared'
+import { formatEntryDate, ordinalDay } from '@tally-trace/shared'
 import type { CloseDayDue, CloseDayReport } from '@tally-trace/shared'
-
-/** A day of the month as "14th". */
-export function ordinalDay(n: number): string {
-  const rest = n % 100
-  const suffix = rest >= 11 && rest <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
-  return `${n}${suffix}`
-}
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 

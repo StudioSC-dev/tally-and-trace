@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, User } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -109,15 +110,10 @@ async function openSignUp(page: Page): Promise<ApiMock> {
   return api
 }
 
-/** Picks an account in the transaction form's compact picker, opening the folded field first when it is folded. */
+/** Picks an account in the transaction form's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  const field = dialogOf(page).locator('[data-field="account_id"]')
-  const chip = field.getByRole('button', { name: new RegExp(`^${name}`) })
-  const change = field.locator('[data-picker-change][aria-expanded="false"]')
-  await chip.or(change).first().waitFor()
-  if ((await chip.count()) === 0) await change.click()
-  await chip.first().click()
-  await expect(field.locator('[data-picker-value]')).toContainText(name)
+  await chooseAccount(dialogOf(page), 'account_id', name)
+  await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
 
 const ROW_TRANSACTION = 'Grab to Makati'
@@ -233,12 +229,12 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
       await pickAccount(p, SAVINGS_ACCOUNT)
-      // Open the picked field again: its panel marks the current value.
-      await dialogOf(p).locator('[data-field="account_id"] [data-picker-change]').click()
-      await expect(dialogOf(p).locator('[data-picker-check]')).toBeVisible()
+      // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
+      const list = await openAccountList(dialogOf(p), 'account_id')
+      await expect(list.locator('[data-account-option-check] svg[data-icon="check"]')).toBeVisible()
       await settle(p)
     },
-    target: (p) => dialogOf(p).locator('[data-picker-check] svg[data-icon="check"]').or(dialogOf(p).locator('svg[data-icon="info"]')),
+    target: (p) => dialogOf(p).locator('[data-account-option-check] svg[data-icon="check"]').or(dialogOf(p).locator('svg[data-icon="info"]')),
   },
   {
     key: 'saved toast',
@@ -697,15 +693,16 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openDialog(page, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
-    const field = dialogOf(page).locator('[data-field="account_id"]')
+    // STU-818: the transaction form's account field is the account dropdown.
     await pickAccount(page, SAVINGS_ACCOUNT)
-    await field.locator('[data-picker-change]').click()
-    const checked = field.locator('[data-picker-option][data-selected="true"]')
+    const list = await openAccountList(dialogOf(page), 'account_id')
+    const checked = list.locator('[role="option"][aria-selected="true"]')
     await expect(checked).toHaveCount(1)
     await expect(checked).toContainText(SAVINGS_ACCOUNT)
     await expect(checked.locator('svg[data-icon="check"]')).toHaveCount(1)
-    await expect(field.locator('[data-picker-option]:not([data-selected="true"]) [data-picker-check]')).toHaveCount(0)
+    await expect(list.locator('[role="option"][aria-selected="false"] svg[data-icon="check"]')).toHaveCount(0)
     await viewportShot(page, 'picker-selected')
+    await page.keyboard.press('Escape')
     await dialogOf(page).getByRole('button', { name: 'Cancel', exact: true }).click()
 
     await page.getByRole('button', { name: 'Filters', exact: true }).click()

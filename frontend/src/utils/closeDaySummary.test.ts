@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { ordinalDay } from '@tally-trace/shared'
 import type { CloseDayEntry, CloseDayReport } from '@tally-trace/shared'
 import {
   closeDayChanged,
   closeDayRefusal,
   movesNothing,
   needsHistoryAck,
-  ordinalDay,
   stepAfterCheck,
   summariseCloseDay,
 } from './closeDaySummary'

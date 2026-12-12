@@ -6,6 +6,8 @@
  * budget-entry date through the browser's local time.
  */
 
+import { ordinalDay } from './ordinal'
+
 const ZONE_DESIGNATOR = /(?:Z|[+-]\d{2}:?\d{2})$/i
 const WALL_TIME_INPUT = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/
 
@@ -51,25 +53,11 @@ export function entryCalendarDate(wire: string | Date): Date {
   return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
 }
 
-function ordinalSuffix(day: number): string {
-  if (day % 100 >= 11 && day % 100 <= 13) return 'th'
-  switch (day % 10) {
-    case 1:
-      return 'st'
-    case 2:
-      return 'nd'
-    case 3:
-      return 'rd'
-    default:
-      return 'th'
-  }
-}
-
 /** A budget-entry date's calendar day, e.g. "Oct 30th, 2026" ("Invalid date" if unreadable). */
 export function formatEntryDate(wire: string | Date): string {
   const date = parseEntryDate(wire)
   if (Number.isNaN(date.getTime())) return 'Invalid date'
   const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(date)
   const day = date.getUTCDate()
-  return `${month} ${day}${ordinalSuffix(day)}, ${date.getUTCFullYear()}`
+  return `${month} ${ordinalDay(day)}, ${date.getUTCFullYear()}`
 }

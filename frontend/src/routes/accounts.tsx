@@ -2,10 +2,11 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { BANKS, groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from '../components/PickerOptGroups'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
@@ -27,7 +28,7 @@ import { limitEntries } from '../utils/sharedLimitGroups'
 import type { CreditFallback } from '../components/AccountStatCells'
 import { StatusText } from '../components/StatusText'
 import { apiErrorMessage } from '../utils/apiError'
-import { closeDayChanged, ordinalDay } from '../utils/closeDaySummary'
+import { closeDayChanged } from '../utils/closeDaySummary'
 import { CloseDayDialog } from '../components/CloseDayDialog'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
@@ -537,6 +538,9 @@ export function AccountsPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
+  // Each modal's overlay host (STU-818): an account list opens over its modal, inside it.
+  const actionOverlayHost = useOverlayHostSurface()
+  const formOverlayHost = useOverlayHostSurface()
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const askConfirm = useConfirm()
@@ -676,14 +680,17 @@ export function AccountsPage() {
           a.owner_id != null &&
           a.owner_id === editingAccount?.owner_id),
   )
-  // A stored route the picker can't offer (the owner's account, not shared with you)
-  // stays selected as it is, under a neutral name, and is left out of the save.
-  const storedRouteOption = (field: 'payment_account_id' | 'payment_overflow_account_id') => {
+  // What each routing field offers: Overflow to never repeats Paid from, and a loan is paid in its own currency.
+  const overflowAccounts = fundingAccounts.filter((a) => a.id !== formData.payment_account_id)
+  const loanFundingAccounts = fundingAccounts.filter((a) => a.currency === formData.currency)
+  // A stored route the field can't offer (the owner's account, not shared with you, or one
+  // the field's own list leaves out) stays selected as it is, under a neutral name, and is left out of the save.
+  const storedRoute = (field: 'payment_account_id' | 'payment_overflow_account_id', offered: readonly Account[]) => {
     const stored = editingAccount?.[field]
-    if (stored == null || stored !== formData[field] || fundingAccounts.some((a) => a.id === stored)) {
-      return null
+    if (stored == null || stored !== formData[field] || offered.some((a) => a.id === stored)) {
+      return undefined
     }
-    return <option value={stored}>Current account</option>
+    return { label: 'Current account' }
   }
 
   // Spell out the cycle the backend will derive, so "closes 24th, +21 days" doesn't
@@ -694,12 +701,7 @@ export function AccountsPage() {
     if (!close || !days) return null
     const due = new Date(Date.UTC(2026, 0, close))
     due.setUTCDate(due.getUTCDate() + days)
-    const ordinal = (n: number) => {
-      const suffix =
-        n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'
-      return `${n}${suffix}`
-    }
-    return `Closes the ${ordinal(close)}, due around the ${ordinal(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
+    return `Closes the ${ordinalDay(close)}, due around the ${ordinalDay(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
   })()
 
   const loadAccounts = useCallback(
@@ -1136,6 +1138,7 @@ export function AccountsPage() {
             className="w-full max-w-2xl bg-surface p-6 border border-line"
             onClick={(event) => event.stopPropagation()}
           >
+            <OverlayHostContext.Provider value={actionOverlayHost.value}>
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
@@ -1186,11 +1189,8 @@ export function AccountsPage() {
                 <p className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${isAccountActive(actionAccount) ? 'text-ink' : 'bg-sunken text-body'}`}>
                   {isAccountActive(actionAccount) ? 'Active' : 'Inactive'}
                 </p>
-                {actionAccount.account_type === 'credit' && actionAccount.due_date && (
-                  <p className="mt-2 text-sm text-muted">Statement closes every {actionAccount.due_date}th</p>
-                )}
-                {actionAccount.account_type === 'credit' && actionAccount.days_until_due_date && (
-                  <p className="text-sm text-muted">Due {actionAccount.days_until_due_date} days after statement</p>
+                {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
+                  <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
                 )}
               </div>
             </div>
@@ -1297,6 +1297,8 @@ export function AccountsPage() {
                 {actionError}
               </p>
             )}
+            <div ref={actionOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>
@@ -1307,6 +1309,7 @@ export function AccountsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-md border border-line">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-semibold text-ink">
                 {editingAccount ? 'Edit account' : 'Create account'}
@@ -1545,22 +1548,21 @@ export function AccountsPage() {
                       )}
 
                       <div>
-                        <label className="label" htmlFor="account-shares-limit-with">Shares credit limit with</label>
-                        <select
+                        <label className="label" id="account-shares-limit-with-label" htmlFor="account-shares-limit-with">Shares credit limit with</label>
+                        <AccountSelect
                           id="account-shares-limit-with"
-                          value={formData.shares_limit_with_account_id ?? ''}
+                          groups={accountPickerGroups(limitTargets)}
+                          value={formData.shares_limit_with_account_id}
                           disabled={linkedToEditing.length > 0}
-                          onChange={(e) => {
-                            const id = parseInt(e.target.value, 10) || undefined
-                            setFormData({ ...formData, shares_limit_with_account_id: id, ...(id !== undefined ? { credit_limit: undefined } : {}) })
+                          onChange={(id) => {
+                            const target = typeof id === 'number' ? id : undefined
+                            setFormData({ ...formData, shares_limit_with_account_id: target, ...(target !== undefined ? { credit_limit: undefined } : {}) })
                           }}
-                          className="select-field focus-ring"
-                        >
-                          <option value="">None</option>
-                          {limitTargets.map((a) => (
-                            <option key={a.id} value={a.id}>{a.name}</option>
-                          ))}
-                        </select>
+                          label="Shares credit limit with"
+                          labelledBy="account-shares-limit-with-label"
+                          dataField="shares_limit_with_account_id"
+                          leading={{ label: 'None' }}
+                        />
                         {linkedToEditing.length > 0 && (
                           <p className="mt-1 text-xs text-muted" data-testid="account-form-shared-with">
                             Shared with {joinNames(linkedToEditing.map((a) => a.name))}. Change it on that card.
@@ -1631,34 +1633,34 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label" htmlFor="account-form-paid-from">Paid from</label>
-                        <select
+                        <label className="label" id="account-form-paid-from-label" htmlFor="account-form-paid-from">Paid from</label>
+                        <AccountSelect
                           id="account-form-paid-from"
-                          value={formData.payment_account_id ?? ''}
-                          onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
-                          className="select-field focus-ring"
-                        >
-                          <option value="">Not set</option>
-                          {storedRouteOption('payment_account_id')}
-                          <PickerOptGroups groups={accountPickerGroups(fundingAccounts)} />
-                        </select>
+                          groups={accountPickerGroups(fundingAccounts)}
+                          value={formData.payment_account_id}
+                          onChange={(id) => setFormData({ ...formData, payment_account_id: typeof id === 'number' ? id : undefined })}
+                          label="Paid from"
+                          labelledBy="account-form-paid-from-label"
+                          dataField="payment_account_id"
+                          leading={{ label: 'Not set' }}
+                          stored={storedRoute('payment_account_id', fundingAccounts)}
+                        />
                       </div>
 
                       <div>
-                        <label className="label" htmlFor="account-form-overflow-to">Overflow to</label>
-                        <select
+                        <label className="label" id="account-form-overflow-to-label" htmlFor="account-form-overflow-to">Overflow to</label>
+                        <AccountSelect
                           id="account-form-overflow-to"
-                          value={formData.payment_overflow_account_id ?? ''}
-                          onChange={(e) => setFormData({ ...formData, payment_overflow_account_id: parseInt(e.target.value) || undefined })}
-                          className="select-field focus-ring"
+                          groups={accountPickerGroups(overflowAccounts)}
+                          value={formData.payment_overflow_account_id}
+                          onChange={(id) => setFormData({ ...formData, payment_overflow_account_id: typeof id === 'number' ? id : undefined })}
                           disabled={!formData.payment_account_id}
-                        >
-                          <option value="">Not set</option>
-                          {storedRouteOption('payment_overflow_account_id')}
-                          <PickerOptGroups
-                            groups={accountPickerGroups(fundingAccounts.filter((a) => a.id !== formData.payment_account_id))}
-                          />
-                        </select>
+                          label="Overflow to"
+                          labelledBy="account-form-overflow-to-label"
+                          dataField="payment_overflow_account_id"
+                          leading={{ label: 'Not set' }}
+                          stored={storedRoute('payment_overflow_account_id', overflowAccounts)}
+                        />
                         <p className="mt-1 text-xs text-muted">
                           Used when "Paid from" can't cover the statement on its own.
                         </p>
@@ -1798,18 +1800,17 @@ export function AccountsPage() {
                   </div>
 
                   <div>
-                    <label className="label">Paid from</label>
-                    <select
-                      value={formData.payment_account_id ?? ''}
-                      onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
-                      className="select-field focus-ring"
-                    >
-                      <option value="">Not set</option>
-                      {storedRouteOption('payment_account_id')}
-                      <PickerOptGroups
-                        groups={accountPickerGroups(fundingAccounts.filter((a) => a.currency === formData.currency))}
-                      />
-                    </select>
+                    <label className="label" id="account-loan-paid-from-label">Paid from</label>
+                    <AccountSelect
+                      groups={accountPickerGroups(loanFundingAccounts)}
+                      value={formData.payment_account_id}
+                      onChange={(id) => setFormData({ ...formData, payment_account_id: typeof id === 'number' ? id : undefined })}
+                      label="Paid from"
+                      labelledBy="account-loan-paid-from-label"
+                      dataField="payment_account_id"
+                      leading={{ label: 'Not set' }}
+                      stored={storedRoute('payment_account_id', loanFundingAccounts)}
+                    />
                     <p className="mt-1 text-xs text-muted">
                       The account each payment is expected to leave in the forecast, in the loan's currency.
                       Without it (or a payment amount) the loan adds no payable.
@@ -1878,6 +1879,8 @@ export function AccountsPage() {
                 </Button>
               </div>
             </form>
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>

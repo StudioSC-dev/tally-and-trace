@@ -41,6 +41,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -83,6 +84,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -125,6 +127,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -167,6 +170,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -209,6 +213,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -251,6 +256,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -293,6 +299,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -335,6 +342,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -377,6 +385,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -419,6 +428,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [
      {
       "color": null,
@@ -468,6 +478,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -510,6 +521,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    }

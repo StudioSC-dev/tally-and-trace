@@ -64,7 +64,9 @@ def test_owner_id_preserves_existing_fields_and_visibility(sw, sw_client, hh):
     ``tag_viewer`` shape unchanged (no ``owner_id``)."""
     from app.schemas.account import AccountFields
 
-    direct_fields = set(AccountFields.model_fields) | ACCESS_FIELDS | {"owner_id"}
+    # ``statement_closes`` (STU-827) is every direct role's too.
+    direct_fields = set(AccountFields.model_fields) | ACCESS_FIELDS | {"owner_id",
+                                                                      "statement_closes"}
     expected = {
         "a": {sw["joint"], sw["a_private"], sw["a_card"], sw["a_loan"]},
         "b": {sw["joint"], sw["b_private"]},

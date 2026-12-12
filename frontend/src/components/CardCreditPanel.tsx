@@ -5,10 +5,12 @@ import {
   formatEntryDate,
   payChoices,
   payDisabledReason,
+  datesSourceText,
   postedResultText,
+  statementPeriodText,
   unpostedCounts,
 } from '@tally-trace/shared'
-import type { Account, MinimumDueAssumption, StatementDue } from '@tally-trace/shared'
+import type { Account, MinimumDueAssumption, StatementDue, StatementPeriodFields } from '@tally-trace/shared'
 import {
   useClearStatementDueMutation,
   useClearStatementMinimumMutation,
@@ -24,6 +26,7 @@ import { formatSigned } from '../utils/amount'
 import type { CurrencyCode } from '../utils/currency'
 import { CardPayDialog } from './CardPayDialog'
 import { CreditSummary } from './CreditSummary'
+import { StatementDatesDialog } from './StatementDatesDialog'
 import { Skeleton } from './Loading'
 import { Button } from './Button'
 
@@ -64,6 +67,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
     void refetch()
   })
   const [paying, setPaying] = useState(false)
+  const [editingDates, setEditingDates] = useState<DatesTarget | null>(null)
   const [postDue, { isLoading: posting }] = usePostDueInstallmentsMutation()
   // Post now's last outcome, for the card it was made on: cleared when the card changes or a new post starts.
   const [postOutcome, setPostOutcome] = useState<{ cardId: number; posted: number | null; error: string | null } | null>(null)
@@ -115,6 +119,8 @@ export function CardCreditPanel({ account }: { account: Account }) {
   const disabledReason = payDisabledReason({ isActive: account.is_active !== false, choices, unposted: unpostedCounts(detail) })
   const unposted = creditPanelUnposted(detail)
   const outcome = postOutcome
+  // The same people who can enter a due date here: the owner or an admin of the card.
+  const canEditDates = account.permissions.can_edit_settings
 
   const postNow = async () => {
     const cardId = account.id
@@ -191,7 +197,13 @@ export function CardCreditPanel({ account }: { account: Account }) {
       ) : (
         <ul className="space-y-2" data-testid="card-statements">
           {closed.map((statement) => (
-            <StatementRow key={statement.close_date} cardId={account.id} statement={statement} currency={currency} />
+            <StatementRow
+              key={statement.close_date}
+              cardId={account.id}
+              statement={statement}
+              currency={currency}
+              onEditDates={canEditDates ? setEditingDates : undefined}
+            />
           ))}
         </ul>
       )}
@@ -199,19 +211,87 @@ export function CardCreditPanel({ account }: { account: Account }) {
       {detail.open_cycle && (
         <div className="text-sm text-body space-y-1" data-testid="card-open-cycle" data-close={detail.open_cycle.close_date}>
           <p>
-            Current cycle closes {formatEntryDate(detail.open_cycle.close_date)} ·{' '}
-            <DueText dueDate={detail.open_cycle.due_date} overridden={detail.open_cycle.due_overridden} computedDue={detail.open_cycle.computed_due_date} />
+            Current cycle{' '}
+            <span data-testid="card-statement-period">
+              {statementPeriodText({ period_start: detail.open_cycle.period_start, close_date: detail.open_cycle.close_date })} ·{' '}
+              <DueText dueDate={detail.open_cycle.due_date} overridden={detail.open_cycle.due_overridden} computedDue={detail.open_cycle.computed_due_date} />
+            </span>
           </p>
+          <DatesSource
+            period={detail.open_cycle}
+            closeDate={detail.open_cycle.close_date}
+            onEditDates={canEditDates ? setEditingDates : undefined}
+          />
           <DueDateControls cardId={account.id} closeDate={detail.open_cycle.close_date} dueDate={detail.open_cycle.due_date} overridden={detail.open_cycle.due_overridden} />
         </div>
       )}
 
       {paying && <CardPayDialog cardId={account.id} onClose={() => setPaying(false)} />}
+      {editingDates && (
+        <StatementDatesDialog
+          accountId={account.id}
+          currency={currency}
+          closeDate={editingDates.closeDate}
+          periodStart={editingDates.periodStart}
+          usualStart={editingDates.usualStart}
+          usualClose={editingDates.usualClose}
+          onClose={() => setEditingDates(null)}
+        />
+      )}
     </section>
   )
 }
 
-function StatementRow({ cardId, statement, currency }: { cardId: number; statement: StatementDue; currency: CurrencyCode }) {
+/** The statement (or open cycle) the Edit dates dialog is open for. */
+interface DatesTarget {
+  closeDate: string
+  periodStart: string
+  usualStart: string
+  usualClose: string
+}
+
+/** Where a statement's dates came from, and Edit dates for those who can change them. */
+function DatesSource({
+  period,
+  closeDate,
+  onEditDates,
+}: {
+  period: StatementPeriodFields
+  closeDate: string
+  onEditDates?: (target: DatesTarget) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span className="text-muted" data-testid="card-statement-dates-source">
+        {datesSourceText({ ...period, close_date: closeDate })}
+      </span>
+      {onEditDates && (
+        <button
+          type="button"
+          onClick={() =>
+            onEditDates({ closeDate, periodStart: period.period_start, usualStart: period.usual_start, usualClose: period.usual_close })
+          }
+          className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring"
+          data-testid="card-statement-dates-edit"
+        >
+          Edit dates
+        </button>
+      )}
+    </div>
+  )
+}
+
+function StatementRow({
+  cardId,
+  statement,
+  currency,
+  onEditDates,
+}: {
+  cardId: number
+  statement: StatementDue
+  currency: CurrencyCode
+  onEditDates?: (target: DatesTarget) => void
+}) {
   const minimum = statement.minimum_due
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
@@ -251,8 +331,8 @@ function StatementRow({ cardId, statement, currency }: { cardId: number; stateme
   return (
     <li className="border border-line p-3 space-y-1 text-sm" data-testid="card-statement" data-close={statement.close_date}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-ink">
-          Closed {formatEntryDate(statement.close_date)} ·{' '}
+        <span className="text-ink" data-testid="card-statement-period">
+          {statementPeriodText({ period_start: statement.period_start, close_date: statement.close_date })} ·{' '}
           <DueText dueDate={statement.due_date} overridden={statement.due_overridden} computedDue={statement.computed_due_date} />
         </span>
         <span className="flex items-center gap-2">
@@ -268,6 +348,8 @@ function StatementRow({ cardId, statement, currency }: { cardId: number; stateme
           </span>
         </span>
       </div>
+
+      <DatesSource period={statement} closeDate={statement.close_date} onEditDates={onEditDates} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         {minimum.amount !== null && minimum.source !== 'unavailable' ? (

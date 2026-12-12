@@ -631,6 +631,15 @@ body {
   }
 
   /*
+    The account dropdown's active option (the one Enter picks, STU-818): an
+    accent outline inside the row, so a selected row keeps its leaf and spine.
+  */
+  .account-option.is-active {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: -2px;
+  }
+
+  /*
     A colour swatch (the Settings colour pickers) keeps its own fill, so its
     selection is a ring in the ink token rather than the leaf and spine.
   */

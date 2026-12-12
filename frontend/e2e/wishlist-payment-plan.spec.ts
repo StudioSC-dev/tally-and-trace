@@ -10,6 +10,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, WishlistCheckStatus, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { household, householdViewRoutes, mockHousehold } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -22,6 +23,15 @@ const accountNamed = (name: string): Account => {
 const PAYROLL = accountNamed('BPI Payroll')
 const CARD = accountNamed('HSBC Red Mastercard')
 const CARDS = household.accounts.filter((a) => a.account_type === 'credit' && a.my_role === 'owner')
+
+/** The accounts the wishlist form's Pay from dropdown offers (each once, no leading or stored row), found by opening it (STU-819). */
+async function offeredPayFrom(page: Page, form: Locator): Promise<string[]> {
+  const list = await openAccountList(form, 'wishlist-pay-from')
+  const names = await list.locator('[role="option"][data-account-id] [data-account-option-name]').allTextContents()
+  await page.keyboard.press('Escape')
+  await expect(accountTrigger(form, 'wishlist-pay-from')).toHaveAttribute('aria-expanded', 'false')
+  return [...new Set(names.map((n) => n.trim()))]
+}
 
 const base = {
   user_id: household.user.id,
@@ -169,7 +179,7 @@ test.describe('wishlist payment plan', () => {
     await form.getByPlaceholder('What are you saving for?').fill('Camera lens')
     await form.locator('input[type="number"]').first().fill('18000')
     await payment.getByRole('button', { name: 'Installments', exact: true }).click()
-    await form.getByLabel('Pay from').selectOption(String(CARD.id))
+    await chooseAccount(form, 'wishlist-pay-from', CARD.name)
     await form.getByLabel('Months').fill('9')
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(form).toHaveCount(0)
@@ -181,18 +191,18 @@ test.describe('wishlist payment plan', () => {
   test('Installments limits Pay from to credit cards', async ({ page }) => {
     await open(page)
     const form = await openForm(page)
-    const options = form.getByLabel('Pay from').locator('option')
     // Full: any of the caller's own accounts that is not a loan.
-    await expect(options.filter({ hasText: PAYROLL.name })).toHaveCount(1)
-    await expect(options.filter({ hasText: CARD.name })).toHaveCount(1)
-    await form.getByLabel('Pay from').selectOption(String(PAYROLL.id))
+    const full = await offeredPayFrom(page, form)
+    expect(full).toContain(PAYROLL.name)
+    expect(full).toContain(CARD.name)
+    await chooseAccount(form, 'wishlist-pay-from', PAYROLL.name)
 
     await form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true }).click()
     // A non-card account cannot stay chosen for an installment, and only cards are offered.
-    await expect(form.getByLabel('Pay from')).toHaveValue('0')
-    const names = await options.allTextContents()
-    expect(names.filter((n) => n.trim() !== 'Select a credit card')).toEqual(CARDS.map((c) => `${c.name} (${c.currency})`).sort())
-    await expect(options.filter({ hasText: PAYROLL.name })).toHaveCount(0)
+    await expect(accountTrigger(form, 'wishlist-pay-from')).toContainText('Select a credit card')
+    const names = await offeredPayFrom(page, form)
+    expect([...names].sort()).toEqual(CARDS.map((c) => c.name).sort())
+    expect(names).not.toContain(PAYROLL.name)
   })
 
   test('Pay from lists a card shared with the caller as editor, and not one shared as viewer', async ({ page }) => {
@@ -205,16 +215,17 @@ test.describe('wishlist payment plan', () => {
     await page.goto('/allocations?tab=wishlist')
     await expect(cardOf(page, LAPTOP)).toBeVisible({ timeout: 15_000 })
     const form = await openForm(page)
-    const options = form.getByLabel('Pay from').locator('option')
-    await expect(options.filter({ hasText: 'Shared Visa' })).toHaveCount(1)
-    await expect(options.filter({ hasText: 'Viewer Visa' })).toHaveCount(0)
+    const full = await offeredPayFrom(page, form)
+    expect(full).toContain('Shared Visa')
+    expect(full).not.toContain('Viewer Visa')
     // It is offered for an installment too, and saves as the account.
     await form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true }).click()
-    await expect(options.filter({ hasText: 'Shared Visa' })).toHaveCount(1)
-    await expect(options.filter({ hasText: 'Viewer Visa' })).toHaveCount(0)
+    const installment = await offeredPayFrom(page, form)
+    expect(installment).toContain('Shared Visa')
+    expect(installment).not.toContain('Viewer Visa')
     await form.getByPlaceholder('What are you saving for?').fill('Camera lens')
     await form.locator('input[type="number"]').first().fill('18000')
-    await form.getByLabel('Pay from').selectOption(String(editorCard.id))
+    await chooseAccount(form, 'wishlist-pay-from', editorCard.name)
     await form.getByLabel('Months').fill('9')
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(form).toHaveCount(0)
@@ -383,7 +394,7 @@ test.describe('wishlist payment plan', () => {
     await cardOf(page, BOOK).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = formOf(page)
     await form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true }).click()
-    await form.getByLabel('Pay from').selectOption(String(CARD.id))
+    await chooseAccount(form, 'wishlist-pay-from', CARD.name)
     await form.getByLabel('Months').fill('12')
     const accountGets = (): number => mock.requests().filter((r) => r === 'GET /accounts/').length
     const before = accountGets()
@@ -490,7 +501,7 @@ test.describe('wishlist payment plan', () => {
     const form = formOf(page)
     await expect(form.locator('input[type="number"]').first()).toBeDisabled()
     await expect(form.getByLabel('Currency')).toBeDisabled()
-    await expect(form.getByLabel('Pay from')).toBeDisabled()
+    await expect(accountTrigger(form, 'wishlist-pay-from')).toBeDisabled()
     await expect(form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true })).toBeDisabled()
     await expect(form.getByLabel('Months')).toBeDisabled()
     await expect(form).toContainText('card installment was created')

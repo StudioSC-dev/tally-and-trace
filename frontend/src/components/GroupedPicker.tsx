@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import {
-  accountPickerGroups,
   categoryNamePickerGroups,
   categoryPickerGroups,
   filterPickerGroups,
@@ -9,11 +8,11 @@ import {
   quickPicks,
   stepPickerRow,
 } from '@tally-trace/shared'
-import type { Account, Category, PickerGroup, PickerId, PickerOption } from '@tally-trace/shared'
+import type { Category, PickerGroup, PickerId, PickerOption } from '@tally-trace/shared'
 import { Segment } from './SegmentedControl'
 import { Icon } from './Icon'
 
-/** A fixed chip ahead of the options, such as "Uncategorized" or "All accounts". */
+/** A fixed chip ahead of the options, such as "Uncategorized" or "All categories". */
 export interface PickerLeadingChip {
   key: string
   label: string
@@ -29,7 +28,7 @@ interface PickerCommon {
   /** The fallback after recents in the quick row (the user's main account). */
   pinnedId?: PickerId
   leading?: PickerLeadingChip[]
-  /** "account" / "accounts", for the toggle and search copy. */
+  /** "category" / "categories", for the toggle and search copy. */
   noun: { one: string; many: string }
   dataField?: string
   labelledBy: string
@@ -85,7 +84,7 @@ const rowClass = (italic = false): string =>
   `focus-ring relative block w-full min-h-11 py-3 pl-3 pr-9 text-left text-sm break-words disabled:opacity-50${italic ? ' italic' : ''}`
 
 /**
- * Chips for picking accounts or categories. With `FLAT_LIMIT` options or fewer every chip
+ * Chips for picking categories (accounts use `AccountSelect` and `AccountMultiSelect`). With `FLAT_LIMIT` options or fewer every chip
  * shows in one row. With more, a quick row (selected, recent, pinned, then group order)
  * and a toggle that opens the full list inline, grouped, with a search box. Each option is
  * in the DOM at most once. The root is a `role="group"` carrying `data-field`, and every
@@ -548,23 +547,6 @@ export function GroupedPicker(props: GroupedPickerProps) {
 type PickerPassThrough =
   | Omit<SinglePickerProps, 'groups' | 'noun'>
   | Omit<MultiPickerProps, 'groups' | 'noun'>
-
-type PickerAccount = Pick<Account, 'id' | 'name' | 'currency' | 'account_type' | 'my_role' | 'is_shared'>
-
-/**
- * Accounts as a picker, grouped by type with a nested Shared section. A list short enough
- * to show flat keeps the order it was given.
- */
-export function AccountPicker({ accounts, ...rest }: PickerPassThrough & { accounts: readonly PickerAccount[] }) {
-  const groups = useMemo<PickerGroup[]>(
-    () =>
-      accounts.length <= FLAT_LIMIT
-        ? [{ key: 'all', label: null, options: accounts.map((a) => ({ id: a.id, label: a.name, hint: a.currency })) }]
-        : accountPickerGroups(accounts),
-    [accounts],
-  )
-  return <GroupedPicker {...rest} groups={groups} noun={{ one: 'account', many: 'accounts' }} />
-}
 
 type PickerCategory = Pick<Category, 'id' | 'name'> & Partial<Pick<Category, 'kind' | 'is_expense'>>
 

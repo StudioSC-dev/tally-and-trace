@@ -473,7 +473,10 @@ def serialize_accounts(db: Session, user, accounts: List[Account]) -> List[dict]
     Household tag share (``tag_viewer``) shows ``TAG_VIEWER_ACCOUNT_FIELDS``
     alone, with the same access fields (every permission false) and ``tags``. ``is_shared`` is the owner's alone
     (null for other direct roles, absent for ``tag_viewer``). ``owner_id`` (the
-    owner's user id) is given to every direct role and absent for ``tag_viewer``."""
+    owner's user id) is given to every direct role and absent for ``tag_viewer``.
+    ``statement_closes`` (a credit card's moved statement closes, STU-827, as
+    ``[{month: "YYYY-MM", close}]`` oldest first; null for any other account) is
+    every direct role's, like the cycle days, and absent for ``tag_viewer``."""
     from app.core.access import (DIRECT_ROLES, MANAGE_ROLES, OWNER, OWNER_ROLES, TAG_VIEWER,
                                  access_map, shared_out_ids)
     from app.core.tags import attach_visible_tags
@@ -485,6 +488,11 @@ def serialize_accounts(db: Session, user, accounts: List[Account]) -> List[dict]
     held = access_map(db, user, [a.id for a in accounts]) if accounts else None
     roles = {a.id: held.of(a) for a in accounts}
     shared_out = shared_out_ids(db, [a for a in accounts if roles[a.id] == OWNER])
+    from app.services.statements import load_close_overrides
+
+    cards = [a.id for a in accounts
+             if roles[a.id] != TAG_VIEWER and a.account_type == AccountType.CREDIT]
+    closes = load_close_overrides(db, cards) if cards else {}
     out = []
     for account in accounts:
         role = roles[account.id]
@@ -508,6 +516,9 @@ def serialize_accounts(db: Session, user, accounts: List[Account]) -> List[dict]
         if role != TAG_VIEWER:
             data["owner_id"] = account.user_id
             data["is_shared"] = account.id in shared_out if role == OWNER else None
+            moved = closes.get(account.id)
+            data["statement_closes"] = None if moved is None else [
+                {"month": f"{y:04d}-{m:02d}", "close": moved[(y, m)]} for y, m in sorted(moved)]
         out.append(data)
     return out
 

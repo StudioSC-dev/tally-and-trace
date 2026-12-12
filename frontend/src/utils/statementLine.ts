@@ -1,5 +1,5 @@
 import type { Account } from '../store/api'
-import { ordinalDay } from './closeDaySummary'
+import { ordinalDay } from '@tally-trace/shared'
 
 /**
  * A card's statement settings as one quiet line: "Statement closes on the 20th · due 21 days later", or what the

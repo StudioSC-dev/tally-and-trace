@@ -1,4 +1,6 @@
-import type { Account, AutopayDueRow, Settlement } from '../types/api'
+import type { Account, AutopayBlockingPayment, AutopayDueRow, Settlement } from '../types/api'
+import { formatCurrency } from './currency'
+import { formatShortDate } from './date'
 
 /**
  * Settlement: whether the app posts a payment by itself (autopay) or waits for the
@@ -48,13 +50,51 @@ export function catchUpText(count: number): string {
     : `This will post ${count} missed payments, each dated on its own day.`
 }
 
-/** A held payment on the dashboard: "Rent could not post: not enough in X". Null when nothing holds the row. */
+/** The planned payment a held loan names: only for `planned_payment`, and only when the server named one. */
+function blockingPayment(row: AutopayDueRow): AutopayBlockingPayment | null {
+  if (row.state === 'on' || row.block_reason !== 'planned_payment') return null
+  return row.blocking_payment ?? null
+}
+
+/**
+ * A held payment on the dashboard: "Rent could not post: not enough in X". A loan held by a planned payment the
+ * server names says which one: "Car Insurance (₱36,803.29 on Dec 19, from All Access) is planned as a payment into
+ * this loan." Null when nothing holds the row.
+ */
 export function heldPaymentNotice(row: AutopayDueRow): string | null {
   if (row.state === 'on' || row.block_reason == null) return null
+  const payment = blockingPayment(row)
+  if (payment !== null) {
+    const amount = formatCurrency(payment.amount, payment.currency)
+    const more = payment.others > 0 ? ` (and ${payment.others} more)` : ''
+    return (
+      `${row.name} could not post: ${payment.description} (${amount} on ${formatShortDate(`${payment.date}T00:00:00`)}, ` +
+      `from ${payment.source_account_name})${more} is planned as a payment into this loan. ` +
+      "Record it, or delete it if it isn't one."
+    )
+  }
   if (row.block_reason === 'insufficient_funds') {
     return `${row.name} could not post: not enough in ${row.account_name ?? 'the account it is paid from'}`
   }
   return `${row.name} could not post: ${settlementReasonText(row.block_reason).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())}`
+}
+
+/** Where a held notice's link goes: Transactions, opening the planned payment (`?edit=<id>`). */
+export interface HeldPaymentLink {
+  /** "Open Car Insurance". */
+  label: string
+  edit: number
+  /** `scheduled` for a payment dated after `today`, which only the Scheduled view lists. */
+  view?: 'scheduled'
+}
+
+/** The link after a held notice to the planned payment it names; null when it names none. `today` is `YYYY-MM-DD`. */
+export function heldPaymentLink(row: AutopayDueRow, today: string): HeldPaymentLink | null {
+  const payment = blockingPayment(row)
+  if (payment === null) return null
+  const link: HeldPaymentLink = { label: `Open ${payment.description}`, edit: payment.id }
+  if (payment.date > today) link.view = 'scheduled'
+  return link
 }
 
 /** Whether the page-open run has something to post among the autopay rows. */

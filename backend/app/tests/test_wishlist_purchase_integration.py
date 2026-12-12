@@ -54,7 +54,7 @@ def _close_of(db, card_id):
     from app.services.statements import resolve_cycle_fields, statement_close
 
     card = db.get(Account, card_id)
-    return statement_close(card, manila_today()), resolve_cycle_fields(card)[0]
+    return statement_close(card, manila_today(), closes={}), resolve_cycle_fields(card)[0]
 
 
 def test_purchase_creates_one_card_installment(sw_client, sw_db, sw):
@@ -281,7 +281,7 @@ def test_switching_a_purchased_item_to_installment_creates_the_entry(sw_client, 
                               "it is in Recurring and the forecast")
     entry = _get(client, a, f"/budget-entries/{entry_id}")
     # Dated from the stored purchase day, not today.
-    expected = statement_close(sw_db.get(Account, sw["a_card"]), date(2026, 1, 10))
+    expected = statement_close(sw_db.get(Account, sw["a_card"]), date(2026, 1, 10), closes={})
     assert entry["next_occurrence"][:10] == expected.isoformat()
     assert expected != _close_of(sw_db, sw["a_card"])[0]
     assert (entry["max_occurrences"], entry["amount"], entry["kind"]) == (4, 2_500.0, "installment")

@@ -73,6 +73,7 @@ from app.schemas.budget_entry import (
     zero_remaining_allowed,
 )
 from app.schemas.transaction import TransactionOut
+from app.services import archive as archive_svc
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import payment_dates
@@ -83,11 +84,12 @@ from app.services.forecast import (
 )
 from app.services.recurring_kinds import (
     auto_post_block, default_billing_kind, entry_kind, installment_close_day, is_capped,
-    is_card_installment, is_normalised_installment, settlement_block)
+    is_card_installment, is_kind_eligible, is_normalised_installment, settlement_block)
 from app.services.recurrence import (
     DAY_FIELDS, MONTH_FAMILY, DayRuleError, canon, resolve_day_fields,
 )
-from app.services.statements import load_due_overrides, statement_close, statement_due_date
+from app.services.statements import (
+    load_close_overrides, load_due_overrides, statement_close, statement_due_date, usual_close)
 
 router = APIRouter()
 
@@ -123,11 +125,18 @@ def _attach_occurrence_counts(db: Session, entries: list) -> list:
     ``occurrences_paid`` stays ``None`` for open-ended entries, where "n of m" is
     meaningless. The count is ``forecast.occurrences_paid``, which the
     installment plans list (``missed.installment_plans``) shares.
+
+    ``archived`` (STU-826) is computed here too, on Manila's today of the request
+    (services/archive.py): a finished card installment the user archived, or one
+    left automatic whose last payment's month has passed. False for every other
+    entry; nothing is written.
     """
     paid = occurrences_paid(db, entries)
+    archived = archive_svc.archived_flags(db, entries)
     for entry in entries:
         entry.occurrences_paid = paid[entry.id]
         entry.next_occurrence_amount = next_occurrence_amount(entry)
+        entry.archived = archived[entry.id]
     return entries
 
 
@@ -373,7 +382,11 @@ def _installment_on_close(db: Session, entry_in: BudgetEntryCreate, sent: dict):
     if sent.get("day_rule") is not None or sent.get("anchor_day") not in (None, close_day):
         raise HTTPException(status_code=422, detail=INSTALLMENT_CLOSE_MESSAGE)
     on = canon(entry_in.next_occurrence)
-    close = statement_close(card, on.date())
+    # The statement holding the day, under the card's actual closes; the entry
+    # stores that month's usual close (its nominal date), and a moved close
+    # makes it effective on the actual one (``payment_dates.load_close_moves``).
+    actual = statement_close(card, on.date(), closes=load_close_overrides(db, [card.id])[card.id])
+    close = usual_close(close_day, actual.year, actual.month)
     return on.replace(year=close.year, month=close.month, day=close.day), {
         "anchor_day": close_day}
 
@@ -701,8 +714,10 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
             db, entry, db.get(Account, entry.account_id) if entry.account_id else None)
     # A new installment dated from today starts reviewed and auto-posting; a
     # backdated one starts with both off and waits for its review (Plan B, Q2).
-    if (auto_post_block(entry, db.get(Account, entry.account_id) if entry.account_id else None)
-            is None and _naive(entry.next_occurrence).date() >= manila_today()):
+    # Dated by its effective date: a moved close (STU-827) is when it is charged.
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    if (auto_post_block(entry, account) is None
+            and _first_effective(db, entry, account) >= manila_today()):
         entry.installment_reviewed_at = utc_now()
         entry.auto_post_enabled = True
 
@@ -711,6 +726,21 @@ def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreat
     if tag_ids:
         replace_own_tags(db, BudgetEntry, entry.id, current_user, tag_ids)
     return entry
+
+
+def _first_effective(db: Session, entry: BudgetEntry, account: Optional[Account]) -> date:
+    """The effective date of a new entry's ``next_occurrence``: for a card
+    installment charged on the close (``is_normalised_installment``) on its
+    usual close, that month's actual close (``payment_dates.load_close_moves``'
+    rule, read before the entry has an id); else its own day."""
+    nominal = _naive(entry.next_occurrence).date()
+    if not is_normalised_installment(entry, account):
+        return nominal
+    close_day = installment_close_day(entry, account)
+    if nominal != usual_close(close_day, nominal.year, nominal.month):
+        return nominal
+    closes = load_close_overrides(db, [account.id])[account.id]
+    return closes.get((nominal.year, nominal.month), nominal)
 
 
 ENDED_MESSAGE = "This entry has ended"
@@ -791,29 +821,19 @@ def _is_card(account: Optional[Account]) -> bool:
     return account is not None and account.account_type == AccountType.CREDIT
 
 
-@router.put("/{entry_id}", response_model=BudgetEntryOut)
-def update_budget_entry(
-    entry_id: int,
-    entry_update: BudgetEntryUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
-    # Locked and refreshed before its checks and its tag-link writes (STU-226), so
-    # an edit and a concurrent materialize or delete of the entry take turns.
-    entry = locking.lock_entry(db, entry_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail="Budget entry not found")
-    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
-        raise HTTPException(status_code=404, detail="Budget entry not found")
+def apply_budget_entry_update(db: Session, entry: BudgetEntry, changes: dict,
+                              current_user: User) -> None:
+    """Validate an edit and set it on ``entry``, as ``PUT /budget-entries/{id}``
+    does after its access and stale-copy checks.
+
+    ``changes`` is ``BudgetEntryUpdate.dict(exclude_unset=True)`` without
+    ``expected_updated_at`` (the caller's stale-copy guard); it is copied, not
+    changed. The caller has locked ``entry`` (``locking.lock_entry``) and
+    checked that ``current_user`` may edit it. Nothing is locked, flushed or
+    committed here: the caller commits, or on an HTTPException leaves the
+    session uncommitted (some fields may already be set on the row)."""
     owner = entry.user
-    prospective_data = entry_update.dict(exclude_unset=True)
-    # The stale-copy guard, after the edit check so a caller who cannot edit
-    # gets 404 and learns nothing. Popped so it is never set on the row.
-    if "expected_updated_at" in prospective_data:
-        expected = prospective_data.pop("expected_updated_at")
-        if _as_utc(expected) != _as_utc(entry.updated_at):
-            raise HTTPException(status_code=409, detail=STALE_COPY_MESSAGE)
+    prospective_data = dict(changes)
     _refuse_changed_dates(entry, prospective_data)
     # The creator's private references, which a non-creator is never shown:
     # any request naming one is refused, null included (clearing is a change),
@@ -823,7 +843,7 @@ def update_budget_entry(
         raise HTTPException(
             status_code=400,
             detail="Only the recurring entry's creator can change its category or allocation")
-    # Tags: the caller's own only, on an entry they may edit (checked above).
+    # Tags: the caller's own only, on an entry they may edit (checked by the caller).
     tag_ids = prospective_data.pop("tag_ids", None)
     if tag_ids is not None:
         tag_ids = own_tag_ids(db, current_user, tag_ids)
@@ -971,12 +991,42 @@ def update_budget_entry(
                                 and entry.transfer_to_account_id == stored_transfer):
         loan_svc.transfers_stopped(db, [stored_transfer])
 
+    # An edit that leaves the entry no longer a finished installment (revived, or
+    # turned into a bill) forgets its archive choice (STU-826); an account change
+    # alone keeps it (services/archive.py ``forget_unless_finished``).
+    archive_svc.forget_unless_finished(entry, account)
+
     # Set explicitly so every successful edit moves the version the guard
     # reads, a tag-only edit (no column change) included.
     entry.updated_at = utc_now()
     db.add(entry)
     if tag_ids is not None:
         replace_own_tags(db, BudgetEntry, entry.id, current_user, tag_ids)
+
+
+@router.put("/{entry_id}", response_model=BudgetEntryOut)
+def update_budget_entry(
+    entry_id: int,
+    entry_update: BudgetEntryUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    # Locked and refreshed before its checks and its tag-link writes (STU-226), so
+    # an edit and a concurrent materialize or delete of the entry take turns.
+    entry = locking.lock_entry(db, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    prospective_data = entry_update.dict(exclude_unset=True)
+    # The stale-copy guard, after the edit check so a caller who cannot edit
+    # gets 404 and learns nothing. Popped so it is never set on the row.
+    if "expected_updated_at" in prospective_data:
+        expected = prospective_data.pop("expected_updated_at")
+        if _as_utc(expected) != _as_utc(entry.updated_at):
+            raise HTTPException(status_code=409, detail=STALE_COPY_MESSAGE)
+    apply_budget_entry_update(db, entry, prospective_data, current_user)
     db.commit()
     db.refresh(entry)
     return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
@@ -1197,7 +1247,9 @@ def set_occurrence_date(
 
     422 on a ``day`` that is not an occurrence of the walk from
     ``next_occurrence``, more than 31 days from ``day``, not strictly between the
-    effective dates of the occurrences either side, or outside the record dates.
+    effective dates of the occurrences either side, or outside the record dates,
+    and on ``day`` itself while a moved statement close dates the occurrence
+    elsewhere (``posting.usual_date_under_moved_close``).
     409 when a row, posted or pending, is linked to the occurrence: its date is
     the transaction's. Returns ``{occurrence_date, effective_date}``.
 
@@ -1239,9 +1291,11 @@ def set_occurrence_date(
                                 overlap=body.mode == "overlap")
         result = {"occurrence_date": day, "effective_date": body.effective_date}
     if card is not None:
+        closes = load_close_overrides(db, [card.id])[card.id]
         due = statement_due_date(card, body.effective_date,
-                                 due_overrides=load_due_overrides(db, [card.id])[card.id])
-        result["statement_close"] = statement_close(card, body.effective_date)
+                                 due_overrides=load_due_overrides(db, [card.id])[card.id],
+                                 closes=closes)
+        result["statement_close"] = statement_close(card, body.effective_date, closes=closes)
         result["statement_due"] = due.date() if due is not None else None
     db.commit()
     return result
@@ -1313,6 +1367,71 @@ def undo_cascade(
     db.commit()
     db.refresh(entry)
     return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
+
+
+PAY_FROM_CREATOR_MESSAGE = "Only the recurring entry's creator can pay it from another account"
+PAY_FROM_KIND_MESSAGE = "Pay from is only for open-ended expenses"
+PAY_FROM_ADVANCE_MESSAGE = "A payment from another account always advances the schedule"
+PAY_FROM_TAKEN_MESSAGE = "This occurrence already has a transaction; it stays on its own account"
+INACTIVE_ACCOUNT_MESSAGE = "This account is inactive"
+
+
+def _payable_account(db: Session, current_user: User, entry: BudgetEntry,
+                     account_id: int) -> Account:
+    """The account Pay from records on, or the refusal: one both the caller and
+    the entry's creator may change (404), not a loan (``_validate_entry_account``)
+    and active (400). Run before the account lock and again on the locked,
+    refreshed row (``cards._check_payment``'s pattern); ``require_account``
+    reads each role afresh."""
+    account = require_account(db, current_user, account_id, "Account not found",
+                              owner=entry.user)
+    _validate_entry_account(db, account.id)
+    if not account.is_active:
+        raise HTTPException(status_code=400, detail=INACTIVE_ACCOUNT_MESSAGE)
+    return account
+
+
+def _pay_from(db: Session, current_user: User, entry: BudgetEntry,
+              payload: BudgetEntryMaterialize):
+    """Mark paid on ``payload.account_id``, another account than the entry's:
+    ``(occurrence, skipped, recorded)``, uncommitted.
+
+    Under the budget and entry locks (``_lock_entry_to_post``), in this order:
+    the eligibility 400s before any row is read (only the entry's creator, only
+    an open-ended expense, always advancing); the occurrence; the 409 when any
+    row of the creator's already stands on its day, on any account
+    (``posting.occurrence_taken``); the account's checks, then its lock (after
+    the entry's, the ledger's order) and the same checks on the locked row,
+    held to the commit; with ``make_entry_account`` the account edit, exactly
+    as ``PUT /budget-entries/{id}`` makes it; Charged and the currency rule
+    against the chosen account; then one new row and the advance, never
+    ``record_occurrence``'s linked-row paths. A refusal after the account edit
+    leaves the session uncommitted, so nothing is saved."""
+    if entry.user_id != current_user.id:
+        raise HTTPException(status_code=400, detail=PAY_FROM_CREATOR_MESSAGE)
+    if not is_kind_eligible(entry) or is_capped(entry):
+        raise HTTPException(status_code=400, detail=PAY_FROM_KIND_MESSAGE)
+    if not payload.advance:
+        raise HTTPException(status_code=400, detail=PAY_FROM_ADVANCE_MESSAGE)
+
+    occurrence, skipped = posting.resolve_occurrence(db, entry, payload.occurrence_date)
+    if posting.occurrence_taken(db, entry, occurrence.date()):
+        raise HTTPException(status_code=409, detail=PAY_FROM_TAKEN_MESSAGE)
+
+    account_id = payload.account_id
+    _payable_account(db, current_user, entry, account_id)
+    locking.lock_accounts(db, [account_id])
+    account = _payable_account(db, current_user, entry, account_id)
+
+    if payload.make_entry_account:
+        apply_budget_entry_update(db, entry, {"account_id": account_id}, current_user)
+    if not payload.is_posted and entry_kind(entry, account) not in (
+            "subscription", "installment", "bill"):
+        raise HTTPException(status_code=400,
+                            detail="Only a card expense can be recorded as charged")
+    recorded = posting.record_new_occurrence(db, entry, current_user, payload, occurrence,
+                                             account_id=account_id)
+    return occurrence, skipped, recorded
 
 
 @router.post("/{entry_id}/materialize", response_model=TransactionOut, status_code=201)
@@ -1401,9 +1520,22 @@ def materialize_budget_entry(
     One commit covers the transaction, its tags and the schedule's advance. The
     owner's budget lock and then the entry are taken before anything is
     checked (``_lock_entry_to_post``).
+
+    Pay from (STU-843): an ``account_id`` other than the entry's records the
+    occurrence on that account instead (``_pay_from``); ``make_entry_account``
+    then also makes it the entry's account. Absent, or the entry's own account,
+    neither field changes anything.
     """
     entry = _lock_entry_to_post(db, current_user, entry_id)
     _refuse_paused_or_ended(entry)
+    if payload.account_id is not None and payload.account_id != entry.account_id:
+        occurrence, skipped, recorded = _pay_from(db, current_user, entry, payload)
+        db.flush()
+        db.refresh(recorded.transaction)
+        return finish(
+            idem, db, serialize_transaction(db, current_user, recorded.transaction),
+            model=TransactionOut, status_code=201,
+            headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response)
     if not payload.is_posted and entry_kind(entry, db.get(Account, entry.account_id)) not in (
             "subscription", "installment", "bill"):
         raise HTTPException(status_code=400,
@@ -1773,3 +1905,49 @@ def set_auto_post(
     db.commit()
     db.refresh(entry)
     return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
+
+
+NOT_FINISHED_MESSAGE = "Only a finished installment can be archived"
+
+
+def _set_archive_state(db: Session, current_user: User, entry_id: int, state: str):
+    """Store ``state`` on a finished card installment (services/archive.py).
+
+    Anyone who can edit the entry, under its lock (PUT's rule: 404 for anyone
+    else); any entry that is not a finished installment is a 409 and nothing
+    changes. ``updated_at`` moves, so a copy opened before it is stale."""
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    entry = locking.lock_entry(db, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    if not archive_svc.is_finished(entry, account):
+        raise HTTPException(status_code=409, detail=NOT_FINISHED_MESSAGE)
+    entry.archive_state = state
+    entry.updated_at = utc_now()
+    db.commit()
+    db.refresh(entry)
+    return serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])
+
+
+@router.post("/{entry_id}/archive", response_model=BudgetEntryOut)
+def archive_budget_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Archive a finished card installment (STU-826): ``archive_state`` "archived"."""
+    return _set_archive_state(db, current_user, entry_id, archive_svc.ARCHIVED)
+
+
+@router.post("/{entry_id}/unarchive", response_model=BudgetEntryOut)
+def unarchive_budget_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Unarchive a finished card installment (STU-826): ``archive_state`` "kept", so it
+    stays in the main list in every later month."""
+    return _set_archive_state(db, current_user, entry_id, archive_svc.KEPT)

@@ -22,7 +22,7 @@ import { CustomColourInput } from '../components/CustomColourInput'
 import { useConfirm } from '../hooks/useConfirm'
 import { localToday } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from '../components/PickerOptGroups'
+import { AccountSelect } from '../components/AccountSelect'
 import { PageHeader } from '../components/PageHeader'
 import { DEFAULT_SWATCH_COLOR, displayColor, NO_COLOR, SWATCHES, swatchOf, tokenColor } from '../utils/palette'
 import { Button } from '../components/Button'
@@ -203,20 +203,23 @@ function SettingsPage() {
             <p className="text-sm text-muted">The timeline opens on your main account's own running balance. You can still switch to all cash accounts there.</p>
           </div>
           <div className="md:w-72">
-            <label className="label" htmlFor="main-account">Main account</label>
-            <select
+            <label className="label" id="main-account-label" htmlFor="main-account">Main account</label>
+            <AccountSelect
               id="main-account"
-              value={mainAccountId === null ? '' : String(mainAccountId)}
+              groups={accountPickerGroups(pinnable)}
+              value={mainAccountId ?? undefined}
+              onChange={(id) => void saveMainAccount(id === undefined ? '' : String(id))}
               disabled={savingMain}
-              onChange={(e) => saveMainAccount(e.target.value)}
-              className="select-field focus-ring disabled:opacity-60"
-            >
-              <option value="">None (all cash accounts)</option>
-              {mainAccountId !== null && !pinnable.some((a) => a.id === mainAccountId) && (
-                <option value={String(mainAccountId)} disabled>{accountsPage === undefined ? 'Loading…' : 'Unavailable account'}</option>
-              )}
-              <PickerOptGroups groups={accountPickerGroups(pinnable)} text={(o) => `${o.label} (${o.hint})`} />
-            </select>
+              label="Main account"
+              labelledBy="main-account-label"
+              testId="main-account"
+              leading={{ label: 'None (all cash accounts)' }}
+              stored={
+                mainAccountId !== null && !pinnable.some((a) => a.id === mainAccountId)
+                  ? { label: accountsPage === undefined ? 'Loading…' : 'Unavailable account', disabled: true }
+                  : undefined
+              }
+            />
           </div>
         </div>
         {mainError && <p role="alert" className="px-4 sm:px-6 pb-3 text-sm text-danger">{mainError}</p>}

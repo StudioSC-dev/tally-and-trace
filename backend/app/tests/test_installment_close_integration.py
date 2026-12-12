@@ -295,7 +295,7 @@ def test_normalised_month_posts_on_close_and_bills_that_statement(world):
     db.expire_all()
     account = db.get(Account, card)
     cycles = {c["close"].date(): c for c in iter_cycles_from(
-        account, date(2026, 11, 1), datetime(2027, 3, 1), due_overrides={})}
+        account, date(2026, 11, 1), datetime(2027, 3, 1), due_overrides={}, closes={})}
 
     def in_cycle(day: date, close: date) -> bool:
         cycle = cycles[close]

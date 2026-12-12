@@ -33,6 +33,7 @@
 // Usage: node frontend/e2e/recurring-past-start.cjs [scenario name]
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
+const { pick } = require('./_picker.cjs')
 const d = require('./_dialogs.cjs')
 const { useDueCheck, readTab } = require('./_due_pages.cjs')
 
@@ -69,7 +70,8 @@ const NAMED = /^This date is in the past\. The first occurrence will be (.+)\.$/
 
 const addForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
 const editForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
-const field = (form, key) => form.locator(`[data-field="${key}"]`)
+// A required account dropdown also has a hidden input carrying its data-field, so the first match (the dropdown's button) is the field.
+const field = (form, key) => form.locator(`[data-field="${key}"]`).first()
 const warning = (form) => form.locator('[data-testid="past-start-warning"]')
 const nextYear = (form) => form.locator('[data-testid="past-start-next-year"]')
 
@@ -94,7 +96,7 @@ async function openAdd(page, bank, name) {
   await h.waitQuiet(page)
   await form.getByRole('button', { name: 'Income', exact: true }).click()
   await field(form, 'name').fill(name)
-  await field(form, 'account_id').selectOption({ label: bank.name })
+  await pick(field(form, 'account_id'), bank.name)
   await field(form, 'amount').fill('1000')
   return form
 }

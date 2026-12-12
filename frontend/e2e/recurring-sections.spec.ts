@@ -7,6 +7,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, RecordPermissions, WishlistItem } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { household, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -184,6 +185,9 @@ const pickStatus = (page: Page, key: string, label: 'All' | 'Active' | 'Paused')
 const pickDirection = (page: Page, key: string, label: 'Ascending' | 'Descending'): Promise<void> =>
   page.getByTestId(`${key}-direction`).getByRole('button', { name: label, exact: true }).click()
 const searchBox = (page: Page): Locator => page.getByTestId('recurring-search')
+/** A section's Account filter (STU-820: the account dropdown), and picking `name` in it. */
+const accountFilter = (page: Page, key: string): Locator => accountTrigger(page.locator('main'), `${key}-account`)
+const pickAccount = (page: Page, key: string, name: string): Promise<void> => chooseAccount(page.locator('main'), `${key}-account`, name)
 const rowOf = (page: Page, name: string): Locator =>
   page.locator('article[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name}$`) }) })
 const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdialog"]'
@@ -443,15 +447,16 @@ test.describe('Recurring sections', () => {
       entry('Wallet fill', { kind: null, account_id: GCASH, transfer_to_account_id: CASH, next_occurrence: day(12) }),
     ]
     await open(page, rows)
-    const select = page.getByTestId('other-account')
-    await expect(select.locator('option')).toHaveText(['All accounts', 'BPI Payroll', 'Cash on hand', 'GCash', 'Metrobank Savings'])
-    await select.selectOption({ label: 'BPI Payroll' })
+    const list = await openAccountList(page.locator('main'), 'other-account')
+    await expect(list.getByRole('option', { name: 'All accounts' })).toBeVisible()
+    expect((await list.locator('[data-account-option="option"] [data-account-option-name]').allInnerTexts()).sort()).toEqual(['BPI Payroll', 'Cash on hand', 'GCash', 'Metrobank Savings'])
+    await pickAccount(page, 'other', 'BPI Payroll')
     expect(await titles(page, 'other'), 'an income on it and a transfer into it').toEqual(['Pay in', 'Top-up'])
-    await select.selectOption({ label: 'Metrobank Savings' })
+    await pickAccount(page, 'other', 'Metrobank Savings')
     expect(await titles(page, 'other'), 'a transfer out of it').toEqual(['Top-up'])
-    await select.selectOption({ label: 'Cash on hand' })
+    await pickAccount(page, 'other', 'Cash on hand')
     expect(await titles(page, 'other'), "a transfer's destination").toEqual(['Wallet fill'])
-    await select.selectOption({ label: 'All accounts' })
+    await pickAccount(page, 'other', 'All accounts')
     expect(await titles(page, 'other')).toEqual(['Pay in', 'Top-up', 'Wallet fill'])
   })
 
@@ -470,7 +475,7 @@ test.describe('Recurring sections', () => {
     await expect(pager(page, 'cash')).toContainText('1–5 of 12')
     await expect(pager(page, 'subscription')).toContainText('6–7 of 7')
     await goToPage(page, 'cash', 2)
-    await page.getByTestId('cash-account').selectOption({ label: 'BPI Payroll' })
+    await pickAccount(page, 'cash', 'BPI Payroll')
     await expect(pager(page, 'cash')).toContainText('1–5 of 12')
     await expect(pager(page, 'subscription')).toContainText('6–7 of 7')
     // The page search resets both.
@@ -502,11 +507,11 @@ test.describe('Recurring sections', () => {
     expect(await titles(page, 'subscription')).toEqual(['Old sub'])
     await same('the Paused filter')
     await pickStatus(page, 'subscription', 'All')
-    await page.getByTestId('subscription-account').selectOption({ label: 'BDO Joint household' })
+    await pickAccount(page, 'subscription', 'BDO Joint household')
     expect(await titles(page, 'subscription')).toEqual(['Joint sub'])
     await same('an account filter that leaves one entry on another account')
     // The page search is not a section filter: it does change what the summary is about.
-    await page.getByTestId('subscription-account').selectOption({ label: 'All accounts' })
+    await pickAccount(page, 'subscription', 'All accounts')
     await searchBox(page).fill('Joint')
     await expect(section(page, 'subscription').getByTestId('kind-credit-lines')).toHaveCount(0)
   })
@@ -584,11 +589,11 @@ test.describe('Recurring sections', () => {
     await expect(cash.getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
     await expect(page.getByTestId('cash-empty')).toContainText('No matching entries in this section')
     await expect(page.getByTestId('cash-clear-filters')).toBeVisible()
-    await page.getByTestId('cash-account').selectOption({ label: 'BPI Payroll' })
+    await pickAccount(page, 'cash', 'BPI Payroll')
     await page.getByTestId('cash-clear-filters').click()
     expect(await titles(page, 'cash'), "back to every match, still sorted by the section's own sort").toEqual(['Beta active', 'Alpha active'])
     await expect(page.getByTestId('cash-status').getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('cash-account')).toHaveValue('')
+    await expect(accountFilter(page, 'cash')).toHaveAccessibleName(/ All accounts$/)
     await expect(page.getByTestId('cash-sort')).toHaveValue('amount')
     await expect(page.getByTestId('subscription-status').getByRole('button', { name: 'Paused', exact: true }), "another section's filter").toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('cash-clear-filters')).toHaveCount(0)
@@ -740,7 +745,7 @@ test.describe('Recurring sections', () => {
     await expect(page.locator('main').getByText('Emergency fund', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Add savings goal', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Create savings tracker', exact: true })).toBeVisible()
-    await top(page).locator('[data-field="account_id"]').selectOption(String(SAVINGS))
+    await chooseAccount(top(page), 'account_id', 'Metrobank Savings')
     await top(page).locator('[data-field="name"]').fill('Rainy day')
     await top(page).getByRole('button', { name: 'Create savings tracker', exact: true }).click()
     await expect.poll(() => created.length, { message: 'a second POST for the new goal' }).toBe(2)

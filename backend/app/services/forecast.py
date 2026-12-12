@@ -33,7 +33,8 @@ from app.core.time import manila_today, manila_wall_now
 from app.core.time import naive_utc_now  # noqa: F401
 from app.services.loans import COVER_HORIZON, build_loan_payables, normalise_cover
 from app.services.statements import (
-    get_statement_payables, load_due_overrides, resolve_cycle_fields, statement_due_date,
+    get_statement_payables, load_close_overrides, load_due_overrides, resolve_cycle_fields,
+    statement_due_date,
 )
 from app.models.account import Account, AccountType
 from app.models.account_share import AccountShare
@@ -2091,6 +2092,21 @@ def occurrences_paid(db: Session, entries) -> Dict[int, Optional[int]]:
             for e in entries}
 
 
+def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
+    """``{entry id: day}``: the latest calendar day among an entry's
+    ``linked_transactions`` (the rows ``occurrences_paid`` counts, under the same
+    creator and shared-account rules), each row's ``occurrence_date`` else its
+    ``transaction_date``, read as a calendar date; None when none counts. One
+    grouped query for all entries (STU-826, services/archive.py)."""
+    entries = list(entries)
+    latest: Dict[int, Optional[date]] = {e.id: None for e in entries}
+    for entry_id, when in linked_transactions(db, [e.id for e in entries]) if entries else ():
+        day = _naive(when).date() if isinstance(when, datetime) else when
+        if latest[entry_id] is None or day > latest[entry_id]:
+            latest[entry_id] = day
+    return latest
+
+
 def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False) -> List[tuple]:
     """``[(entry id, day, transaction id, is_posted)]``: ``linked_transactions``
     with each row's id and whether it is posted, under the same rule."""
@@ -2528,6 +2544,7 @@ def _billed_card_occurrences(db: Session, entries: list, cards: dict, start: dat
     linked = _linked_occurrence_days(db, [e.id for e in entries])
     held = _held_card_months(db, entries, cards, start)
     due_overrides = load_due_overrides(db, list(cards))
+    closes = load_close_overrides(db, list(cards))
     forced = load_entry_overrides(db, [e.id for e in entries])
     for entry in entries:
         card = cards[entry.account_id]
@@ -2547,7 +2564,8 @@ def _billed_card_occurrences(db: Session, entries: list, cards: dict, start: dat
                 continue  # counted once, as the possible duplicate already on the card
             if (not keep_lapsed and when < start
                     and statement_due_date(card, when.date(),
-                                           due_overrides=due_overrides[card.id]) < start):
+                                           due_overrides=due_overrides[card.id],
+                                           closes=closes[card.id]) < start):
                 continue  # lapsed: its statement fell due before the window
             yield entry, when, nominal
 

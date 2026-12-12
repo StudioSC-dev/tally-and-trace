@@ -92,6 +92,8 @@ export type {
   CreditStatus,
   MinimumDueRule,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDue,
   StatementDueInput,
   StatementMinimumInput,
@@ -163,6 +165,8 @@ import type {
   CloseDayChangeInput,
   CloseDayReport,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDueInput,
   StatementMinimumInput,
   InstallmentReview,
@@ -366,6 +370,21 @@ export const accountingApi = createApi({
       }),
       // Installments and their rows move (Transaction, BudgetEntry, Allocation), printed dues move
       // (Due, Household, as setStatementDue), and the card's day changes (Account).
+      invalidatesTags: (_result, _error, { data }) =>
+        data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
+    }),
+    // Set or clear the start and close printed on one statement (STU-827). A preview (`dry_run` true)
+    // writes nothing, so it invalidates nothing. A 409 refusal is a report (`refused` true) or `{detail}`;
+    // a 422 is `{detail}`. Rows move between statements and printed dues follow, so a save
+    // invalidates what changeCloseDay does. A save sends `idempotencyKey` as `Idempotency-Key`, so a
+    // retry after a lost response replays the stored result. Owner or admin only (404 otherwise).
+    statementDates: builder.mutation<StatementDatesReport, { accountId: number; closeDate: string; data: StatementDatesInput; idempotencyKey?: string }>({
+      query: ({ accountId, closeDate, data, idempotencyKey }) => ({
+        url: `cards/${accountId}/statements/${closeDate}/dates`,
+        method: 'POST',
+        body: data,
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      }),
       invalidatesTags: (_result, _error, { data }) =>
         data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
     }),
@@ -598,6 +617,15 @@ export const accountingApi = createApi({
     setInstallmentAutoPost: builder.mutation<BudgetEntry, { id: number; data: InstallmentAutoPostToggleInput }>({
       query: ({ id, data }) => ({ url: `budget-entries/${id}/auto-post`, method: 'POST', body: data }),
       invalidatesTags: ['BudgetEntry', 'Transaction', 'Account', 'Due'],
+    }),
+    // Archive a finished installment (STU-826); Unarchive brings it back and keeps it from auto-archiving.
+    archiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/archive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
+    }),
+    unarchiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/unarchive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
     }),
     // Settlement of a cash entry (autopay or manual): what turning it on would post, and the toggle. On posts
     // each missed occurrence on its own day, so it invalidates what a posting does.
@@ -1033,6 +1061,7 @@ export const {
   useGetCardCreditQuery,
   usePayCardMutation,
   useChangeCloseDayMutation,
+  useStatementDatesMutation,
   useSetStatementMinimumMutation,
   useClearStatementMinimumMutation,
   useSetStatementDueMutation,
@@ -1085,6 +1114,8 @@ export const {
   useReviewInstallmentMutation,
   useReviewInstallmentsMutation,
   useSetInstallmentAutoPostMutation,
+  useArchiveBudgetEntryMutation,
+  useUnarchiveBudgetEntryMutation,
   useGetEntryAutoPostPreviewQuery,
   useLazyGetEntryAutoPostPreviewQuery,
   useSetEntryAutoPostMutation,

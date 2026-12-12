@@ -67,7 +67,8 @@ const futureMonday = () => {
 const manilaToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
 
 const addForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
-const field = (form, key) => form.locator(`[data-field="${key}"]`)
+// A required account dropdown also has a hidden input carrying its data-field, so the first match (the dropdown's button) is the field.
+const field = (form, key) => form.locator(`[data-field="${key}"]`).first()
 const formModal = (page, heading) => page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: heading, exact: true }) })
 const toggle = (modal) => modal.locator('[data-testid="repeat-toggle"]')
 const fields = (modal) => modal.locator('[data-testid="repeat-fields"]')
@@ -125,7 +126,7 @@ async function scenarioA(browser) {
   try {
     const form = await openRecurringForm(page)
     await field(form, 'name').fill('Cleaner')
-    await field(form, 'account_id').selectOption({ label: bank.name })
+    await pick(field(form, 'account_id'), bank.name)
     await field(form, 'amount').fill('800')
     await h.check('a.offers-weekly-and-biweekly', 'B', async () => {
       const values = await optionValues(field(form, 'cadence'))
@@ -247,7 +248,7 @@ async function scenarioC(browser) {
   try {
     const form = await openRecurringForm(page)
     await field(form, 'name').fill('Laptop')
-    await field(form, 'account_id').selectOption({ label: cc.name })
+    await pick(field(form, 'account_id'), cc.name)
     await field(form, 'amount').fill('1000')
     await field(form, 'cadence').selectOption('weekly')
     await h.check('c.weekly-shows-day-of-week-on-a-card-subscription', 'B', async () =>
@@ -285,7 +286,7 @@ async function scenarioC2(browser) {
   try {
     const form = await openRecurringForm(page)
     await field(form, 'name').fill('Phone')
-    await field(form, 'account_id').selectOption({ label: cc.name })
+    await pick(field(form, 'account_id'), cc.name)
     await field(form, 'amount').fill('900')
     await field(form, 'cadence').selectOption('weekly')
     await form.getByRole('button', { name: 'After runs', exact: true }).click()

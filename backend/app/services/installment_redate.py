@@ -21,7 +21,8 @@ a dry run), so no lock is held into the next entry.
    locked last, inside ``redate_row``.
 2. Refusals, before anything is written: a forced date on the entry
    (``payment_date_overrides``, keyed on the nominal dates this rewrites, so it
-   would be orphaned; clearing it lets the entry proceed); a cadence other than
+   would be orphaned; clearing it lets the entry proceed); a moved statement close
+   on the card (``card_statement_close_overrides``, STU-827); a cadence other than
    monthly; a linked row not on the installment's card (a hand-linked bank debit:
    stamping ``occurrence_date`` on it would change which occurrence it
    suppresses); a row whose occurrence day and ``transaction_date`` are on
@@ -66,10 +67,15 @@ from app.core.time import manila_today, utc_now
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry
 from app.models.transaction import RecurrenceFrequency, Transaction, TransactionType
-from app.services.payment_dates import load_entry_overrides
+from app.services.payment_dates import load_forced_dates
 from app.services.recurrence import canon
 from app.services.statements import (
-    iter_cycles_from, resolve_cycle_fields, statement_balance, statement_close, statement_day)
+    iter_cycles_from, load_close_overrides, resolve_cycle_fields, statement_balance,
+    statement_close, statement_day)
+
+# A conversion is refused on a card with a moved statement close (STU-827), so every
+# cycle here is on the card's usual closes.
+USUAL: dict = {}
 
 HELD_HORIZON_DAYS = 62
 
@@ -242,20 +248,20 @@ def _sits_on(card: Account, row: Transaction, today: date, day: Optional[date] =
     placed = row if day is None else SimpleNamespace(
         transaction_date=_on(row.transaction_date, day), is_posted=row.is_posted,
         posting_date=row.posting_date)
-    return statement_close(card, statement_day(placed, today))
+    return statement_close(card, statement_day(placed, today), closes=USUAL)
 
 
 def _window_start(card: Account, close: date) -> datetime:
     """The previous close of the statement closing on ``close``: its cycle's
     ``window_start`` (``statements.iter_cycles_from``), as ``due_in_order`` reads it."""
     return next(iter_cycles_from(card, close, datetime.min, through=close,
-                                 due_overrides={}))["window_start"]
+                                 due_overrides={}, closes=USUAL))["window_start"]
 
 
 def _months_back(card: Account, close: date, months: int) -> date:
     """The card's close ``months`` calendar months before ``close``."""
     index = close.year * 12 + close.month - 1 - months
-    return statement_close(card, date(index // 12, index % 12 + 1, 1))
+    return statement_close(card, date(index // 12, index % 12 + 1, 1), closes=USUAL)
 
 
 def _month_gap(later: date, earlier: date) -> int:
@@ -317,15 +323,18 @@ def _redate_entry(db: Session, entry_id: int, today: date, *,
     close_day = resolve_cycle_fields(card)[0]
 
     # --- refusals before any write
-    if load_entry_overrides(db, [entry.id]).get(entry.id):
+    if load_forced_dates(db, [entry.id]).get(entry.id):
         raise Refused("it has forced dates; clear them first")
+    if load_close_overrides(db, [card_id])[card_id]:
+        raise Refused("its card has statements with their own close dates; "
+                      "go back to the usual dates first")
     if entry.cadence != RecurrenceFrequency.MONTHLY:
         raise Refused(f"cadence is {entry.cadence.value}, not monthly")
     for row in rows:
         if row.account_id != entry.account_id:
             raise Refused(f"linked transaction {row.id} is not on the installment's card")
     old_next = canon(entry.next_occurrence)
-    same_month_next = statement_close(card, old_next.date())
+    same_month_next = statement_close(card, old_next.date(), closes=USUAL)
     new_next_day = next_close or same_month_next
     shift = _month_gap(same_month_next, new_next_day)
     plan: List[Tuple[Transaction, date]] = []
@@ -340,8 +349,8 @@ def _redate_entry(db: Session, entry_id: int, today: date, *,
                 raise Refused(f"linked transaction {row.id} is not on the statement closing "
                               f"{close}")
         else:
-            close = statement_close(card, _day(row.transaction_date))
-            if statement_close(card, identity) != close:
+            close = statement_close(card, _day(row.transaction_date), closes=USUAL)
+            if statement_close(card, identity, closes=USUAL) != close:
                 raise Refused(f"linked transaction {row.id}'s occurrence and date are on "
                               "different statements")
         if close in seen:
@@ -364,7 +373,8 @@ def _redate_entry(db: Session, entry_id: int, today: date, *,
     # --- before
     through = today + timedelta(days=HELD_HORIZON_DAYS)
     old_days = _schedule_days(entry)
-    day_map = {day: _months_back(card, statement_close(card, day), shift) for day in old_days}
+    day_map = {day: _months_back(card, statement_close(card, day, closes=USUAL), shift)
+               for day in old_days}
     occurrence_map = {_day(row.occurrence_date or row.transaction_date): close
                       for row, close in plan if row.id in kept}
     counts_before = (entry.max_occurrences, entry.occurrences_paid_offset, _paid(db, entry))
@@ -385,7 +395,8 @@ def _redate_entry(db: Session, entry_id: int, today: date, *,
     balances_before = _statement_balances(db, card, affected, today=today)
 
     def mapped(day: date) -> date:
-        return occurrence_map.get(day) or day_map.get(day) or statement_close(card, day)
+        return occurrence_map.get(day) or day_map.get(day) or statement_close(
+            card, day, closes=USUAL)
 
     def map_keys(counter_or_dict):
         if isinstance(counter_or_dict, Counter):

@@ -246,6 +246,33 @@ def cover_planned(dues: List[Tuple[date, Decimal]],
     return remaining
 
 
+def cover_contributors(dues: List[Tuple[date, Decimal]],
+                       payments: List[Tuple[date, Decimal, int]]) -> List[List[int]]:
+    """For each due date, the ids of the planned ``payments`` that pay a nonzero
+    part of it, in the order they pay it.
+
+    The allocation is ``cover_planned``'s, with ``payments`` ``(date, cash, id)``
+    taken in date, then cash, then id order: payments tied on date and cash are
+    interchangeable there, so the id only names which one pays first and moves no
+    total. What it reports stands beside ``cover_planned``, which it never changes.
+    """
+    remaining = [amount for _, amount in dues]
+    paid_by: List[List[int]] = [[] for _ in dues]
+    for day, cash, payment_id in sorted(payments):
+        reach = day - PLANNED_LOOKBACK
+        for i, (due, _) in enumerate(dues):
+            if cash <= 0:
+                break
+            if due < reach:
+                continue
+            paid = min(cash, remaining[i])
+            if paid > 0:
+                paid_by[i].append(payment_id)
+            remaining[i] -= paid
+            cash -= paid
+    return paid_by
+
+
 def allocate_to_due_dates(first: date, dues: List[Tuple[int, Decimal]],
                           payments: List[Tuple[date, Decimal]]) -> List[Decimal]:
     """What each due date still owes after ``payments``.
@@ -710,6 +737,13 @@ def planned_covers(db: Session, loan: Account, fx=None) -> List[Tuple[date, Deci
     the loan's currency at the stored rate (``fx``, offline when None); one
     with no rate is not netted at all (the due date stays whole) and is logged.
     """
+    return [(day, cash) for _, day, cash in planned_cover_rows(db, loan, fx)]
+
+
+def planned_cover_rows(db: Session, loan: Account, fx=None
+                       ) -> List[Tuple[Transaction, date, Decimal]]:
+    """``(row, date, cash)`` of each cover ``planned_covers`` counts, the row
+    beside the figures it gives."""
     rows = (
         db.query(Transaction)
         .filter(
@@ -727,7 +761,7 @@ def planned_covers(db: Session, loan: Account, fx=None) -> List[Tuple[date, Deci
         source = db.get(Account, t.transfer_from_account_id or t.account_id)
         cash = normalise_cover(db, loan, cash, getattr(source, "currency", None), fx)
         if cash is not None:
-            covers.append((t.transaction_date.date(), cash))
+            covers.append((t, t.transaction_date.date(), cash))
     return covers
 
 

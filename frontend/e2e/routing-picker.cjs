@@ -14,6 +14,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const dialogs = require('./_dialogs.cjs')
+const { accountOptions, pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -28,9 +29,8 @@ const only = process.argv[2]
 
 let stack, client, first, second, admin, card, firstBank, firstPrivate, secondBank, adminBank
 
-/** The option values a select offers, without the empty "Not set". */
-const offered = (select) =>
-  select.locator('option').evaluateAll((options) => options.map((o) => o.value).filter((v) => v !== ''))
+/** The account names a routing dropdown (STU-819, the account dropdown) offers, without its "Not set" and "Current account" rows. */
+const offered = async (trigger) => (await accountOptions(trigger)).filter((name) => name !== '')
 
 // (a) Two owners with the same display name.
 async function scenarioA(browser) {
@@ -60,10 +60,10 @@ async function scenarioA(browser) {
     await page.getByRole('button', { name: 'Edit account' }).click()
     const details = page.getByRole('button', { name: 'Show details' })
     if (await details.count()) await details.click()
-    const paidFrom = page.locator('label:text-is("Paid from") + select')
+    const paidFrom = page.locator('[data-account-select-trigger][data-field="payment_account_id"]')
     await paidFrom.waitFor()
     await h.waitQuiet(page)
-    const want = [String(firstBank.id)]
+    const want = [firstBank.name]
     await h.check('a.same-name-owners', 'B', async () => {
       const got = await offered(paidFrom)
       return JSON.stringify(got.sort()) === JSON.stringify(want) ||
@@ -71,10 +71,10 @@ async function scenarioA(browser) {
     })
     await h.check('a.not-the-other-owner', 'B', async () => {
       const got = await offered(paidFrom)
-      return !got.includes(String(secondBank.id)) || 'the same-name owner\'s account is offered'
+      return !got.includes(secondBank.name) || 'the same-name owner\'s account is offered'
     })
-    await paidFrom.selectOption(String(firstBank.id))
-    const overflow = page.locator('label:text-is("Overflow to") + select')
+    await pick(paidFrom, firstBank.name)
+    const overflow = page.locator('[data-account-select-trigger][data-field="payment_overflow_account_id"]')
     await h.check('a.overflow-same-owner', 'B', async () => {
       const got = await offered(overflow)
       return got.length === 0 || `Overflow to offers ${JSON.stringify(got)} (only the one same-owner account exists)`

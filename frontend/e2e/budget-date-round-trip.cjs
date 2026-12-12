@@ -153,7 +153,7 @@ async function createSavings(page, bank, name, { target, amount = '5000' } = {})
   await page.getByRole('button', { name: 'Add savings goal' }).click()
   const form = savingsForm(page)
   await form.waitFor()
-  await field(form, 'account_id').selectOption(String(bank.id))
+  await pick(field(form, 'account_id'), bank.name)
   await field(form, 'name').fill(name)
   await field(form, 'target_amount').fill(amount)
   // A savings card with no monthly target crashes the page today (null monthly_target); not this ticket's.

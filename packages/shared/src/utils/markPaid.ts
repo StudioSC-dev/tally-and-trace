@@ -50,7 +50,7 @@ export function markPaidWireDate(value: string): string {
 }
 
 /** The card terms a statement cycle is read from. */
-export type StatementCycleSettings = Pick<Account, 'billing_cycle_start' | 'due_date' | 'days_until_due_date'>
+export type StatementCycleSettings = Pick<Account, 'billing_cycle_start' | 'due_date' | 'days_until_due_date' | 'statement_closes'>
 
 /** The statement close day of month: `billing_cycle_start`, else the due day less the days until due. */
 function closeDayOfMonth(card: StatementCycleSettings): number | null {
@@ -72,29 +72,58 @@ export function statementCloseDay(card: StatementCycleSettings): number | null {
   return closeDayOfMonth(card)
 }
 
-/**
- * The close day of the statement a day falls in: this month's close when the day
- * is on or before it, else next month's. A close day past a short month's end
- * lands on its last day. null when the card has no cycle settings.
- */
-export function statementCycleClose(card: StatementCycleSettings, onDay: string): string | null {
+/** The close in a month: the card's recorded override, else the usual close day (a short month's last day at most). */
+function closeIn(card: StatementCycleSettings, closeDay: number, y: number, m: number, useOverrides: boolean): string {
+  const month = `${y}-${pad(m)}`
+  if (useOverrides) {
+    const override = card.statement_closes?.find((entry) => entry.month === month)
+    if (override) return override.close
+  }
+  return `${month}-${pad(Math.min(closeDay, daysInMonth(y, m)))}`
+}
+
+function cycleClose(card: StatementCycleSettings, onDay: string, useOverrides: boolean): string | null {
   const closeDay = closeDayOfMonth(card)
   if (closeDay === null) return null
   const target = day(onDay)
   if (!DAY.test(target)) return null
   let year = Number(target.slice(0, 4))
   let month = Number(target.slice(5, 7))
-  const close = (y: number, m: number): string => `${y}-${pad(m)}-${pad(Math.min(closeDay, daysInMonth(y, m)))}`
-  let result = close(year, month)
+  let result = closeIn(card, closeDay, year, month, useOverrides)
   if (target > result) {
     month += 1
     if (month > 12) {
       month = 1
       year += 1
     }
-    result = close(year, month)
+    result = closeIn(card, closeDay, year, month, useOverrides)
   }
   return result
+}
+
+/**
+ * The actual close of the statement a day falls in: this month's close when the day is on or
+ * before it, else next month's. A close day past a short month's end lands on its last day,
+ * and a statement printed with another close (`statement_closes`) uses that. null when the
+ * card has no cycle settings.
+ */
+export function statementCycleClose(card: StatementCycleSettings, onDay: string): string | null {
+  return cycleClose(card, onDay, true)
+}
+
+/** As `statementCycleClose`, but on the card's usual close day: the value a card installment stores. */
+export function statementUsualClose(card: StatementCycleSettings, onDay: string): string | null {
+  return cycleClose(card, onDay, false)
+}
+
+/**
+ * The actual close of the statement closing in a month (`YYYY-MM`), or null when the card has
+ * no cycle settings or the month is unreadable.
+ */
+export function statementCloseInMonth(card: StatementCycleSettings, month: string): string | null {
+  const closeDay = closeDayOfMonth(card)
+  if (closeDay === null || !/^\d{4}-\d{2}$/.test(month)) return null
+  return closeIn(card, closeDay, Number(month.slice(0, 4)), Number(month.slice(5, 7)), true)
 }
 
 /** Whether two days fall in one statement. A card with no cycle settings has nothing to warn about, so true. */

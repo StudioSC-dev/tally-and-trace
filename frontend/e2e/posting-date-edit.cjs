@@ -10,10 +10,14 @@
 // (c) AC3: a date typed into Posting date is sent as UTC midnight of that day and stored;
 // (d) AC4: unticking Mark as posted clears and disables the field, sends posting_date null
 //     and the stored row ends with none;
-// (e) guard, out of scope: Create with a posted row and no posting date still sends the
-//     current time, unchanged by this fix;
-// (f) Edit that posts a pending row with the date cleared still sends the current time;
-// (g) clearing a posted row's posting date on Edit sends null and the stored row has none.
+// (e) STU-836: Create with a posted row and the posting date cleared sends UTC midnight of
+//     the transaction date, not the current time;
+// (f) STU-836: Edit that posts a pending row with the date cleared sends UTC midnight of
+//     the transaction date, and the row stores that day;
+// (g) clearing a posted row's posting date on Edit sends null and the stored row has none;
+// (h) STU-836 AC4: a backdated posted card entry saved from Add without touching the posting
+//     date stores its transaction day as the posting date and is on the statement that day
+//     closes on (GET /accounts/{id}/statements), not the open one.
 // Every save checks the server answered 2xx before the stored row is read.
 // Every scenario checks that no browser dialog fired.
 //
@@ -175,24 +179,18 @@ async function scenarioD(browser) {
   })
 }
 
-// (f) posting a pending row on Edit with the date cleared still stamps now, as Create does.
+// (f) posting a pending row on Edit with the date cleared sends its transaction day, as Create does (STU-836).
 async function scenarioF(browser) {
-  console.log('\n=== (f) Edit that posts a pending row with the posting date cleared stamps now')
+  console.log('\n=== (f) Edit that posts a pending row with the posting date cleared sends the transaction day')
   const row = await seed('Pending to post', { is_posted: false, projected_amount: 25 })
   await withPage(browser, 'f', async (page) => {
     const modal = await openEdit(page, 'Pending to post')
     await postedBox(modal).check()
     await control(modal, 'posting_date').fill('')
-    const before = Date.now()
     const sent = await save(page, modal, 'Save changes', isUpdate, 'f')
-    const sentAt = Date.parse(String(sent.posting_date))
     await h.check('f.payload-posted', 'B', async () => sent.is_posted === true || `is_posted ${sent.is_posted}`)
-    await h.check('f.payload-now', 'B', async () =>
-      (sentAt >= before - 60000 && sentAt <= Date.now() + 60000) || `posting_date ${JSON.stringify(sent.posting_date)}`)
-    await h.check('f.stored-now', 'B', async () => {
-      const at = Date.parse(String(await stored(row.id)))
-      return (at >= before - 60000 && at <= Date.now() + 60000) || `stored ${await stored(row.id)}`
-    })
+    await h.check('f.payload-transaction-day', 'B', async () => sent.posting_date === utcMidnight(-4) || `posting_date ${JSON.stringify(sent.posting_date)}`)
+    await h.check('f.stored-transaction-day', 'B', async () => String(await stored(row.id)).startsWith(day(-4)) || `stored ${await stored(row.id)}`)
   })
 }
 
@@ -210,9 +208,9 @@ async function scenarioG(browser) {
   })
 }
 
-// (e) guard: Create is out of scope and still sends the current time.
+// (e) Create with a posted row and the posting date cleared sends the transaction day (STU-836).
 async function scenarioE(browser) {
-  console.log('\n=== (e) guard: Create with a posted row and no posting date is unchanged')
+  console.log('\n=== (e) Create with a posted row and no posting date sends the transaction day')
   await withPage(browser, 'e', async (page) => {
     await page.getByRole('button', { name: 'Add transaction' }).first().click()
     const modal = formModal(page, 'Add transaction')
@@ -222,11 +220,49 @@ async function scenarioE(browser) {
     await control(modal, 'description').fill('Create no posting date')
     await control(modal, 'posting_date').fill('')
     await control(modal, 'amount').fill('15')
-    const before = Date.now()
+    const txDay = await control(modal, 'transaction_date').inputValue()
     const sent = await save(page, modal, 'Add transaction', isCreate, 'e')
-    const sentAt = Date.parse(String(sent.posting_date))
-    await h.check('e.create-sends-now', 'G', async () =>
-      (sentAt >= before - 60000 && sentAt <= Date.now() + 60000) || `posting_date ${JSON.stringify(sent.posting_date)}`)
+    await h.check('e.create-sends-transaction-day', 'B', async () =>
+      (txDay === day(0) && sent.posting_date === utcMidnight(0)) || `posting_date ${JSON.stringify(sent.posting_date)}, transaction date ${txDay}`)
+  })
+}
+
+// (h) AC4 (STU-836): a backdated posted card entry, its posting date untouched, lands on its own statement.
+async function scenarioH(browser) {
+  console.log('\n=== (h) a backdated posted card entry saved from Add lands on its own statement')
+  // A close a few days back (a day of the month every month has), and a purchase three days before it: the
+  // purchase's statement has closed, so a posting date stamped today would put it on the open one instead.
+  let back = 3
+  while (Number(day(-back).slice(8)) > 28) back++
+  const closeDay = day(-back)
+  const purchaseDay = day(-back - 3)
+  const cycleCard = await client.post(user.token, '/accounts/', {
+    name: 'Cycle Card', account_type: 'credit', balance: 0, currency: 'PHP', credit_limit: 500000,
+    billing_cycle_start: Number(closeDay.slice(8)), days_until_due_date: 21,
+  })
+  await withPage(browser, 'h', async (page) => {
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    const modal = formModal(page, 'Add transaction')
+    await modal.waitFor()
+    await h.waitQuiet(page)
+    await pick(control(modal, 'account_id'), cycleCard.name)
+    await control(modal, 'description').fill('Backdated card buy')
+    await control(modal, 'transaction_date').fill(purchaseDay)
+    await control(modal, 'amount').fill('42')
+    await h.check('h.posting-date-follows', 'B', async () =>
+      (await control(modal, 'posting_date').inputValue()) === purchaseDay || `posting date ${await control(modal, 'posting_date').inputValue()}`)
+    const sent = await save(page, modal, 'Add transaction', isCreate, 'h')
+    await h.check('h.payload-transaction-day', 'B', async () =>
+      sent.posting_date === `${purchaseDay}T00:00:00.000Z` || `posting_date ${JSON.stringify(sent.posting_date)}`)
+    const list = await client.get(user.token, '/transactions/?limit=200')
+    const rows = (Array.isArray(list) ? list : list.items).filter((r) => r.description === 'Backdated card buy')
+    await h.check('h.stored-transaction-day', 'B', async () =>
+      (rows.length === 1 && String(rows[0].posting_date).startsWith(purchaseDay)) || `rows ${JSON.stringify(rows.map((r) => r.posting_date))}`)
+    const { statements } = await client.get(user.token, `/accounts/${cycleCard.id}/statements`)
+    const holding = statements.filter((st) => st.lines.some((line) => rows[0] && line.transaction_id === rows[0].id))
+    await h.check('h.on-its-own-statement', 'B', async () =>
+      (holding.length === 1 && String(holding[0].close_date).slice(0, 10) === closeDay) ||
+      `on statements ${JSON.stringify(holding.map((st) => st.close_date))}, want ${closeDay}`)
   })
 }
 
@@ -237,7 +273,7 @@ async function setup() {
   })
 }
 
-const SCENARIOS = [['a', scenarioA], ['b', scenarioB], ['c', scenarioC], ['d', scenarioD], ['e', scenarioE], ['f', scenarioF], ['g', scenarioG]]
+const SCENARIOS = [['a', scenarioA], ['b', scenarioB], ['c', scenarioC], ['d', scenarioD], ['e', scenarioE], ['f', scenarioF], ['g', scenarioG], ['h', scenarioH]]
 
 ;(async () => {
   process.on('unhandledRejection', (e) => console.log(`  NOTE unhandled rejection: ${e && e.message ? e.message.split('\n')[0] : e}`))

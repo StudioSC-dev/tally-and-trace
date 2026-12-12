@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Allocation } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { household, householdViewRoutes, householdWishlistRoutes, mockHousehold, rankedGoals } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import { shot } from './support/shot'
@@ -194,7 +195,7 @@ async function createGoal(page: Page, name: string): Promise<void> {
   await form.locator('[data-field="name"]').fill(name)
   const savingsAccount = household.accounts.find((a) => a.account_type === 'savings' && a.my_role === 'owner')
   if (!savingsAccount) throw new Error('the household has no savings account of its own')
-  await form.locator('[data-field="account_id"]').selectOption(String(savingsAccount.id))
+  await chooseAccount(form, 'account_id', savingsAccount.name)
   await form.getByRole('button', { name: 'Create savings tracker' }).click()
 }
 

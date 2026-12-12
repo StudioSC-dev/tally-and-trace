@@ -26,7 +26,8 @@ import { Button } from './Button'
 import { Icon } from './Icon'
 import { EmptyState } from './EmptyState'
 import { Pager } from './Pager'
-import { PickerOptGroups } from './PickerOptGroups'
+import { AccountSelect } from './AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { SectionIntro } from './SectionIntro'
 import { SegmentedControl } from './SegmentedControl'
 import { StatusText } from './StatusText'
@@ -198,6 +199,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
     }
   }
   const isModalOpen = createOpen || editing !== null
+  // The form modal's overlay host (STU-818): the account list opens over the form, inside it.
+  const formOverlayHost = useOverlayHostSurface()
   // Each time the form opens or closes starts a new session; a save that finishes after its session ended changes nothing.
   const sessionRef = useRef(0)
   useEffect(() => {
@@ -423,6 +426,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60" onClick={closeModal}>
           <div className="min-h-full flex items-center justify-center">
             <div className="bg-surface p-6 w-full max-w-md border border-line" onClick={(e) => e.stopPropagation()}>
+              <OverlayHostContext.Provider value={formOverlayHost.value}>
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
                 <button onClick={closeModal} className="text-muted hover:text-body" aria-label="Close wishlist modal">
@@ -488,20 +492,23 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
                 </div>
                 <fieldset className="space-y-3" disabled={paymentLocked} data-testid="wishlist-payment">
                   <div>
-                    <label className="label" htmlFor="wishlist-pay-from">Pay from</label>
-                    <select
+                    <label className="label" id="wishlist-pay-from-label" htmlFor="wishlist-pay-from">Pay from</label>
+                    <AccountSelect
                       id="wishlist-pay-from"
-                      value={form.account_id}
-                      onChange={(e) => setForm({ ...form, account_id: parseInt(e.target.value, 10) })}
-                      className="select-field focus-ring"
-                      required={isInstallment}
-                    >
-                      <option value={0}>{isInstallment ? 'Select a credit card' : 'No account'}</option>
-                      {form.account_id !== 0 && !accountChoices.some((a) => a.id === form.account_id) && (
-                        <option value={form.account_id}>{accountName(form.account_id) ?? `Account ${form.account_id}`}</option>
-                      )}
-                      <PickerOptGroups groups={accountPickerGroups(accountChoices)} text={(o) => `${o.label} (${o.hint})`} />
-                    </select>
+                      groups={accountPickerGroups(accountChoices)}
+                      value={form.account_id || undefined}
+                      onChange={(id) => setForm({ ...form, account_id: id === undefined ? 0 : Number(id) })}
+                      disabled={paymentLocked}
+                      label="Pay from"
+                      labelledBy="wishlist-pay-from-label"
+                      testId="wishlist-pay-from"
+                      leading={{ label: isInstallment ? 'Select a credit card' : 'No account' }}
+                      stored={
+                        form.account_id !== 0 && !accountChoices.some((a) => a.id === form.account_id)
+                          ? { label: accountName(form.account_id) ?? `Account ${form.account_id}` }
+                          : undefined
+                      }
+                    />
                   </div>
                   <div>
                     <span className="label" id="wishlist-payment-label">Payment</span>
@@ -557,6 +564,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
                   <Button variant="quiet" onClick={closeModal} className="flex-1 py-3 px-4 text-base">Cancel</Button>
                 </div>
               </form>
+              <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+              </OverlayHostContext.Provider>
             </div>
           </div>
         </div>

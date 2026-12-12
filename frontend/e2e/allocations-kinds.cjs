@@ -25,6 +25,7 @@
 //
 // Usage: node frontend/e2e/allocations-kinds.cjs [a|b|c|d|e|f|g]
 const { startLocalStack } = require('./_local_stack.cjs')
+const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -242,7 +243,7 @@ async function fillForm(page, { name, amount, cardName, category }) {
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
   await form.locator('input[type="text"]').first().fill(name)
   await form.locator('input[type="number"]').first().fill(String(amount))
-  await form.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) }).selectOption({ label: cardName })
+  await pick(form.locator('[data-account-select-trigger][data-field="account_id"]'), cardName)
   if (category) {
     await form.locator('select').filter({ has: page.locator('option', { hasText: 'Uncategorized' }) }).selectOption({ label: category })
   }
