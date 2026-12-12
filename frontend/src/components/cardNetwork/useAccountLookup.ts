@@ -19,7 +19,9 @@ import type { AppDispatch, RootState } from '../../store'
  * for that request, ignores its result, and asks again, but only while the ask still stands: the hook is mounted, its
  * latest answer is still the one asked under, and the id is still wanted and still not in `known`. When that request
  * settles while the cache still holds the id as pending (a request the cache no longer tracks, after a save dropped the
- * entry mid-flight), the lookup asks again only once the entry leaves pending, never straight away.
+ * entry mid-flight), the lookup asks again only once the entry leaves pending, never straight away. The store can
+ * hold a newer answer before the page renders it: `newest` reads the answer the store now holds when it is a successful
+ * one (undefined otherwise), and an ask made under any other answer then lapses, leaving the newer answer to ask.
  *
  * The lookup returns the account, or undefined while it is unknown, still loading or its request failed.
  */
@@ -27,6 +29,7 @@ export function useAccountLookup(
   known: readonly Account[] | undefined,
   ids: readonly (number | null | undefined)[],
   answer: string | undefined,
+  newest: () => string | undefined,
 ): (id: number | null | undefined) => Account | undefined {
   const dispatch = useDispatch<AppDispatch>()
   const store = useStore<RootState>()
@@ -47,9 +50,9 @@ export function useAccountLookup(
 
   // What the latest commit saw, read by an ask that waited. Written at commit, never during a render, so a render React
   // abandons changes nothing.
-  const latest = useRef({ answer: current, wanted: wantedIds, byId })
+  const latest = useRef({ answer: current, wanted: wantedIds, byId, newest })
   useLayoutEffect(() => {
-    latest.current = { answer: current, wanted: wantedIds, byId }
+    latest.current = { answer: current, wanted: wantedIds, byId, newest }
   })
   const mounted = useRef(false)
   // The store subscriptions of asks waiting for a pending entry to settle, each its own unsubscribe.
@@ -74,6 +77,9 @@ export function useAccountLookup(
         // settles, ask again if the ask still stands.
         const stands = () => {
           const now = latest.current
+          // The store can hold a newer answer than the latest commit saw; that answer asks for itself once rendered.
+          const ahead = now.newest()
+          if (ahead !== undefined && ahead !== under) return false
           return mounted.current && now.answer === under && now.wanted.has(id) && !now.byId.has(id)
         }
         const pending = () => accountingApi.endpoints.getAccount.select(id)(store.getState()).status === QueryStatus.pending

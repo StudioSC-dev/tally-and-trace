@@ -1503,6 +1503,107 @@ test.describe('Focus refresh during a pending account list read', () => {
   })
 })
 
+/** The page-side gate on animation frames, kept on `window`: while held, each frame's callbacks wait for `release`. */
+type FrameGate = Window & { stu816Frames?: { hold: () => void; release: () => void } }
+
+/**
+ * Lets the test hold the page's animation frames. The store tells the page of an API answer on the next frame, so
+ * while frames are held the store has the answer and the page has not rendered it.
+ */
+async function gateFrames(page: Page): Promise<{ hold: () => Promise<void>; release: () => Promise<void> }> {
+  await page.addInitScript(() => {
+    const native = window.requestAnimationFrame.bind(window)
+    let waiting: FrameRequestCallback[] | undefined
+    window.requestAnimationFrame = (callback) => {
+      if (waiting === undefined) return native(callback)
+      waiting.push(callback)
+      return 0
+    }
+    ;(window as FrameGate).stu816Frames = {
+      hold: () => void (waiting ??= []),
+      release: () => {
+        const all = waiting ?? []
+        waiting = undefined
+        for (const callback of all) native(callback)
+      },
+    }
+  })
+  return {
+    hold: () => page.evaluate(() => (window as FrameGate).stu816Frames?.hold()),
+    release: () => page.evaluate(() => (window as FrameGate).stu816Frames?.release()),
+  }
+}
+
+/** Holds every `GET /dashboard/quick-balances` from now on; each answers `body` only when released. */
+async function holdTiles(page: Page, body: unknown): Promise<{ arrived: () => number; request: (n: number) => Request; release: (n: number) => void }> {
+  const held: { request: Request; release: () => void }[] = []
+  await page.route(
+    (url) => url.pathname === '/api/v1/dashboard/quick-balances',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      await new Promise<void>((resolve) => held.push({ request: route.request(), release: resolve }))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    },
+  )
+  return { arrived: () => held.length, request: (n) => held[n - 1].request, release: (n) => held[n - 1].release() }
+}
+
+/** Waits `ms` on the page's clock, without an animation frame. */
+const settle = (page: Page, ms = 150): Promise<void> => page.evaluate((wait) => new Promise<void>((resolve) => setTimeout(resolve, wait)), ms)
+
+test.describe('A lookup waiting on an earlier one follows the newest tiles in the store', () => {
+  test('A lookup waiting on an earlier one follows the newest tiles in the store: one new lookup', async ({ page }) => {
+    const account = farSavings
+    const api = await fake(page, { ...surfaces, accounts: [...base, account], unlisted: [account.id], tiles: [tileOf(account), tileOf(payroll)] })
+    const frames = await gateFrames(page)
+    const held = await holdDetail(page, api, account.id)
+    await page.goto('/')
+    const tile = tileOfId(page, account.id)
+    const figures = tile.getByTestId('quick-balance-figures')
+    await expect(tile).toBeVisible({ timeout: READY_MS })
+    await expect.poll(held.arrived, { message: 'the first lookup reached the hold' }).toBe(1)
+
+    // The account is edited elsewhere. The first focus's tiles answer at once and are shown; their lookup finds the
+    // first one still out, so it waits for it.
+    api.set({ ...account, bank: 'bpi' })
+    await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 61234 }, tileOf(payroll)] })])
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(figures, 'the first refreshed tiles are shown').toContainText('61,234')
+    await nextFrames(page)
+
+    // The second focus's tiles are held, then answered while frames are held: the store has them, the page does not.
+    const newest = await holdTiles(page, { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 62345 }, tileOf(payroll)] })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(newest.arrived, { message: 'the second focus read the tiles' }).toBe(1)
+    await frames.hold()
+    const tilesAnswered = page.waitForResponse((response) => response.request() === newest.request(1))
+    newest.release(1)
+    await tilesAnswered
+    await settle(page)
+    await expect(figures, 'the newest tiles are not rendered yet').toContainText('61,234')
+
+    // The first lookup settles in that gap, with the account as it was.
+    const firstAnswered = page.waitForResponse((response) => response.request() === held.request(1))
+    held.release(1)
+    await firstAnswered
+    await settle(page)
+    await expect(figures, 'the newest tiles are still not rendered').toContainText('61,234')
+    expect(held.arrived(), 'no lookup for the superseded tiles once the store holds newer ones').toBe(1)
+
+    // The page renders the newest tiles, and asks for the account once, for them.
+    await frames.release()
+    await expect(figures, 'the newest tiles are shown').toContainText('62,345')
+    await expect.poll(held.arrived, { message: 'the newest tiles ask for the account' }).toBe(2)
+    const secondAnswered = page.waitForResponse((response) => response.request() === held.request(2))
+    held.release(2)
+    await secondAnswered
+    await nextFrames(page)
+    await settle(page, 300)
+    expect(held.arrived(), 'exactly one new lookup after the newest tiles arrived').toBe(2)
+    await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+  })
+})
+
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('Bank logo layout, guards and axe', () => {

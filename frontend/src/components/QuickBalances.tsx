@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'react-redux'
 import { Link } from '@tanstack/react-router'
 import { QueryStatus } from '@reduxjs/toolkit/query'
@@ -316,7 +316,12 @@ export function QuickBalances() {
   // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash
   // tile needs no lookup: its mark is the cash mark.
   const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
-  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined)
+  // The tiles' answer the store now holds, when a successful one: the page may not have rendered it yet.
+  const newestTiles = useCallback(() => {
+    const entry = accountingApi.endpoints.getQuickBalances.select()(store.getState())
+    return entry.status === QueryStatus.fulfilled ? entry.requestId : undefined
+  }, [store])
+  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined, newestTiles)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.
