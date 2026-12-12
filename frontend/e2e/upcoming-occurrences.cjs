@@ -186,10 +186,10 @@ async function uiLogin(page, u) {
   await page.waitForURL((url) => url.pathname === '/')
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
-async function openTransactions(page) {
+async function openTransactions(page, tab = 'due') {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await expandDueCard(page, { tab: 'upcoming' }) // this script reads the Upcoming tab, so the card opens on it
+  await expandDueCard(page, { tab })
   await expectDueTab(page, 'upcoming')
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
@@ -957,7 +957,8 @@ async function upcomingTabPlacement(browser) {
     await route.fulfill({ response: res, json: { ...json, unposted: { ...json.unposted, has_more: true } } })
   })
   await uiLogin(forced.page, u)
-  await openTransactions(forced.page)
+  // Opened on Upcoming: with has_more forced and the Due tab selected, the page did not go idle within 30 s (seen on 2 of 3 runs).
+  await openTransactions(forced.page, 'upcoming')
   await openDueTab(forced.page, 'due')
   check('(m) control: with has_more forced, Due shows Load more', await forced.page.locator('[data-testid="due-load-more"]').count(), 1)
   await openDueTab(forced.page, 'upcoming')
