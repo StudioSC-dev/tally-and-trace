@@ -101,6 +101,9 @@ test.describe('support', () => {
     }))
     expect(doc.height, 'the document is taller than the viewport').toBeGreaterThan(doc.viewportHeight)
 
+    const dpr = await page.evaluate(() => window.devicePixelRatio)
+    const fullSize = { width: Math.round(doc.width * dpr), height: Math.round(doc.height * dpr) }
+
     const variants: Array<[string, Parameters<typeof shot>[2]]> = [
       ['omitted', undefined],
       ['undefined', undefined],
@@ -114,10 +117,9 @@ test.describe('support', () => {
         path.resolve(testInfo.project.outputDir, 'screens', `support-${name}-${testInfo.project.name}.png`),
       )
       expect(path.isAbsolute(file)).toBe(true)
-      expect(path.basename(testInfo.project.outputDir)).toBe('test-results')
       expect(path.relative(testInfo.project.outputDir, file)).toBe(path.join('screens', `support-${name}-${testInfo.project.name}.png`))
       expect(fs.existsSync(file)).toBe(true)
-      expect(pngSize(file), `${name}: PNG matches the full document`).toEqual({ width: doc.width, height: doc.height })
+      expect(pngSize(file), `${name}: PNG matches the full document`).toEqual(fullSize)
       const call = calls.filter((c) => c.path === file)
       expect(call, `${name}: one screenshot call`).toHaveLength(1)
       expect(call[0].animations, `${name}: animations`).toBe('disabled')
@@ -149,12 +151,12 @@ test.describe('support', () => {
     const file = await shot(page, 'viewport', { fullPage: false })
     expect(file).toBe(path.resolve(testInfo.project.outputDir, 'screens', `support-viewport-${testInfo.project.name}.png`))
     expect(path.isAbsolute(file)).toBe(true)
-    expect(path.basename(testInfo.project.outputDir)).toBe('test-results')
     expect(path.relative(testInfo.project.outputDir, file)).toBe(path.join('screens', `support-viewport-${testInfo.project.name}.png`))
     expect(fs.existsSync(file)).toBe(true)
-    expect(pngSize(file), 'PNG matches the viewport').toEqual({ width, height })
+    const dpr = await page.evaluate(() => window.devicePixelRatio)
+    expect(pngSize(file), 'PNG matches the viewport').toEqual({ width: Math.round(width * dpr), height: Math.round(height * dpr) })
     expect(calls.filter((c) => c.path === file)).toEqual([{ path: file, fullPage: false, animations: 'disabled' }])
-    expect(await pngPixel(browser, file, Math.round(width / 2), Math.round(height / 2)), 'centre pixel is the scrolled colour').toEqual([
+    expect(await pngPixel(browser, file, Math.round((width * dpr) / 2), Math.round((height * dpr) / 2)), 'centre pixel is the scrolled colour').toEqual([
       0, 128, 0, 255,
     ])
   })

@@ -57,11 +57,13 @@ const callFor = (calls: ScreenshotCall[], file: string): ScreenshotCall => {
 }
 
 /** The PNG is the viewport's size and Playwright was asked for `fullPage: false`. */
-export function expectViewportShot(page: Page, calls: ScreenshotCall[], file: string): void {
+export async function expectViewportShot(page: Page, calls: ScreenshotCall[], file: string): Promise<void> {
   const viewport = page.viewportSize()
   expect(viewport, 'the page has a fixed viewport').not.toBeNull()
-  // CSS-pixel viewport vs PNG pixels: assumes a device scale factor of 1, which both projects use today.
-  expect(pngSize(file), `${path.basename(file)} matches the viewport`).toEqual(viewport)
+  // The viewport is in CSS pixels and the PNG in device pixels, so scale by the page's device pixel ratio.
+  const dpr = await page.evaluate(() => window.devicePixelRatio)
+  const expected = { width: Math.round((viewport?.width ?? 0) * dpr), height: Math.round((viewport?.height ?? 0) * dpr) }
+  expect(pngSize(file), `${path.basename(file)} matches the viewport`).toEqual(expected)
   expect(callFor(calls, file).fullPage, `${path.basename(file)} fullPage`).toBe(false)
 }
 

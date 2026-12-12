@@ -176,7 +176,7 @@ test.describe('dialog backdrop (STU-644)', () => {
     expect(Math.abs(m.rect.h - m.viewport.h)).toBeLessThanOrEqual(TOL)
     const file = await shot(page, 'accounts-backdrop', { fullPage: false })
     expect(fs.existsSync(file)).toBe(true)
-    expectViewportShot(page, calls, file)
+    await expectViewportShot(page, calls, file)
   })
 
   for (const c of OTHERS) {
@@ -193,7 +193,7 @@ test.describe('dialog backdrop (STU-644)', () => {
       expect(Math.abs(m.rect.y), `${c.name}: overlay y`).toBeLessThanOrEqual(TOL)
       expect(Math.abs(m.rect.w - m.viewport.w), `${c.name}: overlay width`).toBeLessThanOrEqual(TOL)
       expect(Math.abs(m.rect.h - m.viewport.h), `${c.name}: overlay height`).toBeLessThanOrEqual(TOL)
-      expectViewportShot(page, calls, await shot(page, `${c.name}-backdrop`, { fullPage: false }))
+      await expectViewportShot(page, calls, await shot(page, `${c.name}-backdrop`, { fullPage: false }))
     })
   }
 
@@ -204,6 +204,6 @@ test.describe('dialog backdrop (STU-644)', () => {
     await expect.poll(topCentreCovered(overlay), { message: 'top-centre point is the overlay or inside it' }).toBe(true)
     const file = await shot(page, 'top-nav-covered', { fullPage: false })
     expect(fs.existsSync(file)).toBe(true)
-    expectViewportShot(page, calls, file)
+    await expectViewportShot(page, calls, file)
   })
 })

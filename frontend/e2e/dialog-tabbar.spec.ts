@@ -358,7 +358,7 @@ const missingControls = (probe: Probe, dialog: DialogCase): string[] =>
 async function savedViewport(page: Page, calls: ScreenshotCall[], name: string): Promise<void> {
   const file = await shot(page, name, { fullPage: false })
   expect(fs.existsSync(file)).toBe(true)
-  expectViewportShot(page, calls, file)
+  await expectViewportShot(page, calls, file)
 }
 
 test.describe('dialogs and the phone tab bar', () => {
