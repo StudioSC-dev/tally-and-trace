@@ -1449,6 +1449,60 @@ test.describe('Focus refresh supersedes a pending quick-balance account lookup',
   }
 })
 
+/** Each `GET /accounts/?is_active=true&limit=1000` held until the test releases it. */
+interface HeldList {
+  /** How many requests have arrived. */
+  arrived: () => number
+  /** Answers the `n`th request, counting from 1, with the listed accounts as stored when it arrived. */
+  release: (n: number) => void
+}
+
+/** Holds every read of the active account list from now on; each answers only when released, as stored on arrival. */
+async function holdList(page: Page, api: Api, ids: number[]): Promise<HeldList> {
+  const held: (() => void)[] = []
+  await page.route(
+    (url) => url.pathname === '/api/v1/accounts/' && url.searchParams.get('is_active') === 'true' && url.searchParams.get('limit') === '1000',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const items = ids.map((id) => api.stored(id)).filter((a): a is Account => a !== undefined && a.is_active === true)
+      const body: PaginatedResponse<Account> = { items, total: items.length, has_more: false }
+      await new Promise<void>((resolve) => held.push(resolve))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    },
+  )
+  return { arrived: () => held.length, release: (n) => held[n - 1]() }
+}
+
+test.describe('Focus refresh during a pending account list read', () => {
+  test('Focus refresh during a pending account list read reads the list once more', async ({ page }) => {
+    const api = await openDashboard(page, { ...surfaces, tiles: [tileOf(bdoSavings), tileOf(payroll)] })
+    const tile = tileOfId(page, bdoSavings.id)
+    expect(await markKinds(tile), 'the logos at page load').toEqual(['bdo'])
+    const held = await holdList(page, api, base.map((a) => a.id))
+    const tiles = (): number => api.mock.count('GET', '/dashboard/quick-balances')
+    const reads = tiles()
+
+    // The first focus reads the list again; that read takes the account as it was, then waits.
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/dashboard/quick-balances')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(held.arrived, { message: 'the first focus read the list' }).toBe(1)
+    await answered
+
+    // The account is edited elsewhere, and a second focus arrives while the first list read is still out.
+    api.set({ ...bdoSavings, bank: 'bpi' })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(tiles, { message: 'the second focus read the tiles again' }).toBe(reads + 2)
+
+    held.release(1)
+    await expect.poll(held.arrived, { message: 'the list is read once more after the first read settles' }).toBe(2)
+    held.release(2)
+    await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+    await page.waitForLoadState('networkidle')
+    expect(held.arrived(), 'exactly one more list read').toBe(2)
+    expect(api.detailIds(), 'a listed account is never looked up').toEqual([])
+  })
+})
+
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('Bank logo layout, guards and axe', () => {
