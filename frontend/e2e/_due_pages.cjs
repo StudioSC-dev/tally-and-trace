@@ -257,13 +257,15 @@ async function expectDueTab(page, which) {
 /**
  * Opens the "Due and overdue" card if it is collapsed, then waits for its count to settle. The card
  * opens collapsed, its tabs and counts unmounted (STU-687), so a script expands it before it reads them.
+ * `{ settled: false }` only opens it, for a script that holds the counts on purpose.
  */
-async function expandDueCard(page) {
+async function expandDueCard(page, { settled = true } = {}) {
   const section = page.locator('[data-testid="due-section"]')
   const toggle = page.locator('[data-testid="due-section-toggle"]')
   // With nothing due, waiting or coming up the card is not rendered at all (STU-687): it shows while it loads, then goes.
   await Promise.race([toggle.waitFor(), section.waitFor({ state: 'detached' })])
   if ((await toggle.getAttribute('aria-expanded', { timeout: 2000 }).catch(() => null)) === 'false') await toggle.click({ timeout: 5000 }).catch(() => {})
+  if (!settled) return
   await Promise.race([
     page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor(),
     section.waitFor({ state: 'detached' }),

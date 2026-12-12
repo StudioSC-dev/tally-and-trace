@@ -51,7 +51,7 @@
 //
 // Usage: node frontend/e2e/plan-tabs.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m]
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
-const { useDueCheck, dialogOpened, expectDueTab, DUE_TABS, openDueTab, readTab, showRow, goToPage, pagerLabel, currentPage } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, dialogOpened, expectDueTab, DUE_TABS, openDueTab, readTab, showRow, goToPage, pagerLabel, currentPage } = require('./_due_pages.cjs')
 const { waitQuiet, recordTexts, readTexts, resetTexts, sleep } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { seedDays, closeDayOf } = require('./_seed_days.cjs')
@@ -803,6 +803,7 @@ async function heldRollover(browser) {
     await settle(page)
   }
   precondition('the return to Transactions (or a window focus, on /due) refetched the snapshot (plans stay cached for a minute)', stage.hits.snapshot >= 1, stage.hits)
+  await expandDueCard(page, { settled: false }) // the card opens collapsed again on the return (STU-687); its counts are held on purpose
   await sleep(600)
   // Plans stay cached for a minute on return (STU-603), so only the snapshot-dated Subscriptions badge waits.
   check('(i) a response still dated the old day keeps the subscriptions badge at "..."', await badgeOf(page, 'subscriptions'), '…')
