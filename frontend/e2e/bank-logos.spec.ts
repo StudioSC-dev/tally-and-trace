@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import type { Locator, Page, Route } from '@playwright/test'
+import type { Locator, Page, Request, Route } from '@playwright/test'
 import type {
   Account,
   AccountRef,
@@ -251,6 +251,8 @@ interface Api {
   put: (id: number) => Record<string, unknown>[]
   /** The account as the store now holds it. */
   stored: (id: number) => Account | undefined
+  /** Replaces the stored account, as an edit elsewhere would: the list and its detail answer it from now on. */
+  set: (account: Account) => void
   /** Refuses the next `PUT /accounts/{id}` with a 422, as the API refuses a bad bank. */
   refuseNextPut: (id: number) => void
 }
@@ -369,6 +371,7 @@ async function fake(page: Page, world: World): Promise<Api> {
     createdIds: () => [...createdIds],
     put: (id) => [...(puts.get(id) ?? [])],
     stored: (id) => store.get(id),
+    set: (account) => void store.set(account.id, account),
     refuseNextPut: (id) => void refused.add(id),
   }
 }
@@ -1264,6 +1267,388 @@ test.describe('Quick-balance tiles follow the refreshed tile', () => {
     await expect(cardTile.locator(CARD_LOGO_ROOT), 'no stale network logo').toHaveCount(0)
     await shot(page, 'tile-type-refresh')
   })
+})
+
+// ─── STU-816 ────────────────────────────────────────────────────────────────────────────────────
+
+/** What a quick-balance tile shows apart from its logos: its name, its figures and where it links. */
+const tileIdentity = async (tile: Locator): Promise<{ name: string; figures: string; href: string | null }> => ({
+  name: await tile.getByTestId('quick-balance-name').innerText(),
+  figures: await tile.getByTestId('quick-balance-figures').innerText(),
+  href: await tile.getAttribute('href'),
+})
+
+/** A pinned account whose bank (and a card's network) changes or is cleared, and the marks its tile shows before and after. */
+interface RefreshCase {
+  key: string
+  account: Account
+  changed: Pick<Account, 'bank' | 'card_network'>
+  before: string[]
+  after: string[]
+}
+
+const LISTED_CASES: RefreshCase[] = [
+  { key: 'pinned savings, changed', account: bdoSavings, changed: { bank: 'bpi' }, before: ['bdo'], after: ['bpi'] },
+  { key: 'pinned savings, cleared', account: bdoSavings, changed: { bank: null }, before: ['bdo'], after: [] },
+  { key: 'pinned card, changed', account: metroCard, changed: { bank: 'bpi', card_network: 'visa' }, before: ['metrobank', 'mastercard'], after: ['bpi', 'visa'] },
+  { key: 'pinned card, cleared', account: metroCard, changed: { bank: null, card_network: null }, before: ['metrobank', 'mastercard'], after: [] },
+]
+
+const slug = (s: string): string => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+
+test.describe('Focus refresh updates logos for listed quick-balance accounts', () => {
+  for (const c of LISTED_CASES) {
+    test(`Focus refresh updates logos for listed quick-balance accounts: ${c.key}`, async ({ page }) => {
+      const api = await openDashboard(page, { ...surfaces, tiles: [tileOf(c.account), tileOf(payroll)] })
+      const tile = tileOfId(page, c.account.id)
+      expect(await markKinds(tile), 'the logos at page load').toEqual(c.before)
+      const identity = await tileIdentity(tile)
+      const companion = tileOfId(page, payroll.id).getByTestId('quick-balance-figures')
+      await expect(companion, 'the companion tile starts at another balance').not.toContainText('73,456')
+
+      // The account is edited elsewhere. The tiles answer again on focus: the account's tile unchanged, the companion
+      // tile at a new balance, so the refreshed answer shows on the page.
+      api.set({ ...c.account, ...c.changed })
+      await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [tileOf(c.account), { ...tileOf(payroll), balance: 73456 }] })])
+      const reads = api.mock.count('GET', '/dashboard/quick-balances')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect(companion, 'the refreshed tiles are shown').toContainText('73,456')
+      await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logos" }).toEqual(c.after)
+      if (c.changed.bank) await expectBank(tile, c.changed.bank)
+      if (c.changed.card_network) await expect(tile.locator(`${CARD_LOGO_ROOT}[data-card-network="${c.changed.card_network}"]`)).toBeVisible()
+
+      expect(await tileIdentity(tile), 'the name, figures and link stay the same').toEqual(identity)
+      expect(api.detailIds(), 'a listed account is never looked up').toEqual([])
+      await shot(page, `focus-refresh-listed-${slug(c.key)}`)
+    })
+  }
+})
+
+/** Each `GET /accounts/{id}` held until the test releases it. */
+interface HeldDetail {
+  /** How many requests have arrived. */
+  arrived: () => number
+  /** The `n`th request to arrive, counting from 1. */
+  request: (n: number) => Request
+  /** Answers the `n`th request: with the account as stored when it arrived, or with `status`. */
+  release: (n: number, status?: number) => void
+}
+
+/** Holds every `GET /accounts/{id}` for `id`; each answers only when released, with the account as stored on arrival. */
+async function holdDetail(page: Page, api: Api, id: number): Promise<HeldDetail> {
+  const held: { request: Request; release: (status: number | undefined) => void }[] = []
+  await page.route(
+    (url) => url.pathname === `/api/v1/accounts/${id}`,
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const snapshot = JSON.stringify(api.stored(id))
+      const status = await new Promise<number | undefined>((resolve) => held.push({ request: route.request(), release: resolve }))
+      if (status !== undefined) return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ detail: 'Server error' }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: snapshot })
+    },
+  )
+  return {
+    arrived: () => held.length,
+    request: (n) => held[n - 1].request,
+    release: (n, status) => held[n - 1].release(status),
+  }
+}
+
+/** The page-side record of a tile's `data-bank` and `data-card-network` values, kept on `window` while a test watches. */
+type MarkWatch = Window & { stu816Watch?: { stop: () => string[][] } }
+
+/** Records the tile's bank and network values on every change to the page, from now until `stopWatching`. */
+async function watchMarks(page: Page, id: number): Promise<void> {
+  await page.evaluate((selector) => {
+    const seen: string[][] = []
+    const record = (): void => {
+      const tile = document.querySelector(selector)
+      seen.push(
+        tile === null
+          ? ['(no tile)']
+          : [...tile.querySelectorAll('[data-bank], [data-card-network]')].map((m) => m.getAttribute('data-bank') ?? m.getAttribute('data-card-network') ?? '?'),
+      )
+    }
+    record()
+    const observer = new MutationObserver(record)
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-bank', 'data-card-network'] })
+    ;(window as MarkWatch).stu816Watch = {
+      stop: () => {
+        observer.disconnect()
+        record()
+        return seen
+      },
+    }
+  }, `[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
+}
+
+/** Stops `watchMarks` and returns every set of values it recorded. */
+const stopWatching = (page: Page): Promise<string[][]> => page.evaluate(() => (window as MarkWatch).stu816Watch?.stop() ?? [['(not watching)']])
+
+/** One frame after the next: the page has handled what had already arrived. */
+const nextFrames = (page: Page): Promise<void> =>
+  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+
+/** An unlisted pinned account whose lookup is pending at the refresh; the new lookup succeeds or fails with `status`. */
+interface PendingCase extends Omit<RefreshCase, 'before'> {
+  status?: number
+}
+
+const PENDING_CASES: PendingCase[] = [
+  { key: 'pinned savings, success', account: farSavings, changed: { bank: 'bpi' }, after: ['bpi'] },
+  { key: 'pinned savings, failure', account: farSavings, changed: { bank: 'bpi' }, status: 500, after: [] },
+  { key: 'pinned card, success', account: farCard, changed: { bank: 'bpi', card_network: 'mastercard' }, after: ['bpi', 'mastercard'] },
+  { key: 'pinned card, failure', account: farCard, changed: { bank: 'bpi', card_network: 'mastercard' }, status: 500, after: [] },
+]
+
+test.describe('Focus refresh supersedes a pending quick-balance account lookup', () => {
+  for (const c of PENDING_CASES) {
+    test(`Focus refresh supersedes a pending quick-balance account lookup: ${c.key}`, async ({ page }) => {
+      const old: string[] = [c.account.bank, c.account.card_network].filter((v): v is NonNullable<typeof v> => v != null)
+      const api = await fake(page, { ...surfaces, accounts: [...base, c.account], unlisted: [c.account.id], tiles: [tileOf(c.account), tileOf(payroll)] })
+      const held = await holdDetail(page, api, c.account.id)
+      await page.goto('/')
+      const tile = tileOfId(page, c.account.id)
+      await expect(tile).toBeVisible({ timeout: READY_MS })
+      await expect.poll(held.arrived, { message: 'the first lookup reached the hold' }).toBe(1)
+
+      // The account is edited elsewhere. The refreshed tiles carry a new balance, so their answer shows on the page.
+      api.set({ ...c.account, ...c.changed })
+      const balance = c.account.balance < 0 ? -61234 : 61234
+      await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(c.account), balance }, tileOf(payroll)] })])
+      const reads = api.mock.count('GET', '/dashboard/quick-balances')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => api.mock.count('GET', '/dashboard/quick-balances'), { message: 'the tiles answered again' }).toBe(reads + 1)
+      await expect(tile.getByTestId('quick-balance-figures'), 'the refreshed tiles are shown').toContainText('61,234')
+
+      // From here on, every logo the tile shows is recorded. The first lookup answers with the account as it was.
+      await watchMarks(page, c.account.id)
+      held.release(1)
+      await expect.poll(held.arrived, { message: 'the account is asked for again' }).toBe(2)
+      const answered = page.waitForResponse((response) => response.request() === held.request(2))
+      held.release(2, c.status)
+      await answered
+      if (c.status === undefined) {
+        await expect.poll(() => markKinds(tile), { message: "the new lookup supplies the account's current logos" }).toEqual(c.after)
+      } else {
+        await expect(tile, 'the tile stays after the failed lookup').toBeVisible()
+        await nextFrames(page)
+        await expect.poll(() => markKinds(tile), { message: 'neither logo after the failed lookup' }).toEqual([])
+      }
+      const seen = await stopWatching(page)
+      await page.waitForLoadState('networkidle')
+
+      expect(held.arrived(), 'exactly one new detail request').toBe(2)
+      expect(seen.flat().filter((v) => old.includes(v)), 'the earlier answer never supplies a logo').toEqual([])
+      expect(seen.flat(), 'the tile stays on the page throughout').not.toContain('(no tile)')
+      expect(await markKinds(tile)).toEqual(c.after)
+      await expect(tile.getByTestId('quick-balance-name')).toHaveText(c.account.name)
+      await shot(page, `focus-refresh-pending-${slug(c.key)}`)
+    })
+  }
+})
+
+/** Each `GET /accounts/?is_active=true&limit=1000` held until the test releases it. */
+interface HeldList {
+  /** How many requests have arrived. */
+  arrived: () => number
+  /** Answers the `n`th request, counting from 1, with the listed accounts as stored when it arrived. */
+  release: (n: number) => void
+}
+
+/** Holds every read of the active account list from now on; each answers only when released, as stored on arrival. */
+async function holdList(page: Page, api: Api, ids: number[]): Promise<HeldList> {
+  const held: (() => void)[] = []
+  await page.route(
+    (url) => url.pathname === '/api/v1/accounts/' && url.searchParams.get('is_active') === 'true' && url.searchParams.get('limit') === '1000',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const items = ids.map((id) => api.stored(id)).filter((a): a is Account => a !== undefined && a.is_active === true)
+      const body: PaginatedResponse<Account> = { items, total: items.length, has_more: false }
+      await new Promise<void>((resolve) => held.push(resolve))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    },
+  )
+  return { arrived: () => held.length, release: (n) => held[n - 1]() }
+}
+
+test.describe('Focus refresh during a pending account list read', () => {
+  test('Focus refresh during a pending account list read reads the list once more', async ({ page }) => {
+    const api = await openDashboard(page, { ...surfaces, tiles: [tileOf(bdoSavings), tileOf(payroll)] })
+    const tile = tileOfId(page, bdoSavings.id)
+    expect(await markKinds(tile), 'the logos at page load').toEqual(['bdo'])
+    const held = await holdList(page, api, base.map((a) => a.id))
+    const tiles = (): number => api.mock.count('GET', '/dashboard/quick-balances')
+    const reads = tiles()
+
+    // The first focus reads the list again; that read takes the account as it was, then waits.
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/dashboard/quick-balances')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(held.arrived, { message: 'the first focus read the list' }).toBe(1)
+    await answered
+
+    // The account is edited elsewhere, and a second focus arrives while the first list read is still out.
+    api.set({ ...bdoSavings, bank: 'bpi' })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(tiles, { message: 'the second focus read the tiles again' }).toBe(reads + 2)
+
+    held.release(1)
+    await expect.poll(held.arrived, { message: 'the list is read once more after the first read settles' }).toBe(2)
+    held.release(2)
+    await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+    await page.waitForLoadState('networkidle')
+    expect(held.arrived(), 'exactly one more list read').toBe(2)
+    expect(api.detailIds(), 'a listed account is never looked up').toEqual([])
+  })
+})
+
+/** The page-side gate on animation frames, kept on `window`: while held, each frame's callbacks wait for `release`. */
+type FrameGate = Window & { stu816Frames?: { hold: () => void; release: () => void } }
+
+/**
+ * Lets the test hold the page's animation frames. The store tells the page of an API answer on the next frame, so
+ * while frames are held the store has the answer and the page has not rendered it.
+ */
+async function gateFrames(page: Page): Promise<{ hold: () => Promise<void>; release: () => Promise<void> }> {
+  await page.addInitScript(() => {
+    const native = window.requestAnimationFrame.bind(window)
+    let waiting: FrameRequestCallback[] | undefined
+    window.requestAnimationFrame = (callback) => {
+      if (waiting === undefined) return native(callback)
+      waiting.push(callback)
+      return 0
+    }
+    ;(window as FrameGate).stu816Frames = {
+      hold: () => void (waiting ??= []),
+      release: () => {
+        const all = waiting ?? []
+        waiting = undefined
+        for (const callback of all) native(callback)
+      },
+    }
+  })
+  return {
+    hold: () => page.evaluate(() => (window as FrameGate).stu816Frames?.hold()),
+    release: () => page.evaluate(() => (window as FrameGate).stu816Frames?.release()),
+  }
+}
+
+/** Holds every `GET /dashboard/quick-balances` from now on; each answers `body` only when released. */
+async function holdTiles(page: Page, body: unknown): Promise<{ arrived: () => number; request: (n: number) => Request; release: (n: number) => void }> {
+  const held: { request: Request; release: () => void }[] = []
+  await page.route(
+    (url) => url.pathname === '/api/v1/dashboard/quick-balances',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      await new Promise<void>((resolve) => held.push({ request: route.request(), release: resolve }))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    },
+  )
+  return { arrived: () => held.length, request: (n) => held[n - 1].request, release: (n) => held[n - 1].release() }
+}
+
+/** Waits `ms` on the page's clock, without an animation frame. */
+const settle = (page: Page, ms = 150): Promise<void> => page.evaluate((wait) => new Promise<void>((resolve) => setTimeout(resolve, wait)), ms)
+
+/** The app's store, kept on `window` by a stand-in for the Redux devtools, which `configureStore` composes through. */
+interface AppStore {
+  dispatch: (action: { type: string; payload?: unknown }) => unknown
+}
+type StoreWatch = Window & {
+  __REDUX_DEVTOOLS_EXTENSION_COMPOSE__?: (...args: unknown[]) => unknown
+  stu816Store?: AppStore
+}
+type Enhancer = (next: unknown) => unknown
+
+/** Keeps the app's store on `window`, and returns a way to invalidate its cache tags as a save does. */
+async function watchStore(page: Page): Promise<{ invalidate: (tags: string[]) => Promise<void> }> {
+  await page.addInitScript(() => {
+    const capture = (enhancers: Enhancer[]): Enhancer => (createStore) => (...args: unknown[]) => {
+      const enhanced = enhancers.reduceRight((next, enhancer) => enhancer(next), createStore) as (...a: unknown[]) => AppStore
+      const store = enhanced(...args)
+      ;(window as StoreWatch).stu816Store = store
+      return store
+    }
+    ;(window as StoreWatch).__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ = (...args: unknown[]) =>
+      typeof args[0] === 'object' ? (...enhancers: Enhancer[]) => capture(enhancers) : capture(args as Enhancer[])
+  })
+  return {
+    invalidate: (tags) =>
+      page.evaluate((payload) => void (window as StoreWatch).stu816Store?.dispatch({ type: 'accountingApi/invalidateTags', payload }), tags),
+  }
+}
+
+/** Whether another tiles refresh starts, from the invalidation a transaction save makes, before the first lookup settles. */
+const WAITING_CASES: { key: string; refresh: boolean }[] = [
+  { key: 'newest tiles stored', refresh: false },
+  { key: 'a transaction save refreshes the tiles again', refresh: true },
+]
+
+test.describe('A lookup waiting on an earlier one follows the newest tiles in the store', () => {
+  for (const c of WAITING_CASES) {
+    test(`A lookup waiting on an earlier one follows the newest tiles in the store: ${c.key}`, async ({ page }) => {
+      const account = farSavings
+      const api = await fake(page, { ...surfaces, accounts: [...base, account], unlisted: [account.id], tiles: [tileOf(account), tileOf(payroll)] })
+      const frames = await gateFrames(page)
+      const store = await watchStore(page)
+      const held = await holdDetail(page, api, account.id)
+      await page.goto('/')
+      const tile = tileOfId(page, account.id)
+      const figures = tile.getByTestId('quick-balance-figures')
+      await expect(tile).toBeVisible({ timeout: READY_MS })
+      await expect.poll(held.arrived, { message: 'the first lookup reached the hold' }).toBe(1)
+
+      // The account is edited elsewhere. The first focus's tiles answer at once and are shown; their lookup finds the
+      // first one still out, so it waits for it.
+      api.set({ ...account, bank: 'bpi' })
+      await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 61234 }, tileOf(payroll)] })])
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(figures, 'the first refreshed tiles are shown').toContainText('61,234')
+      await nextFrames(page)
+
+      // The second focus's tiles are held, then answered while frames are held: the store has them, the page does not.
+      const newest = await holdTiles(page, { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 62345 }, tileOf(payroll)] })
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(newest.arrived, { message: 'the second focus read the tiles' }).toBe(1)
+      await frames.hold()
+      // A frame asked for before the hold still runs: let it pass, so the store holds nothing the page has not heard of.
+      await settle(page)
+      const tilesAnswered = page.waitForResponse((response) => response.request() === newest.request(1))
+      newest.release(1)
+      await tilesAnswered
+      await settle(page)
+      await expect(figures, 'the newest tiles are not rendered yet').toContainText('61,234')
+
+      // A transaction save invalidates the tiles before the page renders them: the store keeps their data, and its entry
+      // turns pending under the new refresh's request, which is held.
+      if (c.refresh) {
+        await store.invalidate(['Transaction'])
+        await expect.poll(newest.arrived, { message: 'the save refreshed the tiles again' }).toBe(2)
+      }
+
+      // The first lookup settles in that gap, with the account as it was.
+      const firstAnswered = page.waitForResponse((response) => response.request() === held.request(1))
+      held.release(1)
+      await firstAnswered
+      await settle(page)
+      if (!c.refresh) await expect(figures, 'the newest tiles are still not rendered').toContainText('61,234')
+      expect(held.arrived(), 'no lookup for the superseded tiles once the store holds newer ones').toBe(1)
+
+      // The page renders the newest tiles, and asks for the account once, for them.
+      await frames.release()
+      if (c.refresh) newest.release(2)
+      await expect(figures, 'the newest tiles are shown').toContainText('62,345')
+      await expect.poll(held.arrived, { message: 'the newest tiles ask for the account' }).toBe(2)
+      const secondAnswered = page.waitForResponse((response) => response.request() === held.request(2))
+      held.release(2)
+      await secondAnswered
+      await nextFrames(page)
+      await settle(page, 300)
+      expect(held.arrived(), 'exactly one new lookup after the newest tiles arrived').toBe(2)
+      await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+    })
+  }
 })
 
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────

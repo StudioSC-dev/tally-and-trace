@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from 'react-redux'
 import { Link } from '@tanstack/react-router'
+import { QueryStatus } from '@reduxjs/toolkit/query'
 import { accountPickerGroups, canAddPin, movePin, tileGroupLabel, tileHasNoLimit, tileLines } from '@tally-trace/shared'
 import type { Account, PickerGroup, PickerOption, QuickBalanceTile, TileLine } from '@tally-trace/shared'
-import { useGetAccountsQuery, useGetQuickBalancesQuery, usePutQuickBalancesMutation } from '../store/api'
+import { accountingApi, useGetAccountsQuery, useGetQuickBalancesQuery, usePutQuickBalancesMutation } from '../store/api'
+import type { RootState } from '../store'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatSigned } from '../utils/amount'
 import { Skeleton } from './Loading'
@@ -263,18 +266,76 @@ function PinEditor({ tiles, pinned, onDone }: { tiles: QuickBalanceTile[]; pinne
   )
 }
 
+/** The account list the tiles read their banks and networks from. */
+const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
+
 /** The dashboard's quick balances: one tile per account, each a link to its page. Own query, so a failure stays in here. */
 export function QuickBalances() {
   const { currencyCode } = useCurrency()
-  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
+  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId, fulfilledTimeStamp } = useGetQuickBalancesQuery(undefined, {
+    refetchOnFocus: true,
+  })
   const [editing, setEditing] = useState(false)
-  const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
+  const store = useStore<RootState>()
+  // Refetched on focus with the tiles, so a listed tile's bank and network follow an edit made elsewhere.
+  const {
+    data: accountsPage,
+    isFetching: accountsFetching,
+    requestId: accountsRequestId,
+    refetch: refetchAccounts,
+  } = useGetAccountsQuery(ACTIVE_ACCOUNTS, { refetchOnFocus: true })
+  // A focus that finds the list's read still out is skipped by the API cache, and that read may predate an edit made
+  // elsewhere (STU-816): so the list is read once more when it settles. Heard in the capture phase, before the cache's
+  // own focus listener, so a read in flight here is one from before this focus, never one the focus started.
+  const readBeforeFocus = useRef<string>()
+  useEffect(() => {
+    const focused = () => {
+      const entry = accountingApi.endpoints.getAccounts.select(ACTIVE_ACCOUNTS)(store.getState())
+      if (entry.status === QueryStatus.pending) readBeforeFocus.current = entry.requestId
+    }
+    const onFocus = (event: FocusEvent) => {
+      if (event.target === window) focused()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') focused()
+    }
+    window.addEventListener('focus', onFocus, true)
+    window.addEventListener('visibilitychange', onVisibilityChange, true)
+    return () => {
+      window.removeEventListener('focus', onFocus, true)
+      window.removeEventListener('visibilitychange', onVisibilityChange, true)
+    }
+  }, [store])
+  useEffect(() => {
+    if (accountsFetching || readBeforeFocus.current === undefined) return
+    // Only the read the focus found; a later read, started since, already postdates it.
+    const stale = readBeforeFocus.current === accountsRequestId
+    readBeforeFocus.current = undefined
+    if (stale) void refetchAccounts()
+  }, [accountsFetching, accountsRequestId, refetchAccounts])
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
   // A tile's bank and a card tile's network come from the account list, or from the account itself when the list does
   // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash
   // tile needs no lookup: its mark is the cash mark.
   const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
-  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined)
+  const answer = isSuccess && !isFetching ? requestId : undefined
+  // The answer the lookup last rendered, with when it was fulfilled and its data, kept at commit.
+  const shown = useRef<{ requestId: string; fulfilledTimeStamp: number | undefined; data: unknown }>()
+  useLayoutEffect(() => {
+    if (answer !== undefined) shown.current = { requestId: answer, fulfilledTimeStamp, data }
+  })
+  // The tiles' latest successful answer in the store, which the page may not have rendered yet. Once another refresh
+  // starts, the entry holds that refresh's request id and keeps the last answer's data and fulfilled time: an answer
+  // with the rendered one's time and data is that one, and any other is newer, named by its time.
+  const newestTiles = useCallback(() => {
+    const entry = accountingApi.endpoints.getQuickBalances.select()(store.getState())
+    if (entry.status === QueryStatus.fulfilled) return entry.requestId
+    if (entry.fulfilledTimeStamp === undefined) return undefined
+    const last = shown.current
+    if (last !== undefined && last.fulfilledTimeStamp === entry.fulfilledTimeStamp && last.data === entry.data) return last.requestId
+    return `fulfilled:${entry.fulfilledTimeStamp}`
+  }, [store])
+  const accountOf = useAccountLookup(accountsPage?.items, markedIds, answer, newestTiles)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.
