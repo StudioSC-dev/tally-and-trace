@@ -307,8 +307,15 @@ async function staleRent(browser) {
   await gone(currentRow)
   // With nothing left to list on any tab the section is not rendered at all (STU-687), so no Upcoming row is left either.
   await waitQuiet(page)
-  const sectionShown = (await page.locator('[data-testid="due-section"]').count()) > 0
-  check('(b) the current rent row is gone from Upcoming', sectionShown ? await upcomingCount(page, rent.id, current) : 0, 0)
+  // An absent card is not counted as 0 rows: the API is asked what the card is built from, and the row check runs only while the card is shown.
+  const dueNow = await get(u.token, '/dashboard/due')
+  check('(b) /dashboard/due lists no Upcoming occurrence of the rent on the current day',
+    dueNow.upcoming_occurrences.items.filter((i) => i.entry_id === rent.id && (i.occurrence_date === current || i.effective_date === current)).length, 0)
+  if ((await page.locator('[data-testid="due-section"]').count()) > 0) {
+    check('(b) the current rent row is gone from Upcoming', await upcomingCount(page, rent.id, current), 0)
+  } else {
+    console.log('    the Due card is not rendered (nothing left due): the API check above stands for the Upcoming list')
+  }
   check('(b) rent moved past the current occurrence', (await get(u.token, `/budget-entries/${rent.id}`)).next_occurrence.slice(0, 10), addMonths(current, 1, anchor))
   await ctx.close()
 }

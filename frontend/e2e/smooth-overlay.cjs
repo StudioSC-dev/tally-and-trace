@@ -710,6 +710,7 @@ async function scenarioD(browser) {
       // a minute does not), and the stale row must be disabled until it lands.
       await navLink(page, '/transactions').click()
       await page.locator(tid('due-section')).waitFor()
+      await expandDueCard(page, { settled: false }) // the card opens collapsed (STU-687)
       await showRow(page, dueRecurring(page, 'D Bill'))
       await h.waitQuiet(page)
       await client.post(u.token, `/budget-entries/${bill.id}/materialize`, {})
@@ -720,6 +721,7 @@ async function scenarioD(browser) {
       snap = await h.gate(page, isSnapshot)
       await navLink(page, '/transactions').click()
       await page.locator(tid('due-section')).waitFor()
+      await expandDueCard(page, { settled: false }) // the card opens collapsed (STU-687); the snapshot is held on purpose
     }
     await h.check('d.snapshot-hit', 'S', async () => (await snap.waitHits(1)) || 'no snapshot refetch')
     const stale = page.locator(`${tid('due-row')}[data-kind="recurring"]`).filter({ hasText: 'D Bill' }).locator(tid('due-mark-paid'))

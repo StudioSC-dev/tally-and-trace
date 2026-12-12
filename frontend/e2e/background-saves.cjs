@@ -382,6 +382,7 @@ async function scenarioG(browser) {
   })
   const { ctx, page, overlaySeen } = await openPage(browser, user)
   try {
+    await expandDueCard(page) // the card opens collapsed (STU-687), on the Due tab, before its figure is read
     await page.locator(tid('due-amount')).first().waitFor()
     const dueBefore = await text(page.locator(tid('due-section')))
     // Hold every refetch the save's drain starts (reads only; the POST itself goes through).
