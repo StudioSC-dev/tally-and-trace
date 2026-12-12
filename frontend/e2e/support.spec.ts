@@ -7,6 +7,8 @@ import type { User } from '@tally-trace/shared'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import { landingStubs } from './support/landing'
 import { signedIn } from './support/signedIn'
+import { shot } from './support/shot'
+import { pngPixel, pngSize, spyScreenshots } from './support/shotCheck'
 
 const user: User = {
   id: 1,
@@ -87,6 +89,77 @@ test.describe('support', () => {
     await expect(page).not.toHaveURL(/\/login/)
     expect(await page.evaluate(() => window.localStorage.getItem('access_token'))).toBe('e2e-access-token')
     expect(api.count('GET', '/auth/me')).toBeGreaterThan(0)
+  })
+
+  test('shot defaults to full page', async ({ page }, testInfo) => {
+    const calls = spyScreenshots(page)
+    await page.setContent('<body style="margin:0"><div style="height:2600px;background:#ddd"></div></body>')
+    const doc = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+      viewportHeight: window.innerHeight,
+    }))
+    expect(doc.height, 'the document is taller than the viewport').toBeGreaterThan(doc.viewportHeight)
+
+    const variants: Array<[string, Parameters<typeof shot>[2]]> = [
+      ['omitted', undefined],
+      ['undefined', undefined],
+      ['empty', {}],
+      ['fullpage-undefined', { fullPage: undefined }],
+      ['fullpage-true', { fullPage: true }],
+    ]
+    for (const [name, opts] of variants) {
+      const file = name === 'omitted' ? await shot(page, name) : await shot(page, name, opts)
+      expect(file, `${name}: absolute path of the saved PNG`).toBe(
+        path.resolve(testInfo.project.outputDir, 'screens', `support-${name}-${testInfo.project.name}.png`),
+      )
+      expect(file.startsWith('/')).toBe(true)
+      expect(file.endsWith(`/test-results/screens/support-${name}-${testInfo.project.name}.png`)).toBe(true)
+      expect(fs.existsSync(file)).toBe(true)
+      expect(pngSize(file), `${name}: PNG matches the full document`).toEqual({ width: doc.width, height: doc.height })
+      const call = calls.filter((c) => c.path === file)
+      expect(call, `${name}: one screenshot call`).toHaveLength(1)
+      expect(call[0].animations, `${name}: animations`).toBe('disabled')
+      expect(call[0].fullPage, `${name}: fullPage passed to Playwright`).toBe(true)
+    }
+  })
+
+  test('shot can capture the viewport', async ({ page, browser }, testInfo) => {
+    const calls = spyScreenshots(page)
+    const viewport = page.viewportSize()
+    expect(viewport).not.toBeNull()
+    const { width, height } = viewport ?? { width: 0, height: 0 }
+    const block = (color: string) => `<div style="height:${height}px;background:${color}"></div>`
+    await page.setContent(`<body style="margin:0">${block('rgb(255,0,0)')}${block('rgb(0,128,0)')}${block('rgb(0,0,255)')}</body>`)
+    const colorAtCentre = () =>
+      page.evaluate(
+        ([x, y]) => {
+          const el = document.elementFromPoint(x, y)
+          return el ? getComputedStyle(el).backgroundColor : null
+        },
+        [Math.round(width / 2), Math.round(height / 2)] as const,
+      )
+    expect(await colorAtCentre(), 'initial viewport centre').toBe('rgb(255, 0, 0)')
+    await page.evaluate((y) => window.scrollTo(0, y), height)
+    const scrollY = await page.evaluate(() => window.scrollY)
+    expect(scrollY, 'scrolled before capture').toBeGreaterThan(0)
+    expect(await colorAtCentre(), 'scrolled viewport centre').toBe('rgb(0, 128, 0)')
+
+    const file = await shot(page, 'viewport', { fullPage: false })
+    expect(file).toBe(path.resolve(testInfo.project.outputDir, 'screens', `support-viewport-${testInfo.project.name}.png`))
+    expect(file.endsWith(`/test-results/screens/support-viewport-${testInfo.project.name}.png`)).toBe(true)
+    expect(fs.existsSync(file)).toBe(true)
+    expect(pngSize(file), 'PNG matches the viewport').toEqual({ width, height })
+    expect(calls.filter((c) => c.path === file)).toEqual([{ path: file, fullPage: false, animations: 'disabled' }])
+    expect(await pngPixel(browser, file, Math.round(width / 2), Math.round(height / 2)), 'centre pixel is the scrolled colour').toEqual([
+      0, 128, 0, 255,
+    ])
+  })
+
+  test('shot propagates screenshot failures', async ({ page }) => {
+    await page.close()
+    await expect(shot(page, 'closed')).rejects.toThrow(/closed/i)
+    await expect(shot(page, 'closed-viewport', { fullPage: false })).rejects.toThrow(/closed/i)
   })
 
   test('e2e typecheck rejects invalid mock types', () => {
