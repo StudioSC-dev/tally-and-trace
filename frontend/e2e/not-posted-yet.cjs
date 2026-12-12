@@ -160,7 +160,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await expandDueCard(page)
+  await expandDueCard(page, { tab: null })
   await settle(page)
   await waitQuiet(page)
 }

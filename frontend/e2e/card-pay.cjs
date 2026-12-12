@@ -184,8 +184,9 @@ const text = async (locator) => (await locator.textContent())?.replace(/\s+/g, '
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await expandDueCard(page)
+  const shown = await expandDueCard(page)
   await settle(page)
+  return shown
 }
 /** A card's statement row in the section, on the page on screen: reach it with showRow, count with statementRows. */
 const statementRow = (page, cardId) => page.locator(`[data-testid="due-row"][data-kind="statement"][data-source="statement:${cardId}"]`)
@@ -397,7 +398,8 @@ async function othersGetNoPanel(browser) {
     check(`(f) ${who}: no credit panel and no Pay`,
       await page.locator('[data-testid="card-credit-panel"], [data-testid="card-pay-open"], [data-testid="card-credit-panel-loading"]').count(), 0)
     check(`(f) ${who}: the snapshot lists no card statement`, (await get(u.token, '/dashboard/snapshot')).card_statements_due, [])
-    await openTransactions(page)
+    // Nothing is owed to this caller, so the card is not rendered at all (STU-687): the absence is asserted, not assumed.
+    check(`(f) ${who}: the Due card is not shown`, await openTransactions(page), false)
     check(`(f) ${who}: no statement row and no Pay on any page`,
       (await allDueRows(page)).filter((r) => r.kind === 'statement' || r.buttons.includes('due-pay')).length, 0)
     await ctx.close()

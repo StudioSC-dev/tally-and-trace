@@ -213,6 +213,7 @@ function trackRequests(page) {
   return s
 }
 async function openNotice(page) {
+  await expandDueCard(page) // the notice is on the Due tab, which is selected before it is read
   const toggle = testId(page, 'due-review-notice-toggle')
   await toggle.waitFor()
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()

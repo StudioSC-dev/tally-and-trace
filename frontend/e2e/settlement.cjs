@@ -498,10 +498,14 @@ async function pageOpen(browser) {
   await uiLogin(page, u)
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await expandDueCard(page) // the card opens collapsed (STU-687); the page-open result is in its Due tab
+  // The navigation itself sends the page-open POST: it is seen and answered before the card is opened or anything is clicked.
+  for (const until = Date.now() + 15000; !calls.some((c) => c.what === 'post-due' && c.json) && Date.now() < until;) await page.waitForTimeout(100)
   await settle(page)
   const runs = calls.filter((c) => c.what === 'post-due')
-  check('(g) the page-open run was sent once, and posted both', [runs.length, runs[0]?.body, runs[0]?.json?.posted], [1, { trigger: 'page_open' }, 2])
+  check('(g) the page-open run was sent once, with no click, and posted both', [runs.length, runs[0]?.body, runs[0]?.json?.posted], [1, { trigger: 'page_open' }, 2])
+  // Only then is the card opened (STU-687) to read the result line on its Due tab.
+  check('(g) the card is shown', await expandDueCard(page), true)
+  await settle(page)
   check('(g) the page says what posted, with no installment wording', (await page.locator('[data-testid="due-page-open-result"]').textContent({ timeout: 10000 }).catch(() => null))?.trim(), 'Posted 2 due payments')
   const rows = await entryRows(u, rent.id)
   check('(g) the rent posted on its own day, linked', rows.map((t) => [day10(t.transaction_date), t.is_posted]), [[today, true]])
