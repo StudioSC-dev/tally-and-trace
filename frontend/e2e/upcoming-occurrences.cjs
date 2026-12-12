@@ -189,7 +189,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await expandDueCard(page)
+  await expandDueCard(page, { tab: 'upcoming' }) // this script reads the Upcoming tab, so the card opens on it
   await expectDueTab(page, 'upcoming')
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
