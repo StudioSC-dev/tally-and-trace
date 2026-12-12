@@ -27,7 +27,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
-const { useDueCheck, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, showRow } = require('./_due_pages.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -364,7 +364,7 @@ async function scenarioE(browser) {
   })
   const { ctx, page, native } = await openPage(browser, user, '/transactions', (p) => p.locator('[data-testid="due-section"]'), { timezoneId: 'Asia/Manila' })
   try {
-    await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+    await expandDueCard(page)
     await h.waitQuiet(page)
     const missed = page.locator(`[data-testid="due-row"][data-kind="missed"][data-source="budget_entry:${entry.id}"]`)
     await showRow(page, missed)

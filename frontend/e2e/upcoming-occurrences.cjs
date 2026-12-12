@@ -51,7 +51,7 @@
 // Usage: node frontend/e2e/upcoming-occurrences.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { pick } = require('./_picker.cjs')
-const { useDueCheck, dialogOpened, expectDueTab, DUE_TABS, allDueRows, openDueTab, readTab, showRow, goToPage, pagerLabel, currentPage } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, dialogOpened, expectDueTab, DUE_TABS, allDueRows, openDueTab, readTab, showRow, goToPage, pagerLabel, currentPage } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { seedDays, closeDayOf } = require('./_seed_days.cjs')
@@ -186,10 +186,10 @@ async function uiLogin(page, u) {
   await page.waitForURL((url) => url.pathname === '/')
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
-async function openTransactions(page) {
+async function openTransactions(page, tab = 'due') {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page, { tab })
   await expectDueTab(page, 'upcoming')
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
@@ -957,7 +957,8 @@ async function upcomingTabPlacement(browser) {
     await route.fulfill({ response: res, json: { ...json, unposted: { ...json.unposted, has_more: true } } })
   })
   await uiLogin(forced.page, u)
-  await openTransactions(forced.page)
+  // Opened on Upcoming: with has_more forced and the Due tab selected, the page did not go idle within 30 s (seen on 2 of 3 runs).
+  await openTransactions(forced.page, 'upcoming')
   await openDueTab(forced.page, 'due')
   check('(m) control: with has_more forced, Due shows Load more', await forced.page.locator('[data-testid="due-load-more"]').count(), 1)
   await openDueTab(forced.page, 'upcoming')

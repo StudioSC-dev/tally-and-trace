@@ -70,7 +70,7 @@
 // Usage: node frontend/e2e/installment-autopost.cjs [a|b|c|d|e|f|g|h|i|j|k]
 const util = require('node:util')
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
-const { useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
 const { gate, logRequests, readTexts, recordTexts, sleep, waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 
@@ -227,7 +227,7 @@ async function uiLogin(page, u) {
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await waitQuiet(page)
 }
 async function openPanel(page, cardId) {
@@ -298,6 +298,7 @@ async function reviewWithDuplicate(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, me)
   await openTransactions(page)
+  await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
   check('(a) the review notice counts it', await text(testId(page, 'due-review-notice-toggle')), "1 card installment doesn't auto-post yet")
   const row = await showPlanRow(page, entry.id)
   check('(a) the plan row flags the three missed months and reads Overdue', [await text(row.locator('[data-testid="due-installment-missed"]')), await row.locator('[data-testid="due-overdue"]').count()], ['· 3 missed', 1])
@@ -369,6 +370,7 @@ async function newFromTomorrow(browser) {
   check('(b) one Camera installment, from tomorrow', created.map((e) => [e.kind, e.next_occurrence.slice(0, 10), e.max_occurrences]), [['installment', tomorrow, 6]])
   check('(b) the API shows it reviewed and on', created[0] ? flags(created[0]) : null, { reviewed: true, on: true })
   await openTransactions(page)
+  await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
   check('(b) no review notice', await testId(page, 'due-review-notice').count(), 0)
   check('(b) nothing to post', await testId(page, 'due-post-now').count(), 0)
   await ctx.close()
@@ -396,6 +398,7 @@ async function postNowToday(browser) {
   await sleep(1500)
   check('(c.throttled-no-refetch) a throttled page-open POST starts no snapshot refetch',
     [late.answered, late.answer?.throttled, late.answer?.posted, late.late], [true, true, 0, 0])
+  await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
   check('(c) the due-today line', await text(dueToday(page, entry.id)), 'Phone · 1 due today · Auto-posts each morning')
   check('(c) the line has no Review', await dueToday(page, entry.id).locator('[data-testid="due-today-review"]').count(), 0)
   check('(c) Post now counts the month', await text(testId(page, 'due-post-now')), 'Post 1 due installment month now')
@@ -428,6 +431,7 @@ async function heldMonth(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, me)
   await openTransactions(page)
+  await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
   check('(d) the due-today line', await text(dueToday(page, entry.id).locator('[data-testid="due-today-text"]')), 'Fridge · 1 due today · Possible duplicate · Review')
   check('(d) no Post now', await testId(page, 'due-post-now').count(), 0)
   if (!(await openReview(page, dueToday(page, entry.id).locator('[data-testid="due-today-review"]')))) return ctx.close()
@@ -460,6 +464,7 @@ async function roles(browser) {
     const { ctx, page } = await newPage(browser)
     await uiLogin(page, viewer)
     await openTransactions(page)
+    await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
     const rows = await allDueRows(page)
     check('(e) viewer: no review notice', await testId(page, 'due-review-notice').count(), 0)
     check('(e) viewer: no Post now', await testId(page, 'due-post-now').count(), 0)
@@ -475,6 +480,7 @@ async function roles(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, editor)
   await openTransactions(page)
+  await openDueTab(page, 'due') // the Due panel is read below, so it is the selected tab
   check('(e) editor: the review notice', await text(testId(page, 'due-review-notice-toggle')), "1 card installment doesn't auto-post yet")
   const row = await showPlanRow(page, entry.id)
   check('(e) editor: the plan row has Review', await row.locator('[data-testid="due-review"]').count(), 1)
@@ -733,11 +739,16 @@ async function postOnOpen(browser) {
   const { ctx, page } = await newPage(browser)
   const watch = watchPostDue(page)
   await uiLogin(page, owner)
-  await openTransactions(page)
+  await page.goto(`${stack.webUrl}/transactions`)
+  await testId(page, 'due-section').waitFor()
+  // Navigation alone sends the page-open request: it is seen before the card is opened or anything is clicked.
+  for (const until = Date.now() + 15000; watch.count() < 1 && Date.now() < until;) await sleep(100)
+  check('(h) exactly one page-open request, with the page_open trigger, before any click', [watch.count(), triggers(watch.bodies)], [1, [{ trigger: 'page_open' }]])
+  check('(h) the card is shown', await expandDueCard(page), true)
   const line = await waitText(openResult(page), POSTED_ONE)
   await waitQuiet(page)
   check('(h) opening Transactions, with no click, shows the posted line', line, POSTED_ONE)
-  check('(h) exactly one page-open request, with the page_open trigger', [watch.count(), triggers(watch.bodies)], [1, [{ trigger: 'page_open' }]])
+  check('(h) still exactly one page-open request', [watch.count(), triggers(watch.bodies)], [1, [{ trigger: 'page_open' }]])
   const linked = await linkedRows(owner, card, entry.id)
   check('(h) the API has the month\'s row, on its day', linked.map((t) => [t.transaction_date.slice(0, 10), t.is_posted]), [[today, true]])
   check('(h) the due-today line is gone', await waitCount(page, dueToday(page, entry.id), 0), 0)
@@ -783,6 +794,7 @@ async function pageOpenIsQuiet(browser) {
     openGate = await gate(page, isPostDue)
     await page.goto(`${stack.webUrl}/transactions`)
     await testId(page, 'due-section').waitFor()
+    await expandDueCard(page) // the card opens collapsed (STU-687); the toggle check below starts from open
     await waitQuiet(page)
     const hit = await openGate.waitHits(1)
     check('(i) the page-open POST was sent and is held', [hit, hit ? JSON.parse(openGate.bodies[0] || '{}') : null], [true, { trigger: 'page_open' }])
@@ -804,6 +816,7 @@ async function pageOpenIsQuiet(browser) {
     snapGate.release({ disarm: true })
     await waitQuiet(page)
     check('(i.no-block) no screen loader appeared at any point', await overlaysSeen(), 0)
+    await openDueTab(page, 'due') // re-expanding the card opens its first tab that lists anything, and the line is on Due
     check('(i) the posted line is shown', await waitText(openResult(page), POSTED_ONE), POSTED_ONE)
     check('(i) the API has the month\'s row', (await linkedRows(me, card, entry.id)).length, 1)
   } finally {
@@ -845,6 +858,7 @@ async function freshSnapshot(browser) {
     // Node-side, so the browser's cache is not invalidated: the dashboard's snapshot still says nothing is postable.
     const entry = await installment(s.me, s.card, 'Lamp', 1200, manilaToday(), 6)
     await navToTransactions(s.page)
+    await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)
     check('(j.fresh-posts) the fresh snapshot posts: line, one request, its body, the row',
@@ -871,6 +885,7 @@ async function freshSnapshot(browser) {
     const s = await onDashboard(browser, 'j3', true)
     const before = s.snapshots.length
     await navToTransactions(s.page)
+    await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)
     const bodies = await Promise.all(s.snapshots)

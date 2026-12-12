@@ -28,7 +28,7 @@
 //
 // Usage: node frontend/e2e/forced-date-choices.cjs [a|b|c|d|e|f|g|h]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { useDueCheck, openDueTab, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, openDueTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 
@@ -173,7 +173,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }

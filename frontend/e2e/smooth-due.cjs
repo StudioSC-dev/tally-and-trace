@@ -51,6 +51,12 @@ const wire = (day) => `${day}T00:00:00`
 let stack, client
 
 const tid = (id) => `[data-testid="${id}"]`
+/** The card opens collapsed, its counts unmounted (STU-687). Opens it without waiting for a count, since a scenario holds them. */
+async function openCard(page) {
+  const toggle = page.locator(tid('due-section-toggle'))
+  await toggle.waitFor()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+}
 // STU-603: the card's rows come from `/dashboard/due` (TT_DUE_API=real) or, with that route answered 404, from the
 // older queries. The scenarios hold whichever request brings the rows: the route itself in one case, the linked
 // batch, the window batch and the occurrences request in the other.
@@ -104,6 +110,7 @@ async function scenarioE(browser) {
     await h.uiLogin(page, stack, u)
     await page.goto(`${stack.webUrl}/transactions`)
     await h.check('e.linked-batch-held', 'S', async () => (await g.waitHits(1)) || 'linked batch never requested')
+    await openCard(page)
     await page.locator(tid('due-count')).waitFor()
     await h.sleep(750)
     await h.check('e.count-pending', 'B', async () => {
@@ -158,6 +165,7 @@ async function scenarioF(browser) {
     await page.goto(`${stack.webUrl}/transactions`)
     await h.check('f.window-held', 'S', async () => (await g.waitHits(1)) || 'window query never requested')
     await page.locator(tid('due-section')).waitFor()
+    await openCard(page)
     await page.locator(tid('due-not-posted-count')).waitFor()
     await h.sleep(750)
     const badge = async (id) => ((await page.locator(tid(id)).textContent()) || '').trim()

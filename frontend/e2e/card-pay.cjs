@@ -35,7 +35,7 @@
 //
 // Usage: node frontend/e2e/card-pay.cjs [a|b|c|d|e|f|g|h|i|j|k|l]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { accountShown, accountOptions } = require('./_picker.cjs')
 
@@ -184,8 +184,9 @@ const text = async (locator) => (await locator.textContent())?.replace(/\s+/g, '
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  const shown = await expandDueCard(page)
   await settle(page)
+  return shown
 }
 /** A card's statement row in the section, on the page on screen: reach it with showRow, count with statementRows. */
 const statementRow = (page, cardId) => page.locator(`[data-testid="due-row"][data-kind="statement"][data-source="statement:${cardId}"]`)
@@ -397,7 +398,15 @@ async function othersGetNoPanel(browser) {
     check(`(f) ${who}: no credit panel and no Pay`,
       await page.locator('[data-testid="card-credit-panel"], [data-testid="card-pay-open"], [data-testid="card-credit-panel-loading"]').count(), 0)
     check(`(f) ${who}: the snapshot lists no card statement`, (await get(u.token, '/dashboard/snapshot')).card_statements_due, [])
+    // Nothing is owed to this caller, so the card is not rendered at all (STU-687): the absence is asserted, not assumed.
+    // The card stays mounted until all five badges settle, so absence is read after settling and must hold for 1.5 s.
     await openTransactions(page)
+    let absentSince = null
+    for (const until = Date.now() + 20000; Date.now() < until;) {
+      if ((await page.locator('[data-testid="due-section"]').count()) === 0) { absentSince ??= Date.now(); if (Date.now() - absentSince >= 1500) break } else absentSince = null
+      await page.waitForTimeout(100)
+    }
+    check(`(f) ${who}: the Due card is not shown`, await page.locator('[data-testid="due-section"]').count(), 0)
     check(`(f) ${who}: no statement row and no Pay on any page`,
       (await allDueRows(page)).filter((r) => r.kind === 'statement' || r.buttons.includes('due-pay')).length, 0)
     await ctx.close()

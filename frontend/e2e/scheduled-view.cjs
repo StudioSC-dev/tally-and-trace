@@ -31,7 +31,7 @@
 // Usage: node frontend/e2e/scheduled-view.cjs [a|b|c|d|e|f|g|h|i]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { pick } = require('./_picker.cjs')
-const { useDueCheck, openDueTab } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, openDueTab } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 
@@ -132,7 +132,7 @@ async function scheduledReady(page) {
 async function openTransactions(page, query = '') {
   await page.goto(`${stack.webUrl}/transactions${query}`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await waitQuiet(page)
 }
 const openScheduled = async (page) => {

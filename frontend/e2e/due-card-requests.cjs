@@ -114,6 +114,12 @@ async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
 }
+/** The card opens collapsed, its rows, tabs and counts unmounted (STU-687). Opens it without waiting for a count, since scenarios hold them. */
+async function openCard(page) {
+  const toggle = page.locator(tid('due-section-toggle'))
+  await toggle.waitFor()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+}
 
 const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Create|Update) Transaction$/ }) })
 const dueRows = (page) => page.locator(tid('due-row'))
@@ -150,6 +156,7 @@ async function scenarioA(browser) {
   try {
     const seen = await record(page, () => openTransactions(page))
     console.log(`  ${seen.length} requests: ${show(seen)}`)
+    await openCard(page)
     await h.check('a.rows-shown', 'S', async () => {
       await dueRows(page).first().waitFor({ timeout: 10000 })
       return true
@@ -186,6 +193,7 @@ async function scenarioB(browser) {
   const { ctx, page } = await signedIn(browser, seeded.user)
   try {
     await openTransactions(page)
+    await openCard(page)
     await dueRows(page).first().waitFor()
     await h.waitQuiet(page)
     const form = await fillCreate(page, { accountName: seeded.checking.name, amount: 321, description: 'DR B Coffee' })
@@ -281,6 +289,7 @@ async function scenarioC(browser) {
     // day, and the held /due answer says it is the next day, as a server past midnight would.
     await page.clock.install({ time: new Date(`${day}T15:58:00Z`) })
     await openTransactions(page)
+    await openCard(page)
     await page.evaluate(() => { window.__noNavigation = true })
     await h.check('c.upcoming-settled', 'S', async () => {
       await page.locator(tid('due-upcoming-count')).filter({ hasNotText: '…' }).waitFor({ timeout: 10000 })
@@ -332,6 +341,7 @@ async function scenarioC2(browser) {
   try {
     await page.clock.install({ time: new Date(`${day}T15:58:00Z`) })
     await openTransactions(page)
+    await openCard(page)
     await page.locator(tid('due-upcoming-count')).filter({ hasNotText: '…' }).waitFor({ timeout: 10000 })
     await h.waitQuiet(page)
     const seen = await record(page, async () => {
@@ -376,6 +386,7 @@ async function scenarioC3(browser) {
   try {
     control.page.on('request', (r) => { if (isPageOpenPost(r)) posts++ })
     await openTransactions(control.page)
+    await openCard(control.page)
     await control.page.locator(tid('due-not-posted-count')).filter({ hasText: /^1$/ }).waitFor({ timeout: 10000 })
     await h.waitQuiet(control.page)
     await h.check('c3.control-posts-on-open', 'S', async () => posts === 1 || `the control sent ${posts} page-open POSTs`)
@@ -396,6 +407,7 @@ async function scenarioC3(browser) {
     await h.check('c3.due-read', 'S', async () => seen.some((r) => isDue(r.url)) || `no /dashboard/due request: ${show(seen)}`)
     await h.check('c3.no-page-open-post', 'B', async () => stalePosts === 0 || `${stalePosts} page-open POST(s) decided from an answer dated another day`)
     await h.check('c3.no-rows-and-badge-pending', 'B', async () => {
+      await openCard(page)
       const badge = ((await page.locator(tid('due-not-posted-count')).textContent()) || '').trim()
       await page.locator(tid('due-tab-not-posted')).click()
       const n = await dueRows(page).count()
@@ -414,6 +426,7 @@ async function scenarioD(browser) {
   let reference
   try {
     await openTransactions(first.page)
+    await openCard(first.page)
     await dueRows(first.page).first().waitFor()
     reference = { badges: await settledBadges(first.page), rows: await tabRows(first.page) }
   } finally {
@@ -424,6 +437,7 @@ async function scenarioD(browser) {
     const failed = await h.failWith(page, getOf(isDue), 404)
     const seen = await record(page, async () => {
       await openTransactions(page)
+      await openCard(page)
       await dueRows(page).first().waitFor()
     })
     console.log(`  ${seen.length} requests: ${show(seen)}`)
@@ -451,6 +465,7 @@ async function scenarioE(browser, { fallback }) {
   try {
     if (fallback) await h.failWith(page, getOf(isDue), 404)
     await openTransactions(page)
+    await openCard(page)
     await page.locator(tid('due-tab-not-posted')).click()
     const post = page.locator(tid('due-mark-posted')).first()
     await post.waitFor()
@@ -498,6 +513,7 @@ async function scenarioF(browser, { fallback }) {
     if (fallback) await h.failWith(page, getOf(isDue), 404)
     post = await h.gate(page, (r) => r.method() === 'POST' && pathOf(r.url()) === '/budget-entries/post-due-installments')
     await openTransactions(page)
+    await openCard(page)
     await h.waitQuiet(page)
     const postNow = page.locator(tid('due-post-now'))
     await postNow.waitFor({ timeout: 10000 })
@@ -544,6 +560,7 @@ async function scenarioG(browser) {
     let g
     try {
       await openTransactions(page)
+      await openCard(page)
       await dueRows(page).first().waitFor()
       await h.waitQuiet(page)
       g = await h.gate(page, isCreate)
@@ -617,6 +634,7 @@ async function scenarioH(browser) {
     await goTo(page, 'nav-home', '/')
     await h.check('h.envelope-listed', 'S', async () => (await envelopes()).includes('DRH Groceries') || 'the envelope is not listed')
     await goTo(page, 'nav-transactions', '/transactions')
+    await openCard(page)
     await dueRows(page).first().waitFor()
     const form = await fillCreate(page, { accountName: checking.name, amount: 321, description: 'DR H Groceries run' })
     await pick(form.locator('[data-field="category_id"]'), 'DRH Food')
