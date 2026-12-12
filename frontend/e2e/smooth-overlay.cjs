@@ -19,7 +19,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const dialogs = require('./_dialogs.cjs')
-const { allDueRows, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, allDueRows, showRow } = require('./_due_pages.cjs')
 const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
@@ -516,7 +516,7 @@ async function scenarioJ(browser) {
     await h.uiLogin(page, stack, owner)
     await page.goto(`${stack.webUrl}/transactions`)
     await page.locator(tid('due-section')).waitFor()
-    await page.locator(tid('due-count')).filter({ hasNotText: '…' }).waitFor()
+    await expandDueCard(page)
     await h.waitQuiet(page)
     const row = page.locator(`${tid('due-row')}[data-kind="statement"][data-source="statement:${card.id}"]`)
     await showRow(page, row)
@@ -562,7 +562,7 @@ const navLink = (page, href) => page.locator(`nav a[href="${href}"]`).first()
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator(tid('due-section')).waitFor()
-  await page.locator(tid('due-count')).filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await h.waitQuiet(page)
 }
 const dueRecurring = (page, name) => page.locator(`${tid('due-row')}[data-kind="recurring"]`).filter({ hasText: name })
@@ -1492,7 +1492,7 @@ async function scenarioY2(browser) {
     await navLink(page, '/transactions').click()
     await page.waitForURL((url) => url.pathname === '/transactions')
     await page.locator(tid('due-section')).waitFor()
-    await page.locator(tid('due-count')).filter({ hasNotText: '…' }).waitFor()
+    await expandDueCard(page)
     await h.waitQuiet(page)
     await page.evaluate(() => { window.__y2Marker = 1 })
     const search = page.locator(SEARCH)

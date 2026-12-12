@@ -27,6 +27,7 @@
 // Usage: node frontend/e2e/settlement.cjs [a|b|c|d|e|f|g|h]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
+const { expandDueCard } = require('./_due_pages.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 
@@ -497,6 +498,7 @@ async function pageOpen(browser) {
   await uiLogin(page, u)
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
+  await expandDueCard(page) // the card opens collapsed (STU-687); the page-open result is in its Due tab
   await settle(page)
   const runs = calls.filter((c) => c.what === 'post-due')
   check('(g) the page-open run was sent once, and posted both', [runs.length, runs[0]?.body, runs[0]?.json?.posted], [1, { trigger: 'page_open' }, 2])

@@ -40,7 +40,7 @@
 //
 // Usage: node frontend/e2e/forced-dates.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { useDueCheck, openDueTab, readTab, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, openDueTab, readTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 
@@ -163,7 +163,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
@@ -267,6 +267,7 @@ async function refusalAndClear(browser) {
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
   check('(b) Clear sent one DELETE for the scheduled day', puts.slice(before).map((p) => [p.method, p.day, p.status]), [['DELETE', today, 204]])
+  await openDueTab(page, 'due')
   check('(b) the rent is back in Due', (await dueRowsOf(page, 'B Rent')).length, 1)
   check('(b) and out of Upcoming', (await upcomingOf(page, rent.id)).includes(today), false)
   const listed = (await get(u.token, `/budget-entries/${rent.id}/occurrences`)).occurrences.find((o) => o.occurrence_date === today)

@@ -255,6 +255,22 @@ async function expectDueTab(page, which) {
 }
 
 /**
+ * Opens the "Due and overdue" card if it is collapsed, then waits for its count to settle. The card
+ * opens collapsed, its tabs and counts unmounted (STU-687), so a script expands it before it reads them.
+ */
+async function expandDueCard(page) {
+  const section = page.locator('[data-testid="due-section"]')
+  const toggle = page.locator('[data-testid="due-section-toggle"]')
+  // With nothing due, waiting or coming up the card is not rendered at all (STU-687): it shows while it loads, then goes.
+  await Promise.race([toggle.waitFor(), section.waitFor({ state: 'detached' })])
+  if ((await toggle.getAttribute('aria-expanded', { timeout: 2000 }).catch(() => null)) === 'false') await toggle.click({ timeout: 5000 }).catch(() => {})
+  await Promise.race([
+    page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor(),
+    section.waitFor({ state: 'detached' }),
+  ])
+}
+
+/**
  * Selects a tab of the "Due and overdue" card: first records an assertion that the tab
  * exists (once per page and tab while it does; every time it does not, and then throws,
  * so a build without the tab fails an assertion instead of a timeout). Then clicks it
@@ -281,4 +297,4 @@ async function readTab(page, slug) {
   return allDueRows(page)
 }
 
-module.exports = { DueListShrunk, DUE_TABS, useDueCheck, dialogOpened, expectDueTab, readTab, openDueTab, allDueRows, showLastRow, rowsOf, waitForRow, showRow, goToPage, currentPage, pagerLabel, hasPager, pager, nextButton, previousButton, readRows }
+module.exports = { DueListShrunk, DUE_TABS, useDueCheck, expandDueCard, dialogOpened, expectDueTab, readTab, openDueTab, allDueRows, showLastRow, rowsOf, waitForRow, showRow, goToPage, currentPage, pagerLabel, hasPager, pager, nextButton, previousButton, readRows }

@@ -70,7 +70,7 @@
 // Usage: node frontend/e2e/installment-autopost.cjs [a|b|c|d|e|f|g|h|i|j|k]
 const util = require('node:util')
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
-const { useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
 const { gate, logRequests, readTexts, recordTexts, sleep, waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 
@@ -227,7 +227,7 @@ async function uiLogin(page, u) {
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await waitQuiet(page)
 }
 async function openPanel(page, cardId) {
@@ -783,6 +783,7 @@ async function pageOpenIsQuiet(browser) {
     openGate = await gate(page, isPostDue)
     await page.goto(`${stack.webUrl}/transactions`)
     await testId(page, 'due-section').waitFor()
+    await expandDueCard(page) // the card opens collapsed (STU-687); the toggle check below starts from open
     await waitQuiet(page)
     const hit = await openGate.waitHits(1)
     check('(i) the page-open POST was sent and is held', [hit, hit ? JSON.parse(openGate.bodies[0] || '{}') : null], [true, { trigger: 'page_open' }])
@@ -804,6 +805,7 @@ async function pageOpenIsQuiet(browser) {
     snapGate.release({ disarm: true })
     await waitQuiet(page)
     check('(i.no-block) no screen loader appeared at any point', await overlaysSeen(), 0)
+    await openDueTab(page, 'due') // re-expanding the card opens its first tab that lists anything, and the line is on Due
     check('(i) the posted line is shown', await waitText(openResult(page), POSTED_ONE), POSTED_ONE)
     check('(i) the API has the month\'s row', (await linkedRows(me, card, entry.id)).length, 1)
   } finally {
@@ -845,6 +847,7 @@ async function freshSnapshot(browser) {
     // Node-side, so the browser's cache is not invalidated: the dashboard's snapshot still says nothing is postable.
     const entry = await installment(s.me, s.card, 'Lamp', 1200, manilaToday(), 6)
     await navToTransactions(s.page)
+    await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)
     check('(j.fresh-posts) the fresh snapshot posts: line, one request, its body, the row',
@@ -871,6 +874,7 @@ async function freshSnapshot(browser) {
     const s = await onDashboard(browser, 'j3', true)
     const before = s.snapshots.length
     await navToTransactions(s.page)
+    await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)
     const bodies = await Promise.all(s.snapshots)

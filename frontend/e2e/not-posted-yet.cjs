@@ -40,7 +40,7 @@
 // Usage: node frontend/e2e/not-posted-yet.cjs [a|b|c|d|e|f|g|h|i|j]
 // Exit 0 when every check passed, 1 when one failed, 2 when the stack did not start.
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
-const { useDueCheck, DUE_TABS, allDueRows, rowsOf, showRow, goToPage, currentPage, pagerLabel, hasPager, openDueTab } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, DUE_TABS, allDueRows, rowsOf, showRow, goToPage, currentPage, pagerLabel, hasPager, openDueTab } = require('./_due_pages.cjs')
 const { waitQuiet, alignServerDay } = require('./_smooth.cjs')
 const dialogs = require('./_dialogs.cjs')
 
@@ -160,7 +160,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await settle(page)
   await waitQuiet(page)
 }

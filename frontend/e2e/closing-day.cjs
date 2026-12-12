@@ -26,7 +26,7 @@
 // Usage: node frontend/e2e/closing-day.cjs [phone|desktop|history|plain]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
-const { openDueTab, useDueCheck } = require('./_due_pages.cjs')
+const { expandDueCard, openDueTab, useDueCheck } = require('./_due_pages.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -216,7 +216,7 @@ async function scenario(browser, viewport) {
     // The app shows it: the Installments tab's plan row.
     await page.goto(`${stack.webUrl}/transactions`)
     await page.locator('[data-testid="due-section"]').waitFor()
-    await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+    await expandDueCard(page)
     await waitQuiet(page)
     await openDueTab(page, 'installments')
     const row = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${entry.id}"]`)

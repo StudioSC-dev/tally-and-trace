@@ -36,6 +36,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { expandDueCard } = require('./_due_pages.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -525,6 +526,7 @@ async function scenarioJ(browser) {
     const isMaterialize = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/budget-entries/${entry.id}/materialize`)
     const keys = []
     page.on('request', (r) => { if (isMaterialize(r)) keys.push(r.headers()['idempotency-key'] || null) })
+    await expandDueCard(page) // the Due card opens collapsed (STU-687)
     const dueRow = page.locator(tid('due-row')).filter({ hasText: 'BG J Rent' })
     const markPaid = dueRow.locator(tid('due-mark-paid'))
     await markPaid.click()
@@ -564,6 +566,7 @@ async function scenarioK(browser) {
   const { ctx, page } = await openPage(browser, user)
   try {
     const isMaterialize = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/budget-entries/${entry.id}/materialize`)
+    await expandDueCard(page) // the Due card opens collapsed (STU-687)
     const dueRow = page.locator(tid('due-row')).filter({ hasText: 'BG K Rent' })
     await dueRow.locator(tid('due-mark-paid')).click()
     const dialog = page.locator(tid('mark-paid-dialog'))
@@ -626,6 +629,7 @@ async function scenarioL(browser) {
   const { ctx, page } = await openPage(browser, user)
   try {
     const isPay = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/cards/${card.id}/payments`)
+    await expandDueCard(page) // the Due card opens collapsed (STU-687)
     const dueRow = page.locator(tid('due-row')).filter({ hasText: 'BG L Card' })
     await dueRow.locator(tid('due-pay')).click()
     const dialog = page.locator(tid('card-pay-dialog'))

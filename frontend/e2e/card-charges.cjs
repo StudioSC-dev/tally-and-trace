@@ -37,7 +37,7 @@
 //
 // Usage: node frontend/e2e/card-charges.cjs [a|b|c|d|e|f|g]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { useDueCheck, dialogOpened, allDueRows, rowsOf, showRow, openDueTab } = require('./_due_pages.cjs')
+const { expandDueCard, useDueCheck, dialogOpened, allDueRows, rowsOf, showRow, openDueTab } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { seedDays, closeDayOf } = require('./_seed_days.cjs')
 
@@ -151,7 +151,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await settle(page)
 }
 /** The section's recurring or missed rows for an entry, by name, on the page on screen; `kind` narrows to one. Reach one with showRow, count with rowsOf. */
@@ -333,6 +333,7 @@ async function installmentDate(browser) {
   check('(c) with no Mark paid on the dashboard', await row.locator('[data-testid="card-charge-mark-paid"], button').count(), 0)
   await openTransactions(page)
   // An installment is one plan row on Installments (STU-511), not a Due row nor an Upcoming occurrence.
+  await openDueTab(page, 'due') // the expanded card opens on the first tab that lists anything, here Installments
   check('(c) the installment is not a Due row', (await rowsOf(page, 'Phone')).length, 0)
   await openDueTab(page, 'installments')
   const dueRow = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${phone.id}"]`)
@@ -435,6 +436,7 @@ async function pendingHasNoMarkPaid(browser) {
   check('(e) Lazada is listed on the card as Pending', [await row.count(), await row.locator('[data-testid="card-charge-kind"]').textContent()], [1, 'Pending'])
   check('(e) with no Mark paid', await row.locator('[data-testid="card-charge-mark-paid"], button').count(), 0)
   await openTransactions(page)
+  await openDueTab(page, 'due') // the expanded card opens on the first tab that lists anything, here Upcoming
   check('(e) a future pending card row is not in the section, on any page', (await allDueRows(page)).filter((r) => r.text.includes('Lazada')).length, 0)
   await openDueTab(page, 'not-posted')
   check('(e) nor on Not posted yet, on any page', (await allDueRows(page)).filter((r) => r.text.includes('Lazada')).length, 0)

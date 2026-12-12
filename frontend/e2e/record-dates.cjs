@@ -41,7 +41,7 @@
 //
 // Usage: node frontend/e2e/record-dates.cjs [a|b|c|d|e|f|h|i|j|j.recurring-bounds|j.recurring-legacy-dates|l|m]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { showRow } = require('./_due_pages.cjs')
+const { expandDueCard, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 
@@ -401,7 +401,7 @@ async function markPaid(browser) {
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await settle(page)
   const row = page.locator('[data-testid="due-row"]').filter({ has: page.locator('p', { hasText: /^Dates Rent$/ }) })
   await (await showRow(page, row)).first().locator('[data-testid="due-mark-paid"]').click()

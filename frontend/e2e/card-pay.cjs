@@ -35,7 +35,7 @@
 //
 // Usage: node frontend/e2e/card-pay.cjs [a|b|c|d|e|f|g|h|i|j|k|l]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { accountShown, accountOptions } = require('./_picker.cjs')
 
@@ -184,7 +184,7 @@ const text = async (locator) => (await locator.textContent())?.replace(/\s+/g, '
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await settle(page)
 }
 /** A card's statement row in the section, on the page on screen: reach it with showRow, count with statementRows. */

@@ -39,6 +39,7 @@
 // Usage: node frontend/e2e/installment-review-batch.cjs [a|b|c|d|e|f|g]
 const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
 const { sleep, waitQuiet } = require('./_smooth.cjs')
+const { expandDueCard } = require('./_due_pages.cjs')
 const dialogs = require('./_dialogs.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
@@ -181,7 +182,7 @@ async function uiLogin(page, u) {
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
+  await expandDueCard(page)
   await waitQuiet(page)
 }
 
