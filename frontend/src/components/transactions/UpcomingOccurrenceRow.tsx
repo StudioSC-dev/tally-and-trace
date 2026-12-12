@@ -3,6 +3,9 @@ import type { CreditCheck, RecurringAction, UpcomingOccurrence } from '@tally-tr
 import { amountClass, formatAmount } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { CreditCheckBadge } from '../CreditSummary'
+import { Button } from '../Button'
+import { DueRowTitle } from './DueRowTitle'
+import { dueRowOpenerClass } from './dueRowOpener'
 
 const ACTION_TEST_IDS: Record<RecurringAction, string> = {
   mark_paid: 'upcoming-mark-paid',
@@ -11,10 +14,13 @@ const ACTION_TEST_IDS: Record<RecurringAction, string> = {
   posted: 'upcoming-posted',
 }
 
-const buttonClass =
-  'border border-line px-2.5 py-1 text-xs font-semibold text-ink hover:bg-sunken disabled:opacity-50 transition-colors focus-ring'
-const primaryButtonClass =
-  'bg-ok px-2.5 py-1 text-xs font-semibold text-paper hover:bg-ok disabled:opacity-50 transition-colors focus-ring'
+/**
+ * Row actions are secondary buttons (docs/design-system.md, "Button"). Each keeps the height it had until STU-682
+ * sizes buttons: an action that was outlined keeps its padding, and one that was filled had no border, so it takes
+ * 2px less padding and a 24px floor.
+ */
+const ROW_ACTION = 'px-2.5 py-1 text-xs'
+const WAS_FILLED_ROW_ACTION = 'min-h-6 px-2.5 py-0.5 text-xs'
 
 const NOT_RECORDED = 'Not recorded'
 
@@ -32,6 +38,11 @@ interface Props {
   touch?: boolean
   /** Every button waits while the data the row comes from refetches (stale-data guard). */
   disabled?: boolean
+  /**
+   * The Due card's opt-in (STU-811): the title opens the record dialog as the first record button does, while the
+   * occurrence is `recordable` and the row is not `disabled`. The Scheduled view leaves it off: its title stays plain.
+   */
+  opens?: boolean
 }
 
 /**
@@ -40,9 +51,11 @@ interface Props {
  * "{date} · {account}", "Not recorded" with the auto-post label, the amount and the buttons.
  * The buttons come from `upcomingOccurrenceRow` alone: the server decides what can be recorded.
  */
-export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord, onReview, onChangeDate, touch = false, disabled = false }: Props) {
+export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord, onReview, onChangeDate, touch = false, disabled = false, opens = false }: Props) {
   const size = touch ? ' min-h-11 min-w-11' : ''
   const view = upcomingOccurrenceRow(occurrence, scheduled)
+  const first = view.actions[0]
+  const open = opens && occurrence.recordable && !disabled && first !== undefined ? () => onRecord(first) : undefined
   const amountClassName = amountClass(!occurrence.is_transfer && occurrence.entry_type === 'income' ? 'in' : 'out')
   // Money in leads with `+`, money out with a minus sign (U+2212), a transfer with nothing; a zero is never signed.
   const signKind = occurrence.is_transfer ? 'out' : occurrence.entry_type === 'income' ? 'in' : 'negative'
@@ -54,7 +67,7 @@ export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord,
 
   return (
     <li
-      className="px-4 py-3"
+      className={`px-4 py-3 ${dueRowOpenerClass(open)}`}
       data-testid="due-row"
       data-kind="occurrence"
       data-view={occurrence.view}
@@ -69,7 +82,7 @@ export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord,
         data-day={occurrence.occurrence_date}
       >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-ink" data-testid="upcoming-occurrence-name">{occurrence.name}</p>
+          <DueRowTitle onOpen={open} data-testid="upcoming-occurrence-name">{occurrence.name}</DueRowTitle>
           <p className="text-xs text-muted">
             <span data-testid="upcoming-occurrence-date">{movedText(occurrence.occurrence_date, occurrence.effective_date)}</span>
             {accountLabel && ` · ${accountLabel}`}
@@ -87,26 +100,26 @@ export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord,
           {(view.actions.length > 0 || view.review || (onChangeDate && occurrence.can_mark_paid)) && (
             <div className="flex flex-wrap justify-end gap-2">
               {view.review && (
-                <button type="button" onClick={onReview} disabled={disabled} className={`${buttonClass}${size}`} data-testid="upcoming-review">
+                <Button variant="secondary" onClick={onReview} disabled={disabled} className={`${ROW_ACTION}${size}`} data-testid="upcoming-review">
                   Review
-                </button>
+                </Button>
               )}
               {view.actions.map((action, index) => (
-                <button
+                <Button
                   key={action}
-                  type="button"
+                  variant="secondary"
                   onClick={() => onRecord(action)}
                   disabled={disabled}
-                  className={`${index === 0 ? primaryButtonClass : buttonClass}${size}`}
+                  className={`${index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}${size}`}
                   data-testid={ACTION_TEST_IDS[action]}
                 >
                   {RECURRING_ACTION_LABELS[action]}
-                </button>
+                </Button>
               ))}
               {onChangeDate && occurrence.can_mark_paid && (
-                <button type="button" onClick={onChangeDate} disabled={disabled} className={`${buttonClass}${size}`} data-testid="occurrence-change-date">
+                <Button variant="secondary" onClick={onChangeDate} disabled={disabled} className={`${ROW_ACTION}${size}`} data-testid="occurrence-change-date">
                   Change date
-                </button>
+                </Button>
               )}
             </div>
           )}

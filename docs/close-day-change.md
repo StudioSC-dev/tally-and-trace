@@ -55,6 +55,10 @@ Nothing is written, and every reason is printed, when:
 - the card is not a credit card, has no statement cycle, or has only the legacy
   `due_date` set;
 - the new day is not from 1 to 31, or is the day the card already has;
+- the card has a statement with its own close date (`card_statement_close_overrides`,
+  docs/statement-dates.md). The reason names each such month and says to go back to
+  the usual dates first; `PUT /accounts/{id}` refuses a new close day with the same
+  message. Moving those closes through a closing-day change is a follow-up;
 - a printed due or minimum due is not on a close of the card;
 - a moved printed due would not be after its new close, or would be out of order
   with its neighbours (`statements.due_override_conflicts`);

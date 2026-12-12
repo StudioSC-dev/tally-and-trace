@@ -185,8 +185,8 @@ def test_repeat_card_installment(world):
     assert _day(_occurrence_date(db, txn["id"])) == "2026-12-02"
     assert _day(txn["transaction_date"]) == "2026-11-05"
     db.expire_all()
-    assert statement_close(db.get(Account, card), datetime(2026, 11, 5).date()).isoformat() \
-        == "2026-12-02"
+    assert statement_close(db.get(Account, card), datetime(2026, 11, 5).date(),
+                           closes={}).isoformat() == "2026-12-02"
     assert _day(entry["next_occurrence"]) == "2027-01-02"
     assert entry["max_occurrences"] == 11
     assert entry["installment_reviewed"] is True and entry["auto_post_enabled"] is True

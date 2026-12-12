@@ -1,6 +1,7 @@
 // Browser checks for STU-475 on Transactions: "Save and add another" in the Create
 // Transaction dialog. (a) the happy path and the final primary save; (b) what is cleared
-// and kept, including the recurring link, tags and posting date; (c) a transfer between
+// and kept, including the recurring link, tags and posting date (STU-836: a manual posting
+// date is dropped and the next one follows the kept transaction date); (c) a transfer between
 // currencies; (d) the save clears the form at once (`Saving "<desc> <figure>"…`), the
 // form stays usable, a second save queues behind a held one (FIFO) and the primary button
 // closes the dialog at once; (d2) an unrelated request is never held back by a save, and the
@@ -28,7 +29,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
-const { pick, chipOf } = require('./_picker.cjs')
+const { pick, chipOf, accountShown } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -71,23 +72,25 @@ const isDue = (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(
 // ─── Locators ────────────────────────────────────────────────────────────────
 const formModal = (page, heading) =>
   page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: heading, exact: true }) })
-const createModal = (page) => formModal(page, 'Create Transaction')
+const createModal = (page) => formModal(page, 'Add transaction')
 const control = (modal, key) => modal.locator(`[data-field="${key}"]`)
 const fieldError = (modal, key) => modal.locator(`[data-testid="field-error-${key}"]`)
 const noticeOf = (modal) => modal.locator('[data-testid="transaction-saved-notice"]')
 const formErrorOf = (modal) => modal.locator('[data-testid="transaction-form-error"]')
-const primaryOf = (modal) => modal.getByRole('button', { name: 'Create Transaction', exact: true })
+const primaryOf = (modal) => modal.getByRole('button', { name: 'Add transaction', exact: true })
 const anotherOf = (modal) => modal.locator('[data-testid="save-and-add-another"]')
 const cancelOf = (modal) => modal.getByRole('button', { name: 'Cancel', exact: true })
 const postedBox = (modal) => modal.getByRole('checkbox', { name: 'Mark as posted' })
 const recurringSelect = (modal) => modal.locator('select:has(option[value=""])')
 const chip = chipOf
 // The dialog's pickers are compact (STU-580): a chosen value shows as one line, 'true' when it starts with `name`.
+// Account and Destination are the account dropdown (STU-818): its trigger shows the chosen account's name.
 const chosen = async (group, name) => {
+  if ((await group.getAttribute('data-account-select-trigger')) !== null) return (await accountShown(group)).startsWith(name) ? 'true' : 'false'
   const line = group.locator('[data-picker-value]')
   return (await line.count()) === 1 && ((await line.textContent()) || '').trim().startsWith(name) ? 'true' : 'false'
 }
-const rowFor = (page, description) => page.locator('article[role="button"]').filter({ hasText: description }).first()
+const rowFor = (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
 const textOf = async (locator) => ((await locator.textContent({ timeout: 3000 }).catch(() => null)) || '').trim()
 const isFocused = (locator) => locator.evaluate((el) => el === document.activeElement).catch(() => false)
 const activeField = (page) => page.evaluate(() => document.activeElement?.getAttribute('data-field') ?? null)
@@ -163,7 +166,7 @@ function watchCreates(page) {
 
 async function openAddForm(page) {
   await h.waitQuiet(page)
-  await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+  await page.getByRole('button', { name: 'Add transaction' }).first().click()
   const modal = createModal(page)
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -190,7 +193,7 @@ async function openPage(browser, user, scenario, { dialog = true } = {}) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add Transaction' }).first().waitFor()
+  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
   await h.waitQuiet(page)
   const modal = dialog ? await openAddForm(page) : null
   await h.waitQuiet(page)
@@ -199,11 +202,10 @@ async function openPage(browser, user, scenario, { dialog = true } = {}) {
   return { ctx, page, native, log, creates, modal }
 }
 
-/** Description, the account chip (if not already selected) and the posted amount. */
+/** Description, the account (if not already chosen) and the posted amount. */
 async function fillEntry(modal, description, amount, account = 'Sav Checking') {
   await control(modal, 'description').fill(description)
-  const accountChip = chip(control(modal, 'account_id'), account)
-  const selected = (await accountChip.count()) > 0 && (await accountChip.getAttribute('data-selected')) === 'true'
+  const selected = (await chosen(control(modal, 'account_id'), account)) === 'true'
   if (!selected) await pick(control(modal, 'account_id'), account)
   await control(modal, 'amount').fill(String(amount))
 }
@@ -307,7 +309,7 @@ async function scenarioA(browser) {
       const got = {
         description: await control(again, 'description').inputValue(),
         amount: await control(again, 'amount').inputValue(),
-        selected: await control(again, 'account_id').locator('[data-selected="true"]').count(),
+        selected: (await accountShown(control(again, 'account_id'))) === '' ? 0 : 1,
         notices: await noticeOf(again).count(),
         notice: await textOf(noticeOf(again)),
       }
@@ -321,9 +323,10 @@ async function scenarioA(browser) {
 }
 
 // (b) The cleared and kept matrix: the recurring link, the tag and the posting date go;
-// category, date and the posted mode stay.
+// category, date and the posted mode stay. STU-836: a manual posting date (a day other than the
+// transaction date) is dropped, and the next entry's posting date follows the kept transaction date.
 async function scenarioB(browser) {
-  console.log('\n=== (b) Save and add another: the recurring link, tags and posting date are cleared')
+  console.log('\n=== (b) Save and add another: the recurring link, tags and manual posting date are cleared')
   const seed = await seedUser('b', { entry: true, tagName: true })
   const { ctx, page, native, creates } = await openPage(browser, seed.user, 'b')
   try {
@@ -331,8 +334,11 @@ async function scenarioB(browser) {
     await recurringSelect(modal).selectOption(String(seed.entry.id))
     await fillEntry(modal, 'Rent', 500)
     await chip(modal.locator('[data-testid="tag-picker"]'), 'Sav Tag').click()
-    const day = today()
-    await control(modal, 'posting_date').fill(day)
+    // Two different non-future days: the transaction date, then a posting date typed by hand.
+    const txDay = addDays(today(), -3)
+    const postedDay = addDays(today(), -1)
+    await control(modal, 'transaction_date').fill(txDay)
+    await control(modal, 'posting_date').fill(postedDay)
     const dateBefore = await control(modal, 'transaction_date').inputValue()
     await clickAnother(page, modal)
     await waitNotice(modal)
@@ -341,7 +347,7 @@ async function scenarioB(browser) {
     await h.check('b.first-body-linked', 'S', async () => {
       const body = creates[0]
       const ok = body && body.budget_entry_id === seed.entry.id && body.allocation_id === seed.allocation.id &&
-        Array.isArray(body.tag_ids) && body.tag_ids.includes(seed.tag.id) && !!body.posting_date
+        Array.isArray(body.tag_ids) && body.tag_ids.includes(seed.tag.id) && body.posting_date === `${postedDay}T00:00:00.000Z`
       return ok || `first body ${JSON.stringify(body)}`
     })
     await h.check('b.recurring-none', 'B', async () => {
@@ -352,9 +358,9 @@ async function scenarioB(browser) {
       const pressed = await modal.locator('[data-testid="tag-picker"] button[aria-pressed="true"]').count()
       return pressed === 0 || `${pressed} tag chip(s) selected`
     })
-    await h.check('b.posting-date-empty', 'B', async () => {
+    await h.check('b.posting-date-is-kept-transaction-date', 'B', async () => {
       const value = await control(modal, 'posting_date').inputValue()
-      return value === '' || `posting date ${JSON.stringify(value)}`
+      return (dateBefore === txDay && value === txDay) || `posting date ${JSON.stringify(value)}, transaction date ${dateBefore}, want ${txDay}`
     })
     await h.check('b.kept', 'B', async () => {
       const got = {
@@ -365,11 +371,23 @@ async function scenarioB(browser) {
       return (got.category === 'true' && got.date === dateBefore && got.posted) || `kept ${JSON.stringify(got)}, date before ${dateBefore}`
     })
 
+    // The manual date did not leak into the next entry: its posting date follows a new transaction date.
+    const nextDay = addDays(today(), -5)
+    await control(modal, 'transaction_date').fill(nextDay)
+    await h.check('b.next-posting-date-follows', 'B', async () => {
+      const got = { posted: await postedBox(modal).isChecked(), posting: await control(modal, 'posting_date').inputValue() }
+      return (got.posted && got.posting === nextDay) || `next entry ${JSON.stringify(got)}, want posting ${nextDay}`
+    })
+
     await control(modal, 'description').fill('Other')
     await control(modal, 'amount').fill('20')
     await clickAnother(page, modal)
     await waitNotice(modal, 'Saving "Other ₱20.00"…')
     await waitCreates(creates, 2)
+    await h.check('b.second-body-posting-date', 'B', async () => {
+      const body = creates[1]
+      return (body && body.posting_date === `${nextDay}T00:00:00.000Z` && body.is_posted === true) || `second body ${JSON.stringify(body)}`
+    })
     await h.check('b.second-body-unlinked', 'B', async () => {
       const body = creates[1]
       const ok = creates.length === 2 && body &&
@@ -786,15 +804,15 @@ async function scenarioF(browser) {
     await rowFor(page, 'Edit me').waitFor()
     await h.waitQuiet(page)
     await rowFor(page, 'Edit me').click()
-    const actions = formModal(page, 'Transaction Actions')
+    const actions = formModal(page, 'Transaction actions')
     await actions.waitFor()
     await h.waitQuiet(page)
-    await actions.getByRole('button', { name: 'Edit Transaction', exact: true }).click()
-    const modal = formModal(page, 'Edit Transaction')
+    await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
+    const modal = formModal(page, 'Edit transaction')
     await modal.waitFor()
     await h.waitQuiet(page)
     await h.check('f.update-button', 'G', async () =>
-      (await modal.getByRole('button', { name: 'Update Transaction', exact: true }).count()) === 1 || 'no Update Transaction button')
+      (await modal.getByRole('button', { name: 'Save changes', exact: true }).count()) === 1 || 'no Save changes button')
     await h.check('f.no-add-another', 'G', async () => {
       const [button, notice] = [await anotherOf(modal).count(), await noticeOf(modal).count()]
       return (button === 0 && notice === 0) || `add-another buttons ${button}, status elements ${notice}`
@@ -825,7 +843,7 @@ async function scenarioG(browser) {
       const got = {
         description: await control(again, 'description').inputValue(),
         amount: await control(again, 'amount').inputValue(),
-        selected: await control(again, 'account_id').locator('[data-selected="true"]').count(),
+        selected: (await accountShown(control(again, 'account_id'))) === '' ? 0 : 1,
         notice: await textOf(noticeOf(again)),
         error: await formErrorOf(again).count(),
       }
@@ -912,7 +930,7 @@ async function scenarioH2(browser) {
     const controls = {
       posted: postedBox(modal),
       currency,
-      account: control(modal, 'account_id').getByRole('button').first(),
+      account: control(modal, 'account_id'),
       type: chip(modal, 'Expense'),
       category: control(modal, 'category_id').getByRole('button').first(),
       tag: modal.locator('[data-testid="tag-picker"] button').first(),
@@ -972,7 +990,7 @@ async function scenarioI1(browser) {
     await hold.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
     const again = createModal(page)
     await again.waitFor()
     await control(again, 'description').fill('Fresh')
@@ -1024,7 +1042,7 @@ async function scenarioI2(browser) {
     await hold.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
     const again = createModal(page)
     await again.waitFor()
     await control(again, 'description').fill('Fresh')
@@ -1081,7 +1099,7 @@ async function scenarioJ(browser) {
       return (got.dialog === 0 && got.earlier > 0 && got.overlay === false) || JSON.stringify(got)
     })
     await h.check('j.page-takes-input', 'B', async () => {
-      await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+      await page.getByRole('button', { name: 'Add transaction' }).first().click()
       const ok = await createModal(page).waitFor({ timeout: 3000 }).then(() => true, () => false)
       if (ok) await cancelOf(createModal(page)).click()
       return ok || 'the Create dialog did not open while the refresh was held'
@@ -1115,7 +1133,7 @@ async function scenarioK(browser) {
     await postGate.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
     const again = createModal(page)
     await again.waitFor()
     await fillEntry(again, 'Fresh', 25)

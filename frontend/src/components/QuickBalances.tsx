@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { accountPickerGroups, canAddPin, movePin, tileGroupLabel, tileHasNoLimit, tileLines } from '@tally-trace/shared'
-import type { Account, PickerGroup, QuickBalanceTile, TileLine } from '@tally-trace/shared'
+import type { Account, PickerGroup, PickerOption, QuickBalanceTile, TileLine } from '@tally-trace/shared'
 import { useGetAccountsQuery, useGetQuickBalancesQuery, usePutQuickBalancesMutation } from '../store/api'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatSigned } from '../utils/amount'
 import { Skeleton } from './Loading'
+import { Button } from './Button'
+import { Icon } from './Icon'
+import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
+import { useAccountLookup } from './cardNetwork/useAccountLookup'
+import { AccountMark } from './bankLogo/BankMark'
+import type { MarkHolder } from './bankLogo/banks'
 
 const TONE: Record<TileLine['tone'], string> = {
   normal: 'text-ink',
@@ -24,8 +30,12 @@ function LineView({ line, headline }: { line: TileLine; headline: boolean }) {
   )
 }
 
-function Tile({ tile, defaultCurrency, noLimit }: { tile: QuickBalanceTile; defaultCurrency: string; noLimit: boolean }) {
+function Tile({ tile, defaultCurrency, noLimit, account }: { tile: QuickBalanceTile; defaultCurrency: string; noLimit: boolean; account: Account | undefined }) {
   const lines = tileLines(tile, { noLimit, money: formatSigned })
+  // The tile's own type decides the cash mark and whether a network shows, so a refreshed tile is never marked by the
+  // type a cached account still holds; the bank and the network come from the account.
+  const mark: MarkHolder = { account_type: tile.account_type, bank: account?.bank ?? null, card_network: account?.card_network ?? null }
+  const name = <p className="min-w-0 text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
   return (
     <Link
       to="/accounts/$accountId"
@@ -36,11 +46,16 @@ function Tile({ tile, defaultCurrency, noLimit }: { tile: QuickBalanceTile; defa
       className="group focus-ring flex min-h-11 items-start justify-between gap-4 py-3"
     >
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-muted">
+        <p className="text-xs font-medium text-muted">
           {tileGroupLabel(tile)}
           {tile.currency !== defaultCurrency && <span className="ml-2" data-testid="quick-balance-currency">{tile.currency}</span>}
         </p>
-        <p className="text-sm font-medium text-ink truncate group-hover:underline" data-testid="quick-balance-name">{tile.name}</p>
+        {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
+        <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+          <AccountMark account={mark} size="meta" />
+          {name}
+          {tile.account_type === 'credit' && <AccountNetworkMark account={mark} size="meta" className="ml-auto shrink-0" />}
+        </div>
       </div>
       <div className="min-w-0 space-y-0.5 text-right" data-testid="quick-balance-figures">
         {lines.map((line, index) => (
@@ -51,8 +66,10 @@ function Tile({ tile, defaultCurrency, noLimit }: { tile: QuickBalanceTile; defa
   )
 }
 
-const ACTION = 'min-h-11 px-4 py-2 transition-colors duration-200 focus-ring'
-const ICON_ACTION = 'min-h-11 min-w-11 px-2 border border-line-strong text-ink hover:border-ink transition-colors duration-200 focus-ring disabled:opacity-40 disabled:hover:border-line-strong'
+/** The editor's and panel's action layout: 44px tall, body-size text. `Button` supplies the colours. */
+const ACTION = 'min-h-11 px-4 py-2 text-base'
+/** An icon-only action: a 44px square around the 20px icon. */
+const ICON_ACTION = 'min-h-11 min-w-11 px-2'
 
 const saveError = (error: unknown): string => {
   const detail = (error as { data?: { detail?: unknown } } | undefined)?.data?.detail
@@ -70,6 +87,10 @@ function groupOptionCount(groups: readonly PickerGroup[]): number {
   return groups.reduce((n, g) => n + g.options.length + groupOptionCount(g.children ?? []), 0)
 }
 
+/** What an add option's mark needs: the option's account type, bank and network, or nothing when it carries none. */
+const optionMarkHolder = (o: PickerOption): MarkHolder | null =>
+  o.accountType === undefined ? null : { account_type: o.accountType, bank: o.bank ?? null, card_network: o.cardNetwork ?? null }
+
 function AddGroups({ groups, onPick }: { groups: readonly PickerGroup[]; onPick: (id: number) => void }) {
   return (
     <>
@@ -85,10 +106,19 @@ function AddGroups({ groups, onPick }: { groups: readonly PickerGroup[]; onPick:
                   data-testid="quick-balance-add-option"
                   data-account-id={String(o.id)}
                   onClick={() => onPick(Number(o.id))}
-                  className="inline-flex min-h-11 max-w-full items-center px-3 py-1.5 text-left text-sm font-medium break-words border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
+                  className="inline-flex min-h-11 max-w-full items-center gap-2 px-3 py-1.5 text-left text-sm font-medium break-words border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
                 >
-                  {o.label}
-                  {o.hint !== undefined && <span className="ml-2 text-xs font-normal">({o.hint})</span>}
+                  {/* The bank logo (or the cash mark) and the bank line (STU-819); an account with no bank shows neither mark. */}
+                  <AccountMark account={optionMarkHolder(o)} size="meta" />
+                  <span className="min-w-0">
+                    <span className="block">
+                      {o.label}
+                      {o.hint !== undefined && <span className="ml-2 text-xs font-normal">({o.hint})</span>}
+                    </span>
+                    {o.detail !== undefined && o.detail !== '' && (
+                      <span className="block text-xs font-normal text-muted" data-testid="quick-balance-add-detail">{o.detail}</span>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
@@ -157,16 +187,16 @@ function PinEditor({ tiles, pinned, onDone }: { tiles: QuickBalanceTile[]; pinne
         <p className="text-sm text-body">Choose up to 6 accounts and put them in order.</p>
         <div className="flex flex-wrap gap-2">
           {pinned && (
-            <button type="button" data-testid="quick-balances-reset" disabled={saving} onClick={() => void submit([])} className={`${ACTION} border border-line-strong text-ink hover:border-ink disabled:opacity-40`}>
+            <Button variant="secondary" data-testid="quick-balances-reset" disabled={saving} onClick={() => void submit([])} className={ACTION}>
               Reset to defaults
-            </button>
+            </Button>
           )}
-          <button type="button" data-testid="quick-balances-cancel" disabled={saving} onClick={onDone} className={`${ACTION} border border-line-strong text-ink hover:border-ink disabled:opacity-40`}>
+          <Button variant="quiet" data-testid="quick-balances-cancel" disabled={saving} onClick={onDone} className={ACTION}>
             Cancel
-          </button>
-          <button type="button" data-testid="quick-balances-save" disabled={saving} onClick={() => void submit(draft)} className={`${ACTION} bg-ink text-paper disabled:opacity-40`}>
+          </Button>
+          <Button variant="primary" data-testid="quick-balances-save" disabled={saving} onClick={() => void submit(draft)} className={ACTION}>
             {saving ? 'Saving...' : 'Save'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -181,34 +211,34 @@ function PinEditor({ tiles, pinned, onDone }: { tiles: QuickBalanceTile[]; pinne
           return (
             <li key={id} data-testid="quick-balance-edit-row" data-account-id={id} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-muted">{account ? tileGroupLabel(account) : ''}</p>
+                <p className="text-xs font-medium text-muted">{account ? tileGroupLabel(account) : ''}</p>
                 <p className="text-sm font-medium text-ink truncate" data-testid="quick-balance-edit-name">{name}</p>
               </div>
-              <button type="button" data-testid={`quick-balance-move-earlier-${id}`} aria-label={`Move ${name} earlier`} disabled={index === 0} onClick={() => move(index, 'earlier')} className={ICON_ACTION}>
-                <span aria-hidden="true">‹</span>
-              </button>
-              <button type="button" data-testid={`quick-balance-move-later-${id}`} aria-label={`Move ${name} later`} disabled={index === draft.length - 1} onClick={() => move(index, 'later')} className={ICON_ACTION}>
-                <span aria-hidden="true">›</span>
-              </button>
-              <button type="button" data-testid={`quick-balance-remove-${id}`} aria-label={`Remove ${name}`} onClick={() => setDraft((ids) => ids.filter((x) => x !== id))} className={ICON_ACTION}>
-                <span aria-hidden="true">✕</span>
-              </button>
+              <Button variant="secondary" data-testid={`quick-balance-move-earlier-${id}`} aria-label={`Move ${name} earlier`} disabled={index === 0} onClick={() => move(index, 'earlier')} className={ICON_ACTION}>
+                <Icon name="caret-left" />
+              </Button>
+              <Button variant="secondary" data-testid={`quick-balance-move-later-${id}`} aria-label={`Move ${name} later`} disabled={index === draft.length - 1} onClick={() => move(index, 'later')} className={ICON_ACTION}>
+                <Icon name="caret-right" />
+              </Button>
+              <Button variant="secondary" data-testid={`quick-balance-remove-${id}`} aria-label={`Remove ${name}`} onClick={() => setDraft((ids) => ids.filter((x) => x !== id))} className={ICON_ACTION}>
+                <Icon name="close" />
+              </Button>
             </li>
           )
         })}
       </ul>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           data-testid="quick-balances-add"
           disabled={!canAdd}
           aria-expanded={adding && canAdd}
           onClick={() => setAdding((open) => !open)}
-          className={`${ACTION} border border-line text-ink hover:border-ink disabled:opacity-40`}
+          className={ACTION}
         >
           + Add account
-        </button>
+        </Button>
         <span className="text-xs text-muted" data-testid="quick-balances-count">
           {draft.length} of 6{canAdd ? '' : ' (the most you can pin)'}
         </span>
@@ -236,10 +266,15 @@ function PinEditor({ tiles, pinned, onDone }: { tiles: QuickBalanceTile[]; pinne
 /** The dashboard's quick balances: one tile per account, each a link to its page. Own query, so a failure stays in here. */
 export function QuickBalances() {
   const { currencyCode } = useCurrency()
-  const { data, isLoading, isError, refetch } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
+  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
   const [editing, setEditing] = useState(false)
   const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 })
   const accountsById = useMemo(() => new Map((accountsPage?.items ?? []).map((a) => [a.id, a])), [accountsPage])
+  // A tile's bank and a card tile's network come from the account list, or from the account itself when the list does
+  // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash
+  // tile needs no lookup: its mark is the cash mark.
+  const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
+  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.
@@ -250,9 +285,9 @@ export function QuickBalances() {
       <div className="p-4 sm:p-6 border-b border-line flex flex-wrap items-center justify-between gap-2">
         <h2 id="quick-balances-heading" className="text-lg font-semibold text-ink">Quick balances</h2>
         {data !== undefined && !isError && !editing && (
-          <button type="button" data-testid="quick-balances-edit" onClick={() => setEditing(true)} className={`${ACTION} border border-line-strong text-ink hover:border-ink`}>
+          <Button variant="secondary" data-testid="quick-balances-edit" onClick={() => setEditing(true)} className={ACTION}>
             Edit
-          </button>
+          </Button>
         )}
       </div>
       <div className="p-4 sm:p-6">
@@ -266,14 +301,9 @@ export function QuickBalances() {
         ) : isError || data === undefined ? (
           <div className="flex flex-wrap items-center gap-3" role="alert" data-testid="quick-balances-error">
             <p className="text-sm text-body">Couldn&apos;t load balances</p>
-            <button
-              type="button"
-              data-testid="quick-balances-retry"
-              onClick={() => void refetch()}
-              className="min-h-11 px-4 py-2 bg-ink text-paper transition-colors duration-200"
-            >
+            <Button variant="secondary" data-testid="quick-balances-retry" onClick={() => void refetch()} className={ACTION}>
               Retry
-            </button>
+            </Button>
           </div>
         ) : editing ? (
           <PinEditor tiles={data.tiles} pinned={data.pinned} onDone={() => setEditing(false)} />
@@ -281,7 +311,7 @@ export function QuickBalances() {
           <div className="divide-y divide-line" data-testid="quick-balance-lines">
             {data.tiles.map((tile) => {
               const noLimit = tileHasNoLimit(tile, accountsById.get(tile.account_id))
-              return <Tile key={tile.account_id} tile={tile} defaultCurrency={currencyCode} noLimit={noLimit} />
+              return <Tile key={tile.account_id} tile={tile} defaultCurrency={currencyCode} noLimit={noLimit} account={accountOf(tile.account_id)} />
             })}
           </div>
         )}

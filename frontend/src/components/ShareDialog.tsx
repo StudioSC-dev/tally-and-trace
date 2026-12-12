@@ -10,6 +10,8 @@ import {
 import type { Account, AccountShare, ShareRole, UserMatch } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
+import { Button } from './Button'
+import { Icon } from './Icon'
 
 const ROLE_LABELS: Record<ShareRole, string> = {
   viewer: 'Viewer',
@@ -167,9 +169,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
               className="text-muted hover:text-body transition-colors duration-200"
               aria-label="Close share dialog"
             >
-              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              <Icon name="close" />
             </button>
           </div>
 
@@ -213,14 +213,14 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                               </option>
                             ))}
                           </select>
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
                             onClick={() => handleRemove(share)}
-                            className="btn-secondary focus-ring text-sm"
+                            className="text-sm"
                             data-testid="share-remove"
                           >
                             Remove
-                          </button>
+                          </Button>
                         </span>
                       ) : (
                         <span className="text-xs font-semibold text-muted">{ROLE_LABELS[share.role]}</span>
@@ -250,14 +250,14 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                     data-testid="share-email"
                     autoComplete="off"
                   />
-                  <button
+                  <Button
+                    variant="secondary"
                     type="submit"
                     disabled={isLooking}
-                    className="btn-secondary focus-ring"
                     data-testid="share-lookup"
                   >
                     {isLooking ? 'Looking up...' : 'Look up'}
-                  </button>
+                  </Button>
                 </div>
                 {lookupError && (
                   <p className="text-sm text-danger" role="alert" data-testid="share-lookup-error">
@@ -288,15 +288,14 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                       </select>
                       <p className="mt-1 text-xs text-muted">{ROLE_HINTS[role]}</p>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={handleShare}
                       disabled={isCreating}
-                      className="btn-primary focus-ring"
                       data-testid="share-submit"
                     >
                       {isCreating ? 'Sharing...' : `Share with ${match.display_name}`}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </form>

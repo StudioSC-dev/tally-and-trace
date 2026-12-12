@@ -43,6 +43,34 @@ export interface TagIdsInput {
 // ─── Account ────────────────────────────────────────────────────────────────
 
 export type AccountType = 'cash' | 'e_wallet' | 'savings' | 'checking' | 'credit' | 'loan'
+/** The network a credit card is on. */
+export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'jcb' | 'unionpay' | 'discover'
+/** The bank or e-wallet an account belongs to (any account but cash). */
+export type Bank =
+  | 'bdo' | 'bpi' | 'metrobank' | 'unionbank' | 'security_bank' | 'rcbc' | 'landbank' | 'pnb'
+  | 'chinabank' | 'eastwest' | 'aub' | 'gotyme' | 'gcash' | 'maya' | 'hsbc' | 'cimb' | 'tonik'
+  | 'maribank'
+/** Every `Bank` once, with its display name, in display order. */
+export const BANKS: readonly { key: Bank; name: string }[] = [
+  { key: 'bdo', name: 'BDO' },
+  { key: 'bpi', name: 'BPI' },
+  { key: 'metrobank', name: 'Metrobank' },
+  { key: 'unionbank', name: 'UnionBank' },
+  { key: 'security_bank', name: 'Security Bank' },
+  { key: 'rcbc', name: 'RCBC' },
+  { key: 'landbank', name: 'Landbank' },
+  { key: 'pnb', name: 'PNB' },
+  { key: 'chinabank', name: 'China Bank' },
+  { key: 'eastwest', name: 'EastWest' },
+  { key: 'aub', name: 'AUB' },
+  { key: 'gotyme', name: 'GoTyme' },
+  { key: 'gcash', name: 'GCash' },
+  { key: 'maya', name: 'Maya' },
+  { key: 'hsbc', name: 'HSBC' },
+  { key: 'cimb', name: 'CIMB' },
+  { key: 'tonik', name: 'Tonik' },
+  { key: 'maribank', name: 'MariBank' },
+]
 export type LoanKind = 'personal' | 'auto' | 'home'
 /** `fixed`: the bank's schedule. `reduce_term`: a prepayment shortens the term. */
 export type LoanAmortization = 'fixed' | 'reduce_term'
@@ -50,8 +78,8 @@ export type LoanPaymentKind = 'scheduled' | 'prepayment'
 
 /**
  * An account as the API returns it. One reached only through a Household tag share
- * (`my_role: 'tag_viewer'`) carries just `id`, `name`, `account_type`, `currency`,
- * `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
+ * (`my_role: 'tag_viewer'`) carries just `id`, `name`, `account_type`, `card_network`,
+ * `bank`, `currency`, `balance`, `owner_name`, `tags` and all-false `permissions`; `is_active`,
  * `is_spending_wallet` and `created_at` are absent on it, and its statements, loan
  * schedule, shares and settings answer 404.
  */
@@ -61,6 +89,18 @@ export interface Account {
   account_type: AccountType
   balance: number
   currency: CurrencyCode
+  /**
+   * Credit cards: the card network, or null when unset (always null on any other
+   * account type). Every role sees it, a tag viewer included. Send null to clear it;
+   * a non-null value on a non-credit account is a 422.
+   */
+  card_network?: CardNetwork | null
+  /**
+   * The bank or e-wallet the account belongs to, or null when unset (always null on
+   * cash). Every role sees it, a tag viewer included. Send null to clear it; a non-null
+   * value on a cash account is a 422.
+   */
+  bank?: Bank | null
   /**
    * `description`, `credit_limit`, the routing ids and the loan terms below come back
    * null for an editor or viewer on a shared account. Hide them; don't show empty or zero.
@@ -79,8 +119,13 @@ export interface Account {
   minimum_due_rule?: MinimumDueRule | null
   /** Day of month the payment is due. Legacy: prefer billing_cycle_start. */
   due_date?: number
-  /** Day of month the statement closes. */
+  /** Day of month the statement closes (the usual close; a statement may close on another day, see `statement_closes`). */
   billing_cycle_start?: number
+  /**
+   * Credit cards: statements that closed on a day other than the usual one, as printed on
+   * the bank's statement. Null or empty when none; absent for a tag viewer.
+   */
+  statement_closes?: StatementCloseOverride[] | null
   /** Days from statement close to payment due. Defaults to 21. */
   days_until_due_date?: number
   /** Credit cards: account the statement payment is funded from. Loans: account payments are funded from. */
@@ -358,22 +403,99 @@ export type BudgetPeriodFrequency = 'daily' | 'weekly' | 'monthly' | 'quarterly'
 
 export interface Allocation {
   id: number
-  account_id: number
+  /** Null for a savings allocation that tracks transactions (no account). */
+  account_id: number | null
   name: string
   allocation_type: AllocationType
   description?: string
-  target_amount?: number
+  /** Null for a budget with no limit, or when no target is set. */
+  target_amount?: number | null
   current_amount: number
-  monthly_target?: number
+  /** Savings only: false when a currency was left out for want of an exchange rate. */
+  current_amount_complete: boolean
+  /** Savings only: the currencies left out of `current_amount`. */
+  current_amount_missing: string[]
+  /** Savings only: what the figure is, e.g. "Balance of BPI Joint Savings"; null otherwise. */
+  current_amount_source: string | null
+  /** Null when no monthly target is set. */
+  monthly_target?: number | null
   target_date?: string
   period_frequency?: BudgetPeriodFrequency
   period_start?: string
   period_end?: string
   currency: CurrencyCode
   is_active: boolean
+  /** Place among the caller's ranked goals (active savings and goals), 1 at the top; null on any other row. */
+  rank?: number | null
   created_at: string
   updated_at?: string
+  /**
+   * Budgets: `category_ids` and `account_ids` (the owner's own accounts; empty or absent
+   * counts every account). Savings: `goal_mode` and its fields.
+   */
   configuration?: Record<string, unknown>
+  /**
+   * Budgets only: the start of the window carry-over runs from (naive UTC, like
+   * `period_start`); null when carry is off, and on every other type. Server-managed:
+   * send `carry_over` instead.
+   */
+  carry_over_from?: string | null
+  /**
+   * Budgets only, the current window: what carries in from the windows before it (0 when carry
+   * is off). A create or update response doesn't replay the carry chain: while carry is on,
+   * there `carry_in`, `available`, `provisional` and `inherited_missing` are null; the list
+   * and detail have them.
+   */
+  carry_in?: number | null
+  /** Budgets only, the current window: limit plus carry-in; null without a limit. */
+  available?: number | null
+  /** Budgets only, the current window: false when a row's currency had no exchange rate. */
+  complete?: boolean | null
+  /** Budgets only, the current window: the currencies left out of `current_amount`. */
+  missing?: string[] | null
+  /** Budgets only, the current window: true when an earlier window of its carry chain was not complete. */
+  provisional?: boolean | null
+  /** Budgets only, the current window: the currencies missing upstream in its carry chain. */
+  inherited_missing?: string[] | null
+}
+
+/**
+ * `carry_over` on POST /allocations/ and PUT /allocations/{id}, budgets only: true switches
+ * carry-over on from the current window (it needs `target_amount` or `monthly_target`),
+ * false switches it off. Left out: off on create, unchanged on update.
+ */
+export interface AllocationCarryOverInput {
+  carry_over?: boolean
+}
+
+/**
+ * One window of a budget, GET /allocations/{id}/periods (newest, the current one, first;
+ * up to 12). `start` and `end` are ISO timestamps with an explicit UTC offset; pass `start`
+ * as `period_start` to GET /allocations/{id}/transactions. With no limit, `limit`,
+ * `available` and `remaining` are null and `carry_in` is 0.
+ */
+export interface BudgetPeriod {
+  start: string
+  end: string
+  limit: number | null
+  carry_in: number
+  /** `limit + carry_in`; may be negative. */
+  available: number | null
+  /** Debits less credits counted in the window, converted to the budget's currency, never below 0. */
+  spent: number
+  /** `available - spent`; may be negative. */
+  remaining: number | null
+  /** False when a row's currency had no exchange rate (named in `missing`). */
+  complete: boolean
+  missing: string[]
+  /** True when an earlier window of the same carry chain was not complete. */
+  provisional: boolean
+  inherited_missing: string[]
+  /** Generated back by the current cadence, not a stored window: it never carries. */
+  estimated: boolean
+  /** The window ended at or before the budget was created. */
+  before_created: boolean
+  is_current: boolean
 }
 
 // ─── Budget Entry ────────────────────────────────────────────────────────────
@@ -484,6 +606,10 @@ interface RecurringEntryDetail {
   permissions: RecordPermissions
   /** Who created the entry ("First L."). */
   created_by: string | null
+  /** Whether the entry sits in the archive (read-only; absent from an older API). */
+  archived?: boolean
+  /** The owner's archive choice: `archived`, `kept` (unarchived on purpose) or null (automatic). Read-only. */
+  archive_state?: 'archived' | 'kept' | null
 }
 
 /** `view` "full": the creator's own entry. */
@@ -535,6 +661,7 @@ export type BudgetEntryInput = Partial<
     FullBudgetEntry,
     'id' | 'view' | 'tags' | 'permissions' | 'created_by' | 'created_at' | 'updated_at' | 'occurrences_paid' | 'kind'
     | 'installment_reviewed' | 'auto_post_enabled' | 'settlement' | 'end_date' | 'next_occurrence_amount'
+    | 'archived' | 'archive_state'
   >
 > &
   TagIdsInput & {
@@ -647,6 +774,14 @@ export interface LimitedTransaction {
 /** A transaction as the API returns it; narrow on `view` before reading a field Limited lacks. */
 export type Transaction = FullTransaction | SharedFullTransaction | LimitedTransaction
 
+/** A full row in a budget window's drill-down: `missing_rate` is true when its currency has no rate. */
+export interface FullBudgetTransaction extends FullTransaction {
+  missing_rate: boolean
+}
+
+/** A row of GET /allocations/{id}/transactions, redacted as GET /transactions redacts it. */
+export type BudgetTransaction = FullBudgetTransaction | SharedFullTransaction | LimitedTransaction
+
 /**
  * POST /transactions/ and PUT /transactions/{id}. A non-creator editing a
  * `shared_full` transaction must not send `category_id`, `allocation_id`,
@@ -722,6 +857,13 @@ export interface BudgetEntryMaterializeInput {
   amount?: number
   /** Advance `next_occurrence` to the following one. Defaults to true. */
   advance?: boolean
+  /**
+   * Pay from: the account this occurrence's new transaction goes on, for an open-ended expense's
+   * creator. Absent, or the entry's own account, records it on the entry's account as before.
+   */
+  account_id?: number
+  /** True also makes `account_id` the entry's account. Ignored without an `account_id` other than the entry's. */
+  make_entry_account?: boolean
   /**
    * False records a card expense's occurrence as charged: one pending card debit linked
    * to it. Any other entry answers 400. Defaults to true (posted).
@@ -809,6 +951,9 @@ export interface MaterializeDueResult {
 
 export type WishlistItemPriority = 'low' | 'medium' | 'high' | 'critical'
 
+/** How a wishlist purchase is paid: in full, or as monthly installments on a credit card. */
+export type WishlistPaymentPlan = 'full' | 'installment'
+
 export interface WishlistItem {
   id: number
   user_id: number
@@ -822,9 +967,32 @@ export interface WishlistItem {
   target_date?: string
   is_purchased: boolean
   purchased_at?: string
+  /** The account the purchase is paid from; installments need a credit card. Null when none is chosen. */
+  account_id?: number | null
+  payment_plan: WishlistPaymentPlan
+  /** 2 to 60, on an installment only; null for a full payment. */
+  installment_months?: number | null
+  /** The card installment (a recurring entry) that marking the item purchased created. While set, the payment fields are locked (409). */
+  installment_entry_id?: number | null
   created_at: string
   updated_at?: string
+  /** What a write did besides saving the item, for the client to show (for example, un-marking keeps the installment); null otherwise. */
+  notice?: string | null
 }
+
+/**
+ * A wishlist item's projection status, first match: `paid_from_savings` (paid from one of
+ * your own savings accounts), `not_estimated` (no full month of history), `incomplete`
+ * (money or goals in more than one currency), `no_projection` (no income in its currency),
+ * `no_room` (its rate is 0), `beyond_horizon` (more than 60 months away), `dated`.
+ * Only a `dated` item has a date.
+ */
+export type WishlistProjectionStatus =
+  | 'paid_from_savings' | 'not_estimated' | 'incomplete' | 'no_projection' | 'no_room'
+  | 'beyond_horizon' | 'dated'
+
+/** The free-flow figure an item's rate is: a critical item's net flow, a want's free flow. */
+export type WishlistRateBasis = 'net_flow' | 'free_flow'
 
 export interface WishlistReadiness {
   item_id: number
@@ -832,30 +1000,188 @@ export interface WishlistReadiness {
   estimated_cost: number
   /** The item's currency: `monthly_disposable` is that currency's disposable row. */
   currency: string
+  /** The recurring-entry figure, kept for compatibility. */
   monthly_disposable: number
+  /** The item's rate (its `basis` figure), 0 when it has none. */
   savings_rate: number
+  /** @deprecated Read `estimated_date`: 9999 unless the item is `dated`. */
   months_needed: number
+  /** @deprecated Read `estimated_date`: a placeholder date unless the item is `dated`. */
   estimated_purchase_date: string
   affordable_now: boolean
-  /** Set when the projection has no row for the item's currency (never affordable). */
+  /** Why there is no date, when there isn't one (the projection note). */
   note: string | null
+  /** Set only when `projection_status` is `dated`. */
+  estimated_date?: string | null
+  basis?: WishlistRateBasis | null
+  projection_status?: WishlistProjectionStatus | null
+  projection_note?: string | null
 }
 
 export interface WishlistPlanItem {
   item_id: number
   name: string
   estimated_cost: number
-  /** Null when the item's currency has no projected income or expenses. */
+  /** Null unless the item is `dated` and the queue in its currency dates it. */
   estimated_purchase_date: string | null
+  /** Months behind every earlier queued item in its currency; 0 outside the queue or with no rate. */
   cumulative_months: number
   /** Why there is no date, when there isn't one. */
   note?: string | null
+  currency?: string | null
+  priority?: WishlistItemPriority | null
+  basis?: WishlistRateBasis | null
+  /** The item on its own; the queue may still leave a `dated` item without a date (`queue_note`). */
+  projection_status?: WishlistProjectionStatus | null
+  projection_note?: string | null
+  queue_note?: string | null
+  /** A critical item whose currency row is `ok` only: the month's net flow if bought now. */
+  net_flow_after?: number | null
+  /** A critical item only: about how much of it comes out of saving; null with no net flow. */
+  from_saving?: number | null
+}
+
+/** An installment item, listed apart from the save-up queue: it is paid monthly on its card. */
+export interface WishlistPlanInstallment {
+  item_id: number
+  name: string
+  estimated_cost: number
+  currency: string
+  account_id?: number | null
+  installment_months: number
+  monthly_amount: number
+  final_amount: number
 }
 
 export interface WishlistPlan {
+  /** The recurring-entry figure, kept for compatibility. */
   monthly_disposable: number
+  /** The default currency's free flow when that row is `ok`, else 0. */
   savings_rate: number
   items: WishlistPlanItem[]
+  installments: WishlistPlanInstallment[]
+  /** The free-flow rows the items are dated from, per currency. */
+  net_flow?: WishlistFreeFlowRow[]
+}
+
+/**
+ * A free-flow row's status, first match: `not_estimated` (no full month of history),
+ * `incomplete` (money or goals in more than one currency), `no_projection` (no income
+ * in the currency), `ok`.
+ */
+export type FreeFlowStatus = 'not_estimated' | 'incomplete' | 'no_projection' | 'ok'
+
+/** One currency's monthly free flow, averaged over the last `sample_months` full months. */
+export interface WishlistFreeFlowRow {
+  currency: string
+  status: FreeFlowStatus
+  sample_months: number
+  /** Null when `not_estimated`. When `incomplete`, from the rows that could be read (partial). */
+  income: number | null
+  spending: number | null
+  debt_paid: number | null
+  saved: number | null
+  /** Null unless the status is `ok`. */
+  net_flow: number | null
+  /** Null when `not_estimated` or `incomplete`. */
+  goal_top_up: number | null
+  reserved: number | null
+  /** Null unless the status is `ok`. 0 in every currency when any currency has a shortfall. */
+  free_flow: number | null
+  shortfall: number | null
+}
+
+/** A savings goal that can reserve, in rank order, in its own currency. */
+export interface WishlistFreeFlowGoal {
+  allocation_id: number
+  rank: number | null
+  currency: string
+  /** The four figures are null when the caller is `not_estimated` or `incomplete`. */
+  pace: number | null
+  fed: number | null
+  top_up: number | null
+  /** Set only in a currency whose row is `ok`: the top-up not covered, 0 when covered. */
+  underfunded: number | null
+  /** A top-up in a currency with no income: it cannot be placed. */
+  unreserved: boolean
+  /** Past its target date: it reserves all it still needs, every month. */
+  overdue: boolean
+}
+
+/** `GET /wishlist/free-flow`. */
+export interface WishlistFreeFlow {
+  rows: WishlistFreeFlowRow[]
+  goals: WishlistFreeFlowGoal[]
+  /** The known limitations, for the "based on your last N full months" note. */
+  limitations: string[]
+}
+
+/** `fits` and `over` are verdicts; `unknown` means there is not enough data (see `reason`). */
+export type WishlistCheckStatus = 'fits' | 'over' | 'unknown'
+
+/** One month of the outlook, in the item's currency. */
+export interface WishlistOutlookMonth {
+  /** YYYY-MM */
+  month: string
+  /** Null when a card installment that month has no stored rate into the item's currency. */
+  existing_installments: number | null
+  /** Null when an item whose installment is already linked has no stored rate for the month. */
+  this_item: number | null
+  /** Null whenever `existing_installments` or `this_item` is. */
+  total: number | null
+  /**
+   * That month's projected net from the cash-flow forecast, in the item's currency.
+   * Null when the forecast has nothing in that currency (the outlook's `note` says so).
+   */
+  disposable: number | null
+  /**
+   * `disposable` less `this_item`; `disposable` itself for an item whose installment
+   * entry exists (already in the forecast). Null when either figure is null.
+   */
+  net_difference: number | null
+}
+
+/** This item alone (its monthly amount, or the full price) against its rate (`available`). */
+export interface WishlistDisposableCheck {
+  status: WishlistCheckStatus
+  currency: string
+  amount: number
+  /** The recurring-entry figure, kept for compatibility. */
+  monthly_disposable?: number | null
+  /** `available` less this item. */
+  after_purchase?: number | null
+  reason?: string | null
+  basis?: WishlistRateBasis | null
+  /** The item's rate; null when it has none (`status` is then `unknown`). */
+  available?: number | null
+}
+
+/** The full price against the card's available credit now, in the card's currency. */
+export interface WishlistCreditCheck {
+  status: WishlistCheckStatus
+  currency?: string | null
+  amount?: number | null
+  available?: number | null
+  limit?: number | null
+  reason?: string | null
+}
+
+/** `GET /wishlist/{id}/outlook`. */
+export interface WishlistOutlook {
+  item_id: number
+  currency: string
+  payment_plan: WishlistPaymentPlan
+  estimated_cost: number
+  installment_months?: number | null
+  monthly_amount?: number | null
+  final_amount?: number | null
+  months: WishlistOutlookMonth[]
+  note?: string | null
+  disposable_check: WishlistDisposableCheck
+  /** Present for an item paid from a credit card account only. */
+  credit_check?: WishlistCreditCheck | null
+  projection_status?: WishlistProjectionStatus | null
+  projection_note?: string | null
 }
 
 // ─── Shared Response Wrappers ─────────────────────────────────────────────────
@@ -864,6 +1190,16 @@ export interface PaginatedResponse<T> {
   items: T[]
   total: number
   has_more: boolean
+}
+
+/**
+ * GET /allocations/{id}/transactions: the rows one budget window counts, newest first
+ * (date, then id), paged like GET /transactions. `currency_subtotals` is each currency's
+ * signed net before conversion; `converted_total` equals the window's `spent` on every page.
+ */
+export interface BudgetTransactionPage extends PaginatedResponse<BudgetTransaction> {
+  currency_subtotals: Record<string, number>
+  converted_total: number
 }
 
 /** A balance-history row the caller sees in full (`full` or `shared_full`). */
@@ -1216,6 +1552,13 @@ export interface CashflowTimelineEvent extends Partial<Omit<Estimate, 'unconvert
    * `timelineEventAccountLabel`.
    */
   accounts?: TimelineEventAccount[]
+  /**
+   * The card, loan or spending wallet the event pays into, which no cash leg names:
+   * a planned or recurring transfer into one, a statement (its card) or a loan payable
+   * (its loan). Null for every other event, and for a destination outside the caller's
+   * scope (an inactive wallet, say). The API sends it on every full event.
+   */
+  to_account?: TimelineEventDestination | null
 }
 
 /**
@@ -1226,6 +1569,13 @@ export interface TimelineEventAccount {
   account_id: number | null
   account_name: string | null
   amount: number
+  currency: CurrencyCode | null
+}
+
+/** The card, loan or spending wallet a full timeline event pays into, in its own currency. */
+export interface TimelineEventDestination {
+  account_id: number
+  account_name: string
   currency: CurrencyCode | null
 }
 
@@ -1652,6 +2002,26 @@ export interface AutopayDueRow {
   state: InstallmentAutoPostState
   /** Why the payment did not post (`insufficient_funds`, `possible_duplicate`, ...); null when nothing holds it. */
   block_reason: string | null
+  /**
+   * Loan rows only (absent on a cash row): the planned payment that holds the loan back, when `block_reason` is
+   * `planned_payment` and the caller can see that row; null otherwise.
+   */
+  blocking_payment?: AutopayBlockingPayment | null
+}
+
+/** The pending transfer into a loan that holds its autopay back (`AutopayDueRow.blocking_payment`). */
+export interface AutopayBlockingPayment {
+  /** The transaction's id, which Transactions opens with `?edit=<id>`. */
+  id: number
+  description: string
+  /** What it moves (amount and fee), in `currency`. */
+  amount: number
+  currency: CurrencyCode
+  /** Its day (`YYYY-MM-DD`). */
+  date: string
+  source_account_name: string
+  /** How many other planned payments the caller can see hold the same due date. */
+  others: number
 }
 
 /** A recurring card expense with occurrences nobody recorded. */
@@ -2085,8 +2455,30 @@ export interface MinimumDue {
   } | null
 }
 
+/** A statement that closed on another day than the card's usual close day. */
+export interface StatementCloseOverride {
+  /** The month the statement closes in (`YYYY-MM`). */
+  month: string
+  /** The actual close (`YYYY-MM-DD`), in the same month and within 7 days of the usual close. */
+  close: string
+}
+
+/** The period and date-source fields of a statement or the open cycle. */
+export interface StatementPeriodFields {
+  /** The first day of the statement's period (`YYYY-MM-DD`). */
+  period_start: string
+  /** The period's first day when the previous close is the usual one. */
+  usual_start: string
+  /** The close on the card's usual close day for this statement's month. */
+  usual_close: string
+  /** True when `close_date` is not `usual_close`. */
+  close_overridden: boolean
+  /** True when `period_start` is not `usual_start`. */
+  start_overridden: boolean
+}
+
 /** One closed statement of a card. */
-export interface StatementDue {
+export interface StatementDue extends StatementPeriodFields {
   close_date: string
   /** The due printed on the statement when one was entered (`due_overridden`), else `computed_due_date`. */
   due_date: string
@@ -2106,6 +2498,12 @@ export interface StatementDue {
   unposted_installments: number
   /** Of those, the months the caller's Post now would record. */
   unposted_postable: number
+  /**
+   * Present (true) only on a statement listed for its moved dates alone: it closes before the
+   * card's first recorded statement, so it has no total, nothing owed and no minimum, and it is
+   * never the statement to pay.
+   */
+  dates_only?: boolean
 }
 
 /** The months of a card's reviewed installments that sit on closed cycles but are not posted. */
@@ -2129,12 +2527,12 @@ export interface CardCreditDetail {
   /** The six most recent closed statements plus any older one still owed, oldest first. */
   statements: StatementDue[]
   /** The cycle open today; `due_date` and the override fields as on `StatementDue`. */
-  open_cycle: {
+  open_cycle: ({
     close_date: string
     due_date: string
     due_overridden: boolean
     computed_due_date: string
-  } | null
+  } & StatementPeriodFields) | null
   /** Present even when `statements` is empty; null when no installment month is unposted. */
   unposted: CardUnposted | null
 }
@@ -2258,9 +2656,11 @@ export interface DashboardSnapshot {
     name: string
     cost: number
     priority: WishlistItemPriority
-    /** Null when the projection has no row for the item's currency; `note` says so. */
+    /** Null unless `projection_status` is `dated`; `note` says why. */
     affordable_by: string | null
     note: string | null
+    projection_status?: WishlistProjectionStatus | null
+    projection_note?: string | null
   }>
   /** Pooled projection cash (card balances are owed, not held). */
   /** The default currency's pooled projection cash; see `balances.by_currency`. */
@@ -2474,4 +2874,76 @@ export interface QuickBalances {
   pinned: boolean
   max_tiles: number
   tiles: QuickBalanceTile[]
+}
+
+/**
+ * POST /cards/{id}/statements/{close_date}/dates: the printed start and close of a statement.
+ * An omitted field is unchanged; null goes back to the usual date. `dry_run` previews
+ * without saving; `accept_history_shift` lets a save move rows of reconciled or paid statements.
+ */
+export interface StatementDatesInput {
+  start?: string | null
+  close?: string | null
+  dry_run: boolean
+  accept_history_shift: boolean
+}
+
+/** One statement's figures before and after a dates change. */
+export interface StatementDatesStatement {
+  close_before: string
+  close_after: string
+  period_start_before: string
+  period_start_after: string
+  total_before: number
+  total_after: number
+  line_count_before: number
+  line_count_after: number
+  reconciled: boolean
+  paid: boolean
+  /** True when this statement is reconciled or paid and would hold other rows or another total. */
+  needs_acknowledgement: boolean
+}
+
+/** A transaction that moves from one statement to another. */
+export interface StatementDatesMovedRow {
+  transaction_id: number
+  /** The transaction's day (`YYYY-MM-DD`). */
+  day: string
+  description: string
+  /** In the card's currency; null for a foreign charge with no stored rate (see `original_*`). */
+  amount: number | null
+  /** The charge in its own currency; set only when `amount` is null. */
+  original_amount?: number | null
+  original_currency?: string | null
+  from_close: string
+  to_close: string
+}
+
+/** An installment row whose date follows a moved close. */
+export interface StatementDatesRedatedRow {
+  transaction_id: number
+  old_date: string
+  new_date: string
+}
+
+/** Response of the statement dates endpoint (a preview or a save). */
+export interface StatementDatesReport {
+  card_id: number
+  dry_run: boolean
+  changed: boolean
+  refused: boolean
+  reasons: string[]
+  close_date_before: string
+  close_date_after: string
+  period_start: string
+  usual_start: string
+  usual_close: string
+  statements: StatementDatesStatement[]
+  moved_rows: StatementDatesMovedRow[]
+  redated_installment_rows: StatementDatesRedatedRow[]
+  /** How many printed dues, minimum dues and reconciliations move with their statement. */
+  rekeyed: { due: number; minimum: number; reconciliation: number }
+  /** True when saving needs the user's acknowledgement of changes to reconciled or paid statements. */
+  needs_acknowledgement: boolean
+  history_shift_accepted: boolean
 }

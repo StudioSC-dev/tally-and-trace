@@ -51,7 +51,14 @@ run's, or an unbalanced diff refuses the apply (409) before anything is written.
   ``original_amount``/``original_currency`` (and the ``exchange_rate`` between
   them) as a posted foreign create stores them;
 - ``unpost``: ``apply_transaction_update`` with ``is_posted`` False. A row linked
-  to a recurring entry is refused (see ``LINKED_UNPOST``).
+  to a recurring entry is also unlinked from it, as ``unpost_plan`` decides
+  (STU-761): the latest recorded payment of a capped installment is given back
+  (``_give_back``: one more payment left, ``next_occurrence`` back on its
+  occurrence, a completed installment active again, auto-post off); a row of any
+  other recurring entry but a transfer is unlinked with its schedule untouched;
+  any other installment row, and a recurring transfer's, is refused. The entries
+  those rows are linked to are locked after the budget locks and before the rows
+  (``core/locking.py``), and the fingerprint covers what each such unpost does.
 
 Any refusal from a write path refuses the whole apply with its reason (409) and
 writes nothing.
@@ -75,7 +82,7 @@ the same apply (``_apply`` with ``ACCOUNT``) over the account's rows; what diffe
 
 - Which statement: the period the header gives, ``period_start`` through
   ``period_end``; it must have ended (before Manila's today). Only a savings,
-  checking or e-wallet account (400 otherwise; a card's names the card route).
+  checking, e-wallet or cash account (400 otherwise; a card's names the card route).
 - Rows (``load_account``): every row touching the account, whoever entered them
   (as ``GET /accounts/{id}/balance`` reads them), each by its effect on this
   account (``account_side``): a debit or credit on it by its amount; a transfer out
@@ -86,13 +93,24 @@ the same apply (``_apply`` with ``ACCOUNT``) over the account's rows; what diffe
   is placed by its own ``transaction_date``: cycle rows are the posted rows in the
   period; candidates the posted rows in the period of the same length either side
   and the unposted rows dated on or before the end of the one after.
-- A transfer is one row on both accounts' statements. It is matched like any row
-  and keeps its dates (``RowRecord.keeps_dates``); any write to it (its amount,
-  posting or unposting it) is refused (``TRANSFER_CHANGE``), since it would change
-  the other account too, and so is a ``create`` whose possible duplicate is a
-  transfer (``TRANSFER_DUPLICATE``): the line is most likely that transfer, dated
-  off the period. A row linked to a recurring entry is refused unposting
-  (``LINKED_UNPOST``), as on a card.
+- A transfer is one row on both accounts' statements (STU-774): the statement wins
+  on it as on any row, and the other account's balance follows. ``_row_update``
+  writes this account's side: out of it, ``amount`` is the line less the fee (kept;
+  409 below it); into it, ``amount`` is the line between accounts in one currency,
+  else ``received_amount``. In the period it keeps its dates; moved in from outside
+  it, it takes the line's ``transaction_date`` (one date: both sides move) and keeps
+  ``posting_date``. Refused (409) before anything is written:
+  a write that would change a statement the other account has reconciled
+  (``check_transfer_reconciled``; a card's by its current closing day); unposting a
+  transfer when a line the diff creates, of its kind, is within a day of it
+  (``TRANSFER_UNPOST_NEAR``: the line may be it); and changing a transfer out of the
+  account with a fee to a line equal to its amount without the fee
+  (``TRANSFER_FEE_APART``: the bank printed the fee apart). A transfer out of the
+  account carries its fee (``RowRecord.fee``), so a posted one may be matched to an
+  amount line and a fee line (the fee pairing, ``statement_reconcile``), which writes
+  nothing. A row linked to a recurring entry is refused unposting (``LINKED_UNPOST``):
+  the un-record a card's unpost does is not done here. The card route has none of these
+  transfer rules.
 - No header writes.
 - Verify (``verify_account``): after the writes, the posted rows in the period
   must add up to the statement's change (``opening_balance`` plus them is the
@@ -106,7 +124,10 @@ the same apply (``_apply`` with ``ACCOUNT``) over the account's rows; what diffe
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import hashlib
+import json
+from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -122,8 +143,9 @@ from app.core import locking
 from app.core.access import (
     MANAGE_ROLES, NONE, get_account_or_404, role_map, viewable_account_ids,
 )
-from app.core.time import manila_day, manila_midnight, manila_today
+from app.core.time import manila_day, manila_midnight, manila_today, utc_now
 from app.models.account import Account, AccountType
+from app.models.budget_entry import BudgetEntry
 from app.models.card_statement_due_override import CardStatementDueOverride
 from app.models.card_statement_minimum import CardStatementMinimum
 from app.models.statement_reconciliation import (
@@ -132,9 +154,12 @@ from app.models.statement_reconciliation import (
 from app.models.transaction import Transaction, TransactionType, transfer_sides
 from app.models.user import CurrencyType, User
 from app.schemas.statement_reconcile import AccountStatement, BankStatement, StatementLine
+from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
+from app.services.recurring_kinds import is_capped
 from app.services.statements import (
-    _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_due_overrides,
+    _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_close_overrides,
+    load_due_overrides,
     normalise_lines, resolve_cycle_fields, statement_close, statement_day, statement_lines,
     statement_summaries,
 )
@@ -144,17 +169,27 @@ CLOSING_DAY = ("This statement closes on {statement}, but this card's cycle clos
 # A statement closing at most this many days from one of the card's closes is that
 # statement with the closing day moved (refused as such); farther, it is not the card's.
 NEAR_CLOSE_DAYS = 7
-ACCOUNT_TYPES = (AccountType.SAVINGS, AccountType.CHECKING, AccountType.E_WALLET)
+ACCOUNT_TYPES = (AccountType.SAVINGS, AccountType.CHECKING, AccountType.E_WALLET,
+                 AccountType.CASH)
 CARD_ROUTE = ("This is a credit card: reconcile its statement with "
               "POST /cards/{account}/statements/reconcile")
-NOT_A_BANK_ACCOUNT = "Only a savings, checking or e-wallet account's statement is reconciled here"
-TRANSFER_CHANGE = ("Row {row} is a transfer between accounts {source} and {destination}: "
-                   "changing it here would change both; edit the transfer and run the dry "
-                   "run again")
-TRANSFER_DUPLICATE = ("Line {line} may be transfer row {row}, whose date keeps it off this "
-                      "period; change the transfer's date and run the dry run again")
+NOT_A_BANK_ACCOUNT = ("Only a savings, checking, e-wallet or cash account's statement is "
+                      "reconciled here")
+TRANSFER_RECONCILED = ("Row {row} is a transfer with account {other}, whose statement {statement} "
+                       "is reconciled: changing it here would change that statement")
+TRANSFER_UNPOST_NEAR = ("Row {row} is a transfer and line {line} may be it; edit the transfer "
+                        "or the statement and run the dry run again")
+TRANSFER_FEE_APART = ("Line {line} is transfer {row}'s amount without its fee {fee}; its fee "
+                      "line was not found within a day of it")
 LINKED_UNPOST = ("Row {row} is linked to a recurring entry: unposting it here would leave "
                  "the entry's paid count and schedule as they are")
+NOT_LATEST = ("Row {row} is a payment of installment {entry} but not its latest one: only "
+              "the latest payment can be given back here; handle this row by hand and run "
+              "the dry run again")
+LINKED_BY_HAND = ("Row {row} was linked to installment {entry} by hand, not recorded as one "
+                  "of its payments: handle this row by hand and run the dry run again")
+# What unposting a row linked to a recurring entry does on a card (STU-761).
+UNRECORD, UNLINK, REFUSE = "unrecord", "unlink", "refuse"
 
 
 def managed_card(db: Session, user: User, account_id: int) -> Account:
@@ -188,7 +223,8 @@ def store_due_override(db: Session, card: Account, close: date, due: date,
     overrides = load_due_overrides(db, [card.id])[card.id]
     if due <= close:
         raise HTTPException(status_code=422, detail="The due date must be after the close")
-    if not due_in_order(card, close, {**overrides, close: due}):
+    if not due_in_order(card, close, {**overrides, close: due},
+                        closes=load_close_overrides(db, [card.id])[card.id]):
         raise HTTPException(
             status_code=422,
             detail="The due date must fall between the previous and the next statement's "
@@ -213,6 +249,33 @@ class Loaded:
     payments: List[sr.RowRecord]
     # Every line-item row read (cycle and candidates), by id.
     rows: Dict[int, Transaction] = field(default_factory=dict)
+    # The recurring entries those rows are linked to, by id (a card's only).
+    entries: Dict[int, "LinkedEntry"] = field(default_factory=dict)
+
+
+@dataclass
+class LinkedEntry:
+    """A recurring entry linked to a row read, and the ids of its linked rows on its
+    latest linked day (``coalesce(occurrence_date, transaction_date)``, the day
+    ``forecast.linked_transactions`` gives a row; the entry owner's rows)."""
+    entry: BudgetEntry
+    latest: Tuple[int, ...]
+
+
+def linked_entries(db: Session, rows: Dict[int, Transaction]) -> Dict[int, LinkedEntry]:
+    """``LinkedEntry`` for every entry a row in ``rows`` is linked to."""
+    ids = sorted({t.budget_entry_id for t in rows.values() if t.budget_entry_id is not None})
+    out: Dict[int, LinkedEntry] = {}
+    if not ids:
+        return out
+    for entry in db.query(BudgetEntry).filter(BudgetEntry.id.in_(ids)).order_by(BudgetEntry.id):
+        days = [(txn_id, day.date()) for txn_id, day in db.query(
+            Transaction.id, func.coalesce(Transaction.occurrence_date, Transaction.transaction_date))
+            .filter(Transaction.budget_entry_id == entry.id,
+                    Transaction.user_id == entry.user_id)]
+        last = max((day for _, day in days), default=None)
+        out[entry.id] = LinkedEntry(entry, tuple(sorted(i for i, day in days if day == last)))
+    return out
 
 
 def statement_view(db: Session, card: Account, statement: BankStatement) -> sr.AppStatementView:
@@ -221,10 +284,11 @@ def statement_view(db: Session, card: Account, statement: BankStatement) -> sr.A
     if resolve_cycle_fields(card) is None:
         raise HTTPException(status_code=400,
                             detail="This card has no statement cycle (set its closing day)")
-    close = app_close(card, statement.header.close_date, manila_today())
+    closes = load_close_overrides(db, [card.id])[card.id]
+    close = app_close(card, statement.header.close_date, manila_today(), closes=closes)
     overrides = load_due_overrides(db, [card.id])[card.id]
     cycle = next(iter_cycles_from(card, close, datetime.min, through=close,
-                                  due_overrides=overrides))
+                                  due_overrides=overrides, closes=closes))
     minimum = (db.query(CardStatementMinimum.amount)
                .filter(CardStatementMinimum.account_id == card.id,
                        CardStatementMinimum.statement_close == close).scalar())
@@ -233,8 +297,10 @@ def statement_view(db: Session, card: Account, statement: BankStatement) -> sr.A
         minimum_due=Decimal(minimum) if minimum is not None else None)
 
 
-def app_close(card: Account, stated: date, today: date) -> date:
-    """The card's close that a statement closing on ``stated`` is compared with.
+def app_close(card: Account, stated: date, today: date, *, closes) -> date:
+    """The card's close that a statement closing on ``stated`` is compared with,
+    among its actual closes (``closes``, its ``statements.load_close_overrides``
+    entry).
 
     - ``stated`` on or after ``today``: 422, the statement has not closed.
     - ``stated`` a close of the card: that close, 422 unless it is before ``today``.
@@ -245,23 +311,26 @@ def app_close(card: Account, stated: date, today: date) -> date:
     not_closed = HTTPException(status_code=422, detail="Not a closed statement of this card")
     if stated >= today:
         raise not_closed
-    following = statement_close(card, stated)
+    following = statement_close(card, stated, closes=closes)
     if following == stated:
         return stated
-    # One close a month: the one before ``following`` is in the month before it.
+    # One close a month (a moved close stays in its month): the one before
+    # ``following`` is in the month before it.
     previous = statement_close(
-        card, (following.replace(day=1) - timedelta(days=1)).replace(day=1))
+        card, (following.replace(day=1) - timedelta(days=1)).replace(day=1), closes=closes)
     nearest = min((previous, following), key=lambda close: (abs((close - stated).days), close))
     if abs((nearest - stated).days) > NEAR_CLOSE_DAYS:
         raise not_closed
     return nearest
 
 
-def _bounds(card: Account, view: sr.AppStatementView) -> Tuple[date, date]:
-    """``(after, through)``: the window of the statements either side of ``view``'s."""
+def _bounds(card: Account, view: sr.AppStatementView, *, closes) -> Tuple[date, date]:
+    """``(after, through)``: the window of the statements either side of ``view``'s,
+    under the card's actual ``closes``."""
     before = next(iter_cycles_from(card, view.window_start, datetime.min,
-                                   through=view.window_start, due_overrides={}))
-    following = statement_close(card, view.close + timedelta(days=1))
+                                   through=view.window_start, due_overrides={},
+                                   closes=closes))
+    following = statement_close(card, view.close + timedelta(days=1), closes=closes)
     return before["window_start"].date(), following
 
 
@@ -272,7 +341,8 @@ def _kind(line) -> str:
 def load(db: Session, user: User, card: Account, statement: BankStatement, fx) -> Loaded:
     """The card's rows for ``statement`` (see the module docstring)."""
     view = statement_view(db, card, statement)
-    after, through = _bounds(card, view)
+    after, through = _bounds(card, view,
+                             closes=load_close_overrides(db, [card.id])[card.id])
     viewable = viewable_account_ids(db, user)
     by_card, unbilled = _card_rows(db, [card.id], viewable)
     lines, payments = _split_card_rows(card.id, by_card.get(card.id, []), unbilled,
@@ -308,14 +378,88 @@ def load(db: Session, user: User, card: Account, statement: BankStatement, fx) -
             out.payments.append(sr.RowRecord(
                 id=row.id, kind="payment", amount=received, transaction_date=day,
                 posting_date=None, is_posted=bool(row.is_posted), updated_at=row.updated_at))
+    out.entries = linked_entries(db, out.rows)
     return out
 
 
 def diff(loaded: Loaded, statement: BankStatement) -> sr.StatementDiff:
     """``diff_statement`` over ``loaded`` (read through the module, so one patch reaches
-    every caller)."""
-    return sr.diff_statement(statement, loaded.view, loaded.cycle, loaded.candidates,
-                             loaded.payments)
+    every caller). When an ``unpost`` names a row linked to a recurring entry, the
+    fingerprint also covers what that unpost does (``unpost_plan``) and the entry's
+    figures it changes, so an apply refuses when either changed since the dry run."""
+    result = sr.diff_statement(statement, loaded.view, loaded.cycle, loaded.candidates,
+                               loaded.payments)
+    covered = []
+    for txn in _linked_unposts(loaded, result):
+        linked = loaded.entries.get(txn.budget_entry_id)
+        covered.append([txn.id, txn.budget_entry_id, unpost_plan(loaded, txn)[0]] + (
+            [] if linked is None else [
+                linked.entry.max_occurrences, bool(linked.entry.is_active),
+                bool(linked.entry.auto_post_enabled),
+                sr._canon(linked.entry.next_occurrence), sr._canon(linked.entry.updated_at)]))
+    if not covered:
+        return result
+    body = json.dumps({"diff": result.fingerprint, "linked_unposts": covered},
+                      sort_keys=True, separators=(",", ":"))
+    return replace(result, fingerprint=hashlib.sha256(body.encode("utf-8")).hexdigest())
+
+
+def _linked_unposts(loaded: Loaded, result: sr.StatementDiff) -> List[Transaction]:
+    """The rows ``result`` unposts that are linked to a recurring entry, by id."""
+    return [loaded.rows[a.row_id] for a in sorted(
+        (a for a in result.actions if a.kind == "unpost"), key=lambda a: a.row_id)
+        if loaded.rows[a.row_id].budget_entry_id is not None]
+
+
+def unpost_plan(loaded: Loaded, txn: Transaction) -> Tuple[str, Optional[str]]:
+    """What unposting ``txn``, a row linked to a recurring entry, does on a card
+    (STU-761): ``(UNRECORD | UNLINK | REFUSE, the refusal's reason or None)``.
+
+    - A capped installment (``recurring_kinds.is_capped``), when ``txn`` was recorded
+      as one of its payments (``occurrence_date`` set) and is the only linked row on
+      its latest linked day: ``UNRECORD``, the payment is given back (``_give_back``).
+    - Any other row of a capped installment: refused (``LINKED_BY_HAND``,
+      ``NOT_LATEST``).
+    - A recurring transfer, capped or not: refused (``LINKED_UNPOST``).
+    - Any other recurring entry: ``UNLINK``, its schedule untouched.
+    """
+    linked = loaded.entries.get(txn.budget_entry_id)
+    if linked is None or linked.entry.transfer_to_account_id is not None:
+        return REFUSE, LINKED_UNPOST.format(row=txn.id)
+    entry = linked.entry
+    if not is_capped(entry):
+        return UNLINK, None
+    if txn.occurrence_date is None:
+        return REFUSE, LINKED_BY_HAND.format(row=txn.id, entry=entry.id)
+    if linked.latest != (txn.id,):
+        return REFUSE, NOT_LATEST.format(row=txn.id, entry=entry.id)
+    return UNRECORD, None
+
+
+def unpost_note(loaded: Loaded, txn: Transaction) -> str:
+    """What unposting ``txn`` (linked to a recurring entry) does, read before it is
+    done: a note in the dry run's and the apply's answer. No amount."""
+    outcome, reason = unpost_plan(loaded, txn)
+    if outcome == REFUSE:
+        return f"row {txn.id}: unposting it is refused: {reason}"
+    entry = loaded.entries[txn.budget_entry_id].entry
+    if outcome == UNLINK:
+        return (f"row {txn.id}: unposted and unlinked from recurring entry {entry.id}; "
+                "its schedule is unchanged")
+    day = txn.occurrence_date.date().isoformat()
+    text = (f"row {txn.id}: unposted and unlinked from installment {entry.id}; its payment "
+            f"due {day} is given back ({entry.max_occurrences + 1} left, the next due {day})")
+    if not entry.is_active and entry.max_occurrences == 0:
+        text += "; the completed installment is active again"
+    if entry.auto_post_enabled:
+        text += "; auto-post is turned off"
+    return text
+
+
+def unpost_notes(loaded: Loaded, result: sr.StatementDiff) -> List[str]:
+    """A dry run's notes: what each unpost of a row linked to a recurring entry does
+    (``unpost_note``). Writes nothing."""
+    return [unpost_note(loaded, txn) for txn in _linked_unposts(loaded, result)]
 
 
 # --- apply --------------------------------------------------------------------------------
@@ -333,8 +477,11 @@ def _lock(db: Session, user: User, account: Account, loaded: Loaded, kind: "_Kin
     ids = sorted(loaded.rows)
     owners = {user.id} | {owner for (owner,) in db.query(Transaction.user_id)
                           .filter(Transaction.id.in_(ids))} if ids else {user.id}
+    owners |= {linked.entry.user_id for linked in loaded.entries.values()}
     for owner in sorted(owners):
         locking.lock_owner_budgets(db, owner)
+    for entry_id in sorted(loaded.entries):
+        locking.lock_entry(db, entry_id)
     accounts = {account.id}
     for txn_id in ids:
         txn = locking.lock_transaction(db, txn_id)
@@ -349,17 +496,28 @@ def _lock(db: Session, user: User, account: Account, loaded: Loaded, kind: "_Kin
     return account
 
 
-def _row_update(txn: Transaction, action: sr.Action, line: StatementLine) -> dict:
-    """The ``TransactionUpdate`` fields of an ``update``, ``move`` or ``unpost``."""
+def _row_update(db: Session, account: Account, txn: Transaction, action: sr.Action,
+                line: StatementLine) -> dict:
+    """The ``TransactionUpdate`` fields of an ``update``, ``move`` or ``unpost`` on
+    ``account``'s statement. A transfer's amount is written on ``account``'s side: out
+    of it, ``amount`` is the line less the fee; into it, ``amount`` is the line between
+    accounts in one currency, else ``received_amount``."""
     if action.kind == "unpost":
         if txn.budget_entry_id is not None:
             raise _refused(LINKED_UNPOST.format(row=txn.id), row_id=txn.id)
         return {"is_posted": False}
     fields: dict = {}
     transfer = txn.transaction_type == TransactionType.TRANSFER
-    fee = Decimal(str(txn.transfer_fee or 0)) if transfer else Decimal("0")
+    into = transfer and txn.transfer_from_account_id != account.id
+    fee = Decimal(str(txn.transfer_fee or 0)) if transfer and not into else Decimal("0")
     for change in action.changes:
-        if change.field == "amount":
+        if change.field == "amount" and into:
+            source = db.get(Account, txn.transfer_from_account_id)
+            if txn.received_amount is not None or source.currency != account.currency:
+                fields["received_amount"] = float(change.after)
+            else:
+                fields["amount"] = float(change.after)
+        elif change.field == "amount":
             amount = change.after - fee
             if amount < 0:
                 raise _refused(f"Row {txn.id}: the statement's amount is less than its fee",
@@ -428,11 +586,15 @@ class _Kind:
                      result: sr.StatementDiff) -> None:
         """Store the header values the statement differs on."""
 
-    def check_row(self, txn: Transaction, action: sr.Action) -> None:
-        """Refuse an ``update``, ``move`` or ``unpost`` of ``txn`` beyond ``_row_update``'s."""
+    def check_row(self, db: Session, account: Account, txn: Transaction, action: sr.Action,
+                  result: sr.StatementDiff) -> None:
+        """Refuse an ``update``, ``move`` or ``unpost`` of ``txn`` beyond ``_row_update``'s
+        (after the locks; ``result`` is the diff being applied)."""
 
-    def check_create(self, action: sr.Action, loaded: Loaded) -> None:
-        """Refuse a ``create``."""
+    def unpost_linked(self, db: Session, loaded: Loaded, txn: Transaction) -> dict:
+        """The ``TransactionUpdate`` fields that unpost ``txn``, a row linked to a
+        recurring entry, after any write to the entry; refused by default."""
+        raise _refused(LINKED_UNPOST.format(row=txn.id), row_id=txn.id)
 
     def verify(self, db: Session, user: User, account: Account, loaded: Loaded, statement,
                fx) -> List[Transaction]:
@@ -472,6 +634,14 @@ class _Card(_Kind):
                 raise _refused(f"The statement's {header.field} was refused: {exc.detail}",
                                field=header.field)
 
+    def unpost_linked(self, db, loaded, txn):
+        outcome, reason = unpost_plan(loaded, txn)
+        if outcome == REFUSE:
+            raise _refused(reason, row_id=txn.id)
+        if outcome == UNRECORD:
+            _give_back(loaded.entries[txn.budget_entry_id].entry, txn)
+        return {"is_posted": False, "budget_entry_id": None}
+
     def verify(self, db, user, account, loaded, statement, fx):
         return verify(db, user, account, loaded.view.close, statement.line_balance, fx)
 
@@ -480,6 +650,26 @@ class _Card(_Kind):
 
 
 CARD = _Card()
+
+
+def _give_back(entry: BudgetEntry, txn: Transaction) -> None:
+    """Un-record the installment payment ``txn`` stands for (STU-761), the one path
+    that moves a schedule back past a recorded payment: ``max_occurrences`` (the
+    payments left) gains the one ``posting._advance`` used up, ``next_occurrence``
+    returns to that occurrence, a completed installment is active again, and
+    auto-post is turned off as a schedule edit moving the next date earlier turns
+    it off (``routers/budget_entries.py``), so the next run does not post the
+    occurrence again. A plan given back a payment is live again, so it forgets its
+    archive choice (STU-826, ``archive.forget_if_live``). The caller holds the
+    entry's lock; ``txn`` is then unlinked."""
+    if not entry.is_active and entry.max_occurrences == 0:
+        entry.is_active = True
+    entry.max_occurrences += 1
+    entry.next_occurrence = txn.occurrence_date
+    entry.installment_reviewed_at = None
+    entry.auto_post_enabled = False
+    archive_svc.forget_if_live(entry)
+    entry.updated_at = utc_now()
 
 
 def apply(db: Session, user: User, card: Account, statement: BankStatement,
@@ -500,7 +690,7 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
         db.expire_all()  # every row read again, as the locks leave it
         loaded = kind.load(db, user, account, statement, fx)
         result = kind.diff(loaded, statement)
-        if set(loaded.rows) - set(first.rows):
+        if set(loaded.rows) - set(first.rows) or set(loaded.entries) - set(first.entries):
             raise _refused(f"The {kind.noun}'s rows changed while this ran; "
                            "run the dry run again")
         kind.check_view(loaded, statement)
@@ -515,14 +705,20 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
 
         lines = {line.line_no: line for line in statement.lines}
         unposted: List[int] = []
+        notes: List[str] = []
         for action in sorted((a for a in result.actions
                               if a.kind in ("update", "move", "unpost")),
                              key=lambda a: a.row_id):
             txn = loaded.rows[action.row_id]
             line = lines.get(action.line_no)
             try:
-                kind.check_row(txn, action)
-                fields = _row_update(txn, action, line)
+                kind.check_row(db, account, txn, action, result)
+                if action.kind == "unpost" and txn.budget_entry_id is not None:
+                    note = unpost_note(loaded, txn)
+                    fields = kind.unpost_linked(db, loaded, txn)
+                    notes.append(note)
+                else:
+                    fields = _row_update(db, account, txn, action, line)
                 apply_transaction_update(db, user, txn, TransactionUpdate(**fields))
             except HTTPException as exc:
                 if isinstance(exc.detail, dict):
@@ -536,11 +732,9 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
                 unposted.append(txn.id)
 
         created: Dict[int, int] = {}
-        notes: List[str] = []
         for action in sorted((a for a in result.actions if a.kind == "create"),
                              key=lambda a: a.line_no):
             new, line = action.new_row, lines[action.line_no]
-            kind.check_create(action, loaded)
             if action.possible_duplicate_of is not None:
                 notes.append(f"line {action.line_no}: may duplicate recurring row "
                              f"{action.possible_duplicate_of}, whose date keeps it off this "
@@ -631,8 +825,8 @@ def reconciled_closes(db: Session, card_id: int) -> Dict[date, datetime]:
 # --- a savings, checking or e-wallet statement (STU-753) ---------------------------------
 
 def check_bank_account(account: Account) -> None:
-    """400 unless ``account`` is a savings, checking or e-wallet account; a card's
-    refusal names the card route."""
+    """400 unless ``account`` is a savings, checking, e-wallet or cash account; a
+    card's refusal names the card route."""
     if account.account_type == AccountType.CREDIT:
         raise HTTPException(status_code=400, detail=CARD_ROUTE.format(account=account.id))
     if account.account_type not in ACCOUNT_TYPES:
@@ -701,11 +895,13 @@ def load_account(db: Session, user: User, account: Account, statement: AccountSt
         kind, amount = side if transfer else (side[0], amount_of(txn))
         own = txn.transaction_date.date()
         posted = bool(txn.is_posted)
+        source = transfer and txn.transfer_from_account_id == account.id
         record = sr.RowRecord(
             id=txn.id, kind=kind, amount=amount, transaction_date=own,
             posting_date=manila_day(txn.posting_date) if txn.posting_date else None,
             is_posted=posted, updated_at=txn.updated_at, budget_entry_id=txn.budget_entry_id,
-            keeps_dates=transfer)
+            keeps_posting_date=transfer,
+            fee=Decimal(str(txn.transfer_fee or 0)) if source else None)
         if posted:
             if view.window_start < own <= view.close:
                 out.cycle.append(record)
@@ -787,6 +983,59 @@ def _record_account(db: Session, user: User, account: Account,
             .populate_existing().one())
 
 
+def _day_on(other: Account, txn: Transaction, when: datetime) -> date:
+    """The day a posted transfer dated ``when`` counts on ``other``: a card's
+    ``statement_day`` for a cash advance out of it, else its own day."""
+    if other.account_type == AccountType.CREDIT and txn.transfer_from_account_id == other.id:
+        return statement_day(SimpleNamespace(transaction_date=when, is_posted=True,
+                                             posting_date=txn.posting_date), manila_today())
+    return when.date()
+
+
+def _reconciled_on(db: Session, other: Account, day: date) -> Optional[str]:
+    """``other``'s reconciled statement holding ``day``, named; None when there is none.
+    A card's is found by its actual closes (``statement_close``)."""
+    if other.account_type == AccountType.CREDIT:
+        close = statement_close(other, day,
+                                closes=load_close_overrides(db, [other.id])[other.id])
+        if close is not None and close in reconciled_closes(db, other.id):
+            return f"closing {close.isoformat()}"
+        return None
+    found = (db.query(AccountStatementReconciliation)
+             .filter(AccountStatementReconciliation.account_id == other.id,
+                     AccountStatementReconciliation.period_start <= day,
+                     AccountStatementReconciliation.period_end >= day).first())
+    return (f"for {found.period_start.isoformat()} to {found.period_end.isoformat()}"
+            if found is not None else None)
+
+
+def check_transfer_reconciled(db: Session, account: Account, txn: Transaction,
+                              action: sr.Action) -> None:
+    """409 when a write to transfer ``txn`` would change a statement its other account
+    has reconciled: one holding the day it counts on there before the write (when
+    posted) or after it (when the write posts or re-dates it)."""
+    if txn.transaction_type != TransactionType.TRANSFER:
+        return
+    other_id = (txn.transfer_to_account_id if txn.transfer_from_account_id == account.id
+                else txn.transfer_from_account_id)
+    other = db.get(Account, other_id) if other_id and other_id != account.id else None
+    if other is None:
+        return
+    days = []
+    if txn.is_posted:
+        days.append(_day_on(other, txn, txn.transaction_date))
+    new_date = next((c.after for c in action.changes if c.field == "transaction_date"), None)
+    if action.kind != "unpost" and (new_date is not None or not txn.is_posted):
+        days.append(_day_on(other, txn, _midnight(new_date) if new_date is not None
+                            else txn.transaction_date))
+    for day in days:
+        statement = _reconciled_on(db, other, day)
+        if statement is not None:
+            raise _refused(TRANSFER_RECONCILED.format(row=txn.id, other=other.id,
+                                                      statement=statement),
+                           row_id=txn.id, line_no=action.line_no, account_id=other.id)
+
+
 class _BankAccount(_Kind):
     noun = "account"
 
@@ -799,17 +1048,27 @@ class _BankAccount(_Kind):
     def check_account(self, account):
         check_bank_account(account)
 
-    def check_row(self, txn, action):
-        if txn.transaction_type == TransactionType.TRANSFER:
-            raise _refused(TRANSFER_CHANGE.format(
-                row=txn.id, source=txn.transfer_from_account_id,
-                destination=txn.transfer_to_account_id), row_id=txn.id, line_no=action.line_no)
-
-    def check_create(self, action, loaded):
-        duplicate = loaded.rows.get(action.possible_duplicate_of)
-        if duplicate is not None and duplicate.transaction_type == TransactionType.TRANSFER:
-            raise _refused(TRANSFER_DUPLICATE.format(line=action.line_no, row=duplicate.id),
-                           line_no=action.line_no, row_id=duplicate.id)
+    def check_row(self, db, account, txn, action, result):
+        check_transfer_reconciled(db, account, txn, action)
+        if txn.transaction_type != TransactionType.TRANSFER:
+            return
+        if action.kind == "unpost":
+            kind = account_side(txn, account.id)[0]
+            own = txn.transaction_date.date()
+            near = sorted(a.line_no for a in result.actions
+                          if a.kind == "create" and a.new_row.kind == kind
+                          and abs((a.new_row.transaction_date - own).days) <= 1)
+            if near:
+                raise _refused(TRANSFER_UNPOST_NEAR.format(row=txn.id, line=near[0]),
+                               row_id=txn.id, line_no=near[0])
+            return
+        fee = Decimal(str(txn.transfer_fee or 0))
+        amount = next((c.after for c in action.changes if c.field == "amount"), None)
+        if (txn.transfer_from_account_id == account.id and fee > 0 and amount is not None
+                and amount == Decimal(str(txn.amount))):
+            raise _refused(TRANSFER_FEE_APART.format(line=action.line_no, row=txn.id,
+                                                     fee=f"{fee:.2f}"),
+                           row_id=txn.id, line_no=action.line_no)
 
     def verify(self, db, user, account, loaded, statement, fx):
         return verify_account(db, account, statement)

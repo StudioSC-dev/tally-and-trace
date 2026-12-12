@@ -2,7 +2,7 @@ import { LoadingLine } from './Loading'
 import { useState } from 'react'
 import { movedText, RECORD_DATE_MIN, recordDateError, recordDateMax } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from './PickerOptGroups'
+import { AccountSelect } from './AccountSelect'
 import {
   Account,
   useGetLoanScheduleQuery,
@@ -13,6 +13,9 @@ import { formatCurrency, CurrencyCode } from '../utils/currency'
 import { ForceDateDialog } from './ForceDateDialog'
 import { SettlementControl } from './SettlementControl'
 import type { ForceDateTarget } from './ForceDateDialog'
+import { Button } from './Button'
+import { StatCell, StatSection } from './AccountStatCells'
+import { balanceClass, formatBalance } from '../utils/amount'
 
 /** A calendar date (YYYY-MM-DD) shown without a timezone shift. */
 const formatDueDate = (value: string): string => {
@@ -69,6 +72,51 @@ export function LoanSummary({ account }: { account: Account }) {
 }
 
 /**
+ * The Accounts list's loan section: Owed (red), Payments left and Next due from GET loan-schedule, as stat cells.
+ * While the schedule loads, after the request fails, or when the caller cannot view it, the account balance is the
+ * section's only figure, with the loading or error line where one applies.
+ */
+export function LoanFigures({ account }: { account: Account }) {
+  const canView = account.permissions.can_view_details
+  const { data: schedule, isLoading, isError } = useGetLoanScheduleQuery(account.id, { skip: !canView })
+  const currency = account.currency as CurrencyCode
+
+  if (!canView || isLoading || isError || !schedule) {
+    return (
+      <StatSection className="space-y-2" testId="loan-section">
+        <dl>
+          <StatCell label="Balance" cell="balance" testId="account-balance" figureClass={balanceClass(account.balance)}>
+            {formatBalance(account.balance, currency)}
+          </StatCell>
+        </dl>
+        {canView && isLoading && <LoadingLine size="xs">Loading loan details...</LoadingLine>}
+        {canView && !isLoading && (isError || !schedule) && <p className="text-xs text-muted">Loan details unavailable.</p>}
+      </StatSection>
+    )
+  }
+
+  return (
+    <StatSection testId="loan-section">
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
+        <StatCell label="Owed" cell="owed" testId="loan-owed" figureClass="text-danger">
+          {formatCurrency(schedule.owed, currency)}
+        </StatCell>
+        <StatCell label="Payments left" cell="payments-left" testId="loan-payments-left">
+          {schedule.payments_left ?? 'Open-ended'}
+        </StatCell>
+        <StatCell label="Next due" cell="next-due" testId="loan-next-due">
+          {schedule.next_due_date
+            ? schedule.view === 'full' && schedule.next_due_effective_date && schedule.next_due_effective_date !== schedule.next_due_date
+              ? formatDueDate(schedule.next_due_effective_date)
+              : formatDueDate(schedule.next_due_date)
+            : 'Not set'}
+        </StatCell>
+      </dl>
+    </StatSection>
+  )
+}
+
+/**
  * Autopay or manual for a loan. The flag is an owner's or admin's: an editor's schedule
  * carries it as null (and the API answers 404), so the control is not rendered for them.
  */
@@ -119,14 +167,13 @@ export function LoanDueDates({ account }: { account: Account }) {
               {row.amount != null && <p className="text-xs text-muted">{formatCurrency(row.amount, currency)}</p>}
             </div>
             {canChange && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setTarget({ kind: 'loan', id: account.id, name: account.name, occurrenceDate: row.day, effectiveDate: row.effective })}
-                className="btn-secondary focus-ring"
                 data-testid="loan-change-date"
               >
                 Change date
-              </button>
+              </Button>
             )}
           </li>
         ))}
@@ -171,6 +218,8 @@ export function LoanActions({
   const [recordPrepayment, { isLoading: isPrepaying }] = useRecordLoanPrepaymentMutation()
   const [mode, setMode] = useState<Mode>(null)
   const [error, setError] = useState<string | null>(null)
+  // The From account's own message: a native bubble can't attach to the dropdown's button, so an empty field stops the save here.
+  const [fromError, setFromError] = useState<string | null>(null)
   const [form, setForm] = useState({
     amount: '',
     principal: '',
@@ -184,6 +233,7 @@ export function LoanActions({
 
   const open = (next: Exclude<Mode, null>) => {
     setError(null)
+    setFromError(null)
     setForm({
       amount: '',
       principal: '',
@@ -196,17 +246,25 @@ export function LoanActions({
   }
 
   const optionalNumber = (value: string) => (value.trim() === '' ? undefined : Number(value))
+  // The payer as the dropdown offers it: one a refresh made ineligible counts as none, as the native select's empty option did.
+  const fromAccountId = eligibleFunding.some((a) => a.id === form.from_account_id) ? form.from_account_id : undefined
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
+    if (fromAccountId === undefined) {
+      setFromError('Choose an account')
+      event.currentTarget.querySelector<HTMLElement>('[data-field="from_account_id"]')?.focus()
+      return
+    }
+    setFromError(null)
     const dateError = recordDateError(form.date)
     if (dateError) {
       setError(dateError)
       return
     }
     const common = {
-      from_account_id: form.from_account_id,
+      from_account_id: fromAccountId,
       transaction_date: form.date ? `${form.date}T00:00:00` : undefined,
       is_posted: form.is_posted,
     }
@@ -234,23 +292,43 @@ export function LoanActions({
     }
   }
 
+  // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
+  // on the Save press, before the browser's. Only a field above it that fails its own check still goes first.
+  const checkFromFirst = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (fromAccountId !== undefined) return
+    const formEl = event.currentTarget.form
+    const from = formEl?.querySelector<HTMLElement>('[data-field="from_account_id"]')
+    if (!formEl || !from) return
+    const earlierInvalid = Array.from(formEl.elements).some(
+      (el) =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) &&
+        el.willValidate &&
+        !el.validity.valid &&
+        (el.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    )
+    if (earlierInvalid) return
+    event.preventDefault()
+    setError(null)
+    setFromError('Choose an account')
+    from.focus()
+  }
+
   const proposed = schedule?.proposed_split
 
   return (
     <div className="space-y-3 border border-line p-4">
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => open('payment')} className="btn-primary focus-ring">
+        <Button variant="primary" onClick={() => open('payment')}>
           Record payment
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
           onClick={() => open('prepayment')}
           disabled={!schedule || isFixed}
           title={isFixed ? 'A fixed loan follows the bank’s schedule: no extra principal' : undefined}
-          className="btn-secondary focus-ring disabled:opacity-50"
         >
           Extra principal
-        </button>
+        </Button>
       </div>
       {isFixed && (
         <p className="text-xs text-muted">Extra principal is not available on a fixed loan.</p>
@@ -316,16 +394,26 @@ export function LoanActions({
             </>
           )}
           <div>
-            <label className="label">From account</label>
-            <select
-              value={form.from_account_id ?? ''}
-              onChange={(e) => setForm({ ...form, from_account_id: parseInt(e.target.value) || undefined })}
-              className="select-field focus-ring"
-              required
-            >
-              <option value="">Select account</option>
-              <PickerOptGroups groups={accountPickerGroups(eligibleFunding)} />
-            </select>
+            <label className="label" id="loan-from-label">From account</label>
+            <AccountSelect
+              groups={accountPickerGroups(eligibleFunding)}
+              value={fromAccountId}
+              onChange={(id) => {
+                setForm({ ...form, from_account_id: id === undefined ? undefined : Number(id) })
+                setFromError(null)
+              }}
+              label="From account"
+              labelledBy="loan-from-label"
+              dataField="from_account_id"
+              describedBy={fromError ? 'loan-from-error' : undefined}
+              invalid={fromError !== null}
+              leading={{ label: 'Select account' }}
+            />
+            {fromError && (
+              <p id="loan-from-error" className="mt-1 text-xs text-danger" role="alert" data-testid="field-error-from_account_id">
+                {fromError}
+              </p>
+            )}
           </div>
           <div>
             <label className="label">Date</label>
@@ -354,12 +442,12 @@ export function LoanActions({
           </label>
           {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           <div className="flex gap-3">
-            <button type="submit" disabled={isPaying || isPrepaying} className="flex-1 btn-primary focus-ring">
+            <Button variant="primary" type="submit" disabled={isPaying || isPrepaying} className="flex-1" onClick={checkFromFirst}>
               {isPaying || isPrepaying ? 'Saving...' : 'Save'}
-            </button>
-            <button type="button" onClick={() => setMode(null)} className="flex-1 btn-secondary focus-ring">
+            </Button>
+            <Button variant="quiet" onClick={() => setMode(null)} className="flex-1">
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       )}

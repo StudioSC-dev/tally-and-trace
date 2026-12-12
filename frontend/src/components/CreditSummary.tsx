@@ -5,8 +5,6 @@ import { formatCurrency } from '../utils/currency'
 interface Props {
   /** `GET /cards/credit` or `card_charges[i].credit`: owner and admin only. */
   credit: CardCredit
-  /** Accounts rows show the headline and the planned-payment flag only. */
-  compact?: boolean
 }
 
 /**
@@ -16,7 +14,7 @@ interface Props {
  * in the next 30 days, which come off on their own dates. A planned payment is a
  * transfer into the card dated after today.
  */
-export function CreditSummary({ credit, compact = false }: Props) {
+export function CreditSummary({ credit }: Props) {
   const { available, withPlanned } = availableCreditText(credit)
   const plannedCharges = plannedChargesText(credit)
   const shared = sharedLimitText(credit)
@@ -27,23 +25,23 @@ export function CreditSummary({ credit, compact = false }: Props) {
   if (missedMonths > 0) holds.push(`${missedMonths} missed ${missedMonths === 1 ? 'month' : 'months'}`)
 
   return (
-    <div className={compact ? 'space-y-0.5' : 'space-y-1'} data-testid="credit-summary">
-      <p className={compact ? 'text-xs font-medium text-ink' : 'text-sm font-semibold text-ink'} data-testid="credit-available">
+    <div className="space-y-1" data-testid="credit-summary">
+      <p className="text-sm font-semibold text-ink" data-testid="credit-available">
         Available {available}
       </p>
-      {!compact && shared && (
+      {shared && (
         <p className="text-xs text-muted" data-testid="credit-shared-limit">{shared}</p>
       )}
       {withPlanned && (
         <p className="text-xs text-info" data-testid="credit-with-planned">{withPlanned}</p>
       )}
-      {!compact && holds.length > 0 && (
+      {holds.length > 0 && (
         <p className="text-xs text-muted" data-testid="credit-held">{holds.join(' · ')}</p>
       )}
-      {!compact && plannedCharges && (
+      {plannedCharges && (
         <p className="text-xs text-muted" data-testid="credit-planned">{plannedCharges}</p>
       )}
-      {!compact && !credit.complete && (
+      {!credit.complete && (
         <p className="text-xs text-warn" data-testid="credit-incomplete">
           Some items could not be counted, so the figure is a ceiling.
         </p>

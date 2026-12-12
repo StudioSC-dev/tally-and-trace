@@ -83,7 +83,7 @@ def _closed_cycles(card, today, count):
     from app.services.statements import iter_cycles_from
 
     cycles = list(iter_cycles_from(card, today - timedelta(days=40 * count), datetime.min,
-                                   through=today, due_overrides={}))
+                                   through=today, due_overrides={}, closes={}))
     return [c for c in cycles if c["close"].date() < today][-count:]
 
 
@@ -219,7 +219,8 @@ def _behind(db, card_id, close):
 
     card = _card(db, card_id)
     db.execute(text("UPDATE card_statement_state SET materialized_through = :t "
-                    "WHERE card_id = :c"), {"t": last_close_before(card, close), "c": card_id})
+                    "WHERE card_id = :c"),
+               {"t": last_close_before(card, close, closes={}), "c": card_id})
     db.commit()
 
 
@@ -331,7 +332,7 @@ def test_a_read_after_a_close_catches_up_once(realistic, sw_db, monkeypatch):
     day = (later + timedelta(hours=8)).date()
     _read(sw_db, card_id, day)
     assert _state(sw_db, card_id).materialized_through == statements_store.last_close_before(
-        _card(sw_db, card_id), day) > first
+        _card(sw_db, card_id), day, closes={}) > first
     assert _good(_verify(sw_db, card_id, day))
 
 

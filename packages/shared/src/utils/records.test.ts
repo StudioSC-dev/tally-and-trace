@@ -3,7 +3,9 @@ import type {
   BudgetEntry, FullTransaction, LimitedEvent, LimitedTransaction, RecordPermissions, SharedFullTransaction,
 } from '../index'
 import { isDetailed, isLimited, isLimitedEvent, isOwnerFull, isSharedFull } from '../index'
-import type { Account, CashflowTimelineEvent, LimitedTimelineEvent, OverflowMove, TimelineEventAccount } from '../index'
+import type {
+  Account, CashflowTimelineEvent, LimitedTimelineEvent, OverflowMove, TimelineEventAccount, TimelineEventDestination,
+} from '../index'
 import {
   entryName, isPinnableAccount, overflowPullsFrom, timelineEventAccountLabel, timelineEventAmount, timelineEventName, transactionDate,
   transactionDescription, upcomingItemAmount,
@@ -196,6 +198,74 @@ describe('timelineEventAccountLabel', () => {
     expect(timelineEventAccountLabel({ ...event, accounts: [leg('A', -1), leg('B', 2), leg(null, 3)] }))
       .toBe('A, B, Unassigned')
     expect(timelineEventAccountLabel({ ...event, accounts: [leg('A', 0), leg('B', 2)] })).toBe('A, B')
+  })
+
+  // STU-807: a payment into a card, loan or spending wallet names where the money goes.
+  const dest = (account_name: string, currency: 'PHP' | 'USD' = 'PHP'): TimelineEventDestination => ({
+    account_id: 9, account_name, currency,
+  })
+
+  it.each([
+    { kind: 'loan (recurring transfer)', source: 'budget_entry', to: 'Car Loan' },
+    { kind: 'wallet (pending transfer)', source: 'transaction', to: 'GCash' },
+    { kind: 'loan (pending transfer)', source: 'transaction', to: 'Car Loan' },
+    { kind: 'loan payable', source: 'loan', to: 'Car Loan' },
+    { kind: 'card statement', source: 'statement', to: 'BDO Amex' },
+  ] as const)('shows payer and destination for a single cash outflow: $kind', ({ source, to }) => {
+    const paid: CashflowTimelineEvent = { ...event, source, accounts: [leg('Security Bank', -3000)], to_account: dest(to) }
+    expect(timelineEventAccountLabel(paid)).toBe(`Security Bank → ${to}`)
+  })
+
+  it('keeps the label of a payable with no single negative cash leg', () => {
+    const payable: CashflowTimelineEvent = { ...event, source: 'loan', to_account: dest('Car Loan') }
+    expect(timelineEventAccountLabel({ ...payable, accounts: [] })).toBe('—')
+    expect(timelineEventAccountLabel({ ...payable, accounts: [leg('Security Bank', 0)] })).toBe('Security Bank')
+    expect(timelineEventAccountLabel({ ...payable, accounts: [leg('A', -1), leg('B', -2)] })).toBe('A, B')
+    const statement: CashflowTimelineEvent = { ...payable, source: 'statement', to_account: dest('BDO Amex') }
+    expect(timelineEventAccountLabel({ ...statement, accounts: [leg('A', -1), leg('B', -2)] })).toBe('A, B')
+  })
+
+  it.each([
+    { kind: 'card', to: 'Card' },
+    { kind: 'wallet', to: 'Wallet' },
+  ] as const)('formats payer and destination currencies: $kind', ({ to }) => {
+    const paid: CashflowTimelineEvent = { ...event, accounts: [leg('Checking', -5800, 'PHP')], to_account: dest(to, 'USD') }
+    expect(timelineEventAccountLabel(paid)).toBe(`Checking (PHP) → ${to} (USD)`)
+  })
+
+  it('shows only the payer when the destination is null', () => {
+    expect(timelineEventAccountLabel({ ...event, accounts: [leg('Checking', -400)], to_account: null })).toBe('Checking')
+    expect(timelineEventAccountLabel({ ...event, accounts: [leg('Checking', -400)] })).toBe('Checking')
+  })
+
+  it('shows the destination in a pinned outflow and keeps the pinned two-leg label', () => {
+    const outflow: CashflowTimelineEvent = { ...event, accounts: [leg('Checking', -1500)], to_account: dest('PHP Card') }
+    expect(timelineEventAccountLabel(outflow)).toBe('Checking → PHP Card')
+    const move: CashflowTimelineEvent = {
+      ...event, type: 'transfer', amount: -2025, accounts: [leg('Checking', -2025), leg('Savings', 2000)], to_account: null,
+    }
+    expect(timelineEventAccountLabel(move)).toBe('Checking → Savings')
+  })
+
+  it('keeps limited-event rendering', () => {
+    expect(timelineEventAccountLabel(limited)).toBe('Joint account')
+    expect(timelineEventAccountLabel({ ...limited, account: null })).toBe('—')
+    const cardPayment: LimitedTimelineEvent = { ...limited, kind: 'card_payment' }
+    expect(timelineEventAccountLabel(cardPayment)).toBe('Joint account')
+  })
+
+  it('keeps account labels outside the new single-outflow case', () => {
+    // An ordinary cash-to-cash transfer, with or without a null destination.
+    const move = [leg('Savings', -2025), leg('Checking', 2000)]
+    expect(timelineEventAccountLabel({ ...event, accounts: move, to_account: null })).toBe('Savings → Checking')
+    expect(timelineEventAccountLabel({ ...event, accounts: move, to_account: dest('Card') })).toBe('Savings → Checking')
+    // Single-leg inflows name their account only.
+    expect(timelineEventAccountLabel({ ...event, amount: 500, accounts: [leg('Checking', 500)], to_account: null })).toBe('Checking')
+    expect(timelineEventAccountLabel({ ...event, amount: 500, accounts: [leg('Checking', 500)], to_account: dest('Card') }))
+      .toBe('Checking')
+    // A single outflow with no destination (an expense) names its account only.
+    expect(timelineEventAccountLabel({ ...event, accounts: [leg('Checking', -500)], to_account: null })).toBe('Checking')
+    expect(timelineEventAccountLabel({ ...event, accounts: [leg(null, -50)], to_account: null })).toBe('Unassigned')
   })
 })
 

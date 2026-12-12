@@ -58,7 +58,7 @@ export function upcomingItemAmount(item: UpcomingItemOrEvent): { amount: number;
 }
 
 /** A timeline leg's account name, or "Unassigned" for a leg with no (visible) account. */
-function legName(leg: TimelineEventAccount, withCurrency: boolean): string {
+function legName(leg: Pick<TimelineEventAccount, 'account_name' | 'currency'>, withCurrency: boolean): string {
   const name = leg.account_name ?? 'Unassigned'
   return withCurrency && leg.currency ? `${name} (${leg.currency})` : name
 }
@@ -67,13 +67,23 @@ function legName(leg: TimelineEventAccount, withCurrency: boolean): string {
  * The timeline's Account column. A limited event names its one account; a full
  * event names its cash legs. A transfer (two legs of opposite sign) reads
  * "From → To", with each side's currency when they differ, so a cross-currency
- * transfer never reads like spending in one row.
+ * transfer never reads like spending in one row. A payment into a card, loan or
+ * spending wallet (one negative cash leg and a `to_account`) reads "From → To" the
+ * same way.
  */
 export function timelineEventAccountLabel(event: CashflowTimelineEvent | LimitedTimelineEvent): string {
   if (event.view === 'limited') return event.account?.name ?? '—'
   const legs = event.accounts ?? []
   if (legs.length === 0) return '—'
-  if (legs.length === 1) return legName(legs[0], false)
+  if (legs.length === 1) {
+    const [out] = legs
+    const into = event.to_account
+    if (into && out.amount < 0) {
+      const mixed = out.currency !== into.currency
+      return `${legName(out, mixed)} → ${legName(into, mixed)}`
+    }
+    return legName(out, false)
+  }
   if (legs.length === 2) {
     const [a, b] = legs
     if (Math.sign(a.amount) * Math.sign(b.amount) < 0) {

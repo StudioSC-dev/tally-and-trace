@@ -196,8 +196,9 @@ async function openTransactions(page) {
 }
 /** Sets a custom range through the page's date inputs (the end first, so the range is never inverted). */
 async function setRange(page, start, end) {
-  const toggle = page.getByRole('button', { name: 'Show filters' })
-  if (await toggle.count()) await toggle.click()
+  // STU-687: one Filters button with aria-expanded opens the filters under the toolbar.
+  const toggle = page.getByRole('button', { name: 'Filters', exact: true })
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   const startInput = page.locator('xpath=//label[normalize-space()="Custom start date"]/following-sibling::input')
   const endInput = page.locator('xpath=//label[normalize-space()="Custom end date"]/following-sibling::input')
   // The screen loader blocks input while a request is in flight: wait for it before each fill.
@@ -215,7 +216,7 @@ async function setRange(page, start, end) {
  */
 const lists = async (page) => {
   const main = await page.evaluate(() => {
-    const nameOf = (a) => a.querySelector('p.text-base')?.textContent.trim() ?? ''
+    const nameOf = (a) => a.querySelector('[data-row-title]')?.textContent.trim() ?? ''
     return [...document.querySelectorAll('article')].filter((a) => !a.closest('[data-testid="due-section"]')).map(nameOf)
   })
   return { main, upcoming: (await readTab(page, 'upcoming')).map((r) => r.name) }
@@ -545,7 +546,7 @@ async function filters(browser) {
   check('(g) unfiltered: all three occurrences', await names(), ['G Gym', 'G Rent', 'G Salary'])
   const base = await tabsSnapshot(page)
   check('(g) the planned row is in Upcoming', base.upcoming.filter((r) => r[2] === 'G Planned').length, 1)
-  await page.getByRole('button', { name: 'Show filters' }).click()
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await waitQuiet(page)
   const reset = async () => {
     await page.getByRole('button', { name: 'Reset filters' }).click()
@@ -919,15 +920,15 @@ async function upcomingTabPlacement(browser) {
 
   const target = await showRow(page, page.locator('[data-testid="due-row"][data-kind="upcoming"]').filter({ hasText: 'M Row 1' }))
   await target.locator('[data-testid="upcoming-transaction"]').click()
-  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Transaction Actions', exact: true }) })
+  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Transaction actions', exact: true }) })
   const modalShown = await modal.waitFor({ timeout: 10000 }).then(() => true, () => false)
   check('(m) tapping a row opens the action modal', modalShown, true)
   if (modalShown) {
     await waitQuiet(page)
     check('(m) tapping a row opens the action modal with Edit, Delete and Post',
-      [await modal.getByRole('button', { name: 'Edit Transaction', exact: true }).count(), await modal.getByRole('button', { name: 'Delete Transaction', exact: true }).count(),
-        await modal.getByRole('button', { name: 'Mark as Posted', exact: true }).count()], [1, 1, 1])
-    await modal.getByRole('button', { name: 'Delete Transaction', exact: true }).click()
+      [await modal.getByRole('button', { name: 'Edit transaction', exact: true }).count(), await modal.getByRole('button', { name: 'Delete transaction', exact: true }).count(),
+        await modal.getByRole('button', { name: 'Mark as posted', exact: true }).count()], [1, 1, 1])
+    await modal.getByRole('button', { name: 'Delete transaction', exact: true }).click()
     const confirm = page.locator('[data-testid="confirm-dialog"]')
     if (await dialogOpened(confirm, '(m) Delete opened the in-app Confirm')) {
       await confirm.locator('[data-testid="confirm-dialog-confirm"]').click()

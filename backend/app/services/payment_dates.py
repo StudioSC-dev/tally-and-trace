@@ -11,11 +11,19 @@ occurrences of a schedule are always a prefix of it and "oldest first" holds.
 A walker extends by the reach, on records that have overrides only, and then
 filters on the effective date, so an occurrence forced into a window is found.
 
+A card's moved statement close (``card_statement_close_overrides``, STU-827) acts
+as a forced date for every card installment charged on the close
+(``recurring_kinds.is_normalised_installment``): its occurrence on the usual close
+of that month is effective on the actual close. ``load_entry_overrides`` merges
+those moves in, so every reader of effective dates follows the real close; an
+explicit forced date on the same nominal day wins. ``load_forced_dates`` reads the
+explicit ones only, for the code that sets, clears or refuses them.
+
 Nothing here imports the forecast: the forecast and the loans service read it.
 """
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, List, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -65,11 +73,141 @@ def _load_once(db: Session, kind: str, column, ids: Iterable[Optional[int]],
     return out
 
 
+def load_forced_dates(db: Session, entry_ids: Iterable[int]) -> Dict[int, Moved]:
+    """The explicit forced dates (``payment_date_overrides``) only:
+    ``{entry id: {nominal: effective}}``; an entry with none is missing or empty.
+    In a request with a context, every entry the request may walk is read at once
+    (``_entry_dates``)."""
+    found = _entry_dates(db, entry_ids)
+    if found is None:
+        return _load(db, PaymentDateOverride.budget_entry_id, entry_ids)
+    out: Dict[int, Moved] = defaultdict(dict)
+    for owner, held in found.items():
+        if held and held[0]:
+            out[owner] = dict(held[0])
+    return out
+
+
+def _entry_dates(db: Session, entry_ids: Iterable[Optional[int]]):
+    """In a request with a context, ``{entry id: (explicit forced dates, whether its
+    card has a moved close)}`` (None for an entry with neither), each entry read
+    once and every entry the request may walk (``RequestContext.entry_ids``) with
+    the first, both in one query; None without a context."""
+    from app.core.context import context_of
+
+    ctx = context_of(db)
+    if ctx is None:
+        return None
+    return ctx.by_id("entry_dates", entry_ids, lambda wanted: _read_entry_dates(db, wanted),
+                     universe=lambda: ctx.entry_ids())
+
+
+def _read_entry_dates(db: Session, ids: List[int]) -> Dict[int, tuple]:
+    from sqlalchemy import Date, literal, select, union_all
+
+    from app.models.budget_entry import BudgetEntry
+    from app.models.card_statement_close_override import CardStatementCloseOverride
+
+    if not ids:
+        return {}
+    forced, moved = PaymentDateOverride, CardStatementCloseOverride
+    query = union_all(
+        select(forced.budget_entry_id, forced.occurrence_date, forced.effective_date)
+        .where(forced.budget_entry_id.in_(ids)),
+        select(BudgetEntry.id, literal(None, Date), literal(None, Date)).where(
+            BudgetEntry.id.in_(ids),
+            select(moved.id).where(moved.account_id == BudgetEntry.account_id).exists()))
+    out: Dict[int, tuple] = {}
+    for owner, nominal, effective_on in db.execute(query):
+        explicit, flagged = out.get(owner, ({}, False))
+        if nominal is None:
+            flagged = True
+        else:
+            explicit[nominal] = effective_on
+        out[owner] = (explicit, flagged)
+    return out
+
+
 def load_entry_overrides(db: Session, entry_ids: Iterable[int]) -> Dict[int, Moved]:
-    """``{entry id: {nominal: effective}}``; an entry with none is missing or empty.
-    In a request with a context, every entry the request may walk is read at once."""
-    return _load_once(db, "entry_overrides", PaymentDateOverride.budget_entry_id, entry_ids,
-                      universe=lambda ctx: ctx.entry_ids())
+    """``{entry id: {nominal: effective}}``: the explicit forced dates
+    (``load_forced_dates``) over the close moves (``load_close_moves``), so an
+    explicit forced date on a nominal day wins. An entry with neither is missing
+    or empty."""
+    entry_ids = list(entry_ids)
+    explicit = load_forced_dates(db, entry_ids)
+    moves = load_close_moves(db, entry_ids)
+    if not moves:
+        return explicit
+    out: Dict[int, Moved] = defaultdict(dict)
+    for owner, moved in explicit.items():
+        if moved:
+            out[owner] = dict(moved)
+    for owner, moved in moves.items():
+        out[owner] = {**moved, **out.get(owner, {})}
+    return out
+
+
+def load_close_moves(db: Session, entry_ids: Iterable[Optional[int]]) -> Dict[int, Moved]:
+    """``{entry id: {usual close: actual close}}`` for each card installment charged
+    on the close (``recurring_kinds.is_normalised_installment``) whose card has a
+    moved close (STU-827), every moved month of the card; other entries are missing.
+
+    In a request with a context whether an entry's card has a moved close is read
+    with its forced dates (``_entry_dates``), so a request whose cards have none
+    reads nothing more.
+    """
+    from app.core.context import context_of
+    from app.models.budget_entry import BudgetEntry
+    from app.models.card_statement_close_override import CardStatementCloseOverride
+
+    ids = list(dict.fromkeys(i for i in entry_ids if i is not None))
+    if not ids:
+        return {}
+    found = _entry_dates(db, ids)
+    if found is None:
+        flagged = [i for (i,) in db.query(BudgetEntry.id).filter(
+            BudgetEntry.id.in_(ids),
+            db.query(CardStatementCloseOverride.id).filter(
+                CardStatementCloseOverride.account_id == BudgetEntry.account_id).exists())]
+        return _moves_for(db, flagged)
+    flagged = [i for i in ids if found.get(i) and found[i][1]]
+    if not flagged:
+        return {}
+    moves = context_of(db).by_id("close_moves", flagged,
+                                 lambda wanted: _moves_for(db, wanted))
+    return {i: dict(m) for i, m in moves.items() if m}
+
+
+def _moves_for(db: Session, ids: List[int]) -> Dict[int, Moved]:
+    """The close moves of the entries ``ids``, whose cards have a moved close."""
+    from app.models.account import Account
+    from app.models.budget_entry import BudgetEntry
+    from app.services.recurring_kinds import is_normalised_installment
+    from app.services.statements import (
+        load_close_overrides, resolve_cycle_fields, usual_close)
+
+    if not ids:
+        return {}
+    entries = [e for e in (db.get(BudgetEntry, i) for i in ids) if e is not None]
+    closes = load_close_overrides(db, {e.account_id for e in entries})
+    out: Dict[int, Moved] = {}
+    for entry in entries:
+        card = db.get(Account, entry.account_id)
+        if not is_normalised_installment(entry, card):
+            continue
+        close_day = resolve_cycle_fields(card)[0]
+        moved = {usual: actual for usual, actual in (
+            (usual_close(close_day, y, m), actual)
+            for (y, m), actual in closes.get(card.id, {}).items()) if actual != usual}
+        if moved:
+            out[entry.id] = moved
+    return out
+
+
+def default_effective(db: Session, entry_id: int, day: date) -> date:
+    """The effective date of the occurrence on the nominal ``day`` with no explicit
+    forced date: its close move (``load_close_moves``), else ``day`` itself."""
+    return load_close_moves(db, [entry_id]).get(entry_id, {}).get(day, day)
 
 
 def load_loan_overrides(db: Session, loan_ids: Iterable[int]) -> Dict[int, Moved]:

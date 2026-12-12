@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import {
-  accountPickerGroups,
   categoryNamePickerGroups,
   categoryPickerGroups,
   filterPickerGroups,
@@ -9,10 +8,11 @@ import {
   quickPicks,
   stepPickerRow,
 } from '@tally-trace/shared'
-import type { Account, Category, PickerGroup, PickerId, PickerOption } from '@tally-trace/shared'
+import type { Category, PickerGroup, PickerId, PickerOption } from '@tally-trace/shared'
 import { Segment } from './SegmentedControl'
+import { Icon } from './Icon'
 
-/** A fixed chip ahead of the options, such as "Uncategorized" or "All accounts". */
+/** A fixed chip ahead of the options, such as "Uncategorized" or "All categories". */
 export interface PickerLeadingChip {
   key: string
   label: string
@@ -28,7 +28,7 @@ interface PickerCommon {
   /** The fallback after recents in the quick row (the user's main account). */
   pinnedId?: PickerId
   leading?: PickerLeadingChip[]
-  /** "account" / "accounts", for the toggle and search copy. */
+  /** "category" / "categories", for the toggle and search copy. */
   noun: { one: string; many: string }
   dataField?: string
   labelledBy: string
@@ -79,12 +79,12 @@ function uniqueById(options: readonly PickerOption[]): PickerOption[] {
   return options.filter((o) => !seen.has(o.id) && seen.add(o.id) !== undefined)
 }
 
-/** A full-width row in the compact panel; the ✓ sits in the right padding. */
+/** A full-width row in the compact panel; the check mark sits in the right padding. */
 const rowClass = (italic = false): string =>
   `focus-ring relative block w-full min-h-11 py-3 pl-3 pr-9 text-left text-sm break-words disabled:opacity-50${italic ? ' italic' : ''}`
 
 /**
- * Chips for picking accounts or categories. With `FLAT_LIMIT` options or fewer every chip
+ * Chips for picking categories (accounts use `AccountSelect` and `AccountMultiSelect`). With `FLAT_LIMIT` options or fewer every chip
  * shows in one row. With more, a quick row (selected, recent, pinned, then group order)
  * and a toggle that opens the full list inline, grouped, with a search box. Each option is
  * in the DOM at most once. The root is a `role="group"` carrying `data-field`, and every
@@ -263,7 +263,7 @@ export function GroupedPicker(props: GroupedPickerProps) {
       >
         {option.label}
         {option.hint !== undefined && <span className="ml-2 text-xs font-normal text-muted">({option.hint})</span>}
-        {isSelected && <span aria-hidden="true" data-picker-check="" className="absolute right-3 top-3">✓</span>}
+        {isSelected && <span data-picker-check="" className="absolute right-3 top-3"><Icon name="check" /></span>}
       </Segment>
     )
   }
@@ -287,7 +287,7 @@ export function GroupedPicker(props: GroupedPickerProps) {
           className={rowClass(l.italic)}
         >
           {l.label}
-          {l.selected && <span aria-hidden="true" data-picker-check="" className="absolute right-3 top-3">✓</span>}
+          {l.selected && <span data-picker-check="" className="absolute right-3 top-3"><Icon name="check" /></span>}
         </Segment>
       ))
     : []
@@ -522,10 +522,10 @@ export function GroupedPicker(props: GroupedPickerProps) {
           aria-controls={panelId}
           aria-describedby={describedBy}
           onClick={() => (open ? collapse() : setExpanded(true))}
-          className={`${CHIP} border border-line text-body hover:bg-sunken`}
+          className={`${CHIP} gap-1 border border-line text-body hover:bg-sunken`}
         >
           {open ? 'Show fewer' : `All ${options.length} ${noun.many}`}
-          <span aria-hidden="true" className="ml-1">{open ? '▴' : '▾'}</span>
+          <Icon name={open ? 'caret-up' : 'caret-down'} />
         </button>
       )}
       {!flat && !open && props.mode === 'multi' && nSelected > 0 && (
@@ -547,23 +547,6 @@ export function GroupedPicker(props: GroupedPickerProps) {
 type PickerPassThrough =
   | Omit<SinglePickerProps, 'groups' | 'noun'>
   | Omit<MultiPickerProps, 'groups' | 'noun'>
-
-type PickerAccount = Pick<Account, 'id' | 'name' | 'currency' | 'account_type' | 'my_role' | 'is_shared'>
-
-/**
- * Accounts as a picker, grouped by type with a nested Shared section. A list short enough
- * to show flat keeps the order it was given.
- */
-export function AccountPicker({ accounts, ...rest }: PickerPassThrough & { accounts: readonly PickerAccount[] }) {
-  const groups = useMemo<PickerGroup[]>(
-    () =>
-      accounts.length <= FLAT_LIMIT
-        ? [{ key: 'all', label: null, options: accounts.map((a) => ({ id: a.id, label: a.name, hint: a.currency })) }]
-        : accountPickerGroups(accounts),
-    [accounts],
-  )
-  return <GroupedPicker {...rest} groups={groups} noun={{ one: 'account', many: 'accounts' }} />
-}
 
 type PickerCategory = Pick<Category, 'id' | 'name'> & Partial<Pick<Category, 'kind' | 'is_expense'>>
 

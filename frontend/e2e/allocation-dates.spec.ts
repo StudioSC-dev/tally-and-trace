@@ -68,6 +68,9 @@ const goal: StoredAllocation = {
   allocation_type: 'savings',
   target_amount: 50000,
   current_amount: 1000,
+  current_amount_complete: true,
+  current_amount_missing: [],
+  current_amount_source: 'Balance of Everyday',
   target_date: '2031-09-15T00:00:00',
   currency: 'PHP',
   is_active: true,
@@ -82,6 +85,9 @@ const budget: StoredAllocation = {
   allocation_type: 'budget',
   target_amount: 8000,
   current_amount: 0,
+  current_amount_complete: true,
+  current_amount_missing: [],
+  current_amount_source: null,
   period_frequency: 'monthly',
   period_start: '2031-03-01T00:00:00',
   period_end: '2031-04-01T00:00:00',
@@ -136,7 +142,7 @@ const endChip = (page: Page, name: string): Locator =>
   card(page, name).locator('span').filter({ hasText: /^\s*Ends\s+\S/ })
 
 const editForm = (page: Page): Locator =>
-  page.locator('form').filter({ has: page.getByRole('button', { name: 'Update Allocation' }) })
+  page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
 
 async function openEdit(page: Page, name: string): Promise<Locator> {
   await card(page, name).click()
@@ -156,7 +162,7 @@ const DATE_KEYS = ['target_date', 'period_start', 'period_end']
 const day = (value: unknown): string => String(value).slice(0, 10)
 
 async function save(form: Locator): Promise<void> {
-  await form.getByRole('button', { name: 'Update Allocation' }).click()
+  await form.getByRole('button', { name: 'Update allocation' }).click()
   await expect(form).toBeHidden()
 }
 
@@ -166,6 +172,8 @@ test.describe('allocation dates on edit', () => {
     const savedBudget: StoredAllocation = { ...budget, period_end: null }
     const api = await openAllocations(page, 'Savings', [[goal, budget], [savedGoal, budget], [savedGoal, savedBudget]])
     await mockApi(page, [
+      // The snapshot dialog rereads the envelope: the period end is still set until the save clears it.
+      sequenceRoute<StoredAllocation>('GET', `/allocations/${BUDGET_ID}`, [{ body: budget }, { body: savedBudget }]),
       apiRoute<StoredAllocation>('PUT', `/allocations/${GOAL_ID}`, savedGoal),
       apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, savedBudget),
     ])
@@ -210,6 +218,7 @@ test.describe('allocation dates on edit', () => {
   test('untouched dates are kept on edit', async ({ page }) => {
     const api = await openAllocations(page, 'Savings', [[goal, budget]])
     await mockApi(page, [
+      apiRoute<StoredAllocation>('GET', `/allocations/${BUDGET_ID}`, budget),
       apiRoute<StoredAllocation>('PUT', `/allocations/${GOAL_ID}`, goal),
       apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, budget),
     ])
@@ -244,12 +253,12 @@ test.describe('allocation dates on edit', () => {
 
   test('a refused clear shows an inline error', async ({ page }) => {
     const api = await openAllocations(page, 'Budgets', [[goal, budget]])
-    await mockApi(page, [apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, budget)])
+    await mockApi(page, [apiRoute<StoredAllocation>('GET', `/allocations/${BUDGET_ID}`, budget), apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, budget)])
     await expect(card(page, budget.name)).toContainText(BUDGET_START_CHIP)
 
     const form = await openEdit(page, budget.name)
     await field(form, 'period_start').fill('')
-    await form.getByRole('button', { name: 'Update Allocation' }).click()
+    await form.getByRole('button', { name: 'Update allocation' }).click()
 
     const error = page.getByTestId('field-error-period_start')
     await expect(error).toBeVisible()

@@ -4,6 +4,7 @@ import { useCompleteOnboardingMutation } from '../../store/authApi'
 import { SpotlightOverlay, type SpotlightRect } from './SpotlightOverlay'
 import { resolveOnboardingTarget } from './resolveTarget'
 import { placeBubble, BUBBLE_VIEWPORT_MARGIN } from './placeBubble'
+import { Button } from '../Button'
 
 interface OnboardingStep {
   id: number
@@ -223,28 +224,28 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   const steps: OnboardingStep[] = useMemo(() => [
     {
       id: 1,
-      title: 'Welcome to Your Dashboard',
+      title: 'Welcome to your dashboard',
       description: 'This is your home overview where you can see all your financial information at a glance.',
       targetSelector: '[data-onboarding="nav-home"]',
       navigateTo: '/',
     },
     {
       id: 2,
-      title: 'Manage Your Accounts',
+      title: 'Manage your accounts',
       description: 'Track all your accounts - cash, savings, checking, and credit cards - in one place.',
       targetSelector: '[data-onboarding="nav-accounts"]',
       navigateTo: '/accounts',
     },
     {
       id: 3,
-      title: 'Record Transactions',
+      title: 'Record transactions',
       description: 'Add and categorize your income and expenses to keep track of your spending.',
       targetSelector: '[data-onboarding="nav-transactions"]',
       navigateTo: '/transactions',
     },
     {
       id: 4,
-      title: 'Set Financial Goals',
+      title: 'Set financial goals',
       description: 'Create budgets, savings goals, and track your progress toward financial milestones.',
       targetSelector: '[data-onboarding="nav-allocations"]',
       navigateTo: '/allocations',
@@ -258,14 +259,14 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     },
     {
       id: 6,
-      title: 'Budget Envelope Status',
+      title: 'Budget envelope status',
       description: 'Monitor your spending against budget limits to stay on track with your financial goals.',
       targetSelector: '[data-onboarding="budget-envelopes"]',
       navigateTo: '/',
     },
     {
       id: 7,
-      title: 'Upcoming Planned Expenses',
+      title: 'Upcoming planned expenses',
       description: 'See your scheduled payments and expenses to plan ahead and avoid surprises.',
       targetSelector: '[data-onboarding="upcoming-expenses"]',
       navigateTo: '/',
@@ -517,19 +518,21 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
 
           {/* Navigation buttons */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-            <button
+            <Button
+              variant="secondary"
               onClick={handlePrevious}
               disabled={currentStep === 0}
-              className="px-3 py-1.5 text-sm text-body bg-sunken hover:bg-sunken disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="min-h-8 px-3 py-1"
             >
               Previous
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
               onClick={handleNext}
-              className="ml-auto px-4 py-1.5 text-sm bg-ink text-paper hover:bg-ink transition-colors font-medium"
+              className="ml-auto min-h-8 py-1"
             >
-              {currentStep === TOTAL_STEPS - 1 ? 'Get Started' : 'Next'}
-            </button>
+              {currentStep === TOTAL_STEPS - 1 ? 'Get started' : 'Next'}
+            </Button>
           </div>
         </div>
         

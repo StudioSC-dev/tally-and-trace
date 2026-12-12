@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useRouterState } from '@tanstack/react-router'
+import { useRouter, useRouterState } from '@tanstack/react-router'
 import { createConfirmFlow } from '@tally-trace/shared'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { ConfirmContext } from '../hooks/useConfirm'
 import { apiErrorMessage } from '../utils/apiError'
+import { Button } from './Button'
 
 // The one in-app confirm dialog (STU-410), in place of the browser's confirm. Rendered
 // once, in Layout's signed-in branch, outside every page modal's React tree, so its
@@ -30,6 +31,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const openerRef = useRef<Element | null>(null)
+  const router = useRouter()
   const titleId = useId()
   const messageId = useId()
 
@@ -154,31 +156,45 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               <p id={messageId} className="text-sm text-body" data-testid="confirm-dialog-message">
                 {view.request.message}
               </p>
+              {view.request.link && (
+                <a
+                  href={view.request.link.to}
+                  className="inline-block text-sm text-ink underline"
+                  data-testid="confirm-dialog-link"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    if (view.pending) return
+                    const { to } = view.request.link ?? { to: '' }
+                    flow.dismiss()
+                    router.history.push(to)
+                  }}
+                >
+                  {view.request.link.label}
+                </a>
+              )}
               {view.error && (
                 <p role="alert" data-testid="confirm-dialog-error" className="text-sm text-danger">
                   {view.error}
                 </p>
               )}
               <div className="flex flex-wrap justify-end gap-2">
-                <button
+                <Button
+                  variant="quiet"
                   ref={cancelRef}
-                  type="button"
                   onClick={() => flow.dismiss()}
                   disabled={view.pending}
-                  className="btn-secondary focus-ring disabled:opacity-60"
                   data-testid="confirm-dialog-cancel"
                 >
                   {view.request.cancelLabel ?? 'Cancel'}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant={view.request.tone === 'default' ? 'primary' : 'danger'}
                   onClick={() => flow.accept()}
                   disabled={view.pending}
-                  className={`${view.request.tone === 'default' ? 'btn-primary' : 'btn-danger'} focus-ring disabled:opacity-60`}
                   data-testid="confirm-dialog-confirm"
                 >
                   {view.request.confirmLabel}
-                </button>
+                </Button>
               </div>
             </div>
           </div>

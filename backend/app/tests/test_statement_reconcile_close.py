@@ -24,7 +24,7 @@ def _card(close_day):
     (31, date(2026, 3, 3), date(2026, 2, 28)),     # a clamped close
 ])
 def test_nearest_close(close_day, stated, expected):
-    assert app_close(_card(close_day), stated, TODAY) == expected
+    assert app_close(_card(close_day), stated, TODAY, closes={}) == expected
 
 
 def test_a_tie_is_always_beyond_the_bound():
@@ -32,7 +32,7 @@ def test_a_tie_is_always_beyond_the_bound():
     # days from each: refused, never resolved to either.
     assert NEAR_CLOSE_DAYS < 14
     with pytest.raises(HTTPException):  # 2027-02-01 and 2027-03-01, 14 days either side
-        app_close(_card(1), date(2027, 2, 15), date(2027, 3, 18))
+        app_close(_card(1), date(2027, 2, 15), date(2027, 3, 18), closes={})
 
 
 @pytest.mark.parametrize("close_day, stated", [
@@ -43,6 +43,6 @@ def test_a_tie_is_always_beyond_the_bound():
 ])
 def test_not_a_closed_statement(close_day, stated):
     with pytest.raises(HTTPException) as caught:
-        app_close(_card(close_day), stated, TODAY)
+        app_close(_card(close_day), stated, TODAY, closes={})
     assert (caught.value.status_code, caught.value.detail) == (
         422, "Not a closed statement of this card")

@@ -1,5 +1,5 @@
 // STU-679: selection is not an action. Every selectable control (segments, toggle chips, tabs, the pagers' current
-// page and the Add Account Active switch) carries the selection rule from docs/design-system.md: a leaf background,
+// page and the Add account Active switch) carries the selection rule from docs/design-system.md: a leaf background,
 // ink 600 text and a 2px spine rule underneath, square, never the primary button's fill. The API is faked in the
 // browser with the shared household fixture; there is no backend.
 import fs from 'node:fs'
@@ -9,10 +9,13 @@ import { spawnSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountInput, BudgetEntryInput, TransactionInput } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 import {
+  acct,
   allAccountDetailRoutes,
   createAccountRoute,
   createdAccount,
@@ -44,8 +47,11 @@ const DARK_PRIMARY = 'rgb(147, 205, 169)'
 const DARK_INK = 'rgb(229, 238, 231)'
 
 type Name = string | RegExp
-/** How a group marks its choice: `aria-pressed`, a tab's `aria-selected`, a pager's `aria-current`, a switch. */
-type Kind = 'pressed' | 'tab' | 'current' | 'switch'
+/**
+ * How a group marks its choice: `aria-pressed`, a tab's `aria-selected`, a pager's `aria-current`, a switch, or a
+ * listbox option's `aria-selected` (the account dropdown, STU-818).
+ */
+type Kind = 'pressed' | 'tab' | 'current' | 'switch' | 'option'
 
 /** One inventoried group: where it lives, how to show it, the choice the tests make and what that choice does. */
 interface Group {
@@ -92,7 +98,8 @@ interface Group {
   submit?: (page: Page, api: ApiMock) => Promise<void>
 }
 
-const roleOf = (kind: Kind): 'button' | 'tab' | 'switch' => (kind === 'tab' ? 'tab' : kind === 'switch' ? 'switch' : 'button')
+const roleOf = (kind: Kind): 'button' | 'tab' | 'switch' | 'option' =>
+  kind === 'tab' ? 'tab' : kind === 'switch' ? 'switch' : kind === 'option' ? 'option' : 'button'
 const itemsOf = (page: Page, g: Group): Locator => (g.items ? g.items(page) : g.group(page).getByRole(roleOf(g.kind)))
 const optionOf = (page: Page, g: Group, name: Name): Locator =>
   g.kind === 'switch' ? g.group(page) : itemsOf(page, g).and(page.getByRole(roleOf(g.kind), { name, exact: typeof name === 'string' }))
@@ -127,25 +134,44 @@ async function openPage(page: Page, route: string, heading: Name, data: Househol
 
 async function openFilters(page: Page, data: HouseholdData = household): Promise<ApiMock> {
   const api = await openPage(page, '/transactions', 'Transactions', data)
-  await page.getByRole('button', { name: 'Show filters' }).click()
+  // STU-687: one Filters button opens the filter disclosure.
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Entered by' })).toBeVisible()
   return api
 }
 
 const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
 
-async function openTransactionDialog(page: Page): Promise<ApiMock> {
-  const api = await openPage(page, '/transactions', 'Transactions', household, householdCreateRoutes(household))
-  await page.getByRole('button', { name: 'Add Transaction', exact: true }).first().click()
-  await expect(page.getByRole('heading', { name: 'Create Transaction' })).toBeVisible()
+async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
+  const api = await openPage(page, '/transactions', 'Transactions', data, householdCreateRoutes(data))
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
 }
 
-/** Picks an account in the transaction dialog's compact account field, which then folds to one line. */
+/** Picks an account in the transaction dialog's account dropdown (STU-818). */
 async function pickAccount(page: Page, name: string): Promise<void> {
-  await dialogOf(page).getByRole('group', { name: /^(From account|Account)$/ }).getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  await expect(dialogOf(page).locator('[data-field="account_id"] [data-picker-value]')).toContainText(name)
+  await chooseAccount(dialogOf(page), 'account_id', name)
+  await expect(accountTrigger(dialogOf(page), 'account_id').locator('[data-account-option-name]')).toHaveText(name)
 }
+
+/** The household and three more accounts: more than eight options, so the account dropdown heads its list with Recent. */
+const longHousehold: HouseholdData = {
+  ...household,
+  accounts: [
+    ...household.accounts,
+    acct({ id: 401, name: 'Peso savings', account_type: 'savings', balance: 5000, bank: 'unionbank' }),
+    acct({ id: 402, name: 'Maya', account_type: 'e_wallet', balance: 300, bank: 'maya' }),
+    acct({ id: 403, name: 'Café fund', account_type: 'savings', balance: 900 }),
+  ],
+}
+
+/** The open list of an account dropdown, by the field's name, and its options outside the Recent group. */
+const accountListOf = (page: Page, name: string): Locator => page.getByRole('listbox', { name, exact: true })
+const accountOptionsOf = (page: Page, name: string): Locator =>
+  accountListOf(page, name).locator('[data-account-group]:not([data-account-group="recent"]) [role="option"]')
+/** The name an account dropdown's trigger shows. */
+const accountShownOf = (page: Page, field: string): Locator => accountTrigger(dialogOf(page), field).locator('[data-account-option-name]')
 
 /** The compact field's "Change" button, which opens its rows again. */
 const changeOf = (page: Page, field: string): Locator => dialogOf(page).locator(`[data-field="${field}"] [data-picker-change]`)
@@ -158,20 +184,20 @@ async function openAllocations(page: Page): Promise<ApiMock> {
 
 async function openRecurringDialog(page: Page): Promise<ApiMock> {
   const api = await openAllocations(page)
-  await page.getByRole('button', { name: 'Add Recurring Entry', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Add Recurring Entry' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
   return api
 }
 
 async function openBudgetDialog(page: Page): Promise<ApiMock> {
   const api = await openAllocations(page)
   await page.getByRole('button', { name: 'Budgets', exact: true }).click()
-  await page.getByRole('button', { name: 'Add Allocation', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Create Budget Envelope' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Create budget envelope' })).toBeVisible()
   return api
 }
 
-/** The household's two creates on Add Account: the first saved inactive, the second active (the default). */
+/** The household's two creates on Add account: the first saved inactive, the second active (the default). */
 const createdAccounts: Account[] = [
   createdAccount(household, 90, { ...newAccountInput, tag_ids: [...newAccountInput.tag_ids], is_active: false }),
   createdAccount(household, 91, { ...newAccountInput, tag_ids: [...newAccountInput.tag_ids], is_active: true }),
@@ -179,8 +205,8 @@ const createdAccounts: Account[] = [
 
 async function openAccountDialog(page: Page, created: Account[] = createdAccounts): Promise<ApiMock> {
   const api = await openPage(page, '/accounts', 'Accounts', household, [createAccountRoute(created)])
-  await page.getByRole('button', { name: 'Add Account', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Create Account' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible()
   return api
 }
 
@@ -188,7 +214,7 @@ const accountTypeOf = (page: Page): Locator => dialogOf(page).locator('select').
 const accountCurrencyOf = (page: Page): Locator => dialogOf(page).locator('select').filter({ has: page.locator('option[value="USD"]') })
 const tagOf = (page: Page, name: string): Locator => dialogOf(page).getByRole('group', { name: 'Tags' }).getByRole('button', { name, exact: true })
 
-/** Moves every Add Account field off its default, from the fixture's `newAccountInput`. */
+/** Moves every Add account field off its default, from the fixture's `newAccountInput`. */
 async function seedAccount(page: Page): Promise<void> {
   const d = dialogOf(page)
   await d.getByPlaceholder('Enter account name').fill(newAccountInput.name)
@@ -200,7 +226,7 @@ async function seedAccount(page: Page): Promise<void> {
   await d.getByPlaceholder('Add a description for this account').fill(newAccountInput.description)
 }
 
-/** Every seeded Add Account value, read back from its control. */
+/** Every seeded Add account value, read back from its control. */
 async function expectAccountSeeded(page: Page): Promise<void> {
   await expect(dialogOf(page).getByPlaceholder('Enter account name')).toHaveValue(newAccountInput.name)
   await expect(accountTypeOf(page)).toHaveValue(newAccountInput.account_type)
@@ -212,22 +238,22 @@ async function expectAccountSeeded(page: Page): Promise<void> {
   await expect(dialogOf(page).getByPlaceholder('Add a description for this account')).toHaveValue(newAccountInput.description)
 }
 
-/** Fills the rest of Add Transaction and saves it. */
+/** Fills the rest of Add transaction and saves it. */
 async function saveTransaction(page: Page, api: ApiMock): Promise<TransactionInput> {
   await dialogOf(page).getByPlaceholder('Add notes about this transaction').fill('Selection check')
   await pickAccount(page, 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-  await dialogOf(page).getByRole('button', { name: 'Create Transaction', exact: true }).click()
+  await dialogOf(page).getByRole('button', { name: 'Add transaction', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(1)
   return api.bodies('POST', '/transactions/')[0] as TransactionInput
 }
 
-/** Fills the rest of Add Recurring Entry and saves it. */
+/** Fills the rest of Add recurring entry and saves it. */
 async function saveRecurringEntry(page: Page, api: ApiMock): Promise<BudgetEntryInput> {
   await dialogOf(page).locator('input[type="text"]').first().fill('Water delivery')
-  await dialogOf(page).locator('select').first().selectOption('11')
+  await chooseAccount(dialogOf(page), 'account_id', 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"]').first().fill('350')
-  await dialogOf(page).getByRole('button', { name: 'Save Recurring Entry', exact: true }).click()
+  await dialogOf(page).getByRole('button', { name: 'Save recurring entry', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/budget-entries/').length).toBe(1)
   return api.bodies('POST', '/budget-entries/')[0] as BudgetEntryInput
 }
@@ -235,7 +261,9 @@ async function saveRecurringEntry(page: Page, api: ApiMock): Promise<BudgetEntry
 /** Fills the rest of the allocation dialog and saves it; returns the `configuration` sent. */
 async function saveAllocation(page: Page, api: ApiMock, name: string): Promise<unknown> {
   await dialogOf(page).locator('input[type="text"]').first().fill(name)
-  await dialogOf(page).locator('select').first().selectOption('11')
+  // A combined-total tracker has no single Account select (STU-778).
+  // STU-820: the Account field is the account dropdown; 11 is BPI Payroll.
+  if (await accountTrigger(dialogOf(page), 'account_id').count()) await chooseAccount(dialogOf(page), 'account_id', 'BPI Payroll')
   // The empty amounts: a budget's spending limit, a savings tracker's target.
   for (const amount of await dialogOf(page).locator('input[type="number"]').all()) {
     if ((await amount.inputValue()) === '') await amount.fill('3000')
@@ -257,6 +285,7 @@ const duePager = (slug: string, tab: string, range: string, firstOnPage2: string
   kind: 'current',
   open: async (page) => {
     const api = await openPage(page, '/transactions', 'Transactions', withLongDueLists(household))
+    await expandDue(page)
     await page.getByTestId(`due-tab-${slug}`).click()
     await expect(visiblePager(page)).toBeVisible()
     return api
@@ -275,7 +304,11 @@ const duePager = (slug: string, tab: string, range: string, firstOnPage2: string
   },
 })
 
-/** The conversion inventory: every converted group, one entry per place it is used, with its existing effect. */
+/**
+ * The conversion inventory: every converted group, one entry per place it is used, with its existing effect. The
+ * Transactions Accounts filter and a savings tracker's Accounts to aggregate are no longer chips (STU-820): they are the
+ * account filter, whose rows are native checkboxes, covered by account-filter.spec.ts.
+ */
 const INVENTORY: Group[] = [
   {
     key: 'transactions-list-view',
@@ -297,8 +330,8 @@ const INVENTORY: Group[] = [
       await expect(page.getByTestId('scheduled-view').getByText('Palengke run').first()).toBeVisible()
     },
     gone: {
-      controls: ['Transactions pages › 1'],
-      why: 'Scheduled replaces the month list, and the list pager goes with it',
+      controls: ['Period › Month', 'Period › Year', 'Transactions pages › 1'],
+      why: 'Scheduled replaces the month list, and the period switch and list pager go with it',
       check: async (page) => {
         await expect(page.getByRole('navigation', { name: 'Transactions pages' })).toHaveCount(0)
       },
@@ -340,26 +373,6 @@ const INVENTORY: Group[] = [
     after: async (page, seen) => {
       await expect.poll(() => lastCall(seen, '/transactions/')?.searchParams.getAll('transaction_types')).toEqual(['credit'])
       await expect(visibleText(page, 'Logo design, Kapé Co.')).toBeVisible()
-      await expect(page.getByText('Puregold weekly groceries', { exact: true })).toHaveCount(0)
-    },
-  },
-  {
-    key: 'transactions-accounts',
-    route: '/transactions',
-    what: 'Filters: Accounts, All accounts / each account (AccountPicker chips, Segment)',
-    kind: 'pressed',
-    open: (page) => openFilters(page),
-    group: (page) => page.locator('[data-field="filter_accounts"]'),
-    selected: 'All accounts',
-    other: /^GCash/,
-    disabled: 'All accounts',
-    effect: 'GCash asks for account_ids=13: only GCash rows stay; All accounts is disabled while chosen',
-    before: async (page) => {
-      await expect(visibleText(page, 'Puregold weekly groceries')).toBeVisible()
-    },
-    after: async (page, seen) => {
-      await expect.poll(() => lastCall(seen, '/transactions/')?.searchParams.getAll('account_ids')).toEqual(['13'])
-      await expect(visibleText(page, 'Grab to Makati')).toBeVisible()
       await expect(page.getByText('Puregold weekly groceries', { exact: true })).toHaveCount(0)
     },
   },
@@ -416,7 +429,12 @@ const INVENTORY: Group[] = [
     route: '/transactions',
     what: 'Due card tabs (Tabs, role=tab)',
     kind: 'tab',
-    open: (page) => openPage(page, '/transactions', 'Transactions'),
+    // STU-687: the Due card opens collapsed; its tabs show once it is expanded.
+    open: async (page) => {
+      const api = await openPage(page, '/transactions', 'Transactions')
+      await expandDue(page)
+      return api
+    },
     group: (page) => page.getByRole('tablist').filter({ has: page.getByTestId('due-tab-due') }),
     selected: /^Due and overdue/,
     other: /^Upcoming/,
@@ -439,6 +457,7 @@ const INVENTORY: Group[] = [
     kind: 'current',
     open: async (page) => {
       const api = await openPage(page, '/transactions', 'Transactions')
+      await expandDue(page)
       await page.getByTestId('due-tab-upcoming').click()
       await expect(visiblePager(page)).toBeVisible()
       return api
@@ -460,8 +479,8 @@ const INVENTORY: Group[] = [
   duePager('installments', 'Installments', '4–4 of 4', 'Sofa, 12 months'),
   {
     key: 'transaction-dialog-type',
-    route: '/transactions (Add Transaction)',
-    what: 'Add Transaction: Transaction type, Income / Expense / Transfer (SegmentedControl)',
+    route: '/transactions (Add transaction)',
+    what: 'Add transaction: Transaction type, Income / Expense / Transfer (SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: openTransactionDialog,
@@ -478,22 +497,51 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-account',
-    route: '/transactions (Add Transaction)',
-    what: 'Add Transaction: Account rows (AccountPicker compact rows, Segment)',
-    kind: 'pressed',
+    route: '/transactions (Add transaction)',
+    what: 'Add transaction: Account rows (AccountSelect options, selectionClass)',
+    kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
       await pickAccount(page, 'BPI Payroll')
-      await changeOf(page, 'account_id').click()
+      await openAccountList(dialogOf(page), 'account_id')
       return api
     },
-    group: (page) => dialogOf(page).getByRole('group', { name: 'Account' }),
-    items: (page) => dialogOf(page).locator('[data-field="account_id"] [data-picker-option]'),
-    selected: /^BPI Payroll/,
-    other: /^HSBC Red Mastercard/,
+    group: (page) => accountListOf(page, 'Account'),
+    items: (page) => accountOptionsOf(page, 'Account'),
+    selected: /^BPI Payroll,/,
+    other: /^HSBC Red Mastercard,/,
     reopen: async (page) => {
-      await changeOf(page, 'account_id').click()
+      await openAccountList(dialogOf(page), 'account_id')
+    },
+    effect: 'An expense on the HSBC card offers the Installment section; on BPI Payroll it does not',
+    before: async (page) => {
+      await expect(page.getByTestId('installment-section')).toHaveCount(0)
+    },
+    after: async (page) => {
+      await expect(page.getByTestId('installment-section')).toBeVisible()
+    },
+  },
+  {
+    key: 'transaction-dialog-account-recent',
+    route: '/transactions (Add transaction, more than eight accounts)',
+    what: 'Add transaction: Account rows with the Recent group listed (AccountSelect options, selectionClass)',
+    kind: 'option',
+    dialog: true,
+    open: async (page) => {
+      const api = await openTransactionDialog(page, longHousehold)
+      await pickAccount(page, 'BPI Payroll')
+      const list = await openAccountList(dialogOf(page), 'account_id')
+      await expect(list.locator('[data-account-group="recent"] [data-account-id="11"]')).toHaveCount(1)
+      return api
+    },
+    group: (page) => accountListOf(page, 'Account'),
+    // Every option, the Recent group's included.
+    items: (page) => accountListOf(page, 'Account').getByRole('option'),
+    selected: /^BPI Payroll, [^,]+, PHP$/,
+    other: /^HSBC Red Mastercard, [^,]+, PHP$/,
+    reopen: async (page) => {
+      await openAccountList(dialogOf(page), 'account_id')
     },
     effect: 'An expense on the HSBC card offers the Installment section; on BPI Payroll it does not',
     before: async (page) => {
@@ -505,39 +553,39 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-destination',
-    route: '/transactions (Add Transaction, Transfer)',
-    what: 'Add Transaction: Destination account rows (AccountPicker compact rows, Segment)',
-    kind: 'pressed',
+    route: '/transactions (Add transaction, Transfer)',
+    what: 'Add transaction: Destination account rows (AccountSelect options, selectionClass)',
+    kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
       await dialogOf(page).getByRole('group', { name: 'Transaction type' }).getByRole('button', { name: 'Transfer' }).click()
       await pickAccount(page, 'BPI Payroll')
-      await dialogOf(page).getByRole('group', { name: 'Destination account', exact: true }).getByRole('button', { name: /^Metrobank Savings/ }).click()
-      await changeOf(page, 'transfer_to_account_id').click()
+      await chooseAccount(dialogOf(page), 'transfer_to_account_id', 'Metrobank Savings')
+      await openAccountList(dialogOf(page), 'transfer_to_account_id')
       return api
     },
-    group: (page) => dialogOf(page).getByRole('group', { name: 'Destination account', exact: true }),
-    items: (page) => dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]'),
-    selected: /^Metrobank Savings/,
-    other: /^GCash/,
+    group: (page) => accountListOf(page, 'Destination account'),
+    items: (page) => accountOptionsOf(page, 'Destination account'),
+    selected: /^Metrobank Savings,/,
+    other: /^GCash,/,
     reopen: async (page) => {
-      await changeOf(page, 'transfer_to_account_id').click()
+      await openAccountList(dialogOf(page), 'transfer_to_account_id')
     },
-    effect: 'GCash becomes the destination: the field reads GCash (PHP); the source, BPI Payroll, is never offered',
+    effect: 'GCash becomes the destination: the field reads GCash; the source, BPI Payroll, is never offered',
     before: async (page) => {
-      await expect(lineOf(page, 'transfer_to_account_id')).toHaveText('Metrobank Savings (PHP)')
-      await expect(dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]').filter({ hasText: 'BPI Payroll' })).toHaveCount(0)
+      await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('Metrobank Savings')
+      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
     },
     after: async (page) => {
-      await expect(lineOf(page, 'transfer_to_account_id')).toHaveText('GCash (PHP)')
-      await expect(dialogOf(page).locator('[data-field="transfer_to_account_id"] [data-picker-option]').filter({ hasText: 'BPI Payroll' })).toHaveCount(0)
+      await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('GCash')
+      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
     },
   },
   {
     key: 'transaction-dialog-category',
-    route: '/transactions (Add Transaction)',
-    what: 'Add Transaction: Category rows, Uncategorized / each category (CategoryPicker compact rows, Segment)',
+    route: '/transactions (Add transaction)',
+    what: 'Add transaction: Category rows, Uncategorized / each category (CategoryPicker compact rows, Segment)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
@@ -566,8 +614,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-installment-months',
-    route: '/transactions (Add Transaction)',
-    what: 'Add Transaction: Installment months (Segment)',
+    route: '/transactions (Add transaction)',
+    what: 'Add transaction: Installment months (Segment)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
@@ -594,8 +642,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-repeat-ends',
-    route: '/transactions (Add Transaction, Repeat)',
-    what: 'Add Transaction: Repeat, Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
+    route: '/transactions (Add transaction, Repeat)',
+    what: 'Add transaction: Repeat, Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
@@ -617,8 +665,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-tags',
-    route: '/transactions (Add Transaction)',
-    what: 'Add Transaction: Tags (TagPicker, Segment toggles, multi-select)',
+    route: '/transactions (Add transaction)',
+    what: 'Add transaction: Tags (TagPicker, Segment toggles, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,
@@ -711,19 +759,44 @@ const INVENTORY: Group[] = [
     group: (page) => page.getByRole('button', { name: 'Recurring', exact: true }).locator('..'),
     selected: 'Recurring',
     other: 'Budgets',
-    effect: 'Budgets lists the budget envelopes (Groceries, Dining out, Transport) and the add button becomes Add Allocation',
+    effect: 'Budgets lists the budget envelopes (Groceries, Dining out, Transport) and the add button becomes Add budget',
     before: async (page) => {
-      await expect(page.getByRole('button', { name: 'Add Recurring Entry', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add recurring entry', exact: true })).toBeVisible()
     },
     after: async (page) => {
-      await expect(page.getByRole('button', { name: 'Add Allocation', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add budget', exact: true })).toBeVisible()
       await expect(page.getByText('Transport', { exact: true }).first()).toBeVisible()
+    },
+    gone: {
+      controls: [
+        'Sort order for Subscriptions › Ascending',
+        'Sort order for Subscriptions › Descending',
+        'Status of Subscriptions › All',
+        'Status of Subscriptions › Active',
+        'Status of Subscriptions › Paused',
+        'Sort order for Cash expenses › Ascending',
+        'Sort order for Cash expenses › Descending',
+        'Status of Cash expenses › All',
+        'Status of Cash expenses › Active',
+        'Status of Cash expenses › Paused',
+        'Cash expenses pages › 1',
+        'Sort order for Income & transfers › Ascending',
+        'Sort order for Income & transfers › Descending',
+        'Status of Income & transfers › All',
+        'Status of Income & transfers › Active',
+        'Status of Income & transfers › Paused',
+      ],
+      why: "Budgets replaces the Recurring list, and each section's sort, status and page controls go with it (STU-799)",
+      check: async (page) => {
+        await expect(page.getByTestId('cash-sort')).toHaveCount(0)
+        await expect(page.getByTestId('cash-pager')).toHaveCount(0)
+      },
     },
   },
   {
     key: 'allocations-cadence',
-    route: '/allocations (Budgets, Add Allocation)',
-    what: 'Create Budget Envelope: Budget cadence (Segment)',
+    route: '/allocations (Budgets, Add budget)',
+    what: 'Create budget envelope: Budget cadence (Segment)',
     kind: 'pressed',
     dialog: true,
     open: openBudgetDialog,
@@ -741,8 +814,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'allocations-tracked-categories',
-    route: '/allocations (Budgets, Add Allocation)',
-    what: 'Create Budget Envelope: Tracked Categories (CategoryPicker chips, Segment, multi-select)',
+    route: '/allocations (Budgets, Add budget)',
+    what: 'Create budget envelope: Tracked Categories (CategoryPicker chips, Segment, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,
@@ -755,7 +828,7 @@ const INVENTORY: Group[] = [
     items: (page) => dialogOf(page).locator('[data-field="category_ids"] [aria-pressed]'),
     selected: 'Groceries',
     other: 'Dining out',
-    effect: 'Dining out joins Groceries: the envelope is created tracking category_ids [22, 23]',
+    effect: 'Dining out joins Groceries: the envelope is created tracking category_ids [22, 23] over every account',
     before: async (page) => {
       await expect(dialogOf(page).locator('[data-field="category_ids"]').getByRole('button', { name: 'Groceries', exact: true })).toHaveAttribute('aria-pressed', 'true')
     },
@@ -763,43 +836,13 @@ const INVENTORY: Group[] = [
       await expect(dialogOf(page).locator('[data-field="category_ids"]').getByRole('button', { name: 'Dining out', exact: true })).toHaveAttribute('aria-pressed', 'true')
     },
     submit: async (page, api) => {
-      expect(await saveAllocation(page, api, 'Snacks')).toEqual({ category_ids: [22, 23] })
-    },
-  },
-  {
-    key: 'allocations-savings-accounts',
-    route: '/allocations (Savings, Add Allocation)',
-    what: 'Savings tracker: Accounts to aggregate (AccountPicker chips, Segment, multi-select)',
-    kind: 'pressed',
-    multi: 'toggle',
-    dialog: true,
-    open: async (page) => {
-      const api = await openAllocations(page)
-      await page.getByRole('button', { name: 'Savings', exact: true }).click()
-      await page.getByRole('button', { name: 'Add Allocation', exact: true }).click()
-      await dialogOf(page).getByRole('button', { name: /Combined account total/ }).click()
-      await dialogOf(page).locator('[data-field="savings_account_ids"]').getByRole('button', { name: /^BPI Payroll/ }).click()
-      return api
-    },
-    group: (page) => dialogOf(page).locator('[data-field="savings_account_ids"]'),
-    items: (page) => dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed]'),
-    selected: /^BPI Payroll/,
-    other: /^GCash/,
-    effect: 'GCash joins BPI Payroll: the tracker is created aggregating account_ids [11, 13]',
-    before: async (page) => {
-      await expect(dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed="true"]')).toHaveCount(1)
-    },
-    after: async (page) => {
-      await expect(dialogOf(page).locator('[data-field="savings_account_ids"] [aria-pressed="true"]')).toHaveCount(2)
-    },
-    submit: async (page, api) => {
-      expect(await saveAllocation(page, api, 'House fund')).toEqual({ goal_mode: 'multi_account', account_ids: [11, 13] })
+      expect(await saveAllocation(page, api, 'Snacks')).toEqual({ category_ids: [22, 23], account_ids: [] })
     },
   },
   {
     key: 'recurring-entry-type',
-    route: '/allocations (Add Recurring Entry)',
-    what: 'Add Recurring Entry: Entry type, Expense / Income (SegmentedControl)',
+    route: '/allocations (Add recurring entry)',
+    what: 'Add recurring entry: Entry type, Expense / Income (SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: openRecurringDialog,
@@ -816,8 +859,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'recurring-entry-ends',
-    route: '/allocations (Add Recurring Entry)',
-    what: 'Add Recurring Entry: Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
+    route: '/allocations (Add recurring entry)',
+    what: 'Add recurring entry: Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: openRecurringDialog,
@@ -834,8 +877,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'recurring-entry-tags',
-    route: '/allocations (Add Recurring Entry)',
-    what: 'Add Recurring Entry: Tags (TagPicker, Segment toggles, multi-select)',
+    route: '/allocations (Add recurring entry)',
+    what: 'Add recurring entry: Tags (TagPicker, Segment toggles, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,
@@ -861,8 +904,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'account-tags',
-    route: '/accounts (Add Account)',
-    what: 'Add Account: Tags (TagPicker, Segment toggles, multi-select)',
+    route: '/accounts (Add account)',
+    what: 'Add account: Tags (TagPicker, Segment toggles, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,
@@ -883,15 +926,15 @@ const INVENTORY: Group[] = [
     },
     submit: async (page, api) => {
       await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
-      await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+      await page.getByRole('button', { name: 'Create account', exact: true }).click()
       await expect.poll(() => api.bodies('POST', '/accounts/').length).toBe(1)
       expect([...((api.bodies('POST', '/accounts/')[0] as AccountInput).tag_ids ?? [])].sort()).toEqual([41, 42])
     },
   },
   {
     key: 'account-active-switch',
-    route: '/accounts (Add Account)',
-    what: 'Add Account: Active (role=switch, aria-checked; selected treatment when on)',
+    route: '/accounts (Add account)',
+    what: 'Add account: Active (role=switch, aria-checked; selected treatment when on)',
     kind: 'switch',
     dialog: true,
     open: (page) => openAccountDialog(page),
@@ -938,7 +981,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Accounts, Main / All cash accounts (SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-Flow Timeline', withMainAccount(household)),
+    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline', withMainAccount(household)),
     group: (page) => page.getByRole('group', { name: 'Accounts' }),
     selected: /^Main:/,
     other: 'All cash accounts',
@@ -955,7 +998,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Days ahead, 30 / 60 / 90 days (SegmentedControl; had no aria-pressed)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-Flow Timeline'),
+    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline'),
     group: (page) => page.getByRole('group', { name: 'Days ahead' }),
     selected: '60 days',
     other: '30 days',
@@ -972,7 +1015,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Currency (CurrencyControl, SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-Flow Timeline', withDollarTimeline(household)),
+    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline', withDollarTimeline(household)),
     group: (page) => page.getByRole('group', { name: 'Currency' }),
     selected: 'PHP',
     other: 'USD',
@@ -989,7 +1032,7 @@ const INVENTORY: Group[] = [
     route: '/accounts/household',
     what: 'Household view tabs (Tabs, role=tab)',
     kind: 'tab',
-    open: (page) => openPage(page, '/accounts/household', 'Your Household', household, householdViewRoutes(household)),
+    open: (page) => openPage(page, '/accounts/household', 'Your household', household, householdViewRoutes(household)),
     group: (page) => page.getByRole('tablist'),
     selected: 'Dashboard',
     other: 'Transactions',
@@ -1091,6 +1134,7 @@ const ariaStates = (items: Locator, kind: Kind): Promise<(string | null)[]> =>
       els.map((e) => {
         if (k === 'pressed') return e.getAttribute('aria-pressed')
         if (k === 'tab') return e.getAttribute('role') === 'tab' ? e.getAttribute('aria-selected') : 'not a tab'
+        if (k === 'option') return e.getAttribute('role') === 'option' ? e.getAttribute('aria-selected') : 'not an option'
         if (k === 'switch') return e.getAttribute('role') === 'switch' ? e.getAttribute('aria-checked') : 'not a switch'
         return e.getAttribute('aria-current') === 'page' ? 'true' : e.hasAttribute('aria-current') ? 'other' : 'false'
       }),
@@ -1109,8 +1153,18 @@ async function expectAriaChoice(page: Page, g: Group, name: Name): Promise<void>
   expect(states.length, `${g.key} has controls`).toBeGreaterThan(1)
   expect(states.filter((s) => s === 'true'), `${g.key}: exactly one control is marked chosen`).toEqual(['true'])
   expect(states.every((s) => s === 'true' || s === 'false'), `${g.key}: every control carries the attribute (${JSON.stringify(states)})`).toBe(true)
-  const attr = g.kind === 'pressed' ? 'aria-pressed' : g.kind === 'tab' ? 'aria-selected' : 'aria-current'
+  const attr = g.kind === 'pressed' ? 'aria-pressed' : g.kind === 'tab' || g.kind === 'option' ? 'aria-selected' : 'aria-current'
   await expect(optionOf(page, g, name)).toHaveAttribute(attr, g.kind === 'current' ? 'page' : 'true')
+  if (g.kind === 'option') {
+    // A listbox's options as assistive tech reads them: one selected, and no two with the same name.
+    const read = (await g.group(page).ariaSnapshot())
+      .split('\n')
+      .map((line) => /^\s*- option "(.*)"( \[selected\])?/.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+    expect(read.filter((m) => m[2] !== undefined), `${g.key}: exactly one option is read as selected`).toHaveLength(1)
+    const names = read.map((m) => m[1])
+    expect(names.filter((n, i) => names.indexOf(n) !== i), `${g.key}: no two options share a name`).toEqual([])
+  }
 }
 
 /** Saves the evidence screenshot: full page, or the viewport for a dialog (a fixed overlay). */
@@ -1353,16 +1407,16 @@ test.describe('Selection is not an action (STU-679)', () => {
         expect(unrelated.changed, `other selections keep their values (${watched.length} watched)`).toEqual([])
         expect(unrelated.gone, `no other selection leaves the page (${watched.length} watched)`).toEqual([])
         const inactive = accountCreated(page)
-        await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+        await page.getByRole('button', { name: 'Create account', exact: true }).click()
         expect(((await (await inactive).json()) as Account).is_active).toBe(false)
         expect(api.bodies('POST', '/accounts/')[0]).toMatchObject({ ...newAccountInput, is_active: false })
         // On (the dialog's default), then created: saved active and answered active.
-        await page.getByRole('button', { name: 'Add Account', exact: true }).click()
+        await page.getByRole('button', { name: 'Add account', exact: true }).click()
         await expect(page.getByRole('switch', { name: 'Active' })).toHaveAttribute('aria-checked', 'true')
         await seedAccount(page)
         await expectAccountSeeded(page)
         const active = accountCreated(page)
-        await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+        await page.getByRole('button', { name: 'Create account', exact: true }).click()
         expect(((await (await active).json()) as Account).is_active).toBe(true)
         expect(api.bodies('POST', '/accounts/')[1]).toMatchObject({ ...newAccountInput, is_active: true })
         await evidence(page, g, `behaviour-${g.key}`)
@@ -1385,12 +1439,12 @@ test.describe('Selection is not an action (STU-679)', () => {
     { theme: 'dark', primary: DARK_PRIMARY, ink: DARK_INK },
   ] as const
   for (const { theme, primary, ink } of themes) {
-    test(`selected never looks like the primary: transactions To date vs Add Transaction (${theme})`, async ({ page }) => {
+    test(`selected never looks like the primary: transactions To date vs Add transaction (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
       await openPage(page, '/transactions', 'Transactions')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await settle(page)
-      const add = page.getByRole('button', { name: 'Add Transaction', exact: true }).first()
+      const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
       await expect(add).toHaveCSS('background-color', primary)
       const toDate = page.getByTestId('view-to-date')
       await expect(toDate).toHaveAttribute('aria-pressed', 'true')
@@ -1419,6 +1473,7 @@ test.describe('Selection is not an action (STU-679)', () => {
 
   test('due tabs keep their keyboard behaviour', async ({ page }) => {
     await openPage(page, '/transactions', 'Transactions')
+    await expandDue(page)
     const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('due-tab-due') }).getByRole('tab')
     await expect(tabs).toHaveCount(5)
     const chosen = () => tabs.evaluateAll((els) => els.map((e) => `${e.getAttribute('role')}:${e.getAttribute('aria-selected')}:${e.getAttribute('tabindex')}`))

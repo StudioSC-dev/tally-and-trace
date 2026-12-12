@@ -1,14 +1,18 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   useLazyGetAllocationsQuery,
+  useLazyGetAllocationQuery,
   useLazyGetBudgetEntriesQuery,
   useGetAccountsQuery,
   useGetCardCreditsQuery,
   useGetCategoriesQuery,
+  useGetRankedAllocationsQuery,
   useCreateAllocationMutation,
   useUpdateAllocationMutation,
   useDeleteAllocationMutation,
   useSetInstallmentAutoPostMutation,
+  useArchiveBudgetEntryMutation,
+  useUnarchiveBudgetEntryMutation,
 } from '../store/api'
 import type {
   Allocation,
@@ -28,6 +32,20 @@ import {
   entryCreditWarning,
   isLimited,
   groupByKind,
+  KIND_LABELS,
+  KIND_ORDER,
+  DEFAULT_RECURRING_VIEW,
+  RECURRING_PAGE_SIZE,
+  clampRecurringPage,
+  dueIndicator,
+  hasRecurringFilter,
+  recurringAccountOptions,
+  recurringPageSlice,
+  viewRecurringEntries,
+  splitArchived,
+  isArchivedEntry,
+  canArchive,
+  canUnarchive,
   isOwnerFull,
   isSharedFull,
   RECURRING_ACTION_LABELS,
@@ -37,37 +55,53 @@ import {
   hasCreditLimit,
   withoutError,
 } from '@tally-trace/shared'
-import type { CardCredit, FieldErrors, KindGroup, RecurringAction } from '@tally-trace/shared'
+import type { CardCredit, FieldErrors, KindGroup, KindGroupKey, RecurringAction, RecurringSectionView, RecurringSortKey, RecurringStatusFilter } from '@tally-trace/shared'
 import { accountPickerGroups, matchesRecurringSearch, parseAllocationsTab } from '@tally-trace/shared'
-import type { AllocationsTab } from '@tally-trace/shared'
-import { PickerOptGroups } from '../components/PickerOptGroups'
+import type { AllocationsTab, PickerGroup } from '@tally-trace/shared'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { useConfirm } from '../hooks/useConfirm'
-import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
+import { CategoryPicker } from '../components/GroupedPicker'
+import { AccountMultiSelect } from '../components/AccountMultiSelect'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
-import { BudgetUsageBar } from '../components/BudgetUsageBar'
-import { amountClass, formatAmount } from '../utils/amount'
+import { BudgetFigures } from '../components/BudgetFigures'
+import { budgetLimit } from '../utils/budgetFigures'
+import { BudgetEnvelopeDetail } from '../components/BudgetEnvelopeDetail'
+import { amountClass, formatAmount, formatSigned } from '../utils/amount'
+import { withSelection } from '../utils/selection'
+import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
+import type { CurrencyCode } from '../utils/currency'
 import type { AmountKind } from '../utils/amount'
 import { formatCadenceLabel, formatScheduleLabel } from '../utils/recurringEntry'
+import { createdByLabel, foldFacts, isSharedAccount, viewerDisplayName } from '../utils/createdBy'
 import { WishlistPanel } from '../components/WishlistPanel'
 import { RecurringEntryFormModal } from '../components/RecurringEntryFormModal'
 import { EntryCreditWarningRow, KindCreditLines } from '../components/AllocationsCredit'
 import type { KindCreditState } from '../components/AllocationsCredit'
 import { ListSheet } from '../components/ListSheet'
 import { PageHeader } from '../components/PageHeader'
+import { SectionIntro } from '../components/SectionIntro'
+import { EmptyState } from '../components/EmptyState'
 import { Row } from '../components/Row'
 import { TagFilter } from '../components/TagFilter'
 import { MarkPaidDialog } from '../components/MarkPaidDialog'
 import { InstallmentReviewDialog } from '../components/InstallmentReviewDialog'
 import { useToast } from '../hooks/useToast'
+import { RankedGoals } from '../components/RankedGoals'
 import { apiErrorMessage } from '../utils/apiError'
 import { SkeletonRows } from '../components/Loading'
-import { Segment } from '../components/SegmentedControl'
+import { Segment, SegmentedControl } from '../components/SegmentedControl'
+import { Pager } from '../components/Pager'
+import { Button } from '../components/Button'
+import { Icon } from '../components/Icon'
+import { StatusText } from '../components/StatusText'
+import type { StatusTone } from '../components/StatusText'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
 
@@ -76,6 +110,12 @@ const AUTO_POST_STATE_LABELS: Record<AutoPostState, string> = {
   on: 'Auto-post on',
   off: 'Auto-post off',
   unreviewed: 'Not reviewed',
+}
+/** On is the healthy state, off a settled choice, and not reviewed waits on the owner. */
+const AUTO_POST_STATE_TONES: Record<AutoPostState, StatusTone> = {
+  on: 'ok',
+  off: 'muted',
+  unreviewed: 'warn',
 }
 
 const ENTRY_ACTION_TEST_IDS: Record<RecurringAction, string> = {
@@ -115,15 +155,16 @@ type AllocationFieldKey =
   | 'period_frequency'
   | 'period_start'
   | 'period_end'
-  | 'current_amount'
+  | 'budget_account_ids'
   | 'target_amount'
   | 'monthly_target'
   | 'target_date'
+  | 'currency'
 const isAllocationFieldKey = (key: string | undefined): key is AllocationFieldKey =>
   key !== undefined &&
   [
     'account_id', 'name', 'category_ids', 'savings_account_ids', 'period_frequency', 'period_start',
-    'period_end', 'current_amount', 'target_amount', 'monthly_target', 'target_date',
+    'period_end', 'budget_account_ids', 'target_amount', 'monthly_target', 'target_date', 'currency',
   ].includes(key)
 
 /** The app's own wording for a required field left empty; a bound such as `min` uses the browser's text. */
@@ -268,13 +309,19 @@ const isoToDateInput = (value?: string) => {
   return toDateInputValue(parsed)
 }
 
+/** Which currencies a savings figure leaves out, e.g. "Excludes USD: no exchange rate yet"; null when complete. */
+function excludedCurrenciesNote(allocation: Allocation): string | null {
+  if (allocation.allocation_type !== 'savings' || allocation.current_amount_complete !== false) return null
+  const missing = allocation.current_amount_missing ?? []
+  return missing.length > 0 ? `Excludes ${missing.join(', ')}: no exchange rate yet` : null
+}
+
 type AllocationFormState = {
   account_id: number
   name: string
   allocation_type: Allocation['allocation_type']
   description: string
   target_amount?: number
-  current_amount: number
   monthly_target?: number
   target_date?: string
   is_active: boolean
@@ -282,6 +329,54 @@ type AllocationFormState = {
   period_frequency?: 'daily' | 'weekly' | 'monthly' | 'quarterly'
   period_start?: string
   period_end?: string
+  /** Budgets only: the "Carry over to next period" switch. It counts only while a limit is set. */
+  carry_over: boolean
+  /** A savings currency the user picked (or the stored one when editing); unset follows the mode's default. */
+  currency?: CurrencyCode
+}
+
+const CURRENCY_OPTIONS = Object.keys(CURRENCY_CONFIGS) as CurrencyCode[]
+
+/** Each tab's create button, shown in the page header. */
+/** The most entries one `GET budget-entries/` returns: the API's own cap, so the fewest requests load the tab. */
+const RECURRING_FETCH_LIMIT = 200
+
+/** A Recurring section's sort and filter, and the page it is on. */
+interface SectionState extends RecurringSectionView {
+  page: number
+  /** Whether the section's Archived list is expanded, and the page it is on. */
+  archivedOpen: boolean
+  archivedPage: number
+}
+const DEFAULT_SECTION_STATE: SectionState = { ...DEFAULT_RECURRING_VIEW, page: 1, archivedOpen: false, archivedPage: 1 }
+
+const SORT_OPTIONS: ReadonlyArray<{ value: RecurringSortKey; label: string }> = [
+  { value: 'due', label: 'Next due' },
+  { value: 'amount', label: 'Amount' },
+  { value: 'name', label: 'Name' },
+]
+const STATUS_OPTIONS = [
+  { value: 'all' as const, label: 'All' },
+  { value: 'active' as const, label: 'Active' },
+  { value: 'paused' as const, label: 'Paused' },
+]
+const DIRECTION_OPTIONS = [
+  { value: 'asc' as const, label: 'Ascending' },
+  { value: 'desc' as const, label: 'Descending' },
+]
+
+const ADD_LABEL: Record<AllocationsTab, string> = {
+  subscriptions: 'Add recurring entry',
+  budgets: 'Add budget',
+  savings: 'Add savings goal',
+  wishlist: 'Add wishlist item',
+}
+
+/** What each tab's `SectionIntro` says under its heading (Wishlist's lives in `WishlistPanel`). */
+const INTRO = {
+  subscriptions: 'Regular income, bills and subscriptions.',
+  budgets: 'Monthly spending limits by category.',
+  savings: 'Long-term goals and rainy-day funds.',
 }
 
 export const Route = createFileRoute('/allocations')({
@@ -297,7 +392,7 @@ export function AllocationsPage() {
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
   const navigate = useNavigate()
-  const { format } = useCurrency()
+  const { currencyCode: userCurrency } = useCurrency()
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -316,6 +411,8 @@ export function AllocationsPage() {
   )
   const [reviewFor, setReviewFor] = useState<{ entryId: number; name: string } | null>(null)
   const [turningOffId, setTurningOffId] = useState<number | null>(null)
+  // The entries whose Archive or Unarchive is in flight; each finishes on its own.
+  const [archivingIds, setArchivingIds] = useState<ReadonlySet<number>>(() => new Set())
   const [markPaidFor, setMarkPaidFor] = useState<{ entry: FullBudgetEntry | SharedFullBudgetEntry; action: RecurringAction } | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
   const [actionAllocation, setActionAllocation] = useState<Allocation | null>(null)
@@ -327,6 +424,12 @@ export function AllocationsPage() {
     if (tabFromUrl) setActiveTab(tabFromUrl)
   }, [tabFromUrl])
   const [recurringSearch, setRecurringSearch] = useState('')
+  // The Wishlist create form: the page owns it so the header button and the panel's empty state open the same form.
+  const [wishlistCreateOpen, setWishlistCreateOpen] = useState(false)
+  // The panel unmounts off the Wishlist tab and its draft goes with it, so the flag must not outlive the tab.
+  useEffect(() => {
+    if (activeTab !== 'wishlist') setWishlistCreateOpen(false)
+  }, [activeTab])
 
   const createAllocationDefaults = useCallback(
     (type: 'budget' | 'savings'): AllocationFormState => {
@@ -337,7 +440,6 @@ export function AllocationsPage() {
         allocation_type: type === 'budget' ? 'budget' : 'savings',
     description: '',
         target_amount: undefined,
-    current_amount: 0,
         monthly_target: undefined,
         target_date: undefined,
         is_active: true,
@@ -345,6 +447,7 @@ export function AllocationsPage() {
         period_frequency: 'monthly',
         period_start: defaultPeriod.start,
         period_end: defaultPeriod.end,
+        carry_over: false,
       }
 
       if (type === 'budget') {
@@ -371,21 +474,30 @@ export function AllocationsPage() {
   )
 
   const [selectedBudgetCategoryIds, setSelectedBudgetCategoryIds] = useState<number[]>([])
+  // Budgets: the accounts an envelope counts; none means every account.
+  const [selectedBudgetAccountIds, setSelectedBudgetAccountIds] = useState<number[]>([])
   const [selectedSavingsAccountIds, setSelectedSavingsAccountIds] = useState<number[]>([])
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AllocationFieldKey>>({})
   // A refusal with no single field to fix, or a control the form does not wire.
   const [formError, setFormError] = useState('')
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
+  const formOverlayHost = useOverlayHostSurface()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
 
   const [triggerAllocations] = useLazyGetAllocationsQuery()
   const [triggerBudgetEntries] = useLazyGetBudgetEntriesQuery()
   const [setAutoPost] = useSetInstallmentAutoPostMutation()
+  const [archiveEntry] = useArchiveBudgetEntryMutation()
+  const [unarchiveEntry] = useUnarchiveBudgetEntryMutation()
   const showToast = useToast()
   const beginBudgetEntriesRequest = useRequestGeneration()
   const beginAllocationsRequest = useRequestGeneration()
-  const { data: accountsData } = useGetAccountsQuery(
+  const {
+    data: accountsData,
+    isSuccess: accountsLoaded,
+    isError: accountsFailed,
+  } = useGetAccountsQuery(
     { is_active: true, limit: 100 },
     { skip: !isAuthenticated }
   )
@@ -404,6 +516,9 @@ export function AllocationsPage() {
     { skip: !isAuthenticated }
   )
   
+  // The ranked section reads the same list; here it only decides what the lower Savings list says when it is empty.
+  const { data: rankedData } = useGetRankedAllocationsQuery(undefined, { skip: !isAuthenticated || activeTab !== 'savings' })
+  const hasRankedGoals = (rankedData?.items.length ?? 0) > 0
   const [createAllocation] = useCreateAllocationMutation()
   const [updateAllocation] = useUpdateAllocationMutation()
   const [deleteAllocation] = useDeleteAllocationMutation()
@@ -412,6 +527,15 @@ export function AllocationsPage() {
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   // Allocations are private to their owner, so only the caller's own accounts can back one.
   const ownAccounts = useMemo(() => accounts.filter((a) => a.my_role === 'owner'), [accounts])
+  const ownAccountGroups = useMemo(() => accountPickerGroups(ownAccounts), [ownAccounts])
+  // An empty list offers its create action only to someone who could save one: an allocation needs an account of
+  // their own, a recurring entry an account they can add records to (RecurringEntryFormModal's writable accounts).
+  // A viewer, whose accounts are all shared with them to read, sees the sentence alone.
+  // An empty state waits for the accounts, so its action arrives with its sentence rather than after it, and a
+  // viewer never sees an action that then goes.
+  const accountsSettled = accountsLoaded || accountsFailed
+  const canCreateAllocation = ownAccounts.length > 0
+  const canCreateRecurring = useMemo(() => accounts.some((a) => a.permissions.can_add_transactions), [accounts])
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // An expense or income category may share the name, so the transfer "Savings" wins.
   const savingsCategory = useMemo(
@@ -422,10 +546,10 @@ export function AllocationsPage() {
     [categories]
   )
   const submitButtonLabel = editingAllocation
-    ? 'Update Allocation'
+    ? 'Update allocation'
     : allocationForm.allocation_type === 'budget'
-    ? 'Create Budget Envelope'
-    : 'Create Savings Tracker'
+    ? 'Create budget envelope'
+    : 'Create savings tracker'
   const accountsById = useMemo(() => {
     const map = new Map<number, Account>()
     accounts.forEach((account) => map.set(account.id, account))
@@ -442,6 +566,18 @@ export function AllocationsPage() {
     categories.forEach((category) => map.set(category.id, category))
     return map
   }, [categories])
+  // Which accounts a budget counts: its `configuration.account_ids`, or every account when there are none.
+  // Saved accounts the picker no longer lists (archived, or not loaded) still filter the envelope: each one shows as a
+  // chip that can be removed.
+  const inactiveBudgetAccountIds = accountsLoaded
+    ? selectedBudgetAccountIds.filter((id) => !ownAccounts.some((a) => a.id === id))
+    : []
+  const budgetAccountLabel = (allocation: Allocation): string => {
+    const raw = (allocation.configuration ?? {})['account_ids']
+    const ids = Array.isArray(raw) ? raw.map((id) => Number(id)).filter((id) => Number.isFinite(id)) : []
+    if (ids.length === 0) return 'All accounts'
+    return ids.map((id) => accountsById.get(id)?.name ?? `Account ${id}`).join(', ')
+  }
   const actionAllocationConfig = (actionAllocation?.configuration ?? {}) as Record<string, unknown>
   const actionAllocationIsBudget = actionAllocation?.allocation_type === 'budget'
   const actionBudgetCadenceLabel =
@@ -456,25 +592,6 @@ export function AllocationsPage() {
     actionAllocationIsBudget && actionAllocation?.period_end
       ? formatBudgetPeriodEndLabel(actionAllocation.period_end)
       : undefined
-  const actionAllocationLimit =
-    actionAllocationIsBudget && actionAllocation
-      ? typeof actionAllocation.target_amount === 'number'
-        ? actionAllocation.target_amount
-        : typeof actionAllocation.monthly_target === 'number'
-        ? actionAllocation.monthly_target
-        : null
-      : actionAllocation?.target_amount ?? null
-  const actionAllocationRemaining =
-    actionAllocation && typeof actionAllocationLimit === 'number'
-      ? actionAllocationLimit - actionAllocation.current_amount
-      : null
-  const actionAllocationUsagePct =
-    actionAllocation &&
-    actionAllocationIsBudget &&
-    typeof actionAllocationLimit === 'number' &&
-    actionAllocationLimit !== 0
-      ? Math.min((actionAllocation.current_amount / actionAllocationLimit) * 100, 999)
-      : null
   const actionAllocationTypeLabel = actionAllocationIsBudget
     ? 'Budget Envelope'
     : actionAllocation?.allocation_type === 'savings'
@@ -482,7 +599,7 @@ export function AllocationsPage() {
     : actionAllocation?.allocation_type === 'goal'
     ? 'Goal'
     : actionAllocation?.allocation_type ?? ''
-  const actionAllocationAccount = actionAllocation ? accountsById.get(actionAllocation.account_id) ?? null : null
+  const actionAllocationAccount = actionAllocation?.account_id != null ? accountsById.get(actionAllocation.account_id) ?? null : null
   const actionAllocationCategories = Array.isArray(actionAllocationConfig['category_ids'])
     ? (actionAllocationConfig['category_ids'] as unknown[])
         .map((value) => {
@@ -511,9 +628,43 @@ export function AllocationsPage() {
   // The first recurring load has settled; later reloads keep the sections on screen.
   const [recurringLoaded, setRecurringLoaded] = useState(false)
   const [recurringError, setRecurringError] = useState(false)
-  const [recurringIncome, setRecurringIncome] = useState<BudgetEntry[]>([])
-  const [recurringExpenses, setRecurringExpenses] = useState<BudgetEntry[]>([])
+  // Every recurring entry the last complete load returned; a load that fails part way leaves it as it was.
+  const [recurringEntries, setRecurringEntries] = useState<BudgetEntry[]>([])
   const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  // Each section's sort, filter and page, by kind; a section not here has the defaults.
+  const [sectionStates, setSectionStates] = useState<Partial<Record<KindGroupKey, SectionState>>>({})
+  // Sections left standing, with their header, after Clear filters; a search or tag change lets them go.
+  const [knownSections, setKnownSections] = useState<ReadonlySet<KindGroupKey>>(() => new Set())
+  const [heldSections, setHeldSections] = useState<ReadonlySet<KindGroupKey>>(() => new Set())
+  const patchSection = useCallback((key: KindGroupKey, patch: Partial<SectionState>) => {
+    setSectionStates((prev) => ({ ...prev, [key]: { ...(prev[key] ?? DEFAULT_SECTION_STATE), ...patch } }))
+  }, [])
+  // A new search or tag is a new list: every section starts again at its first page.
+  const resetSectionPages = useCallback(() => {
+    setSectionStates((prev) => {
+      const next: Partial<Record<KindGroupKey, SectionState>> = {}
+      for (const key of KIND_ORDER) {
+        const state = prev[key]
+        if (state) next[key] = { ...state, page: 1, archivedPage: 1 }
+      }
+      return next
+    })
+    setHeldSections(new Set())
+  }, [])
+  const changeRecurringSearch = useCallback(
+    (value: string) => {
+      setRecurringSearch(value)
+      resetSectionPages()
+    },
+    [resetSectionPages]
+  )
+  const changeSelectedTag = useCallback(
+    (tag: number | undefined) => {
+      setSelectedTag(tag)
+      resetSectionPages()
+    },
+    [resetSectionPages]
+  )
 
   const loadAllocations = useCallback(
     async (reset = false) => {
@@ -525,7 +676,9 @@ export function AllocationsPage() {
       // reset begins before it lands.
       const isCurrent = beginAllocationsRequest(reset)
       const nextOffset = reset ? 0 : offsetRef.current
+      // The ranked goals have their own section; the paged list holds the rest, so its pages and totals add up.
       const params = {
+        ranked: false,
         limit,
         offset: nextOffset,
       }
@@ -580,20 +733,47 @@ export function AllocationsPage() {
     loadAllocations(true)
   }, [authLoading, isAuthenticated, loadAllocations])
 
+  // The loader runs only while Recurring is the open tab; the ref lets a refresh a dialog asks for later see that.
+  const recurringOpenRef = useRef(activeTab === 'subscriptions')
+  // The lazy query stays subscribed to its last page (and refetches it when an entry changes elsewhere), so the
+  // loader keeps that request to end the subscription when Recurring closes.
+  const budgetEntriesRequestRef = useRef<{ unsubscribe: () => void } | null>(null)
+  const endBudgetEntriesSubscription = useCallback(() => {
+    budgetEntriesRequestRef.current?.unsubscribe()
+    budgetEntriesRequestRef.current = null
+  }, [])
+  useEffect(() => {
+    recurringOpenRef.current = activeTab === 'subscriptions'
+  }, [activeTab])
+
+  // Pages through `GET budget-entries/` by `after_id`, from the first request, so an entry that is deleted or moves
+  // between two requests cannot make the next one skip another. The list is replaced only once every page has come.
   const loadBudgetEntries = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !recurringOpenRef.current) {
       return
     }
     const isCurrent = beginBudgetEntriesRequest(true)
     try {
       const tagParam = selectedTag !== undefined ? { tag: selectedTag } : {}
-      const [incomeResult, expenseResult] = await Promise.all([
-        triggerBudgetEntries({ entry_type: 'income', limit: 100, ...tagParam }).unwrap(),
-        triggerBudgetEntries({ entry_type: 'expense', limit: 100, ...tagParam }).unwrap(),
-      ])
-      if (!isCurrent()) return
-      setRecurringIncome(incomeResult.items)
-      setRecurringExpenses(expenseResult.items)
+      const loaded: BudgetEntry[] = []
+      let afterId = 0
+      for (;;) {
+        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...tagParam })
+        budgetEntriesRequestRef.current = request
+        const page = await request.unwrap()
+        if (!isCurrent()) return
+        // An API that ignores the cursor would send the same page again for ever: ids must rise past it.
+        const rising = page.items.every((item, i) => item.id > (i === 0 ? afterId : page.items[i - 1].id))
+        if (!rising) throw new Error('budget-entries page did not advance past its cursor')
+        loaded.push(...page.items)
+        const last = page.items[page.items.length - 1]
+        if (!page.has_more || !last) break
+        afterId = last.id
+      }
+      setRecurringEntries(loaded)
+      // A tag narrows the list, so the sections seen before it stay known (their filters and Clear filters stay).
+      const keys = groupByKind(loaded).map((group) => group.key)
+      setKnownSections((prev) => (selectedTag === undefined ? new Set(keys) : new Set([...prev, ...keys])))
       setRecurringError(false)
     } catch (error) {
       if (!isCurrent()) return
@@ -611,8 +791,24 @@ export function AllocationsPage() {
     if (authLoading || !isAuthenticated) {
       return
     }
+    if (activeTab !== 'subscriptions') {
+      // Leaving Recurring ends a load in flight: it asks for no further page and sets nothing.
+      beginBudgetEntriesRequest(true)
+      endBudgetEntriesSubscription()
+      return
+    }
+    recurringOpenRef.current = true
     loadBudgetEntries()
-  }, [authLoading, isAuthenticated, loadBudgetEntries])
+  }, [authLoading, isAuthenticated, loadBudgetEntries, activeTab, beginBudgetEntriesRequest, endBudgetEntriesSubscription])
+
+  // Leaving the Allocations route ends the load too, and the subscription with it.
+  useEffect(
+    () => () => {
+      beginBudgetEntriesRequest(true)
+      endBudgetEntriesSubscription()
+    },
+    [beginBudgetEntriesRequest, endBudgetEntriesSubscription]
+  )
 
   useEffect(() => {
     return () => {
@@ -673,6 +869,7 @@ export function AllocationsPage() {
     const presetType = activeTab === 'budgets' ? 'budget' : 'savings'
     setAllocationForm(createAllocationDefaults(presetType))
     setSelectedBudgetCategoryIds([])
+    setSelectedBudgetAccountIds([])
     setSelectedSavingsAccountIds([])
     setEditingAllocation(null)
     setIsCreateModalOpen(true)
@@ -682,12 +879,15 @@ export function AllocationsPage() {
     (item: WishlistItem, kind: 'budget' | 'savings') => {
       setEditingAllocation(null)
       setSelectedBudgetCategoryIds([])
+      setSelectedBudgetAccountIds([])
       setSelectedSavingsAccountIds([])
       setAllocationForm({
         ...createAllocationDefaults(kind),
         name: item.name,
         description: `From wishlist: ${item.name}`,
         target_amount: item.estimated_cost || undefined,
+        // A savings target keeps the item's currency as an explicit pick, so an account or user default cannot swap it.
+        currency: kind === 'savings' && CURRENCY_OPTIONS.includes(item.currency) ? item.currency : undefined,
         // A savings target keeps the item's target date; a budget envelope resets monthly.
         target_date: kind === 'savings' && item.target_date ? item.target_date.slice(0, 10) : undefined,
       })
@@ -714,6 +914,7 @@ export function AllocationsPage() {
     const type = activeTab === 'budgets' ? 'budget' : 'savings'
     setAllocationForm(createAllocationDefaults(type))
     setSelectedBudgetCategoryIds([])
+    setSelectedBudgetAccountIds([])
     setSelectedSavingsAccountIds([])
   }, [activeTab, createAllocationDefaults])
 
@@ -732,6 +933,12 @@ export function AllocationsPage() {
   const focusField = (key: AllocationFieldKey) => {
     const el = fieldRefs.current[key]
     if (!el) return
+    // An account dropdown or filter (STU-820) focuses its trigger.
+    const trigger = el.querySelector<HTMLElement>('[data-account-select-trigger]')
+    if (trigger) {
+      trigger.focus()
+      return
+    }
     // A chip group focuses its selected chip, else its first chip. A picker's toggle comes
     // before its chips in the DOM, so it is passed over while there is a chip.
     const group = el.getAttribute('role') === 'group' ? el : el.querySelector<HTMLElement>('[role="group"][data-field]')
@@ -866,10 +1073,53 @@ export function AllocationsPage() {
     [setAutoPost, loadBudgetEntriesRef, showToast]
   )
 
+  // Archive or unarchive a finished installment; on a failure the row stays where it was and the error is toasted.
+  const handleArchive = useCallback(
+    async (entry: BudgetEntry, archive: boolean) => {
+      setArchivingIds((prev) => new Set(prev).add(entry.id))
+      try {
+        await (archive ? archiveEntry(entry.id) : unarchiveEntry(entry.id)).unwrap()
+        await loadBudgetEntriesRef.current()
+      } catch (error) {
+        showToast(apiErrorMessage(error) || (archive ? 'Could not archive this entry.' : 'Could not unarchive this entry.'))
+      } finally {
+        setArchivingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(entry.id)
+          return next
+        })
+      }
+    },
+    [archiveEntry, unarchiveEntry, loadBudgetEntriesRef, showToast]
+  )
+
   const handleBudgetEntrySaved = useCallback(async () => {
     setRecurringModal(null)
     await loadBudgetEntriesRef.current()
   }, [loadBudgetEntriesRef])
+
+  // Target-balance savings pick one account; the other savings modes and budgets do not (a budget counts the
+  // accounts picked in its own multi-picker, or every account).
+  const needsSingleAccount =
+    allocationForm.allocation_type !== 'budget' && allocationForm.goal_mode === 'target_balance'
+
+  // A savings tracker's currency: the user's pick, else the chosen account's (target balance), the first
+  // aggregated account's (combined total), else the signed-in user's default currency (which useCurrency
+  // itself falls back to PHP for). Allocations are private to their owner, so the signed-in user is the owner.
+  const defaultSavingsCurrency: CurrencyCode = useMemo(() => {
+    const accountId =
+      allocationForm.goal_mode === 'target_balance'
+        ? allocationForm.account_id
+        : allocationForm.goal_mode === 'multi_account'
+        ? selectedSavingsAccountIds[0]
+        : undefined
+    const linked = accountId ? ownAccounts.find((a) => a.id === accountId) : undefined
+    return (linked?.currency as CurrencyCode | undefined) ?? userCurrency
+  }, [allocationForm.goal_mode, allocationForm.account_id, selectedSavingsAccountIds, ownAccounts, userCurrency])
+  const savingsCurrency: CurrencyCode = allocationForm.currency ?? defaultSavingsCurrency
+  // The carry switch reads off, and cannot be turned on, while the envelope has no limit.
+  const budgetHasLimit = allocationForm.target_amount !== undefined
+  const carrySwitchOn = budgetHasLimit && allocationForm.carry_over
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -880,7 +1130,7 @@ export function AllocationsPage() {
         fail('name', 'Please enter a name for this allocation.')
         return
       }
-      if (!allocationForm.account_id) {
+      if (needsSingleAccount && !allocationForm.account_id) {
         fail('account_id', 'Please choose a primary account.')
         return
       }
@@ -930,8 +1180,10 @@ export function AllocationsPage() {
 
       let configuration: Record<string, unknown> | undefined
       if (allocationForm.allocation_type === 'budget') {
+        // An empty `account_ids` clears an earlier selection: the envelope counts every account.
         configuration = {
           category_ids: selectedBudgetCategoryIds,
+          account_ids: selectedBudgetAccountIds,
         }
       } else {
         configuration = {
@@ -957,13 +1209,29 @@ export function AllocationsPage() {
           ? undefined
           : dateInputToWire(allocationForm.target_date)
 
+      // A target-balance tracker uses the chosen account; a combined total stores the first aggregated one; a
+      // transactions total has none. A budget sends none: its accounts are `configuration.account_ids`.
+      const payloadAccountId: number | null | undefined =
+        allocationForm.allocation_type === 'budget'
+          ? undefined
+          : allocationForm.goal_mode === 'target_balance'
+          ? allocationForm.account_id
+          : allocationForm.goal_mode === 'multi_account'
+          ? selectedSavingsAccountIds[0] ?? null
+          : null
+
+      // Carry-over needs a limit: with none the switch counts as off. Only `carry_over` is sent; the server owns
+      // `carry_over_from`: a carry left on keeps its saved start, even if a new period has begun, and a new carry
+      // starts this period.
+      const isBudgetForm = allocationForm.allocation_type === 'budget'
+      const carryOn = isBudgetForm && allocationForm.target_amount !== undefined && allocationForm.carry_over
+
       const allocationPayload = {
-        account_id: allocationForm.account_id,
+        account_id: payloadAccountId,
         name: allocationForm.name.trim(),
         allocation_type: resolvedAllocationType,
         description: allocationForm.description?.trim() || undefined,
         target_amount: allocationForm.target_amount,
-        current_amount: allocationForm.current_amount,
         monthly_target: allocationForm.monthly_target,
         target_date: targetDateIso,
         period_frequency:
@@ -976,8 +1244,10 @@ export function AllocationsPage() {
           allocationForm.allocation_type === 'budget' && allocationForm.period_end
             ? dateInputToWire(allocationForm.period_end)
             : undefined,
+        currency: allocationForm.allocation_type === 'budget' ? undefined : savingsCurrency,
         is_active: allocationForm.is_active,
         configuration,
+        carry_over: isBudgetForm ? carryOn : undefined,
       }
       
       if (editingAllocation) {
@@ -1001,7 +1271,10 @@ export function AllocationsPage() {
           period_start: editedDate(isBudget, allocationForm.period_start, baseline.period_start),
           period_end: editedDate(isBudget, allocationForm.period_end, baseline.period_end),
         }
-        await updateAllocation({ id: editingAllocation.id, data: { ...fields, ...dateChanges } }).unwrap()
+        // An edit that clears a budget's limit sends null for both limit fields: the API reads a limit as
+        // target_amount, else monthly_target, so a legacy monthly_target would otherwise stay in force.
+        const limitChange = isBudget && allocationForm.target_amount === undefined ? { target_amount: null, monthly_target: null } : {}
+        await updateAllocation({ id: editingAllocation.id, data: { ...fields, ...dateChanges, ...limitChange } }).unwrap()
         setEditingAllocation(null)
       } else {
         await createAllocation(allocationPayload).unwrap()
@@ -1009,11 +1282,17 @@ export function AllocationsPage() {
 
       setAllocationForm(createAllocationDefaults(resolvedAllocationType === 'budget' ? 'budget' : 'savings'))
       setSelectedBudgetCategoryIds([])
+      setSelectedBudgetAccountIds([])
       setSelectedSavingsAccountIds([])
       setIsCreateModalOpen(false)
       await loadAllocations(true)
     } catch (error) {
       console.error('Error saving allocation data:', error)
+      // The form stays open with what was typed; the list changes only after a save the API accepted.
+      // Only a budget shows the refusal; savings and goals keep their behaviour.
+      if (allocationForm.allocation_type === 'budget') {
+        setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
+      }
     }
   }
 
@@ -1042,20 +1321,22 @@ export function AllocationsPage() {
       period_end: periodEndInput,
     }
     setAllocationForm({
-      account_id: allocation.account_id,
+      account_id: allocation.account_id ?? 0,
       name: allocation.name,
       allocation_type: normalizedType,
       description: allocation.description || '',
-      target_amount: allocation.target_amount,
-      current_amount: allocation.current_amount,
-      monthly_target: normalizedType === 'savings' ? allocation.monthly_target : undefined,
+      // A budget's limit is read the way the card and the API read it: target_amount, else monthly_target.
+      target_amount: normalizedType === 'budget' ? budgetLimit(allocation) ?? undefined : allocation.target_amount ?? undefined,
+      monthly_target: normalizedType === 'savings' ? allocation.monthly_target ?? undefined : undefined,
       target_date: normalizedType === 'savings' ? isoToDateInput(allocation.target_date ?? undefined) : undefined,
+      currency: normalizedType === 'savings' ? (allocation.currency as CurrencyCode) : undefined,
       is_active: allocation.is_active,
       goal_mode: normalizedType === 'budget' ? 'target_balance' : derivedGoalMode,
       period_frequency: resolvedCadence,
       period_start: periodStartInput ?? defaultPeriod.start,
       // A stored empty end stays empty: it is not refilled with the cadence's default.
       period_end: periodEndInput,
+      carry_over: normalizedType === 'budget' && allocation.carry_over_from != null,
     })
     if (normalizedType === 'budget') {
       const categoryIds = Array.isArray(config['category_ids'])
@@ -1067,6 +1348,13 @@ export function AllocationsPage() {
             .filter((id): id is number => typeof id === 'number')
         : []
       setSelectedBudgetCategoryIds(categoryIds)
+      setSelectedBudgetAccountIds(
+        Array.isArray(config['account_ids'])
+          ? (config['account_ids'] as Array<number | string>)
+              .map((id) => Number(id))
+              .filter((id) => Number.isFinite(id))
+          : []
+      )
       setActiveTab('budgets')
     } else {
       const accountIds = Array.isArray(config['account_ids'])
@@ -1099,6 +1387,53 @@ export function AllocationsPage() {
     await loadAllocations(true)
   }
 
+  // Opening a budget's snapshot dialog or history refetches the envelope: the fresh copy replaces the list's and the
+  // open dialog's, so a window that rolled over since the list loaded shows the same figures everywhere (STU-798).
+  const [triggerAllocation] = useLazyGetAllocationQuery()
+  const refreshSeq = useRef(0)
+  const appliedRefresh = useRef(0)
+  const refreshEnvelope = useCallback(
+    async (id: number): Promise<Allocation> => {
+      const seq = ++refreshSeq.current
+      const fresh = await triggerAllocation(id).unwrap()
+      // A slower, older read never overwrites a newer one.
+      if (seq > appliedRefresh.current) {
+        appliedRefresh.current = seq
+        setAllocationItems((prev) => prev.map((item) => (item.id === id ? fresh : item)))
+        setActionAllocation((prev) => (prev && prev.id === id ? fresh : prev))
+      }
+      return fresh
+    },
+    [triggerAllocation]
+  )
+  // How the open snapshot's read went, keyed by the budget and attempt it belongs to: a read from an earlier open or
+  // attempt counts as still loading, so Retry never shows the last list copy while its request is pending.
+  const [snapshotResult, setSnapshotResult] = useState<{ key: string; status: 'ok' | 'error' } | null>(null)
+  const [snapshotAttempt, setSnapshotAttempt] = useState(0)
+  // The budget whose snapshot dialog is open.
+  const snapshotBudgetId = isActionModalOpen && actionAllocation?.allocation_type === 'budget' ? actionAllocation.id : null
+  const snapshotKey = `${snapshotBudgetId}:${snapshotAttempt}`
+  const snapshotRead: 'loading' | 'ok' | 'error' = snapshotResult?.key === snapshotKey ? snapshotResult.status : 'loading'
+  useEffect(() => {
+    if (snapshotBudgetId === null) {
+      setSnapshotResult(null)
+      return
+    }
+    let current = true
+    refreshEnvelope(snapshotBudgetId)
+      .then(() => {
+        if (current) setSnapshotResult({ key: snapshotKey, status: 'ok' })
+      })
+      .catch(() => {
+        if (current) setSnapshotResult({ key: snapshotKey, status: 'error' })
+      })
+    return () => {
+      current = false
+    }
+  }, [snapshotBudgetId, snapshotAttempt, snapshotKey, refreshEnvelope])
+  // The budget whose history dialog is open.
+  const [historyFor, setHistoryFor] = useState<Allocation | null>(null)
+
   const openActionModal = (allocation: Allocation) => {
     setActionAllocation(allocation)
     setIsActionModalOpen(true)
@@ -1118,6 +1453,8 @@ export function AllocationsPage() {
       if (actionAllocation?.id === allocation.id) {
         setActionAllocation(updatedAllocation)
       }
+      // A goal pausing or resuming moves between the ranked section and this list (STU-787).
+      await loadAllocations(true)
     } catch (error) {
       console.error('Error updating allocation status:', error)
     }
@@ -1129,25 +1466,13 @@ export function AllocationsPage() {
   }
 
   const renderAllocationCard = (allocation: Allocation) => {
-    const account = accountsById.get(allocation.account_id)
+    const account = allocation.account_id != null ? accountsById.get(allocation.account_id) : undefined
     const isBudget = allocation.allocation_type === 'budget'
     const configuration = (allocation.configuration ?? {}) as Record<string, unknown>
     const budgetCadenceLabel = formatBudgetCadenceLabel(allocation.period_frequency)
     const budgetPeriodStartLabel = allocation.period_start ? formatDateLabel(allocation.period_start) : undefined
     const budgetPeriodEndLabel = allocation.period_end ? formatBudgetPeriodEndLabel(allocation.period_end) : undefined
-    const limitAmount =
-      typeof allocation.target_amount === 'number'
-        ? allocation.target_amount
-        : isBudget && typeof allocation.monthly_target === 'number'
-        ? allocation.monthly_target
-        : null
-    const usedAmount = typeof allocation.current_amount === 'number' ? allocation.current_amount : 0
-    const remainingAmount =
-      typeof limitAmount === 'number' ? limitAmount - usedAmount : null
-    const usagePercentage =
-      isBudget && typeof limitAmount === 'number' && limitAmount !== 0
-        ? Math.min((usedAmount / limitAmount) * 100, 999)
-        : 0
+    const budgetScope = isBudget ? budgetAccountLabel(allocation) : null
     const savingsProgressPercentage =
       !isBudget && allocation.target_amount
         ? Math.min((allocation.current_amount / allocation.target_amount) * 100, 999)
@@ -1179,7 +1504,8 @@ export function AllocationsPage() {
     return (
       <article
         key={allocation.id}
-        className={`card p-4 sm:p-5 transition-colors duration-200 hover:bg-sunken cursor-pointer ${ allocation.is_active ? '' : 'opacity-60' }`}
+        data-allocation-id={allocation.id}
+        className={`card p-4 sm:p-5 cursor-pointer ${ allocation.is_active ? '' : 'opacity-60' }`}
         onClick={() => openActionModal(allocation)}
         role="button"
         tabIndex={0}
@@ -1198,7 +1524,7 @@ export function AllocationsPage() {
                 <p className="text-sm text-muted capitalize">
                   {allocation.allocation_type === 'budget' ? 'Budget Envelope' : allocation.allocation_type}
                 </p>
-                {account && <p className="text-sm text-body">{account.name}</p>}
+                {!isBudget && account && <p className="text-sm text-body">{account.name}</p>}
                   {allocation.description && (
                     <p className="text-sm text-body mt-1">{allocation.description}</p>
                   )}
@@ -1229,6 +1555,14 @@ export function AllocationsPage() {
                     {budgetPeriodEndLabel && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
                         Ends {budgetPeriodEndLabel}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="card-accounts">
+                      Accounts: {budgetScope}
+                    </span>
+                    {allocation.carry_over_from != null && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="card-carry-chip">
+                        Carry over on
                       </span>
                     )}
                   </div>
@@ -1270,7 +1604,7 @@ export function AllocationsPage() {
               )}
               {allocation.monthly_target != null && !isBudget && (
                 <span className="inline-flex items-center gap-1 px-2 py-1 text-ink">
-                  Monthly {format(allocation.monthly_target)}
+                  Monthly {formatSigned(allocation.monthly_target, allocation.currency)}
                 </span>
               )}
             </div>
@@ -1278,47 +1612,23 @@ export function AllocationsPage() {
                 
           <div className="space-y-2">
             {isBudget ? (
-              <>
-                {limitAmount !== null && limitAmount > 0 && (
-                  <div className="flex items-center justify-between text-sm text-body">
-                    <span>Spending limit</span>
-                    <span className="font-medium text-ink">{format(limitAmount)}</span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-sm text-body">
-                  <span>Spent this period</span>
-                  <span className={`font-semibold ${amountClass('out')}`}>{format(usedAmount)}</span>
-                </div>
-                {limitAmount !== null && limitAmount > 0 && (
-                  <>
-                    <BudgetUsageBar spent={usedAmount} limit={limitAmount} />
-                    <p className="text-right text-xs font-medium text-muted">
-                      {Math.min(Math.max(usagePercentage, 0), 100).toFixed(1)}% of limit used
-                    </p>
-                  </>
-                )}
-                {limitAmount !== null && (
-                  <div className="flex items-center justify-between text-sm text-body">
-                    <span>Remaining</span>
-                    <span
-                      className={`font-semibold ${ remainingAmount !== null && remainingAmount < 0 ? 'text-danger' : 'text-ink' }`}
-                    >
-                      {format(remainingAmount ?? 0)}
-                    </span>
-                  </div>
-                )}
-              </>
+              <BudgetFigures allocation={allocation} prefix="card" spentLabel="Spent this period" />
             ) : (
               <>
                 <div className="flex items-center justify-between text-sm text-body">
                   <span>Current</span>
-                  <span className="font-semibold text-ink">{format(allocation.current_amount)}</span>
+                  <span className="font-semibold text-ink">{formatSigned(allocation.current_amount, allocation.currency)}</span>
                 </div>
+                {excludedCurrenciesNote(allocation) && (
+                  <p className="text-xs text-warn" data-testid="allocation-card-excluded-note">
+                    {excludedCurrenciesNote(allocation)}
+                  </p>
+                )}
                 {allocation.target_amount && (
                   <>
                     <div className="flex items-center justify-between text-sm text-body">
                       <span>Target</span>
-                      <span className="font-medium">{format(allocation.target_amount)}</span>
+                      <span className="font-medium">{formatSigned(allocation.target_amount, allocation.currency)}</span>
                     </div>
                     <div className="w-full bg-sunken rounded-full h-2">
                       <div
@@ -1350,19 +1660,18 @@ export function AllocationsPage() {
   // A Limited entry shows only its allowlisted fields; a hidden account is a neutral name
   // with no id, so nothing here links into it. It is read-only: its flags decide whether a
   // delete is offered.
+  const viewerName = viewerDisplayName(user)
   const renderLimitedEntryCard = (entry: LimitedBudgetEntry) => {
-    // A limited entry has no opener, so its facts wrap onto a second line instead of being cut.
-    const facts = [
+    // A limited entry has no opener, so its facts wrap onto further lines instead of being cut. It is someone
+    // else's entry on a shared account, so it names its creator.
+    const limitedBy = createdByLabel(entry.created_by, viewerName, true)
+    const factItems = foldFacts([
       entry.account && <span key="account">Account: {entry.account.name}</span>,
       entry.counterpart && <span key="counterpart">Transfer to: {entry.counterpart.name}</span>,
       entry.category_name && <span key="category">Category: {entry.category_name}</span>,
       entry.end_date && <span key="ends">Ends {formatFullDate(entry.end_date)}</span>,
-      entry.created_by && (
-        <span key="by" data-testid="created-by">
-          by {entry.created_by}
-        </span>
-      ),
-    ].filter(Boolean)
+      limitedBy && <span key="by" data-testid="created-by">{limitedBy}</span>,
+    ])
     return (
       <Row
         key={entry.id}
@@ -1378,7 +1687,7 @@ export function AllocationsPage() {
           </>
         }
         details={[
-          facts.length > 0 && <p className="space-x-3 text-muted">{facts}</p>,
+          factItems.length > 0 && <p className="space-x-3 text-muted">{factItems}</p>,
           entry.permissions.can_delete && (
             <button
               type="button"
@@ -1395,6 +1704,23 @@ export function AllocationsPage() {
           </p>
         }
       />
+    )
+  }
+
+  // Only a full, active entry that still has payments to come says how near its next date is.
+  const renderDueIndicator = (entry: BudgetEntry) => {
+    const due = dueIndicator(entry)
+    if (!due) return undefined
+    if (due.kind === 'overdue') {
+      return <StatusText tone="danger" data-testid="due-indicator" data-due="overdue">Overdue</StatusText>
+    }
+    if (due.kind === 'today') {
+      return <StatusText tone="warn" data-testid="due-indicator" data-due="today">Due today</StatusText>
+    }
+    return (
+      <StatusText tone="muted" data-testid="due-indicator" data-due="soon">
+        Due in {due.days} {due.days === 1 ? 'day' : 'days'}
+      </StatusText>
     )
   }
 
@@ -1450,105 +1776,150 @@ export function AllocationsPage() {
 
     const canDeleteOnly = !canEdit && entry.permissions.can_delete
 
+    // Each fact once, in priority order, as at most three items on the one meta line: facts past the third fold into it. The entry's type is left
+    // out when its group's heading already says it: every group but "Income & transfers" and "Shared with you" is expenses.
+    const group = entry.kind ?? 'other'
+    const typeLabel =
+      group === 'other'
+        ? entry.entry_type === 'expense' && !transferTo && 'Recurring expense'
+        : entry.entry_type === 'income' && 'Recurring income'
+    const sharedAccount = [entry.account_id, entry.transfer_to_account_id].some(
+      (id) => id != null && isSharedAccount(accountsById.get(id)),
+    )
+    const by = createdByLabel(entry.created_by, viewerName, sharedAccount)
+    const metaItems = foldFacts([
+      typeLabel && <span key="type">{typeLabel}</span>,
+      // The cadence once, with how it settles (and that it is paused) in the same item, then when it falls next, then where.
+      <span key="schedule">{[cadenceLabel, settlementLabel(entry.settlement)].join(' · ')}</span>,
+      <span key="next" className="text-ink">Next {formatFullDate(entry.next_occurrence)} · {formatRelativeDate(entry.next_occurrence)}</span>,
+      account && (
+        <span key="account">
+          Account: {account.name}
+          {by && (
+            <>
+              {' · '}
+              <span data-testid="created-by">{by}</span>
+            </>
+          )}
+        </span>
+      ),
+      transferTo && <span key="transfer">Transfer to: {transferTo.name}</span>,
+      categoryName && <span key="category">Category: {categoryName}</span>,
+      allocation && <span key="envelope">Envelope: {allocation.name}</span>,
+      entry.lead_time_days > 0 && (
+        <span key="reminder" className="text-ink">
+          Reminder {entry.lead_time_days} day{entry.lead_time_days === 1 ? '' : 's'} ahead
+        </span>
+      ),
+      endLabel !== 'Indefinite' && <span key="end">{endLabel}</span>,
+      remaining !== null && remaining > 0 && <span key="left" className="text-ink">{remaining} left</span>,
+      by && !account && <span key="by" data-testid="created-by">{by}</span>,
+    ])
+
+
     return (
       <Row
         key={entry.id}
-        className={`transition-colors duration-200 ${canEdit ? 'hover:bg-sunken cursor-pointer' : ''} ${ entry.is_active ? '' : 'opacity-60' }`}
-        onClick={canEdit ? () => openRecurringModal(entry) : undefined}
-        role={canEdit ? 'button' : undefined}
-        tabIndex={canEdit ? 0 : undefined}
-        onKeyDown={
-          canEdit
-            ? (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  openRecurringModal(entry)
-                }
-              }
-            : undefined
-        }
+        className={`${canEdit ? 'hover:bg-sunken cursor-pointer' : ''} ${ entry.is_active ? '' : 'opacity-60' }`}
+        data-paused={entry.is_active ? undefined : 'true'}
+        data-archived={isArchivedEntry(entry) ? 'true' : undefined}
+        onOpen={canEdit ? () => openRecurringModal(entry) : undefined}
         title={entry.name}
+        badges={entry.is_active ? undefined : <StatusText tone="muted" data-testid="paused-badge">Paused</StatusText>}
         tags={entry.tags}
-        meta={
-          <>
-            <span>{entry.entry_type === 'income' ? 'Recurring income' : 'Recurring expense'}</span>
-            <span>{cadenceLabel}</span>
-            <span>{settlementLabel(entry.settlement)}</span>
-            {!entry.is_active && <span>Paused</span>}
-            <span className="text-ink">Next {formatFullDate(entry.next_occurrence)}</span>
-            <span>{formatRelativeDate(entry.next_occurrence)}</span>
-            {entry.lead_time_days > 0 && (
-              <span className="text-ink">
-                Reminder {entry.lead_time_days} day{entry.lead_time_days === 1 ? '' : 's'} ahead
-              </span>
-            )}
-            {account && <span>Account: {account.name}</span>}
-            {transferTo && <span>Transfer to: {transferTo.name}</span>}
-            {categoryName && <span>Category: {categoryName}</span>}
-            {entry.created_by && <span data-testid="created-by">by {entry.created_by}</span>}
-            {allocation && <span>Envelope: {allocation.name}</span>}
-            <span>{endLabel}</span>
-            {remaining !== null && remaining > 0 && <span className="text-ink">{remaining} left</span>}
-            {remaining === 0 && <span className="text-ok">Fully paid</span>}
-          </>
+        status={
+          remaining === 0 ? (
+            <StatusText tone="ok" data-testid="installment-paid">Fully paid</StatusText>
+          ) : (
+            renderDueIndicator(entry)
+          )
         }
+        meta={<>{metaItems}</>}
         details={[
           entry.description && <p>{entry.description}</p>,
           creditWarning && <EntryCreditWarningRow warning={creditWarning} />,
           showAutoPost && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-body" data-testid="installment-auto-post" data-source={`budget_entry:${entry.id}`}>
-              <span className="font-semibold text-ink" data-testid="installment-auto-post-state" data-state={autoPostState}>
+              <StatusText tone={AUTO_POST_STATE_TONES[autoPostState]} data-testid="installment-auto-post-state" data-state={autoPostState}>
                 {AUTO_POST_STATE_LABELS[autoPostState]}
-              </span>
+              </StatusText>
               {canEdit && autoPostState !== 'on' && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={(event) => {
                     event.stopPropagation()
                     setReviewFor({ entryId: entry.id, name: entry.name })
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
-                  className="btn-secondary focus-ring"
                   data-testid="installment-review"
                 >
                   Review
-                </button>
+                </Button>
               )}
               {canEdit && autoPostState === 'on' && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   disabled={turningOffId === entry.id}
                   onClick={(event) => {
                     event.stopPropagation()
                     void handleTurnOffAutoPost(entry)
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
-                  className="btn-secondary focus-ring"
                   data-testid="installment-turn-off"
                 >
                   Turn off
-                </button>
+                </Button>
               )}
             </div>
           ),
         ]}
         actions={
-          actions.length > 0 || canDeleteOnly ? (
+          actions.length > 0 || canDeleteOnly || canArchive(entry) || canUnarchive(entry) ? (
             <>
+              {canArchive(entry) && (
+                <Button
+                  variant="secondary"
+                  disabled={archivingIds.has(entry.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void handleArchive(entry, true)
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
+                  data-testid="entry-archive"
+                >
+                  Archive
+                </Button>
+              )}
+              {canUnarchive(entry) && (
+                <Button
+                  variant="secondary"
+                  disabled={archivingIds.has(entry.id)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void handleArchive(entry, false)
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
+                  data-testid="entry-unarchive"
+                >
+                  Unarchive
+                </Button>
+              )}
               {actions.map((action) => (
-                <button
+                <Button
                   key={action}
-                  type="button"
+                  variant="secondary"
                   onClick={(event) => {
                     event.stopPropagation()
                     setMarkPaidFor({ entry, action })
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
-                  className="inline-flex items-center gap-1 bg-ok px-2.5 py-1 text-xs font-semibold text-paper hover:bg-ok transition-colors"
+                  className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid={ENTRY_ACTION_TEST_IDS[action]}
                 >
                   {RECURRING_ACTION_LABELS[action]}
-                </button>
+                </Button>
               ))}
               {canDeleteOnly && (
                 <button
@@ -1577,31 +1948,30 @@ export function AllocationsPage() {
   }
 
   const renderAllocationSection = (
-    title: string,
-    subtitle: string,
     allocations: Allocation[],
-    emptyMessage: string
+    emptyMessage: string,
+    emptyAction: string
   ) => (
     <section className="space-y-3">
-      <header className="space-y-1">
-        <h2 className="text-xl font-semibold text-ink">{title}</h2>
-        <p className="text-sm text-muted">{subtitle}</p>
-      </header>
       {loadError && (
         <div className="card p-4 space-y-3" role="alert" data-testid="allocations-load-error">
           <p className="text-sm text-danger">Could not load allocations.</p>
-          <button
-            type="button"
-            className="btn-secondary focus-ring"
+          <Button
+            variant="secondary"
             data-testid="allocations-retry"
             onClick={() => void loadAllocations(true)}
           >
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {allocations.length === 0 ? (
-        loadError ? null : <div className="card p-6 text-center text-muted">{emptyMessage}</div>
+        loadError || !accountsSettled ? null : (
+          <EmptyState
+            message={emptyMessage}
+            action={canCreateAllocation ? { label: emptyAction, onClick: openCreateModal } : undefined}
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-3">{allocations.map(renderAllocationCard)}</div>
       )}
@@ -1643,18 +2013,10 @@ export function AllocationsPage() {
     )
   }
 
-  // Recurring entries by kind: subscriptions, card installments, cash expenses,
-  // card-billed bills, then income and transfers, then what is shared with you.
-  const renderRecurringKindSections = () => {
-    if (!recurringLoaded) {
-      return (
-        <div className="card p-6" aria-busy="true" data-testid="recurring-pending">
-          <span role="status" className="sr-only">Loading recurring entries</span>
-          <SkeletonRows rows={3} />
-        </div>
-      )
-    }
-    const matching = [...recurringExpenses, ...recurringIncome].filter((entry) => {
+  // The sections Recurring shows, each with its filtered and sorted entries and the page it is on. `group` is the
+  // section after the page search and the tag filter only: the credit summary and the count read it.
+  const recurringSections = useMemo(() => {
+    const matching = recurringEntries.filter((entry) => {
       if (isLimited(entry)) {
         return (
           matchesRecurringSearch(entry, recurringSearch, { accountName: entry.account?.name, categoryName: entry.category_name }) ||
@@ -1677,21 +2039,155 @@ export function AllocationsPage() {
         })
       )
     })
-    const groups = groupByKind(matching)
+    const groups = new Map(groupByKind(matching).map((group) => [group.key, group]))
+    const accountNames = new Map([...accountsById].map(([id, account]) => [id, account.name]))
+    return KIND_ORDER.flatMap((key) => {
+      const state = sectionStates[key] ?? DEFAULT_SECTION_STATE
+      const group: KindGroup = groups.get(key) ?? { key, label: KIND_LABELS[key], entries: [] }
+      // A section with a filter on, or one Clear filters left, stays with its header though the search leaves it nothing.
+      const stays = knownSections.has(key) && (hasRecurringFilter(state) || heldSections.has(key))
+      if (group.entries.length === 0 && !stays) return []
+      // The archive is split out after the search and tag filter, then both lists take the section's sort and filters.
+      const { live, archived } = splitArchived(group.entries)
+      const visible = viewRecurringEntries(live, state)
+      const archivedVisible = viewRecurringEntries(archived, state)
+      const options = recurringAccountOptions(group.entries, accountNames)
+      if (state.accountId !== null && !options.some((option) => option.id === state.accountId)) {
+        options.push({ id: state.accountId, name: accountNames.get(state.accountId) ?? `Account ${state.accountId}` })
+      }
+      // The filter's dropdown (STU-820): an id the page's accounts hold shows its logo and bank line in its type group;
+      // the rest (a counterpart not loaded, an "Account N") are name-only rows after them.
+      const known = options.flatMap((option) => {
+        const account = accountsById.get(option.id)
+        return account ? [account] : []
+      })
+      const unresolved = options.filter((option) => !accountsById.has(option.id))
+      const accountGroups: PickerGroup[] = [
+        ...accountPickerGroups(known),
+        ...(unresolved.length > 0
+          ? [{ key: 'unresolved', label: 'Other accounts', options: unresolved.map((option) => ({ id: option.id, label: option.name })) }]
+          : []),
+      ]
+      return [
+        {
+          group,
+          state,
+          visible,
+          page: clampRecurringPage(state.page, visible.length),
+          archivedVisible,
+          archivedPage: clampRecurringPage(state.archivedPage, archivedVisible.length),
+          // The header counts the live entries (paused included) after the search, before the section's filters.
+          liveCount: live.length,
+          options,
+          accountGroups,
+        },
+      ]
+    })
+  }, [recurringEntries, recurringSearch, sectionStates, heldSections, knownSections, accountsById, categoriesById])
+
+  // After a reload that leaves fewer pages (a delete, a pause), the page held moves to the last one that exists.
+  useEffect(() => {
+    setSectionStates((prev) => {
+      let next = prev
+      for (const section of recurringSections) {
+        const held = prev[section.group.key]
+        const current = next[section.group.key]
+        if (held && current && (held.page !== section.page || held.archivedPage !== section.archivedPage)) {
+          next = { ...next, [section.group.key]: { ...current, page: section.page, archivedPage: section.archivedPage } }
+        }
+      }
+      return next
+    })
+  }, [recurringSections])
+
+  const renderSectionControls = (section: (typeof recurringSections)[number]) => {
+    const { group, state, options, accountGroups } = section
+    const key = group.key
+    const label = group.label
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid={`${key}-controls`}>
+        <label className="inline-flex items-center gap-2 text-sm text-body">
+          <span>Sort</span>
+          <select
+            aria-label={`Sort ${label}`}
+            data-testid={`${key}-sort`}
+            value={state.sort}
+            onChange={(event) => patchSection(key, { sort: event.target.value as RecurringSortKey })}
+            className="select-field focus-ring"
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <SegmentedControl
+          className="flex bg-sunken p-1"
+          aria-label={`Sort order for ${label}`}
+          data-testid={`${key}-direction`}
+          options={DIRECTION_OPTIONS}
+          value={state.direction}
+          onChange={(direction) => patchSection(key, { direction })}
+          segmentClassName="px-3 py-1.5 text-sm"
+        />
+        {key !== 'shared' && (
+          <SegmentedControl
+            className="flex bg-sunken p-1"
+            aria-label={`Status of ${label}`}
+            data-testid={`${key}-status`}
+            options={STATUS_OPTIONS}
+            value={state.status}
+            onChange={(status: RecurringStatusFilter) => patchSection(key, { status, page: 1, archivedPage: 1 })}
+            segmentClassName="px-3 py-1.5 text-sm"
+          />
+        )}
+        {options.length > 0 && (
+          <div className="inline-flex items-center gap-2 text-sm text-body">
+            <span id={`${key}-account-label`}>
+              Account<span className="sr-only"> for {label}</span>
+            </span>
+            <div className="w-60">
+              <AccountSelect
+                groups={accountGroups}
+                value={state.accountId ?? undefined}
+                onChange={(id) => patchSection(key, { accountId: typeof id === 'number' ? id : null, page: 1, archivedPage: 1 })}
+                label={`Account for ${label}`}
+                labelledBy={`${key}-account-label`}
+                testId={`${key}-account`}
+                leading={{ label: 'All accounts' }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Recurring entries by kind: subscriptions, card installments, cash expenses,
+  // card-billed bills, then income and transfers, then what is shared with you.
+  const renderRecurringKindSections = () => {
+    if (!recurringLoaded) {
+      return (
+        <div className="card p-6" aria-busy="true" data-testid="recurring-pending">
+          <span role="status" className="sr-only">Loading recurring entries</span>
+          <SkeletonRows rows={3} />
+        </div>
+      )
+    }
     const errorAlert = recurringError && (
       <div className="card p-4 space-y-3" role="alert" data-testid="recurring-load-error">
         <p className="text-sm text-danger">Could not load recurring entries.</p>
-        <button
-          type="button"
-          className="btn-secondary focus-ring"
+        <Button
+          variant="secondary"
           data-testid="recurring-retry"
           onClick={() => void loadBudgetEntries()}
         >
           Retry
-        </button>
+        </Button>
       </div>
     )
-    if (groups.length === 0 && recurringSearch.trim() !== '') {
+    if (recurringSections.length === 0 && recurringSearch.trim() !== '') {
       return (
         <>
           {errorAlert}
@@ -1701,34 +2197,103 @@ export function AllocationsPage() {
         </>
       )
     }
-    if (groups.length === 0) {
+    if (recurringSections.length === 0) {
       return (
-        errorAlert || (
-          <div className="card p-6 text-center text-muted">
-            No recurring entries yet. Add your regular income, bills and subscriptions to stay ahead.
-          </div>
-        )
+        errorAlert || (!accountsSettled ? null : (
+          <EmptyState
+            message="No recurring entries yet. Add your regular income, bills and subscriptions to stay ahead."
+            action={canCreateRecurring ? { label: 'Add a recurring entry', onClick: openCreateModal } : undefined}
+          />
+        ))
       )
     }
     return (
       <>
         {errorAlert}
-        {groups.map((group) => (
-          <section key={group.key} className="space-y-3" data-testid={`kind-section-${group.key}`}>
-            <header className="flex items-baseline gap-2 border-b border-line pb-1">
-              <h2 className="text-xl font-semibold text-ink">{group.label}</h2>
-              <span className="text-sm text-muted">{group.entries.length}</span>
-            </header>
-            {renderKindCredit(group)}
-            <ListSheet>{group.entries.map(renderBudgetEntryCard)}</ListSheet>
-          </section>
-        ))}
+        {recurringSections.map((section) => {
+          const { group, state, visible, page, archivedVisible, archivedPage, liveCount } = section
+          const key = group.key
+          return (
+            <section key={key} className="space-y-3" data-testid={`kind-section-${key}`}>
+              <header className="flex items-baseline gap-2 border-b border-line pb-1">
+                <h2 className="text-xl font-semibold text-ink">{group.label}</h2>
+                <span className="text-sm text-muted">{liveCount}</span>
+              </header>
+              {renderSectionControls(section)}
+              {renderKindCredit(group)}
+              {visible.length === 0 && archivedVisible.length > 0 && !hasRecurringFilter(state) ? (
+                <p className="text-base text-body" data-testid={`${key}-all-archived`}>
+                  Every entry here is archived.
+                </p>
+              ) : visible.length === 0 ? (
+                <div className="space-y-3" data-testid={`${key}-empty`}>
+                  <p className="text-base text-body">
+                    No matching entries in this section.
+                  </p>
+                  {hasRecurringFilter(state) && (
+                    <Button
+                      variant="secondary"
+                      data-testid={`${key}-clear-filters`}
+                      onClick={() => {
+                        patchSection(key, { status: 'all', accountId: null, page: 1, archivedPage: 1 })
+                        setHeldSections((prev) => new Set(prev).add(key))
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <ListSheet>{recurringPageSlice(visible, page).map(renderBudgetEntryCard)}</ListSheet>
+                  {visible.length > RECURRING_PAGE_SIZE && (
+                    <Pager
+                      total={visible.length}
+                      page={page}
+                      pageSize={RECURRING_PAGE_SIZE}
+                      onPage={(next) => patchSection(key, { page: next })}
+                      label={`${group.label} pages`}
+                      testId={`${key}-pager`}
+                    />
+                  )}
+                </>
+              )}
+              {archivedVisible.length > 0 && (
+                <div className="space-y-3" data-testid={`${key}-archived`}>
+                  <button
+                    type="button"
+                    className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                    aria-expanded={state.archivedOpen}
+                    aria-controls={state.archivedOpen ? `${key}-archived-list` : undefined}
+                    data-testid={`${key}-archived-toggle`}
+                    onClick={() => patchSection(key, { archivedOpen: !state.archivedOpen })}
+                  >
+                    <span aria-hidden="true">{state.archivedOpen ? '\u25BE' : '\u25B8'}</span>
+                    Archived ({archivedVisible.length})
+                  </button>
+                  {state.archivedOpen && (
+                    <div id={`${key}-archived-list`} className="space-y-3" data-testid={`${key}-archived-list`}>
+                      <ListSheet>{recurringPageSlice(archivedVisible, archivedPage).map(renderBudgetEntryCard)}</ListSheet>
+                      {archivedVisible.length > RECURRING_PAGE_SIZE && (
+                        <Pager
+                          total={archivedVisible.length}
+                          page={archivedPage}
+                          pageSize={RECURRING_PAGE_SIZE}
+                          onPage={(next) => patchSection(key, { archivedPage: next })}
+                          label={`Archived ${group.label} pages`}
+                          testId={`${key}-archived-pager`}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )
+        })}
       </>
     )
   }
-
-  const activeAllocationList =
-    activeTab === 'budgets' ? budgetEnvelopes : activeTab === 'savings' ? savingsAndGoals : []
 
   if (authLoading) {
   return (
@@ -1754,17 +2319,16 @@ export function AllocationsPage() {
   return (
     <div className="page">
       <PageHeader title="Allocations">
-        {activeTab !== 'wishlist' && (
-          <button
-              onClick={openCreateModal}
-            className="btn-primary focus-ring w-full sm:w-auto justify-center"
-          >
-              {activeTab === 'subscriptions' ? 'Add Recurring Entry' : 'Add Allocation'}
-          </button>
-        )}
+        <Button
+          variant="primary"
+          onClick={activeTab === 'wishlist' ? () => setWishlistCreateOpen(true) : openCreateModal}
+          // The longest label's width on a phone, so the button reads the same on every tab.
+          className="w-40 sm:w-auto justify-center"
+        >
+          {ADD_LABEL[activeTab]}
+        </Button>
       </PageHeader>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border border-line p-2 bg-surface">
-          <nav className="flex flex-wrap gap-1">
+          <nav className="grid grid-cols-4 gap-1 sm:flex">
             {[
               { value: 'subscriptions' as const, label: 'Recurring' },
               { value: 'budgets' as const, label: 'Budgets' },
@@ -1776,56 +2340,64 @@ export function AllocationsPage() {
                   key={tab.value}
                   selected={activeTab === tab.value}
                   onClick={() => setActiveTab(tab.value)}
-                  className="px-4 py-2 text-sm"
+                  className="min-w-0 whitespace-nowrap px-1 py-2 text-sm sm:px-4"
                 >
                   {tab.label}
                   </Segment>
               )
             })}
           </nav>
-          <p className="text-xs sm:text-sm text-muted">
-            Switch tabs to view recurring subscriptions, monthly budgets, savings envelopes, or your wishlist.
-          </p>
-                </div>
+
+      {activeTab === 'subscriptions' && <SectionIntro title="Recurring entries" description={INTRO.subscriptions} />}
+      {activeTab === 'budgets' && <SectionIntro title="Budget envelopes" description={INTRO.budgets} />}
+      {activeTab === 'savings' && <SectionIntro title="Savings & investment targets" description={INTRO.savings} />}
 
       {activeTab === 'subscriptions' && (
-        <div>
-          <label htmlFor="recurring-search" className="sr-only">Search recurring entries</label>
-          <input
-            id="recurring-search"
-            type="search"
-            value={recurringSearch}
-            onChange={(event) => setRecurringSearch(event.target.value)}
-            placeholder="Search by name, account, category or amount"
-            autoComplete="off"
-            className="input-field focus-ring !h-11"
-            data-testid="recurring-search"
-          />
+        <div className="flex flex-wrap items-center gap-3" data-testid="recurring-toolbar">
+          <div className="min-w-0 basis-full sm:basis-64 sm:flex-1">
+            <label htmlFor="recurring-search" className="sr-only">Search recurring entries</label>
+            <input
+              id="recurring-search"
+              type="search"
+              value={recurringSearch}
+              onChange={(event) => changeRecurringSearch(event.target.value)}
+              placeholder="Search by name, account, category or amount"
+              autoComplete="off"
+              className="input-field focus-ring !h-11"
+              data-testid="recurring-search"
+            />
+          </div>
+          <TagFilter value={selectedTag} onChange={changeSelectedTag} className="max-w-56" />
         </div>
       )}
-
-      {activeTab === 'subscriptions' && <TagFilter value={selectedTag} onChange={setSelectedTag} />}
 
       {activeTab === 'subscriptions' && renderRecurringKindSections()}
 
       {activeTab === 'budgets' &&
         renderAllocationSection(
-          'Budget Envelopes',
-          'Monthly spending buckets that align with your categories and keep cash flow on track.',
           budgetEnvelopes,
-          'No budget envelopes yet. Create one to keep monthly spending in check.'
+          'No budget envelopes yet. Create one to keep monthly spending in check.',
+          'Create a budget envelope'
         )}
+
+      {activeTab === 'savings' && <RankedGoals renderCard={renderAllocationCard} />}
 
       {activeTab === 'savings' &&
         renderAllocationSection(
-          'Savings & Investment Targets',
-          'Longer-term goals and rainy-day funds that should steadily grow over time.',
           savingsAndGoals,
-          'No savings or goal envelopes yet. Create one to start building your future plans.'
+          hasRankedGoals
+            ? 'No paused or other savings goals. Your active goals are in the ranked list above.'
+            : 'No savings or goal envelopes yet. Create one to start building your future plans.',
+          'Create a savings target'
         )}
 
       {activeTab === 'wishlist' && (
-        <WishlistPanel onCreateAllocationFromItem={openAllocationFromWishlist} />
+        <WishlistPanel
+          createOpen={wishlistCreateOpen}
+          onCreateOpen={() => setWishlistCreateOpen(true)}
+          onCreateClose={() => setWishlistCreateOpen(false)}
+          onCreateAllocationFromItem={openAllocationFromWishlist}
+        />
       )}
 
       {activeTab !== 'subscriptions' && activeTab !== 'wishlist' && (
@@ -1834,14 +2406,13 @@ export function AllocationsPage() {
           {hasLoaded && loadMoreError && !isFetchingMore && (
             <div className="flex items-center justify-center gap-3 pb-2" role="alert" data-testid="allocations-more-error">
               <p className="text-sm text-danger">Could not load more envelopes.</p>
-              <button
-                type="button"
-                className="btn-secondary focus-ring"
+              <Button
+                variant="secondary"
                 data-testid="allocations-more-retry"
                 onClick={() => void loadAllocations(false)}
               >
                 Retry
-              </button>
+              </Button>
             </div>
           )}
           {hasLoaded && !loadMoreError && (isFetchingMore || hasMoreAllocations) && (
@@ -1854,7 +2425,7 @@ export function AllocationsPage() {
           )}
           <div className="flex justify-end px-4">
             <p className="text-xs text-muted">
-              Showing {activeAllocationList.length} of {totalAllocations} envelopes
+              Showing {allocationItems.length} of {totalAllocations} envelopes
             </p>
           </div>
         </>
@@ -1874,7 +2445,7 @@ export function AllocationsPage() {
                 <div>
                 <h2 className="text-xl font-semibold text-ink">{actionAllocation.name}</h2>
                 <p className="text-sm text-muted">{actionAllocationTypeLabel}</p>
-                {actionAllocationAccount && (
+                {!actionAllocationIsBudget && actionAllocationAccount && (
                   <p className="text-sm text-muted">{actionAllocationAccount.name}</p>
                 )}
                 {actionAllocationIsBudget && actionAllocationCategories.length > 0 && (
@@ -1906,6 +2477,14 @@ export function AllocationsPage() {
                         Ends {actionBudgetPeriodEndLabel}
                       </span>
                     )}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="snapshot-accounts">
+                      Accounts: {budgetAccountLabel(actionAllocation)}
+                    </span>
+                    {actionAllocation.carry_over_from != null && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="snapshot-carry-chip">
+                        Carry over on
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -1914,9 +2493,7 @@ export function AllocationsPage() {
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation actions modal"
                   >
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
                   </button>
                 </div>
                 
@@ -1926,40 +2503,29 @@ export function AllocationsPage() {
                   {actionAllocationIsBudget ? 'Budget snapshot' : 'Current progress'}
                 </h3>
                 {actionAllocationIsBudget ? (
-                  <>
-                    {actionAllocationLimit !== null && (
-                      <p className="mt-2 text-sm text-muted">
-                        Limit <span className="font-semibold text-ink">{format(actionAllocationLimit)}</span>
-                      </p>
-                    )}
-                    <p className="mt-2 text-sm text-muted">
-                      Spent <span className={`font-semibold ${amountClass('out')}`}>{format(actionAllocation.current_amount)}</span>
-                    </p>
-                    {actionAllocationUsagePct !== null && actionAllocationLimit !== null && actionAllocationLimit > 0 && (
-                      <>
-                        <BudgetUsageBar spent={actionAllocation.current_amount} limit={actionAllocationLimit} />
-                        <p className="text-right text-xs font-medium text-muted">
-                          {Math.min(Math.max(actionAllocationUsagePct, 0), 100).toFixed(1)}% of limit used
-                        </p>
-                      </>
-                    )}
-                    {actionAllocationRemaining !== null && (
-                      <p
-                        className={`mt-2 text-sm ${ actionAllocationRemaining < 0 ? 'text-danger' : 'text-body' }`}
-                      >
-                        Remaining{' '}
-                        <span className="font-semibold">
-                          {format(actionAllocationRemaining)}
-                        </span>
-                      </p>
-                    )}
-                  </>
+                  snapshotRead === 'error' ? (
+                    <div className="mt-2 space-y-3" role="alert" data-testid="snapshot-error">
+                      <p className="text-sm text-danger">Could not refresh this envelope. Its figures are hidden until it loads.</p>
+                      <Button variant="secondary" onClick={() => setSnapshotAttempt((n) => n + 1)}>Retry</Button>
+                    </div>
+                  ) : snapshotRead === 'loading' ? (
+                    <div className="mt-2" data-testid="snapshot-loading">
+                      <SkeletonRows rows={3} />
+                    </div>
+                  ) : (
+                    <div className="mt-2">
+                      <BudgetFigures allocation={actionAllocation} prefix="snapshot" spentLabel="Spent" />
+                    </div>
+                  )
                 ) : (
                   <>
-                    <p className="mt-2 text-lg font-bold text-ink">{format(actionAllocation.current_amount)}</p>
+                    <p className="mt-2 text-lg font-bold text-ink">{formatSigned(actionAllocation.current_amount, actionAllocation.currency)}</p>
+                    {excludedCurrenciesNote(actionAllocation) && (
+                      <p className="text-xs text-warn">{excludedCurrenciesNote(actionAllocation)}</p>
+                    )}
                     {actionAllocation.target_amount && (
                       <>
-                        <p className="text-sm text-muted">Target {format(actionAllocation.target_amount)}</p>
+                        <p className="text-sm text-muted">Target {formatSigned(actionAllocation.target_amount, actionAllocation.currency)}</p>
                         <div className="mt-2 w-full bg-sunken rounded-full h-2">
                           <div
                             className="bg-ink h-2 rounded-full transition-all duration-300"
@@ -1983,7 +2549,7 @@ export function AllocationsPage() {
               <div className="border border-line p-4">
                 <h3 className="text-sm font-semibold text-body">Details</h3>
                 {actionAllocation.monthly_target != null && !actionAllocationIsBudget && (
-                  <p className="mt-2 text-sm text-muted">Monthly target {format(actionAllocation.monthly_target)}</p>
+                  <p className="mt-2 text-sm text-muted">Monthly target {formatSigned(actionAllocation.monthly_target, actionAllocation.currency)}</p>
                 )}
                 {actionAllocation.target_date && !actionAllocationIsBudget && (
                   <p className="mt-1 text-sm text-muted">Target date {new Date(actionAllocation.target_date).toLocaleDateString()}</p>
@@ -1997,37 +2563,44 @@ export function AllocationsPage() {
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <button
+              {actionAllocationIsBudget && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setHistoryFor(actionAllocation)
+                    closeActionModal()
+                  }}
+                  className="flex min-h-11 py-2.5 sm:col-span-2"
+                  data-testid="open-budget-history"
+                >
+                  <Icon name="forecast" />
+                  View period history
+                </Button>
+              )}
+                  <Button
+                variant="secondary"
                 onClick={() => handleToggleAllocationActive(actionAllocation)}
-                className={`flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 ${ actionAllocation.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                className="flex min-h-11 py-2.5"
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  {actionAllocation.is_active ? (
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 9v6m4-6v6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z" />
-                  ) : (
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5l10 7-10 7V5z" />
-                  )}
-                </svg>
+                <Icon name={actionAllocation.is_active ? 'pause' : 'play'} />
                 <span>{actionAllocation.is_active ? 'Pause allocation' : 'Resume allocation'}</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                variant="primary"
                 onClick={() => openEditFromModal(actionAllocation)}
-                className="flex items-center justify-center gap-2 bg-ink px-4 py-3 text-sm font-semibold text-paper transition-colors duration-200 hover:bg-ink"
+                className="flex min-h-11 py-2.5"
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
+                <Icon name="edit" />
                 Edit allocation
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
                 onClick={() => handleDelete(actionAllocation.id)}
-                className="flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-danger transition-colors duration-200 hover:bg-sunken sm:col-span-2"
+                className="flex min-h-11 py-2.5 sm:col-span-2"
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
+                <Icon name="delete" />
                 Delete allocation
-                  </button>
+                  </Button>
                 </div>
               </div>
           </div>
@@ -2039,14 +2612,15 @@ export function AllocationsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-2xl">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-start justify-between mb-4">
               <div className="space-y-1">
                 <h2 className="text-xl font-semibold text-ink">
                   {editingAllocation
-                    ? 'Edit Allocation'
+                    ? 'Edit allocation'
                     : activeTab === 'budgets'
-                    ? 'Create Budget Envelope'
-                    : 'Create Savings Tracker'}
+                    ? 'Create budget envelope'
+                    : 'Create savings tracker'}
             </h2>
                 <p className="text-sm text-muted">
                   {activeTab === 'budgets'
@@ -2059,36 +2633,123 @@ export function AllocationsPage() {
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation modal"
               >
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
               </button>
                 </div>
                 
             <form onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <>
+                  {allocationForm.allocation_type === 'savings' && (
+                    <div className="space-y-3">
               <div>
-                <label className="block text-sm font-medium text-body">Account</label>
-                <select
-                      value={allocationForm.account_id}
-                      onChange={(e) =>
-                        setAllocationForm((prev) => ({
-                          ...prev,
-                          account_id: parseInt(e.target.value),
-                        }))
-                      }
-                  className="mt-1 block w-full border border-line px-3 py-2"
-                  required
-                  ref={bindField('account_id')}
-                  data-field="account_id"
-                  {...fieldProps('account_id')}
-                >
-                      <option value={0}>Select account</option>
-                      <PickerOptGroups groups={accountPickerGroups(ownAccounts)} />
-                </select>
+                        <label className="block text-sm font-medium text-body" id="allocation-tracking-mode-label">Tracking mode</label>
+                        <div className="mt-1 flex flex-wrap gap-2" role="group" aria-labelledby="allocation-tracking-mode-label">
+                          {[
+                            {
+                              value: 'target_balance' as AllocationGoalMode,
+                              label: 'Target account balance',
+                              description: "Track a single account's balance against a goal.",
+                            },
+                            {
+                              value: 'multi_account' as AllocationGoalMode,
+                              label: 'Combined account total',
+                              description: 'Watch a collection of accounts grow together.',
+                            },
+                            {
+                              value: 'transaction_total' as AllocationGoalMode,
+                              label: 'Savings transactions total',
+                              description: 'Sum the transfers tagged as savings over time.',
+                            },
+                          ].map((option) => {
+                            const isSelected = allocationForm.goal_mode === option.value
+                            return (
+                              <Segment
+                                key={option.value}
+                                selected={isSelected}
+                                onClick={() => {
+                                  setFormError('')
+                                  setAllocationForm((prev) => ({
+                                    ...prev,
+                                    goal_mode: option.value,
+                                  }))
+                                }}
+                                className="border px-3 py-2 text-left text-sm transition"
+                              >
+                                <span className="block font-semibold">{option.label}</span>
+                                <span className="block text-xs text-muted">{option.description}</span>
+                              </Segment>
+                            )
+                          })}
+                        </div>
+              </div>
+                    </div>
+                  )}
+                      {needsSingleAccount && (
+              <div>
+                <label className="block text-sm font-medium text-body" id="allocation-account-label">Account</label>
+                <div className="mt-1" ref={bindField('account_id')}>
+                  <AccountSelect
+                    groups={ownAccountGroups}
+                    value={allocationForm.account_id || undefined}
+                    unmatchedAsLeading
+                    onChange={(id) => {
+                      // The dropdown fires no change event on the form, so it clears as the select's did.
+                      setFormError('')
+                      clearFieldErrors('account_id')
+                      setAllocationForm((prev) => ({
+                        ...prev,
+                        account_id: typeof id === 'number' ? id : 0,
+                      }))
+                    }}
+                    dataField="account_id"
+                    label="Account"
+                    labelledBy="allocation-account-label"
+                    describedBy={fieldProps('account_id')['aria-describedby']}
+                    invalid={Boolean(fieldErrors.account_id)}
+                    leading={{ label: 'Select account' }}
+                  />
+                </div>
                 {renderFieldError('account_id')}
               </div>
-              
+                      )}
+                  {allocationForm.allocation_type === 'savings' && (
+                    <div className="space-y-3">
+                      {allocationForm.goal_mode === 'multi_account' && (
+              <div>
+                          <label className="block text-sm font-medium text-body" id="allocation-savings-accounts-label">
+                            Accounts to aggregate
+                          </label>
+                          <div className="mt-1" ref={bindField('savings_account_ids')}>
+                            <AccountMultiSelect
+                              groups={ownAccountGroups}
+                              value={selectedSavingsAccountIds}
+                              onChange={(ids) => {
+                                clearFieldErrors('savings_account_ids')
+                                setSelectedSavingsAccountIds(ids.filter((id): id is number => typeof id === 'number'))
+                              }}
+                              recentIds={recentAccounts.recentIds}
+                              pinnedId={user?.main_account_id ?? undefined}
+                              dataField="savings_account_ids"
+                              label="Accounts to aggregate"
+                              labelledBy="allocation-savings-accounts-label"
+                              describedBy={fieldProps('savings_account_ids')['aria-describedby']}
+                              invalid={Boolean(fieldErrors.savings_account_ids)}
+                              emptyText="Choose at least one account"
+                              emptyIsPrompt
+                            />
+                          </div>
+                          {renderFieldError('savings_account_ids')}
+                        </div>
+                      )}
+                      {allocationForm.goal_mode === 'transaction_total' && (
+                        <p className="text-xs text-muted">
+                          {savingsCategory
+                            ? `We'll total any transactions categorized as "${savingsCategory.name}".`
+                            : 'Tip: add a "Savings" category so we know which transactions to roll up.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
               <div>
                 <label className="block text-sm font-medium text-body">Name</label>
                 <input
@@ -2146,6 +2807,47 @@ export function AllocationsPage() {
                     {renderFieldError('category_ids')}
                     <p className="mt-2 text-xs text-muted">
                       Transactions in these categories will roll into this envelope when they post.
+                    </p>
+                    <div className="mt-4">
+                      <label className="block text-sm font-medium text-body" id="allocation-budget-accounts-label">Accounts</label>
+                      <div className="mt-1" ref={bindField('budget_account_ids')}>
+                        <AccountMultiSelect
+                          groups={ownAccountGroups}
+                          value={selectedBudgetAccountIds}
+                          onChange={(ids) => {
+                            clearFieldErrors('budget_account_ids')
+                            setSelectedBudgetAccountIds(ids.filter((id): id is number => typeof id === 'number'))
+                          }}
+                          recentIds={recentAccounts.recentIds}
+                          pinnedId={user?.main_account_id ?? undefined}
+                          dataField="budget_account_ids"
+                          label="Accounts"
+                          labelledBy="allocation-budget-accounts-label"
+                          describedBy={fieldProps('budget_account_ids')['aria-describedby']}
+                          emptyText="All accounts"
+                          unlisted={inactiveBudgetAccountIds.map((id) => ({ id, label: `Inactive account ${id}` }))}
+                        />
+                      </div>
+                      {inactiveBudgetAccountIds.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-2" data-testid="budget-inactive-accounts">
+                          {inactiveBudgetAccountIds.map((id) => (
+                            <Segment
+                              key={id}
+                              selected
+                              data-account-id={id}
+                              onClick={() => setSelectedBudgetAccountIds((ids) => ids.filter((x) => x !== id))}
+                              className="px-3 py-1 text-sm"
+                            >
+                              Inactive account {id}
+                              <Icon name="close" />
+                            </Segment>
+                          ))}
+                        </div>
+                      )}
+                      {renderFieldError('budget_account_ids')}
+                    </div>
+                    <p className="mt-2 text-xs text-muted" data-testid="budget-history-note">
+                      Period history uses this envelope's current categories and accounts.
                     </p>
                     <div className="mt-4 space-y-2">
                       <label className="block text-sm font-medium text-body" id="allocation-cadence-label">Budget cadence</label>
@@ -2208,119 +2910,53 @@ export function AllocationsPage() {
                     </div>
                   )}
               
-                  {allocationForm.allocation_type === 'savings' && (
-                    <div className="space-y-3">
-              <div>
-                        <label className="block text-sm font-medium text-body">Tracking mode</label>
-                        <div className="mt-1 flex flex-wrap gap-2">
-                          {[
-                            {
-                              value: 'target_balance' as AllocationGoalMode,
-                              label: 'Target account balance',
-                              description: "Track a single account's balance against a goal.",
-                            },
-                            {
-                              value: 'multi_account' as AllocationGoalMode,
-                              label: 'Combined account total',
-                              description: 'Watch a collection of accounts grow together.',
-                            },
-                            {
-                              value: 'transaction_total' as AllocationGoalMode,
-                              label: 'Savings transactions total',
-                              description: 'Sum the transfers tagged as savings over time.',
-                            },
-                          ].map((option) => {
-                            const isSelected = allocationForm.goal_mode === option.value
-                            return (
-                              <button
-                                type="button"
-                                key={option.value}
-                                onClick={() => {
-                                  setFormError('')
-                                  setAllocationForm((prev) => ({
-                                    ...prev,
-                                    goal_mode: option.value,
-                                  }))
-                                }}
-                                className={`border px-3 py-2 text-left text-sm transition ${ isSelected ? 'border-ink text-ink' : 'border-line bg-surface hover:border-line-strong' }`}
-                              >
-                                <span className="block font-semibold">{option.label}</span>
-                                <span className="block text-xs text-muted">{option.description}</span>
-                              </button>
-                            )
-                          })}
-                        </div>
-              </div>
-              
-                      {allocationForm.goal_mode === 'multi_account' && (
-              <div>
-                          <label className="block text-sm font-medium text-body" id="allocation-savings-accounts-label">
-                            Accounts to aggregate
-                          </label>
-                          <div ref={bindField('savings_account_ids')}>
-                            <AccountPicker
-                              mode="multi"
-                              accounts={ownAccounts}
-                              value={selectedSavingsAccountIds}
-                              onChange={(ids) => {
-                                clearFieldErrors('savings_account_ids')
-                                setSelectedSavingsAccountIds(ids.filter((id): id is number => typeof id === 'number'))
-                              }}
-                              recentIds={recentAccounts.recentIds}
-                              pinnedId={user?.main_account_id ?? undefined}
-                              dataField="savings_account_ids"
-                              labelledBy="allocation-savings-accounts-label"
-                              describedBy={fieldProps('savings_account_ids')['aria-describedby']}
-                            />
-                          </div>
-                          {renderFieldError('savings_account_ids')}
-                        </div>
+                  {allocationForm.allocation_type === 'savings' && editingAllocation && (
+                    <div data-testid="savings-current-progress">
+                      <p className="block text-sm font-medium text-body">Current progress</p>
+                      <p className="mt-1 text-lg font-semibold text-ink">{formatSigned(editingAllocation.current_amount, editingAllocation.currency)}</p>
+                      {editingAllocation.current_amount_source && (
+                        <p className="text-xs text-muted">{editingAllocation.current_amount_source}</p>
                       )}
-                      {allocationForm.goal_mode === 'transaction_total' && (
-                        <p className="text-xs text-muted">
-                          {savingsCategory
-                            ? `We'll total any transactions categorized as "${savingsCategory.name}".`
-                            : 'Tip: add a "Savings" category so we know which transactions to roll up.'}
+                      {excludedCurrenciesNote(editingAllocation) && (
+                        <p className="text-xs text-warn" data-testid="savings-excluded-note">
+                          {excludedCurrenciesNote(editingAllocation)}
                         </p>
                       )}
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {allocationForm.allocation_type === 'savings' && (
                     <div>
-                      <label className="block text-sm font-medium text-body">
-                        {allocationForm.allocation_type === 'budget' ? 'Amount already spent' : 'Current amount'}
-                      </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                        value={allocationForm.current_amount}
+                      <label className="block text-sm font-medium text-body" htmlFor="allocation-currency">Currency</label>
+                      <select
+                        id="allocation-currency"
+                        value={savingsCurrency}
                         onChange={(e) =>
-                          setAllocationForm((prev) => ({
-                            ...prev,
-                            current_amount: parseFloat(e.target.value) || 0,
-                          }))
+                          setAllocationForm((prev) => ({ ...prev, currency: e.target.value as CurrencyCode }))
                         }
-                  className="mt-1 block w-full border border-line px-3 py-2"
-                  required
-                  ref={bindField('current_amount')}
-                  data-field="current_amount"
-                  {...fieldProps('current_amount')}
-                />
-                {renderFieldError('current_amount')}
-                      {allocationForm.allocation_type === 'budget' && (
-                        <p className="mt-1 text-xs text-muted">
-                          Track how much of the envelope has already been used this period.
-                        </p>
-                      )}
-              </div>
+                        className="mt-1 block w-full border border-line px-3 py-2"
+                        data-field="currency"
+                      >
+                        {CURRENCY_OPTIONS.map((c) => (
+                          <option key={c} value={c}>{c} ({getCurrencySymbol(c)})</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                       <label className="block text-sm font-medium text-body">
                         {allocationForm.allocation_type === 'budget'
-                          ? 'Spending limit'
+                          ? 'Spending limit (optional)'
                           : 'Target amount (optional)'}
                       </label>
+                <div className="relative">
+                {allocationForm.allocation_type === 'savings' && (
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted sm:text-sm" data-testid="target-amount-symbol">
+                    {getCurrencySymbol(savingsCurrency)}
+                  </span>
+                )}
                 <input
                   type="number"
                   step="0.01"
@@ -2329,19 +2965,25 @@ export function AllocationsPage() {
                         onChange={(e) =>
                           setAllocationForm((prev) => ({
                             ...prev,
-                            target_amount: parseFloat(e.target.value) || undefined,
+                            // A budget keeps a typed 0 (a limit of nothing); only an empty field means no limit.
+                            target_amount:
+                              prev.allocation_type === 'budget'
+                                ? e.target.value === '' || Number.isNaN(parseFloat(e.target.value))
+                                  ? undefined
+                                  : parseFloat(e.target.value)
+                                : parseFloat(e.target.value) || undefined,
                           }))
                         }
-                  className="mt-1 block w-full border border-line px-3 py-2"
-                        required={allocationForm.allocation_type === 'budget'}
+                  className={`mt-1 block w-full border border-line px-3 py-2${allocationForm.allocation_type === 'savings' ? ' pl-9' : ''}`}
                         ref={bindField('target_amount')}
                         data-field="target_amount"
                         {...fieldProps('target_amount')}
                       />
+                </div>
                       {renderFieldError('target_amount')}
                       {allocationForm.allocation_type === 'budget' ? (
                         <p className="mt-1 text-xs text-muted">
-                          The maximum amount available for this envelope before it resets.
+                          The maximum amount available for this envelope before it resets. Leave it empty for no limit.
                         </p>
                       ) : (
                         <p className="mt-1 text-xs text-muted">
@@ -2350,13 +2992,43 @@ export function AllocationsPage() {
                       )}
                     </div>
               </div>
+
+                  {allocationForm.allocation_type === 'budget' && (
+                    <div className="flex items-center justify-between gap-4 border border-line px-4 py-3">
+                      <div>
+                        <p className="text-sm font-medium text-body" id="allocation-carry-label">Carry over to next period</p>
+                        <p className="text-xs text-muted" id="allocation-carry-help" data-testid="carry-help">
+                          Leftover adds to next period; overspending is taken from it. Starts this period.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={carrySwitchOn}
+                        aria-label="Carry over to next period"
+                        aria-describedby="allocation-carry-help"
+                        disabled={!budgetHasLimit}
+                        onClick={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
+                        className={withSelection(carrySwitchOn, 'relative inline-flex h-6 w-11 shrink-0 items-center border border-line-strong disabled:opacity-50')}
+                        data-testid="carry-over-switch"
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform transition-transform duration-fast ${ carrySwitchOn ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
+                        />
+                      </button>
+                    </div>
+                  )}
               
                   {allocationForm.allocation_type !== 'budget' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                         <label className="block text-sm font-medium text-body">
-                          Monthly target
+                          Monthly target (optional)
                         </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted sm:text-sm" data-testid="monthly-target-symbol">
+                    {getCurrencySymbol(savingsCurrency)}
+                  </span>
                 <input
                   type="number"
                   step="0.01"
@@ -2368,12 +3040,16 @@ export function AllocationsPage() {
                               monthly_target: parseFloat(e.target.value) || undefined,
                             }))
                           }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="mt-1 block w-full border border-line px-3 py-2 pl-9"
                   ref={bindField('monthly_target')}
                   data-field="monthly_target"
                   {...fieldProps('monthly_target')}
                 />
+                </div>
                 {renderFieldError('monthly_target')}
+                <p className="mt-1 text-xs text-muted">
+                  Optional amount you'd like to set aside each month.
+                </p>
               </div>
               <div>
                         <label className="block text-sm font-medium text-body">
@@ -2415,13 +3091,7 @@ export function AllocationsPage() {
                       }
                       className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
-                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        {allocationForm.is_active ? (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 9v6m4-6v6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z" />
-                        ) : (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5l10 7-10 7V5z" />
-                        )}
-                      </svg>
+                      <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>
                     </button>
                   </div>
@@ -2434,24 +3104,38 @@ export function AllocationsPage() {
               )}
 
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <button
+                <Button
+                  variant="primary"
                   type="submit"
-                  className="flex-1 bg-ink text-paper py-2 px-4 hover:bg-ink"
+                  className="flex-1 min-h-10 py-1.5 px-4 text-base"
                 >
                   {submitButtonLabel}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="quiet"
                   onClick={closeModal}
-                  className="flex-1 bg-sunken text-body py-2 px-4 hover:bg-surface"
+                  className="flex-1 min-h-10 py-1.5 px-4 text-base"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
+            {/* The account pickers' lists open here (STU-820), over the dialog rather than under it. */}
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>
+      )}
+
+      {historyFor && (
+        <BudgetEnvelopeDetail
+          key={historyFor.id}
+          allocation={historyFor}
+          refresh={refreshEnvelope}
+          restoreFocus={() => document.querySelector<HTMLElement>(`article[data-allocation-id="${historyFor.id}"]`)}
+          onClose={() => setHistoryFor(null)}
+        />
       )}
 
       {reviewFor && (

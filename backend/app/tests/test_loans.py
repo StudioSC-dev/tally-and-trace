@@ -8,8 +8,8 @@ import pytest
 from app.models.transaction import TransactionType
 from app.routers.transactions import summarize_period
 from app.services.loans import (
-    LoanError, amortize, cents, default_amortization, due_date, propose_split, scheduled_dues,
-    split_payment,
+    LoanError, amortize, cents, cover_contributors, cover_planned, default_amortization, due_date,
+    propose_split, scheduled_dues, split_payment,
 )
 
 BANK, GCASH, LOAN = 1, 2, 3
@@ -151,3 +151,40 @@ def test_a_payment_above_what_is_owed_plus_interest_is_refused_not_split():
     assert split_payment(loan, Decimal("600")) == (Decimal("590.00"), Decimal("10.00"))
     with pytest.raises(LoanError, match="final payment"):
         split_payment(loan, Decimal("5000"))
+
+
+# STU-828: who pays each due date, beside ``cover_planned`` ---------------------------------
+
+def test_payments_tied_on_date_and_cash_both_contribute_the_lower_id_first():
+    """AC4 (a): two payments with the same date and cash both pay part of the due date;
+    the lower id comes first whatever order they arrive in."""
+    dues = [(date(2026, 12, 4), Decimal("10000"))]
+    payments = [(date(2026, 12, 19), Decimal("3000"), 9), (date(2026, 12, 19), Decimal("3000"), 7)]
+    assert cover_contributors(dues, payments) == [[7, 9]]
+    assert cover_planned(dues, [(day, cash) for day, cash, _ in payments]) == [Decimal("4000")]
+
+
+def test_a_payment_used_up_by_an_earlier_due_date_does_not_contribute_to_a_later_one():
+    """AC4 (b): the first payment's cash is spent on Oct 25, so only the second pays
+    Nov 25."""
+    dues = [(date(2026, 10, 25), Decimal("10000")), (date(2026, 11, 25), Decimal("10000"))]
+    payments = [(date(2026, 10, 20), Decimal("10000"), 1), (date(2026, 10, 22), Decimal("4000"), 2)]
+    assert cover_contributors(dues, payments) == [[1], [2]]
+
+
+def test_a_payment_reaches_back_one_month_only():
+    """A payment pays nothing on a due date more than ``PLANNED_LOOKBACK`` before it."""
+    dues = [(date(2026, 10, 25), Decimal("10000")), (date(2026, 11, 25), Decimal("10000"))]
+    assert cover_contributors(dues, [(date(2026, 12, 20), Decimal("4000"), 5)]) == [[], [5]]
+
+
+def test_contributors_follow_cover_planned_exactly():
+    """A due date has a contributor exactly when ``cover_planned`` leaves it owing less."""
+    dues = [(date(2026, 10, 25), Decimal("10000")), (date(2026, 11, 25), Decimal("10000")),
+            (date(2026, 12, 25), Decimal("10000"))]
+    payments = [(date(2026, 11, 1), Decimal("12000"), 3), (date(2026, 10, 1), Decimal("2500"), 4),
+                (date(2026, 11, 1), Decimal("12000"), 2), (date(2027, 2, 1), Decimal("1"), 6)]
+    left = cover_planned(dues, [(day, cash) for day, cash, _ in payments])
+    paid_by = cover_contributors(dues, payments)
+    assert paid_by == [[4, 2], [2, 3], [3]]
+    assert [bool(ids) for ids in paid_by] == [rest < owed for rest, (_, owed) in zip(left, dues)]

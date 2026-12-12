@@ -11,6 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, CardStatementsResponse, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -72,8 +73,11 @@ async function openRecurring(page: Page, data: HouseholdData = household): Promi
 }
 
 const amountOf = (rows: Locator): Locator => rows.locator('p.text-lg.font-bold')
-const expenseRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ee]xpense/ })
-const incomeRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ii]ncome/ })
+// STU-689: a recurring row no longer repeats its type under a heading that says it, so the Recurring tab's rows are told
+// apart by their section: "Income & transfers" holds the income, the four expense kinds hold the expenses.
+const EXPENSE_SECTIONS = ['subscription', 'installment', 'cash', 'bill'].map((k) => `[data-testid="kind-section-${k}"] article`).join(', ')
+const expenseRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ee]xpense/ }).or(scope.locator(EXPENSE_SECTIONS))
+const incomeRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ii]ncome/ }).or(scope.locator('[data-testid="kind-section-other"] article'))
 
 /** A viewport screenshot (for overlays), saved under `shot()`'s naming. */
 async function viewportShot(page: Page, name: string): Promise<void> {
@@ -168,6 +172,8 @@ test.describe('amount colours (STU-680)', () => {
 
   test('red means overdue, negative or failed only: the overdue label on Transactions is red', async ({ page }) => {
     await open(page, '/transactions')
+    // STU-687: the Due card opens collapsed; its rows carry the overdue label.
+    await expandDue(page)
     const due = page.getByTestId('due-overdue').first()
     await expect(due).toBeVisible()
     expect(await colourOf(due), 'the Transactions overdue label').toBe(LIGHT.danger)
@@ -206,7 +212,21 @@ interface RowBox {
   /** Top of the amount's rendered text inside its row. */
   textTop: number
   align: string
+  /** Shows an account mark (its accounts line, `data-row-accounts`); measured now, not in the baseline. */
+  marked?: boolean
 }
+
+/**
+ * STU-815: on a phone, a Transactions row that shows an account mark puts the marks and names on a line of their own
+ * across the row, under the date and the amount, so it is one 16px meta line taller and every row below it starts that
+ * much lower. Desktop has none.
+ */
+const MARKED_LINE = 16
+/**
+ * STU-815: on a phone, a marked row's figure sits on the title line, centred on its 24px, where the other rows centre it
+ * on the title and date lines together (24px + 16px): its text is (40 - 24) / 2 = 8px higher in its row. Desktop has none.
+ */
+const MARKED_TEXT_TOP = -8
 
 async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
   await page.evaluate(() => document.fonts.ready)
@@ -227,6 +247,7 @@ async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
         textRight: Math.round(t.right - left),
         textTop: Math.round(t.top - r.top),
         align: el ? getComputedStyle(el).textAlign : '',
+        marked: row.querySelector('[data-row-accounts]') !== null,
       }
     })
   })
@@ -248,7 +269,19 @@ test('amount styling preserves transaction layout', async ({ page }, testInfo) =
   expect(base?.length, 'the baseline has rows for this project').toBeGreaterThan(5)
   expect(boxes.map((b) => b.id), 'row order').toEqual(base.map((b) => b.id))
   expect(boxes.map((b) => b.align), 'the amount keeps its text-align').toEqual(base.map((b) => b.align))
-  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key])
+  // On a phone each marked row above a row moves it down one marked line, a marked row is that much taller, and its
+  // figure sits on its title line.
+  const line = project === 'phone' ? MARKED_LINE : 0
+  const textTop = project === 'phone' ? MARKED_TEXT_TOP : 0
+  const allowance = (key: 'top' | 'height' | 'textRight' | 'textTop', i: number): number =>
+    key === 'top'
+      ? line * boxes.slice(0, i).filter((b) => b.marked).length
+      : key === 'height' && boxes[i].marked
+        ? line
+        : key === 'textTop' && boxes[i].marked
+          ? textTop
+          : 0
+  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key] - allowance(key, i))
   expect(Math.max(...near('top').map(Math.abs)), 'row spacing: largest shift of a row from its base position').toBeLessThanOrEqual(1)
   expect(Math.max(...near('height').map(Math.abs)), 'row height: largest change from base').toBeLessThanOrEqual(1)
   expect(Math.max(...near('textRight').map(Math.abs)), 'amount column alignment: largest shift of the text right edge').toBeLessThanOrEqual(1)
@@ -285,6 +318,15 @@ test.describe('envelope bars', () => {
             ? page.getByTestId('envelope-row').filter({ hasText: envelope.name })
             : page.locator('article').filter({ hasText: envelope.name })
           const fill = row.getByTestId('budget-usage-fill')
+          if (surface === 'Allocations' && envelope.level === '120%') {
+            // An overspent envelope draws no bar on the Allocations card; it says how far over, in the danger tone (STU-798).
+            await expect(fill).toHaveCount(0)
+            const over = row.getByTestId('card-over')
+            await expect(over).toBeVisible()
+            expect(await colourOf(over), `the over line on Allocations in ${theme}`).toBe((theme === 'light' ? LIGHT : DARK).danger)
+            await shot(page, `envelope-allocations-120-${theme}`)
+            return
+          }
           await expect(fill).toBeVisible()
           await expect.poll(() => fillOf(fill), { message: `the ${envelope.level} fill on ${surface} in ${theme}` }).toBe(envelope.fill[index])
           await expect.poll(() => fillOf(row.getByTestId('budget-usage-track')), { message: `the track at ${envelope.level} on ${surface} in ${theme}` }).toBe(TRACK[index])
@@ -328,19 +370,22 @@ test.describe('amount classes', () => {
     const amountMarkup = /(text-lg font-bold|text-2xl font-bold \$\{|usedAmount\)|current_amount\)|Transfer Fee|transferFeeLabel|upcoming-occurrence-amount|account-transaction-amount)/
     const sourceOf = Object.fromEntries(sites.map((site) => [site, readFrontend(site)] as const))
     for (const site of sites) {
-      const literal = lines(sourceOf[site], /className=/).filter((l) => amountMarkup.test(l) && /\btext-(ok|ink|danger|body|muted)\b/.test(l) && !/row\.amount|format\(allocation\.current_amount\)|current_amount\)\}<\/p>/.test(l))
+      const literal = lines(sourceOf[site], /className=/).filter((l) => amountMarkup.test(l) && /\btext-(ok|ink|danger|body|muted)\b/.test(l) && !/row\.amount|format\(allocation\.current_amount\)|current_amount(, \w+\.currency)?\)\}<\/p>/.test(l))
       expect(literal, `${site}: no amount element names a literal text colour`).toEqual([])
     }
     const expectCalls = (site: string, pattern: RegExp, n: number, what: string): void => {
       expect(count(sourceOf[site], pattern), `${site}: ${what}`).toBe(n)
     }
     expectCalls('src/routes/allocations.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
-    expectCalls('src/routes/allocations.tsx', /font-semibold \$\{amountClass\('out'\)\}`\}>\{format\((usedAmount|actionAllocation\.current_amount)\)/g, 2, 'the budget card and modal Spent amounts are amount-out')
+    // The budget card and snapshot dialog share one figures block (STU-798), which owns the Spent amount.
+    expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
     expectCalls('src/routes/allocations.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
     expectCalls('src/routes/transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expectCalls('src/routes/transactions.tsx', /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g, 1, 'the action modal Amount row uses the row class')
     expectCalls('src/routes/transactions.tsx', /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g, 1, 'the transfer fee is amount-out')
-    expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\((account|actionAccount)\.balance\)\}/g, 2, 'the Accounts list and modal balances take balanceClass(')
+    expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
+    // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
+    expectCalls('src/routes/accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
     expectCalls('src/routes/accounts_.$accountId.tsx', /text-2xl font-bold \$\{balanceClass\(account\.balance\)\}/g, 1, 'the detail balance takes balanceClass(')
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
     expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
@@ -359,7 +404,7 @@ test.describe('amount classes', () => {
     const main = await openRecurring(page)
     const full = main.locator('article:not([data-row-kind="limited-entry"])')
     for (const [kind, cls] of [['Income', 'amount-in'], ['Expense', 'amount-out']] as const) {
-      const amounts = amountOf(full.filter({ hasText: new RegExp(`Recurring ${kind.toLowerCase()}`) }))
+      const amounts = amountOf(kind === 'Income' ? incomeRows(main).and(full) : expenseRows(main).and(full))
       const count = await amounts.count()
       expect(count, `the full renderer lists recurring ${kind} entries`).toBeGreaterThan(0)
       expect(await semanticOf(amounts), `every full recurring ${kind} amount`).toEqual(same(count, cls))
@@ -396,7 +441,7 @@ test.describe('amount classes', () => {
   test('amount colour is a class, not a selector shim: budget modal spent', async ({ page }) => {
     await open(page, '/allocations?tab=budgets')
     await page.locator('article').filter({ hasText: 'Groceries' }).first().click()
-    const spent = page.locator('.modal-backdrop').getByText(/^Spent/).locator('span')
+    const spent = page.getByTestId('snapshot-spent')
     await expect(spent).toBeVisible()
     expect(await semanticOf(spent), 'the budget modal Spent amount').toEqual(['amount-out'])
     await viewportShot(page, 'classes-budget-modal')
@@ -427,7 +472,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: Accounts list balances', async ({ page }) => {
     await open(page, '/accounts')
-    const balances = page.locator('main p.text-lg.font-bold')
+    const balances = page.locator('main [data-testid="account-balance"]')
     await expect(balances.first()).toBeVisible()
     const classes = await semanticOf(balances)
     expect(classes.length, 'Accounts lists a balance per account').toBe(household.accounts.length)
@@ -480,6 +525,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: upcoming occurrences', async ({ page }) => {
     await open(page, '/transactions')
+    await expandDue(page)
     await page.getByTestId('due-tab-upcoming').click()
     const amounts = page.getByTestId('upcoming-occurrence-amount')
     await expect(amounts.first()).toBeVisible()
@@ -551,7 +597,7 @@ test.describe('amount classes', () => {
     test(`non-negative balances are ink: accounts, ${theme}`, async ({ page }) => {
       await open(page, '/accounts')
       if (theme === 'dark') await toggleDark(page)
-      const balances = page.locator('p.text-lg.font-bold.amount-out')
+      const balances = page.locator('[data-testid="account-balance"].amount-out')
       await expect(balances.first()).toBeVisible()
       const count = await balances.count()
       expect(count, 'Accounts lists non-negative balances').toBeGreaterThan(3)

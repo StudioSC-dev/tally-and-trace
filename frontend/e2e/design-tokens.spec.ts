@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test'
 import loadConfig from 'tailwindcss/loadConfig.js'
 import resolveConfig from 'tailwindcss/resolveConfig.js'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT_IDS, transactionsFor } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import type { BudgetEntry, CashflowTimelineEvent, PaginatedResponse, Transaction } from '@tally-trace/shared'
@@ -69,12 +70,13 @@ const style = (el: Locator, prop: string): Promise<string> => el.evaluate((e, p)
 
 /**
  * A detached element carrying `className`, appended to #root so the app's cascade applies. Used for the classes no
- * markup on these pages uses yet (`.stat-card`, `.btn-danger`).
+ * markup on these pages uses yet (`.stat-card`, `.button-danger`).
  */
 async function probe(page: Page, className: string): Promise<Locator> {
   await page.evaluate((c) => {
-    const el = document.createElement(c.startsWith('btn-') ? 'button' : 'div')
-    el.className = c
+    // A button variant (STU-678) sits on the shared `.button` footprint, as `Button` renders it.
+    const el = document.createElement(c.startsWith('button-') ? 'button' : 'div')
+    el.className = c.startsWith('button-') ? `button ${c}` : c
     el.dataset.probe = c
     el.textContent = 'Probe'
     document.getElementById('root')?.appendChild(el)
@@ -149,8 +151,17 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
 
     for (const name of ['Button', 'SegmentedControl` / `Tabs', 'ListSheet` and `Row', 'StatusText', 'EmptyState', 'Icon']) {
       const line = doc.split('\n').find((l) => l.startsWith(`| \`${name}\``))
-      // STU-681 landed ListSheet and Row; the rest stay planned until their tickets land.
-      expect.soft(line, `component inventory row for ${name}`).toMatch(name === 'ListSheet` and `Row' ? /\| landed \(STU-681\) \|/ : /\| planned \|/)
+      // STU-678 built the Button, STU-681 landed ListSheet and Row, STU-692 StatusText and EmptyState and STU-690 built
+      // the Icon; the rest stay planned until their tickets land.
+      const status =
+        name === 'Button' || name === 'Icon'
+          ? /\| built \|/
+          : name === 'ListSheet` and `Row'
+            ? /\| landed \(STU-681\) \|/
+            : name === 'StatusText' || name === 'EmptyState'
+              ? /\| landed \(STU-692\) \|/
+              : /\| planned \|/
+      expect.soft(line, `component inventory row for ${name}`).toMatch(status)
     }
 
     await page.setContent(`<pre style="font: 13px/1.4 monospace; padding: 16px; white-space: pre-wrap"></pre>`)
@@ -190,13 +201,13 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'background-color'), '.card background is surface').toBe(rgb(LIGHT.surface))
-    const primary = page.locator('.btn-primary:visible').first()
-    const secondary = page.locator('.btn-secondary:visible').first()
+    const primary = page.locator('[data-variant="primary"]:visible').first()
+    const secondary = page.locator('[data-variant="secondary"]:visible').first()
     await expect(primary).toBeVisible()
     await expect(secondary).toBeVisible()
-    expect.soft(await style(primary, 'background-color'), '.btn-primary background is accent').toBe(rgb(LIGHT.accent))
-    expect.soft(await style(primary, 'color'), '.btn-primary text is on-accent').toBe('rgb(242, 245, 240)')
-    expect.soft(await style(secondary, 'border-top-color'), '.btn-secondary border is line-strong').toBe(rgb(LIGHT['line-strong']))
+    expect.soft(await style(primary, 'background-color'), 'a primary button background is accent').toBe(rgb(LIGHT.accent))
+    expect.soft(await style(primary, 'color'), 'a primary button text is on-accent').toBe('rgb(242, 245, 240)')
+    expect.soft(await style(secondary, 'border-top-color'), 'a secondary button border is line-strong').toBe(rgb(LIGHT['line-strong']))
     await shot(page, 'light-transactions')
   })
 
@@ -218,9 +229,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'background-color'), '.card background').toBe('rgb(23, 33, 27)')
-    const primary = page.locator('.btn-primary:visible').first()
+    const primary = page.locator('[data-variant="primary"]:visible').first()
     await expect(primary).toBeVisible()
-    expect.soft(await style(primary, 'background-color'), '.btn-primary background').toBe('rgb(147, 205, 169)')
+    expect.soft(await style(primary, 'background-color'), 'a primary button background').toBe('rgb(147, 205, 169)')
     await shot(page, 'dark-transactions')
   })
 
@@ -249,12 +260,12 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(await style(statCard, 'border-radius'), '.stat-card radius').toBe('6px')
     expect.soft(await style(statCard, 'box-shadow'), '.stat-card shadow').toBe('none')
 
-    // Every .btn-* class the stylesheets define, read from the CSSOM, so a new variant is covered too.
+    // Every .button-* variant class the stylesheets define, read from the CSSOM, so a new variant is covered too.
     const variants = await page.evaluate(() => {
       const found = new Set<string>()
       const walk = (rules: CSSRuleList) => {
         for (const rule of Array.from(rules)) {
-          if (rule instanceof CSSStyleRule) for (const m of rule.selectorText.matchAll(/\.(btn-[a-z-]+)/g)) found.add(m[1])
+          if (rule instanceof CSSStyleRule) for (const m of rule.selectorText.matchAll(/\.(button-[a-z-]+)/g)) found.add(m[1])
           if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules)
         }
       }
@@ -265,7 +276,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       }
       return [...found].sort()
     })
-    expect.soft(variants, 'the button variants').toEqual(['btn-danger', 'btn-primary', 'btn-secondary'])
+    expect.soft(variants, 'the button variants').toEqual(['button-danger', 'button-primary', 'button-quiet', 'button-secondary'])
     for (const variant of variants) {
       expect.soft(await style(await probe(page, variant), 'border-radius'), `.${variant} radius`).toBe('4px')
     }
@@ -276,21 +287,23 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'border-radius'), '.card radius').toBe('6px')
     expect.soft(await style(card, 'box-shadow'), '.card shadow').toBe('none')
-    for (const variant of ['btn-primary', 'btn-secondary']) {
-      const button = page.locator(`.${variant}:visible`).first()
+    for (const variant of ['primary', 'secondary']) {
+      const button = page.locator(`[data-variant="${variant}"]:visible`).first()
       await expect(button).toBeVisible()
-      expect.soft(await style(button, 'border-radius'), `a rendered .${variant} radius`).toBe('4px')
+      expect.soft(await style(button, 'border-radius'), `a rendered ${variant} button radius`).toBe('4px')
     }
+    // STU-687: the Due card opens collapsed; its ruled rows show once it is expanded.
+    await expandDue(page)
     const row = page.locator('[data-testid="due-row"]:visible').first()
     await expect(row).toBeVisible()
     expect.soft(await style(row, 'border-radius'), 'a ruled list row is square').toBe('0px')
     await shot(page, 'ladder-transactions')
 
     await page.goto('/accounts')
-    await page.getByRole('button', { name: 'Add Account', exact: true }).click()
+    await page.getByRole('button', { name: 'Add account', exact: true }).click()
     const panel = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('heading', { name: 'Create Account' })).toBeVisible()
+    await expect(panel.getByRole('heading', { name: 'Create account' })).toBeVisible()
     expect.soft(await style(panel, 'border-radius'), 'dialog radius').toBe('12px')
     const shadow = await style(panel, 'box-shadow')
     expect.soft(shadow, 'dialog shadow').not.toBe('none')
@@ -517,15 +530,13 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
           }
         }
         if (p.name === 'allocations') {
-          // Allocations asks once per entry type: each list holds that type only, and the two never share an entry.
+          // Recurring (the default tab) pages through every entry in one cursor series: ascending by id, no entry type.
           const idsOf = (list?: PaginatedResponse<BudgetEntry>): number[] => (list?.items ?? []).map((e) => e.id)
-          const income = answer<PaginatedResponse<BudgetEntry>>('/budget-entries/', 'entry_type', 'income')
-          const expense = answer<PaginatedResponse<BudgetEntry>>('/budget-entries/', 'entry_type', 'expense')
-          const wanted = (kind: string): number[] => data.entries.filter((e) => e.entry_type === kind).map((e) => e.id)
-          expect.soft(idsOf(income), 'the income list').toEqual(wanted('income'))
-          expect.soft(idsOf(expense), 'the expense list').toEqual(wanted('expense'))
-          expect.soft(idsOf(income).filter((id) => idsOf(expense).includes(id)), 'the lists are disjoint').toEqual([])
-          expect.soft(api.count('GET', '/budget-entries/'), 'both lists went through the counted mock').toBe(2)
+          const first = answer<PaginatedResponse<BudgetEntry>>('/budget-entries/', 'after_id', '0')
+          const wanted = data.entries.map((e) => e.id).sort((x, y) => x - y)
+          expect.soft(idsOf(first), 'the cursor list holds every entry in id order').toEqual(wanted)
+          expect.soft(first?.has_more, 'one page was enough').toBe(false)
+          expect.soft(api.count('GET', '/budget-entries/'), 'the list went through the counted mock once').toBe(1)
         }
         expect(api.requests().length, 'the page called the faked API').toBeGreaterThan(0)
         // mockApi soft-fails any unmocked call; this names the calls in the report as well.

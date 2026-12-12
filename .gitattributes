@@ -1,0 +1,2 @@
+# The bank logos are shipped byte for byte: their SHA-256 is pinned in NOTICE.md (STU-815), so no line-ending conversion.
+frontend/src/components/bankLogo/logos/* -text

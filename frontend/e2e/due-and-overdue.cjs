@@ -8,8 +8,8 @@
 //   (a) the dashboard is read-only: no Mark paid anywhere, a plain-text missed
 //       count, view-only detail dialogs; a recurring entry is still deletable
 //       from Allocations
-//   (b) the section lists recurring, missed and pending rows with the right
-//       buttons; a row due today is listed once
+//   (b) the section starts collapsed (STU-687) and lists recurring, missed and
+//       pending rows with the right buttons; a row due today is listed once
 //   (c) Mark paid on a cash expense records it and clears the row
 //   (d) Charged then Posted on a card subscription: one pending debit, then
 //       exactly one posted row
@@ -20,7 +20,8 @@
 //   (e4) a posting date reads as its Manila day in the list and the account page,
 //       in a browser in Los Angeles and in Manila
 //   (e6) a posted date across a card's close shows a hint in the Mark posted form, and saving is not
-//       blocked; (e7) the edit form shows the same hint; (e8) a statement line posted on another day
+//       blocked; (e7) the edit form shows the same hint, in a Manila browser at midday of the fixture's day, and
+//       saving sends the PUT with no confirmation (STU-836); (e8) a statement line posted on another day
 //       than its own reads "posted <day>"
 //   (f) Mark received on an income: STU-540, the amount is prefilled and an edited one posts
 //   (r) STU-540: a pending-linked income's amount starts blank; untouched omits it, typed is sent
@@ -201,16 +202,25 @@ const inputReady = async (page, ms = 10000) => {
   }
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
-/** Signs in and opens Transactions with the section loaded. */
-async function openDue(browser, u) {
+/** Signs in and opens Transactions with the section loaded and expanded (`expand: false` leaves it as it opens). */
+async function openDue(browser, u, { expand = true } = {}) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, u)
-  await openTransactions(page)
+  await openTransactions(page, { expand })
   return { ctx, page }
 }
-async function openTransactions(page) {
+/** The card opens collapsed, its tabs and their counts unmounted (STU-687): it is expanded before its rows are read. */
+async function openTransactions(page, { expand = true } = {}) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
+  if (expand) await expandDue(page)
+  else await settle(page)
+}
+/** Expands the card if it is collapsed, then waits for its counts. */
+async function expandDue(page) {
+  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
+  await page.locator('[data-testid="due-section-toggle"]').waitFor()
+  if (await collapsed.count()) await collapsed.click()
   await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
@@ -228,7 +238,7 @@ const ACTION_BUTTONS = 'button[data-testid="due-mark-paid"], button[data-testid=
 /** The page's own posting form, opened from a pending row's button: save the posted amount. */
 async function savePosted(page, txnId) {
   const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/transactions/${txnId}`))
-  await page.getByRole('button', { name: 'Save Posted Amount' }).click()
+  await page.getByRole('button', { name: 'Save posted amount' }).click()
   return put
 }
 
@@ -326,8 +336,8 @@ async function dashboardReadOnly(browser) {
   const rentCard = page.locator('article').filter({ has: page.getByText('Rent', { exact: true }) })
   check('(a) Allocations lists Rent once', await rentCard.count(), 1)
   await rentCard.click()
-  await page.getByRole('button', { name: 'Delete Recurring Entry' }).waitFor()
-  check('(a) Rent opens its form with a delete control', await page.getByRole('button', { name: 'Delete Recurring Entry' }).count(), 1)
+  await page.getByRole('button', { name: 'Delete recurring entry' }).waitFor()
+  check('(a) Rent opens its form with a delete control', await page.getByRole('button', { name: 'Delete recurring entry' }).count(), 1)
   await ctx.close()
 }
 
@@ -335,10 +345,13 @@ async function dashboardReadOnly(browser) {
 async function listing(browser) {
   console.log('\n=== (b) the section lists recurring, missed and pending rows with the right buttons')
   const w = await seed()
-  const { ctx, page } = await openDue(browser, w.u)
+  const { ctx, page } = await openDue(browser, w.u, { expand: false })
   const toggle = page.locator('[data-testid="due-section-toggle"]')
   const list = page.locator('[data-testid="due-list"]')
-  check('(b) the section starts open', await toggle.getAttribute('aria-expanded'), 'true')
+  // STU-687: the card starts collapsed, with no tabs and no list, until it is opened.
+  check('(b) the section starts collapsed', [await toggle.getAttribute('aria-expanded'), await page.locator('[data-testid="due-tabs"]').count(), await list.count()], ['false', 0, 0])
+  await expandDue(page)
+  check('(b) the toggle opens it', await toggle.getAttribute('aria-expanded'), 'true')
   const all = await allDueRows(page)
   check('(b) the count is the number of rows over every page', Number(await page.locator('[data-testid="due-count"]').textContent()), all.length)
   check('(b) the first page has at most 3 rows, and a pager only past 3', [await page.locator('[data-testid="due-row"]').count(), await hasPager(page)],
@@ -486,7 +499,7 @@ async function postingDateChecks(browser) {
   const stillPending = async () => (await allTransactions(u)).find((t) => t.id === row.id)?.is_posted === false
 
   await postedOnInput(page).fill('')
-  await page.getByRole('button', { name: 'Save Posted Amount' }).click()
+  await page.getByRole('button', { name: 'Save posted amount' }).click()
   await error.waitFor()
   await waitQuiet(page)
   check('(e2) an empty date shows its message', (await error.textContent())?.trim(), 'Choose the date it posted.')
@@ -495,7 +508,7 @@ async function postingDateChecks(browser) {
 
   await postedOnInput(page).fill('1999-12-31')
   check('(e2) editing the date clears its message', await error.count(), 0)
-  await page.getByRole('button', { name: 'Save Posted Amount' }).click()
+  await page.getByRole('button', { name: 'Save posted amount' }).click()
   await error.waitFor()
   await waitQuiet(page)
   const [y, md] = [Number(today.slice(0, 4)), today.slice(4)]
@@ -529,7 +542,7 @@ async function statusOnlyPosting(browser) {
   const puts = putsFor(page, row.id)
   await openDueTab(page, 'not-posted')
   await (await showRow(page, pendRows(page, 'E3 Foreign'))).locator('[data-testid="due-mark-posted"]').click()
-  const saveButton = page.getByRole('button', { name: 'Save Posted Amount' })
+  const saveButton = page.getByRole('button', { name: 'Save posted amount' })
   await saveButton.waitFor()
   const figure = saveButton.locator('xpath=ancestor::div[contains(@class,"border-ink")][1]').locator('input[type="number"]')
   check('(e3) the form asks for the one figure', await figure.count(), 1)
@@ -633,8 +646,11 @@ async function postingDefaultDay(browser) {
     // until the section has its count. No screen loader ever shields input (STU-605).
     const overlays = () => page.locator('[data-testid="busy-overlay"]').count()
     const ready = () => page.evaluate(() => (document.querySelector('[data-testid="due-count"]')?.textContent ?? '…') !== '…')
+    // The card opens collapsed, its count unmounted (STU-687): it is expanded as soon as its toggle is there.
+    const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
     let settled = 0
     while (!(await ready()) && settled < 3000) {
+      if (await collapsed.count()) await collapsed.click()
       await page.waitForTimeout(40)
       await page.clock.runFor(100)
       settled += 100
@@ -744,9 +760,9 @@ async function gifts(browser) {
   console.log('\n=== (g) Gifts & Donations is an expense category, not an income one')
   const w = await seed()
   const { ctx, page } = await openDue(browser, w.u)
-  await page.getByRole('button', { name: 'Add Transaction' }).first().click()
-  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Create Transaction' }) })
-  if (!(await dialogOpened(modal, '(g) Add Transaction opened the Create Transaction dialog'))) return ctx.close()
+  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Add transaction' }) })
+  if (!(await dialogOpened(modal, '(g) Add transaction opened the Add transaction dialog'))) return ctx.close()
   const categories = modal.locator('[data-field="category_id"]')
   // The compact picker's open panel also lists a recent or chosen category under Recent; count the groups only.
   const gifts = categories.locator('[data-picker-group]:not([data-picker-group="recent"])').getByRole('button', { name: 'Gifts & Donations', exact: true })
@@ -829,12 +845,14 @@ async function pausedEntry(browser) {
   await page.goto(`${stack.webUrl}/allocations`)
   await page.locator('[data-testid^="kind-section-"]').first().waitFor()
   await page.locator('[data-testid="kind-section-cash"] article').filter({ has: page.getByText('Gym', { exact: true }) }).click()
-  await page.getByRole('button', { name: 'Paused', exact: true }).waitFor()
+  // The entry form's status toggle; the page's status filters have "Paused" buttons too.
+  const pausedToggle = page.locator('form').getByRole('button', { name: 'Paused', exact: true })
+  await pausedToggle.waitFor()
   check('(i) no resume note while paused', await page.locator('[data-testid="recurring-resume-note"]').count(), 0)
-  await page.getByRole('button', { name: 'Paused', exact: true }).click()
+  await pausedToggle.click()
   check('(i) the skip note shows on resume', await page.locator('[data-testid="recurring-resume-note"]').count(), 1)
   const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/budget-entries/${w.gym.id}`))
-  await page.getByRole('button', { name: 'Update Recurring Entry' }).click()
+  await page.getByRole('button', { name: 'Update recurring entry' }).click()
   const res = await put
   const body = JSON.parse(res.request().postData() || '{}')
   check('(i) the save is 200 and sends is_active true with no next_occurrence', [res.status(), body.is_active, 'next_occurrence' in body], [200, true, false])
@@ -1249,7 +1267,7 @@ async function outOfOrderRefetch(browser) {
    */
   const postHeld = async (name, txnId) => {
     await pendRow(page, name).locator('[data-testid="due-mark-posted"]').click()
-    await page.getByRole('button', { name: 'Save Posted Amount' }).waitFor()
+    await page.getByRole('button', { name: 'Save posted amount' }).waitFor()
     await waitQuiet(page)
     const held = await hold()
     return { held, status: (await savePosted(page, txnId)).status() }
@@ -1509,7 +1527,7 @@ async function outOfOrderRefetchDue(browser) {
   }
   const postHeld = async (name, txnId) => {
     await pendRow(page, name).locator('[data-testid="due-mark-posted"]').click()
-    await page.getByRole('button', { name: 'Save Posted Amount' }).waitFor()
+    await page.getByRole('button', { name: 'Save posted amount' }).waitFor()
     await waitQuiet(page)
     const held = await hold()
     return { held, status: (await savePosted(page, txnId)).status() }
@@ -1666,15 +1684,27 @@ async function postedHintEditForm(browser) {
     account_id: c.acct.id, transaction_type: 'debit', amount: 80, description: 'E7 Charge',
     transaction_date: wire(c.own), is_posted: true, posting_date: `${c.today}T00:00:00Z`,
   })
-  const { ctx, page } = await newPage(browser)
+  // A Manila browser at midday of the fixture's Manila day, so neither date is after the page's today (STU-836). Every
+  // in-app confirmation that opens is counted.
+  const { ctx, page } = await newPage(browser, { timezoneId: 'Asia/Manila' })
+  await page.clock.setFixedTime(new Date(`${c.today}T12:00:00+08:00`))
+  await page.addInitScript(() => {
+    window.__confirmsOpened = 0
+    let open = false
+    const probe = () => {
+      const now = document.querySelector('[data-testid="confirm-dialog"]') !== null
+      if (now && !open) window.__confirmsOpened += 1
+      open = now
+    }
+    const start = () => { new MutationObserver(probe).observe(document.documentElement, { childList: true, subtree: true }); probe() }
+    if (document.documentElement) start()
+    else document.addEventListener('DOMContentLoaded', start, { once: true })
+  })
   await uiLogin(page, u)
-  await page.goto(`${stack.webUrl}/transactions`)
-  const article = page.locator('article[role="button"]').filter({ hasText: 'E7 Charge' }).first()
-  await article.waitFor()
-  await settle(page)
-  await article.click()
-  await page.getByRole('button', { name: 'Edit Transaction', exact: true }).click()
-  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Edit Transaction', exact: true }) })
+  // The row is dated yesterday, which on the 1st is last month and off the list's month, so its Edit form is opened by
+  // its link (`?edit=`), the same form a row click opens.
+  await page.goto(`${stack.webUrl}/transactions?edit=${row.id}`)
+  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Edit transaction', exact: true }) })
   await modal.waitFor()
   await settle(page)
   const hint = modal.locator('[data-testid="posting-date-hint"]')
@@ -1687,8 +1717,9 @@ async function postedHintEditForm(browser) {
   await posting.fill(c.today)
   check('(e7) the later day shows it again', (await hint.textContent())?.trim(), hintText(c))
   const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/transactions/${row.id}`))
-  await modal.getByRole('button', { name: 'Update Transaction', exact: true }).click()
+  await modal.getByRole('button', { name: 'Save changes', exact: true }).click()
   check('(e7) saving is not blocked (200)', (await put).status(), 200)
+  check('(e7) saving opens no confirmation', await page.evaluate(() => window.__confirmsOpened), 0)
   await ctx.close()
 }
 

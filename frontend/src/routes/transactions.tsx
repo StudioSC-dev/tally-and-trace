@@ -10,11 +10,11 @@ import type {
   RecordPermissions,
   SharedFullTransaction,
 } from '../store/api'
-import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFormProjectedAmount, fieldErrorProps, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, localToday, manilaToday, pageWindow, scheduledRange, postedCycleHint, postingDay, RECORD_DATE_MIN, recordDateError, recordDateMax, relativeEntryDay, rowAmount, toTotal, transactionDate, transactionDescription, transactionStatus, transferAccountFields, withoutError, completionShown, pendingTargets } from '@tally-trace/shared'
-import { AUTOFILL_FIELDS, autofillForm, cleanFormForType } from '@tally-trace/shared'
-import { cappedPaymentDays, centavosToAmount, installmentInput, installmentScheduleDraft } from '@tally-trace/shared'
+import { ordinalDay, entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, formatCadenceLabel, editFormProjectedAmount, fieldErrorProps, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, localToday, manilaToday, pageWindow, scheduledRange, postedCycleHint, postingDateField, postingDay, RECORD_DATE_MIN, recordDateError, recordDateMax, relativeEntryDay, rowAmount, toTotal, transactionDate, transactionDescription, transactionStatus, transferAccountFields, withoutError, completionShown, pendingTargets } from '@tally-trace/shared'
+import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
+import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, TransactionStatus } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, ListRange, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { useToast } from '../hooks/useToast'
@@ -22,10 +22,11 @@ import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneratio
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useToday } from '../hooks/useToday'
 import { useAuth } from '../contexts/AuthContext'
+import { createdByLabel, foldFacts, isSharedAccount, viewerDisplayName } from '../utils/createdBy'
 import { currentSessionGeneration } from '../store/baseQuery'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
-import { TRANSACTION_TAGS, transactionDelete } from '../store/outboxForms'
+import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, TRANSACTION_TAGS, transactionDelete } from '../store/outboxForms'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { amountClass, formatAmount } from '../utils/amount'
 import type { AmountKind } from '../utils/amount'
@@ -40,18 +41,47 @@ import { RepeatSection } from '../components/transactions/RepeatSection'
 import { DescriptionAutofillInput } from '../components/transactions/DescriptionAutofillInput'
 import type { RepeatErrorKey } from '../components/transactions/RepeatSection'
 import { InstallmentSection, InstallmentFieldError } from '../components/transactions/InstallmentSection'
-import type { InstallmentPreview } from '../components/transactions/InstallmentSection'
+import type { InstallmentDeferral, InstallmentPreview } from '../components/transactions/InstallmentSection'
 import { installmentErrorProps } from '../components/transactions/installmentField'
 import type { InstallmentField } from '../components/transactions/installmentField'
-import { AccountPicker, CategoryPicker } from '../components/GroupedPicker'
+import { CategoryPicker } from '../components/GroupedPicker'
+import { AccountMultiSelect } from '../components/AccountMultiSelect'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
+import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { keepsRetainedActual } from '../utils/retainedActual'
 import { SlowReload, Spinner } from '../components/Loading'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
+import { isLatestPeriod, periodRange, shownYear, stepPeriod, switchPeriod } from '../utils/period'
+import type { Period } from '../utils/period'
+import { Button } from '../components/Button'
+import { Icon } from '../components/Icon'
+import { RowAccountMark } from '../components/bankLogo/BankMark'
+import { hasRowMark } from '../components/bankLogo/banks'
+import { StatusText } from '../components/StatusText'
+import type { StatusTone } from '../components/StatusText'
+
+/**
+ * What a lookup for a card network logo (STU-813) failed under: no answer of the Due card's read. The first answer the
+ * Due card checks that account under, as a transfer's destination, takes the failure as its own and asks no more, so
+ * an account is asked for once until the Due card's next answer (or the lists' refresh).
+ */
+const LOGO_LOOKUP: unique symbol = Symbol('logo lookup')
+type LookupAnswer = string | undefined | typeof LOGO_LOOKUP
+
+/**
+ * The accounts a row shows the caller (STU-813): a Limited row's visible references (a redacted one has no id), every
+ * other row's account and its transfer's ends.
+ */
+const rowAccountIds = (transaction: Transaction): (number | null | undefined)[] =>
+  isLimited(transaction)
+    ? [transaction.account?.id, transaction.counterpart?.id]
+    : [transaction.account_id, transaction.transfer_from_account_id, transaction.transfer_to_account_id]
 
 const TRANSACTION_TYPE_LABELS: Record<Transaction['transaction_type'], string> = {
   credit: 'Income',
@@ -89,22 +119,6 @@ const externalLink = (value: string | null | undefined): string | null => {
   }
 }
 
-const getOrdinalSuffix = (day: number) => {
-  if (day % 100 >= 11 && day % 100 <= 13) {
-    return 'th'
-  }
-  switch (day % 10) {
-    case 1:
-      return 'st'
-    case 2:
-      return 'nd'
-    case 3:
-      return 'rd'
-    default:
-      return 'th'
-  }
-}
-
 const formatDateWithOrdinal = (date: Date) => {
   if (Number.isNaN(date.getTime())) {
     return 'Invalid date'
@@ -112,17 +126,21 @@ const formatDateWithOrdinal = (date: Date) => {
   const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date)
   const day = date.getDate()
   const year = date.getFullYear()
-  return `${month} ${day}${getOrdinalSuffix(day)}, ${year}`
+  return `${month} ${ordinalDay(day)}, ${year}`
 }
 
 // An unposted row is Pending once its day has come and Planned before; see `transactionStatus`.
 const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pending: 'Pending', planned: 'Planned' }
-const STATUS_BADGE_CLASSES: Record<TransactionStatus, string> = {
-  posted: 'text-ink',
-  pending: 'text-warn',
-  planned: 'text-body',
-}
 const STATUS_TEXT_CLASSES: Record<TransactionStatus, string> = { posted: 'text-ok', pending: 'text-warn', planned: 'text-muted' }
+/** A row's status as a dot and a word: Posted is done (ok); Pending and Planned stay quiet captions (STU-743). */
+const ROW_STATUS_TONES: Record<TransactionStatus, StatusTone> = { posted: 'ok', pending: 'muted', planned: 'muted' }
+
+/**
+ * On a phone, a row that shows an account mark lays its meta out across the row's full width under the title and the
+ * amount (`Row`'s `wideMeta`), so a wide amount never cuts the date, and puts its marks and names on a line of their
+ * own after the date and before any tags (STU-815). From `sm` up they stay on the meta line.
+ */
+const MARKED_LINE = 'max-sm:basis-full'
 
 const PAGE_SIZES = [25, 50, 100] as const
 type PageSize = (typeof PAGE_SIZES)[number]
@@ -177,8 +195,6 @@ const getMonthStart = (date: Date) => new Date(date.getFullYear(), date.getMonth
 
 const getMonthEnd = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0)
 
-const isSameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
-
 // A loan payment stores its principal as the amount and its interest as the fee;
 // the form and the posting flow work with the whole payment, in whole cents.
 const toPrincipal = (total: number, interest?: number | null) =>
@@ -199,6 +215,9 @@ const paysLoan = (transaction: DetailedTransaction | null, accountId: number | u
 // Whether a row is a loan payment: `loan` / `not_loan`, `pending` while its
 // destination is being looked up, `unavailable` when that lookup found nothing.
 type LoanPaymentStatus = 'loan' | 'not_loan' | 'pending' | 'unavailable'
+
+// Editing, posting or reverting a row waits until it is classified; a row whose destination can't be found is read-only.
+const lockedBy = (status: LoanPaymentStatus): boolean => status === 'pending' || status === 'unavailable'
 
 const NO_PERMISSIONS: RecordPermissions = {
   can_edit: false,
@@ -361,11 +380,42 @@ type TransactionDraft = {
   installment?: InstallmentDraft
   editing: DetailedTransaction | null
   postedTouched: boolean
+  /**
+   * Whether the posting date was edited by hand (STU-836): an untouched one follows the transaction date. A draft
+   * kept by an earlier build has none and is treated as edited, so its posting date stays as restored.
+   */
+  postingDateTouched?: boolean
 }
 
-/** The Installment option as typed: the total and months are kept as text, as entered. */
-type InstallmentDraft = { on: boolean; total: string; months: string }
-const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '' })
+/**
+ * The Installment option as typed: the total and months are kept as text, as entered. Buy now,
+ * pay later (STU-805) is `deferred`, with the chosen first-charge close (`YYYY-MM-DD`); a draft
+ * saved before it has neither.
+ */
+type InstallmentDraft = {
+  on: boolean
+  total: string
+  months: string
+  deferred?: boolean
+  firstCharge?: string | null
+  basis?: DeferBasis | null
+}
+/**
+ * What a Buy now, pay later choice was worked out from: the card, purchase day and currency the
+ * user had, the card's statement cycle then (its close day is the plan's anchor) and the closes
+ * offered. It is kept while those inputs stay as they were, so a background refresh of the card
+ * neither moves the chosen close nor swaps the anchor the server checks (STU-805 AC6, AC14).
+ */
+type DeferBasis = {
+  accountId: number
+  purchaseDay: string
+  currency: Account['currency']
+  cycle: StatementCycleSettings
+  choices: string[]
+}
+const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '', deferred: false, firstCharge: null, basis: null })
+/** Why Buy now, pay later is off and disabled: every close it could offer has passed or is out of range. */
+const NO_FIRST_CHARGE = 'No first-charge dates are available for this purchase.'
 const INSTALLMENT_UNAVAILABLE = "Installments aren't available right now; the app may be updating. Try again in a moment."
 
 /** A display-only "Saving…" row in the main list: built from what was typed, it feeds no total. */
@@ -378,6 +428,26 @@ type PendingListRow = {
   /** `failed`: refused or not confirmed; a refusal's row reopens its form on click. */
   state: 'saving' | 'failed'
   editClientId: string | null
+}
+
+/**
+ * Tailwind's `sm` query, as the layout's `sm:` classes read it. Below `sm` is its exact complement, never a max-width
+ * query: at a fractional width the two can disagree with each other.
+ */
+const SM = '(min-width: 640px)'
+
+/** Whether the viewport is below `sm` now, kept current: on a phone the period switch moves to the top row (STU-825, D9). */
+function useBelowSm(): boolean {
+  const [below, setBelow] = useState(() => typeof window.matchMedia === 'function' && !window.matchMedia(SM).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia(SM)
+    const update = () => setBelow(!media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  return below
 }
 
 /**
@@ -428,30 +498,35 @@ export function TransactionsPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const createInitialFormState = (overrides: Partial<TransactionFormState> = {}): TransactionFormState => ({
-    account_id: 0,
-    category_id: undefined,
-    allocation_id: undefined,
-    budget_entry_id: undefined,
-    amount: undefined,
-    currency: fallbackCurrency,
-    projected_amount: undefined,
-    projected_currency: fallbackCurrency,
-    original_amount: undefined,
-    original_currency: undefined,
-    exchange_rate: undefined,
-    received_amount: undefined,
-    transfer_fee: undefined,
-    description: '',
-    transaction_type: 'debit',
-    transaction_date: localToday(),
-    posting_date: undefined,
-    is_posted: true,
-    transfer_from_account_id: undefined,
-    transfer_to_account_id: undefined,
-    tag_ids: [],
-    ...overrides,
-  })
+  // A posted entry's posting date starts at its transaction date (STU-836), unless the caller names one (an Edit
+  // passes the stored day, or none).
+  const createInitialFormState = (overrides: Partial<TransactionFormState> = {}): TransactionFormState => {
+    const state: TransactionFormState = {
+      account_id: 0,
+      category_id: undefined,
+      allocation_id: undefined,
+      budget_entry_id: undefined,
+      amount: undefined,
+      currency: fallbackCurrency,
+      projected_amount: undefined,
+      projected_currency: fallbackCurrency,
+      original_amount: undefined,
+      original_currency: undefined,
+      exchange_rate: undefined,
+      received_amount: undefined,
+      transfer_fee: undefined,
+      description: '',
+      transaction_type: 'debit',
+      transaction_date: localToday(),
+      posting_date: undefined,
+      is_posted: true,
+      transfer_from_account_id: undefined,
+      transfer_to_account_id: undefined,
+      tag_ids: [],
+      ...overrides,
+    }
+    return 'posting_date' in overrides || !state.is_posted ? state : { ...state, posting_date: state.transaction_date }
+  }
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<DetailedTransaction | null>(null)
@@ -470,6 +545,9 @@ export function TransactionsPage() {
   // True once the user changes the date or the posted box in this dialog session. The
   // future-date note waits for it, so Edit never shows it for a row as loaded.
   const [postedTouched, setPostedTouched] = useState(false)
+  // True once the user edits or clears the posting date (STU-836). Until then a posted entry's posting date follows
+  // its transaction date. Ticking "Mark as posted" sets it to the transaction date and starts following again.
+  const [postingDateTouched, setPostingDateTouched] = useState(false)
   const [dateErrors, setDateErrors] = useState<{ transaction_date?: string | undefined; posting_date?: string | undefined }>({})
   const transactionDateInput = useRef<HTMLInputElement>(null)
   const postingDateInput = useRef<HTMLInputElement>(null)
@@ -494,6 +572,9 @@ export function TransactionsPage() {
   // A save is queued in the save outbox (STU-605) and runs in the background: the dialog closes
   // at once, or clears for the next entry. The ref guards a second submit in the same tick.
   const saveInFlight = useRef(false)
+  // True while the future-date confirmation (STU-836) is open: the form is frozen at what was submitted, so a late
+  // description autofill is dropped instead of changing it behind the dialog.
+  const confirmingDate = useRef(false)
   const dispatch = useDispatch<AppDispatch>()
   // The line confirming the last "Save and add another".
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
@@ -504,7 +585,13 @@ export function TransactionsPage() {
   // The submit button the current attempt was made with.
   const submitterRef = useRef<HTMLElement | null>(null)
   // A refused save reopened by the toast's Edit: its error is shown once the form has rendered.
-  const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; superseded: boolean } | null>(null)
+  const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; plan: boolean; superseded: boolean } | null>(null)
+  // A refused plan reopened by Edit fetches the card's close settings again: until they are
+  // applied, neither the buttons nor Enter submit (the stale anchor would be sent again). The ref
+  // names the refresh in flight (0: none); a reset form drops it.
+  const [deferRefreshing, setDeferRefreshing] = useState(false)
+  const deferRefresh = useRef(0)
+  const deferRefreshSeq = useRef(0)
   const transactionForm = useRef<HTMLFormElement>(null)
   // The controls the browser flagged in one submit attempt, in tree order.
   const invalidControls = useRef<Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>([])
@@ -546,6 +633,8 @@ export function TransactionsPage() {
   const defaultMonthStartRef = useRef(getMonthStart(new Date()))
   const defaultMonthEndRef = useRef(getMonthEnd(defaultMonthStartRef.current))
   const [currentMonth, setCurrentMonth] = useState<Date>(defaultMonthStartRef.current)
+  // Month or Year (STU-825): Month on every load and after Reset filters. `currentMonth` anchors either.
+  const [period, setPeriod] = useState<Period>('month')
   const [startDate, setStartDate] = useState<string>(() => formatDateInput(defaultMonthStartRef.current))
   const [endDate, setEndDate] = useState<string>(() => formatDateInput(defaultMonthEndRef.current))
   const [isCustomRange, setIsCustomRange] = useState(false)
@@ -587,6 +676,7 @@ export function TransactionsPage() {
     setSelectedTag(undefined)
     setScheduledFrom('')
     setScheduledThrough('')
+    setPeriod('month')
     setCurrentMonth(freshStart)
     setStartDate(formatDateInput(freshStart))
     setEndDate(formatDateInput(freshEnd))
@@ -633,6 +723,17 @@ export function TransactionsPage() {
     ]
   )
 
+  // A filter set inside the Filters panel (the search and the month show in the toolbar itself): while one is on and the
+  // panel is closed, the active-filter row under the toolbar offers Reset filters. The open panel has its own.
+  const hasPanelFilters =
+    selectedAccountIds.length > 0 ||
+    selectedCategoryNames.length > 0 ||
+    filterUncategorized ||
+    enteredBy !== 'everyone' ||
+    selectedTypes.length > 0 ||
+    selectedTag !== undefined ||
+    (isScheduled ? scheduledFrom !== '' || scheduledThrough !== '' : isCustomRange)
+
   const dateRangeSummary = useMemo(() => {
     if (isScheduled) {
       const scheduled = scheduledRange(partitionDay, scheduledFrom, scheduledThrough)
@@ -654,25 +755,55 @@ export function TransactionsPage() {
   }, [startDate, endDate])
 
   const todayMonthStart = useMemo(() => getMonthStart(new Date()), [])
-  const currentMonthLabel = useMemo(() => formatMonthYear(currentMonth), [currentMonth])
-  const isAtCurrentMonth = useMemo(
-    () => isSameMonth(currentMonth, todayMonthStart),
-    [currentMonth, todayMonthStart]
+  const currentPeriodLabel = useMemo(
+    () => (period === 'year' ? String(shownYear(currentMonth, todayMonthStart)) : formatMonthYear(currentMonth)),
+    [period, currentMonth, todayMonthStart]
+  )
+  const isAtLatestPeriod = useMemo(
+    () => isLatestPeriod(period, currentMonth, todayMonthStart),
+    [period, currentMonth, todayMonthStart]
   )
 
-  const handleMonthChange = useCallback(
+  const handlePeriodStep = useCallback(
     (direction: 'prev' | 'next') => {
       setIsCustomRange(false)
-      setCurrentMonth((prev) => {
-        if (direction === 'next' && isSameMonth(prev, todayMonthStart)) {
-          return prev
-        }
-        const next = new Date(prev)
-        next.setMonth(prev.getMonth() + (direction === 'next' ? 1 : -1))
-        return getMonthStart(next)
-      })
+      setCurrentMonth((prev) => stepPeriod(period, prev, direction, todayMonthStart))
     },
-    [todayMonthStart]
+    [period, todayMonthStart]
+  )
+
+  // One switch, placed by width (D9): in the top row below `sm`, where the toolbar has no room for it, and between the
+  // search and the stepper from `sm` up.
+  const periodSwitchInTopRow = useBelowSm()
+
+  // Switching snaps back to the automatic range, as a step does: Year keeps the year shown, Month goes to the current
+  // month in the current year and to January in an earlier one.
+  const handlePeriodSwitch = useCallback(
+    (next: Period) => {
+      if (next === period) {
+        return
+      }
+      setIsCustomRange(false)
+      setPeriod(next)
+      setCurrentMonth((prev) => switchPeriod(next, prev, todayMonthStart))
+    },
+    [period, todayMonthStart]
+  )
+
+  const periodSwitch = (
+    <SegmentedControl
+      // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
+      className={`flex shrink-0 bg-sunken sm:p-1${periodSwitchInTopRow ? ' mr-auto' : ''}`}
+      aria-label="Period"
+      data-testid="transactions-period"
+      options={[
+        { value: 'month', label: 'Month', testId: 'period-month' },
+        { value: 'year', label: 'Year', testId: 'period-year' },
+      ]}
+      value={period}
+      onChange={handlePeriodSwitch}
+      segmentClassName="px-1.5 py-1.5 text-sm focus-ring sm:px-3"
+    />
   )
 
   const toggleCategoryFilter = useCallback((name: string) => {
@@ -705,15 +836,16 @@ export function TransactionsPage() {
     if (isCustomRange) {
       return
     }
-    const nextStart = formatDateInput(currentMonth)
-    const nextEnd = formatDateInput(getMonthEnd(currentMonth))
+    const range = periodRange(period, currentMonth, todayMonthStart)
+    const nextStart = formatDateInput(range.start)
+    const nextEnd = formatDateInput(range.end)
     setStartDate((prev) => (prev === nextStart ? prev : nextStart))
     setEndDate((prev) => (prev === nextEnd ? prev : nextEnd))
-  }, [currentMonth, isCustomRange])
+  }, [currentMonth, isCustomRange, period, todayMonthStart])
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
-  const { data: accountsData, isLoading: isAccountsLoading } = useGetAccountsQuery(
+  const { data: accountsData, isLoading: isAccountsLoading, refetch: refetchAccounts } = useGetAccountsQuery(
     // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
     { is_active: true, limit: 100, forSelector: true },
     { skip: !isAuthenticated }
@@ -747,11 +879,32 @@ export function TransactionsPage() {
   // The form pickers' recent choices on this device, written only after a save succeeds.
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
-  // Destinations looked up by id because they are not in `accounts` (inactive,
-  // or past its first 100); null when the lookup found no such account.
+  // The form's account dropdowns, grouped by account type, and the form's overlay host, where their lists open.
+  const writableAccountGroups = useMemo(() => accountPickerGroups(writableAccounts), [writableAccounts])
+  // The Accounts filter offers every account the caller can see.
+  const filterAccountGroups = useMemo(() => accountPickerGroups(accounts), [accounts])
+  const formOverlayHost = useOverlayHostSurface()
+  // Accounts looked up by id because they are not in `accounts` (inactive, or past its first 100); null when the
+  // lookup found no such account. A transfer's destination is looked up to classify its row (STU-811), and any
+  // account a listed row or a Due statement names for its card network logo (STU-813): all through `lookUpAccount`,
+  // one lookup for the page, so an account is asked for once whichever needs it first.
   const [triggerAccount] = useLazyGetAccountQuery()
   const [resolvedDestinations, setResolvedDestinations] = useState<Record<number, Account | null>>({})
+  // Accounts asked for since the lists were last refreshed: in flight, answered or not found. One whose lookup failed
+  // otherwise is dropped, so it can be asked for again under the rule below.
   const destinationLookups = useRef(new Set<number>())
+  // Accounts whose lookup failed for a reason other than a 404, each with the Due card's answer it failed under
+  // (the request that answer came from; undefined for the action modal's lookup; `LOGO_LOOKUP` for a logo's lookup,
+  // until the Due card takes it as its current answer's). The Due card asks for one again only once another answer of
+  // its read has arrived, or the lists are refreshed, so its rows, which check on every render, retry at most once
+  // per answer, never without limit (STU-811); a logo's lookup is not tried again until the lists are refreshed.
+  const failedDestinations = useRef(new Map<number, LookupAnswer>())
+  // The accounts answered since the lists were last refreshed, which alone give a logo (STU-813): a lookup never
+  // outlives the lists it was asked for, so after a refresh each logo waits for its account's new answer, and shows
+  // none once the caller may not read the account (a 404 or 403: deactivated, or no longer shared); null then.
+  const [freshAccounts, setFreshAccounts] = useState<Record<number, Account | null>>({})
+  // Counts the lists' refreshes, so an answer to a lookup asked before the latest one is not taken as fresh.
+  const lookupRound = useRef(0)
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // The category picker's recents (ids) as the names the filter works in.
   const recentCategoryNames = useMemo(() => {
@@ -767,6 +920,17 @@ export function TransactionsPage() {
   // The viewer's local day, for display only: a row's status, "Today" / "Tomorrow" and the form's defaults.
   const today = useToday()
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  // The accounts the listed rows name, for the card network logos beside their names (STU-813): read from `accounts`,
+  // and those it lacks looked up (`lookUpLogoAccount`, below).
+  const listedAccountIds = useMemo(
+    () => [...new Set(transactions.flatMap(rowAccountIds).filter((id): id is number => id != null))],
+    [transactions]
+  )
+  const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts])
+  const accountOf = useCallback(
+    (id: number | null | undefined) => (id == null ? undefined : accountsById.get(id) ?? freshAccounts[id] ?? undefined),
+    [accountsById, freshAccounts]
+  )
   const [totalTransactions, setTotalTransactions] = useState(0)
   // The full-page spinner is for the first load only; later loads keep the rows on screen.
   const [mainSettled, setMainSettled] = useState(false)
@@ -954,6 +1118,11 @@ export function TransactionsPage() {
   // After a change the main list is fetched again under the filters and page now on screen; the
   // Due card's queries refetch on their own (the `Transaction` tag).
   const refreshLists = useCallback(async () => {
+    failedDestinations.current.clear()
+    // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
+    lookupRound.current += 1
+    destinationLookups.current.clear()
+    setFreshAccounts({})
     await loadTransactions()
   }, [loadTransactions])
   const refreshListsRef = useLatestRef(refreshLists)
@@ -1004,6 +1173,7 @@ export function TransactionsPage() {
       ),
     [writableAccounts, formData.account_id, formData.transfer_from_account_id]
   )
+  const transferDestinationGroups = useMemo(() => accountPickerGroups(transferDestinationOptions), [transferDestinationOptions])
 
   const matchingBudgetEntries = useMemo(() => {
     if (formData.transaction_type === 'transfer') {
@@ -1107,11 +1277,90 @@ export function TransactionsPage() {
   // field is hidden, so no projected figure is sent), else the Currency select's.
   const installmentCurrency = formData.is_posted ? repeatAccountCurrency : formData.projected_currency ?? repeatAccountCurrency
   const installmentInputState = installmentActive ? installmentInput(installment.total, installment.months) : null
+  // Buy now, pay later (STU-805): on a card with a statement cycle, for a total in the card's
+  // currency, the first charge can land on one of the closes after the purchase's own. Only
+  // the plan is saved then. The choices follow the purchase date, the card and the currency.
+  // A choice keeps the card settings it was made with (`DeferBasis`) until the user edits the
+  // purchase date, card, currency or toggle; only then are the choices worked out from the
+  // card as fetched now.
+  const freshDeferCard =
+    installmentActive && selectedFormAccount && statementCloseDay(selectedFormAccount) !== null && installmentCurrency === selectedFormAccount.currency
+      ? selectedFormAccount
+      : null
+  const freshDeferBasis: DeferBasis | null = freshDeferCard
+    ? {
+        accountId: freshDeferCard.id,
+        purchaseDay: formData.transaction_date,
+        currency: freshDeferCard.currency,
+        cycle: {
+          billing_cycle_start: freshDeferCard.billing_cycle_start,
+          statement_closes: freshDeferCard.statement_closes,
+          due_date: freshDeferCard.due_date,
+          days_until_due_date: freshDeferCard.days_until_due_date,
+        },
+        choices: deferredCloses(freshDeferCard, formData.transaction_date, partitionDay),
+      }
+    : null
+  const storedBasis = installment.basis ?? null
+  const keptDeferBasis =
+    storedBasis &&
+    installmentActive &&
+    selectedFormAccount?.id === storedBasis.accountId &&
+    formData.transaction_date === storedBasis.purchaseDay &&
+    installmentCurrency === storedBasis.currency
+      ? storedBasis
+      : null
+  if (installment.deferred ? keptDeferBasis === null : storedBasis !== null && keptDeferBasis === null) {
+    // The inputs the choice was made from changed (or a refused draft's settings were dropped):
+    // the choices are the card's as fetched now. Hidden or disabled, the choice is cleared (a save
+    // is then today's); a close no longer offered gives way to the earliest one.
+    const fresh = freshDeferBasis
+    if (installment.deferred && fresh && fresh.choices.length > 0) {
+      setInstallment((prev) => ({
+        ...prev,
+        basis: fresh,
+        firstCharge: fresh.choices.includes(prev.firstCharge ?? '') ? prev.firstCharge : fresh.choices[0],
+      }))
+    } else {
+      setInstallment((prev) => ({ ...prev, deferred: false, firstCharge: null, basis: null }))
+    }
+  }
+  const deferBasis = keptDeferBasis ?? freshDeferBasis
+  const deferChoices = deferBasis?.choices ?? []
+  const deferUsable = deferChoices.length > 0
+  if (installment.deferred && keptDeferBasis && deferUsable && !deferChoices.includes(installment.firstCharge ?? '')) {
+    setInstallment((prev) => ({ ...prev, firstCharge: deferChoices[0] }))
+  }
+  const firstCharge =
+    installment.deferred && keptDeferBasis && deferUsable
+      ? deferChoices.includes(installment.firstCharge ?? '') ? (installment.firstCharge as string) : deferChoices[0]
+      : null
+  const installmentDeferral: InstallmentDeferral | null = deferBasis
+    ? {
+        on: firstCharge !== null,
+        disabledReason: deferUsable ? null : NO_FIRST_CHARGE,
+        choices: deferChoices.map((day) => ({ day, label: firstChargeLabel(day, partitionDay) })),
+        selected: firstCharge,
+        onToggle: (on) =>
+          changeInstallment(
+            on && deferBasis.choices.length > 0
+              ? { deferred: true, firstCharge: deferBasis.choices[0], basis: deferBasis }
+              : { deferred: false, firstCharge: null, basis: null },
+          ),
+        onSelect: (day) => changeInstallment({ firstCharge: day }),
+      }
+    : null
   const installmentPreview: InstallmentPreview | null = (() => {
     if (!installmentInputState?.ok) return null
     const { split } = installmentInputState
-    const draft = installmentScheduleDraft(`${formData.transaction_date}T00:00`, split.months)
-    const days = cappedPaymentDays(draft, repeatContext)
+    // A deferred plan's payments start on the chosen close; otherwise this transaction is the first.
+    const draft = installmentScheduleDraft(`${firstCharge ?? formData.transaction_date}T00:00`, split.months)
+    // A deferred plan is shown on the card's cycle the choice was made with, as it is saved.
+    const context: ScheduleContext =
+      firstCharge !== null && keptDeferBasis && selectedFormAccount
+        ? { ...repeatContext, account: { ...selectedFormAccount, ...keptDeferBasis.cycle } }
+        : repeatContext
+    const days = cappedPaymentDays(draft, context)
     if (!days || days.length !== split.months) return null
     return {
       first: formatCurrency(centavosToAmount(split.first), installmentCurrency),
@@ -1119,7 +1368,8 @@ export function TransactionsPage() {
       last: split.months > 1 && split.last !== split.monthly ? formatCurrency(centavosToAmount(split.last), installmentCurrency) : null,
       months: split.months,
       days,
-      onClose: scheduleState(draft, repeatContext).chargedOnClose,
+      onClose: scheduleState(draft, context).chargedOnClose,
+      deferred: firstCharge !== null,
     }
   })()
   const changeInstallment = (update: Partial<InstallmentDraft>) => {
@@ -1200,38 +1450,128 @@ export function TransactionsPage() {
   const actionLoanStatus: LoanPaymentStatus = actionTransaction
     ? loanPaymentStatus(actionTransaction)
     : 'not_loan'
-  const actionLocked = actionLoanStatus === 'pending' || actionLoanStatus === 'unavailable'
+  const actionLocked = lockedBy(actionLoanStatus)
   // Every control follows the row's server-computed flags, never its view kind.
   const actionPermissions = actionTransaction?.permissions ?? NO_PERMISSIONS
+  // What the action modal would offer an unposted row, as its buttons decide (STU-811): Delete transaction follows
+  // its permission alone; Mark as posted and Edit transaction also wait for the row to be classified, so a transfer
+  // whose destination is still being looked up is `checking`, and one whose destination can't be found has neither.
+  const transactionOffer = useCallback(
+    (transaction: Transaction): TransactionOffer => {
+      const { can_post, can_edit, can_delete } = transaction.permissions
+      if (can_delete) {
+        return 'actions'
+      }
+      if (!can_edit && (transaction.is_posted || !can_post)) {
+        return 'read_only'
+      }
+      const status = loanPaymentStatus(transaction)
+      return status === 'pending' ? 'checking' : lockedBy(status) ? 'read_only' : 'actions'
+    },
+    [loanPaymentStatus]
+  )
 
-  useEffect(() => {
-    if (!accountsData) {
-      return
-    }
-    for (const transaction of [actionTransaction, editingTransaction]) {
-      const destinationId = transaction && !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
-      if (!transaction || destinationId == null || loanPaymentStatus(transaction) !== 'pending') {
-        continue
+  // Looks an account up by id, once until the lists are refreshed: the page's one lookup (see `resolvedDestinations`). `answer` is the
+  // Due card's answer a failure is remembered under. It always asks the API, never a cached answer, so a lookup after
+  // a refresh hears whether the caller may still read the account.
+  const lookUpAccount = useCallback(
+    (accountId: number, answer: LookupAnswer) => {
+      if (destinationLookups.current.has(accountId)) {
+        return
       }
-      if (destinationLookups.current.has(destinationId)) {
-        continue
-      }
-      destinationLookups.current.add(destinationId)
-      triggerAccount(destinationId, true)
+      const round = lookupRound.current
+      destinationLookups.current.add(accountId)
+      triggerAccount(accountId)
         .unwrap()
         .then((account) => {
-          setResolvedDestinations((prev) => ({ ...prev, [destinationId]: account }))
+          setResolvedDestinations((prev) => ({ ...prev, [accountId]: account }))
+          if (round !== lookupRound.current) return
+          failedDestinations.current.delete(accountId)
+          setFreshAccounts((prev) => ({ ...prev, [accountId]: account }))
         })
         .catch((error: unknown) => {
-          if ((error as { status?: unknown } | undefined)?.status === 404) {
-            setResolvedDestinations((prev) => ({ ...prev, [destinationId]: null }))
+          const status = (error as { status?: unknown } | undefined)?.status
+          if (status === 404) {
+            setResolvedDestinations((prev) => ({ ...prev, [accountId]: null }))
+          }
+          if (round !== lookupRound.current) return
+          if (status === 404 || status === 403) {
+            setFreshAccounts((prev) => ({ ...prev, [accountId]: null }))
+          }
+          if (status !== 404) {
+            failedDestinations.current.set(accountId, answer)
+          }
+          // Any other failure frees the account to be asked for again; an answer, or a 404, holds until the lists
+          // are refreshed.
+          if (status !== 404) {
+            destinationLookups.current.delete(accountId)
           }
         })
-        .finally(() => {
-          destinationLookups.current.delete(destinationId)
-        })
+    },
+    [triggerAccount]
+  )
+
+  // Looks a transfer's destination up by id when it is not in `accounts`, so the row can be classified.
+  const lookUpDestination = useCallback(
+    (transaction: Transaction, answer?: LookupAnswer) => {
+      if (!accountsData) {
+        return
+      }
+      const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
+      if (destinationId == null || loanPaymentStatus(transaction) !== 'pending') {
+        return
+      }
+      lookUpAccount(destinationId, answer)
+    },
+    [accountsData, loanPaymentStatus, lookUpAccount]
+  )
+
+  useEffect(() => {
+    for (const transaction of [actionTransaction, editingTransaction]) {
+      if (transaction) {
+        lookUpDestination(transaction)
+      }
     }
-  }, [accountsData, actionTransaction, editingTransaction, loanPaymentStatus, triggerAccount])
+  }, [actionTransaction, editingTransaction, lookUpDestination])
+
+  // The Due card's lookup: a destination whose lookup failed is not asked for again until another successful answer
+  // of the card's read arrives (`answer`; undefined while it refetches) or the lists are refreshed, and its row keeps
+  // a plain title meanwhile. A failure of a logo's lookup (`LOGO_LOOKUP`) is taken as the current answer's.
+  const lookUpDueDestination = useCallback(
+    (transaction: Transaction, answer: string | undefined) => {
+      const destinationId = !isLimited(transaction) ? transaction.transfer_to_account_id : undefined
+      if (destinationId != null && failedDestinations.current.has(destinationId)) {
+        const failedUnder = failedDestinations.current.get(destinationId)
+        if (answer === undefined || failedUnder === answer) {
+          return
+        }
+        if (failedUnder === LOGO_LOOKUP) {
+          failedDestinations.current.set(destinationId, answer)
+          return
+        }
+      }
+      lookUpDestination(transaction, answer)
+    },
+    [lookUpDestination]
+  )
+
+  // An account a listed row or a Due statement names, for its logo (STU-813): looked up when `accounts` lacks it, once
+  // until the lists are refreshed. One already answered, being asked for or failed since then is not asked for again,
+  // so a render never asks; a transfer's row is classified from the same answer.
+  const lookUpLogoAccount = useCallback(
+    (accountId: number) => {
+      if (!accountsData || accountsById.has(accountId) || accountId in freshAccounts || failedDestinations.current.has(accountId)) {
+        return
+      }
+      lookUpAccount(accountId, LOGO_LOOKUP)
+    },
+    [accountsById, accountsData, freshAccounts, lookUpAccount]
+  )
+  useEffect(() => {
+    for (const accountId of listedAccountIds) {
+      lookUpLogoAccount(accountId)
+    }
+  }, [listedAccountIds, lookUpLogoAccount])
 
   // The fee once `account` is picked as the destination of the form's transfer.
   const destinationTransferFee = (account: Account, fee: number | undefined) => {
@@ -1338,7 +1678,7 @@ export function TransactionsPage() {
   // A suggestion picked before the tags have answered waits for them, so none of its tags is dropped as unknown.
   const tagsSettled = tagsQuery.isSuccess || tagsQuery.isError
   const applyAutofill = (suggestion: DescriptionSuggestion) => {
-    if (editingTransaction) return
+    if (editingTransaction || confirmingDate.current) return
     if (!tagsSettled) {
       pendingSuggestion.current = suggestion
       return
@@ -1381,6 +1721,7 @@ export function TransactionsPage() {
     if (!tagsSettled || !pendingSuggestion.current) return
     const suggestion = pendingSuggestion.current
     pendingSuggestion.current = null
+    if (confirmingDate.current) return
     fillFromSuggestion(suggestion)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the tags have answered
   }, [tagsSettled])
@@ -1475,13 +1816,14 @@ export function TransactionsPage() {
 
   // The "Mark as posted" box and a future Transaction Date share this: the amount fields
   // swap with the posted state.
+  // Ticking it sets the posting date to the transaction date, which it then follows (STU-836).
   const setPostedState = (checked: boolean) => {
-    const today = localToday()
     setFieldErrors((prev) => withoutErrors(prev, ['amount', 'projected_amount', 'received_amount']))
+    if (checked) setPostingDateTouched(false)
     setFormData((prev) => ({
       ...prev,
       is_posted: checked,
-      posting_date: checked ? prev.posting_date ?? today : undefined,
+      posting_date: checked ? prev.transaction_date : undefined,
       amount: checked ? prev.amount ?? prev.projected_amount : prev.amount,
     }))
   }
@@ -1491,6 +1833,7 @@ export function TransactionsPage() {
     resetAutofill()
     setEditingTransaction(null)
     setPostedTouched(false)
+    setPostingDateTouched(false)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -1498,6 +1841,8 @@ export function TransactionsPage() {
     resetRepeat()
     resetInstallment()
     saveInFlight.current = false
+    deferRefresh.current = 0
+    setDeferRefreshing(false)
     setFocusRequest(null)
   }
 
@@ -1660,6 +2005,8 @@ export function TransactionsPage() {
     e.preventDefault()
     // A second submit in the same tick (the first already queued this save).
     if (saveInFlight.current) return
+    // A refused plan's card settings are still being fetched again.
+    if (deferRefresh.current !== 0) return
     setFormError(null)
     setFieldErrors({})
     setSavedNotice(null)
@@ -1682,7 +2029,9 @@ export function TransactionsPage() {
     }
     try {
       const transactionDateError = recordDateError(formData.transaction_date)
-      const postingDateError = formData.is_posted && formData.posting_date ? recordDateError(formData.posting_date) : null
+      // A deferred plan sends no transaction, so its posting date is not checked (it is kept for the toggle off).
+      const postingDateError =
+        formData.is_posted && formData.posting_date && firstCharge === null ? recordDateError(formData.posting_date) : null
       if (transactionDateError || postingDateError) {
         setDateErrors({
           ...(transactionDateError ? { transaction_date: transactionDateError } : {}),
@@ -1788,12 +2137,14 @@ export function TransactionsPage() {
         description: formData.description,
         transaction_type: formData.transaction_type,
         transaction_date: new Date(formData.transaction_date).toISOString(),
-        posting_date:
-          formData.is_posted && formData.posting_date
-            ? new Date(formData.posting_date).toISOString()
-            : formData.is_posted
-            ? new Date().toISOString()
-            : undefined,
+        posting_date: postingDateField(
+          formData.is_posted,
+          formData.posting_date,
+          editingTransaction
+            ? { isPosted: editingTransaction.is_posted, postingDate: editingTransaction.posting_date }
+            : null,
+          formData.transaction_date,
+        ),
         is_posted: formData.is_posted,
         transfer_fee: transferFee,
         // Any other type sends both as null, so an edit away from a transfer clears them.
@@ -1834,7 +2185,6 @@ export function TransactionsPage() {
         }
       } else {
         payload.exchange_rate = undefined
-        payload.posting_date = undefined
       }
 
       // A foreign pending row keeps its retained actual figure: only the projected figure
@@ -1859,7 +2209,51 @@ export function TransactionsPage() {
       // request that commits both or neither. It links to no other entry. In Edit the row
       // itself becomes the first occurrence: POST /transactions/{id}/repeat replaces the PUT.
       let repeatBody: RepeatingTransactionInput | null = null
-      if (installmentSplit?.ok && installmentSplit.split.months > 1) {
+      // Buy now, pay later (STU-805): no transaction. One card installment holds every payment,
+      // the first on the chosen close, sent with the card's close day as its anchor; the last
+      // payment absorbs the rounding difference (STU-658). One month is a one-payment plan.
+      // The anchor is the close day the choice was made with, even if the card was fetched again
+      // since: a changed close day is the server's to refuse (AC6), and a removed cycle still saves
+      // the plan on the chosen close (AC14).
+      let planBody: BudgetEntryInput | null = null
+      const planCloseDay = firstCharge !== null && deferBasis ? statementCloseDay(deferBasis.cycle) : null
+      if (installmentSplit?.ok && firstCharge !== null && deferBasis && planCloseDay !== null) {
+        // The page's Manila day can lag behind the clock: the chosen close must still be after
+        // Manila's today now. If it is not, nothing is saved; the choices are worked out again.
+        const liveChoices = deferredCloses(deferBasis.cycle, formData.transaction_date, manilaToday())
+        if (!liveChoices.includes(firstCharge)) {
+          const basis = deferBasis
+          setInstallment((prev) => ({
+            ...prev,
+            basis: { ...basis, choices: liveChoices },
+            deferred: liveChoices.length > 0,
+            firstCharge: liveChoices[0] ?? null,
+          }))
+          setInstallmentError(
+            liveChoices.length > 0
+              ? `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${formatEntryDate(liveChoices[0])} is selected now. Save again to use it.`
+              : `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${NO_FIRST_CHARGE}`,
+          )
+          return
+        }
+        const { split } = installmentSplit
+        planBody = {
+          name: formData.description.trim(),
+          entry_type: 'expense',
+          amount: centavosToAmount(split.monthly),
+          final_amount: centavosToAmount(split.last),
+          currency: deferBasis.currency,
+          cadence: 'monthly',
+          next_occurrence: toWireWallTime(`${firstCharge}T00:00`),
+          anchor_day: planCloseDay,
+          end_mode: 'after_occurrences',
+          max_occurrences: split.months,
+          account_id: deferBasis.accountId,
+          category_id: formData.category_id,
+          allocation_id: formData.allocation_id,
+          tag_ids: formData.tag_ids,
+        }
+      } else if (installmentSplit?.ok && installmentSplit.split.months > 1) {
         // The card installment Repeat starts, for all the months: the server links this
         // transaction as the first payment, the entry's amount is each later payment and its
         // final_amount the last (STU-658). One month is the transaction alone, with no entry.
@@ -1905,19 +2299,54 @@ export function TransactionsPage() {
         repeatBody = { transaction, repeat: repeatScheduleOf(schedule.fields, settlement) }
       }
 
+      // The entered figure, not the server's principal (a loan payment's differs).
+      const figure = planBody && installmentSplit?.ok
+        ? formatCurrency(centavosToAmount(installmentSplit.split.payments.reduce((sum, payment) => sum + payment, 0)), accountCurrency)
+        : formData.is_posted
+          ? formatCurrency(formAmount ?? 0, accountCurrency)
+          : formatCurrency(projectedAmount ?? 0, projectedCurrency)
+      const accountName = selectedAccount?.name ?? 'the account'
+      const description = formData.description.trim() || `${TRANSACTION_TYPE_LABELS[formData.transaction_type]} ${figure}`
+
+      // A posted transaction dated after today is confirmed before anything is queued (STU-836). The day shown is the
+      // later of the two dates, the one a card statement places the row on. A deferred plan sends no transaction.
+      if (!planBody && formData.is_posted) {
+        const placedOn =
+          formData.posting_date && formData.posting_date > formData.transaction_date ? formData.posting_date : formData.transaction_date
+        if (placedOn > localToday()) {
+          const onTransactionDate = placedOn === formData.transaction_date
+          const close = selectedAccount?.account_type === 'credit' ? statementCycleClose(selectedAccount, placedOn) : null
+          // Nothing else submits while it is open.
+          saveInFlight.current = true
+          confirmingDate.current = true
+          const saveAnyway = await askConfirm({
+            title: 'Save with a future date?',
+            message:
+              `The ${onTransactionDate ? 'transaction date' : 'posting date'} of "${description}" is ${formatEntryDate(placedOn)}, after today.` +
+              (close ? ` It goes on the statement closing ${formatEntryDate(close)}.` : ''),
+            confirmLabel: 'Save anyway',
+            cancelLabel: 'Fix the date',
+            tone: 'default',
+          })
+          saveInFlight.current = false
+          confirmingDate.current = false
+          if (!saveAnyway) {
+            // Every value stays. Focus goes to the date shown, once the confirm dialog has closed and handed focus back.
+            focusAfterSave(`[data-field="${onTransactionDate ? 'transaction_date' : 'posting_date'}"]`)
+            return
+          }
+        }
+      }
+
       // The save leaves the dialog now and runs in the background (STU-605): it is queued in the
       // outbox, the dialog closes (or clears for the next entry), and a toast and a "Saving…" row
       // follow it. A refusal comes back as a failed toast whose Edit reopens this form.
       saveInFlight.current = true
-      // The entered figure, not the server's principal (a loan payment's differs).
-      const figure = formData.is_posted
-        ? formatCurrency(formAmount ?? 0, accountCurrency)
-        : formatCurrency(projectedAmount ?? 0, projectedCurrency)
-      const accountName = selectedAccount?.name ?? 'the account'
-      const description = formData.description.trim() || `${TRANSACTION_TYPE_LABELS[formData.transaction_type]} ${figure}`
       const editingRow = editingTransaction
       const kind: OutboxKind = repeatBody ? 'repeat' : editingRow ? 'update' : 'create'
-      const request: OutboxRequest = editingRow
+      const request: OutboxRequest = planBody
+        ? { method: 'POST', url: 'budget-entries/', body: planBody }
+        : editingRow
         ? repeatBody
           ? { method: 'POST', url: `transactions/${editingRow.id}/repeat`, body: repeatBody }
           : { method: 'PUT', url: `transactions/${editingRow.id}`, body: payload }
@@ -1929,24 +2358,26 @@ export function TransactionsPage() {
         formData,
         repeatOn: repeatActive,
         repeatDraft,
-        installment: { ...installment, on: installmentActive },
+        installment: { ...installment, on: installmentActive, deferred: firstCharge !== null, firstCharge },
         editing: editingRow,
         postedTouched,
+        postingDateTouched,
       }
       dispatch(
         outboxActions.enqueued({
           clientId,
           kind,
-          form: 'transaction',
+          // A plan has its own form: no transaction row, View or Undo, and Edit reopens this dialog.
+          form: planBody ? INSTALLMENT_PLAN_FORM : 'transaction',
           draft,
           ...(editingRow ? { targetId: editingRow.id } : {}),
-          label: `Saving ${figure} to ${accountName}…`,
+          label: planBody ? `Saving the installment plan for ${figure} on ${accountName}…` : `Saving ${figure} to ${accountName}…`,
           description,
           request,
           // Every POST here is an idempotent create (PERF-9); the PUT is idempotent by body.
           ...(request.method === 'POST' ? { idempotencyKey: clientId } : {}),
-          tags: repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
-          ...(editingRow
+          tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
+          ...(editingRow || planBody
             ? {}
             : {
                 display: {
@@ -1957,8 +2388,8 @@ export function TransactionsPage() {
                   transactionType: formData.transaction_type,
                 },
               }),
-          viewable: true,
-          undoable: kind === 'create',
+          viewable: !planBody,
+          undoable: kind === 'create' && !planBody,
         }),
       )
       // Recorded as recent picks once the save succeeds (the effect on completions below).
@@ -1984,7 +2415,8 @@ export function TransactionsPage() {
           tag_ids: fresh.tag_ids,
           budget_entry_id: fresh.budget_entry_id,
           allocation_id: fresh.allocation_id,
-          posting_date: fresh.posting_date,
+          // A manual posting date is cleared: a posted entry's follows the kept transaction date again (STU-836).
+          posting_date: prev.is_posted ? prev.transaction_date : undefined,
           exchange_rate: fresh.exchange_rate,
           original_amount: fresh.original_amount,
           original_currency: fresh.original_currency,
@@ -1997,6 +2429,7 @@ export function TransactionsPage() {
         resetRepeat()
         resetInstallment()
         resetAutofill()
+        setPostingDateTouched(false)
         setSavedNotice(`Saving "${formData.description} ${figure}"…`)
         setDateErrors({})
         setFieldErrors({})
@@ -2021,7 +2454,7 @@ export function TransactionsPage() {
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
-    if (editRequest === null || !editEntry || editEntry.form !== 'transaction' || editEntry.draft === null) return
+    if (editRequest === null || !editEntry || (editEntry.form !== 'transaction' && editEntry.form !== INSTALLMENT_PLAN_FORM) || editEntry.draft === null) return
     if (isAccountsLoading || isCategoriesLoading) return
     const draft = editEntry.draft as TransactionDraft
     dispatch(outboxActions.editHandled(editEntry.clientId))
@@ -2032,13 +2465,19 @@ export function TransactionsPage() {
     // What the user had in the form is theirs: autofill leaves it alone.
     markChanged(...AUTOFILL_FIELDS)
     setPostedTouched(draft.postedTouched)
+    setPostingDateTouched(draft.postingDateTouched ?? true)
     if (draft.repeatOn) {
       setRepeatOn(true)
       setRepeatDraft(draft.repeatDraft)
     }
     if (draft.installment?.on) setInstallment(draft.installment)
     setIsCreateModalOpen(true)
-    setPendingRefusal({ error: editEntry.error?.raw, repeat: editEntry.kind === 'repeat', superseded: editEntry.error?.superseded === true })
+    setPendingRefusal({
+      error: editEntry.error?.raw,
+      repeat: editEntry.kind === 'repeat',
+      plan: editEntry.form === INSTALLMENT_PLAN_FORM,
+      superseded: editEntry.error?.superseded === true,
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
   }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch])
   useEffect(() => {
@@ -2051,6 +2490,25 @@ export function TransactionsPage() {
       return
     }
     if (pendingRefusal.repeat && showRepeatRefusal(pendingRefusal.error)) return
+    if (pendingRefusal.plan) {
+      // A refused plan (such as a close day changed since the form opened) is the Installment
+      // section's: its error shows there, and the card's close settings are fetched again, so the
+      // First charge choices are worked out anew. Nothing is sent until Save.
+      setInstallmentError(apiErrorMessage(pendingRefusal.error) || 'Could not save the installment plan. Please try again.')
+      const refresh = ++deferRefreshSeq.current
+      deferRefresh.current = refresh
+      setDeferRefreshing(true)
+      const applyRefresh = () => {
+        if (deferRefresh.current !== refresh) return
+        // The draft's settings are dropped, so the choices are worked out from the card as fetched now.
+        setInstallment((prev) => ({ ...prev, basis: null }))
+        deferRefresh.current = 0
+        setDeferRefreshing(false)
+        setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
+      }
+      refetchAccounts().then(applyRefresh, applyRefresh)
+      return
+    }
     setFormError(apiErrorMessage(pendingRefusal.error) || 'Could not save the transaction. Please try again.')
     setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, after the reopened form renders
@@ -2063,6 +2521,8 @@ export function TransactionsPage() {
     }
     setEditingTransaction(transaction)
     setPostedTouched(false)
+    // A posted row keeps its stored posting day, or none: a transaction date change never moves it (STU-836).
+    setPostingDateTouched(transaction.is_posted)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -2674,6 +3134,7 @@ export function TransactionsPage() {
     )
   }
 
+  const viewerName = viewerDisplayName(user)
   const renderTransactionRow = (transaction: Transaction) => {
     const {
       accountLabel,
@@ -2683,7 +3144,6 @@ export function TransactionsPage() {
       amountLabel,
       projectedLabel,
       transferFeeLabel,
-      typeBadgeStyles,
       amountClass,
       scheduleLabel,
     } = getTransactionMeta(transaction)
@@ -2698,7 +3158,6 @@ export function TransactionsPage() {
           ? formatEntryDate(postedDay)
           : 'Invalid date'
         : null
-    const typeLabel = TRANSACTION_TYPE_LABELS[transaction.transaction_type]
     // An unposted row reads on the gutter tone; the sheet's rule stays its only line.
     const cardStateClasses = transaction.is_posted ? '' : 'bg-sunken'
     const description = transactionDescription(transaction)?.trim() || 'Untitled transaction'
@@ -2711,53 +3170,157 @@ export function TransactionsPage() {
     }
     const hasOriginal = !isLimited(transaction) && transaction.original_amount != null && transaction.original_currency
 
+    // Each fact once: the date, the account (with who entered it, when that is worth saying) and the category (with the
+    // type and a transfer's fee) lead; the rest (schedule, projected, original, posted, reconciled) fold into the third item, so a row is never taller than its one meta line.
+    const sharedAccount =
+      !isLimited(transaction) &&
+      [transaction.account_id, transaction.transfer_from_account_id, transaction.transfer_to_account_id].some(
+        (id) => id != null && isSharedAccount(accounts.find((a) => a.id === id)),
+      )
+    const by = createdByLabel(transaction.created_by, viewerName, sharedAccount || isLimited(transaction))
+    // Each account name with its mark beside it: its bank's logo, the cash mark, or a card's network logo when it has
+    // no bank (STU-813, STU-815). A full row whose account `accounts` lacks shows the looked-up name in place of its
+    // fallback label; a Limited row keeps its reference's name. A transfer with no mark on either side keeps its one
+    // line of text.
+    const limited = isLimited(transaction)
+    const nameOf = (id: number | null | undefined, label: string) => (limited ? label : accountOf(id)?.name ?? label)
+    const named = (id: number | null | undefined, label: string) => (
+      <>
+        <RowAccountMark account={accountOf(id)} className="mr-1" networkClassName="mr-1 inline-block align-middle" />
+        {nameOf(id, label)}
+      </>
+    )
+    const sourceId = limited ? transaction.account?.id : transaction.transfer_from_account_id ?? transaction.account_id
+    const destinationId = limited ? transaction.counterpart?.id : transaction.transfer_to_account_id
+    const markedTransfer =
+      transaction.transaction_type === 'transfer' && (hasRowMark(accountOf(sourceId)) || hasRowMark(accountOf(destinationId)))
+    const singleId = limited ? transaction.account?.id : transaction.account_id
+    const markedSingle = transaction.transaction_type !== 'transfer' && hasRowMark(accountOf(singleId))
+    // One side of a transfer that shows a mark, as two columns: its mark (an empty column without one), never cut, and
+    // its name, cut on its own.
+    const side = (id: number | null | undefined, label: string) => (
+      <>
+        <span>
+          <RowAccountMark account={accountOf(id)} className="mr-1" networkClassName="mr-1 block" />
+        </span>
+        <span className="min-w-0 truncate" data-row-account-name>
+          {nameOf(id, label)}
+        </span>
+      </>
+    )
+    const accountText =
+      transaction.transaction_type !== 'transfer'
+        ? named(singleId, accountLabel)
+        : `${nameOf(sourceId, sourceLabel)} to ${nameOf(destinationId, destinationLabel)}`
+    const byText = by && (
+      <>
+        {' · '}
+        <span data-testid="created-by">{by}</span>
+      </>
+    )
+    const categoryText = transaction.transaction_type === 'transfer' ? categoryName || 'Transfer' : categoryName || 'Uncategorized'
+    const typeText = TRANSACTION_TYPE_LABELS[transaction.transaction_type]
+    // The facts after the account: the category (with the type and a transfer's fee), then the rest, folded.
+    const laterFacts = [
+      <span key="category">
+        {categoryText}
+        {categoryText !== typeText && (
+          <>
+            {' · '}
+            <span className="font-medium text-muted">{typeText}</span>
+          </>
+        )}
+        {transferFeeLabel && (
+          <>
+            {' · '}
+            <span className="text-warn">Fee {transferFeeLabel}</span>
+          </>
+        )}
+      </span>,
+      scheduleLabel && <span key="schedule" className="text-ink">{scheduleLabel}</span>,
+      projectedLabel && !transaction.is_posted && <span key="projected" className="text-ink">Projected {projectedLabel}</span>,
+      hasOriginal && (
+        <span key="original">Original {formatCurrency(transaction.original_amount ?? 0, transaction.original_currency as CurrencyCode)}</span>
+      ),
+      postedDate && postedDate !== exactDate && <span key="posted">Posted {postedDate}</span>,
+      !isLimited(transaction) && transaction.is_reconciled && <span key="reconciled" className="font-semibold text-ok">Reconciled</span>,
+    ]
+    const metaItems = markedTransfer ? (
+      // A transfer that shows a mark (STU-813, STU-815): the marks and " to " keep their room, and the names share what
+      // is left, each cut on its own, so a long source name never pushes the destination's mark and name off a phone's
+      // line. The facts after them take only the room the names leave, and are cut first. On a phone the accounts take
+      // a full-width line of their own under the date (`MARKED_LINE`): beside it, two marks leave the names no room
+      // (STU-815).
+      <span className="flex items-center max-sm:contents">
+        <span className="shrink-0 sm:mr-3">{exactDate}</span>
+        <span className={`flex min-w-0 items-center sm:flex-1 ${MARKED_LINE}`}>
+          <span
+            className="grid grid-cols-[max-content_minmax(0,max-content)_max-content_max-content_minmax(0,max-content)] items-center"
+            data-row-accounts
+          >
+            {side(sourceId, sourceLabel)}
+            <span>{'\u00a0to\u00a0'}</span>
+            {side(destinationId, destinationLabel)}
+          </span>
+          <span className="min-w-0 flex-1 truncate">
+            {by && (
+              <>
+                {'\u00a0· '}
+                <span data-testid="created-by">{by}</span>
+              </>
+            )}
+            {foldFacts(laterFacts, 1).map((fact, i) => (
+              <span key={i} className="ml-3">
+                {fact}
+              </span>
+            ))}
+          </span>
+        </span>
+      </span>
+    ) : markedSingle ? (
+      // One account that shows a mark (STU-815): on a phone the mark and name take a full-width line of their own under
+      // the date (`MARKED_LINE`), so the name is never squeezed out. From `sm` up it reads as the one line the unmarked
+      // rows keep.
+      <span className="max-sm:contents">
+        <span className="shrink-0">{exactDate}</span>
+        <span className={`min-w-0 truncate space-x-3 sm:ml-3 ${MARKED_LINE}`}>
+          {foldFacts([
+            <span key="account" data-row-accounts>
+              <RowAccountMark account={accountOf(singleId)} className="mr-1" networkClassName="mr-1 inline-block align-middle" />
+              <span data-row-account-name>{nameOf(singleId, accountLabel)}</span>
+              {byText}
+            </span>,
+            ...laterFacts,
+          ], 2)}
+        </span>
+      </span>
+    ) : (
+      foldFacts([
+        <span key="date">{exactDate}</span>,
+        <span key="account">
+          {accountText}
+          {byText}
+        </span>,
+        ...laterFacts,
+      ])
+    )
+
     return (
       <Row
         key={transaction.id}
         data-transaction-id={transaction.id}
         data-pending={pendingKind}
         data-highlighted={highlightedId === transaction.id ? 'true' : undefined}
-        className={`transition-colors duration-200 ${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses}`}
-        onClick={open}
-        role="button"
-        tabIndex={0}
-        aria-disabled={actionable ? undefined : 'true'}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            open()
-          }
-        }}
+        className={`${actionable ? 'hover:bg-sunken cursor-pointer' : 'cursor-default'} ${pendingKind === 'delete' ? 'opacity-50' : ''} ${highlightedId === transaction.id ? 'ring-2 ring-inset ring-ink' : ''} ${cardStateClasses}`}
+        wideMeta={markedTransfer || markedSingle}
+        onOpen={open}
+        openDisabled={!actionable}
         title={description}
-        meta={
-          <>
-            <span>{exactDate}</span>
-            <span>
-              {transaction.transaction_type === 'transfer'
-                ? `${sourceLabel} to ${destinationLabel}`
-                : accountLabel}
-            </span>
-            <span>
-              {transaction.transaction_type === 'transfer'
-                ? categoryName || 'Transfer'
-                : categoryName || 'Uncategorized'}
-            </span>
-            <span className={`font-semibold ${STATUS_BADGE_CLASSES[status]}`}>{STATUS_LABELS[status]}</span>
-            <span className={`font-semibold ${typeBadgeStyles}`}>{typeLabel}</span>
-            {transaction.created_by && <span data-testid="created-by">by {transaction.created_by}</span>}
-            {scheduleLabel && <span className="text-ink">{scheduleLabel}</span>}
-            {transferFeeLabel && <span className="text-warn">Fee {transferFeeLabel}</span>}
-            {projectedLabel && !transaction.is_posted && <span className="text-ink">Projected {projectedLabel}</span>}
-            {hasOriginal && (
-              <span>Original {formatCurrency(transaction.original_amount ?? 0, transaction.original_currency as CurrencyCode)}</span>
-            )}
-            {postedDate && <span>Posted {postedDate}</span>}
-            {!isLimited(transaction) && transaction.is_reconciled && <span className="font-semibold text-ok">Reconciled</span>}
-          </>
-        }
+        status={<StatusText tone={ROW_STATUS_TONES[status]} data-testid="transaction-status">{STATUS_LABELS[status]}</StatusText>}
+        meta={<>{metaItems}</>}
         badges={
           pendingKind !== undefined ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted" data-testid="row-saving">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted" data-testid="row-saving">
               <Spinner size="xs" />
               {pendingKind === 'delete' ? 'Deleting…' : 'Saving…'}
             </span>
@@ -2801,7 +3364,7 @@ export function TransactionsPage() {
           </>
         }
         badges={
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted">
             {row.state === 'saving' ? (
               <>
                 <Spinner size="xs" />
@@ -2826,10 +3389,8 @@ export function TransactionsPage() {
 
   const emptyState = (
     <div className="card p-6 text-center space-y-4">
-      <div className="w-16 h-16 mx-auto rounded-full bg-sunken flex items-center justify-center">
-        <svg className="w-8 h-8 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-        </svg>
+      <div className="w-16 h-16 mx-auto rounded-full bg-sunken flex items-center justify-center text-muted">
+        <Icon name="receipt" />
       </div>
       <div>
         <p className="text-lg font-semibold text-ink">No transactions found</p>
@@ -2840,12 +3401,13 @@ export function TransactionsPage() {
         </p>
       </div>
       {canAddTransactions && (
-        <button
+        <Button
+          variant="primary"
           onClick={() => setIsCreateModalOpen(true)}
-          className="btn-primary focus-ring w-full sm:w-auto mx-auto"
+          className="w-full sm:w-auto mx-auto"
         >
-          Add Transaction
-        </button>
+          Add transaction
+        </Button>
       )}
     </div>
   )
@@ -2853,14 +3415,13 @@ export function TransactionsPage() {
   const loadErrorAlert = (
     <div className="card p-4 space-y-3" role="alert" data-testid="transactions-load-error">
       <p className="text-sm text-danger">Could not load transactions.</p>
-      <button
-        type="button"
-        className="btn-secondary focus-ring"
+      <Button
+        variant="secondary"
         onClick={() => void refreshLists()}
         data-testid="transactions-retry"
       >
         Retry
-      </button>
+      </Button>
     </div>
   )
 
@@ -2868,12 +3429,13 @@ export function TransactionsPage() {
     <div className="page">
       <PageHeader title="Transactions">
         {canAddTransactions && (
-          <button
+          <Button
+            variant="primary"
             onClick={() => setIsCreateModalOpen(true)}
-            className="btn-primary focus-ring w-full sm:w-auto justify-center"
+            className="w-full sm:w-auto justify-center"
           >
-            Add Transaction
-          </button>
+            Add transaction
+          </Button>
         )}
       </PageHeader>
 
@@ -2885,184 +3447,187 @@ export function TransactionsPage() {
         }}
         onChanged={() => void refreshListsRef.current()}
         onOpenTransaction={openActionModal}
+        transactionOffer={transactionOffer}
+        onCheckTransaction={lookUpDueDestination}
         onSeeScheduled={seeScheduled}
         accountCurrencies={accountCurrencies}
         accountNames={accountNames}
+        accountOf={accountOf}
+        onLookUpAccount={lookUpLogoAccount}
       />
 
-      {/* Search and Filters */}
-      <div ref={listCardRef} className="card p-4 sm:p-6 space-y-4" data-testid="transactions-list-card">
-        <SegmentedControl
-          className="flex flex-wrap items-center gap-2"
-          aria-label="List view"
-          options={[
-            { value: 'to_date', label: 'To date', testId: 'view-to-date' },
-            { value: 'scheduled', label: 'Scheduled', testId: 'view-scheduled' },
-          ]}
-          value={isScheduled ? 'scheduled' : 'to_date'}
-          onChange={showView}
-          segmentClassName="min-h-11 px-4 py-2 text-sm focus-ring"
-        />
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="w-full lg:max-w-md">
-            <label className="label">Search transactions</label>
-            <div className="relative" data-busy-passthrough-box>
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <svg className="h-5 w-5 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
+      {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
+          period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
+          other filters open under it. */}
+      <div ref={listCardRef} className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <div className="flex items-center justify-between gap-2">
+            <SegmentedControl
+              className="flex items-center gap-2"
+              aria-label="List view"
+              options={[
+                { value: 'to_date', label: 'To date', testId: 'view-to-date' },
+                { value: 'scheduled', label: 'Scheduled', testId: 'view-scheduled' },
+              ]}
+              value={isScheduled ? 'scheduled' : 'to_date'}
+              onChange={showView}
+              segmentClassName="min-h-11 px-4 py-2 text-sm focus-ring"
+            />
+            {!isScheduled && periodSwitchInTopRow && periodSwitch}
+            {!isScheduled && (
+            <Button
+              variant="secondary"
+              onClick={() => setIsBreakdownOpen(true)}
+              data-onboarding="spending-breakdown"
+              className="px-2.5"
+            >
+              <Icon name="spending-breakdown" />
+              <span className="sr-only sm:not-sr-only">Spending breakdown</span>
+            </Button>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2" data-testid="transactions-toolbar">
+            <label htmlFor="transactions-search" className="sr-only">Search transactions</label>
+            <div className="relative min-w-0 flex-1" data-busy-passthrough-box>
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted">
+                <Icon name="search" />
               </div>
               <input
+                id="transactions-search"
                 type="text"
                 data-busy-passthrough
                 data-testid="transactions-search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="input-field pl-10 focus-ring"
-                placeholder="Search by description..."
+                placeholder="Search"
               />
             </div>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
             {!isScheduled && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleMonthChange('prev')}
-                className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-1.5 text-sm font-medium text-body transition hover:bg-sunken focus:outline-none"
-                aria-label="View previous month"
+            <>
+            {!periodSwitchInTopRow && periodSwitch}
+            <div className="flex shrink-0 items-center gap-1" data-testid="transactions-month">
+              <Button
+                variant="secondary"
+                onClick={() => handlePeriodStep('prev')}
+                className="px-2 py-1"
+                aria-label={period === 'year' ? 'View previous year' : 'View previous month'}
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <span className="text-sm font-semibold text-ink">{currentMonthLabel}</span>
-              <button
-                type="button"
-                onClick={() => handleMonthChange('next')}
-                className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-1.5 text-sm font-medium text-body transition hover:bg-sunken focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                aria-label="View next month"
-                disabled={isAtCurrentMonth}
+                <Icon name="caret-left" />
+              </Button>
+              <span className="whitespace-nowrap px-1 text-sm font-semibold text-ink">{currentPeriodLabel}</span>
+              <Button
+                variant="secondary"
+                onClick={() => handlePeriodStep('next')}
+                className="px-2 py-1"
+                aria-label={period === 'year' ? 'View next year' : 'View next month'}
+                disabled={isAtLatestPeriod}
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+                <Icon name="caret-right" />
+              </Button>
             </div>
+            </>
             )}
-            {!isScheduled && (
-            <button
-              type="button"
-              onClick={() => setIsBreakdownOpen(true)}
-              data-onboarding="spending-breakdown"
-              className="inline-flex items-center justify-center gap-2 border border-line bg-surface px-3 py-2 text-sm font-semibold text-body transition hover:bg-sunken focus:outline-none"
-            >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
-              </svg>
-              Spending breakdown
-            </button>
-            )}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => setShowFilters((prev) => !prev)}
-              className="inline-flex items-center justify-center gap-2 border border-line bg-surface px-3 py-2 text-sm font-semibold text-body transition hover:bg-sunken focus:outline-none"
+              aria-expanded={showFilters}
+              // The panel mounts only while it is open, so the button names it only then.
+              aria-controls={showFilters ? 'transactions-filters' : undefined}
+              className="shrink-0 px-2.5"
+              data-testid="transactions-filters-toggle"
             >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h18l-7 8v6l-4 2v-8z" />
-              </svg>
-              {showFilters ? 'Hide filters' : 'Show filters'}
-            </button>
+              <Icon name="filter" />
+              <span className="sr-only sm:not-sr-only">Filters</span>
+            </Button>
           </div>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-body">Date range: {dateRangeSummary}</p>
-            <p className="text-xs text-muted">
-              {isScheduled
-                ? scheduledFrom !== '' || scheduledThrough !== ''
-                  ? 'Custom range selected'
-                  : 'From tomorrow, through a year ahead'
-                : isCustomRange
-                  ? 'Custom range selected'
-                  : 'Automatically showing whole-month activity'}
-            </p>
-          </div>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="btn-secondary focus-ring self-start sm:self-auto"
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
-        {(selectedCategoryNames.length > 0 || filterUncategorized || enteredBy === 'me') && (
-          <div className="flex flex-wrap gap-2" aria-label="Active filters">
+        {(selectedCategoryNames.length > 0 || filterUncategorized || enteredBy === 'me' || (hasPanelFilters && !showFilters)) && (
+          <div className="flex flex-wrap items-center gap-2 px-1 pb-1" aria-label="Active filters">
             {!isDrilledUncategorized && selectedCategoryNames.map((name) => (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 key={`category:${name}`}
                 onClick={() => toggleCategoryFilter(name)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-sm font-medium text-paper focus-ring"
+                className="min-h-7 gap-1.5 px-3 py-0.5"
                 aria-label={`Remove category filter ${name}`}
               >
                 Category: {name}
-                <span aria-hidden="true">×</span>
-              </button>
+                <Icon name="close" />
+              </Button>
             ))}
             {filterUncategorized && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setFilterUncategorized(false)
                   if (isDrilledUncategorized) setSelectedCategoryNames([])
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-sm font-medium text-paper focus-ring"
+                className="min-h-7 gap-1.5 px-3 py-0.5"
                 aria-label="Remove the No category filter"
               >
                 No category
-                <span aria-hidden="true">×</span>
-              </button>
+                <Icon name="close" />
+              </Button>
             )}
             {enteredBy === 'me' && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setEnteredBy('everyone')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-sm font-medium text-paper focus-ring"
+                className="min-h-7 gap-1.5 px-3 py-0.5"
                 aria-label="Remove the Only mine filter"
               >
                 Only mine
-                <span aria-hidden="true">×</span>
-              </button>
+                <Icon name="close" />
+              </Button>
+            )}
+            {hasPanelFilters && !showFilters && (
+              <Button variant="secondary" onClick={resetFilters}>
+                Reset filters
+              </Button>
             )}
           </div>
         )}
         {showFilters && (
-          <div className="space-y-6">
+          <div id="transactions-filters" className="space-y-6 border-t border-line px-2 pb-2 pt-4 sm:px-4" data-testid="transactions-filters">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-medium text-body">Date range: {dateRangeSummary}</p>
+                <p className="text-xs text-muted">
+                  {isScheduled
+                    ? scheduledFrom !== '' || scheduledThrough !== ''
+                      ? 'Custom range selected'
+                      : 'From tomorrow, through a year ahead'
+                    : isCustomRange
+                      ? 'Custom range selected'
+                      : period === 'year'
+                        ? 'Automatically showing whole-year activity'
+                        : 'Automatically showing whole-month activity'}
+                </p>
+              </div>
+              {hasActiveFilters && (
+                <Button
+                  variant="secondary"
+                  onClick={resetFilters}
+                  className="self-start sm:self-auto"
+                >
+                  Reset filters
+                </Button>
+              )}
+            </div>
             <div>
               <h3 id="filter-accounts-heading" className="text-sm font-semibold text-body">Accounts</h3>
-              <div className="mt-2">
-                <AccountPicker
-                  mode="multi"
-                  accounts={accounts}
+              <div className="mt-2 sm:max-w-md">
+                <AccountMultiSelect
+                  groups={filterAccountGroups}
                   value={selectedAccountIds}
                   onChange={(ids) => setSelectedAccountIds(ids.filter((id): id is number => typeof id === 'number'))}
                   recentIds={recentAccounts.recentIds}
                   pinnedId={user?.main_account_id ?? undefined}
                   dataField="filter_accounts"
+                  label="Accounts"
                   labelledBy="filter-accounts-heading"
-                  leading={[
-                    {
-                      key: 'all',
-                      label: 'All accounts',
-                      selected: selectedAccountIds.length === 0,
-                      onClick: () => setSelectedAccountIds([]),
-                      disabled: selectedAccountIds.length === 0,
-                    },
-                  ]}
+                  emptyText="All accounts"
                 />
               </div>
             </div>
@@ -3184,8 +3749,9 @@ export function TransactionsPage() {
             ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="label">Custom start date</label>
+                <label className="label" htmlFor="transactions-custom-start">Custom start date</label>
                 <input
+                  id="transactions-custom-start"
                   type="date"
                   value={startDate}
                   onChange={(e) => handleCustomStartDateChange(e.target.value)}
@@ -3194,8 +3760,9 @@ export function TransactionsPage() {
                 />
               </div>
               <div>
-                <label className="label">Custom end date</label>
+                <label className="label" htmlFor="transactions-custom-end">Custom end date</label>
                 <input
+                  id="transactions-custom-end"
                   type="date"
                   value={endDate}
                   onChange={(e) => handleCustomEndDateChange(e.target.value)}
@@ -3207,7 +3774,7 @@ export function TransactionsPage() {
             )}
             {!isScheduled && isCustomRange && (
               <p className="text-xs text-muted">
-                Month navigation will snap back to calendar months. Use reset to return to the current month view.
+                Month and year navigation snap back to whole months or years. Use reset to return to the current month view.
               </p>
             )}
                     </div>
@@ -3255,14 +3822,13 @@ export function TransactionsPage() {
                 {pageView.from}–{pageView.to} of {totalTransactions}
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => goToPage(pageView.page - 1)}
                   disabled={pageView.page <= 1}
-                  className="btn-secondary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Previous
-                </button>
+                </Button>
                 {pageItems(pageView.pages, pageView.page).map((item, index) =>
                   item === 0 ? (
                     <span key={`gap-${index}`} className="px-1 text-muted" aria-hidden="true">…</span>
@@ -3278,14 +3844,13 @@ export function TransactionsPage() {
                     </button>
                   )
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => goToPage(pageView.page + 1)}
                   disabled={pageView.page >= pageView.pages}
-                  className="btn-secondary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Next
-                </button>
+                </Button>
                 <label className="flex items-center gap-2 text-xs text-muted">
                   Per page
                   <select
@@ -3337,7 +3902,7 @@ export function TransactionsPage() {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-semibold text-ink">Transaction Actions</h2>
+                <h2 className="text-xl font-semibold text-ink">Transaction actions</h2>
                 <p className="text-sm text-muted">
                   {transactionDescription(actionTransaction) || 'No description'}
                 </p>
@@ -3347,9 +3912,7 @@ export function TransactionsPage() {
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close actions modal"
               >
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
               </button>
             </div>
 
@@ -3486,15 +4049,14 @@ export function TransactionsPage() {
               )}
               {isOwnerFull(actionTransaction) && actionTransaction.receipt_url?.startsWith('/api/') && (
                 <div className="space-y-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     onClick={() => handleViewReceipt(actionTransaction.id)}
                     disabled={isReceiptLoading}
                     data-testid="view-receipt"
-                    className="px-4 py-2 text-sm font-semibold border border-line text-ink hover:bg-sunken disabled:opacity-50"
                   >
                     {isReceiptLoading ? 'Loading receipt…' : 'View receipt'}
-                  </button>
+                  </Button>
                   {receiptError && <p className="text-sm text-danger">{receiptError}</p>}
                   {receipt && receipt.transactionId === actionTransaction.id && (
                     receipt.type.startsWith('image/') ? (
@@ -3528,15 +4090,14 @@ export function TransactionsPage() {
                       }}
                       className="min-w-0 text-sm text-body"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       onClick={() => handleUploadReceipt(actionTransaction.id)}
                       disabled={isReceiptUploading || !receiptFile}
                       data-testid="upload-receipt"
-                      className="px-4 py-2 text-sm font-semibold border border-line text-ink hover:bg-sunken disabled:opacity-50"
                     >
                       {isReceiptUploading ? 'Uploading…' : 'Upload receipt'}
-                    </button>
+                    </Button>
                   </div>
                   {receiptUploadError && (
                     <p id="receipt-upload-error" role="alert" data-testid="receipt-upload-error" className="text-sm text-danger">
@@ -3565,53 +4126,49 @@ export function TransactionsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {actionTransaction.is_posted ? (
                   actionPermissions.can_revert && (
-                  <button
+                  <Button
+                    variant="secondary"
                     onClick={() => handleRevertPostedFromModal(actionTransaction)}
                     disabled={actionLocked}
-                    className="flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 text-warn hover:bg-sunken disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex min-h-11 py-2.5"
                   >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
+                    <Icon name="check" />
                     Mark as not posted
-                  </button>
+                  </Button>
                   )
                 ) : (
                   actionPermissions.can_post && (
-                  <button
+                  <Button
+                    variant="secondary"
                     onClick={() => handleInitPostingForm(actionTransaction)}
                     disabled={actionLocked}
-                    className="flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 text-ok hover:bg-sunken disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex min-h-11 py-2.5"
                   >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                    Mark as Posted
-                  </button>
+                    <Icon name="check" />
+                    Mark as posted
+                  </Button>
                   )
                 )}
                 {actionPermissions.can_edit && (
-                <button
+                <Button
+                  variant="primary"
                   onClick={() => openEditFromModal(actionTransaction)}
                   disabled={actionLocked}
-                  className="flex items-center justify-center gap-2 bg-ink px-4 py-3 text-sm font-semibold text-paper transition-colors duration-200 hover:bg-ink disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-11 py-2.5"
                 >
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                          </svg>
-                  Edit Transaction
-                        </button>
+                  <Icon name="edit" />
+                  Edit transaction
+                        </Button>
                 )}
                 {actionPermissions.can_delete && (
-                        <button
+                        <Button
+                  variant="danger"
                   onClick={() => handleDelete(actionTransaction)}
-                  className="flex items-center justify-center gap-2 bg-sunken px-4 py-3 text-sm font-semibold text-body transition-colors duration-200 hover:bg-sunken"
+                  className="flex min-h-11 py-2.5"
                         >
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                  Delete Transaction
-                        </button>
+                  <Icon name="delete" />
+                  Delete transaction
+                        </Button>
                 )}
                       </div>
               {actionError && (
@@ -3668,8 +4225,8 @@ export function TransactionsPage() {
                       !postingFormState.needsConversion &&
                       postingFormState.projectedAmount &&
                       postingFormState.projectedAmount > 0 && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
                           onClick={() =>
                             setPostingFormState((prev) => ({
                               ...prev,
@@ -3677,10 +4234,10 @@ export function TransactionsPage() {
                               error: null,
                             }))
                           }
-                          className="bg-surface px-3 py-2 text-sm font-semibold text-ink hover:bg-sunken"
+                          className="min-h-9 px-3 py-1.5"
                         >
                           Use projected amount
-                        </button>
+                        </Button>
                       )}
                   </div>
                   {postingFormState.needsReceived && (
@@ -3740,21 +4297,19 @@ export function TransactionsPage() {
                     <p className="text-xs text-danger" role="alert" data-testid="posting-error">{postingFormState.error}</p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={handleSavePostingForm}
                       disabled={actionLocked}
-                      className="btn-primary focus-ring disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Save Posted Amount
-                    </button>
-                    <button
-                      type="button"
+                      Save posted amount
+                    </Button>
+                    <Button
+                      variant="quiet"
                       onClick={handleCancelPostingForm}
-                      className="btn-secondary focus-ring"
                     >
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -3769,10 +4324,11 @@ export function TransactionsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-xl">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h2 className="text-xl font-semibold text-ink">
-              {editingTransaction ? 'Edit Transaction' : 'Create Transaction'}
+              {editingTransaction ? 'Edit transaction' : 'Add transaction'}
             </h2>
                 <p className="text-sm text-muted mt-1">
                   {formData.transaction_type === 'transfer'
@@ -3788,9 +4344,7 @@ export function TransactionsPage() {
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close transaction modal"
               >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
               </button>
             </div>
 
@@ -3819,9 +4373,8 @@ export function TransactionsPage() {
                 <label className="label" id="transaction-account-label">
                   {formData.transaction_type === 'transfer' ? 'From account' : 'Account'}
                 </label>
-                <AccountPicker
-                  mode="single"
-                  accounts={writableAccounts}
+                <AccountSelect
+                  groups={writableAccountGroups}
                   value={formData.account_id || undefined}
                   onChange={(id) => {
                     if (typeof id !== 'number') return
@@ -3831,9 +4384,10 @@ export function TransactionsPage() {
                   recentIds={recentAccounts.recentIds}
                   pinnedId={user?.main_account_id ?? undefined}
                   dataField="account_id"
-                  compact
+                  label={formData.transaction_type === 'transfer' ? 'From account' : 'Account'}
                   labelledBy="transaction-account-label"
                   describedBy={fieldErrorProps(fieldErrors, 'account_id', fieldErrorId('account_id'))['aria-describedby']}
+                  invalid={Boolean(fieldErrors.account_id)}
                 />
                 <FieldErrorText field="account_id" message={fieldErrors.account_id} />
                 <p className="mt-2 text-xs text-muted">
@@ -3851,10 +4405,9 @@ export function TransactionsPage() {
               {formData.transaction_type === 'transfer' && (
               <div>
                   <label className="label" id="transaction-destination-label">Destination account</label>
-                  <AccountPicker
-                    mode="single"
+                  <AccountSelect
                     deselectable
-                    accounts={transferDestinationOptions}
+                    groups={transferDestinationGroups}
                     value={formData.transfer_to_account_id}
                     onChange={(id) => {
                       const account = transferDestinationOptions.find((a) => a.id === id)
@@ -3871,9 +4424,10 @@ export function TransactionsPage() {
                     recentIds={recentAccounts.recentIds}
                     pinnedId={user?.main_account_id ?? undefined}
                     dataField="transfer_to_account_id"
-                    compact
+                    label="Destination account"
                     labelledBy="transaction-destination-label"
                     describedBy={fieldErrorProps(fieldErrors, 'transfer_to_account_id', fieldErrorId('transfer_to_account_id'))['aria-describedby']}
+                    invalid={Boolean(fieldErrors.transfer_to_account_id)}
                     emptyText="Select a different source account to see destinations."
                   />
                   <FieldErrorText field="transfer_to_account_id" message={fieldErrors.transfer_to_account_id} />
@@ -3944,9 +4498,7 @@ export function TransactionsPage() {
                 />
                 {contextHint && (
                   <div className="mt-3 flex items-start gap-2 border border-line px-3 py-2 text-xs text-ink">
-                    <svg className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
+                    <Icon name="info" />
                     <div className="space-y-1">
                       <p>{contextHint.text}</p>
                       {contextHint.suggestTransfer && (
@@ -3958,7 +4510,7 @@ export function TransactionsPage() {
                           }}
                           className="font-semibold text-ink underline-offset-2 hover:underline"
                         >
-                          Switch to Transfer
+                          Switch to transfer
                         </button>
                       )}
                     </div>
@@ -4169,9 +4721,11 @@ export function TransactionsPage() {
                       setPostedTouched(true)
                       // A future date starts the row as not posted. Moving the date back never ticks the box.
                       if (formData.is_posted && day > localToday()) setPostedState(false)
+                      // A posted entry's posting date follows until the user edits or clears it (STU-836).
                       setFormData((prev) => ({
                         ...prev,
                         transaction_date: day,
+                        ...(prev.is_posted && !postingDateTouched ? { posting_date: day || undefined } : {}),
                       }))
                       setDateErrors((prev) => ({ ...prev, transaction_date: undefined }))
                     }}
@@ -4197,6 +4751,7 @@ export function TransactionsPage() {
                   type="date"
                   value={formData.posting_date || ''}
                     onChange={(e) => {
+                      setPostingDateTouched(true)
                       setFormData((prev) => ({
                         ...prev,
                         posting_date: e.target.value || undefined,
@@ -4206,7 +4761,7 @@ export function TransactionsPage() {
                     min={RECORD_DATE_MIN}
                     max={recordDateMax()}
                     className="input-field focus-ring disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted"
-                    disabled={!formData.is_posted}
+                    disabled={!formData.is_posted || firstCharge !== null}
                     aria-invalid={dateErrors.posting_date ? true : undefined}
                     aria-describedby={dateErrors.posting_date ? 'posting-date-error' : undefined}
                     data-testid="posting-date"
@@ -4237,7 +4792,7 @@ export function TransactionsPage() {
                   <span>Mark as posted</span>
                 </label>
               </div>
-              {postedTouched && formData.is_posted && formData.transaction_date > localToday() && (
+              {postedTouched && formData.is_posted && firstCharge === null && formData.transaction_date > localToday() && (
                 <p className="-mt-2 text-xs text-muted" data-testid="future-posted-note">
                   This date is in the future. It will be saved as already posted.
                 </p>
@@ -4263,6 +4818,7 @@ export function TransactionsPage() {
                   errors={installmentErrors}
                   error={installmentError}
                   preview={installmentPreview}
+                  deferral={installmentDeferral}
                 />
               )}
 
@@ -4352,30 +4908,34 @@ export function TransactionsPage() {
               )}
               </fieldset>
               <div className="flex flex-wrap gap-3 pt-2">
-                <button type="submit" className="flex-1 btn-primary focus-ring">
-                  {editingTransaction ? 'Update Transaction' : 'Create Transaction'}
-                </button>
+                <Button variant="primary" type="submit" className="flex-1" disabled={deferRefreshing}>
+                  {editingTransaction ? 'Save changes' : 'Add transaction'}
+                </Button>
                 {!editingTransaction && (
-                  <button
+                  <Button
+                    variant="secondary"
                     type="submit"
-                    className="flex-1 btn-secondary focus-ring"
+                    className="flex-1"
+                    disabled={deferRefreshing}
                     data-testid="save-and-add-another"
                   >
                     Save and add another
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="quiet"
                   onClick={() => {
                     setIsCreateModalOpen(false)
                     resetForm()
                   }}
-                  className="flex-1 btn-secondary focus-ring"
+                  className="flex-1"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>

@@ -11,7 +11,7 @@ import {
   type EntryDayFields,
   type StoredDayRow,
 } from './entryDayFields'
-import { statementCloseDay, statementCycleClose, type StatementCycleSettings } from './markPaid'
+import { statementCloseDay, statementCloseInMonth, statementCycleClose, statementUsualClose, type StatementCycleSettings } from './markPaid'
 import { generateOccurrences, isMonthFamily, lastWeekday, type RecurringSchedule } from './recurrence'
 import {
   automaticOffered,
@@ -349,6 +349,8 @@ export const formatScheduleLabel = (
 interface DraftSchedule {
   schedule: RecurringSchedule & { next_occurrence: string; anchor_day: number | null; day_rule: DayRule | null }
   cadence: RecurrenceFrequency
+  /** A card installment on a card with a statement cycle: its dates are statement closes. */
+  onStatementClose: boolean
 }
 
 /**
@@ -366,8 +368,12 @@ function draftSchedule(draft: ScheduleDraft, ctx: ScheduleContext): DraftSchedul
     return null
   }
   if (state.cardInstallmentCreate && ctx.account) {
-    // What the server stores: the close of the statement the date is on.
-    const close = statementCycleClose(ctx.account, nextOccurrence)
+    // What the server stores: the usual close of the statement the date is on. A printed close
+    // (`statement_closes`) is shown, never stored: the schedule stays on the close day.
+    // The statement is the one whose actual window holds the day (as the server places it); the
+    // stored date is that statement's month's usual close.
+    const actual = statementCycleClose(ctx.account, nextOccurrence)
+    const close = actual === null ? null : statementUsualClose(ctx.account, `${actual.slice(0, 7)}-01`)
     if (close !== null) nextOccurrence = `${close}${nextOccurrence.slice(10)}`
   }
   const resolved =
@@ -390,6 +396,7 @@ function draftSchedule(draft: ScheduleDraft, ctx: ScheduleContext): DraftSchedul
   }
   return {
     cadence,
+    onStatementClose: state.cardInstallmentCreate && ctx.account !== undefined,
     schedule: {
       cadence,
       next_occurrence: nextOccurrence,
@@ -400,6 +407,25 @@ function draftSchedule(draft: ScheduleDraft, ctx: ScheduleContext): DraftSchedul
       max_occurrences: draft.end_mode === 'after_occurrences' ? draft.max_occurrences ?? null : null,
     },
   }
+}
+
+/**
+ * The day a stored occurrence is shown on: for a card installment, the actual close of its
+ * month (a printed close replaces the usual one); any other day as it is.
+ */
+function shownDay(built: DraftSchedule, ctx: ScheduleContext, day: string): string {
+  if (!built.onStatementClose || !ctx.account) return day
+  return statementCloseInMonth(ctx.account, day.slice(0, 7)) ?? day
+}
+
+/**
+ * The first occurrence date (`YYYY-MM-DD`) a save would store, or null when the date is not
+ * readable or the day is refused. A card installment stores the usual close, not a printed one.
+ */
+export function storedFirstOccurrence(draft: ScheduleDraft, ctx: ScheduleContext): string | null {
+  const built = draftSchedule(draft, ctx)
+  if (built === null || 'error' in built) return null
+  return built.schedule.next_occurrence.slice(0, 10)
 }
 
 /**
@@ -430,7 +456,7 @@ export function schedulePreview(
   }
   return {
     label: formatScheduleLabel(cadence, { anchor_day: schedule.anchor_day, day_rule: schedule.day_rule, next_occurrence: nextOccurrence }),
-    dates: dates.map((date) => formatEntryDate(date)),
+    dates: dates.map((date) => formatEntryDate(shownDay(built, ctx, date.toISOString().slice(0, 10)))),
     missed,
   }
 }
@@ -465,7 +491,7 @@ export function cappedPaymentDays(draft: ScheduleDraft, ctx: ScheduleContext): s
   const count = built.schedule.max_occurrences
   if (built.schedule.end_mode !== 'after_occurrences' || !count || count <= 0) return null
   const first = parseEntryDate(built.schedule.next_occurrence)
-  return generateOccurrences(built.schedule, first, PREVIEW_RANGE_END, count).map((date) => date.toISOString().slice(0, 10))
+  return generateOccurrences(built.schedule, first, PREVIEW_RANGE_END, count).map((date) => shownDay(built, ctx, date.toISOString().slice(0, 10)))
 }
 
 /**

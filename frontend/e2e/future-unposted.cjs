@@ -1,4 +1,4 @@
-// Browser checks for STU-582: a future Transaction Date in the Add Transaction dialog
+// Browser checks for STU-582: a future Transaction Date in the Add transaction dialog
 // starts the row as not posted. "Mark as posted" starts ticked; when the user changes the
 // date to a day after the browser's local today, the box unticks, the posting date clears
 // and the amount fields swap exactly as unticking by hand does.
@@ -6,11 +6,12 @@
 // (a) a future date unticks the box, clears the posting date and shows the same fields as
 // a hand untick; the saved payload has is_posted false;
 // (b) ticking the box again with the date still in the future keeps it ticked, shows the
-// note "This date is in the future. It will be saved as already posted." and saves
-// is_posted true;
+// note "This date is in the future. It will be saved as already posted." and, once
+// "Save anyway" is accepted in the future-date confirmation (STU-836), saves is_posted true;
 // (c) moving the date back to today or earlier removes the note and never ticks the box;
 // (d) Edit never changes the posted state on load: a posted future-dated row opens ticked
-// with no note, and only a date change the user makes unticks it.
+// with no note, and only a date change the user makes unticks it; its untouched save asks
+// the future-date confirmation and is sent after "Save anyway".
 // Every scenario checks that no browser dialog fired.
 //
 // Starts its own API and web app against a throwaway database (./_local_stack.cjs) and
@@ -53,7 +54,7 @@ const postedBox = (modal) => modal.getByRole('checkbox', { name: 'Mark as posted
 const noteOf = (modal) => modal.locator('[data-testid="future-posted-note"]')
 const isCreate = (r) => r.method() === 'POST' && new URL(r.url()).pathname.replace(/\/$/, '').endsWith('/transactions')
 const isUpdate = (r) => r.method() === 'PUT' && /\/transactions\/\d+$/.test(new URL(r.url()).pathname)
-const rowFor = (page, description) => page.locator('article[role="button"]').filter({ hasText: description }).first()
+const rowFor = (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
 
 async function openPage(browser) {
   const { ctx, page } = await h.newPage(browser)
@@ -61,14 +62,14 @@ async function openPage(browser) {
   const native = d.trackNativeDialogs(page)
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add Transaction' }).first().waitFor()
+  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native }
 }
 
 async function openAdd(page) {
-  await page.getByRole('button', { name: 'Add Transaction' }).first().click()
-  const modal = formModal(page, 'Create Transaction')
+  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)
   await pick(control(modal, 'account_id'), account.name)
@@ -82,12 +83,30 @@ const shape = async (modal) => ({
   postingDisabled: await control(modal, 'posting_date').isDisabled(),
 })
 
-/** Fills the amount in whichever field the form shows, saves and returns the sent JSON. */
-async function save(page, modal, buttonName, matcher, description) {
+/**
+ * Fills the amount in whichever field the form shows, saves and returns the sent JSON. With `saveAnyway`, a posted
+ * future date's confirmation (STU-836) must open first, with nothing sent, and its "Save anyway" sends the save.
+ */
+async function save(page, modal, buttonName, matcher, description, { saveAnyway = false, tag = '' } = {}) {
   if (description) await control(modal, 'description').fill(description)
   const amountKey = (await control(modal, 'amount').count()) ? 'amount' : 'projected_amount'
   if (!(await control(modal, amountKey).inputValue())) await control(modal, amountKey).fill('15')
-  const [request] = await Promise.all([page.waitForRequest(matcher), modal.getByRole('button', { name: buttonName, exact: true }).click()])
+  const sentEarly = []
+  const early = (r) => { if (matcher(r)) sentEarly.push(r) }
+  if (saveAnyway) page.on('request', early)
+  const requested = page.waitForRequest(matcher)
+  await modal.getByRole('button', { name: buttonName, exact: true }).click()
+  if (saveAnyway) {
+    const confirm = page.locator('[data-testid="confirm-dialog"]')
+    await confirm.waitFor({ timeout: 5000 })
+    await h.check(`${tag}.future-confirm-before-save`, 'B', async () => {
+      const title = (await confirm.locator('[data-testid="confirm-dialog-title"]').innerText()).trim()
+      return (title === 'Save with a future date?' && sentEarly.length === 0) || `title ${JSON.stringify(title)}, ${sentEarly.length} sent before confirming`
+    })
+    page.off('request', early)
+    await confirm.locator('[data-testid="confirm-dialog-confirm"]').click()
+  }
+  const request = await requested
   await modal.waitFor({ state: 'detached' })
   await h.waitQuiet(page)
   return request.postDataJSON()
@@ -114,7 +133,7 @@ async function scenarioA(browser) {
       return JSON.stringify(s) === JSON.stringify(byHand) || `${JSON.stringify(s)} vs by hand ${JSON.stringify(byHand)}`
     })
     await h.check('a.no-note-when-unticked', 'B', async () => (await noteOf(modal).count()) === 0 || 'note shown')
-    const sent = await save(page, modal, 'Create Transaction', isCreate, 'Future unposted')
+    const sent = await save(page, modal, 'Add transaction', isCreate, 'Future unposted')
     await h.check('a.payload-is-posted-false', 'B', async () => sent.is_posted === false || `is_posted ${sent.is_posted}`)
     await h.check('a.payload-no-posting-date', 'B', async () => !sent.posting_date || `posting_date ${sent.posting_date}`)
     // A past or same-day date does not untick the box.
@@ -144,7 +163,7 @@ async function scenarioB(browser) {
       const text = (await noteOf(modal).innerText()).trim()
       return text === NOTE || `text ${JSON.stringify(text)}`
     })
-    const sent = await save(page, modal, 'Create Transaction', isCreate, 'Future posted')
+    const sent = await save(page, modal, 'Add transaction', isCreate, 'Future posted', { saveAnyway: true, tag: 'b' })
     await h.check('b.payload-is-posted-true', 'B', async () => sent.is_posted === true || `is_posted ${sent.is_posted}`)
     await h.check('b.payload-date-is-future', 'B', async () => String(sent.transaction_date).startsWith(day(5)) || `transaction_date ${sent.transaction_date}`)
   } finally {
@@ -186,15 +205,22 @@ async function openEdit(page, description) {
   const row = description.includes('future')
     ? page.locator('[data-testid="due-row"]').filter({ hasText: description }).first()
     : rowFor(page, description)
-  if (description.includes('future')) await page.locator('[data-testid="due-tab-upcoming"]').click()
+  if (description.includes('future')) {
+    // The card starts collapsed and mounts its tabs only once opened (STU-687).
+    await h.waitQuiet(page)
+    if ((await page.locator('[data-testid="due-section"]').getAttribute('data-state')) !== 'expanded') {
+      await page.locator('[data-testid="due-section-toggle"]').click()
+    }
+    await page.locator('[data-testid="due-tab-upcoming"]').click()
+  }
   await row.waitFor()
   await h.waitQuiet(page)
   await row.click()
-  const actions = formModal(page, 'Transaction Actions')
+  const actions = formModal(page, 'Transaction actions')
   await actions.waitFor()
   await h.waitQuiet(page)
-  await actions.getByRole('button', { name: 'Edit Transaction', exact: true }).click()
-  const modal = formModal(page, 'Edit Transaction')
+  await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
+  const modal = formModal(page, 'Edit transaction')
   await modal.waitFor()
   await h.waitQuiet(page)
   return modal
@@ -234,7 +260,7 @@ async function scenarioD(browser) {
     modal = await openEdit(page, 'Edit future posted')
     await h.check('d.reopen-loads-ticked-no-note', 'B', async () =>
       ((await postedBox(modal).isChecked()) && (await noteOf(modal).count()) === 0) || 'state leaked from the previous dialog')
-    const sent = await save(page, modal, 'Update Transaction', isUpdate)
+    const sent = await save(page, modal, 'Save changes', isUpdate, undefined, { saveAnyway: true, tag: 'd' })
     await h.check('d.untouched-save-stays-posted', 'B', async () => sent.is_posted === true || `is_posted ${sent.is_posted}`)
   } finally {
     await d.checkNoNativeDialogs(h, 'd', native)

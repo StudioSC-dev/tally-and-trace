@@ -255,7 +255,7 @@ async function scenarioD(browser) {
       const { items } = await client.get(owner.token, '/cards/credit')
       const credit = items.find((c) => c.account_id === ownerCard.id)
       if (!credit) return 'the API serves no credit for the owner card'
-      const expected = `Available ${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`
+      const expected = `${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`
       const shown = ((await summary.textContent().catch(() => null)) || '').replace(/\s+/g, ' ').trim()
       return shown === expected || `shown "${shown}" api "${expected}"`
     })

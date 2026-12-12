@@ -1,5 +1,5 @@
 // Browser check for the shared credit limit: a card linked to another card's limit in the
-// card form, the "Shares limit with" line, one available figure on both cards, and unlink.
+// card form, the "Uses <holder>'s limit" line, one shared-limit group with one available figure, and unlink.
 // Starts its own API and web app against a throwaway database (./_local_stack.cjs). PHP
 // only, so no exchange rate is fetched. Not wired into CI and not part of `pnpm build`.
 // Run steps: see ./README.md.
@@ -9,16 +9,17 @@
 //
 // Scenarios:
 //   (a) creating a card with "Shares credit limit with: BDO Amex" hides Credit limit, sends
-//       the link and no limit, and the Accounts row then reads "Shares limit with BDO Amex"
-//   (b) both Accounts rows show the same "Available" figure, equal to the API's and to the
+//       the link and no limit, and Accounts then groups the two cards under "Shared limit · BDO Amex",
+//       the new card reading "Uses BDO Amex's limit" and the Amex "Holds the limit"
+//   (b) the group shows one Available figure for both cards, equal to the API's and to the
 //       limit less what both cards owe (needs the shared calculation: the API's PR 2)
 //   (c) the select lists only eligible cards: no other currency, no linked card, not itself
 //   (d) the primary's form shows "Shared with ... Change it on that card" with the select
 //       disabled
 //   (e) the secondary's edit form leaves the link out of an edit that doesn't change it, then
-//       unlinks: None sends null, the link and the line go, and
+//       unlinks: None sends null, the link, the line and the group go, and
 //       Credit limit comes back
-//   (f) a charge on the Platinum drops the Amex row's figure by the same amount
+//   (f) a charge on the Platinum drops the group's figure by the same amount
 //   (g) Allocations shows "Available credit on BDO Platinum Mastercard" for a subscription
 //       on the secondary card
 //   (h) deactivating a linked card from the action modal shows the server's reason
@@ -30,6 +31,7 @@
 // linked card (a) first)
 const { startLocalStack } = require('./_local_stack.cjs')
 const dialogs = require('./_dialogs.cjs')
+const { accountOptions, accountShown, pick, pickLeading } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -106,6 +108,8 @@ async function uiLogin(page, u) {
 
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 const accountRow = (page, name) => page.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+// The card named `name` inside a shared-limit group.
+const groupCard = (page, group, name) => group.locator('article').filter({ has: page.getByText(name, { exact: true }) })
 const openAccounts = async (page) => {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
@@ -114,7 +118,8 @@ const openAccounts = async (page) => {
 const typeSelect = (page) => page.locator('select').filter({ has: page.locator('option[value="credit"]') })
 const linkSelect = (page) => page.locator('#account-shares-limit-with')
 const limitLabel = (page) => page.locator('label.label').filter({ hasText: /^Credit limit$/ })
-const optionNames = async (select) => select.locator('option').evaluateAll((os) => os.map((o) => o.textContent?.trim()))
+// The names the account dropdown offers, its leading row (no name of its own) as "None".
+const optionNames = async (trigger) => (await accountOptions(trigger)).map((name) => (name === '' ? 'None' : name))
 const noDialog = (scenario, native) => check(`${scenario} no native dialog fired`, native.count, 0)
 
 const AMEX_LIMIT = 480000
@@ -137,7 +142,7 @@ async function setup() {
 }
 
 async function fillNewCard(page, name) {
-  await page.getByRole('button', { name: 'Add Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
   await page.getByPlaceholder('Enter account name').fill(name)
   await typeSelect(page).selectOption('credit')
   await page.getByRole('button', { name: 'Show details' }).click()
@@ -152,21 +157,27 @@ async function createLinked(browser) {
   await openAccounts(page)
   await fillNewCard(page, 'BDO Platinum Mastercard')
   check('(a) Credit limit shows while no card is chosen', await limitLabel(page).count(), 1)
-  await linkSelect(page).selectOption(String(amex.id))
+  await pick(linkSelect(page), amex.name)
   check('(a) choosing the Amex hides Credit limit', await limitLabel(page).count(), 0)
   check('(a) and says whose limit is used',
     (await page.locator('[data-testid="account-form-uses-limit"]').textContent())?.trim(), `Uses BDO Amex's limit of ${peso(AMEX_LIMIT)}`)
   const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/accounts/'))
-  await page.getByRole('button', { name: 'Create Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
   const body = (await sent).postDataJSON()
   check('(a) the request carries the link and no limit', [body.shares_limit_with_account_id, 'credit_limit' in body], [amex.id, false])
-  await page.getByRole('button', { name: 'Create Account', exact: true }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Create account', exact: true }).waitFor({ state: 'detached' })
   await settle(page)
   platinum = (await get(owner.token, '/accounts/')).items.find((a) => a.name === 'BDO Platinum Mastercard')
   check('(a) the API stores the link with no limit of its own', [platinum?.shares_limit_with_account_id, platinum?.credit_limit ?? null], [amex.id, null])
-  check('(a) the row reads "Shares limit with BDO Amex"',
-    (await page.locator(`[data-testid="account-shares-limit-${platinum.id}"]`).textContent())?.trim(), 'Shares limit with BDO Amex')
-  check('(a) the Amex row does not', await page.locator(`[data-testid="account-shares-limit-${amex.id}"]`).count(), 0)
+  check('(a) the new card reads "Uses BDO Amex\'s limit"',
+    (await page.locator(`[data-testid="account-shares-limit-${platinum.id}"]`).textContent())?.trim(), "Uses BDO Amex's limit")
+  check('(a) the Amex does not', await page.locator(`[data-testid="account-shares-limit-${amex.id}"]`).count(), 0)
+  check('(a) the Amex reads "Holds the limit"',
+    (await page.locator(`[data-testid="account-holds-limit-${amex.id}"]`).textContent())?.trim(), 'Holds the limit')
+  const group = page.locator(`[data-testid="shared-limit-group-${amex.id}"]`)
+  check('(a) both cards sit in one group headed "Shared limit · BDO Amex"',
+    [(await group.locator('[data-testid="shared-limit-heading"]').textContent())?.trim(), await group.locator('[data-testid="account-card"]').evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-account-id'))))],
+    ['Shared limit · BDO Amex', [amex.id, platinum.id]])
   noDialog('(a)', native)
   await ctx.close()
 }
@@ -186,11 +197,13 @@ async function sameAvailable(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await openAccounts(page)
-  const text = async (c) => (await accountRow(page, c.name).locator(`[data-testid="account-credit-${c.id}"] [data-testid="credit-available"]`).textContent({ timeout: 5000 }).catch(() => null))?.trim()
-  const want = `Available ${peso(AMEX_LIMIT - AMEX_OWED)}`
-  check('(b) the Amex row reads the shared figure', await text(amex), want)
-  check('(b) the Platinum row reads the same figure', await text(platinum), want)
-  check('(b) the Amex row is marked shared', (await accountRow(page, amex.name).textContent())?.includes(`Limit ${peso(AMEX_LIMIT)} · shared`), true)
+  const group = page.locator(`[data-testid="shared-limit-group-${amex.id}"]`)
+  const header = group.locator(`[data-testid="account-credit-${amex.id}"]`)
+  check('(b) the group reads the shared figure',
+    (await header.locator('[data-testid="credit-available"]').textContent({ timeout: 5000 }).catch(() => null))?.trim(), peso(AMEX_LIMIT - AMEX_OWED))
+  check('(b) and the shared limit', (await header.locator('[data-testid="credit-limit"]').textContent())?.trim(), peso(AMEX_LIMIT))
+  check('(b) it holds both cards', [await groupCard(page, group, amex.name).count(), await groupCard(page, group, platinum.name).count()], [1, 1])
+  check('(b) neither card shows a figure of its own', await group.locator('[data-testid="account-card"] [data-testid="credit-available"], [data-testid="account-card"] [data-testid="credit-limit"]').count(), 0)
   await page.goto(`${stack.webUrl}/accounts/${platinum.id}`)
   await page.locator('[data-testid="card-credit-panel"]').waitFor()
   await settle(page)
@@ -226,7 +239,7 @@ async function eligibleOnly(browser) {
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   check('(c) the Platinum may pick the Amex only', await optionNames(linkSelect(page)), ['None', 'BDO Amex'])
-  check('(c) and starts on the Amex', await linkSelect(page).inputValue(), String(amex.id))
+  check('(c) and starts on the Amex', await accountShown(linkSelect(page)), amex.name)
   noDialog('(c)', native)
   await ctx.close()
 }
@@ -263,56 +276,56 @@ async function unlink(browser) {
   // An edit that leaves the link alone (only the description changes) does not send it.
   await page.locator('textarea').fill('Edited while linked')
   const kept = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${platinum.id}`))
-  await page.getByRole('button', { name: 'Update Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Update account', exact: true }).click()
   const keptBody = (await kept).postDataJSON()
   check('(e) a description-only edit while linked leaves the link out', ['shares_limit_with_account_id' in keptBody, 'credit_limit' in keptBody], [false, false])
-  await page.getByRole('button', { name: 'Update Account', exact: true }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Update account', exact: true }).waitFor({ state: 'detached' })
   await settle(page)
   check('(e) and the card stays linked', (await get(owner.token, `/accounts/${platinum.id}`)).shares_limit_with_account_id, amex.id)
   await accountRow(page, platinum.name).locator('[role="button"]').first().click()
   await page.getByRole('button', { name: 'Edit account' }).click()
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
-  await linkSelect(page).selectOption('')
+  await pickLeading(linkSelect(page))
   check('(e) None brings Credit limit back', await limitLabel(page).count(), 1)
   const sent = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${platinum.id}`))
-  await page.getByRole('button', { name: 'Update Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Update account', exact: true }).click()
   const body = (await sent).postDataJSON()
   check('(e) the request sends the link as null', body.shares_limit_with_account_id, null)
-  await page.getByRole('button', { name: 'Update Account', exact: true }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Update account', exact: true }).waitFor({ state: 'detached' })
   await settle(page)
   const stored = await get(owner.token, `/accounts/${platinum.id}`)
   check('(e) the API stores no link', stored.shares_limit_with_account_id ?? null, null)
-  check('(e) the row no longer reads "Shares limit with"', await page.locator(`[data-testid="account-shares-limit-${platinum.id}"]`).count(), 0)
-  check('(e) the Amex row is no longer marked shared', (await accountRow(page, amex.name).textContent())?.includes('· shared'), false)
+  check('(e) the card no longer reads "Uses BDO Amex\'s limit"', await page.locator(`[data-testid="account-shares-limit-${platinum.id}"]`).count(), 0)
+  check('(e) the cards are no longer grouped', await page.locator(`[data-testid="shared-limit-group-${amex.id}"]`).count(), 0)
   // An edit that changes nothing about the link leaves it out of the request.
   await accountRow(page, platinum.name).locator('[role="button"]').first().click()
   await page.getByRole('button', { name: 'Edit account' }).click()
   const second = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${platinum.id}`))
-  await page.getByRole('button', { name: 'Update Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Update account', exact: true }).click()
   check('(e) an unchanged link is not sent', 'shares_limit_with_account_id' in (await second).postDataJSON(), false)
   noDialog('(e)', native)
   await ctx.close()
 }
 
-// (f) A charge on the Platinum lowers the Amex row's figure by the same amount.
+// (f) A charge on the Platinum lowers the group's figure by the same amount.
 async function chargeLowersBoth(browser) {
-  console.log('\n=== (f) a charge on the Platinum drops the Amex row\'s figure by the same amount')
+  console.log('\n=== (f) a charge on the Platinum drops the group\'s figure by the same amount')
   const CHARGE = 7000
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await openAccounts(page)
-  const avail = async (c) => (await accountRow(page, c.name).locator(`[data-testid="account-credit-${c.id}"] [data-testid="credit-available"]`).textContent({ timeout: 3000 }).catch(() => null))?.trim()
-  const before = await avail(amex)
+  const group = page.locator(`[data-testid="shared-limit-group-${amex.id}"]`)
+  const avail = async () => (await group.locator(`[data-testid="account-credit-${amex.id}"] [data-testid="credit-available"]`).textContent({ timeout: 3000 }).catch(() => null))?.trim()
+  const before = await avail()
   await post(owner.token, '/transactions/', {
     account_id: platinum.id, transaction_type: 'debit', amount: CHARGE, description: 'Platinum purchase',
     transaction_date: `${manilaToday()}T00:00:00`, is_posted: true,
   })
   await openAccounts(page)
-  const want = `Available ${peso(AMEX_LIMIT - AMEX_OWED - CHARGE)}`
-  check('(f) before the charge the Amex row read the shared figure', before, `Available ${peso(AMEX_LIMIT - AMEX_OWED)}`)
-  check('(f) after it the Amex row dropped by the charge', await avail(amex), want)
-  check('(f) and the Platinum row reads the same figure', await avail(platinum), want)
+  check('(f) before the charge the group read the shared figure', before, peso(AMEX_LIMIT - AMEX_OWED))
+  check('(f) after it the group dropped by the charge', await avail(), peso(AMEX_LIMIT - AMEX_OWED - CHARGE))
+  check('(f) and it still holds the Platinum', await groupCard(page, group, platinum.name).count(), 1)
   noDialog('(f)', native)
   await ctx.close()
 }
@@ -376,8 +389,8 @@ async function othersSeeNothing(browser) {
     const { ctx, page, native } = await newPage(browser)
     await uiLogin(page, u)
     await openAccounts(page)
-    check(`(i) ${who}: no credit line`, await page.locator('[data-testid="credit-summary"]').count(), 0)
-    check(`(i) ${who}: no "Shares limit with" line`, await page.locator('[data-testid^="account-shares-limit-"]').count(), 0)
+    check(`(i) ${who}: no credit figures`, await page.locator('[data-testid="credit-available"], [data-testid="credit-used"]').count(), 0)
+    check(`(i) ${who}: no "Uses ...'s limit" line and no group`, await page.locator('[data-testid^="account-shares-limit-"], [data-testid^="shared-limit-group-"]').count(), 0)
     await accountRow(page, platinum.name).locator('[role="button"]').first().click()
     await page.locator('[data-testid="view-account-transactions"]').waitFor()
     check(`(i) ${who}: no Edit account button`, await page.getByRole('button', { name: 'Edit account' }).count(), 0)

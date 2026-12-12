@@ -21,11 +21,15 @@ import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { PayableDetailDialog } from '../components/payables/PayableDetailDialog'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
-import { heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
+import { ordinalDay, heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
 import { Skeleton, SkeletonRows } from '../components/Loading'
 import { SegmentedControl } from '../components/SegmentedControl'
+import { Button } from '../components/Button'
+import { StatusText } from '../components/StatusText'
+import type { StatusTone } from '../components/StatusText'
 import { fullCardChargeKeys, isLimitedEvent, isOtherUpcoming, loggedDays, localToday, statusFromDate, upcomingItemAmount } from '@tally-trace/shared'
 import type { LimitedEvent, Payable, Settlement } from '@tally-trace/shared'
+import { Icon } from '../components/Icon'
 
 const MAX_PAYABLES_SHOWN = 6
 const MAX_OTHER_UPCOMING_SHOWN = 4
@@ -35,23 +39,13 @@ export const Route = createFileRoute('/')({
 })
 
 
-const getOrdinalSuffix = (day: number) => {
-  if (day % 100 >= 11 && day % 100 <= 13) return 'th'
-  switch (day % 10) {
-    case 1: return 'st'
-    case 2: return 'nd'
-    case 3: return 'rd'
-    default: return 'th'
-  }
-}
-
 const formatDateWithOrdinal = (value: Date) => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Unknown date'
   const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date)
   const day = date.getDate()
   const year = date.getFullYear()
-  return `${month} ${day}${getOrdinalSuffix(day)}, ${year}`
+  return `${month} ${ordinalDay(day)}, ${year}`
 }
 
 /** A backend ISO date or datetime ("2026-10-31", "2026-10-31T00:00:00") as a local calendar day. */
@@ -195,9 +189,10 @@ export function Dashboard() {
   const heldNotices = useMemo(
     () => (snapshot?.autopay_due ?? []).flatMap((row) => {
       const text = heldPaymentNotice(row)
-      return text === null ? [] : [{ key: `${row.source}-${row.source_id}`, text }]
+      // A loan held by a planned payment links to it, on the Manila day's side of the Scheduled view.
+      return text === null ? [] : [{ key: `${row.source}-${row.source_id}`, text, link: heldPaymentLink(row, manilaDay) }]
     }),
-    [snapshot],
+    [snapshot, manilaDay],
   )
   const otherUpcoming = useMemo(
     () => (snapshot?.upcoming_this_month ?? []).filter(isOtherUpcoming(fullCardChargeKeys(cardCharges))),
@@ -247,45 +242,37 @@ export function Dashboard() {
     const remaining = daysUntil(row.day, manilaDay)
     return row.overdue ? 'Overdue' : remaining === 0 ? 'Due today' : `${remaining} day${remaining === 1 ? '' : 's'} remaining`
   }
+  /** Overdue and Due today are states, a dot and a word; a count of days left is a plain caption. */
+  const dueToneOf = (row: PayableRow): StatusTone | null =>
+    row.overdue ? 'danger' : daysUntil(row.day, manilaDay) === 0 ? 'warn' : null
 
   const renderPlannedExpenseIcon = (status: PayableStatus) => {
     const label = STATUS_LABELS[status]
     if (status === 'danger') {
       return (
         <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-danger text-danger">
-          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <polygon points="10,1 18,6 18,14 10,19 2,14 2,6" />
-            <rect x="9" y="7" width="2" height="5" fill="white" rx="1" />
-            <rect x="9" y="13" width="2" height="2" fill="white" rx="1" />
-          </svg>
+          <Icon name="overdue" />
         </span>
       )
     }
     if (status === 'autopay') {
       return (
         <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-ok text-paper">
-          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path fillRule="evenodd" d="M16.704 5.29a1 1 0 00-1.408-1.42l-6.32 6.263-2.272-2.26a1 1 0 10-1.408 1.419l2.976 2.958a1 1 0 001.408 0l7.024-6.96z" clipRule="evenodd" />
-          </svg>
+          <Icon name="check" />
         </span>
       )
     }
     if (status === 'manual') {
       return (
         <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-warn">
-          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path d="M10.894 2.553c-.346-.598-1.442-.598-1.788 0l-7 12.092c-.339.586.086 1.355.894 1.355h14c.808 0 1.233-.769.894-1.355l-7-12.092z" />
-            <path d="M9 13h2v2H9v-2zm0-6h2v5H9V7z" fill="white" />
-          </svg>
+          <Icon name="warning" />
         </span>
       )
     }
     // Statements, loan payments, planned transactions, shared items and rows that name no settlement: a neutral mark, not the manual warning.
     return (
       <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted">
-        <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-          <path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 12H9V9h2v5zm0-6H9V6h2v2z" />
-        </svg>
+        <Icon name="info" />
       </span>
     )
   }
@@ -328,26 +315,24 @@ export function Dashboard() {
     return (
       <div className="flex items-center justify-center min-h-96">
         <div className="text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-danger" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-            </svg>
+          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-danger">
+            <Icon name="warning" />
           </div>
-          <h3 className="text-lg font-semibold text-ink mb-2">Error Loading Data</h3>
+          <h3 className="text-lg font-semibold text-ink mb-2">Error loading data</h3>
           <p className="text-body mb-4">There was an issue loading your financial data.</p>
           <div className="text-sm text-muted space-y-1">
             {snapshotQuery.isError && <p>Balances and projection: {getErrorDetail(snapshotError) ?? 'Failed to load'}</p>}
             {summaryQuery.isError && <p>Period totals: {getErrorDetail(summaryError) ?? 'Failed to load'}</p>}
             {allocationsQuery.isError && <p>Budgets: {getErrorDetail(allocationsError) ?? 'Failed to load'}</p>}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             data-testid="dashboard-retry"
             onClick={retryFailed}
-            className="mt-4 px-4 py-2 bg-ink text-paper hover:bg-ink transition-colors duration-200"
+            className="mt-4 min-h-10 px-4 py-1.5 text-base"
           >
             Retry
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -417,7 +402,7 @@ export function Dashboard() {
         <div className="p-4 sm:p-6 border-b border-line">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-ink">Financial Snapshot</h2>
+              <h2 className="text-lg font-semibold text-ink">Financial snapshot</h2>
               <p className="text-sm text-muted">The projection runs from today to month end.</p>
             </div>
           </div>
@@ -515,7 +500,7 @@ export function Dashboard() {
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-ink">Budget Envelope Status</h2>
+                <h2 className="text-lg font-semibold text-ink">Budget envelope status</h2>
                 <p className="text-sm text-muted">Current month spending against your envelope limits.</p>
               </div>
               {envelopesPending ? (
@@ -560,7 +545,7 @@ export function Dashboard() {
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-ink">Upcoming Payables</h2>
+                <h2 className="text-lg font-semibold text-ink">Upcoming payables</h2>
                 <p className="text-sm text-muted">Cash going out in the next 30 days: bills, card statements and loan payments.</p>
               </div>
               {payablesPending ? (
@@ -573,7 +558,22 @@ export function Dashboard() {
           {heldNotices.length > 0 && (
             <ul className="border-b border-line bg-sunken px-4 py-3 text-sm text-warn space-y-1" role="status" data-testid="autopay-notices">
               {heldNotices.map((notice) => (
-                <li key={notice.key} data-testid="autopay-notice">{notice.text}</li>
+                <li key={notice.key} data-testid="autopay-notice">
+                  {notice.text}
+                  {notice.link !== null && (
+                    <>
+                      {' '}
+                      <Link
+                        to="/transactions"
+                        search={{ edit: notice.link.edit, view: notice.link.view }}
+                        className="underline underline-offset-2 focus-ring"
+                        data-testid="autopay-notice-link"
+                      >
+                        {notice.link.label}
+                      </Link>
+                    </>
+                  )}
+                </li>
               ))}
             </ul>
           )}
@@ -588,6 +588,7 @@ export function Dashboard() {
             <div className="divide-y divide-line" data-testid="payables">
               {(showAllPayables ? payableRows : payableRows.slice(0, MAX_PAYABLES_SHOWN)).map((row) => {
                 const status = payableStatusOf(row)
+                const dueTone = dueToneOf(row)
                 const opens = row.payable !== null && payableActions(payableTarget(row.payable)).open
                 return (
                   <div key={row.key} className="p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between" data-testid="payable-row">
@@ -621,7 +622,7 @@ export function Dashboard() {
                     )}
                     <div className="text-right space-y-1 flex-shrink-0">
                       <p className="text-xs text-muted">
-                        {dueLabelOf(row)}
+                        {dueTone ? <StatusText tone={dueTone} data-testid="payable-due-state">{dueLabelOf(row)}</StatusText> : dueLabelOf(row)}
                       </p>
                     </div>
                   </div>
@@ -644,7 +645,7 @@ export function Dashboard() {
           )}
           {otherUpcoming.length > 0 && (
             <div className="border-t border-line p-4 sm:p-6 space-y-3" data-testid="other-upcoming">
-              <h3 className="text-xs font-semibold text-muted">Also coming up</h3>
+              <h3 className="text-xs font-medium text-muted">Also coming up</h3>
               {otherUpcoming.slice(0, MAX_OTHER_UPCOMING_SHOWN).map((item, index) => {
                 // The face amount, never a limited event's `cash_delta` (0 for a Household bill).
                 const { amount, direction } = upcomingItemAmount(item)

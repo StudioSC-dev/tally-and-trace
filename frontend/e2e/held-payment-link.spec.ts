@@ -1,0 +1,112 @@
+// STU-828: a loan whose autopay a planned payment holds back names that payment on the dashboard and links to it.
+// The link goes to `/transactions?edit=<id>` (with `view=scheduled` for a payment dated after today) and opens what
+// Transactions already opens for that row: its edit form when the caller may edit it, its action dialog otherwise.
+// Transactions clears `edit` once it opens the row, so the href is read before the click. The API is faked in the
+// browser with the shared household fixture plus its housing loan; there is no backend.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { AutopayDueRow, FullTransaction, RecordPermissions } from '@tally-trace/shared'
+import { HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHousehold, withLoan } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, apiRoute } from './support/mockApi'
+import { shot } from './support/shot'
+
+const PAYROLL_ID = 11
+const EDITABLE: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: false, can_tag: true }
+const READ_ONLY: RecordPermissions = { can_edit: false, can_delete: false, can_post: false, can_revert: false, can_tag: false }
+
+/** A pending transfer from payroll into the housing loan, saved as "Car Insurance" by mistake. */
+const planned = (id: number, day: string, permissions: RecordPermissions): FullTransaction => ({
+  view: 'full',
+  id,
+  account_id: PAYROLL_ID,
+  amount: 32000,
+  transfer_fee: 4803.29,
+  currency: 'PHP',
+  description: 'Car Insurance',
+  transaction_type: 'transfer',
+  transaction_date: `${day}T00:00:00`,
+  is_posted: false,
+  is_reconciled: false,
+  is_recurring: false,
+  transfer_from_account_id: PAYROLL_ID,
+  transfer_to_account_id: housingLoan.id,
+  loan_payment_kind: 'scheduled',
+  tags: [],
+  created_at: `${HOUSEHOLD_TODAY}T09:00:00`,
+  permissions,
+  created_by: 'Mara S.',
+})
+
+/** The loan's autopay row, held by `txn`. */
+const heldRow = (txn: FullTransaction): AutopayDueRow => ({
+  source: 'loan',
+  source_id: housingLoan.id,
+  name: housingLoan.name,
+  account_name: 'BPI Payroll',
+  due_count: 1,
+  postable_count: 0,
+  oldest: '2026-03-15',
+  state: 'held',
+  block_reason: 'planned_payment',
+  blocking_payment: {
+    id: txn.id,
+    description: 'Car Insurance',
+    amount: 36803.29,
+    currency: 'PHP',
+    date: txn.transaction_date.slice(0, 10),
+    source_account_name: 'BPI Payroll',
+    others: 0,
+  },
+})
+
+/** Signs in, fakes the household with the loan held by `txn`, and opens the dashboard on its notice. */
+async function open(page: Page, txn: FullTransaction): Promise<Locator> {
+  const base = withLoan(household)
+  const data: HouseholdData = { ...base, snapshot: { ...base.snapshot, autopay_due: [heldRow(txn)] } }
+  await mockHousehold(page, data)
+  await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${txn.id}`, txn), loanScheduleRoute()])
+  await page.goto('/')
+  const notice = page.getByTestId('autopay-notice')
+  await expect(notice).toHaveCount(1, { timeout: 15_000 })
+  return notice
+}
+
+const DAY_TEXT: Record<string, string> = { '2026-03-20': 'Mar 20', [HOUSEHOLD_TODAY]: 'Mar 12' }
+
+async function expectNotice(notice: Locator, day: string): Promise<Locator> {
+  await expect(notice).toHaveText(
+    `Pag-IBIG housing loan could not post: Car Insurance (₱36,803.29 on ${DAY_TEXT[day]}, from BPI Payroll) is planned as ` +
+      "a payment into this loan. Record it, or delete it if it isn't one. Open Car Insurance",
+  )
+  return notice.getByRole('link', { name: 'Open Car Insurance' })
+}
+
+const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+
+test('a future planned payment the caller can edit: the link keeps the Scheduled view and opens the edit form', async ({ page }) => {
+  const txn = planned(98801, '2026-03-20', EDITABLE)
+  const link = await expectNotice(await open(page, txn), '2026-03-20')
+  await expect(link).toHaveAttribute('href', `/transactions?edit=${txn.id}&view=scheduled`)
+  await shot(page, 'notice')
+
+  await link.click()
+  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  await expect(form).toHaveCount(1, { timeout: 15_000 })
+  await expect(form.locator('input[value="Car Insurance"]')).toHaveCount(1)
+  await expect(actionModal(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
+  await shot(page, 'edit-form')
+})
+
+test('a planned payment dated today the caller cannot edit: the link opens its action dialog', async ({ page }) => {
+  const txn = planned(98802, HOUSEHOLD_TODAY, READ_ONLY)
+  const link = await expectNotice(await open(page, txn), HOUSEHOLD_TODAY)
+  await expect(link).toHaveAttribute('href', `/transactions?edit=${txn.id}`)
+
+  await link.click()
+  await expect(actionModal(page)).toHaveCount(1, { timeout: 15_000 })
+  await expect(actionModal(page)).toContainText('Car Insurance')
+  await shot(page, 'action-dialog')
+  await expect(page.getByRole('heading', { level: 2, name: 'Edit transaction' })).toHaveCount(0)
+})

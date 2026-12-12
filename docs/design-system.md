@@ -50,7 +50,10 @@ spine across the top and a red pencil that comes out only when something is in t
 7. **Motion answers an action.** There is no entrance choreography, and
    `prefers-reduced-motion` reduces every duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
-9. **Touch targets** are at least 44px on coarse pointers.
+9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
+   in `index.css`. `Button`, segments and tabs, the pager, fields and `.tap-target` (a link used as an
+   action, an icon button) carry it; a ListSheet row keeps its pitch. Links inside a sentence are exempt.
+   The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
 
@@ -146,6 +149,11 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
   grouped on the right of the same row, 12px apart (8px on a phone). When they do not fit beside the
   title they wrap under it, one section gap (32) down; the dashboard's filters always take that
   second row on a phone. A page's lead sentence is its own section under the header, not part of it.
+- **Tabbed pages:** a page's main action sits in `PageHeader` on every tab, and a tab never adds its own header
+  row. Each tab opens with one `SectionIntro` (`frontend/src/components/`): a `text-xl` heading and a one-line
+  description, directly under the tab nav, then the tab's search or filter toolbar. A tab's own note, such as
+  Wishlist's purchase note, sits between the intro and the toolbar. A tab's search and filters share one toolbar
+  row on desktop and wrap onto further rows on a phone.
 
 ## Radius
 
@@ -154,7 +162,7 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
 | (none) | 0 | `rounded-none` | rows, the selection rule |
 | `--radius-sm` | 4px | `rounded-sm` | buttons, chips |
 | `--radius-md` | 6px | `rounded-md` | panels (`.card`, `.stat-card`), list sheets |
-| `--radius-lg` | 12px | `rounded-lg` | dialogs |
+| `--radius-lg` | 12px | `rounded-lg` | dialogs, and the account dropdown's open list (it is an overlay at dialog level) |
 
 Fields have no box. They are written on a ruled line (an underline in `line-strong`).
 
@@ -163,12 +171,50 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
 - None on the page: panels separate by tone (leaf on pad) and one rule.
 - Dialogs only: `--elev-dialog: 0 20px 40px -18px rgb(12 19 15 / .45)` (utility
   `shadow-dialog`) with `radius-lg`. The shadow is the scrim colour.
+- The account dropdown's open list (the desktop popup and the phone sheet) is an overlay
+  at dialog level, so it takes the same `shadow-dialog` and `radius-lg` (the sheet rounds
+  its top corners only).
 
 ## Icons
 
 - **Set:** Phosphor (MIT), Regular weight, 20px, `currentColor`. It replaces every
   inline SVG, emoji and text glyph.
 - **Why:** its even, slightly squared strokes match Plex.
+- **One path:** `Icon` (`frontend/src/components/Icon.tsx`) is the only importer of
+  `@phosphor-icons/react`. It maps a semantic name (`warning`, `close`, `check`, `home`,
+  `edit`, ...) to one Phosphor icon, imported on its own. Weight, size and colour are
+  fixed inside it, with no caller override: an icon takes its colour from its parent's
+  text colour.
+- **Accessibility:** every icon is `aria-hidden="true"`. An icon-only button or link
+  carries its own `aria-label`; an icon next to a word adds nothing to its name.
+- **No emoji or glyph icons:** no emoji, and no text character standing in for an icon
+  (`⚠ ✕ ✓ ○ × ‹ › ▾ ↗`). A `<select>` option cannot hold an icon, so its label is plain
+  words. A separator that reads "to" (a transfer's accounts, a date range) is the word
+  "to".
+- **Navigation:** the top bar and the tab bar use the same icon for a page. The active
+  page differs by colour only, never by a different weight or shape.
+- **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
+  draw their own SVG, and the favicon.
+- **Card network logos:** the one other exemption. `CardNetworkMark`
+  (`frontend/src/components/cardNetwork/`) draws the Visa, Mastercard, American Express,
+  JCB, UnionPay and Discover logos in their own full colour, from the pinned upstream
+  artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
+  never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
+  not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
+  (cards, the account dialog and the account page header), the dashboard's quick
+  balances, the Due card's statement rows, transaction rows and the account pickers (the
+  account dropdown's trigger and rows, before the currency). The icon and colour guards
+  exempt this one file and these rendered marks, nothing else. On cards, headers and
+  quick-balance tiles it sits at the right edge of the name's line; on rows it gives its
+  slot to the card's bank logo when the card has one.
+- **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
+  shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
+  bank, never redrawn or recoloured), contained in a small white tile left of the
+  account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
+  quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
+  the cash tile, named "Cash". The tile colours are the `--logo-tile` and `--cash-tile`
+  tokens. Each file's source, digests and rights basis are in the module's `NOTICE.md`,
+  served at `/licenses/bank-logos.txt`. The icon and colour guards need no exemption.
 
 ## Motion
 
@@ -177,7 +223,31 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
 - **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
 - **Where:** no scale, no slide, no hover changes on panels. The selection rule moves
   under the new tab at `dur-fast`.
-- **Reduced motion:** 1ms.
+- **Page load:** nothing animates. There is no entrance fade on a page, and a loading
+  `Skeleton` is a still block (no pulse); a spinner is the one thing that turns.
+  `.fade-in`, for an element that appears in answer to an action, is an opacity fade
+  at `dur-base` with no transform.
+- **Hover:** a `.card`, `.stat-card`, `ListSheet` or `Row` has no transition and keeps
+  its border, shadow and position; a card keeps its background too, and only a row may
+  take the `sunken` background, at once.
+- **Reduced motion:** under `prefers-reduced-motion: reduce` every animation and
+  transition takes 1ms and runs once, smooth scrolling stops, and a spinner
+  (`Spinner`, `.animate-spin`, `.loading-spinner`) does not turn at all.
+
+## Focus
+
+- **Keyboard ring:** a 2px `accent` outline, 2px off the control, on `:focus-visible`
+  only, so a mouse click shows no ring.
+- **Where:** a base rule in `index.css` gives it to every `button`, `a`, `input`,
+  `select`, `textarea`, `summary`, `[role="tab"]` and Tab-stop `[tabindex]`, and
+  `.focus-ring` carries the same ring for the shared components that name it. A
+  `focus:outline-none` utility cannot hide it. A `tabindex="-1"` target (`<main>`, a
+  dialog panel) is focused by script, not by Tab, and gets no ring.
+- **On the spine:** the light accent is the band's own colour, so a control in the top
+  bar also gets a 2px `on-spine` ring inside the outline.
+- A `ListSheet` clips nothing, so a focused row's ring shows in full on every
+  engine; its first and last rows round their own outer corners instead (see
+  below).
 
 ## Components
 
@@ -208,14 +278,18 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   - The rule is keyed on the class, never on an ARIA attribute selector.
 - **Ledger and Row:**
   - The sheet is leaf, `radius-md`, one `line` border, no shadow.
-  - Rows are ruled, radius 0.
+  - Rows are ruled, radius 0, but for the sheet's corners.
   - Amounts are right-aligned on one column edge.
 - **`ListSheet` and `Row` (`frontend/src/components/`):**
   - `ListSheet` is the sheet: leaf (`surface`), `radius-md`, one `line` border, no
-    shadow. It clips its rows to its corners. Hook: `data-testid="list-sheet"`.
-  - `Row` is one line on it: an `<article>`, radius 0, with a 1px `line` rule under
+    shadow. It clips nothing; its first row rounds its top corners and its last row
+    its bottom corners to the sheet's inner radius (`radius-md` less the 1px border,
+    5px), so a row's hover or state background stays inside the sheet's corners.
+    Hook: `data-testid="list-sheet"`.
+  - `Row` is one line on it: an `<article>`, radius 0 but at the sheet's corners, with a 1px `line` rule under
     every row but the last. The title (`text-base`, 600) with its badges (a saving
-    state), its tags and one meta line (`text-xs`, `muted`, cut to one line) sit on the
+    state), its tags and one meta line (`text-xs`, `muted`, cut to one line, led by the
+    row's status word when it has one) sit on the
     left; the row's own controls sit in the trailing area; the amount sits last in its
     own right-aligned slot, so the amounts of a sheet share one right edge.
   - Content that needs a line of its own (a description, a warning, a decision such
@@ -238,11 +312,84 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   - Used by Transactions and the Allocations Recurring tab (one sheet per kind
     section). Budget and savings allocations stay `.card` panels: each is a goal with
     its own progress, not a list line.
+  - A Recurring section pages its sheet five rows at a time with `Pager`, under a row of its
+    own controls: a sort (next due, amount or name, ascending or descending), a status
+    `SegmentedControl` (All, Active, Paused; none in "Shared with you") and an account
+    select. A section the controls leave empty keeps its header, says so, and offers
+    "Clear filters". A paused entry's row is muted with a "Paused" mark on its title line;
+    a full, active entry due today or within seven days says so in the row's status slot
+    (`StatusText`), and an overdue one reads "Overdue" (`danger`, as in the states below).
   - The dashboard's quick balances are account lines on their panel, ruled with
     `line`, figures right-aligned, with no tile fill; their editor's controls are
     outlined, and its Add account list sits under a rule, not on a fill.
-- **Status, as a dot and a word:** 13px 500 in the status colour. "Overdue" and
-  negative balances are the only red text.
+- **Status, as a dot and a word (`StatusText`, `frontend/src/components/StatusText.tsx`):**
+  - An 8px `rounded-full` dot in the status colour, then the word in the same colour,
+    13px 500. No fill, no border: the state never pulls focus off the amount.
+  - `tone` is `danger`, `warn`, `ok` or `muted`. The dot is `aria-hidden`; the word is
+    what is read out. Hooks: `data-status` (the tone), `data-status-dot`,
+    `data-status-word`.
+  - The states: Overdue (`danger`); Due today and Not reviewed (`warn`); Posted, Fully
+    paid, Charged (a card charge already taken, waiting to post) and Auto-post on
+    (`ok`); Pending, Planned and Auto-post off (`muted`).
+  - The word is never cut: it does not wrap or shrink, and on a `Row` it leads the meta
+    line (`status`) outside the text that is cut, so the facts after it are cut instead.
+  - An action on a state (Mark paid, Charged, Posted) stays a secondary `Button`.
+  - "Overdue" and negative balances are the only red text.
+- **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
+  - Picks one account. The closed trigger is a field: an underline and no box, showing the
+    chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
+    caret. With no choice it shows the caller's placeholder (default "Choose an account").
+  - The open list has a search box ("Search accounts or banks"; it matches the name or the
+    bank, ignoring case and accents), then the rows grouped by type (Debit, Credit,
+    E-wallet, Cash, Loan, then a Shared section) under headings that stay in view while
+    their group scrolls. With more than 8 options and no search, a Recent group heads the
+    list: the chosen account, the user's recent picks, then the pinned main account.
+  - A row, 44px tall at least: the bank logo in a 44×16 slot on the left (the cash mark
+    for cash, nothing for an account with no bank), the name (14px, 500) over a second
+    line with the bank name and type (`muted`, 12px), a credit card's network logo, the
+    currency (`muted`), and a check in the last slot on the chosen row. Same-named rows
+    get "(1)", "(2)" on their second line.
+  - Selected: the selection rule (`selectionClass`: leaf, ink 600, the spine rule) and the
+    check. Focused (the active row the arrow keys move, which Enter picks): a 2px `accent`
+    outline inside the row (`.account-option.is-active`), so a selected row keeps its rule.
+  - Desktop: a popup under the trigger (over it when there is more room above),
+    `shadow-dialog` and `radius-lg`. Phone (a coarse pointer under 640px): a bottom sheet
+    with the field's name, the search box, the rows and a full-width Done.
+  - It portals into its dialog's overlay host (`OverlayHost`), else the body. Each row's
+    accessible name is "name, bank, type, currency".
+  - Hooks: `data-account-select-trigger`, `data-account-select-popup`,
+    `data-account-select-sheet`, `data-account-option`, `data-account-id`,
+    `data-account-group`, `data-account-group-heading`.
+- **Account filter (`AccountMultiSelect`, `frontend/src/components/AccountMultiSelect.tsx`):**
+  - Picks several accounts (the Transactions Accounts filter, a savings tracker's accounts
+    and a budget's accounts). The closed trigger is the same field, showing up to three
+    stacked logos of the chosen accounts and their count ("3 accounts"), or the caller's
+    empty text ("All accounts", or a muted prompt for a field that needs one).
+  - The open list is the dropdown's: the same search, Recent group (D4) and rows, each
+    with a native checkbox, and an "Only" button (named "Only <account name>") outside the
+    checkbox's label that keeps that account alone. Each type group is a fieldset whose
+    legend holds the group's checkbox ("All Debit"; partly checked when some are, and
+    scoped to the rows the search matches), its count ("2 of 4") and a collapse toggle.
+    A footer holds Clear and Done. Changes apply as they are made; the popup is not modal.
+  - An id the caller holds that is no longer offered stays chosen, as a name-only row the
+    user can clear.
+  - Desktop: the dropdown's popup. Phone: the same bottom sheet, with Clear and Done.
+  - Hooks: `data-account-select-trigger` with `data-account-multi`,
+    `data-account-multi-logos`, `data-account-multi-value`, `data-account-option`,
+    `data-account-check`, `data-account-only`, `data-account-group-check`,
+    `data-account-group-toggle`, `data-account-group-count`, `data-account-select-clear`,
+    `data-account-select-done`.
+- **Empty state (`EmptyState`, `frontend/src/components/EmptyState.tsx`):**
+  - The sentence that says what is missing (`text-base`, `body`), then one primary
+    `Button` for the next step. Left-aligned on the page, with no card chrome.
+  - Someone who cannot create here (a viewer with no account of their own, or none
+    they can add records to) sees the sentence alone.
+  - The sentence and its action arrive together: a list whose action depends on the
+    caller's accounts shows no empty state until the accounts have loaded.
+  - Used by Accounts, the Budgets and Savings lists, Recurring and the Wishlist. A
+    filter or search that matches nothing ("No accounts have this tag.", "No recurring
+    entries match") is a result, not an empty list, and keeps its own line.
+  - Hook: `data-testid="empty-state"`.
 
 ### Component inventory
 
@@ -250,13 +397,15 @@ The shared components later tickets add. Each is marked planned until its ticket
 
 | Component | Status | What it is |
 |---|---|---|
-| `Button` | planned | the four variants above, one component for every action |
+| `Button` | built | the four variants above, one component for every action: `frontend/src/components/Button.tsx` (`buttonClass` styles a link as a button) |
 | `SegmentedControl` / `Tabs` | planned | the selection rule, shared by every tab and segment |
 | `PageHeader` and `.page` | landed (STU-685) | every page's title row and container (see Page, under Spacing) |
 | `ListSheet` and `Row` | landed (STU-681) | one leaf sheet with ruled rows, figures on one right edge (see below) |
-| `StatusText` | planned | status as a dot and a word |
-| `EmptyState` | planned | an empty list's message and its one action |
-| `Icon` | planned | Phosphor Regular at 20px, `currentColor` |
+| `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
+| `EmptyState` | landed (STU-692) | an empty list's message and its one action (see above) |
+| `AccountSelect` | landed (STU-818) | the account dropdown: pick one account, with bank logos (see above) |
+| `AccountMultiSelect` | landed (STU-820) | the account filter: pick several accounts, with bank logos (see above) |
+| `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 
 ## Layout concept
 

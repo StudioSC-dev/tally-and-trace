@@ -72,6 +72,7 @@ export type {
   CashflowShortfall,
   AccountShortfall,
   WishlistPlan,
+  WishlistOutlook,
   WishlistReadiness,
   WishlistPlanItem,
   LoanKind,
@@ -91,6 +92,8 @@ export type {
   CreditStatus,
   MinimumDueRule,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDue,
   StatementDueInput,
   StatementMinimumInput,
@@ -119,6 +122,9 @@ import type {
   Category,
   DescriptionSuggestion,
   Allocation,
+  AllocationCarryOverInput,
+  BudgetPeriod,
+  BudgetTransactionPage,
   BudgetEntry,
   Transaction,
   PaginatedResponse,
@@ -147,6 +153,8 @@ import type {
   QuickBalances,
   WishlistItem,
   WishlistPlan,
+  WishlistOutlook,
+  WishlistFreeFlow,
   LoanPaymentRequest,
   LoanPrepaymentRequest,
   LoanScheduleResponse,
@@ -157,6 +165,8 @@ import type {
   CloseDayChangeInput,
   CloseDayReport,
   MinimumDuePreset,
+  StatementDatesInput,
+  StatementDatesReport,
   StatementDueInput,
   StatementMinimumInput,
   InstallmentReview,
@@ -219,11 +229,41 @@ const HOUSEHOLD_SHARE_CHANGED = [
 ] as const
 
 /** One queued save as sent: `url` relative to the API root, `idempotencyKey` on creates. */
-/** An allocation edit: a date sent as null is cleared, one left out is kept. */
-export type AllocationUpdate = Omit<Partial<Allocation>, 'target_date' | 'period_start' | 'period_end'> & {
+/** The tag id of the ranked list alone, next to the plain `Allocation` tag every allocation query shares. */
+const RANKED_TAG_ID = 'RANKED'
+
+/** `GET` and `PUT /allocations/ranked`: the caller's ranked goals in rank order. */
+export interface RankedAllocations {
+  items: Allocation[]
+}
+
+/**
+ * A new allocation, POST /allocations/. `carry_over_from` is server-managed, so it cannot be sent: a budget
+ * switches carry with `carry_over`. A limit sent as null (or left out) means none.
+ */
+export type AllocationCreate = Omit<Partial<Allocation>, 'carry_over_from'> & AllocationCarryOverInput & {
+  carry_over_from?: never
+}
+
+/**
+ * An allocation edit: a date sent as null is cleared, one left out is kept; a budget's `target_amount` sent as
+ * null clears its limit. `carry_over_from` is server-managed and cannot be sent: send `carry_over`.
+ */
+export type AllocationUpdate = Omit<Partial<Allocation>, 'target_date' | 'period_start' | 'period_end' | 'target_amount' | 'monthly_target' | 'carry_over_from'> & AllocationCarryOverInput & {
+  target_amount?: number | null
+  monthly_target?: number | null
   target_date?: string | null
   period_start?: string | null
   period_end?: string | null
+  carry_over_from?: never
+}
+
+/** GET /allocations/{id}/transactions: one window's rows (`period_start` from `getBudgetPeriods`; the current window when left out). */
+export interface BudgetTransactionsArgs {
+  id: number
+  period_start?: string
+  limit?: number
+  offset?: number
 }
 
 export interface OutboxSendArgs {
@@ -242,7 +282,7 @@ export const accountingApi = createApi({
   // A save's invalidation runs inside its own settle, so its reload is already pending
   // when the save resolves.
   invalidationBehavior: 'immediately',
-  tagTypes: ['Account', 'Category', 'Transaction', 'Allocation', 'BudgetEntry', 'Wishlist', 'Tag', 'Share', 'ReceivedShare', 'HouseholdShare', 'ReceivedHouseholdShare', 'Household', 'QuickBalances', 'Due', 'Balance'],
+  tagTypes: ['Account', 'Category', 'Transaction', 'Allocation', 'BudgetEntry', 'Wishlist', 'Tag', 'Share', 'ReceivedShare', 'HouseholdShare', 'ReceivedHouseholdShare', 'Household', 'QuickBalances', 'Due', 'Balance', 'FreeFlow'],
   endpoints: (builder) => ({
     // ── Accounts ──────────────────────────────────────────────────────────────
     // `Balance` marks the figures a transaction save moves (balances, loan schedules). A list read only
@@ -333,6 +373,21 @@ export const accountingApi = createApi({
       invalidatesTags: (_result, _error, { data }) =>
         data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
     }),
+    // Set or clear the start and close printed on one statement (STU-827). A preview (`dry_run` true)
+    // writes nothing, so it invalidates nothing. A 409 refusal is a report (`refused` true) or `{detail}`;
+    // a 422 is `{detail}`. Rows move between statements and printed dues follow, so a save
+    // invalidates what changeCloseDay does. A save sends `idempotencyKey` as `Idempotency-Key`, so a
+    // retry after a lost response replays the stored result. Owner or admin only (404 otherwise).
+    statementDates: builder.mutation<StatementDatesReport, { accountId: number; closeDate: string; data: StatementDatesInput; idempotencyKey?: string }>({
+      query: ({ accountId, closeDate, data, idempotencyKey }) => ({
+        url: `cards/${accountId}/statements/${closeDate}/dates`,
+        method: 'POST',
+        body: data,
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      }),
+      invalidatesTags: (_result, _error, { data }) =>
+        data.dry_run === false ? ['Account', 'Transaction', 'BudgetEntry', 'Allocation', 'Due', 'Household'] : [],
+    }),
     // Enter the minimum a closed statement actually shows, replacing the estimate.
     setStatementMinimum: builder.mutation<{ close_date: string; amount: number }, { accountId: number; closeDate: string; data: StatementMinimumInput }>({
       query: ({ accountId, closeDate, data }) => ({
@@ -393,15 +448,54 @@ export const accountingApi = createApi({
     }),
 
     // ── Allocations ───────────────────────────────────────────────────────────
-    getAllocations: builder.query<PaginatedResponse<Allocation>, { account_id?: number; allocation_type?: string; is_active?: boolean; limit?: number; offset?: number }>({
+    getAllocations: builder.query<PaginatedResponse<Allocation>, { account_id?: number; allocation_type?: string; is_active?: boolean; ranked?: boolean; limit?: number; offset?: number }>({
       query: (params) => ({ url: 'allocations/', params }),
       providesTags: ['Allocation'],
+    }),
+    // The caller's ranked goals, top first, never paged (STU-786). It carries its own tag as well, so a reorder can
+    // refresh this list without refreshing every other allocation query.
+    getRankedAllocations: builder.query<RankedAllocations, void>({
+      query: () => 'allocations/ranked',
+      providesTags: [{ type: 'Allocation', id: RANKED_TAG_ID }],
+    }),
+    // Sends the complete order. The list on screen changes at once. When the answer comes, success or refusal, the
+    // answer's own list is never written (it may be older than what the list now holds); a refusal puts the old
+    // order back only if the list still holds the order this save put there, and the ranked list is read again so
+    // the screen settles on what the server holds. The caller shows a refusal's reason.
+    reorderRankedAllocations: builder.mutation<RankedAllocations, number[]>({
+      query: (ids) => ({ url: 'allocations/ranked', method: 'PUT', body: { ids } }),
+      // The order decides which goal gives way, so each goal's pace and flag are read again (STU-790).
+      invalidatesTags: ['FreeFlow'],
+      async onQueryStarted(ids, { dispatch, queryFulfilled }) {
+        let before: number[] = []
+        dispatch(
+          accountingApi.util.updateQueryData('getRankedAllocations', undefined, (draft) => {
+            before = draft.items.map((item) => item.id)
+            const byId = new Map(draft.items.map((item) => [item.id, item]))
+            const ordered = ids.map((id) => byId.get(id)).filter((item): item is Allocation => item !== undefined)
+            if (ordered.length === draft.items.length) draft.items = ordered
+          }),
+        )
+        try {
+          await queryFulfilled
+        } catch {
+          dispatch(
+            accountingApi.util.updateQueryData('getRankedAllocations', undefined, (draft) => {
+              const now = draft.items.map((item) => item.id)
+              if (now.length !== ids.length || now.some((id, index) => id !== ids[index])) return
+              const byId = new Map(draft.items.map((item) => [item.id, item]))
+              draft.items = before.flatMap((id) => byId.get(id) ?? [])
+            }),
+          )
+        }
+        dispatch(accountingApi.util.invalidateTags([{ type: 'Allocation', id: RANKED_TAG_ID }]))
+      },
     }),
     getAllocation: builder.query<Allocation, number>({
       query: (id) => `allocations/${id}`,
       providesTags: ['Allocation'],
     }),
-    createAllocation: builder.mutation<Allocation, Partial<Allocation>>({
+    createAllocation: builder.mutation<Allocation, AllocationCreate>({
       query: (allocation) => ({ url: 'allocations/', method: 'POST', body: allocation }),
       invalidatesTags: ['Allocation'],
     }),
@@ -417,6 +511,16 @@ export const accountingApi = createApi({
       query: (id) => `allocations/${id}/progress`,
       providesTags: ['Allocation'],
     }),
+    // A budget's last 12 windows, newest first (STU-795). A transaction save moves their figures.
+    getBudgetPeriods: builder.query<BudgetPeriod[], number>({
+      query: (id) => `allocations/${id}/periods`,
+      providesTags: ['Allocation', 'Transaction'],
+    }),
+    // The rows one budget window counts, paged like `getTransactions` (STU-795).
+    getBudgetTransactions: builder.query<BudgetTransactionPage, BudgetTransactionsArgs>({
+      query: ({ id, ...params }) => ({ url: `allocations/${id}/transactions`, params }),
+      providesTags: ['Allocation', 'Transaction'],
+    }),
     getGoalsSummary: builder.query<GoalsSummary, void>({
       query: () => 'allocations/summary/goals',
       providesTags: ['Allocation'],
@@ -431,6 +535,8 @@ export const accountingApi = createApi({
       after?: string
       limit?: number
       offset?: number
+      /** Cursor: entries with a higher id, in id order (the page's last id). Sent without `offset`. */
+      after_id?: number
     }>({
       query: (params) => ({ url: 'budget-entries/', params }),
       providesTags: ['BudgetEntry'],
@@ -511,6 +617,15 @@ export const accountingApi = createApi({
     setInstallmentAutoPost: builder.mutation<BudgetEntry, { id: number; data: InstallmentAutoPostToggleInput }>({
       query: ({ id, data }) => ({ url: `budget-entries/${id}/auto-post`, method: 'POST', body: data }),
       invalidatesTags: ['BudgetEntry', 'Transaction', 'Account', 'Due'],
+    }),
+    // Archive a finished installment (STU-826); Unarchive brings it back and keeps it from auto-archiving.
+    archiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/archive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
+    }),
+    unarchiveBudgetEntry: builder.mutation<BudgetEntry, number>({
+      query: (id) => ({ url: `budget-entries/${id}/unarchive`, method: 'POST' }),
+      invalidatesTags: ['BudgetEntry'],
     }),
     // Settlement of a cash entry (autopay or manual): what turning it on would post, and the toggle. On posts
     // each missed occurrence on its own day, so it invalidates what a posting does.
@@ -723,7 +838,8 @@ export const accountingApi = createApi({
     // The backend's projection in one call (available cash, payables, closings).
     getDashboardSnapshot: builder.query<DashboardSnapshot, { tag?: number } | void>({
       query: (params) => ({ url: 'dashboard/snapshot', params: params ?? {} }),
-      providesTags: ['Account', 'BudgetEntry', 'Transaction', 'Allocation'],
+      // `wishlist_next_up` dates the top three wishlist items from free flow, so a wishlist write or a reorder refreshes it (STU-791).
+      providesTags: ['Account', 'BudgetEntry', 'Transaction', 'Allocation', 'Wishlist', 'FreeFlow'],
     }),
 
     // The Transactions page's Due card in one request (docs/dashboard-due.md): the snapshot's due
@@ -895,7 +1011,18 @@ export const accountingApi = createApi({
     }),
     getWishlistPlan: builder.query<WishlistPlan, void>({
       query: () => 'wishlist/plan',
-      providesTags: ['Wishlist', 'BudgetEntry'],
+      // Dated from free flow, which reads accounts, transactions and savings goals (STU-791).
+      providesTags: ['Wishlist', 'BudgetEntry', 'Allocation', 'Account', 'Transaction', 'FreeFlow'],
+    }),
+    // Each goal's monthly pace and underfunded flag, and the notes. Allocation writes and reorders refresh it (STU-790).
+    getWishlistFreeFlow: builder.query<WishlistFreeFlow, void>({
+      query: () => 'wishlist/free-flow',
+      providesTags: ['Allocation', 'FreeFlow', 'Account', 'Transaction', 'Wishlist'],
+    }),
+    // The outlook reads the recurring entries, the forecast and the card's credit, so those writes refresh it.
+    getWishlistOutlook: builder.query<WishlistOutlook, number>({
+      query: (id) => `wishlist/${id}/outlook`,
+      providesTags: ['Wishlist', 'BudgetEntry', 'Account', 'Allocation', 'Transaction', 'FreeFlow'],
     }),
     createWishlistItem: builder.mutation<WishlistItem, Partial<WishlistItem>>({
       query: (body) => ({ url: 'wishlist/', method: 'POST', body }),
@@ -903,7 +1030,12 @@ export const accountingApi = createApi({
     }),
     updateWishlistItem: builder.mutation<WishlistItem, { id: number; data: Partial<WishlistItem> }>({
       query: ({ id, data }) => ({ url: `wishlist/${id}`, method: 'PUT', body: data }),
-      invalidatesTags: ['Wishlist'],
+      // Marking an installment item purchased, or changing the plan, card or months of a purchased one, creates or
+      // changes a card installment (a recurring entry) that shows in Due and the card's credit.
+      invalidatesTags: (_result, _error, { data }) =>
+        data.is_purchased !== undefined || data.payment_plan !== undefined || data.account_id !== undefined || data.installment_months !== undefined
+          ? ['Wishlist', 'BudgetEntry', 'Due', 'Account']
+          : ['Wishlist'],
     }),
     deleteWishlistItem: builder.mutation<void, number>({
       query: (id) => ({ url: `wishlist/${id}`, method: 'DELETE' }),
@@ -929,6 +1061,7 @@ export const {
   useGetCardCreditQuery,
   usePayCardMutation,
   useChangeCloseDayMutation,
+  useStatementDatesMutation,
   useSetStatementMinimumMutation,
   useClearStatementMinimumMutation,
   useSetStatementDueMutation,
@@ -946,11 +1079,16 @@ export const {
   // Allocation hooks
   useGetAllocationsQuery,
   useLazyGetAllocationsQuery,
+  useLazyGetAllocationQuery,
+  useGetRankedAllocationsQuery,
+  useReorderRankedAllocationsMutation,
   useGetAllocationQuery,
   useCreateAllocationMutation,
   useUpdateAllocationMutation,
   useDeleteAllocationMutation,
   useGetAllocationProgressQuery,
+  useGetBudgetPeriodsQuery,
+  useGetBudgetTransactionsQuery,
   useGetGoalsSummaryQuery,
 
   // Budget entry hooks
@@ -976,6 +1114,8 @@ export const {
   useReviewInstallmentMutation,
   useReviewInstallmentsMutation,
   useSetInstallmentAutoPostMutation,
+  useArchiveBudgetEntryMutation,
+  useUnarchiveBudgetEntryMutation,
   useGetEntryAutoPostPreviewQuery,
   useLazyGetEntryAutoPostPreviewQuery,
   useSetEntryAutoPostMutation,
@@ -1039,6 +1179,8 @@ export const {
   // Wishlist hooks
   useGetWishlistQuery,
   useGetWishlistPlanQuery,
+  useGetWishlistOutlookQuery,
+  useGetWishlistFreeFlowQuery,
   useCreateWishlistItemMutation,
   useUpdateWishlistItemMutation,
   useDeleteWishlistItemMutation,

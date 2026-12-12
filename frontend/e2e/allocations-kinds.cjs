@@ -15,13 +15,17 @@
 //   (f) a card installment added from the form shows "Charged monthly on each
 //       statement close" instead of the cadence and day pickers, previews the
 //       closes, and an off-close date is saved on its statement's close
+//   (g) STU-799: a section's controls and indicators on the real API: Streaming (due in 5 days) shows
+//       "Due in 5 days", the installment dated yesterday shows "Overdue", Salary (8 days out) shows
+//       neither, the shared divider has no status control, and a section sorts by amount in both directions
 //
 // The seeded card closes on yesterday's day of the month, so the seeded
 // installment dated yesterday is already on its close (a card installment is
 // stored on the statement close).
 //
-// Usage: node frontend/e2e/allocations-kinds.cjs [a|b|c|d|e|f]
+// Usage: node frontend/e2e/allocations-kinds.cjs [a|b|c|d|e|f|g]
 const { startLocalStack } = require('./_local_stack.cjs')
+const { pick } = require('./_picker.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -140,10 +144,10 @@ const cardNamed = (page, key, name) =>
 const editForm = (page) => page.getByLabel('Close allocation modal')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 
-/** The text after "Next " in a card. */
+/** The text after "Next " in a card, without the relative day that follows it after " · " (STU-689). */
 async function nextOf(card) {
   const text = await card.getByText(/^Next /).first().innerText()
-  return text.replace(/^Next /, '').trim()
+  return text.replace(/^Next /, '').replace(/ · .*$/, '').trim()
 }
 
 /** One owner with a subscription, an installment, a cash expense, a bill and an income. */
@@ -232,14 +236,14 @@ async function markPaidInstallment(browser) {
   await ctx.close()
 }
 
-/** Fills the Add Recurring Entry form for a card expense. */
+/** Fills the Add recurring entry form for a card expense. */
 async function fillForm(page, { name, amount, cardName, category }) {
-  await page.getByRole('button', { name: 'Add Recurring Entry' }).click()
+  await page.getByRole('button', { name: 'Add recurring entry' }).click()
   await editForm(page).waitFor()
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save Recurring Entry' }) })
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
   await form.locator('input[type="text"]').first().fill(name)
   await form.locator('input[type="number"]').first().fill(String(amount))
-  await form.locator('select').filter({ has: page.locator('option', { hasText: 'Select account' }) }).selectOption({ label: cardName })
+  await pick(form.locator('[data-account-select-trigger][data-field="account_id"]'), cardName)
   if (category) {
     await form.locator('select').filter({ has: page.locator('option', { hasText: 'Uncategorized' }) }).selectOption({ label: category })
   }
@@ -259,7 +263,7 @@ async function automaticUtilities(browser) {
   check('(c) open-ended options', await kind.locator('option').allInnerTexts(), [
     'Automatic (Utilities to bill)', 'Subscription', 'Bill',
   ])
-  await form.getByRole('button', { name: 'Save Recurring Entry' }).click()
+  await form.getByRole('button', { name: 'Save recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
   check('(c) Water is under bills', await cardNamed(page, 'bill', 'Water').count(), 1)
@@ -277,12 +281,12 @@ async function cappedBill(browser) {
 
   await cardNamed(page, 'installment', 'Phone plan').click()
   await editForm(page).waitFor()
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update Recurring Entry' }) })
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   const kind = form.getByTestId('recurring-kind')
   check('(d) capped options', await kind.locator('option').allInnerTexts(), ['Installment', 'Bill (amount varies)'])
   check('(d) opens on Installment', await kind.inputValue(), 'installment')
   await kind.selectOption('bill')
-  await form.getByRole('button', { name: 'Update Recurring Entry' }).click()
+  await form.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
   check('(d) Phone plan moved to bills', await cardNamed(page, 'bill', 'Phone plan').count(), 1)
@@ -290,11 +294,11 @@ async function cappedBill(browser) {
 
   await cardNamed(page, 'bill', 'Phone plan').click()
   await editForm(page).waitFor()
-  const again = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update Recurring Entry' }) })
+  const again = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   const kindAgain = again.getByTestId('recurring-kind')
   check('(d) reopens on Bill', await kindAgain.inputValue(), 'bill')
   await kindAgain.selectOption('installment')
-  await again.getByRole('button', { name: 'Update Recurring Entry' }).click()
+  await again.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
   check('(d) Phone plan is back under installments', await cardNamed(page, 'installment', 'Phone plan').count(), 1)
@@ -325,7 +329,7 @@ async function chargedOnClose(browser) {
   check('(f) no day picker', await form.locator('select[data-field="day"]').count(), 0)
   const preview = await form.getByTestId('schedule-preview').innerText()
   check('(f) the preview starts on the close', preview.includes(`Next: ${fmt(expected)}, ${fmt(addMonths(expected, 1, closeDay))}`), true)
-  await form.getByRole('button', { name: 'Save Recurring Entry' }).click()
+  await form.getByRole('button', { name: 'Save recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
   const list = await get(me.token, '/budget-entries/?limit=200')
@@ -337,10 +341,10 @@ async function chargedOnClose(browser) {
   // Reopened, the saved installment shows the same note, and a rename saves.
   await cardNamed(page, 'installment', 'Tablet plan').click()
   await editForm(page).waitFor()
-  const edit = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update Recurring Entry' }) })
+  const edit = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   check('(f) the edit shows the note', await edit.getByTestId('installment-close-note').count(), 1)
   await edit.locator('input[type="text"]').first().fill('Tablet plan renamed')
-  await edit.getByRole('button', { name: 'Update Recurring Entry' }).click()
+  await edit.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
   check('(f) the rename saved', await cardNamed(page, 'installment', 'Tablet plan renamed').count(), 1)
@@ -376,6 +380,33 @@ async function viewer(browser) {
   await ctx.close()
 }
 
+async function sectionControls(browser) {
+  console.log('(g) due indicators and section controls')
+  const owner = await makeUser('g-owner')
+  const me = await makeUser('g-me')
+  await seed(me)
+  const theirBank = await checking(owner, 'Their joint')
+  await entry(owner, { name: 'Their rent', amount: 9000, account_id: theirBank.id, next_occurrence: wire(addDays(manilaToday(), 4)) })
+  await post(owner.token, `/accounts/${theirBank.id}/shares`, { email: me.email, role: 'viewer' })
+  // A second cash expense so the section has two amounts to sort.
+  await entry(me, { name: 'Pool', amount: 100, account_id: (await checking(me, 'g Cash')).id, next_occurrence: wire(addDays(manilaToday(), 30)) })
+  const { ctx, page } = await newPage(browser)
+  await uiLogin(page, me)
+  await openAllocations(page)
+  const indicator = (key, name) => cardNamed(page, key, name).getByTestId('due-indicator')
+  check('(g) Streaming is due in 5 days', (await indicator('subscription', 'Streaming').innerText()).trim(), 'Due in 5 days')
+  check('(g) the installment dated yesterday is Overdue', (await indicator('installment', 'Phone plan').innerText()).trim(), 'Overdue')
+  check('(g) Salary, 8 days out, has no indicator', await indicator('other', 'Salary').count(), 0)
+  check('(g) the shared divider has no status control', await page.getByTestId('shared-status').count(), 0)
+  check('(g) a full section has a status control', await page.getByTestId('cash-status').count(), 1)
+  const titles = async () => (await section(page, 'cash').locator('[data-row-title]').allInnerTexts()).map((t) => t.trim())
+  await page.getByTestId('cash-sort').selectOption('amount')
+  check('(g) sorted by amount, ascending', await titles(), ['Pool', 'Gym'])
+  await page.getByTestId('cash-direction').getByRole('button', { name: 'Descending', exact: true }).click()
+  check('(g) sorted by amount, descending', await titles(), ['Gym', 'Pool'])
+  await ctx.close()
+}
+
 ;(async () => {
   stack = await startLocalStack()
   API = `${stack.apiUrl}/api/v1`
@@ -387,6 +418,7 @@ async function viewer(browser) {
   if (run('d')) await cappedBill(browser)
   if (run('e')) await viewer(browser)
   if (run('f')) await chargedOnClose(browser)
+  if (run('g')) await sectionControls(browser)
   await browser.close()
   stack.stop()
   console.log(`\nRESULT: ${pass}/${total} assertions passed`)

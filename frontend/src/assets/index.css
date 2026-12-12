@@ -98,6 +98,13 @@
   --scrim: 12 19 15;
 
   /*
+    Account mark tiles (STU-815): a bank's logo sits on a white tile in both themes, so it reads in its owner's own
+    colours; the cash icon sits on the gutter tone, which follows the theme.
+  */
+  --logo-tile: 255 255 255; /* #FFFFFF, both themes */
+  --cash-tile: var(--sunken);
+
+  /*
     Tag and category swatches, then chart colours. Components use these instead of a raw
     hex. Each swatch carries `ink` text at 4.5:1 or more in its own theme (the tag chip),
     so a swatch is a tint, light on the pad and deep in the dark. Swatches 1..8 are the old
@@ -303,20 +310,67 @@ body {
   }
 
   /*
-    Buttons take radius-sm and are either spine-filled or outlined. Primary is
-    the spine green with leaf text, and inverts on hover — the fill drops out,
-    the outline stays put, so the footprint never shifts.
+    The Button component (docs/design-system.md, "Button"). `Button` and
+    `buttonClass` in components/Button.tsx are the only places that set these
+    classes. `.button` is the shared footprint: radius-sm, a 1px border (clear
+    unless the variant colours it, so every variant keeps the same height), the
+    text size and padding. Callers set layout with utilities, which win over
+    this layer. Each variant sets only colour and weight.
   */
-  .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-accent bg-accent px-4 py-2 text-sm text-on-accent transition-colors duration-200 hover:bg-transparent hover:text-accent;
+  .button {
+    @apply focus-ring inline-flex items-center justify-center gap-2 rounded-sm border border-transparent bg-transparent px-4 py-2 text-sm;
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease);
   }
 
-  .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-line-strong px-4 py-2 text-sm text-ink transition-colors duration-200 hover:border-ink hover:bg-sunken;
+  .button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 
-  .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-danger px-4 py-2 text-sm text-danger transition-colors duration-200 hover:bg-danger hover:text-paper;
+  /* Primary: the spine fill with leaf text, 600. Hover drops the fill and keeps the outline, so the footprint holds. */
+  .button-primary {
+    border-color: rgb(var(--accent));
+    background-color: rgb(var(--accent));
+    color: rgb(var(--on-accent));
+    font-weight: 600;
+  }
+
+  .button-primary:hover:not(:disabled) {
+    background-color: transparent;
+    color: rgb(var(--accent));
+  }
+
+  /* Secondary: transparent, a line-strong outline, ink text. */
+  .button-secondary {
+    border-color: rgb(var(--line-strong));
+    color: rgb(var(--ink));
+  }
+
+  .button-secondary:hover:not(:disabled) {
+    border-color: rgb(var(--ink));
+    background-color: rgb(var(--sunken));
+  }
+
+  /* Quiet: text only. */
+  .button-quiet {
+    color: rgb(var(--ink));
+  }
+
+  .button-quiet:hover:not(:disabled) {
+    background-color: rgb(var(--sunken));
+  }
+
+  /* Danger: the red-pencil outline and text. */
+  .button-danger {
+    border-color: rgb(var(--danger));
+    color: rgb(var(--danger));
+  }
+
+  .button-danger:hover:not(:disabled) {
+    background-color: rgb(var(--danger));
+    color: rgb(var(--paper));
   }
 
   /*
@@ -345,14 +399,15 @@ body {
 
   /*
     Panels separate by tone and hairline, not by shadow: --surface is lighter
-    than --paper, so a border is enough. radius-md and no shadow.
+    than --paper, so a border is enough. radius-md and no shadow. A panel does
+    not move or change on hover: motion answers an action.
   */
   .card {
-    @apply rounded-md border border-line bg-surface transition-colors duration-200 hover:border-line-strong;
+    @apply rounded-md border border-line bg-surface;
   }
 
   .stat-card {
-    @apply rounded-md border border-line bg-surface p-4 transition-colors duration-200 hover:border-line-strong sm:p-6;
+    @apply rounded-md border border-line bg-surface p-4 sm:p-6;
   }
 
   .stat-value {
@@ -369,7 +424,7 @@ body {
   */
   .input-field,
   .select-field {
-    @apply block w-full border-b border-line bg-transparent px-0 py-2 text-ink transition-colors placeholder:text-muted focus:border-ink focus:outline-none;
+    @apply block w-full border-b border-line bg-transparent px-0 py-2 text-ink transition-colors placeholder:text-muted focus:border-ink;
   }
 
   /*
@@ -457,6 +512,21 @@ body {
     @apply text-danger;
   }
 
+  /*
+    StatusText (components/StatusText.tsx): a state as a dot and a word, 13px 500
+    in the status colour, no fill. The dot takes the word's colour.
+  */
+  .status-text {
+    display: inline-flex;
+    flex-shrink: 0; /* a status word is never squeezed or cut, even as a flex item */
+    align-items: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    background-color: transparent;
+  }
+
   /* Kept as class names so the sweep can migrate call sites incrementally. */
   .badge-success {
     @apply badge text-ok;
@@ -475,8 +545,58 @@ body {
     @apply h-8 w-8 animate-spin rounded-full border-2 border-line border-t-ink;
   }
 
+  /*
+    Keyboard focus: a 2px accent outline, offset from the control. Only on
+    :focus-visible, so a mouse click leaves no ring. The base rule at the end of
+    this file gives every control the same ring; this class keeps it on the
+    shared components that name it.
+  */
   .focus-ring {
-    @apply focus:outline-2 focus:outline-offset-2 focus:outline-ink;
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+
+  /*
+    A row that opens its record (Row's `onOpen`): the title is the one control
+    that opens it, and its hit area stretches over the row, so a click anywhere
+    else on the row opens the record too. The row's own controls sit above that
+    area (positioned, later in the row), so each one does only its own job.
+    Nothing is drawn: the area is empty and clear.
+  */
+  .row-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  :where(.row-opener) :where(button, a, input, select, textarea, summary):not(.row-open) {
+    position: relative;
+  }
+
+  /*
+    The tag line is positioned too (its ruler measures inside it), which would lift
+    its chips above the area: it lets the pointer through, and only its "+N" takes it.
+  */
+  :where(.row-opener) .row-tags {
+    pointer-events: none;
+  }
+
+  :where(.row-opener) .row-tags :where(button) {
+    pointer-events: auto;
+  }
+
+  /*
+    A figure with hover text (`title`, DueRowAmount) is lifted above the area
+    too, so the pointer reaches it and the browser shows its text; a click on it
+    calls the row's opener itself. Tab reaches it, and keyboard focus shows the
+    same text under it, since a browser shows `title` only on hover.
+  */
+  .row-tip {
+    position: relative;
+  }
+
+  .row-tip:focus-visible::after {
+    content: attr(title);
+    @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
   }
 
   /*
@@ -511,6 +631,15 @@ body {
   }
 
   /*
+    The account dropdown's active option (the one Enter picks, STU-818): an
+    accent outline inside the row, so a selected row keeps its leaf and spine.
+  */
+  .account-option.is-active {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: -2px;
+  }
+
+  /*
     A colour swatch (the Settings colour pickers) keeps its own fill, so its
     selection is a ring in the ink token rather than the leaf and spine.
   */
@@ -523,6 +652,51 @@ body {
 
   .swatch.is-selected {
     border-color: rgb(var(--ink));
+  }
+
+  /*
+    Account marks (STU-815): a bank's logo on its white tile, or the cash icon on the cash tile,
+    beside an account's name. A tile has a fixed size and one rule; a logo is contained in it with
+    its shape kept. `card` (72 by 28) sits on account cards and headers; `meta` (44 by 16) fits a
+    16px meta line, so a row or tile never grows. The cash icon keeps its 20px and is centred: on a
+    `meta` tile its blank edges pass the tile's, never its glyph.
+  */
+  .account-mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgb(var(--line));
+    border-radius: var(--radius-sm);
+    vertical-align: top;
+  }
+
+  .account-mark-card {
+    width: 4.5rem;
+    height: 1.75rem;
+    padding: 0.125rem 0.3125rem;
+  }
+
+  .account-mark-meta {
+    width: 2.75rem;
+    height: 1rem;
+    padding: 0 0.125rem;
+  }
+
+  .account-mark-bank {
+    background-color: rgb(var(--logo-tile));
+  }
+
+  .account-mark-cash {
+    background-color: rgb(var(--cash-tile));
+    color: rgb(var(--accent));
+  }
+
+  .account-mark img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 }
 
@@ -553,19 +727,63 @@ body {
 }
 
 /* ── Animations ───────────────────────────────────────────────────────────── */
+/*
+  Motion answers an action (docs/design-system.md, "Motion"): an opacity fade at
+  dur-base, no slide. Nothing on the page uses it on load.
+*/
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .fade-in {
-  animation: fadeIn 0.3s ease-out;
+  animation: fadeIn var(--dur-base) var(--ease);
+}
+
+/*
+  Reduced motion: every animation and transition takes 1ms and runs once, and
+  smooth scrolling stops. A spinner does not turn at all (the Spinner component
+  already sets motion-reduce:animate-none; the bare animate-spin rings follow).
+*/
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-spin,
+  .loading-spinner {
+    animation: none !important;
+  }
+}
+
+/* ── Keyboard focus ───────────────────────────────────────────────────────── */
+/*
+  Every control shows the same keyboard ring: a 2px accent outline, 2px off the
+  control, on :focus-visible only, so a mouse click shows none. Outside @layer
+  and after the utilities, so a `focus:outline-none` utility cannot hide it.
+  A tabindex of -1 is a focus target for script (a dialog panel, <main>), not a
+  Tab stop, so it is left out.
+*/
+:is(button, a, input, select, textarea, summary, [role='tab'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/*
+  On the spine band the accent is the band's own colour in the light theme, so a
+  ring in on-spine sits inside the outline there and keeps the focus visible.
+*/
+.spine :is(button, a, input, select, textarea, summary, [role='tab'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--on-spine));
 }
 
 /* ── Touch devices ────────────────────────────────────────────────────────── */
@@ -586,6 +804,41 @@ body {
   select,
   textarea {
     font-size: 16px;
+  }
+}
+
+/*
+  Touch targets (docs/design-system.md rule 9): on a coarse pointer every control a finger taps is at least 44px
+  tall and wide. The shared controls carry the floor: `.button` (Button and `buttonClass`), `.seg` (Segment,
+  SegmentedControl, Tabs and the pager), the underlined fields, and `.tap-target` for a link used as an action or
+  an icon button. Outside @layer, so it wins over a caller's size utilities (`min-h-6`, `py-1`). Desktop density
+  does not change: a mouse is a fine pointer.
+
+  A row on a ListSheet keeps its pitch (rule 6, "Ledger and Row"): its controls reach 2px into the row's padding,
+  and its "+N" tag button reaches 10px above and below the title line, inside the tag strip's own padding (the
+  strip clips its chips, and a clipped target cannot be hit).
+*/
+@media (pointer: coarse) {
+  .button,
+  .seg,
+  .tap-target,
+  .input-field,
+  .select-field {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .row-actions {
+    margin-block: -2px;
+  }
+
+  .row-tags {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+
+  .row-more {
+    margin-block: -10px;
   }
 }
 

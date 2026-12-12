@@ -18,6 +18,7 @@ import {
   skippedNotice,
   statementCloseDay,
   statementCycleClose,
+  statementUsualClose,
 } from './markPaid'
 
 const card24 = { billing_cycle_start: 24 }
@@ -469,5 +470,43 @@ describe('the first walked occurrence', () => {
     expect(noOccurrenceReason(done)).toBe('Every occurrence of this entry is already recorded.')
     expect(noOccurrenceReason(semi('2029-06-20T00:00:00Z'))).toBe('Its next occurrence, Jul 1st, 2029, is too far ahead to record yet.')
     expect(noOccurrenceReason(undefined)).toBe('This entry has no occurrence left to record.')
+  })
+})
+
+// The owner's card: usual close day 2, with Jul closing Jul 1 and Oct closing Oct 3.
+const cardPrinted = {
+  billing_cycle_start: 2,
+  statement_closes: [
+    { month: '2026-07', close: '2026-07-01' },
+    { month: '2026-10', close: '2026-10-03' },
+  ],
+}
+
+describe('printed statement closes', () => {
+  it('statementCycleClose follows an override', () => {
+    expect(statementCycleClose(cardPrinted, '2026-10-03')).toBe('2026-10-03')
+    expect(statementCycleClose(cardPrinted, '2026-10-04')).toBe('2026-11-02')
+    expect(statementCycleClose(cardPrinted, '2026-07-02')).toBe('2026-08-02')
+    expect(statementCycleClose(cardPrinted, '2026-07-01')).toBe('2026-07-01')
+    expect(statementCycleClose(cardPrinted, '2026-09-10')).toBe('2026-10-03')
+    expect(statementCycleClose({ ...cardPrinted, statement_closes: null }, '2026-10-03')).toBe('2026-11-02')
+  })
+
+  it('statementUsualClose ignores overrides and statementCloseDay stays the usual day', () => {
+    expect(statementUsualClose(cardPrinted, '2026-10-03')).toBe('2026-11-02')
+    expect(statementUsualClose(cardPrinted, '2026-09-10')).toBe('2026-10-02')
+    expect(statementCloseDay(cardPrinted)).toBe(2)
+  })
+
+  it('sameStatementCycle follows the actual close', () => {
+    expect(sameStatementCycle(cardPrinted, '2026-10-02', '2026-10-03')).toBe(true)
+    expect(sameStatementCycle(cardPrinted, '2026-10-03', '2026-10-04')).toBe(false)
+  })
+
+  it('postedCycleHint names the actual close', () => {
+    expect(postedCycleHint(cardPrinted, '2026-10-01', '2026-10-04')).toBe(
+      'This puts it on the statement closing Nov 2nd, 2026, not the one closing Oct 3rd, 2026.',
+    )
+    expect(postedCycleHint(cardPrinted, '2026-10-01', '2026-10-03')).toBeNull()
   })
 })

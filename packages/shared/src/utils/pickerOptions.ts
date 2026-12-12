@@ -1,4 +1,5 @@
-import type { Account, Category, CategoryKind } from '../types/api'
+import { BANKS } from '../types/api'
+import type { Account, AccountType, Bank, CardNetwork, Category, CategoryKind } from '../types/api'
 import { ACCOUNT_SECTIONS, groupAccounts } from './accountGroups'
 import { categoryKindOf, categoryOptionLabel } from './categories'
 
@@ -10,6 +11,14 @@ export interface PickerOption {
   label: string
   /** Secondary text, the currency for accounts. */
   hint?: string
+  /** The bank whose logo an account option shows: null for none, and always for cash. */
+  bank?: Bank | null
+  /** A credit card's network, whose logo its option shows: null for none, and for any other account. */
+  cardNetwork?: CardNetwork | null
+  /** The account's type, on an account option. */
+  accountType?: AccountType
+  /** The option's second line: the bank and the type ("BDO · Savings"), or the type alone. */
+  detail?: string
 }
 
 export interface PickerGroup {
@@ -27,7 +36,39 @@ export const QUICK_LIMIT = 5
 /** Most recent ids kept per list. */
 export const RECENT_MAX = 8
 
-type PickerAccount = Pick<Account, 'id' | 'name' | 'currency' | 'account_type' | 'my_role' | 'is_shared'>
+type PickerAccount = Pick<Account, 'id' | 'name' | 'currency' | 'account_type' | 'my_role' | 'is_shared' | 'bank' | 'card_network'>
+
+/** Each account type as an account option's second line names it. */
+export const ACCOUNT_TYPE_LABELS: Readonly<Record<AccountType, string>> = {
+  checking: 'Checking',
+  savings: 'Savings',
+  credit: 'Credit card',
+  e_wallet: 'E-wallet',
+  cash: 'Cash',
+  loan: 'Loan',
+}
+
+const BANK_NAMES = new Map(BANKS.map(({ key, name }) => [key, name] as const))
+
+/** A bank's display name. */
+const bankDisplayName = (bank: Bank): string => BANK_NAMES.get(bank) ?? bank
+
+/** An account as a picker option: its name, currency, shown bank and network, type and second line. */
+function accountOption(a: PickerAccount): PickerOption {
+  // Cash has no bank, and only a credit card has a network: as the account marks show them.
+  const bank = a.account_type === 'cash' ? null : (a.bank ?? null)
+  const cardNetwork = a.account_type === 'credit' ? (a.card_network ?? null) : null
+  const type = ACCOUNT_TYPE_LABELS[a.account_type]
+  return {
+    id: a.id,
+    label: a.name,
+    hint: a.currency,
+    bank,
+    cardNetwork,
+    accountType: a.account_type,
+    detail: bank === null ? type : `${bankDisplayName(bank)} · ${type}`,
+  }
+}
 
 const byName = (a: { name: string; id: number }, b: { name: string; id: number }): number =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id - b.id
@@ -35,7 +76,8 @@ const byName = (a: { name: string; id: number }, b: { name: string; id: number }
 /**
  * Accounts as picker groups: one group per type in `ACCOUNT_GROUPS` order, then a nested
  * "Shared" group holding the same type groups, present only when shared accounts exist.
- * Empty groups are left out and options are sorted by name.
+ * Empty groups are left out and options are sorted by name. Each option carries the
+ * account's bank (none for cash), a credit card's network, its type and its second line.
  */
 export function accountPickerGroups(accounts: readonly PickerAccount[]): PickerGroup[] {
   const out: PickerGroup[] = []
@@ -43,9 +85,7 @@ export function accountPickerGroups(accounts: readonly PickerAccount[]): PickerG
     const typeGroups: PickerGroup[] = section.groups.map((g) => ({
       key: section.section === 'individual' ? g.group : `${section.section}:${g.group}`,
       label: g.label,
-      options: [...g.accounts]
-        .sort(byName)
-        .map((a) => ({ id: a.id, label: a.name, hint: a.currency })),
+      options: [...g.accounts].sort(byName).map(accountOption),
     }))
     if (section.section === 'individual') {
       out.push(...typeGroups)
@@ -152,6 +192,20 @@ export function quickPicks(
   return out
 }
 
+/**
+ * The ids a pick-one list's "Recent" group heads it with: the quick-pick order (selected,
+ * then recents, then the pinned id) without the group-order fill, so an id appears only
+ * when it is selected, recent or pinned and is an option. Capped at `limit` (a selected id
+ * always shows). Empty when there are `FLAT_LIMIT` options or fewer.
+ */
+export function recentPicks(groups: readonly PickerGroup[], input: QuickPickInput = {}): PickerId[] {
+  const quick = quickPicks(groups, input)
+  if (quick === null) return []
+  const { selected = [], recentIds = [], pinnedId } = input
+  const sources = new Set<PickerId>([...selected, ...recentIds, ...(pinnedId === undefined ? [] : [pinnedId])])
+  return quick.filter((id) => sources.has(id))
+}
+
 const fold = (s: string): string =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').trim()
 
@@ -162,8 +216,9 @@ export interface FilteredPickerGroups {
 }
 
 /**
- * Keeps options whose label contains the query, ignoring case and accents. Empty groups
- * are dropped, nested ones included. An empty query returns the groups unchanged.
+ * Keeps options whose label or bank name contains the query, ignoring case and accents.
+ * Empty groups are dropped, nested ones included. An empty query returns the groups
+ * unchanged.
  */
 export function filterPickerGroups(
   groups: readonly PickerGroup[],
@@ -175,7 +230,9 @@ export function filterPickerGroups(
   const walk = (list: readonly PickerGroup[]): PickerGroup[] => {
     const out: PickerGroup[] = []
     for (const g of list) {
-      const options = g.options.filter((o) => fold(o.label).includes(q))
+      const options = g.options.filter(
+        (o) => fold(o.label).includes(q) || (o.bank != null && fold(bankDisplayName(o.bank)).includes(q)),
+      )
       const children = g.children ? walk(g.children) : undefined
       count += options.length
       if (options.length > 0 || (children !== undefined && children.length > 0)) {
@@ -201,4 +258,50 @@ export function stepPickerRow(index: number, key: 'ArrowDown' | 'ArrowUp', count
   if (count <= 0) return -1
   if (key === 'ArrowDown') return Math.min(Math.max(index, -1) + 1, count - 1)
   return Math.max(Math.min(index, count) - 1, -1)
+}
+
+/** An option's accessible name, and its ordinal among options that would otherwise share it. */
+export interface PickerOptionName {
+  name: string
+  /** 1, 2, ... by id order when another option in the list has the same name; else null. */
+  ordinal: number | null
+}
+
+/** An option's name before ordinals: its label, bank, type and currency ("Platinum, BDO, credit card, PHP"). */
+function baseOptionName(o: PickerOption): string {
+  return [
+    o.label,
+    o.bank != null ? bankDisplayName(o.bank) : undefined,
+    o.accountType !== undefined ? ACCOUNT_TYPE_LABELS[o.accountType].toLocaleLowerCase('en') : undefined,
+    o.hint,
+  ]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(', ')
+}
+
+const byPickerId = (a: PickerId, b: PickerId): number =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'en')
+
+/**
+ * Each option's accessible name in one list: its label, bank, type and currency. Options
+ * that still share a name get an ordinal ("(1)", "(2)") by id order, added to the name.
+ * An option listed twice (under Recent and its group) is one option.
+ */
+export function pickerOptionNames(groups: readonly PickerGroup[]): Map<PickerId, PickerOptionName> {
+  const unique = new Map<PickerId, PickerOption>()
+  for (const o of flatten(groups)) if (!unique.has(o.id)) unique.set(o.id, o)
+  const byName = new Map<string, PickerId[]>()
+  for (const o of unique.values()) {
+    const base = baseOptionName(o)
+    byName.set(base, [...(byName.get(base) ?? []), o.id])
+  }
+  const out = new Map<PickerId, PickerOptionName>()
+  for (const [base, ids] of byName) {
+    if (ids.length === 1) {
+      out.set(ids[0], { name: base, ordinal: null })
+      continue
+    }
+    ;[...ids].sort(byPickerId).forEach((id, i) => out.set(id, { name: `${base} (${i + 1})`, ordinal: i + 1 }))
+  }
+  return out
 }

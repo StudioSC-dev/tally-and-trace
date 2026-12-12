@@ -1318,6 +1318,37 @@ def test_a_payment_into_a_loan_the_caller_cannot_access_is_a_neutral_payment(
     assert ("Secret car loan" in json.dumps(events, default=str)) == bool(rest)
 
 
+# STU-807: a hidden loan payment names no destination. Every event paying a loan
+# the caller cannot access stays a limited event of exactly its public shape: no
+# ``source_id`` and no ``to_account``, in the pooled timeline and every currency row.
+HIDDEN_LIMITED_KEYS = {"view", "public_id", "date", "original_date", "overdue", "display_name",
+                       "face_amount", "cash_delta", "currency", "account", "kind",
+                       "running_balance"}
+
+
+@pytest.mark.parametrize("how", ["planned", "recurring", "derived"])
+def test_hidden_loan_payment_omits_source_and_destination(db, user, other, how):
+    from app.models.account import AccountType
+    from app.services.forecast import timeline_by_currency
+    from app.tests.conftest import fx_rates
+
+    payer_bank = _account(db, other, "Payer bank", AccountType.CHECKING, "1000")
+    loan = _loan(db, user, payer_bank)
+    if how == "planned":
+        _transfer(db, other, payer_bank, loan, "8000", datetime(2026, 10, 4))
+    elif how == "recurring":
+        _recurring(db, other, payer_bank, loan, "8000", datetime(2026, 10, 4))
+
+    body = timeline_by_currency(db, other.id, days=20, reference=REF, fx=fx_rates())
+    (row,) = body["by_currency"]
+    for events in (body["events"], row["events"]):
+        assert [(e["display_name"], e["kind"], e["cash_delta"]) for e in events] == [
+            ("Loan payment", "loan_payment", -8000.0)]
+        (paid,) = events
+        assert set(paid) == HIDDEN_LIMITED_KEYS
+        assert "source_id" not in paid and "to_account" not in paid
+
+
 # --- round-5 audit fixes -------------------------------------------------------
 
 def test_posting_a_legacy_planned_transfer_into_a_loan_settles_its_due_date(db, user):

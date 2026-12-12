@@ -17,10 +17,23 @@ declare module 'node:fs' {
   const fs: {
     existsSync(p: string): boolean
     readFileSync(p: string, encoding: 'utf8'): string
+    readFileSync(p: string): Buffer
     readdirSync(p: string, options: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]
+    readdirSync(p: string): string[]
     writeFileSync(p: string, data: string): void
   }
   export default fs
+}
+
+declare module 'node:crypto' {
+  interface Hash {
+    update(data: Uint8Array | string): Hash
+    digest(encoding: 'hex'): string
+  }
+  const crypto: {
+    createHash(algorithm: 'sha1' | 'sha256'): Hash
+  }
+  export default crypto
 }
 
 declare module 'node:url' {
@@ -43,4 +56,11 @@ declare module 'node:child_process' {
 declare const process: {
   env: Record<string, string | undefined>
   cwd(): string
+}
+
+/** A file's bytes, as `fs.readFileSync` without an encoding and Playwright's `body()` give them. */
+interface Buffer extends Uint8Array {
+  readUInt32BE(offset: number): number
+  toString(encoding?: 'utf8'): string
+  equals(other: Uint8Array): boolean
 }

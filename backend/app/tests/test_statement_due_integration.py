@@ -99,7 +99,9 @@ def test_owner_sets_due(world):
     _set_due(client, me, card, "2026-12-04", "2026-12-28")
     assert _detail(client, me, card)["open_cycle"] == {
         "close_date": "2026-12-04", "due_date": "2026-12-28", "due_overridden": True,
-        "computed_due_date": "2026-12-29"}
+        "computed_due_date": "2026-12-29", "period_start": "2026-11-05",
+        "usual_start": "2026-11-05", "usual_close": "2026-12-04", "close_overridden": False,
+        "start_overridden": False}
     _set_due(client, me, card, "2026-11-04", expect=204)
     nov = _statements(client, me, card)["2026-11-04"]
     assert (nov["due_date"], nov["due_overridden"]) == ("2026-12-01", False)

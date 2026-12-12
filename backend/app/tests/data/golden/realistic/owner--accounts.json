@@ -6,7 +6,9 @@
     "account_type": "credit",
     "auto_post_enabled": false,
     "balance": 0.0,
+    "bank": null,
     "billing_cycle_start": 31,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": 80000.0,
     "currency": "PHP",
@@ -39,6 +41,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -46,7 +49,9 @@
     "account_type": "loan",
     "auto_post_enabled": false,
     "balance": -420000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -79,6 +84,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -86,7 +92,9 @@
     "account_type": "credit",
     "auto_post_enabled": false,
     "balance": 0.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": 60000.0,
     "currency": "PHP",
@@ -119,6 +127,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -126,7 +135,9 @@
     "account_type": "cash",
     "auto_post_enabled": false,
     "balance": 5000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -159,6 +170,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -166,7 +178,9 @@
     "account_type": "checking",
     "auto_post_enabled": false,
     "balance": 150000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -199,6 +213,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -206,7 +221,9 @@
     "account_type": "checking",
     "auto_post_enabled": false,
     "balance": 2500.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -239,6 +256,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -246,7 +264,9 @@
     "account_type": "checking",
     "auto_post_enabled": false,
     "balance": 40000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -279,6 +299,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -286,7 +307,9 @@
     "account_type": "checking",
     "auto_post_enabled": false,
     "balance": 90000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -319,6 +342,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -326,7 +350,9 @@
     "account_type": "credit",
     "auto_post_enabled": false,
     "balance": 0.0,
+    "bank": null,
     "billing_cycle_start": 12,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": 150000.0,
     "currency": "PHP",
@@ -359,6 +385,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    },
@@ -366,7 +393,9 @@
     "account_type": "credit",
     "auto_post_enabled": false,
     "balance": 0.0,
+    "bank": null,
     "billing_cycle_start": 20,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": 100000.0,
     "currency": "PHP",
@@ -399,6 +428,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [
      {
       "color": null,
@@ -413,7 +443,9 @@
     "account_type": "savings",
     "auto_post_enabled": false,
     "balance": 300000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -446,6 +478,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -453,7 +486,9 @@
     "account_type": "savings",
     "auto_post_enabled": false,
     "balance": 80000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -486,6 +521,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    }

@@ -1,6 +1,7 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
 import type { NewOutboxEntry, OutboxCompletion, RecurringAction } from '@tally-trace/shared'
+import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
@@ -8,6 +9,8 @@ export interface OutboxFormHandlers {
   path: '/transactions'
   /** The delete that undoes a create, or null when the create named no row. */
   undo?: (completion: OutboxCompletion) => NewOutboxEntry | null
+  /** The success toast's text, when it is not `Saved "<description>"`. */
+  savedMessage?: (completion: OutboxCompletion) => string
 }
 
 /** Tags a transaction save invalidates (as the mutations it replaces did). */
@@ -48,6 +51,12 @@ export interface MarkPaidDraft {
   day: string | null
   amount: string | null
   received: string
+  /** Pay from (STU-843): the account picked for this one occurrence. Absent when none was picked or Pay from was hidden. */
+  account_id?: number
+  /** Present with `account_id`: whether "Also pay future occurrences from this account" was ticked. */
+  make_entry_account?: boolean
+  /** The currency the typed amount was in, so a restore never carries it to another currency. */
+  charge_currency?: CurrencyCode
 }
 
 /** What a card payment was sent with: Edit on a refusal reopens Pay with it. */
@@ -89,6 +98,19 @@ export function dueAction(
   }
 }
 
+/**
+ * The outbox form of a card installment saved as a plan only (buy now, pay later, STU-805): one
+ * `POST /budget-entries/` and no transaction, so its success offers no View or Undo of a
+ * transaction row. Edit reopens Add Transaction with the draft.
+ */
+export const INSTALLMENT_PLAN_FORM = 'installment-plan' as const
+
+/**
+ * Tags a plan save invalidates (as `createBudgetEntry` does): the card's Installments tab and
+ * credit figures read `BudgetEntry`, the Due card `Due`.
+ */
+export const INSTALLMENT_PLAN_TAGS = ['BudgetEntry', 'Transaction', 'Allocation', 'Due']
+
 export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
   transaction: {
     path: '/transactions',
@@ -98,4 +120,8 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
   // The Due card's dialogs: Edit reopens them on Transactions (DueAndOverdueSection).
   [DUE_ENTRY_FORM]: { path: '/transactions' },
   [CARD_PAY_FORM]: { path: '/transactions' },
+  [INSTALLMENT_PLAN_FORM]: {
+    path: '/transactions',
+    savedMessage: (completion) => `Installment plan saved: "${completion.description}"`,
+  },
 }

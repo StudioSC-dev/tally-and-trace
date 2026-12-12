@@ -25,7 +25,9 @@ Version 2 (STU-232, shared accounts):
 ``card_statement_minimums`` (STU-343 Plan C): the minimum amounts due
 entered from the statements of the cards the caller owns.
 ``card_statement_due_overrides``: the due dates entered from the statements
-of the cards the caller owns, the same way. ``payment_date_overrides``: the
+of the cards the caller owns, the same way. ``card_statement_close_overrides``
+(STU-827): the per-statement close dates of the cards the caller owns, the same
+way. ``payment_date_overrides``: the
 forced dates of the caller's own ``budget_entries`` and owned loans.
 
 Tags (STU-231): the caller's own tags, and the links from those tags to the
@@ -58,6 +60,7 @@ from app.core.time import utc_now
 from app.models.account import Account
 from app.models.allocation import Allocation
 from app.models.budget_entry import BudgetEntry
+from app.models.card_statement_close_override import CardStatementCloseOverride
 from app.models.card_statement_due_override import CardStatementDueOverride
 from app.models.card_statement_minimum import CardStatementMinimum
 from app.models.category import Category
@@ -66,6 +69,8 @@ from app.models.tag import Tag, account_tags, budget_entry_tags, transaction_tag
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.models.wishlist_item import WishlistItem
+from app.services.fx import FxRates
+from app.services.savings_progress import progress_for
 
 EXPORT_VERSION = 2
 
@@ -95,8 +100,8 @@ BUDGET_ENTRY_FIELDS = (
     "anchor_day", "day_rule", "end_mode", "end_date", "max_occurrences",
     "occurrences_paid_offset", "account_id", "overflow_account_id",
     "transfer_to_account_id", "category_id", "allocation_id", "is_active",
-    "billing_kind", "auto_post_enabled", "installment_reviewed_at", "created_at",
-    "updated_at",
+    "billing_kind", "auto_post_enabled", "installment_reviewed_at", "archive_state",
+    "created_at", "updated_at",
 )
 
 CATEGORY_FIELDS = (
@@ -112,7 +117,8 @@ ALLOCATION_FIELDS = (
 
 WISHLIST_FIELDS = (
     "id", "name", "estimated_cost", "currency", "priority", "category_id", "url", "notes",
-    "target_date", "is_purchased", "purchased_at", "created_at", "updated_at",
+    "target_date", "account_id", "payment_plan", "installment_months", "installment_entry_id",
+    "is_purchased", "purchased_at", "created_at", "updated_at",
 )
 
 CARD_STATEMENT_MINIMUM_FIELDS = (
@@ -121,6 +127,10 @@ CARD_STATEMENT_MINIMUM_FIELDS = (
 
 CARD_STATEMENT_DUE_OVERRIDE_FIELDS = (
     "id", "account_id", "statement_close", "due_date", "created_at", "updated_at",
+)
+
+CARD_STATEMENT_CLOSE_OVERRIDE_FIELDS = (
+    "id", "account_id", "cycle_month", "close_date", "created_at", "updated_at",
 )
 
 PAYMENT_DATE_OVERRIDE_FIELDS = (
@@ -153,7 +163,7 @@ TABLES = (
     "accounts", "shared_accounts", "transactions", "budget_entries", "categories", "allocations",
     "wishlist_items", "others_transactions", "others_budget_entries", "tags",
     "account_tags", "transaction_tags", "budget_entry_tags", "card_statement_minimums",
-    "card_statement_due_overrides", "payment_date_overrides",
+    "card_statement_due_overrides", "card_statement_close_overrides", "payment_date_overrides",
 )
 
 
@@ -187,6 +197,18 @@ def _own_links(db: Session, user: User, table, fields, record_ids) -> list:
         .order_by(record_col, tag_col)
     ).all()
     return [dict(zip(fields, row)) for row in rows]
+
+
+def _allocation_rows(db: Session, allocations) -> list:
+    """The allocations, a savings one's ``current_amount`` calculated (STU-777)."""
+    progress = progress_for(db, allocations, FxRates.offline(db))
+    rows = []
+    for allocation in allocations:
+        row = _row(allocation, ALLOCATION_FIELDS)
+        if allocation.id in progress:
+            row["current_amount"] = _value(progress[allocation.id].current_amount)
+        rows.append(row)
+    return rows
 
 
 def build_export(db: Session, user: User) -> Dict[str, object]:
@@ -226,6 +248,11 @@ def build_export(db: Session, user: User) -> Dict[str, object]:
                      .order_by(CardStatementDueOverride.account_id,
                                CardStatementDueOverride.statement_close)
                      .all()) if owned_ids else []
+    close_overrides = (db.query(CardStatementCloseOverride)
+                       .filter(CardStatementCloseOverride.account_id.in_(owned_ids))
+                       .order_by(CardStatementCloseOverride.account_id,
+                                 CardStatementCloseOverride.cycle_month)
+                       .all()) if owned_ids else []
     date_overrides = (db.query(PaymentDateOverride)
                       .filter(or_(PaymentDateOverride.budget_entry_id.in_([e.id for e in entries]),
                                   PaymentDateOverride.loan_account_id.in_(owned_ids)))
@@ -244,7 +271,7 @@ def build_export(db: Session, user: User) -> Dict[str, object]:
         "transactions": [_row(t, TRANSACTION_FIELDS) for t in transactions],
         "budget_entries": [_row(e, BUDGET_ENTRY_FIELDS) for e in entries],
         "categories": [_row(c, CATEGORY_FIELDS) for c in own(Category)],
-        "allocations": [_row(a, ALLOCATION_FIELDS) for a in own(Allocation)],
+        "allocations": _allocation_rows(db, own(Allocation)),
         "wishlist_items": [_row(w, WISHLIST_FIELDS) for w in own(WishlistItem)],
         "others_transactions": [
             _pick(redactor.limited_transaction(t), LIMITED_TRANSACTION_FIELDS)
@@ -262,6 +289,8 @@ def build_export(db: Session, user: User) -> Dict[str, object]:
         "card_statement_minimums": [_row(m, CARD_STATEMENT_MINIMUM_FIELDS) for m in minimums],
         "card_statement_due_overrides": [
             _row(o, CARD_STATEMENT_DUE_OVERRIDE_FIELDS) for o in due_overrides],
+        "card_statement_close_overrides": [
+            _row(o, CARD_STATEMENT_CLOSE_OVERRIDE_FIELDS) for o in close_overrides],
         "payment_date_overrides": [
             _row(o, PAYMENT_DATE_OVERRIDE_FIELDS) for o in date_overrides],
     }
@@ -283,5 +312,6 @@ TABLE_FIELDS: Dict[str, tuple] = {
     "budget_entry_tags": BUDGET_ENTRY_TAG_FIELDS,
     "card_statement_minimums": CARD_STATEMENT_MINIMUM_FIELDS,
     "card_statement_due_overrides": CARD_STATEMENT_DUE_OVERRIDE_FIELDS,
+    "card_statement_close_overrides": CARD_STATEMENT_CLOSE_OVERRIDE_FIELDS,
     "payment_date_overrides": PAYMENT_DATE_OVERRIDE_FIELDS,
 }

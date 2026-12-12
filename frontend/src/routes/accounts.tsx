@@ -2,17 +2,19 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { groupAccounts, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
-import type { CardCredit, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
+import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from '../components/PickerOptGroups'
+import { AccountSelect } from '../components/AccountSelect'
+import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
-import { LoanActions, LoanDueDates, LoanSettlement, LoanSummary } from '../components/LoanPanel'
+import { LoanActions, LoanDueDates, LoanFigures, LoanSettlement, LoanSummary } from '../components/LoanPanel'
 import { TagChips } from '../components/TagChips'
 import { PageHeader } from '../components/PageHeader'
+import { EmptyState } from '../components/EmptyState'
 import { TagFilter } from '../components/TagFilter'
 import { TagPicker } from '../components/TagPicker'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
@@ -20,15 +22,23 @@ import { ShareDialog } from '../components/ShareDialog'
 import { SharedWithMe } from '../components/SharedWithMe'
 import { HouseholdLinks } from '../components/household/HouseholdLinks'
 import { StatementsPanel } from '../components/StatementsPanel'
-import { CreditSummary } from '../components/CreditSummary'
-import { Skeleton } from '../components/Loading'
+import { CreditCells, StatCell, StatSection } from '../components/AccountStatCells'
+import { statementLine } from '../utils/statementLine'
+import { limitEntries } from '../utils/sharedLimitGroups'
+import type { CreditFallback } from '../components/AccountStatCells'
+import { StatusText } from '../components/StatusText'
 import { apiErrorMessage } from '../utils/apiError'
-import { closeDayChanged, ordinalDay } from '../utils/closeDaySummary'
+import { closeDayChanged } from '../utils/closeDaySummary'
 import { CloseDayDialog } from '../components/CloseDayDialog'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
 import { withSelection } from '../utils/selection'
+import { Button, buttonClass } from '../components/Button'
+import { Icon } from '../components/Icon'
+import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/networks'
+import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { AccountMark } from '../components/bankLogo/BankMark'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
@@ -56,121 +66,270 @@ const servesCredit = (account: Account): boolean =>
   hasCreditLimit(account) &&
   account.permissions.can_edit_settings
 
+/** Each account type as the card's quiet meta names it. */
+const TYPE_LABELS: Record<Account['account_type'], string> = {
+  checking: 'Checking',
+  savings: 'Savings',
+  credit: 'Credit card',
+  e_wallet: 'E-wallet',
+  cash: 'Cash',
+  loan: 'Loan',
+}
+
 /**
- * One account row. A click (or Enter/Space) hands the account to `onOpen`. `creditPhase` is
- * the card credits query's phase: a row it serves holds the headline's place while it is
- * pending and says so when it fails.
+ * The card's name row: the account's bank logo (or the cash mark) left of its name (the slot stays empty without one),
+ * the name, and a credit card's network logo at the line's right edge (STU-815); then the type and currency as quiet
+ * meta, and the status as a dot and a word.
  */
-function AccountCard({ account, credit, creditPhase, sharedWith, onOpen }: {
+function CardHeading({ account }: { account: Account }) {
+  const active = isAccountActive(account)
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+          <span className="flex shrink-0 empty:hidden" data-testid="account-logo-slot">
+            <AccountMark account={account} />
+          </span>
+          <p className={`min-w-0 break-words text-base font-semibold ${active ? 'text-ink' : 'text-muted'}`} data-testid="account-name">{account.name}</p>
+          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
+        </div>
+        <p className="flex flex-wrap gap-x-2 text-xs text-muted" data-testid="account-meta">
+          <span data-testid="account-type">{TYPE_LABELS[account.account_type]}</span>
+          <span data-testid="account-currency">{account.currency}</span>
+        </p>
+      </div>
+      <StatusText tone={active ? 'ok' : 'muted'} className="shrink-0" data-testid="account-status">
+        {active ? 'Active' : 'Inactive'}
+      </StatusText>
+    </div>
+  )
+}
+
+/** The card's description, then its chips: the spending-wallet mark, the caller's role on a shared account, its tags. */
+function CardDetails({ account }: { account: Account }) {
+  const hasChips = account.is_spending_wallet === true || account.my_role !== 'owner' || account.tags.length > 0
+  return (
+    <>
+      {account.description && (
+        <p className="text-sm text-body" data-testid="account-description">{account.description}</p>
+      )}
+      {hasChips && (
+        <div className="flex flex-wrap gap-2 text-xs text-body">
+          {account.is_spending_wallet && <NotCountedTag />}
+          <AccountRoleBadge account={account} />
+          <TagChips tags={account.tags} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The account's balance as a stat cell: ink, or red when it is below zero. */
+function BalanceCell({ account }: { account: Account }) {
+  return (
+    <StatCell label="Balance" cell="balance" testId="account-balance" figureClass={balanceClass(account.balance)}>
+      {formatBalance(account.balance, account.currency as CurrencyCode)}
+    </StatCell>
+  )
+}
+
+/** The part of a card that opens the account's modal: a click, Enter or Space hands the account to `onOpen`. */
+function OpenArea({ account, onOpen, children }: { account: Account; onOpen: (account: Account) => void; children: React.ReactNode }) {
+  return (
+    <div
+      className="cursor-pointer focus-ring"
+      onClick={() => onOpen(account)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen(account)
+        }
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** The link to the account's transactions page, under the part that opens the modal. */
+function TransactionsLink({ account }: { account: Account }) {
+  return (
+    <div className="mt-3 flex justify-end">
+      <Link
+        to="/accounts/$accountId"
+        params={{ accountId: String(account.id) }}
+        aria-label={`View transactions for ${account.name}`}
+        className="text-sm font-medium text-ink hover:underline focus-ring"
+        data-testid={`account-detail-link-${account.id}`}
+      >
+        Transactions
+      </Link>
+    </div>
+  )
+}
+
+/**
+ * One account card, its figures as labelled stat cells in tinted sections. Cash, checking, e-wallet and savings show
+ * one Balance section; a credit card a Balance section, a Credit section (Available, Limit, Used) and its statement
+ * line; a loan one section (`LoanFigures`). `creditPhase` is the card credits query's phase: a card it serves holds
+ * the place of Available and Used while it is pending and says so when it fails. A card that uses another card's limit
+ * has no Limit cell of its own; it names the holder (`holderName`, when known) and its Used reads the API's shared
+ * limit.
+ */
+function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
   account: Account
   credit?: CardCredit
-  /** The names of the cards this one shares a limit with: the card it points at, or the cards pointing at it. */
-  sharedWith: readonly string[]
   creditPhase: QueryPhase
+  /** The card whose limit this one uses, by name; null when it uses none, or the name is not known. */
+  holderName: string | null
   onOpen: (account: Account) => void
 }) {
+  const isCredit = account.account_type === 'credit'
+  const linked = isCredit && account.shares_limit_with_account_id != null
   const managed = servesCredit(account)
+  const fallback: CreditFallback =
+    managed && creditPhase === 'error' ? 'error' : credit ? null : managed && creditPhase === 'pending' ? 'pending' : null
+  const statement = isCredit ? statementLine(account) : null
   return (
-    <article className={`card p-4 sm:p-5 transition-colors duration-200 ${isAccountActive(account) ? '' : 'opacity-60'}`}>
-      <div
-        className="cursor-pointer hover:bg-sunken focus-ring"
-        onClick={() => onOpen(account)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            onOpen(account)
-          }
-        }}
-      >
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_160px] md:items-center md:gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3 md:block">
-              <div>
-                <p className="text-base font-semibold text-ink">{account.name}</p>
-                <p className="text-sm text-muted capitalize">{account.account_type.replace('_', ' ')}</p>
-                {account.description && (
-                  <p className="text-sm text-body mt-1">{account.description}</p>
-                )}
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${ isAccountActive(account) ? 'text-ink' : 'bg-sunken text-body' } md:hidden`}
-              >
-                {isAccountActive(account) ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-
-            {account.account_type === 'loan' && account.permissions.can_view_details && <LoanSummary account={account} />}
-
-            {managed && creditPhase === 'error' ? (
-              <p className="text-xs text-muted" data-testid={`account-credit-error-${account.id}`}>
-                Available credit could not be loaded
-              </p>
-            ) : credit ? (
-              <div data-testid={`account-credit-${account.id}`}>
-                <CreditSummary credit={credit} compact />
-              </div>
-            ) : managed && creditPhase === 'pending' ? (
-              <div data-testid={`account-credit-pending-${account.id}`}>
-                <Skeleton className="h-4 w-32" />
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap gap-2 text-xs text-body">
-              <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
-                Currency: {account.currency}
-              </span>
-              {account.is_spending_wallet && <NotCountedTag />}
-              <AccountRoleBadge account={account} />
-              <TagChips tags={account.tags} />
-              {account.account_type === 'credit' && account.credit_limit != null && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
-                  Limit {formatCurrency(account.credit_limit, account.currency as CurrencyCode)}
-                  {sharedWith.length > 0 && ' · shared'}
-                </span>
-              )}
-              {account.account_type === 'credit' && account.shares_limit_with_account_id != null && sharedWith.length > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink" data-testid={`account-shares-limit-${account.id}`}>
-                  Shares limit with {joinNames(sharedWith)}
-                </span>
-              )}
-              {account.account_type === 'credit' && account.days_until_due_date && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 text-ink">
-                  +{account.days_until_due_date} days to due
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="text-right space-y-2">
-            <p className={`text-lg font-bold ${balanceClass(account.balance)}`}>
-              {formatBalance(account.balance, account.currency as CurrencyCode)}
+    <article
+      className="card p-4 sm:p-5"
+      data-testid="account-card"
+      data-account-id={account.id}
+    >
+      <OpenArea account={account} onOpen={onOpen}>
+        <div className="space-y-3">
+          <CardHeading account={account} />
+          {linked && holderName && (
+            <p className="text-sm text-body" data-testid={`account-shares-limit-${account.id}`}>
+              Uses {holderName}&apos;s limit
             </p>
-            {account.account_type === 'credit' && account.due_date && (
-              <p className="text-xs text-muted">Statement due every {account.due_date}th</p>
+          )}
+          <CardDetails account={account} />
+          {/* Four columns from sm up, so the Balance sections of every card line up. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+            {account.account_type === 'loan' ? (
+              <div className="sm:col-span-3">
+                <LoanFigures account={account} />
+              </div>
+            ) : (
+              <StatSection testId="balance-section">
+                <dl>
+                  <BalanceCell account={account} />
+                </dl>
+              </StatSection>
+            )}
+            {isCredit && (
+              <div className="sm:col-span-3">
+                <CreditCells
+                  id={account.id}
+                  credit={credit}
+                  limit={linked ? null : account.credit_limit ?? null}
+                  currency={account.currency as CurrencyCode}
+                  fallback={fallback}
+                />
+              </div>
             )}
           </div>
+          {statement && (
+            <p className="text-xs text-muted" data-testid="account-statement">{statement}</p>
+          )}
+        </div>
+      </OpenArea>
+      <TransactionsLink account={account} />
+    </article>
+  )
+}
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <span className={`hidden md:inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${isAccountActive(account) ? 'text-ink' : 'bg-sunken text-body'}`}>
-              {isAccountActive(account) ? 'Active' : 'Inactive'}
-            </span>
+/**
+ * A compact card inside a shared-limit group: the heading, whether it holds the shared limit or uses the holder's, its
+ * details and its own balance. It has no Limit cell; the group's header carries the shared figures.
+ */
+function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder: Account; onOpen: (account: Account) => void }) {
+  const holds = account.id === holder.id
+  return (
+    <article
+      className="card p-3"
+      data-testid="account-card"
+      data-account-id={account.id}
+    >
+      <OpenArea account={account} onOpen={onOpen}>
+        <div className="space-y-2">
+          <CardHeading account={account} />
+          {holds ? (
+            <p className="text-sm text-body" data-testid={`account-holds-limit-${account.id}`}>
+              Holds the limit
+            </p>
+          ) : (
+            <p className="text-sm text-body" data-testid={`account-shares-limit-${account.id}`}>
+              Uses {holder.name}&apos;s limit
+            </p>
+          )}
+          <CardDetails account={account} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+            <StatSection testId="balance-section">
+              <dl>
+                <BalanceCell account={account} />
+              </dl>
+            </StatSection>
           </div>
         </div>
-      </div>
-      <div className="mt-3 flex justify-end">
-        <Link
-          to="/accounts/$accountId"
-          params={{ accountId: String(account.id) }}
-          aria-label={`View transactions for ${account.name}`}
-          className="text-sm font-medium text-ink hover:underline focus-ring"
-          data-testid={`account-detail-link-${account.id}`}
-        >
-          Transactions
-        </Link>
-      </div>
+      </OpenArea>
+      <TransactionsLink account={account} />
     </article>
+  )
+}
+
+/**
+ * The credit cards that share one limit, outlined together under "Shared limit · <holder>": the shared Available,
+ * Limit and Used from the holder's credit (the API serves every card in the group the same pooled figures), then the
+ * holder and its members as compact cards. While the credit loads, or when it failed, the header says so once, under
+ * the holder's id. When the API serves no figures for the group (the caller cannot manage every card in it), the header
+ * says "Credit details unavailable". Either way it keeps the holder's limit when the account list shows it.
+ */
+function SharedLimitGroup({ holder, members, credit, creditPhase, refreshing, onOpen }: {
+  holder: Account
+  members: Account[]
+  credit?: CardCredit
+  creditPhase: QueryPhase
+  /** The credit is being fetched again: the group waits for the new figures rather than show the cached ones. */
+  refreshing: boolean
+  onOpen: (account: Account) => void
+}) {
+  const fallback: CreditFallback =
+    creditPhase === 'error'
+      ? 'error'
+      : creditPhase === 'pending' || refreshing
+        ? 'pending'
+        : credit
+          ? null
+          : 'unavailable'
+  const limit = fallback === null && credit ? credit.limit : holder.credit_limit ?? null
+  const headingId = `shared-limit-heading-${holder.id}`
+  return (
+    <div
+      className="space-y-3 rounded-md border border-line p-3 sm:p-4"
+      role="group"
+      aria-labelledby={headingId}
+      data-testid={`shared-limit-group-${holder.id}`}
+    >
+      <h4 id={headingId} className="text-sm font-semibold text-ink" data-testid="shared-limit-heading">
+        Shared limit · {holder.name}
+      </h4>
+      <CreditCells
+        id={holder.id}
+        credit={credit}
+        limit={limit}
+        currency={holder.currency as CurrencyCode}
+        fallback={fallback}
+      />
+      <div className="grid grid-cols-1 gap-2">
+        {[holder, ...members].map((account) => (
+          <LimitMemberCard key={account.id} account={account} holder={holder} onOpen={onOpen} />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -337,6 +496,10 @@ const blankForm = (currency: CurrencyCode) => ({
   description: '',
   credit_limit: undefined as number | undefined,
   shares_limit_with_account_id: undefined as number | undefined,
+  // A credit card's network; null is none. Sent for credit cards only (STU-813).
+  card_network: null as CardNetwork | null,
+  // The account's bank or e-wallet; null is none. Never sent for cash, which has none (STU-815).
+  bank: null as Bank | null,
   due_date: undefined as number | undefined,
   billing_cycle_start: undefined as number | undefined,
   currency,
@@ -375,6 +538,9 @@ export function AccountsPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
+  // Each modal's overlay host (STU-818): an account list opens over its modal, inside it.
+  const actionOverlayHost = useOverlayHostSurface()
+  const formOverlayHost = useOverlayHostSurface()
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const askConfirm = useConfirm()
@@ -411,6 +577,8 @@ export function AccountsPage() {
   const limit = 1000
   const [accounts, setAccounts] = useState<Account[]>([])
   const [totalAccounts, setTotalAccounts] = useState(0)
+  // When the list above last arrived, to tell which of it and the whole list (below) is newer.
+  const [accountsAt, setAccountsAt] = useState(0)
   // The first load shows the page loader; later loads keep the list on screen until the
   // new response replaces it.
   const [hasLoaded, setHasLoaded] = useState(false)
@@ -429,11 +597,25 @@ export function AccountsPage() {
   const [householdSettled, setHouseholdSettled] = useState(false)
   if (!householdSettled && householdPhase !== 'pending') setHouseholdSettled(true)
   const hasHouseholdViews = (householdViews?.length ?? 0) > 0
-  const { data: allAccountsData } = useGetAccountsQuery(
-    { limit: 100 },
+  // The same coverage as the list itself (the API maximum), so a holder's name and a card's permissions are found
+  // whatever the tag filter hides.
+  const allAccountsQuery = useGetAccountsQuery(
+    { limit },
     { skip: !isAuthenticated || selectedTag === undefined },
   )
-  const routingAccounts = selectedTag === undefined ? accounts : allAccountsData?.items ?? accounts
+  const allAccountsData = allAccountsQuery.data
+  // Every account either list holds. Where both hold one, the newer response's record wins, so a permission change it
+  // has seen is not undone by the other's cached copy.
+  const routingAccounts = (() => {
+    if (selectedTag === undefined || !allAccountsData) return accounts
+    const filteredNewer = accountsAt >= (allAccountsQuery.fulfilledTimeStamp ?? 0)
+    const byId = new Map(allAccountsData.items.map((a) => [a.id, a]))
+    for (const a of accounts) if (filteredNewer || !byId.has(a.id)) byId.set(a.id, a)
+    return [...byId.values()]
+  })()
+  // The whole list stops short of some accounts (the API serves `limit` at most), so one it lacks may still be visible.
+  const routingTruncated =
+    selectedTag === undefined ? totalAccounts > accounts.length : allAccountsData !== undefined && allAccountsData.total > allAccountsData.items.length
 
   // Only non-credit, non-loan, non-wallet accounts can fund a statement or a loan payment
   // (a card or loan holds no cash), and an account can't pay itself. Mirrors the backend
@@ -443,6 +625,30 @@ export function AccountsPage() {
     account.shares_limit_with_account_id != null
       ? routingAccounts.filter((a) => a.id === account.shares_limit_with_account_id).map((a) => a.name)
       : routingAccounts.filter((a) => a.shares_limit_with_account_id === account.id).map((a) => a.name)
+  // The name of the card whose limit `account` uses: from the account list, else the API's credit data for the
+  // card. Null when it uses none (or its link is not shown to the caller) or neither names it.
+  const limitHolderName = (account: Account): string | null => {
+    const holderId = account.account_type === 'credit' ? account.shares_limit_with_account_id : null
+    if (holderId == null) return null
+    return (
+      routingAccounts.find((a) => a.id === holderId)?.name ??
+      creditById.get(account.id)?.shared_with?.find((c) => c.account_id === holderId)?.name ??
+      null
+    )
+  }
+  // A card's figures from GET /cards/credit, only while the account list still says the caller manages the card and
+  // every card it shares a limit with (`also`, and the credit's own `shared_with`): the API serves no figures
+  // otherwise, so cached ones never outlive a permission change. A shared card the list lacks bars the figures, unless
+  // the list stops short: it may lie past the API's page, and then only the credit itself says the caller manages it.
+  const usableCredit = (account: Account, also: Account[] = []): CardCredit | undefined => {
+    const credit = creditById.get(account.id)
+    if (!credit) return undefined
+    const sharedServed = (credit.shared_with ?? []).every((c) => {
+      const listed = routingAccounts.find((a) => a.id === c.account_id)
+      return listed ? servesCredit(listed) : routingTruncated
+    })
+    return sharedServed && [account, ...also].every(servesCredit) ? credit : undefined
+  }
   // The cards the form's card may share its limit with, and, on an edit, the cards already
   // sharing its own limit (they carry the link, so it is changed on them).
   const limitTargets = sharedLimitTargets(routingAccounts, {
@@ -474,14 +680,17 @@ export function AccountsPage() {
           a.owner_id != null &&
           a.owner_id === editingAccount?.owner_id),
   )
-  // A stored route the picker can't offer (the owner's account, not shared with you)
-  // stays selected as it is, under a neutral name, and is left out of the save.
-  const storedRouteOption = (field: 'payment_account_id' | 'payment_overflow_account_id') => {
+  // What each routing field offers: Overflow to never repeats Paid from, and a loan is paid in its own currency.
+  const overflowAccounts = fundingAccounts.filter((a) => a.id !== formData.payment_account_id)
+  const loanFundingAccounts = fundingAccounts.filter((a) => a.currency === formData.currency)
+  // A stored route the field can't offer (the owner's account, not shared with you, or one
+  // the field's own list leaves out) stays selected as it is, under a neutral name, and is left out of the save.
+  const storedRoute = (field: 'payment_account_id' | 'payment_overflow_account_id', offered: readonly Account[]) => {
     const stored = editingAccount?.[field]
-    if (stored == null || stored !== formData[field] || fundingAccounts.some((a) => a.id === stored)) {
-      return null
+    if (stored == null || stored !== formData[field] || offered.some((a) => a.id === stored)) {
+      return undefined
     }
-    return <option value={stored}>Current account</option>
+    return { label: 'Current account' }
   }
 
   // Spell out the cycle the backend will derive, so "closes 24th, +21 days" doesn't
@@ -492,12 +701,7 @@ export function AccountsPage() {
     if (!close || !days) return null
     const due = new Date(Date.UTC(2026, 0, close))
     due.setUTCDate(due.getUTCDate() + days)
-    const ordinal = (n: number) => {
-      const suffix =
-        n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'
-      return `${n}${suffix}`
-    }
-    return `Closes the ${ordinal(close)}, due around the ${ordinal(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
+    return `Closes the ${ordinalDay(close)}, due around the ${ordinalDay(due.getUTCDate())} of the following month (moved to the next banking day when it falls on a weekend or PH holiday).`
   })()
 
   const loadAccounts = useCallback(
@@ -519,6 +723,7 @@ export function AccountsPage() {
         if (!isCurrent()) return
         setAccounts(result.items)
         setTotalAccounts(result.total)
+        setAccountsAt(Date.now())
         setLoadError(false)
       } catch (error) {
         if (!isCurrent()) return
@@ -601,7 +806,9 @@ export function AccountsPage() {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, ...payload } = formData
+      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, bank, ...payload } = formData
+      const isCredit = formData.account_type === 'credit'
+      const isCash = formData.account_type === 'cash'
       if (!isLoan) {
         for (const field of LOAN_FIELDS) delete payload[field]
       }
@@ -635,6 +842,11 @@ export function AccountsPage() {
             ...tagIdsIfChanged(selectedTagIds, tagIdsOf(editing.tags)),
             ...changedRouting,
             ...(changedLink ? { shares_limit_with_account_id: link } : {}),
+            // The network goes only when it changes, and only on a card; None sends null to clear it.
+            ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
+            // The bank goes only when it changes, and never for cash (the API clears it on a change to cash); None
+            // sends null to clear it.
+            ...(!isCash && bank !== (editing.bank ?? null) ? { bank } : {}),
             ...changedRule(editing),
             ...(isLoan
               ? {
@@ -654,6 +866,8 @@ export function AccountsPage() {
           ...payload,
           is_active: isActive,
           tag_ids: selectedTagIds,
+          ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
+          ...(!isCash && bank !== null ? { bank } : {}),
           ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
         }).unwrap()
       }
@@ -705,6 +919,8 @@ export function AccountsPage() {
       description: account.description || '',
       credit_limit: account.credit_limit ?? undefined,
       shares_limit_with_account_id: account.shares_limit_with_account_id ?? undefined,
+      card_network: account.card_network ?? null,
+      bank: account.bank ?? null,
       due_date: account.due_date,
       billing_cycle_start: account.billing_cycle_start,
       currency: (account.currency as CurrencyCode) || defaultCurrency,
@@ -794,17 +1010,30 @@ export function AccountsPage() {
         <h3 className="text-sm font-semibold text-muted">
           {label} ({inGroup.length})
         </h3>
+        {/* Cards that share a limit sit together where the holder sorts; the count above counts cards. */}
         <div className="grid grid-cols-1 gap-3">
-          {inGroup.map((account) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              credit={creditById.get(account.id)}
-              creditPhase={creditPhase}
-              sharedWith={sharedWithNames(account)}
-              onOpen={openActionModal}
-            />
-          ))}
+          {limitEntries(inGroup).map((entry) =>
+            entry.kind === 'group' ? (
+              <SharedLimitGroup
+                key={`group-${entry.holder.id}`}
+                holder={entry.holder}
+                members={entry.members}
+                credit={usableCredit(entry.holder, entry.members)}
+                creditPhase={creditPhase}
+                refreshing={cardCreditsQuery.isFetching}
+                onOpen={openActionModal}
+              />
+            ) : (
+              <AccountCard
+                key={entry.account.id}
+                account={entry.account}
+                credit={usableCredit(entry.account)}
+                creditPhase={creditPhase}
+                holderName={limitHolderName(entry.account)}
+                onOpen={openActionModal}
+              />
+            ),
+          )}
         </div>
       </div>
     ))
@@ -821,12 +1050,13 @@ export function AccountsPage() {
   return (
     <div className="page">
       <PageHeader title="Accounts">
-        <button
+        <Button
+          variant="primary"
           onClick={() => setIsCreateModalOpen(true)}
-          className="btn-primary focus-ring w-full sm:w-auto justify-center"
+          className="w-full sm:w-auto justify-center"
         >
-          Add Account
-        </button>
+          Add account
+        </Button>
       </PageHeader>
 
       <TagFilter value={selectedTag} onChange={setSelectedTag} />
@@ -836,31 +1066,26 @@ export function AccountsPage() {
       {loadError && (
         <div className="card p-4 space-y-3" role="alert" data-testid="accounts-load-error">
           <p className="text-sm text-danger">Could not load accounts.</p>
-          <button
-            type="button"
-            className="btn-secondary focus-ring"
+          <Button
+            variant="secondary"
             onClick={() => void loadAccounts()}
             data-testid="accounts-retry"
           >
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {orderedAccounts.length === 0 ? (
-        loadError ? null : (
-        <div className="card p-6 text-center text-muted">
-          {selectedTag === undefined
-            ? 'No accounts yet. Start by adding your first account.'
-            : 'No accounts have this tag.'}
-        </div>
+        loadError ? null : selectedTag === undefined ? (
+          <EmptyState
+            message="No accounts yet. Start by adding your first account."
+            action={{ label: 'Add your first account', onClick: () => setIsCreateModalOpen(true) }}
+          />
+        ) : (
+          // A filter result, not an empty list: it stays as it was.
+          <div className="card p-6 text-center text-muted">No accounts have this tag.</div>
         )
-      ) : (
-        <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_160px] items-center gap-3 px-4 text-xs font-semibold text-muted -mb-4">
-          <span>Account</span>
-          <span className="text-right">Balance</span>
-          <span className="text-right">Status</span>
-        </div>
-      )}
+      ) : null}
 
       {individualSection && renderSection(individualSection)}
 
@@ -913,9 +1138,15 @@ export function AccountsPage() {
             className="w-full max-w-2xl bg-surface p-6 border border-line"
             onClick={(event) => event.stopPropagation()}
           >
+            <OverlayHostContext.Provider value={actionOverlayHost.value}>
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-semibold text-ink">{actionAccount.name}</h2>
+              <div className="min-w-0 flex-1">
+                {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
+                <div className="flex min-w-0 items-center gap-2" data-account-name-line>
+                  <AccountMark account={actionAccount} />
+                  <h2 className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                  <AccountNetworkMark account={actionAccount} className="ml-auto shrink-0" />
+                </div>
                 <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
                 {(actionAccount.is_spending_wallet || actionAccount.my_role !== 'owner') && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -929,9 +1160,7 @@ export function AccountsPage() {
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close account actions modal"
               >
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
               </button>
             </div>
 
@@ -960,11 +1189,8 @@ export function AccountsPage() {
                 <p className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${isAccountActive(actionAccount) ? 'text-ink' : 'bg-sunken text-body'}`}>
                   {isAccountActive(actionAccount) ? 'Active' : 'Inactive'}
                 </p>
-                {actionAccount.account_type === 'credit' && actionAccount.due_date && (
-                  <p className="mt-2 text-sm text-muted">Statement closes every {actionAccount.due_date}th</p>
-                )}
-                {actionAccount.account_type === 'credit' && actionAccount.days_until_due_date && (
-                  <p className="text-sm text-muted">Due {actionAccount.days_until_due_date} days after statement</p>
+                {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
+                  <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
                 )}
               </div>
             </div>
@@ -1013,15 +1239,17 @@ export function AccountsPage() {
               <Link
                 to="/accounts/$accountId"
                 params={{ accountId: String(actionAccount.id) }}
-                className="flex items-center justify-center gap-2 border border-line px-4 py-3 text-sm font-semibold text-ink transition-colors duration-200 hover:bg-sunken focus-ring sm:col-span-2"
+                className={buttonClass('secondary', 'flex py-3 sm:col-span-2')}
+                data-variant="secondary"
                 data-testid="view-account-transactions"
               >
                 View transactions
               </Link>
               {actionAccount.permissions.can_delete && (
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => handleToggleActive(actionAccount)}
-                className={`flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold transition-colors duration-200 ${ isAccountActive(actionAccount) ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                className="flex h-12 justify-between gap-3 py-2.5"
               >
                 <span>{isAccountActive(actionAccount) ? 'Mark as inactive' : 'Activate account'}</span>
                 <span
@@ -1031,38 +1259,37 @@ export function AccountsPage() {
                     className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform duration-200 ${ isAccountActive(actionAccount) ? 'translate-x-5' : 'translate-x-1' }`}
                   />
                 </span>
-              </button>
+              </Button>
               )}
               {actionAccount.permissions.can_edit_settings && (
-              <button
+              <Button
+                variant="primary"
                 onClick={() => openEditFromModal(actionAccount)}
-                className="flex items-center justify-center gap-2 bg-ink px-4 py-3 text-sm font-semibold text-paper transition-colors duration-200 hover:bg-ink"
+                className="flex min-h-11 py-2.5"
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
+                <Icon name="edit" />
                 Edit account
-              </button>
+              </Button>
               )}
               {actionAccount.permissions.can_manage_shares && (
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => setShareAccount(actionAccount)}
-                className="flex items-center justify-center gap-2 border border-line px-4 py-3 text-sm font-semibold text-ink transition-colors duration-200 hover:bg-sunken"
+                className="flex py-3"
                 data-testid="share-account"
               >
                 Share account
-              </button>
+              </Button>
               )}
               {actionAccount.permissions.can_delete && (
-              <button
+              <Button
+                variant="danger"
                 onClick={() => handleDelete(actionAccount.id)}
-                className="flex items-center justify-center gap-2 bg-sunken px-4 py-3 text-sm font-semibold text-body transition-colors duration-200 hover:bg-sunken sm:col-span-2"
+                className="flex min-h-11 py-2.5 sm:col-span-2"
               >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
+                <Icon name="delete" />
                 Delete account
-              </button>
+              </Button>
               )}
             </div>
             {actionError && (
@@ -1070,6 +1297,8 @@ export function AccountsPage() {
                 {actionError}
               </p>
             )}
+            <div ref={actionOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>
@@ -1080,9 +1309,10 @@ export function AccountsPage() {
         <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
           <div className="min-h-full flex items-center justify-center">
           <div className="bg-surface p-6 w-full max-w-md border border-line">
+            <OverlayHostContext.Provider value={formOverlayHost.value}>
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-semibold text-ink">
-                {editingAccount ? 'Edit Account' : 'Create Account'}
+                {editingAccount ? 'Edit account' : 'Create account'}
               </h2>
               <button
                 onClick={() => {
@@ -1095,10 +1325,9 @@ export function AccountsPage() {
                   setSaveError(null)
                 }}
                 className="text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
+                aria-label="Close account modal"
               >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <Icon name="close" />
               </button>
             </div>
             
@@ -1116,8 +1345,9 @@ export function AccountsPage() {
               </div>
               
               <div>
-                <label className="label">Account type</label>
+                <label className="label" htmlFor="account-form-type">Account type</label>
                 <select
+                  id="account-form-type"
                   value={formData.account_type}
                   onChange={(e) => {
                     const nextType = e.target.value as Account['account_type']
@@ -1144,17 +1374,35 @@ export function AccountsPage() {
                   className="select-field focus-ring"
                   disabled={editingAccount?.account_type === 'loan'}
                 >
-                  <option value="checking">🏦 Checking</option>
-                  <option value="savings">💰 Savings</option>
-                  <option value="credit">💳 Credit Card</option>
-                  <option value="cash">💵 Cash</option>
-                  <option value="e_wallet">📱 E-Wallet</option>
-                  <option value="loan">🏠 Loan</option>
+                  <option value="checking">Checking</option>
+                  <option value="savings">Savings</option>
+                  <option value="credit">Credit Card</option>
+                  <option value="cash">Cash</option>
+                  <option value="e_wallet">E-Wallet</option>
+                  <option value="loan">Loan</option>
                 </select>
                 {editingAccount?.account_type === 'loan' && (
                   <p className="mt-1 text-xs text-muted">A loan account keeps its type.</p>
                 )}
               </div>
+
+              {/* Any account but cash may name its bank or e-wallet (STU-815); its logo shows beside the name. */}
+              {formData.account_type !== 'cash' && (
+                <div>
+                  <label className="label" htmlFor="account-form-bank">Bank</label>
+                  <select
+                    id="account-form-bank"
+                    value={formData.bank ?? ''}
+                    onChange={(e) => setFormData({ ...formData, bank: BANKS.find((b) => b.key === e.target.value)?.key ?? null })}
+                    className="select-field focus-ring"
+                  >
+                    <option value="">None</option>
+                    {BANKS.map((b) => (
+                      <option key={b.key} value={b.key}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               
               {formData.account_type !== 'credit' && formData.account_type !== 'loan' && (
                 <div>
@@ -1175,8 +1423,9 @@ export function AccountsPage() {
               )}
 
               <div>
-                <label className="label">Account currency</label>
+                <label className="label" htmlFor="account-form-currency">Account currency</label>
                 <select
+                  id="account-form-currency"
                   value={formData.currency}
                   onChange={(e) => {
                     const currency = e.target.value as CurrencyCode
@@ -1247,26 +1496,34 @@ export function AccountsPage() {
               {formData.account_type === 'credit' && (
                 <div className="space-y-3 p-4 border border-line">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-medium text-ink">Credit Card Settings</h3>
+                    <h3 className="text-sm font-medium text-ink">Credit card settings</h3>
                     <button
                       type="button"
                       onClick={() => setShowCreditSettings((prev) => !prev)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
+                      className="inline-flex h-4 items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
                     >
-                      <svg
-                        className={`h-4 w-4 transition-transform duration-200 ${showCreditSettings ? 'rotate-180' : ''}`}
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
+                      <Icon name={showCreditSettings ? 'caret-up' : 'caret-down'} />
                       {showCreditSettings ? 'Hide details' : 'Show details'}
                     </button>
                   </div>
 
                   {showCreditSettings && (
                     <div className="space-y-4">
+                      <div>
+                        <label className="label" htmlFor="account-card-network">Card network</label>
+                        <select
+                          id="account-card-network"
+                          value={formData.card_network ?? ''}
+                          onChange={(e) => setFormData({ ...formData, card_network: CARD_NETWORKS.find((network) => network === e.target.value) ?? null })}
+                          className="select-field focus-ring"
+                        >
+                          <option value="">None</option>
+                          {CARD_NETWORKS.map((network) => (
+                            <option key={network} value={network}>{CARD_NETWORK_NAMES[network]}</option>
+                          ))}
+                        </select>
+                      </div>
+
                       {sharedTarget ? (
                         <p className="text-sm text-body" data-testid="account-form-uses-limit">
                           Uses {sharedTarget.name}'s limit of {formatCurrency(sharedTarget.credit_limit ?? 0, sharedTarget.currency as CurrencyCode)}
@@ -1291,22 +1548,21 @@ export function AccountsPage() {
                       )}
 
                       <div>
-                        <label className="label" htmlFor="account-shares-limit-with">Shares credit limit with</label>
-                        <select
+                        <label className="label" id="account-shares-limit-with-label" htmlFor="account-shares-limit-with">Shares credit limit with</label>
+                        <AccountSelect
                           id="account-shares-limit-with"
-                          value={formData.shares_limit_with_account_id ?? ''}
+                          groups={accountPickerGroups(limitTargets)}
+                          value={formData.shares_limit_with_account_id}
                           disabled={linkedToEditing.length > 0}
-                          onChange={(e) => {
-                            const id = parseInt(e.target.value, 10) || undefined
-                            setFormData({ ...formData, shares_limit_with_account_id: id, ...(id !== undefined ? { credit_limit: undefined } : {}) })
+                          onChange={(id) => {
+                            const target = typeof id === 'number' ? id : undefined
+                            setFormData({ ...formData, shares_limit_with_account_id: target, ...(target !== undefined ? { credit_limit: undefined } : {}) })
                           }}
-                          className="select-field focus-ring"
-                        >
-                          <option value="">None</option>
-                          {limitTargets.map((a) => (
-                            <option key={a.id} value={a.id}>{a.name}</option>
-                          ))}
-                        </select>
+                          label="Shares credit limit with"
+                          labelledBy="account-shares-limit-with-label"
+                          dataField="shares_limit_with_account_id"
+                          leading={{ label: 'None' }}
+                        />
                         {linkedToEditing.length > 0 && (
                           <p className="mt-1 text-xs text-muted" data-testid="account-form-shared-with">
                             Shared with {joinNames(linkedToEditing.map((a) => a.name))}. Change it on that card.
@@ -1315,8 +1571,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Due date (day of month)</label>
+                        <label className="label" htmlFor="account-form-due-day">Due date (day of month)</label>
                         <select
+                          id="account-form-due-day"
                           value={formData.due_date || ''}
                           onChange={(e) => setFormData({ ...formData, due_date: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1329,8 +1586,9 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Statement closes (day of month)</label>
+                        <label className="label" htmlFor="account-form-close-day">Statement closes (day of month)</label>
                         <select
+                          id="account-form-close-day"
                           value={formData.billing_cycle_start || ''}
                           onChange={(e) => setFormData({ ...formData, billing_cycle_start: parseInt(e.target.value) || undefined })}
                           className="select-field focus-ring"
@@ -1375,32 +1633,34 @@ export function AccountsPage() {
                       </div>
 
                       <div>
-                        <label className="label">Paid from</label>
-                        <select
-                          value={formData.payment_account_id ?? ''}
-                          onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
-                          className="select-field focus-ring"
-                        >
-                          <option value="">Not set</option>
-                          {storedRouteOption('payment_account_id')}
-                          <PickerOptGroups groups={accountPickerGroups(fundingAccounts)} />
-                        </select>
+                        <label className="label" id="account-form-paid-from-label" htmlFor="account-form-paid-from">Paid from</label>
+                        <AccountSelect
+                          id="account-form-paid-from"
+                          groups={accountPickerGroups(fundingAccounts)}
+                          value={formData.payment_account_id}
+                          onChange={(id) => setFormData({ ...formData, payment_account_id: typeof id === 'number' ? id : undefined })}
+                          label="Paid from"
+                          labelledBy="account-form-paid-from-label"
+                          dataField="payment_account_id"
+                          leading={{ label: 'Not set' }}
+                          stored={storedRoute('payment_account_id', fundingAccounts)}
+                        />
                       </div>
 
                       <div>
-                        <label className="label">Overflow to</label>
-                        <select
-                          value={formData.payment_overflow_account_id ?? ''}
-                          onChange={(e) => setFormData({ ...formData, payment_overflow_account_id: parseInt(e.target.value) || undefined })}
-                          className="select-field focus-ring"
+                        <label className="label" id="account-form-overflow-to-label" htmlFor="account-form-overflow-to">Overflow to</label>
+                        <AccountSelect
+                          id="account-form-overflow-to"
+                          groups={accountPickerGroups(overflowAccounts)}
+                          value={formData.payment_overflow_account_id}
+                          onChange={(id) => setFormData({ ...formData, payment_overflow_account_id: typeof id === 'number' ? id : undefined })}
                           disabled={!formData.payment_account_id}
-                        >
-                          <option value="">Not set</option>
-                          {storedRouteOption('payment_overflow_account_id')}
-                          <PickerOptGroups
-                            groups={accountPickerGroups(fundingAccounts.filter((a) => a.id !== formData.payment_account_id))}
-                          />
-                        </select>
+                          label="Overflow to"
+                          labelledBy="account-form-overflow-to-label"
+                          dataField="payment_overflow_account_id"
+                          leading={{ label: 'Not set' }}
+                          stored={storedRoute('payment_overflow_account_id', overflowAccounts)}
+                        />
                         <p className="mt-1 text-xs text-muted">
                           Used when "Paid from" can't cover the statement on its own.
                         </p>
@@ -1540,18 +1800,17 @@ export function AccountsPage() {
                   </div>
 
                   <div>
-                    <label className="label">Paid from</label>
-                    <select
-                      value={formData.payment_account_id ?? ''}
-                      onChange={(e) => setFormData({ ...formData, payment_account_id: parseInt(e.target.value) || undefined })}
-                      className="select-field focus-ring"
-                    >
-                      <option value="">Not set</option>
-                      {storedRouteOption('payment_account_id')}
-                      <PickerOptGroups
-                        groups={accountPickerGroups(fundingAccounts.filter((a) => a.currency === formData.currency))}
-                      />
-                    </select>
+                    <label className="label" id="account-loan-paid-from-label">Paid from</label>
+                    <AccountSelect
+                      groups={accountPickerGroups(loanFundingAccounts)}
+                      value={formData.payment_account_id}
+                      onChange={(id) => setFormData({ ...formData, payment_account_id: typeof id === 'number' ? id : undefined })}
+                      label="Paid from"
+                      labelledBy="account-loan-paid-from-label"
+                      dataField="payment_account_id"
+                      leading={{ label: 'Not set' }}
+                      stored={storedRoute('payment_account_id', loanFundingAccounts)}
+                    />
                     <p className="mt-1 text-xs text-muted">
                       The account each payment is expected to leave in the forecast, in the loan's currency.
                       Without it (or a payment amount) the loan adds no payable.
@@ -1597,14 +1856,15 @@ export function AccountsPage() {
               )}
               
               <div className="flex space-x-3 pt-6 border-t border-line">
-                <button
+                <Button
+                  variant="primary"
                   type="submit"
-                  className="flex-1 btn-primary focus-ring w-full sm:w-auto py-3 px-4 text-base"
+                  className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
                 >
-                  {editingAccount ? 'Update Account' : 'Create Account'}
-                </button>
-                <button
-                  type="button"
+                  {editingAccount ? 'Update account' : 'Create account'}
+                </Button>
+                <Button
+                  variant="quiet"
                   onClick={() => {
                     setIsCreateModalOpen(false)
                     setEditingAccount(null)
@@ -1613,12 +1873,14 @@ export function AccountsPage() {
                     setRuleDraft(null)
                     setSaveError(null)
                   }}
-                  className="flex-1 btn-secondary focus-ring w-full sm:w-auto py-3 px-4 text-base"
+                  className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
+            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
+            </OverlayHostContext.Provider>
           </div>
           </div>
         </div>

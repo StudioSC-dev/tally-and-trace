@@ -38,6 +38,8 @@ class BudgetEntry(Base):
                         name="ck_budget_entries_billing_kind"),
         CheckConstraint("final_amount IS NULL OR final_amount > 0",
                         name="ck_budget_entries_final_amount_positive"),
+        CheckConstraint("archive_state IS NULL OR archive_state IN ('archived', 'kept')",
+                        name="ck_budget_entries_archive_state"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -97,6 +99,10 @@ class BudgetEntry(Base):
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     installment_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    # A finished card installment's archive choice (STU-826, services/archive.py):
+    # "archived" (Archive), "kept" (Unarchive: never archived automatically) or null
+    # (automatic: archived once Manila's month is past the last payment's).
+    archive_state = Column(String(16), nullable=True)
 
     account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
     # UC1: secondary funding source — payments draw from account_id first, overflow here.

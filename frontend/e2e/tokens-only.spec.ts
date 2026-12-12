@@ -20,6 +20,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
+import { CARD_LOGO_SOURCE } from './support/cardLogos'
 import type { Account, Category, PaginatedResponse, Tag, Transaction, TransactionSummary } from '@tally-trace/shared'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -117,8 +118,8 @@ const isWrite = (request: string): boolean => !request.startsWith('GET ')
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The only files that may hold a colour literal: the token definitions and the palette module. */
-const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts']
+/** The only files that may hold a colour literal: the token definitions, the palette module and the card logos' artwork. */
+const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/g
 // Any rgb( or rgba( outside the allow-list; components read tokens through the palette module's helpers.
 const RAW_RGB = /\brgba?\(/g
@@ -149,9 +150,9 @@ test.describe('tokens-only sweep (STU-691)', () => {
     trigger: (p: Page) => Locator
   }
   const DIALOGS: DialogPage[] = [
-    { name: 'accounts', route: '/accounts', trigger: (p) => p.getByRole('button', { name: 'Add Account', exact: true }) },
-    { name: 'transactions', route: '/transactions', trigger: (p) => p.getByRole('button', { name: 'Add Transaction' }).first() },
-    { name: 'allocations', route: '/allocations', trigger: (p) => p.getByRole('button', { name: 'Add Recurring Entry' }) },
+    { name: 'accounts', route: '/accounts', trigger: (p) => p.getByRole('button', { name: 'Add account', exact: true }) },
+    { name: 'transactions', route: '/transactions', trigger: (p) => p.getByRole('button', { name: 'Add transaction' }).first() },
+    { name: 'allocations', route: '/allocations', trigger: (p) => p.getByRole('button', { name: 'Add recurring entry' }) },
     { name: 'settings categories', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add category', exact: true }) },
     { name: 'settings tags', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add tag', exact: true }) },
   ]

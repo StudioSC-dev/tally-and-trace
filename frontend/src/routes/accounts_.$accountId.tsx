@@ -8,6 +8,8 @@ import { CardCreditPanel } from '../components/CardCreditPanel'
 import { SkeletonRows } from '../components/Loading'
 import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
+import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
+import { AccountMark } from '../components/bankLogo/BankMark'
 import { useAuth } from '../contexts/AuthContext'
 import { useToday } from '../hooks/useToday'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -22,6 +24,7 @@ import type { CurrencyCode } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
+import { Button } from '../components/Button'
 
 export const Route = createFileRoute('/accounts_/$accountId')({
   component: AccountDetailPage,
@@ -131,9 +134,9 @@ function AccountDetailPage() {
         <BackLink />
         <div className="card p-6 space-y-3" role="alert" data-testid="account-error">
           <p className="text-sm text-danger">{apiErrorMessage(accountError) || 'Could not load this account.'}</p>
-          <button type="button" className="btn-secondary focus-ring" onClick={() => refetchAccount()}>
+          <Button variant="secondary" onClick={() => refetchAccount()}>
             Retry
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -156,7 +159,12 @@ function AccountDetailPage() {
     <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-6" data-testid="account-detail">
       <div className="space-y-2">
         <BackLink />
-        <h1 className="text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+        {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
+        <div className="flex min-w-0 items-center gap-3" data-account-name-line>
+          <AccountMark account={account} />
+          <h1 className="min-w-0 break-words text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
           <span className="capitalize text-sm text-muted">{account.account_type.replace('_', ' ')}</span>
           <AccountRoleBadge account={account} />
@@ -210,9 +218,9 @@ function AccountDetailPage() {
             <p className="text-sm text-danger">
               {apiErrorMessage(transactionsError) || 'Could not load the transactions.'}
             </p>
-            <button type="button" className="btn-secondary focus-ring" onClick={() => refetchTransactions()}>
+            <Button variant="secondary" onClick={() => refetchTransactions()}>
               Retry
-            </button>
+            </Button>
           </div>
         ) : !transactions ? (
           <div className="card p-4" data-testid="account-transactions-loading">

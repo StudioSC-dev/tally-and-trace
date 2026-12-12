@@ -6,7 +6,9 @@
     "account_type": "checking",
     "auto_post_enabled": null,
     "balance": 150000.0,
+    "bank": null,
     "billing_cycle_start": null,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -39,6 +41,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": null,
     "tags": [],
     "updated_at": null
    },
@@ -46,7 +49,9 @@
     "account_type": "credit",
     "auto_post_enabled": null,
     "balance": 0.0,
+    "bank": null,
     "billing_cycle_start": 12,
+    "card_network": null,
     "created_at": "<stamped>",
     "credit_limit": null,
     "currency": "PHP",
@@ -79,6 +84,7 @@
      "can_view_details": true
     },
     "shares_limit_with_account_id": null,
+    "statement_closes": [],
     "tags": [],
     "updated_at": null
    }

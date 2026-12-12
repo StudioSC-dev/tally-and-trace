@@ -5,8 +5,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { chooseAccount } from './support/accountSelect'
 import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue, openTransactionFilters } from './support/transactions'
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 
@@ -41,15 +43,15 @@ const metaOf = (page: Page, name: string): Locator =>
 
 async function openAddTransaction(page: Page): Promise<Locator> {
   await open(page, '/transactions')
-  await page.getByRole('button', { name: 'Add Transaction' }).first().click()
+  await page.getByRole('button', { name: 'Add transaction' }).first().click()
   await expect(overlay(page).getByText('Transaction type')).toBeVisible()
   return overlay(page)
 }
 
 async function openRecurringEntry(page: Page): Promise<Locator> {
   await open(page, '/allocations?tab=recurring')
-  await page.getByRole('button', { name: 'Add Recurring Entry' }).click()
-  await expect(overlay(page).getByRole('heading', { name: 'Add Recurring Entry' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add recurring entry' }).click()
+  await expect(overlay(page).getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
   return overlay(page)
 }
 
@@ -137,8 +139,9 @@ const DASHBOARD: Surface = {
 const TRANSACTIONS: Surface = {
   name: 'transactions',
   route: '/transactions',
-  labels: ['Search transactions'],
-  captions: ['Search transactions'],
+  // STU-687: the search sits in the one-row toolbar with a visually hidden label, so no .label shows until Filters opens.
+  labels: [],
+  captions: [],
 }
 const ALLOCATIONS: Surface = { name: 'allocations', route: '/allocations?tab=recurring', labels: [], captions: [] }
 
@@ -217,14 +220,15 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   // The budget and savings forms of Allocations: every `<label>` reads in sentence case, as held here.
   const ALLOCATION_FORMS: { name: string; tab: string; mode?: string; labels: string[] }[] = [
-    { name: 'budget form', tab: 'budgets', labels: ['Account', 'Name', 'Description', 'Tracked categories', 'Budget cadence', 'Period start', 'Period end (optional)', 'Amount already spent', 'Spending limit'] },
-    { name: 'savings form', tab: 'savings', labels: ['Account', 'Name', 'Description', 'Tracking mode', 'Current amount', 'Target amount (optional)', 'Monthly target', 'Target date'] },
-    { name: 'savings form, combined account total', tab: 'savings', mode: 'Combined account total', labels: ['Account', 'Name', 'Description', 'Tracking mode', 'Accounts to aggregate', 'Current amount', 'Target amount (optional)', 'Monthly target', 'Target date'] },
+    { name: 'budget form', tab: 'budgets', labels: ['Name', 'Description', 'Tracked categories', 'Accounts', 'Budget cadence', 'Period start', 'Period end (optional)', 'Spending limit (optional)'] },
+    { name: 'savings form', tab: 'savings', labels: ['Tracking mode', 'Account', 'Name', 'Description', 'Currency', 'Target amount (optional)', 'Monthly target (optional)', 'Target date'] },
+    { name: 'savings form, combined account total', tab: 'savings', mode: 'Combined account total', labels: ['Tracking mode', 'Accounts to aggregate', 'Name', 'Description', 'Currency', 'Target amount (optional)', 'Monthly target (optional)', 'Target date'] },
+    { name: 'savings form, savings transactions total', tab: 'savings', mode: 'Savings transactions total', labels: ['Tracking mode', 'Name', 'Description', 'Currency', 'Target amount (optional)', 'Monthly target (optional)', 'Target date'] },
   ]
   for (const form of ALLOCATION_FORMS) {
     test(`labels are sentence case: allocations ${form.name}`, async ({ page }) => {
       await open(page, `/allocations?tab=${form.tab}`)
-      await page.getByRole('button', { name: 'Add Allocation' }).click()
+      await page.getByRole('button', { name: form.tab === 'budgets' ? 'Add budget' : 'Add savings goal' }).click()
       const dialog = overlay(page)
       await expect(dialog.getByRole('heading', { name: /^Create / })).toBeVisible()
       if (form.mode) await dialog.getByRole('button', { name: form.mode }).click()
@@ -258,14 +262,14 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   })
 
   const ACCOUNT_FORMS: { name: string; type: string | null; labels: string[] }[] = [
-    { name: 'default', type: null, labels: ['Account name', 'Account type', 'Spending wallet', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)'] },
-    { name: 'credit card', type: 'credit', labels: ['Account name', 'Account type', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Credit limit', 'Shares credit limit with', 'Due date (day of month)', 'Statement closes (day of month)', 'Days until due date', 'Paid from', 'Overflow to', 'Minimum due rule'] },
-    { name: 'loan', type: 'loan', labels: ['Account name', 'Account type', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Kind', 'Annual rate (%)', 'Term (months)', 'Payment amount', 'First payment date', 'Amortization', 'Payments already made', 'Paid from'] },
+    { name: 'default', type: null, labels: ['Account name', 'Account type', 'Bank', 'Spending wallet', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)'] },
+    { name: 'credit card', type: 'credit', labels: ['Account name', 'Account type', 'Bank', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Card network', 'Credit limit', 'Shares credit limit with', 'Due date (day of month)', 'Statement closes (day of month)', 'Days until due date', 'Paid from', 'Overflow to', 'Minimum due rule'] },
+    { name: 'loan', type: 'loan', labels: ['Account name', 'Account type', 'Bank', 'Account currency', 'Initial balance', 'Tags (optional)', 'Description (optional)', 'Kind', 'Annual rate (%)', 'Term (months)', 'Payment amount', 'First payment date', 'Amortization', 'Payments already made', 'Paid from'] },
   ]
   for (const form of ACCOUNT_FORMS) {
     test(`labels are sentence case: add account form (${form.name})`, async ({ page }) => {
       await open(page, '/accounts')
-      await page.getByRole('button', { name: 'Add Account', exact: true }).click()
+      await page.getByRole('button', { name: 'Add account', exact: true }).click()
       const dialog = overlay(page)
       await expect(dialog.getByText('Account name')).toBeVisible()
       if (form.type) await dialog.locator('select').first().selectOption(form.type)
@@ -285,6 +289,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('counts read as numbers', async ({ page }) => {
     await open(page, '/transactions', allUpcomingHousehold)
+    // STU-687: the Due card opens collapsed; its tab counts show once it is expanded.
+    await expandDue(page)
     const ids = ['due-count', 'due-not-posted-count', 'due-upcoming-count', 'due-subscriptions-count', 'due-installments-count']
     for (const id of ids) {
       const badge = page.getByTestId(id)
@@ -324,18 +330,19 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   const chrome = /•|→| — /
   const chromeSurfaces: { name: string; text: (page: Page) => Promise<string>; anchor: string }[] = [
-    { name: 'dashboard', anchor: 'Cash-Flow Timeline', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
-    { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), p.locator('main').innerText()) },
-    { name: 'allocations', anchor: 'Recurring expense', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
+    { name: 'dashboard', anchor: 'Cash-flow timeline', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
+    // STU-687: the Date range line lives only inside the open Filters disclosure.
+    { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), p.locator('main').innerText()) },
+    { name: 'allocations', anchor: 'Next Apr 9th, 2026', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
     { name: 'add transaction dialog', anchor: 'Transaction type', text: async (p) => (await openAddTransaction(p)).innerText() },
-    { name: 'recurring entry dialog', anchor: 'Add Recurring Entry', text: async (p) => (await openRecurringEntry(p)).innerText() },
+    { name: 'recurring entry dialog', anchor: 'Add recurring entry', text: async (p) => (await openRecurringEntry(p)).innerText() },
     {
       // A credit-card account adds the Kind select, whose choices read "Automatic (Utilities to bill)".
       name: 'recurring entry dialog with a credit card selected',
       anchor: 'Automatic (Utilities to bill)',
       text: async (p) => {
         const dialog = await openRecurringEntry(p)
-        await dialog.locator('select[data-field="account_id"]').selectOption({ label: 'HSBC Red Mastercard' })
+        await chooseAccount(dialog, 'account_id', 'HSBC Red Mastercard')
         await expect(dialog.getByTestId('recurring-kind')).toBeVisible()
         return dialog.innerText()
       },
@@ -354,7 +361,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('date facts are preserved and links carry no arrow', async ({ page }) => {
     await open(page, '/transactions')
-    const rows = page.locator('article[role="button"]')
+    const rows = page.locator('article[data-transaction-id]')
     expect.soft(await rows.count(), 'the page lists its transactions').toBe(19)
     const texts = await rows.allInnerTexts()
     for (const text of texts) {
@@ -364,8 +371,9 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       expect.soft(/\b(Today|Yesterday|Tomorrow)\b/i.test(text), `"${name}" has no relative-day label`).toBe(false)
     }
     // The row dated on the page's today keeps its date and drops the "Today" label.
-    const today = page.locator('article[role="button"]', { hasText: 'Puregold weekly groceries' })
+    const today = page.locator('article[data-transaction-id]', { hasText: 'Puregold weekly groceries' })
     expect.soft(await today.innerText(), 'the row dated today').toContain('Mar 12th, 2026')
+    await openTransactionFilters(page)
     const range = page.getByText(/^Date range:/)
     expect.soft((await range.innerText()).replace(/\s+/g, ' '), 'the range keeps both endpoints').toBe('Date range: Mar 1st, 2026 to Mar 31st, 2026')
     await shot(page, 'date-facts')
@@ -414,8 +422,9 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     expect.soft(await meta.locator(':scope > *').count(), 'the meta line is separate elements').toBeGreaterThan(1)
     expect.soft(await meta.innerText(), 'the meta line has no bullet').not.toContain('•')
     const boxes = await meta.locator(':scope > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, right: r.right, bottom: r.bottom })))
-    expect.soft(boxes.length, 'at least three facts: kind, cadence, settlement').toBeGreaterThanOrEqual(3)
-    expect.soft(await meta.locator(':scope > *').evaluateAll((els) => els.slice(0, 3).map((e) => (e as HTMLElement).innerText)), 'kind, cadence and settlement lead the line').toEqual(['Recurring expense', 'Monthly · day 9', 'Scheduled'])
+    expect.soft(boxes.length, 'three items: schedule, next date, account').toBe(3)
+    // STU-689: the type is left out under a heading that says it, and the cadence shows once, with its settlement.
+    expect.soft(await meta.locator(':scope > *').evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText)), 'schedule, next date and account make the line').toEqual(['Monthly · day 9 · Scheduled', 'Next Apr 9th, 2026 · In 28 days', 'Account: HSBC Red Mastercard'])
     // Each fact sits on its own box: a gap of 8px or more beside the one before it, or on the line below it.
     boxes.slice(1).forEach((b, i) => {
       const before = boxes[i]
@@ -426,43 +435,47 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   })
 
   test('chrome cleanup preserves facts and actions', async ({ page }) => {
-    // Allocations: each recurring entry's meta line keeps its kind, cadence and settlement.
+    // Allocations: each recurring entry's meta line keeps its cadence and settlement (STU-689: the type is left out under its heading).
     await open(page, '/allocations?tab=recurring')
     const entries: [string, string[]][] = [
-      ['Netflix Standard', ['Recurring expense', 'Monthly · day 9', 'Scheduled']],
-      ['Rent', ['Recurring expense', 'Monthly · day 1', 'Manual']],
-      ['PLDT Fibr', ['Recurring expense', 'Monthly · day 6', 'Auto-pay']],
+      ['Netflix Standard', ['Monthly · day 9', 'Scheduled']],
+      ['Rent', ['Monthly · day 1', 'Manual']],
+      ['PLDT Fibr', ['Monthly · day 6', 'Auto-pay']],
     ]
+    const search = page.getByLabel('Search recurring entries')
     for (const [name, facts] of entries) {
+      // STU-799: a section lists 5 entries a page, so each entry is reached through the page search.
+      await search.fill(name)
       const meta = await metaOf(page, name).innerText()
       for (const fact of facts) expect.soft(meta, `${name} keeps "${fact}"`).toContain(fact)
     }
-    await expect.soft(page.getByText('Recurring income').first(), 'an income entry keeps its kind').toBeVisible()
+    await search.fill('')
+    await expect.soft(page.getByTestId('kind-section-other').getByText('Payroll', { exact: true }), 'an income entry keeps its place under Income & transfers').toBeVisible()
     await shot(page, 'facts-allocations')
 
-    // Transactions: a transfer row keeps both accounts, its category and who entered it; the range keeps both ends.
+    // Transactions: a transfer row keeps both accounts and its category (STU-689: not who entered it, on Mara's own accounts); the range keeps both ends.
     await open(page, '/transactions')
-    const transfer = await page.locator('article[role="button"]', { hasText: 'Move to emergency fund' }).innerText()
-    for (const fact of ['BPI Payroll', 'Metrobank Savings', 'Savings transfer', 'by Mara S.', 'Transfer', 'Mar 8th, 2026']) {
+    const transfer = await page.locator('article[data-transaction-id]', { hasText: 'Move to emergency fund' }).innerText()
+    for (const fact of ['BPI Payroll', 'Metrobank Savings', 'Savings transfer', 'Transfer', 'Mar 8th, 2026']) {
       expect.soft(transfer, `the transfer row keeps "${fact}"`).toContain(fact)
     }
-    const dinner = await page.locator('article[role="button"]', { hasText: 'Dinner, Manam' }).innerText()
-    for (const fact of ['HSBC Red Mastercard', 'Dining out', 'by Mara S.', 'Japan trip', 'Mar 7th, 2026']) {
+    const dinner = await page.locator('article[data-transaction-id]', { hasText: 'Dinner, Manam' }).innerText()
+    for (const fact of ['HSBC Red Mastercard', 'Dining out', 'Japan trip', 'Mar 7th, 2026']) {
       expect.soft(dinner, `the tagged row keeps "${fact}"`).toContain(fact)
     }
     await shot(page, 'facts-transactions')
 
     // The row action still opens the action dialog and then the edit form for the same transaction.
     await page.getByText('Grab to Makati').click()
-    await expect.soft(overlay(page).getByText('Transaction Actions'), 'a row opens its action dialog').toBeVisible()
+    await expect.soft(overlay(page).getByText('Transaction actions'), 'a row opens its action dialog').toBeVisible()
     await expect.soft(overlay(page).getByText('Grab to Makati'), 'the dialog is for that row').toBeVisible()
-    await overlay(page).getByRole('button', { name: 'Edit Transaction' }).click()
-    await expect.soft(overlay(page).getByRole('heading', { name: 'Edit Transaction' }), 'Edit opens the edit form').toBeVisible()
+    await overlay(page).getByRole('button', { name: 'Edit transaction' }).click()
+    await expect.soft(overlay(page).getByRole('heading', { name: 'Edit transaction' }), 'Edit opens the edit form').toBeVisible()
     await expect.soft(overlay(page).getByTestId('transaction-date'), 'the form holds that row date').toHaveValue('2026-03-11')
     expect.soft(await overlay(page).locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)), 'the form holds that row description').toContain('Grab to Makati')
     await viewportShot(page, 'facts-row-action')
 
-    // The Add Transaction dialog's recurring-entry choices keep each entry's name, cadence and amount.
+    // The Add transaction dialog's recurring-entry choices keep each entry's name, cadence and amount.
     const dialog = await openAddTransaction(page)
     const options = await dialog.locator('select option').allInnerTexts()
     for (const [name, cadence, amount] of [['Rent', 'Monthly', '₱22,000.00'], ['Palengke run', 'Weekly', '₱1,300.00'], ['Yaya salary', 'Twice a month', '₱4,500.00']]) {
@@ -482,7 +495,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     await open(page, '/')
     await page.getByRole('link', { name: 'Details', exact: true }).click()
     await expect.soft(page, 'Details opens the forecast').toHaveURL(/\/forecast$/)
-    await expect.soft(page.getByRole('heading', { level: 1, name: 'Cash-Flow Timeline' }), 'the forecast page shows').toBeVisible()
+    await expect.soft(page.getByRole('heading', { level: 1, name: 'Cash-flow timeline' }), 'the forecast page shows').toBeVisible()
     await shot(page, 'facts-details')
   })
 
