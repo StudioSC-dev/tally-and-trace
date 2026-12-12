@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'react-redux'
 import { Link } from '@tanstack/react-router'
 import { QueryStatus } from '@reduxjs/toolkit/query'
@@ -272,7 +272,9 @@ const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
 /** The dashboard's quick balances: one tile per account, each a link to its page. Own query, so a failure stays in here. */
 export function QuickBalances() {
   const { currencyCode } = useCurrency()
-  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId } = useGetQuickBalancesQuery(undefined, { refetchOnFocus: true })
+  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId, fulfilledTimeStamp } = useGetQuickBalancesQuery(undefined, {
+    refetchOnFocus: true,
+  })
   const [editing, setEditing] = useState(false)
   const store = useStore<RootState>()
   // Refetched on focus with the tiles, so a listed tile's bank and network follow an edit made elsewhere.
@@ -316,12 +318,24 @@ export function QuickBalances() {
   // not hold it, asked again with each answer of the tiles (a refetch on focus, say), known by its request's id. A cash
   // tile needs no lookup: its mark is the cash mark.
   const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
-  // The tiles' answer the store now holds, when a successful one: the page may not have rendered it yet.
+  const answer = isSuccess && !isFetching ? requestId : undefined
+  // The answer the lookup last rendered, with when it was fulfilled and its data, kept at commit.
+  const shown = useRef<{ requestId: string; fulfilledTimeStamp: number | undefined; data: unknown }>()
+  useLayoutEffect(() => {
+    if (answer !== undefined) shown.current = { requestId: answer, fulfilledTimeStamp, data }
+  })
+  // The tiles' latest successful answer in the store, which the page may not have rendered yet. Once another refresh
+  // starts, the entry holds that refresh's request id and keeps the last answer's data and fulfilled time: an answer
+  // with the rendered one's time and data is that one, and any other is newer, named by its time.
   const newestTiles = useCallback(() => {
     const entry = accountingApi.endpoints.getQuickBalances.select()(store.getState())
-    return entry.status === QueryStatus.fulfilled ? entry.requestId : undefined
+    if (entry.status === QueryStatus.fulfilled) return entry.requestId
+    if (entry.fulfilledTimeStamp === undefined) return undefined
+    const last = shown.current
+    if (last !== undefined && last.fulfilledTimeStamp === entry.fulfilledTimeStamp && last.data === entry.data) return last.requestId
+    return `fulfilled:${entry.fulfilledTimeStamp}`
   }, [store])
-  const accountOf = useAccountLookup(accountsPage?.items, markedIds, isSuccess && !isFetching ? requestId : undefined, newestTiles)
+  const accountOf = useAccountLookup(accountsPage?.items, markedIds, answer, newestTiles)
 
   // refetchOnFocus: a tab left open picks up pins another tab or device saved, when it is next focused.
   // A user with no accounts gets no section.

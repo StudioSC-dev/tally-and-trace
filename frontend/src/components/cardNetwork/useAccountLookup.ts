@@ -20,8 +20,9 @@ import type { AppDispatch, RootState } from '../../store'
  * latest answer is still the one asked under, and the id is still wanted and still not in `known`. When that request
  * settles while the cache still holds the id as pending (a request the cache no longer tracks, after a save dropped the
  * entry mid-flight), the lookup asks again only once the entry leaves pending, never straight away. The store can
- * hold a newer answer before the page renders it: `newest` reads the answer the store now holds when it is a successful
- * one (undefined otherwise), and an ask made under any other answer then lapses, leaving the newer answer to ask.
+ * hold a newer answer before the page renders it: `newest` reads the latest successful answer the store holds, even
+ * while a later request is out (undefined when there is none), and an ask made under any other answer then lapses,
+ * leaving the newer answer to ask.
  *
  * The lookup returns the account, or undefined while it is unknown, still loading or its request failed.
  */

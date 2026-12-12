@@ -1551,57 +1551,104 @@ async function holdTiles(page: Page, body: unknown): Promise<{ arrived: () => nu
 /** Waits `ms` on the page's clock, without an animation frame. */
 const settle = (page: Page, ms = 150): Promise<void> => page.evaluate((wait) => new Promise<void>((resolve) => setTimeout(resolve, wait)), ms)
 
-test.describe('A lookup waiting on an earlier one follows the newest tiles in the store', () => {
-  test('A lookup waiting on an earlier one follows the newest tiles in the store: one new lookup', async ({ page }) => {
-    const account = farSavings
-    const api = await fake(page, { ...surfaces, accounts: [...base, account], unlisted: [account.id], tiles: [tileOf(account), tileOf(payroll)] })
-    const frames = await gateFrames(page)
-    const held = await holdDetail(page, api, account.id)
-    await page.goto('/')
-    const tile = tileOfId(page, account.id)
-    const figures = tile.getByTestId('quick-balance-figures')
-    await expect(tile).toBeVisible({ timeout: READY_MS })
-    await expect.poll(held.arrived, { message: 'the first lookup reached the hold' }).toBe(1)
+/** The app's store, kept on `window` by a stand-in for the Redux devtools, which `configureStore` composes through. */
+interface AppStore {
+  dispatch: (action: { type: string; payload?: unknown }) => unknown
+}
+type StoreWatch = Window & {
+  __REDUX_DEVTOOLS_EXTENSION_COMPOSE__?: (...args: unknown[]) => unknown
+  stu816Store?: AppStore
+}
+type Enhancer = (next: unknown) => unknown
 
-    // The account is edited elsewhere. The first focus's tiles answer at once and are shown; their lookup finds the
-    // first one still out, so it waits for it.
-    api.set({ ...account, bank: 'bpi' })
-    await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 61234 }, tileOf(payroll)] })])
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(figures, 'the first refreshed tiles are shown').toContainText('61,234')
-    await nextFrames(page)
-
-    // The second focus's tiles are held, then answered while frames are held: the store has them, the page does not.
-    const newest = await holdTiles(page, { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 62345 }, tileOf(payroll)] })
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect.poll(newest.arrived, { message: 'the second focus read the tiles' }).toBe(1)
-    await frames.hold()
-    const tilesAnswered = page.waitForResponse((response) => response.request() === newest.request(1))
-    newest.release(1)
-    await tilesAnswered
-    await settle(page)
-    await expect(figures, 'the newest tiles are not rendered yet').toContainText('61,234')
-
-    // The first lookup settles in that gap, with the account as it was.
-    const firstAnswered = page.waitForResponse((response) => response.request() === held.request(1))
-    held.release(1)
-    await firstAnswered
-    await settle(page)
-    await expect(figures, 'the newest tiles are still not rendered').toContainText('61,234')
-    expect(held.arrived(), 'no lookup for the superseded tiles once the store holds newer ones').toBe(1)
-
-    // The page renders the newest tiles, and asks for the account once, for them.
-    await frames.release()
-    await expect(figures, 'the newest tiles are shown').toContainText('62,345')
-    await expect.poll(held.arrived, { message: 'the newest tiles ask for the account' }).toBe(2)
-    const secondAnswered = page.waitForResponse((response) => response.request() === held.request(2))
-    held.release(2)
-    await secondAnswered
-    await nextFrames(page)
-    await settle(page, 300)
-    expect(held.arrived(), 'exactly one new lookup after the newest tiles arrived').toBe(2)
-    await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+/** Keeps the app's store on `window`, and returns a way to invalidate its cache tags as a save does. */
+async function watchStore(page: Page): Promise<{ invalidate: (tags: string[]) => Promise<void> }> {
+  await page.addInitScript(() => {
+    const capture = (enhancers: Enhancer[]): Enhancer => (createStore) => (...args: unknown[]) => {
+      const enhanced = enhancers.reduceRight((next, enhancer) => enhancer(next), createStore) as (...a: unknown[]) => AppStore
+      const store = enhanced(...args)
+      ;(window as StoreWatch).stu816Store = store
+      return store
+    }
+    ;(window as StoreWatch).__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ = (...args: unknown[]) =>
+      typeof args[0] === 'object' ? (...enhancers: Enhancer[]) => capture(enhancers) : capture(args as Enhancer[])
   })
+  return {
+    invalidate: (tags) =>
+      page.evaluate((payload) => void (window as StoreWatch).stu816Store?.dispatch({ type: 'accountingApi/invalidateTags', payload }), tags),
+  }
+}
+
+/** Whether another tiles refresh starts, from the invalidation a transaction save makes, before the first lookup settles. */
+const WAITING_CASES: { key: string; refresh: boolean }[] = [
+  { key: 'newest tiles stored', refresh: false },
+  { key: 'a transaction save refreshes the tiles again', refresh: true },
+]
+
+test.describe('A lookup waiting on an earlier one follows the newest tiles in the store', () => {
+  for (const c of WAITING_CASES) {
+    test(`A lookup waiting on an earlier one follows the newest tiles in the store: ${c.key}`, async ({ page }) => {
+      const account = farSavings
+      const api = await fake(page, { ...surfaces, accounts: [...base, account], unlisted: [account.id], tiles: [tileOf(account), tileOf(payroll)] })
+      const frames = await gateFrames(page)
+      const store = await watchStore(page)
+      const held = await holdDetail(page, api, account.id)
+      await page.goto('/')
+      const tile = tileOfId(page, account.id)
+      const figures = tile.getByTestId('quick-balance-figures')
+      await expect(tile).toBeVisible({ timeout: READY_MS })
+      await expect.poll(held.arrived, { message: 'the first lookup reached the hold' }).toBe(1)
+
+      // The account is edited elsewhere. The first focus's tiles answer at once and are shown; their lookup finds the
+      // first one still out, so it waits for it.
+      api.set({ ...account, bank: 'bpi' })
+      await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 61234 }, tileOf(payroll)] })])
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(figures, 'the first refreshed tiles are shown').toContainText('61,234')
+      await nextFrames(page)
+
+      // The second focus's tiles are held, then answered while frames are held: the store has them, the page does not.
+      const newest = await holdTiles(page, { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(account), balance: 62345 }, tileOf(payroll)] })
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(newest.arrived, { message: 'the second focus read the tiles' }).toBe(1)
+      await frames.hold()
+      // A frame asked for before the hold still runs: let it pass, so the store holds nothing the page has not heard of.
+      await settle(page)
+      const tilesAnswered = page.waitForResponse((response) => response.request() === newest.request(1))
+      newest.release(1)
+      await tilesAnswered
+      await settle(page)
+      await expect(figures, 'the newest tiles are not rendered yet').toContainText('61,234')
+
+      // A transaction save invalidates the tiles before the page renders them: the store keeps their data, and its entry
+      // turns pending under the new refresh's request, which is held.
+      if (c.refresh) {
+        await store.invalidate(['Transaction'])
+        await expect.poll(newest.arrived, { message: 'the save refreshed the tiles again' }).toBe(2)
+      }
+
+      // The first lookup settles in that gap, with the account as it was.
+      const firstAnswered = page.waitForResponse((response) => response.request() === held.request(1))
+      held.release(1)
+      await firstAnswered
+      await settle(page)
+      if (!c.refresh) await expect(figures, 'the newest tiles are still not rendered').toContainText('61,234')
+      expect(held.arrived(), 'no lookup for the superseded tiles once the store holds newer ones').toBe(1)
+
+      // The page renders the newest tiles, and asks for the account once, for them.
+      await frames.release()
+      if (c.refresh) newest.release(2)
+      await expect(figures, 'the newest tiles are shown').toContainText('62,345')
+      await expect.poll(held.arrived, { message: 'the newest tiles ask for the account' }).toBe(2)
+      const secondAnswered = page.waitForResponse((response) => response.request() === held.request(2))
+      held.release(2)
+      await secondAnswered
+      await nextFrames(page)
+      await settle(page, 300)
+      expect(held.arrived(), 'exactly one new lookup after the newest tiles arrived').toBe(2)
+      await expect.poll(() => markKinds(tile), { message: "the tile shows the account's current logo" }).toEqual(['bpi'])
+    })
+  }
 })
 
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
