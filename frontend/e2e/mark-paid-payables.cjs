@@ -149,10 +149,13 @@ const dialog = (page) => page.locator('[data-testid="mark-paid-dialog"]')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 const parseBody = (raw) => { try { return JSON.parse(raw) } catch { return null } }
 
-/** Opens Transactions with the "Due and overdue" section loaded. */
+/** Opens Transactions with the "Due and overdue" section loaded. The card opens collapsed, its counts unmounted (STU-687), so it is expanded first. */
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
   await page.locator('[data-testid="due-section"]').waitFor()
+  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
+  await page.locator('[data-testid="due-section-toggle"]').waitFor()
+  if (await collapsed.count()) await collapsed.click()
   await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
@@ -222,6 +225,8 @@ async function expandAndMarkPaid(browser) {
 
   await openTransactions(page)
   // Rent's occurrence is in the future, so it is in the Upcoming tab, not in Due.
+  // The expanded card opens on the first tab that lists anything, here Upcoming, so Due is opened to read it.
+  await openDueTab(page, 'due')
   const dueRent = (await rowsOf(page, 'Rent')).length
   check('(a) Upcoming lists rent once, and Due does not', [await upcomingCount(page, rent.id, rentDay), dueRent], [1, 0])
   check('(a) [S] every Upcoming day is within T+1..T+30', await upcomingInWindow(page), true)
@@ -300,7 +305,10 @@ async function staleRent(browser) {
   check('(b) Mark paid on the current rent is 201', [last.status(), last.headers()['x-occurrence-recorded']], [201, current])
   await dialog(page).waitFor({ state: 'detached' })
   await gone(currentRow)
-  check('(b) the current rent row is gone from Upcoming', await upcomingCount(page, rent.id, current), 0)
+  // With nothing left to list on any tab the section is not rendered at all (STU-687), so no Upcoming row is left either.
+  await waitQuiet(page)
+  const sectionShown = (await page.locator('[data-testid="due-section"]').count()) > 0
+  check('(b) the current rent row is gone from Upcoming', sectionShown ? await upcomingCount(page, rent.id, current) : 0, 0)
   check('(b) rent moved past the current occurrence', (await get(u.token, `/budget-entries/${rent.id}`)).next_occurrence.slice(0, 10), addMonths(current, 1, anchor))
   await ctx.close()
 }
