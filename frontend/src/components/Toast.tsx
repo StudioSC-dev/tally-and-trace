@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import type { OutboxCompletion, OutboxEntry } from '@tally-trace/shared'
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
@@ -73,6 +73,7 @@ function savedMessage(completion: OutboxCompletion): string {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
+  const router = useRouter()
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const completions = useSelector((state: RootState) => state.outbox.completions)
   const [info, setInfo] = useState<{ id: number; seq: number; message: string } | null>(null)
@@ -173,7 +174,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         testId: 'save-toast-edit',
         onClick: () => {
           dispatch(outboxActions.editRequested(entry.clientId))
-          void navigate({ to: handlers.path })
+          const target = handlers.editTarget?.(entry.draft) ?? null
+          if (target === null) {
+            void navigate({ to: handlers.path })
+          } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
+            // Already on that account page (on any page of its list): the form reopens over it as it is.
+            void navigate({ to: target.to, params: target.params })
+          }
         },
       })
     }
@@ -200,7 +207,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         label: 'View',
         testId: 'save-toast-view',
         onClick: () => {
-          dispatch(outboxActions.highlightRequested({ form: completion.form, id: serverId }))
+          dispatch(outboxActions.highlightRequested({ form: handlers.viewForm ?? completion.form, id: serverId }))
           void navigate({ to: handlers.path })
         },
       })

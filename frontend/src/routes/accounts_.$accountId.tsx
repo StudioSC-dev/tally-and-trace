@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef } from 'react'
-import { joinNames, listBounds, pageWindow, parsePage, parsePositiveId, queryPhase } from '@tally-trace/shared'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
+import { isOwnerFull, joinNames, listBounds, pageWindow, parsePage, parsePositiveId, queryPhase } from '@tally-trace/shared'
 import type { Account } from '@tally-trace/shared'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
 import { AccountTransactionList } from '../components/AccountTransactionList'
@@ -10,17 +11,26 @@ import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
 import { AccountMark } from '../components/bankLogo/BankMark'
+import { TransactionActionsModal } from '../components/transactions/TransactionActionsModal'
+import { TransactionFormModal } from '../components/transactions/TransactionFormModal'
+import { transactionMeta } from '../components/transactions/transactionMeta'
+import { useAccountLookups } from '../components/transactions/useAccountLookups'
+import { useTransactionDialogs } from '../components/transactions/useTransactionDialogs'
 import { useAuth } from '../contexts/AuthContext'
 import { useToday } from '../hooks/useToday'
 import { useManilaDay } from '../hooks/useManilaDay'
+import { useRecentPicks } from '../hooks/useRecentPicks'
+import type { RootState } from '../store'
 import {
   useGetAccountQuery,
   useGetAccountsQuery,
+  useGetBudgetEntriesQuery,
   useGetCardCreditQuery,
   useGetCategoriesQuery,
   useGetTransactionsQuery,
 } from '../store/api'
-import type { CurrencyCode } from '../store/api'
+import type { CurrencyCode, Transaction } from '../store/api'
+import { ACCOUNT_TRANSACTION_FORM, transactionPendingTargets } from '../store/outboxForms'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
@@ -35,11 +45,13 @@ const PAGE_SIZE = 25
 
 /**
  * One account: its header and balance, and the transactions that touch it (a transfer
- * shows on both of its accounts), newest first, a page at a time. Read-only, except a
- * credit card's credit panel for its owner or admin (statement minimums and Pay).
+ * shows on both of its accounts), newest first, a page at a time. A row opens over the page
+ * what Transactions opens for it (STU-894): its edit form when the caller may edit it, else
+ * its action modal. A credit card's owner or admin also has its credit panel (statement
+ * minimums and Pay).
  */
 function AccountDetailPage() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth()
   const navigate = Route.useNavigate()
   const { accountId: rawId } = Route.useParams()
   const { page: rawPage } = Route.useSearch()
@@ -90,6 +102,99 @@ function AccountDetailPage() {
     () => new Map((accountList?.items ?? []).map((item) => [item.id, item.name] as const)),
     [accountList],
   )
+
+  // The transaction dialogs (STU-894) read what the Transactions page reads for them, from the same cache entries
+  // the dialogs themselves ask for, so opening a row sends no extra request: the account picker's list, the active
+  // categories and the caller's own recurring entries.
+  const pickerAccountsQuery = useGetAccountsQuery({ is_active: true, limit: 100, forSelector: true }, { skip })
+  const pickerAccounts = useMemo(() => pickerAccountsQuery.data?.items ?? [], [pickerAccountsQuery.data])
+  const { data: activeCategoriesData } = useGetCategoriesQuery({ is_active: true }, { skip })
+  const activeCategories = useMemo(() => activeCategoriesData ?? [], [activeCategoriesData])
+  const { data: budgetEntriesData } = useGetBudgetEntriesQuery({ is_active: true, limit: 200 }, { skip })
+  const budgetEntries = useMemo(() => (budgetEntriesData?.items ?? []).filter(isOwnerFull), [budgetEntriesData])
+  const fallbackCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
+  const recentAccounts = useRecentPicks('account')
+  const recentCategories = useRecentPicks('category')
+  const { resolvedDestinations, loanPaymentStatus, lookUpDestination } = useAccountLookups(
+    pickerAccounts,
+    pickerAccountsQuery.data !== undefined,
+  )
+  const getTransactionMeta = useCallback(
+    (transaction: Transaction) =>
+      transactionMeta(transaction, { accounts: pickerAccounts, categories: activeCategories, budgetEntries, fallbackCurrency }),
+    [pickerAccounts, activeCategories, budgetEntries, fallbackCurrency],
+  )
+
+  // Focus after a dialog closes: back on the row it was opened from, or on the list heading once that row has left
+  // this page (deleted, moved, or the list moved back a page). `watchedRow` is the row focus went back to, watched
+  // while a save of its own may still remove it.
+  const openedRow = useRef<number | null>(null)
+  const [watchedRow, setWatchedRow] = useState<number | null>(null)
+  const rowButton = (rowId: number) =>
+    document.querySelector<HTMLButtonElement>(
+      `[data-testid="account-transaction"][data-transaction-id="${rowId}"] [data-testid="account-transaction-open"]`,
+    )
+  const onDialogsClosed = () => {
+    const rowId = openedRow.current
+    openedRow.current = null
+    if (rowId === null) return
+    const button = rowButton(rowId)
+    if (button) button.focus()
+    else headingRef.current?.focus()
+    setWatchedRow(button ? rowId : null)
+  }
+
+  const dialogs = useTransactionDialogs({
+    partitionDay: manilaDay,
+    today,
+    recentAccounts,
+    recentCategories,
+    loanPaymentStatus,
+    lookUpDestination,
+    resolvedDestinations,
+    getTransactionMeta,
+    // Mark as not posted is saved outside the outbox: the list and the balance are read again.
+    onChanged: () => {
+      void refetchTransactions()
+      void refetchAccount()
+    },
+    onClose: onDialogsClosed,
+    saveForm: ACCOUNT_TRANSACTION_FORM,
+    openerAccountId: id ?? undefined,
+  })
+  const openRow = (row: Transaction) => {
+    openedRow.current = row.id
+    setWatchedRow(null)
+    dialogs.openTransaction(row)
+  }
+
+  // Saves go through the outbox; once it drains, the `Transaction` and `Balance` tags it invalidates refetch the list
+  // and the balance above. Until then a row with a save of its own pending reads "Saving…" and cannot be opened.
+  const outbox = useSelector((state: RootState) => state.outbox)
+  const rowTargets = transactionPendingTargets(outbox)
+  const deletedRows = useMemo(
+    () => new Set(outbox.completions.filter((c) => c.kind === 'delete' && c.targetId !== undefined).map((c) => c.targetId)),
+    [outbox.completions],
+  )
+  const listedRows = transactions?.items
+  useEffect(() => {
+    if (watchedRow === null) return
+    const button = rowButton(watchedRow)
+    const active = document.activeElement
+    // Focus moved on to something else: nothing to keep.
+    if (active !== null && active !== document.body && active !== button) {
+      setWatchedRow(null)
+      return
+    }
+    const gone = deletedRows.has(watchedRow) || !(listedRows ?? []).some((row) => row.id === watchedRow)
+    if (gone) {
+      headingRef.current?.focus()
+      setWatchedRow(null)
+      return
+    }
+    // The row is listed, settled and still focused: done.
+    if (!rowTargets.has(watchedRow) && !transactionsFetching && active === button) setWatchedRow(null)
+  }, [watchedRow, listedRows, deletedRows, rowTargets, transactionsFetching])
   const categoryNames = useMemo(
     () => new Map((categories ?? []).map((category) => [category.id, category.name] as const)),
     [categories],
@@ -209,7 +314,7 @@ function AccountDetailPage() {
 
       <section className="space-y-3" data-testid="account-transactions">
         <div>
-          <h2 ref={headingRef} className="text-lg font-semibold text-ink">Transactions</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-ink focus:outline-none">Transactions</h2>
           <p className="text-sm text-muted">On or before today, newest first.</p>
         </div>
 
@@ -255,6 +360,9 @@ function AccountDetailPage() {
                 accountNames={accountNames}
                 categoryNames={categoryNames}
                 today={today}
+                onOpen={openRow}
+                pendingTargets={rowTargets}
+                openDisabled={transactionsFetching}
               />
             </div>
             <Pager
@@ -269,6 +377,9 @@ function AccountDetailPage() {
           </>
         )}
       </section>
+
+      <TransactionActionsModal dialogs={dialogs} />
+      <TransactionFormModal dialogs={dialogs} />
     </div>
   )
 }

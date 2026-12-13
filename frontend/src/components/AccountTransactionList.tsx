@@ -7,12 +7,13 @@ import {
   transactionDescription,
   transactionStatus,
 } from '@tally-trace/shared'
-import type { TransactionStatus } from '@tally-trace/shared'
+import type { OutboxKind, TransactionStatus } from '@tally-trace/shared'
 import { useId } from 'react'
 import type { CurrencyCode, Transaction } from '../store/api'
 import { formatCurrency } from '../utils/currency'
 import { amountClass, amountSign } from '../utils/amount'
 import { TagChips } from './TagChips'
+import { Spinner } from './Loading'
 
 // Copied from the Transactions page; a follow-up extracts the row and removes the copy.
 const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pending: 'Pending', planned: 'Planned' }
@@ -35,10 +36,19 @@ interface RowProps {
   accountNames: ReadonlyMap<number, string>
   categoryNames: ReadonlyMap<number, string>
   today: string
+  /**
+   * Opens the row (STU-894): its description becomes a button named after it, whose hit area stretches over the row
+   * (`.row-open`), so a click anywhere on it, Enter or Space opens it.
+   */
+  onOpen?: (row: Transaction) => void
+  /** A save of the row's own that is pending (it reads "Saving…" or "Deleting…" and cannot be opened). */
+  pending?: OutboxKind
+  /** The row cannot be opened for now (its list is being fetched again). */
+  openDisabled?: boolean
 }
 
-/** One transaction as it touches one account. Read-only: editing stays on the Transactions page. */
-export function AccountTransactionRow({ row, accountId, accountCurrency, accountNames, categoryNames, today }: RowProps) {
+/** One transaction as it touches one account. */
+export function AccountTransactionRow({ row, accountId, accountCurrency, accountNames, categoryNames, today, onOpen, pending, openDisabled = false }: RowProps) {
   const leg = accountLeg(row, accountId, accountCurrency)
   const status = transactionStatus(row, today)
   const date = transactionDate(row)
@@ -66,11 +76,14 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
         ? `Estimated from the amount recorded in ${leg.currency}; the effect on this account isn't known until it is posted.`
         : `Face amount in ${leg.currency}; the effect on this account isn't known until it is posted.`
   const amountClassName = amountClass(leg.effectKnown && leg.direction === 'in' ? 'in' : 'out')
+  const locked = pending !== undefined || openDisabled
 
   return (
     <li
-      className={`card p-4 sm:p-5 ${row.is_posted ? '' : 'bg-sunken border border-line'}`}
+      className={`card p-4 sm:p-5 ${row.is_posted ? '' : 'bg-sunken border border-line'} ${onOpen ? `row-opener relative ${locked ? '' : 'cursor-pointer hover:bg-sunken'}` : ''} ${pending === 'delete' ? 'opacity-50' : ''}`}
       data-testid="account-transaction"
+      data-transaction-id={row.id}
+      data-pending={pending}
       data-view={row.view}
       data-direction={leg.direction ?? 'none'}
     >
@@ -79,7 +92,29 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
             <span>{formatEntryDate(date)}</span>
           </div>
-          <p className="text-base font-semibold text-ink">{description}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpen ? (
+              <button
+                type="button"
+                className={`row-open focus-ring text-left text-base font-semibold text-ink ${locked ? 'cursor-default' : ''}`}
+                data-testid="account-transaction-open"
+                aria-disabled={locked ? 'true' : undefined}
+                onClick={() => {
+                  if (!locked) onOpen(row)
+                }}
+              >
+                {description}
+              </button>
+            ) : (
+              <p className="text-base font-semibold text-ink">{description}</p>
+            )}
+            {pending !== undefined && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted" data-testid="row-saving">
+                <Spinner size="xs" />
+                {pending === 'delete' ? 'Deleting…' : 'Saving…'}
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2 text-xs text-body">
             {isTransfer && leg.direction !== null && (
               <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="account-transaction-counterpart">
@@ -136,15 +171,17 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
   )
 }
 
-interface ListProps extends Omit<RowProps, 'row'> {
+interface ListProps extends Omit<RowProps, 'row' | 'pending'> {
   items: Transaction[]
+  /** The rows with a save of their own pending, by id. */
+  pendingTargets?: ReadonlyMap<number, OutboxKind>
 }
 
-export function AccountTransactionList({ items, ...rest }: ListProps) {
+export function AccountTransactionList({ items, pendingTargets, ...rest }: ListProps) {
   return (
     <ul className="grid grid-cols-1 gap-3" data-testid="account-transaction-list">
       {items.map((row) => (
-        <AccountTransactionRow key={row.id} row={row} {...rest} />
+        <AccountTransactionRow key={row.id} row={row} pending={pendingTargets?.get(row.id)} {...rest} />
       ))}
     </ul>
   )

@@ -949,20 +949,21 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       ],
     },
   },
+  // Each transaction row's title is a button named after it (STU-894).
   'account, checking': {
     headings: ['BPI Payroll', 'Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Previous', '1', 'Next'],
+    buttons: ['Toggle theme', 'MS Mara Santos', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Previous', '1', 'Next'],
+      buttons: ['Toggle theme', 'MS', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
     },
   },
   'account, credit card': {
     headings: ['HSBC Red Mastercard', 'Credit and statements', 'Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Pay', 'Previous', '1', 'Next'],
+    buttons: ['Toggle theme', 'MS Mara Santos', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Pay', 'Previous', '1', 'Next'],
+      buttons: ['Toggle theme', 'MS', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
     },
   },
   'account, not found': {
