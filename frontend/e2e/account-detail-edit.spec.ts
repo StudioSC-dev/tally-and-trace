@@ -212,6 +212,20 @@ async function goToAccount(page: Page, accountId: number): Promise<void> {
 /** The save toast whose text includes `text`. */
 const toastWith = (page: Page, text: string): Locator => page.getByTestId('save-toast').filter({ hasText: text })
 
+/** Whether focus is inside `dialog`. */
+const focusInside = (dialog: Locator): Promise<boolean> => dialog.evaluate((d) => d.contains(document.activeElement))
+
+/** Focus is in the open dialog, and Tab and Shift+Tab keep it there (nothing behind the overlay takes it). */
+async function expectFocusKept(page: Page, dialog: Locator): Promise<void> {
+  await expect.poll(() => focusInside(dialog), { message: 'focus moved into the dialog' }).toBe(true)
+  await page.keyboard.press('Shift+Tab')
+  expect(await focusInside(dialog), 'Shift+Tab from the first control stays in the dialog').toBe(true)
+  for (let i = 0; i < 30; i += 1) {
+    await page.keyboard.press('Tab')
+    expect(await focusInside(dialog), `Tab ${i + 1} stays in the dialog`).toBe(true)
+  }
+}
+
 /** Every URL the page's main frame shows, in-app moves included. */
 function urlsSeen(page: Page): string[] {
   const seen: string[] = []
@@ -244,14 +258,17 @@ test('click enter and space open the form', async ({ page }) => {
   await shot(page, 'account-edit-form')
   await cancel()
 
+  // From the keyboard: focus moves into the form and Tab stays there, so no row behind it can be reached or opened.
   await open.focus()
   await page.keyboard.press('Enter')
   await expectForm()
+  await expectFocusKept(page, editForm(page))
   await cancel()
 
   await open.focus()
   await page.keyboard.press(' ')
   await expectForm()
+  await expectFocusKept(page, editForm(page))
   await cancel()
 })
 
@@ -456,13 +473,16 @@ test('close returns focus and keeps page', async ({ page }) => {
 
   await opener(page, 'Old groceries').click()
   await expect(editForm(page)).toHaveCount(1)
+  await expectFocusKept(page, editForm(page))
   await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect(opener(page, 'Old groceries')).toBeFocused()
   expect(new URL(page.url()).searchParams.get('page')).toBe('2')
 
-  await opener(page, 'Old electricity').click()
+  await opener(page, 'Old electricity').focus()
+  await page.keyboard.press('Enter')
   await expect(actionModal(page)).toHaveCount(1)
+  await expectFocusKept(page, actionModal(page))
   await actionModal(page).getByRole('button', { name: 'Close actions modal' }).click()
   await expect(actionModal(page)).toHaveCount(0)
   await expect(opener(page, 'Old electricity')).toBeFocused()
