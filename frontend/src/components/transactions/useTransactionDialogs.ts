@@ -56,7 +56,6 @@ const TYPE_TO_KIND: Record<Transaction['transaction_type'], CategoryKind> = {
 const categoryKind = (category: { kind?: CategoryKind; is_expense?: boolean }): CategoryKind =>
   category.kind ?? (category.is_expense === false ? 'income' : 'expense')
 
-
 // A loan payment stores its principal as the amount and its interest as the fee;
 // the form and the posting flow work with the whole payment, in whole cents.
 const toPrincipal = (total: number, interest?: number | null) =>
@@ -110,7 +109,7 @@ export const fieldErrorId = (key: TransactionField) => `transaction-${key}-error
 const withoutErrors = (errors: FieldErrors<TransactionField>, keys: TransactionField[]) =>
   keys.reduce((rest, key) => withoutError(rest, key), errors)
 
-
+// Repeat in Add Transaction (STU-584): the schedule the new recurring entry takes. Its first
 // occurrence is the transaction's own date, so the draft holds no date.
 type RepeatDraft = Omit<ScheduleDraft, 'next_occurrence'>
 const createRepeatDraft = (): RepeatDraft => ({
@@ -242,7 +241,6 @@ const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', 
 const NO_FIRST_CHARGE = 'No first-charge dates are available for this purchase.'
 const INSTALLMENT_UNAVAILABLE = "Installments aren't available right now; the app may be updating. Try again in a moment."
 
-
 const emptyPostingForm = (currency: CurrencyCode): PostingFormState => ({
   visible: false,
   amount: '',
@@ -338,7 +336,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   const outbox = useSelector((state: RootState) => state.outbox)
-
 
   // A posted entry's posting date starts at its transaction date (STU-836), unless the caller names one (an Edit
   // passes the stored day, or none).
@@ -2255,6 +2252,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     handleBudgetEntrySelect,
     openTransaction,
     today,
+    recentAccounts,
+    recentCategories,
   }
 }
 
