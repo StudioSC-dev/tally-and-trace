@@ -13,7 +13,7 @@ import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, r
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { BudgetEntryInput, FieldErrors, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
@@ -31,6 +31,9 @@ import { useOverlayHostSurface } from '../OverlayHost'
 import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { tagIdsIfChanged, tagIdsOf } from '../../utils/tags'
 import { keepsRetainedActual } from '../../utils/retainedActual'
+
+// An unposted row is Pending once its day has come and Planned before; see `transactionStatus`.
+export const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pending: 'Pending', planned: 'Planned' }
 
 export const TRANSACTION_TYPE_LABELS: Record<Transaction['transaction_type'], string> = {
   credit: 'Income',
@@ -2251,6 +2254,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionSchedule,
     handleBudgetEntrySelect,
     openTransaction,
+    today,
   }
 }
 
