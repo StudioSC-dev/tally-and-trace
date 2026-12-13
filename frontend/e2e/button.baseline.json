@@ -3914,13 +3914,25 @@
           "Toggle theme",
           "MSMara Santos",
           "← Accounts",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
           "Previous",
           "1",
           "Next"
         ],
         "requests": [
           "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=100",
+          "GET /budget-entries/?is_active=true&limit=200",
           "GET /categories/",
+          "GET /categories/?is_active=true",
           "GET /transactions/?account_ids=11&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0"
         ]
       },
@@ -16153,6 +16165,15 @@
           "Toggle theme",
           "MSMara Santos",
           "← Accounts",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
           "Previous",
           "1",
           "Next",
@@ -16163,7 +16184,10 @@
         ],
         "requests": [
           "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=100",
+          "GET /budget-entries/?is_active=true&limit=200",
           "GET /categories/",
+          "GET /categories/?is_active=true",
           "GET /transactions/?account_ids=11&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0"
         ]
       },
