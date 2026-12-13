@@ -772,7 +772,15 @@ export function AccountsPage() {
   }, [accounts])
 
   // Sections and type groups in fixed order; the sort above holds inside each group.
-  const sections = useMemo(() => groupAccounts(orderedAccounts), [orderedAccounts])
+  // Inactive accounts leave their groups for the closed drawer below the last section (STU-895), so the groups'
+  // and sections' counts cover active accounts only. Both lists come from the tag-filtered `accounts`.
+  const activeAccounts = useMemo(() => orderedAccounts.filter(isAccountActive), [orderedAccounts])
+  const inactiveAccounts = useMemo(
+    () => groupAccounts(orderedAccounts.filter((a) => !isAccountActive(a))).flatMap((s) => s.groups.flatMap((g) => g.accounts)),
+    [orderedAccounts],
+  )
+  const [inactiveOpen, setInactiveOpen] = useState(false)
+  const sections = useMemo(() => groupAccounts(activeAccounts), [activeAccounts])
   const individualSection = sections.find((section) => section.section === 'individual')
   const sharedSection = sections.find((section) => section.section === 'shared')
 
@@ -1099,10 +1107,40 @@ export function AccountsPage() {
             <HouseholdLinks />
           </div>
           {sharedSection && renderGroups(sharedSection)}
-          {!sharedSection && orderedAccounts.length > 0 && (
+          {!sharedSection && activeAccounts.length > 0 && (
             <p className="text-sm text-muted">No shared accounts.</p>
           )}
         </section>
+      )}
+
+      {inactiveAccounts.length > 0 && (
+        <div className="space-y-3" data-testid="accounts-inactive">
+          <button
+            type="button"
+            className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+            aria-expanded={inactiveOpen}
+            aria-controls={inactiveOpen ? 'accounts-inactive-list' : undefined}
+            data-testid="accounts-inactive-toggle"
+            onClick={() => setInactiveOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{inactiveOpen ? '\u25BE' : '\u25B8'}</span>
+            Inactive accounts ({inactiveAccounts.length})
+          </button>
+          {inactiveOpen && (
+            <div id="accounts-inactive-list" className="grid grid-cols-1 gap-3" data-testid="accounts-inactive-list">
+              {inactiveAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  credit={usableCredit(account)}
+                  creditPhase={creditPhase}
+                  holderName={limitHolderName(account)}
+                  onOpen={openActionModal}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {orderedAccounts.length > 0 && (

@@ -247,6 +247,8 @@ test.describe('Account stat cells', () => {
 
   test('Account cards show labelled figures per type: status on standalone and compact cards', async ({ page }) => {
     await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    // Inactive accounts sit in the closed drawer (STU-895).
+    await page.getByTestId('accounts-inactive-toggle').click()
     const inactive = cardOf(page, 'Old passbook').getByTestId('account-status')
     await expect(inactive.locator('[data-status-word]')).toHaveText('Inactive')
     await expect(inactive.locator('[data-status-dot]')).toBeAttached()
@@ -431,8 +433,11 @@ test.describe('Shared-limit groups', () => {
     await expect(page.getByText('Limit: Shared')).toHaveCount(0)
     // The group stands where its holder sorts (after HSBC), and the counts count cards.
     await expect.poll(() => cardIds(page.getByTestId('accounts-group-individual-credit'))).toEqual([hsbc.id, unionBank.id, amex.id])
-    await expect(page.getByTestId('accounts-section-individual').getByRole('heading', { level: 2 })).toHaveText('Individual (9)')
+    await expect(page.getByTestId('accounts-section-individual').getByRole('heading', { level: 2 })).toHaveText('Individual (8)')
     await expect(page.getByTestId('accounts-group-individual-credit').getByRole('heading', { level: 3 })).toHaveText('Credit (3)')
+    // The inactive card stands in the drawer, closed here, so it is not in a group.
+    await expect(page.getByTestId('accounts-inactive-toggle')).toHaveText(/Inactive accounts \(1\)/)
+    await page.getByTestId('accounts-inactive-toggle').click()
     for (const a of everyType) await expect(page.locator(`[data-testid="account-card"][data-account-id="${a.id}"]`), `${a.name} appears once`).toHaveCount(1)
     await shot(page, 'group')
   })
@@ -795,6 +800,7 @@ test.describe('Account card behaviour', () => {
 
   test('Accounts stat cells and shared-limit groups pass axe: inactive card contrast', async ({ page }) => {
     await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    await page.getByTestId('accounts-inactive-toggle').click()
     const selector = `[data-testid="account-card"][data-account-id="${oldPassbook.id}"]`
     const inactive = page.locator(selector)
     await expect(inactive.getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
