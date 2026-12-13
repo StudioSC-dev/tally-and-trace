@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
 import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
@@ -543,6 +543,10 @@ export function AccountsPage() {
   const formOverlayHost = useOverlayHostSurface()
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const statusMoved = useRef<number | null>(null)
+  // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
+  // drawer toggle when the card is out of sight (STU-895).
+  const focusAfterClose = useRef<number | null>(null)
   const askConfirm = useConfirm()
   const showToast = useToast()
   const [shareAccount, setShareAccount] = useState<Account | null>(null)
@@ -784,6 +788,15 @@ export function AccountsPage() {
   const individualSection = sections.find((section) => section.section === 'individual')
   const sharedSection = sections.find((section) => section.section === 'shared')
 
+  // Runs after the modal has closed and the list has settled: the card's opener when it is on screen, else the toggle.
+  useEffect(() => {
+    const id = focusAfterClose.current
+    if (id === null || isActionModalOpen) return
+    focusAfterClose.current = null
+    const opener = document.querySelector<HTMLElement>(`[data-testid="account-card"][data-account-id="${id}"] [role="button"]`)
+    ;(opener ?? document.querySelector<HTMLElement>('[data-testid="accounts-inactive-toggle"]'))?.focus()
+  }, [isActionModalOpen, accounts])
+
   if (!hasLoaded || !householdSettled) {
     return (
         <div className="flex items-center justify-center min-h-96">
@@ -973,6 +986,11 @@ export function AccountsPage() {
     setIsActionModalOpen(true)
   }
 
+  const dismissActionModal = () => {
+    if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
+    statusMoved.current = null
+    closeActionModal()
+  }
   const closeActionModal = () => {
     setIsActionModalOpen(false)
     setActionAccount(null)
@@ -986,6 +1004,7 @@ export function AccountsPage() {
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
       setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
+      statusMoved.current = account.id
       if (actionAccount?.id === account.id) {
         setActionAccount(updatedAccount)
       }
@@ -1046,6 +1065,8 @@ export function AccountsPage() {
       </div>
     ))
 
+  const showSharedSection = sharedSection !== undefined || (hasHouseholdViews && (activeAccounts.length > 0 || inactiveAccounts.length === 0))
+
   const renderSection = (section: NonNullable<typeof individualSection>) => (
     <section className="space-y-4" data-testid={`accounts-section-${section.section}`}>
       <h2 className="text-lg font-semibold text-ink">
@@ -1098,7 +1119,7 @@ export function AccountsPage() {
       {individualSection && renderSection(individualSection)}
 
       {/* Kept outside the empty state so the Household links stay reachable with no accounts. */}
-      {(sharedSection || hasHouseholdViews) && (
+      {showSharedSection && (
         <section className="space-y-4" data-testid="accounts-section-shared">
           <div className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold text-ink">
@@ -1112,6 +1133,9 @@ export function AccountsPage() {
           )}
         </section>
       )}
+
+      {/* Every account inactive: no account section renders, but the Household links stay reachable. */}
+      {!showSharedSection && hasHouseholdViews && <HouseholdLinks />}
 
       {inactiveAccounts.length > 0 && (
         <div className="space-y-3" data-testid="accounts-inactive">
@@ -1169,7 +1193,7 @@ export function AccountsPage() {
       {isActionModalOpen && actionAccount && (
         <div
           className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60"
-          onClick={closeActionModal}
+          onClick={dismissActionModal}
         >
           <div className="min-h-full flex items-center justify-center">
           <div
@@ -1194,7 +1218,7 @@ export function AccountsPage() {
                 )}
               </div>
                 <button
-                onClick={closeActionModal}
+                onClick={dismissActionModal}
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close account actions modal"
               >
