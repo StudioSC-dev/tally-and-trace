@@ -459,7 +459,7 @@ class Recon:
         return other, other_share, txn, statement
 
 
-RECONCILE_ROUTES = ("card-reconcile",)
+RECONCILE_ROUTES = ("card-reconcile", "account-reconcile")
 
 
 def reconcile_dry_run(w, route, how):
@@ -1038,7 +1038,7 @@ def _body_route(w, route):
 
 
 BODY_ROUTES = ("transactions-create", "transactions-repeating", "transactions-repeat",
-               "card-payment", "card-reconcile")
+               "card-payment", "card-reconcile", "account-reconcile")
 
 
 @pytest.mark.parametrize("route", BODY_ROUTES)

@@ -7,7 +7,7 @@ from app.core import locking
 from app.core.context import request_context
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
-from app.core.idempotency import Idempotency, finish, idempotency
+from app.core.idempotency import Idempotency, finish, idempotency_deferred
 from app.core.access import (
     DIRECT_ROLES,
     EDIT_ROLES,
@@ -1072,7 +1072,7 @@ def reconcile_account_statement(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     fx: FxRates = Depends(get_fx),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Reconcile a savings, checking, e-wallet or cash statement with the bank's (STU-753,
     ``services/statement_reconcile_apply.py``). The statement always wins.
@@ -1091,8 +1091,16 @@ def reconcile_account_statement(
     refuses an action, or the check finds a gap (returned). On success every row in
     the period is reconciled and the reconciliation is returned with the applied
     actions and any notes. ``Idempotency-Key`` is honoured.
+
+    A keyed replay (STU-832) needs the owner or admin role on the account first (404).
+    A dry run then replays; an apply rechecks its row actions
+    (``reconcile.recheck_replay``), and one stored before its replay metadata
+    existed is a 409 asking for a new key.
     """
     account = get_account_or_404(db, current_user, account_id, roles=MANAGE_ROLES)
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        reconcile.recheck_replay(db, current_user, idem, dry_run=body.dry_run)
+        return idem.replay
     reconcile.check_bank_account(account)
     statement = body.statement
     if body.dry_run:
@@ -1102,7 +1110,8 @@ def reconcile_account_statement(
     applied = reconcile.apply_account(db, current_user, account, statement, body.fingerprint, fx)
     return finish(idem, db, reconcile.account_as_out(
         applied.diff, dry_run=False, created=applied.created, notes=applied.notes,
-        reconciliation=applied.reconciliation), model=AccountReconcileOut)
+        reconciliation=applied.reconciliation), model=AccountReconcileOut,
+        meta={"rows": applied.replay_rows})
 
 
 # --- Loans -------------------------------------------------------------------
