@@ -141,8 +141,9 @@ from sqlalchemy.sql import func
 
 from app.core import locking
 from app.core.access import (
-    MANAGE_ROLES, NONE, get_account_or_404, role_map, viewable_account_ids,
+    MANAGE_ROLES, NONE, RecordAccess, get_account_or_404, role_map, viewable_account_ids,
 )
+from app.core.idempotency import LEGACY_KEY_MESSAGE, Idempotency
 from app.core.time import manila_day, manila_midnight, manila_today, utc_now
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry
@@ -190,6 +191,9 @@ LINKED_BY_HAND = ("Row {row} was linked to installment {entry} by hand, not reco
                   "of its payments: handle this row by hand and run the dry run again")
 # What unposting a row linked to a recurring entry does on a card (STU-761).
 UNRECORD, UNLINK, REFUSE = "unrecord", "unlink", "refuse"
+# A replayed apply whose transfer row has moved since (STU-832).
+MOVED_SINCE = "Transaction moved since the original request"
+ROW_ACTIONS = ("update", "move", "unpost")
 
 
 def managed_card(db: Session, user: User, account_id: int) -> Account:
@@ -563,6 +567,8 @@ class Applied:
     created: Dict[int, int]  # line_no -> new row id
     notes: List[str]
     reconciliation: object
+    # Each row action as it was applied (``_replay_row``): the replay metadata (STU-832).
+    replay_rows: List[dict] = field(default_factory=list)
 
 
 class _Kind:
@@ -706,6 +712,7 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
         lines = {line.line_no: line for line in statement.lines}
         unposted: List[int] = []
         notes: List[str] = []
+        replay_rows: List[dict] = []
         for action in sorted((a for a in result.actions
                               if a.kind in ("update", "move", "unpost")),
                              key=lambda a: a.row_id):
@@ -719,6 +726,7 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
                     notes.append(note)
                 else:
                     fields = _row_update(db, account, txn, action, line)
+                replay_rows.append(_replay_row(db, txn, action, fields))
                 apply_transaction_update(db, user, txn, TransactionUpdate(**fields))
             except HTTPException as exc:
                 if isinstance(exc.detail, dict):
@@ -769,10 +777,87 @@ def _apply(kind: _Kind, db: Session, user: User, account: Account, statement,
         for txn_id in unposted:
             db.get(Transaction, txn_id).is_reconciled = False
         reconciliation = kind.record(db, user, account, loaded, statement)
-        return Applied(result, created, notes, reconciliation)
+        return Applied(result, created, notes, reconciliation, replay_rows)
     except BaseException:
         db.rollback()
         raise
+
+
+def _replay_row(db: Session, txn: Transaction, action: sr.Action, fields: dict) -> dict:
+    """One row action's replay metadata (STU-832), read before the write: the row's
+    type and accounts (a transfer's legs), its posting state, which fields the write
+    sent (with ``is_posted``'s value), and whether that write had the account owner
+    exemption's shape for the row as it then was (``exempt_shape``)."""
+    from app.routers.transactions import _owner_exemption_allows
+
+    kind = txn.transaction_type
+    return {
+        "row_id": txn.id, "line_no": action.line_no, "kind": action.kind,
+        "type": getattr(kind, "value", kind), "account_id": txn.account_id,
+        "transfer_from_account_id": txn.transfer_from_account_id,
+        "transfer_to_account_id": txn.transfer_to_account_id,
+        "was_posted": bool(txn.is_posted), "write": sorted(fields),
+        "is_posted": fields.get("is_posted"),
+        "exempt_shape": _owner_exemption_allows(db, txn, fields),
+    }
+
+
+def _row_refusal(row_id: int, line_no: Optional[int], kind: str, reason: str) -> HTTPException:
+    """The apply's refusal of one row action (409)."""
+    return _refused(f"Row {row_id} ({kind}) was refused: {reason}", row_id=row_id,
+                    line_no=line_no, reason=reason)
+
+
+def _moved(txn: Transaction, row: dict) -> bool:
+    """Whether a row that was a transfer at the original apply has moved: another type
+    now, or other legs."""
+    if row["type"] != TransactionType.TRANSFER.value:
+        return False
+    return (txn.transaction_type != TransactionType.TRANSFER
+            or (txn.account_id, txn.transfer_from_account_id, txn.transfer_to_account_id)
+            != (row["account_id"], row["transfer_from_account_id"],
+                row["transfer_to_account_id"]))
+
+
+def _row_allowed(db: Session, user: User, txn: Transaction, row: dict) -> bool:
+    """The write rule ``apply_transaction_update`` applied to the row action, with the
+    caller's and the creator's roles read now: the edit right, else the account owner
+    exemption, whose shape is the one recorded for the original write on the row as it
+    was before the apply (``exempt_shape``), never the row as it is now."""
+    facts = RecordAccess(db, user).facts(txn)
+    if facts["edit_all"] and facts["creator_edits"]:
+        return True
+    if not row["exempt_shape"]:
+        return False
+    resolve = facts["edit_all"] and (facts["creator_edits"] or facts["owns_all"])
+    return resolve and (not row["was_posted"] if row["is_posted"] else row["was_posted"])
+
+
+def recheck_replay(db: Session, user: User, idem: Idempotency, *, dry_run: bool) -> None:
+    """A keyed replay's checks after the route's own access check (STU-832). A dry run
+    replays. An apply stored in the legacy format is refused (409, the lowest-id row
+    action's refusal, or a plain detail without one): the client resends with a new key.
+    A fixed-format apply rechecks its row actions in ascending row id, as the apply ran
+    them: a row since deleted, a transfer since moved (another type or other legs), and
+    the write rule on the row now, each refused as the apply refuses a row."""
+    if dry_run:
+        return
+    if idem.legacy:
+        actions = [a for a in idem.stored.get("actions", []) if a["kind"] in ROW_ACTIONS]
+        if not actions:
+            raise HTTPException(status_code=409, detail=LEGACY_KEY_MESSAGE)
+        first = min(actions, key=lambda a: a["row_id"])
+        raise _row_refusal(first["row_id"], first["line_no"], first["kind"], LEGACY_KEY_MESSAGE)
+    for row in sorted(idem.replay_meta.get("rows", []), key=lambda r: r["row_id"]):
+        txn = db.query(Transaction).filter(Transaction.id == row["row_id"]).first()
+        if txn is None:
+            raise _row_refusal(row["row_id"], row["line_no"], row["kind"],
+                               "Transaction not found")
+        if _moved(txn, row):
+            raise _row_refusal(row["row_id"], row["line_no"], row["kind"], MOVED_SINCE)
+        if not _row_allowed(db, user, txn, row):
+            raise _row_refusal(row["row_id"], row["line_no"], row["kind"],
+                               "Transaction not found")
 
 
 def verify(db: Session, user: User, card: Account, close: date, expected: Decimal,

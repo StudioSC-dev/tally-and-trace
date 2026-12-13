@@ -26,11 +26,13 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from functools import partial
 from typing import Any, Callable, Tuple
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import Session
 
 from app.core.idempotency import OUTBOX_ENDPOINTS, request_hash
 from app.models.idempotency_key import IdempotencyKey
@@ -44,6 +46,8 @@ REF = datetime(2027, 3, 18, 2, 0)
 FIXED = hasattr(IdempotencyKey, "replay_meta")
 FORMATS = ("fixed", "legacy")
 
+LEGACY = "Request key format is no longer supported; resend with a new key"
+MOVED = "Transaction moved since the original request"
 ACCOUNT_404 = (404, {"detail": "Account not found"})
 JOIN_TIMEOUT = 15
 
@@ -52,6 +56,12 @@ REPEAT = {"cadence": "monthly", "end_mode": "indefinite"}
 
 def _detail(message):
     return {"detail": message}
+
+
+def row_refusal(row_id, line_no, kind, reason):
+    """The reconcile apply's existing row-refusal body (409)."""
+    return {"detail": {"message": f"Row {row_id} ({kind}) was refused: {reason}",
+                       "row_id": row_id, "line_no": line_no, "reason": reason}}
 
 
 SNAPSHOT_SQL = {
@@ -333,6 +343,204 @@ def repeat_case(w, variant):
                 expected, w.me)
 
 
+# --- cards: POST /cards/{account_id}/payments ----------------------------------------------------
+
+def card_payment_world(w):
+    card = w.card("Shared card")
+    card_share = w.share(card, role="admin")
+    funding = w.account("Funding")
+    funding_share = w.share(funding)
+    body = {"amount": 500, "from_account_id": funding, "payment_date": "2027-03-01"}
+    return card, card_share, funding, funding_share, body
+
+
+def card_payment(w, variant):
+    card, card_share, funding, funding_share, body = card_payment_world(w)
+
+    def change():
+        if variant == "card-removed":
+            w.revoke(card_share)
+        elif variant == "card-admin-to-editor":
+            w.revoke(card_share, "editor")
+        elif variant == "funding-removed":
+            w.revoke(funding_share)
+        elif variant == "funding-editor-to-viewer":
+            w.revoke(funding_share, "viewer")
+        elif variant == "card-and-funding":
+            w.revoke(card_share)
+            w.revoke(funding_share)
+        elif variant == "inactive-card-funding-access":
+            w.sql("UPDATE accounts SET is_active = false WHERE id = :c", c=card)
+            w.revoke(funding_share)
+
+    expected = ACCOUNT_404 if variant.startswith("card") else (
+        404, _detail("from_account_id account not found"))
+    return Case(lambda key: w.call(f"/cards/{card}/payments", body, key=key), change,
+                expected, w.me)
+
+
+# --- reconcile routes ------------------------------------------------------------------------
+
+class Recon:
+    """One reconcile route's world: the statement account (Olive's), which the caller
+    manages as an admin."""
+
+    def __init__(self, w, route, role="admin"):
+        self.w, self.route = w, route
+        self.card = route == "card-reconcile"
+        if self.card:
+            self.account = w.card("Statement card")
+            self.path = f"/cards/{self.account}/statements/reconcile"
+        else:
+            self.account = w.account("Statement account")
+            self.path = f"/accounts/{self.account}/statements/reconcile"
+        self.share = w.share(self.account, role=role)
+
+    def row(self, day, amount, who=None):
+        """A posted debit (a card charge) on the statement account."""
+        return self.w.ok("/transactions/", _txn_body(
+            self.account, amount, transaction_date=f"{day}T00:00:00"), who=who)["id"]
+
+    def transfer(self, other, day, amount, fee=0, who=None):
+        """A transfer out of the statement account (on a card, a cash advance)."""
+        return self.w.ok("/transactions/", _transfer_body(
+            self.account, other, amount, transfer_fee=fee,
+            transaction_date=f"{day}T00:00:00"), who=who)["id"]
+
+    def line(self, no, day, amount, posting=None, kind=None):
+        out = {"line_no": no, "transaction_date": day, "amount": str(amount),
+               "kind": kind or ("charge" if self.card else "debit"),
+               "description": f"Line {no}"}
+        if posting is not None:
+            out["posting_date"] = posting
+        return out
+
+    def statement(self, lines, opening=Decimal("50000.00")):
+        total = sum((Decimal(x["amount"]) for x in lines), Decimal("0"))
+        if self.card:
+            return {"header": {"close_date": "2027-02-24", "total_due": str(total)},
+                    "lines": lines}
+        return {"header": {"period_start": "2027-02-01", "period_end": "2027-02-28",
+                           "opening_balance": str(opening),
+                           "closing_balance": str(opening - total)}, "lines": lines}
+
+    def request(self, statement, dry_run, who=None, fingerprint=None):
+        body = {"statement": statement, "dry_run": dry_run}
+        if fingerprint is not None:
+            body["fingerprint"] = fingerprint
+        return lambda key: self.w.call(self.path, body, who=who, key=key)
+
+    def dry_request(self, statement, who=None):
+        return self.request(statement, True, who)
+
+    def apply_request(self, statement, who=None):
+        dry = self.w.ok(self.path, {"statement": statement, "dry_run": True}, who=who)
+        return self.request(statement, False, who, dry["fingerprint"])
+
+    def transfer_update(self, other_role="editor", who=None):
+        """A transfer to a second shared account (the other leg) that the statement
+        updates: ``(other, other_share, txn, statement)``. With ``who`` (another
+        person) the transfer is theirs, created with an editor share on both accounts
+        (``creator_shares``: statement account, other leg)."""
+        other = self.w.account("Other leg")
+        other_share = self.w.share(other)
+        if who is not None:
+            self.creator_shares = (self.w.share(self.account, who=who),
+                                   self.w.share(other, who=who))
+        if self.card:
+            txn = self.transfer(other, "2027-02-05", 3000, fee=100, who=who)
+            statement = self.statement([self.line(1, "2027-02-06", "3200.00",
+                                                  posting="2027-02-07")])
+        else:
+            txn = self.transfer(other, "2027-02-10", 5000, who=who)
+            statement = self.statement([self.line(1, "2027-02-10", "5200.00")])
+        if other_role != "editor":
+            self.w.revoke(other_share, other_role)
+        return other, other_share, txn, statement
+
+
+RECONCILE_ROUTES = ("card-reconcile",)
+
+
+def reconcile_dry_run(w, route, how):
+    r = Recon(w, route)
+    _, _, _, statement = r.transfer_update()
+    return Case(r.dry_request(statement), _revoker(w, [r.share], how), ACCOUNT_404, w.me)
+
+
+def reconcile_apply(w, route, variant):
+    """A fixed-format apply that updated a transfer, then one access change.
+
+    ``transfer-creator-downgrade``: the transfer is another editor's; that creator is
+    downgraded to viewer on the other leg while the caller keeps every role.
+    ``transfer-creator-statement-leg``: that creator's share on the statement account
+    alone is removed. The first request's rule is ``apply_transaction_update``'s: the
+    edit right (``can_edit``: an edit role on every account for the caller and for the
+    creator), else the account owner exemption, which needs the caller to own every
+    account; the caller is an admin, so a first request in either state refuses the
+    row."""
+    r = Recon(w, route)
+    creator = (w.person("Cara", "Creator") if variant.startswith("transfer-creator-")
+               else None)
+    other, other_share, txn, statement = r.transfer_update(who=creator)
+    request = r.apply_request(statement)
+    refusal = (409, row_refusal(txn, 1, "update", "Transaction not found"))
+
+    def change():
+        if variant == "share-removed":
+            w.revoke(r.share)
+        elif variant == "admin-to-editor":
+            w.revoke(r.share, "editor")
+        elif variant == "transfer-other-leg":
+            w.revoke(other_share)
+        elif variant == "transfer-other-leg-editor-to-viewer":
+            w.revoke(other_share, "viewer")
+        elif variant == "transfer-creator-downgrade":
+            w.revoke(r.creator_shares[1], "viewer")
+        elif variant == "transfer-creator-statement-leg":
+            w.revoke(r.creator_shares[0])
+        elif variant == "manage-and-other-leg":
+            w.revoke(r.share)
+            w.revoke(other_share)
+        elif variant == "moved-transfer-and-leg-revoked":
+            moved_to = w.account("Third leg")
+            w.share(moved_to)
+            w.sql("UPDATE transactions SET transfer_to_account_id = :m WHERE id = :t",
+                  m=moved_to, t=txn)
+            w.revoke(other_share)
+
+    expected = {"share-removed": ACCOUNT_404, "admin-to-editor": ACCOUNT_404,
+                "manage-and-other-leg": ACCOUNT_404,
+                "moved-transfer-and-leg-revoked": (409, row_refusal(txn, 1, "update", MOVED)),
+                }.get(variant, refusal)
+    return Case(request, change, expected, w.me)
+
+
+def reconcile_row_action(w, route, kind, variant):
+    """A fixed-format apply whose only row action is a ``move`` (a row dated before the
+    statement period) or an ``unpost`` (a posted row the statement lacks), then one
+    access change: the caller's statement-account share, or the row creator's role."""
+    r = Recon(w, route)
+    who = None
+    if variant == "creator-downgrade":
+        who = w.person("Cara", "Creator")
+        creator_share = w.share(r.account, who=who)
+    if kind == "move":
+        row = r.row("2027-01-20", 300, who=who)
+        statement = r.statement([r.line(1, "2027-02-10", "300.00")])
+        refusal = (409, row_refusal(row, 1, "move", "Transaction not found"))
+    else:
+        row = r.row("2027-02-10", 300, who=who)
+        statement = r.statement([])
+        refusal = (409, row_refusal(row, None, "unpost", "Transaction not found"))
+    if variant == "creator-downgrade":
+        change = _revoker(w, [creator_share], "viewer")
+    else:
+        change = _revoker(w, [r.share], "editor" if variant == "admin-to-editor" else "removed")
+        refusal = ACCOUNT_404
+    return Case(r.apply_request(statement), change, refusal, w.me)
+
+
 def _refusal_params():
     params = []
 
@@ -363,12 +571,41 @@ def _refusal_params():
                 .replace("viewer", "editor-to-viewer"), partial(repeat_case, variant=variant),
                 fmt)
 
+        for variant in ("card-removed", "card-admin-to-editor", "funding-removed",
+                        "funding-editor-to-viewer", "card-and-funding"):
+            add(f"card-payment-{variant}-{fmt}", partial(card_payment, variant=variant), fmt)
+
+        for route in RECONCILE_ROUTES:
+            add(f"{route}-dry-run-share-removed-{fmt}",
+                partial(reconcile_dry_run, route=route, how="removed"), fmt)
     add("repeat-current-account", partial(repeat_case, variant="current-account"))
     add("repeat-stored-account", partial(repeat_case, variant="stored-account"))
     add("repeat-current-account-legacy", partial(repeat_case, variant="current-account"),
         "legacy")
     add("repeat-stored-account-legacy", partial(repeat_case, variant="stored-account"),
         "legacy")
+    add("card-payment-inactive-card-funding-access",
+        partial(card_payment, variant="inactive-card-funding-access"))
+    add("card-payment-inactive-card-funding-access-legacy",
+        partial(card_payment, variant="inactive-card-funding-access"), "legacy")
+
+    for route in RECONCILE_ROUTES:
+        add(f"{route}-dry-run-admin-to-editor",
+            partial(reconcile_dry_run, route=route, how="editor"))
+        add(f"{route}-dry-run-admin-to-editor-legacy",
+            partial(reconcile_dry_run, route=route, how="editor"), "legacy")
+        for variant in ("share-removed", "admin-to-editor", "transfer-other-leg",
+                        "transfer-other-leg-editor-to-viewer", "manage-and-other-leg",
+                        "moved-transfer-and-leg-revoked", "transfer-creator-downgrade",
+                        "transfer-creator-statement-leg"):
+            add(f"{route}-apply-{variant}-fixed",
+                partial(reconcile_apply, route=route, variant=variant))
+        for kind, variants in (("move", ("share-removed", "admin-to-editor", "creator-downgrade")),
+                               ("unpost", ("share-removed", "admin-to-editor"))):
+            for variant in variants:
+                add(f"{route}-apply-{kind}-{variant}-fixed",
+                    partial(reconcile_row_action, route=route, kind=kind, variant=variant))
+
     return params
 
 
@@ -392,6 +629,202 @@ def test_repeat_replay_deleted_transaction(w, key_format):
 
     run_refusal(w, Case(lambda key: w.call(f"/transactions/{txn}/repeat", body, key=key),
                         change, (404, _detail("Transaction not found")), w.me), key_format)
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_missing_original_row_is_refused(w, route):
+    r = Recon(w, route)
+    _, _, txn, statement = r.transfer_update()
+
+    def change():
+        w.sql("DELETE FROM transaction_tags WHERE transaction_id = :t", t=txn)
+        w.sql("DELETE FROM transactions WHERE id = :t", t=txn)
+
+    run_refusal(w, Case(r.apply_request(statement), change,
+                        (409, row_refusal(txn, 1, "update", "Transaction not found")), w.me),
+                "fixed")
+
+
+@pytest.mark.parametrize("caller", ["owner", "admin"])
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_unpost_creator_downgrade(w, route, caller):
+    """An unlinked row a shared editor created is unposted; the creator is then
+    downgraded to viewer. The account owner's replay keeps the exemption it applied
+    under; an admin's is the row refusal."""
+    r = Recon(w, route)
+    creator = w.person("Cara", "Creator")
+    creator_share = w.share(r.account, who=creator)
+    row = r.row("2027-02-10", 700, who=creator)
+    who = w.owner if caller == "owner" else w.me
+    request = r.apply_request(r.statement([]), who=who)
+    change = _revoker(w, [creator_share], "viewer")
+    if caller == "owner":
+        first = run_preserved(w, request, who, "fixed", change=change)
+        assert [(a["kind"], a["row_id"]) for a in first.json()["actions"]] == [("unpost", row)]
+    else:
+        run_refusal(w, Case(request, change,
+                            (409, row_refusal(row, None, "unpost", "Transaction not found")),
+                            who), "fixed")
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_refusal_order(w, route):
+    """Two transfers to one shared leg, listed on the statement in the opposite order
+    of their ids; the caller loses the leg. The lower id is refused first."""
+    r = Recon(w, route)
+    other = w.account("Other leg")
+    other_share = w.share(other)
+    lower = r.transfer(other, "2027-02-10", 1000)
+    higher = r.transfer(other, "2027-02-05", 2000)
+    assert lower < higher
+    statement = r.statement([r.line(1, "2027-02-05", "2100.00"),
+                             r.line(2, "2027-02-10", "1100.00")])
+    request = r.apply_request(statement)
+    first, _ = run_refusal(w, Case(request, _revoker(w, [other_share]),
+                                   (409, row_refusal(lower, 2, "update",
+                                                     "Transaction not found")), w.me), "fixed")
+    assert [(a["kind"], a["line_no"], a["row_id"]) for a in first.json()["actions"]] == [
+        ("update", 1, higher), ("update", 2, lower)]
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_owner_exemption_uses_original_shape(w, route):
+    """The account owner's apply moves in and posts a pending same-currency debit a
+    shared editor created: it writes exactly ``is_posted`` and ``amount``, which is not
+    the exemption's shape for that row (it needs no posting figure), so the creator's
+    edit right carried it. The row then gets a foreign face (which would make ``amount``
+    the posting figure) and the creator is downgraded: the replay judges the exemption
+    on the original write and refuses."""
+    r = Recon(w, route)
+    creator = w.person("Cara", "Creator")
+    creator_share = w.share(r.account, who=creator)
+    row = w.ok("/transactions/", _txn_body(r.account, 300, is_posted=False,
+                                           transaction_date="2027-02-10T00:00:00"),
+               who=creator)["id"]
+    line = r.line(1, "2027-02-10", "300.00")
+    request = r.apply_request(r.statement([line]), who=w.owner)
+    keyed, kept = _first_answer_kept(request)
+    currency = w.sql("SELECT currency FROM accounts WHERE id = :a", a=r.account).scalar()
+    foreign = "EUR" if str(currency).upper().endswith("USD") else "USD"
+
+    def change():
+        assert [(a["kind"], a["row_id"]) for a in kept["first"].json()["actions"]] == [
+            ("move", row)]
+        w.sql("UPDATE transactions SET projected_currency = :c WHERE id = :t", c=foreign, t=row)
+        w.revoke(creator_share, "viewer")
+
+    run_refusal(w, Case(keyed, change,
+                        (409, row_refusal(row, 1, "move", "Transaction not found")),
+                        w.owner), "fixed")
+
+
+def _assert_reconcile_meta(w, key, txn, legs, row_type="transfer"):
+    if not FIXED:
+        return
+    meta = w.meta(w.me, key)
+    assert meta is not None
+    rows = {row["row_id"]: row for row in meta["rows"]}
+    assert rows[txn]["type"] == row_type
+    assert [rows[txn]["transfer_from_account_id"], rows[txn]["transfer_to_account_id"]] == legs
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_moved_transfer(w, route):
+    r = Recon(w, route)
+    other, _, txn, statement = r.transfer_update()
+    current = w.account("Current leg")
+    w.share(current)
+    request = r.apply_request(statement)
+    key = str(uuid.uuid4())
+    first = request(key)
+    assert first.status_code == 200, first.text
+    _assert_reconcile_meta(w, key, txn, [r.account, other])
+    w.sql("UPDATE transactions SET transfer_to_account_id = :c WHERE id = :t", c=current, t=txn)
+    before = w.snapshot()
+    again = request(key)
+    if FIXED:
+        assert (again.status_code, again.json()) == (409, row_refusal(txn, 1, "update", MOVED))
+    else:
+        assert again.status_code == 200 and again.content == first.content
+    assert w.snapshot() == before
+    # The client resends as a new request, which goes through normal authorization.
+    w.revoke(r.share, "editor")
+    before = w.snapshot()
+    fresh = request(str(uuid.uuid4()))
+    assert (fresh.status_code, fresh.json()) == ACCOUNT_404, fresh.text
+    assert w.snapshot() == before
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_reconcile_replay_transfer_converted_to_debit(w, route):
+    r = Recon(w, route)
+    _, _, txn, statement = r.transfer_update()
+
+    def change():
+        w.sql("UPDATE transactions SET transaction_type = 'debit', "
+              "transfer_from_account_id = NULL, transfer_to_account_id = NULL WHERE id = :t",
+              t=txn)
+
+    run_refusal(w, Case(r.apply_request(statement), change,
+                        (409, row_refusal(txn, 1, "update", MOVED)), w.me), "fixed")
+
+
+def _legacy_reconcile_world(w, route, shape):
+    r = Recon(w, route)
+    if shape == "apply-row-action":
+        lower = r.row("2027-02-01", 100)
+        higher = r.row("2027-02-10", 200)
+        statement = r.statement([r.line(1, "2027-02-10", "250.00")])
+        expected = (409, row_refusal(lower, None, "unpost", LEGACY))
+        actions = [("update", 1, higher), ("unpost", None, lower)]
+    else:
+        matched = r.row("2027-02-01", 100)
+        statement = r.statement([r.line(1, "2027-02-01", "100.00"),
+                                 r.line(2, "2027-02-15", "50.00")])
+        expected = (409, _detail(LEGACY))
+        actions = [("matched", 1, matched), ("create", 2, None)]
+    return r, statement, expected, actions
+
+
+def _legacy_params():
+    params = []
+    for route in RECONCILE_ROUTES:
+        for shape in ("apply-row-action", "apply-no-row-action"):
+            params.append(pytest.param(route, shape, id=f"{route}-{shape}"))
+    return params
+
+
+@pytest.mark.parametrize("route,shape", _legacy_params())
+def test_legacy_key_replay_requires_new_key(w, route, shape):
+    """A legacy-format key retry of a reconcile apply is a 409 asking for a new key,
+    with every permission intact."""
+    r, statement, expected, actions = _legacy_reconcile_world(w, route, shape)
+    first, _ = run_refusal(w, Case(r.apply_request(statement), lambda: None, expected, w.me),
+                           "legacy")
+    assert [(a["kind"], a["line_no"], a["row_id"] if a["kind"] != "create" else None)
+            for a in first.json()["actions"]] == actions
+
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_legacy_key_replay_authorization_first(w, route):
+    """The route's first authorization step still runs first: its refusal, not the
+    legacy 409."""
+    r, statement, _, _ = _legacy_reconcile_world(w, route, "apply-row-action")
+    run_refusal(w, Case(r.apply_request(statement), _revoker(w, [r.share]), ACCOUNT_404, w.me),
+                "legacy")
+
+
+@pytest.mark.parametrize("route", ["card-payment"])
+def test_first_request_keeps_authorization_order(w, route):
+    """An unused key, an inactive card the caller manages and a funding account they
+    cannot edit: the card's 400 comes first, and nothing is written."""
+    card, _, _, funding_share, body = card_payment_world(w)
+    w.sql("UPDATE accounts SET is_active = false WHERE id = :c", c=card)
+    w.revoke(funding_share)
+    before = w.snapshot()
+    r = w.call(f"/cards/{card}/payments", body, key=str(uuid.uuid4()))
+    assert (r.status_code, r.json()) == (400, _detail("This card is inactive")), r.text
+    assert w.snapshot() == before
 
 
 # --- AC2: replay with access intact returns the stored response --------------------------------
@@ -433,6 +866,35 @@ def _preserve_params():
         return (lambda key: w.call(f"/transactions/{txn}/repeat", body, key=key),
                 _revoker(w, [joint_share]))
 
+    def payment(w, inactive=False):
+        card, _, _, _, body = card_payment_world(w)
+        change = None
+        if inactive:
+            def change():
+                w.sql("UPDATE accounts SET is_active = false WHERE id = :c", c=card)
+        return lambda key: w.call(f"/cards/{card}/payments", body, key=key), change
+
+    def recon_dry(w, route):
+        r = Recon(w, route)
+        _, _, _, statement = r.transfer_update(other_role="viewer")
+        return r.dry_request(statement), None
+
+    def recon_apply(w, route, branch):
+        r = Recon(w, route)
+        if branch == "transfer-update":
+            _, _, _, statement = r.transfer_update()
+        elif branch == "move":
+            r.row("2027-01-20", 300)
+            statement = r.statement([r.line(1, "2027-02-10", "300.00")])
+        elif branch == "unpost":
+            r.row("2027-02-10", 300)
+            statement = r.statement([])
+        else:
+            r.row("2027-02-01", 100)
+            statement = r.statement([r.line(1, "2027-02-01", "100.00"),
+                                     r.line(2, "2027-02-15", "50.00")])
+        return r.apply_request(statement), None
+
     for branch in ("single-account", "transfer"):
         # The single-account branch's legacy case is the route's ``-legacy-key`` case.
         legacy = "" if branch == "single-account" else f"-{branch}"
@@ -445,6 +907,15 @@ def _preserve_params():
     add("repeat-legacy-key", repeat, "legacy")
     add("repeat-retargeted-account", repeat_retargeted)
     add("repeat-retargeted-account-legacy-key", repeat_retargeted, "legacy")
+    add("card-payment-fixed", payment)
+    add("card-payment-legacy-key", payment, "legacy")
+    add("card-payment-inactive-card", partial(payment, inactive=True))
+    add("card-payment-inactive-card-legacy-key", partial(payment, inactive=True), "legacy")
+    for route in RECONCILE_ROUTES:
+        for fmt in FORMATS:
+            add(f"{route}-dry-run-transfer-{fmt}", partial(recon_dry, route=route), fmt)
+        for branch in ("transfer-update", "move", "unpost", "no-row-action"):
+            add(f"{route}-apply-{branch}", partial(recon_apply, route=route, branch=branch))
     return params
 
 
@@ -456,15 +927,20 @@ def test_replay_with_access_returns_stored_response(w, builder, key_format):
 
 # --- AC3: a revocation while the request waits on its key ------------------------------------
 
-@pytest.mark.parametrize("route", ["transactions-create"])
+@pytest.mark.parametrize("route", ["transactions-create", "card-payment"])
 def test_revocation_during_key_wait_is_refused(w, engine, route):
     """Another request holds the caller's key; the caller's retry waits on it. The
     caller loses access, then the holder commits its stored response: the waiting
     request is refused and applies nothing."""
-    joint = w.account("Joint")
-    share = w.share(joint)
-    path, body = "/transactions/", _txn_body(joint)
-    refusal = ACCOUNT_404
+    if route == "transactions-create":
+        joint = w.account("Joint")
+        share = w.share(joint)
+        path, body = "/transactions/", _txn_body(joint)
+        refusal = ACCOUNT_404
+    else:
+        card, _, _, share, body = card_payment_world(w)
+        path = f"/cards/{card}/payments"
+        refusal = (404, _detail("from_account_id account not found"))
     model = w.call(path, body, key=str(uuid.uuid4()))  # the answer the holder will store
     assert model.status_code in (200, 201), model.text
     key = str(uuid.uuid4())
@@ -549,10 +1025,20 @@ def _body_route(w, route):
         w.share(joint)
         txn = w.ok("/transactions/", _txn_body(joint))["id"]
         return f"/transactions/{txn}/repeat", {"repeat": REPEAT}, [{"repeat": {}}]
+    if route == "card-payment":
+        card, _, _, _, body = card_payment_world(w)
+        return f"/cards/{card}/payments", body, [{**body, "amount": -5}]
+    if route in RECONCILE_ROUTES:
+        r = Recon(w, route)
+        r.row("2027-02-01", 100)
+        statement = r.statement([r.line(1, "2027-02-01", "100.00")])
+        return r.path, {"statement": statement, "dry_run": True}, [
+            {"statement": statement}, {"statement": {}, "dry_run": True}]
     raise AssertionError(route)
 
 
-BODY_ROUTES = ("transactions-create", "transactions-repeating", "transactions-repeat")
+BODY_ROUTES = ("transactions-create", "transactions-repeating", "transactions-repeat",
+               "card-payment", "card-reconcile")
 
 
 @pytest.mark.parametrize("route", BODY_ROUTES)
@@ -569,6 +1055,46 @@ def test_invalid_body_still_422(w, route):
         r = w.call(path, key=key, raw=b"{not json")
         assert r.status_code == 422, (key == used, r.text)
     assert w.snapshot() == before
+
+
+# --- replay metadata: committed with the response -----------------------------------------------
+
+@pytest.mark.parametrize("route", RECONCILE_ROUTES)
+def test_replay_metadata_commits_with_response(w, engine, route):
+    """Observed from a separate session at each commit of the original keyed request:
+    the stored response and its replay metadata first appear at the same commit."""
+    if not FIXED:
+        pytest.skip("the previous revision stores no replay metadata")
+    r = Recon(w, route)
+    _, _, _, statement = r.transfer_update()
+    request = r.apply_request(statement)
+    key = str(uuid.uuid4())
+    seen = []
+
+    def after_commit(_session):
+        with engine.connect() as c:
+            row = c.execute(text(
+                "SELECT status_code, response_json IS NOT NULL AS has_body, replay_meta "
+                "FROM idempotency_keys WHERE user_id = :u AND key = :k"),
+                {"u": w.me["id"], "k": key}).mappings().first()
+            seen.append(dict(row) if row is not None else None)
+
+    event.listen(Session, "after_commit", after_commit)
+    try:
+        first = request(key)
+    finally:
+        event.remove(Session, "after_commit", after_commit)
+    assert first.status_code in (200, 201), first.text
+    assert seen, "no commit was observed"
+    done = [i for i, row in enumerate(seen) if row is not None and row["status_code"] is not None]
+    assert done, seen
+    at = done[0]
+    assert seen[at]["has_body"] and seen[at]["replay_meta"] is not None, seen
+    for row in seen[:at]:
+        assert row is None or (row["status_code"] is None and not row["has_body"]
+                               and row["replay_meta"] is None), seen
+    meta = seen[at]["replay_meta"]
+    assert [(row["kind"], row["type"]) for row in meta["rows"]] == [("update", "transfer")]
 
 
 # --- replay metadata: the original accounts, outside the stored body ---------------------------
@@ -590,6 +1116,10 @@ def _transfer_legs(source, destination):
 def _accounts_case(w, route):
     """``(request, the transactions' legs, the entries' accounts)`` the committed replay
     metadata of a route that rechecks from the stored body must record."""
+    if route == "card-payment":
+        card, _, funding, _, body = card_payment_world(w)
+        return (lambda key: w.call(f"/cards/{card}/payments", body, key=key),
+                [_transfer_legs(funding, card)], None)
     source, destination, overflow = w.account("Joint"), w.account("Savings"), w.account("Reserve")
     for account in (source, destination, overflow):
         w.share(account)
@@ -614,7 +1144,8 @@ def _accounts_case(w, route):
     raise AssertionError(route)
 
 
-ACCOUNT_META_ROUTES = ("transactions-create", "transactions-repeating", "transactions-repeat")
+ACCOUNT_META_ROUTES = ("transactions-create", "transactions-repeating", "transactions-repeat",
+                       "card-payment")
 
 
 @pytest.mark.parametrize("route", ACCOUNT_META_ROUTES)
@@ -647,10 +1178,14 @@ def _missing_account_case(w, route):
         w.share(destination)
         return ("/transactions/", _transfer_body(source, destination),
                 (404, _detail("Source account not found")))
+    if route == "card-payment":
+        card, _, _, _, body = card_payment_world(w)
+        return (f"/cards/{card}/payments", body,
+                (404, _detail("from_account_id account not found")))
     raise AssertionError(route)
 
 
-MISSING_ACCOUNT_ROUTES = ("transactions-create",)
+MISSING_ACCOUNT_ROUTES = ("transactions-create", "card-payment")
 
 
 @pytest.mark.parametrize("route", MISSING_ACCOUNT_ROUTES)
