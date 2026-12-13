@@ -208,6 +208,8 @@ type TransactionDraft = {
    * kept by an earlier build has none and is treated as edited, so its posting date stays as restored.
    */
   postingDateTouched?: boolean
+  /** The account page the form was opened on (STU-894); absent for the Transactions page's. */
+  openerAccountId?: number
 }
 
 /**
@@ -288,6 +290,16 @@ export type TransactionDialogsOptions = {
    * (`transaction`, the Transactions page's, by default).
    */
   saveForm?: string
+  /**
+   * The account page that opened the dialogs (STU-894), kept on each draft it saves, so the toast's Edit returns to
+   * that page and only that page's opener reopens it. Undefined on the Transactions page.
+   */
+  openerAccountId?: number
+  /**
+   * Whether the page shows the dialogs now (true by default). A refused save's Edit waits for it: an account page that
+   * is loading, failed to load or is no longer shared shows no form, so the draft stays in the outbox, with its Edit.
+   */
+  formShown?: boolean
 }
 
 type RecentPicks = ReturnType<typeof useRecentPicks>
@@ -320,6 +332,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     resolvedDestinations,
     getTransactionMeta,
     saveForm = 'transaction',
+    openerAccountId,
+    formShown = true,
   } = options
   const onChangedRef = useLatestRef(options.onChanged)
   const onCloseRef = useLatestRef(options.onClose)
@@ -1575,6 +1589,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         editing: editingRow,
         postedTouched,
         postingDateTouched,
+        ...(openerAccountId !== undefined ? { openerAccountId } : {}),
       }
       dispatch(
         outboxActions.enqueued({
@@ -1668,8 +1683,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
-    if (editRequest === null || !editEntry || (editEntry.form !== saveForm && editEntry.form !== INSTALLMENT_PLAN_FORM) || editEntry.draft === null) return
-    if (isAccountsLoading || isCategoriesLoading) return
+    if (editRequest === null || !editEntry || editEntry.draft === null) return
+    // This opener's own saves only: the account page's for its own account, and a plan (a create) on Transactions alone.
+    const ours =
+      editEntry.form === saveForm
+        ? (editEntry.draft as TransactionDraft).openerAccountId === openerAccountId
+        : editEntry.form === INSTALLMENT_PLAN_FORM && openerAccountId === undefined
+    if (!ours) return
+    if (!formShown || isAccountsLoading || isCategoriesLoading) return
     const draft = editEntry.draft as TransactionDraft
     dispatch(outboxActions.editHandled(editEntry.clientId))
     resetForm()
@@ -1693,7 +1714,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       superseded: editEntry.error?.superseded === true,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
-  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch])
+  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown])
   useEffect(() => {
     if (!pendingRefusal || !isCreateModalOpen) return
     setPendingRefusal(null)

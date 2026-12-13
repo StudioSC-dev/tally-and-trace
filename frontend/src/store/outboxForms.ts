@@ -5,12 +5,32 @@ import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
-  /** The page that lists the saved row (View) and hosts the form (Edit). */
+  /** The page that lists the saved row (View) and hosts the form (Edit, unless `editTarget` names another). */
   path: '/transactions'
+  /** The page Edit reopens the draft on, read from the draft, when it is not `path`. */
+  editTarget?: (draft: unknown) => OutboxEditTarget | null
   /** The delete that undoes a create, or null when the create named no row. */
   undo?: (completion: OutboxCompletion) => NewOutboxEntry | null
   /** The success toast's text, when it is not `Saved "<description>"`. */
   savedMessage?: (completion: OutboxCompletion) => string
+}
+
+/** A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on. */
+export interface OutboxEditTarget {
+  to: '/accounts/$accountId'
+  params: { accountId: string }
+}
+
+/**
+ * The account page a transaction draft was saved from (STU-894), or null for a draft from the Transactions page. Both
+ * pages save under the one `transaction` form, so a later save of a row from either page supersedes a failed one; the
+ * draft's `openerAccountId` is what sends a refusal's Edit back to the account page, whichever side of a transfer it
+ * was opened from.
+ */
+export function draftOpenerAccountId(draft: unknown): number | null {
+  if (typeof draft !== 'object' || draft === null) return null
+  const id = (draft as { openerAccountId?: unknown }).openerAccountId
+  return typeof id === 'number' ? id : null
 }
 
 /** Tags a transaction save invalidates (as the mutations it replaces did). */
@@ -112,8 +132,13 @@ export const INSTALLMENT_PLAN_FORM = 'installment-plan' as const
 export const INSTALLMENT_PLAN_TAGS = ['BudgetEntry', 'Transaction', 'Allocation', 'Due']
 
 export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
+  // A transaction from either page: Edit reopens a draft saved on an account page there, and any other on Transactions.
   transaction: {
     path: '/transactions',
+    editTarget: (draft) => {
+      const accountId = draftOpenerAccountId(draft)
+      return accountId === null ? null : { to: '/accounts/$accountId', params: { accountId: String(accountId) } }
+    },
     undo: (completion) =>
       completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
   },
