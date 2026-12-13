@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
 import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
@@ -543,6 +543,12 @@ export function AccountsPage() {
   const formOverlayHost = useOverlayHostSurface()
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const statusMoved = useRef<number | null>(null)
+  const statusSavingId = useRef<number | null>(null)
+  const closedWhileSaving = useRef<number | null>(null)
+  // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
+  // drawer toggle when the card is out of sight (STU-895).
+  const focusAfterClose = useRef<number | null>(null)
   const askConfirm = useConfirm()
   const showToast = useToast()
   const [shareAccount, setShareAccount] = useState<Account | null>(null)
@@ -772,9 +778,26 @@ export function AccountsPage() {
   }, [accounts])
 
   // Sections and type groups in fixed order; the sort above holds inside each group.
-  const sections = useMemo(() => groupAccounts(orderedAccounts), [orderedAccounts])
+  // Inactive accounts leave their groups for the closed drawer below the last section (STU-895), so the groups'
+  // and sections' counts cover active accounts only. Both lists come from the tag-filtered `accounts`.
+  const activeAccounts = useMemo(() => orderedAccounts.filter(isAccountActive), [orderedAccounts])
+  const inactiveAccounts = useMemo(
+    () => groupAccounts(orderedAccounts.filter((a) => !isAccountActive(a))).flatMap((s) => s.groups.flatMap((g) => g.accounts)),
+    [orderedAccounts],
+  )
+  const [inactiveOpen, setInactiveOpen] = useState(false)
+  const sections = useMemo(() => groupAccounts(activeAccounts), [activeAccounts])
   const individualSection = sections.find((section) => section.section === 'individual')
   const sharedSection = sections.find((section) => section.section === 'shared')
+
+  // Runs after the modal has closed and the list has settled: the card's opener when it is on screen, else the toggle.
+  useEffect(() => {
+    const id = focusAfterClose.current
+    if (id === null || isActionModalOpen) return
+    focusAfterClose.current = null
+    const opener = document.querySelector<HTMLElement>(`[data-testid="account-card"][data-account-id="${id}"] [role="button"]`)
+    ;(opener ?? document.querySelector<HTMLElement>('[data-testid="accounts-inactive-toggle"]'))?.focus()
+  }, [isActionModalOpen, accounts])
 
   if (!hasLoaded || !householdSettled) {
     return (
@@ -965,6 +988,13 @@ export function AccountsPage() {
     setIsActionModalOpen(true)
   }
 
+  const dismissActionModal = () => {
+    if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
+    // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
+    if (actionAccount && statusSavingId.current === actionAccount.id) closedWhileSaving.current = actionAccount.id
+    statusMoved.current = null
+    closeActionModal()
+  }
   const closeActionModal = () => {
     setIsActionModalOpen(false)
     setActionAccount(null)
@@ -973,17 +1003,23 @@ export function AccountsPage() {
 
   const handleToggleActive = async (account: Account) => {
     setActionError(null)
+    statusSavingId.current = account.id
     try {
       const nextIsActive = !isAccountActive(account)
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
       setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
+      if (closedWhileSaving.current === account.id) focusAfterClose.current = account.id
+      else statusMoved.current = account.id
       if (actionAccount?.id === account.id) {
         setActionAccount(updatedAccount)
       }
     } catch (error) {
       console.error('Error updating account status:', error)
       setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+    } finally {
+      if (statusSavingId.current === account.id) statusSavingId.current = null
+      if (closedWhileSaving.current === account.id) closedWhileSaving.current = null
     }
   }
 
@@ -1038,6 +1074,8 @@ export function AccountsPage() {
       </div>
     ))
 
+  const showSharedSection = sharedSection !== undefined || (hasHouseholdViews && (activeAccounts.length > 0 || inactiveAccounts.length === 0))
+
   const renderSection = (section: NonNullable<typeof individualSection>) => (
     <section className="space-y-4" data-testid={`accounts-section-${section.section}`}>
       <h2 className="text-lg font-semibold text-ink">
@@ -1090,7 +1128,7 @@ export function AccountsPage() {
       {individualSection && renderSection(individualSection)}
 
       {/* Kept outside the empty state so the Household links stay reachable with no accounts. */}
-      {(sharedSection || hasHouseholdViews) && (
+      {showSharedSection && (
         <section className="space-y-4" data-testid="accounts-section-shared">
           <div className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold text-ink">
@@ -1099,10 +1137,43 @@ export function AccountsPage() {
             <HouseholdLinks />
           </div>
           {sharedSection && renderGroups(sharedSection)}
-          {!sharedSection && orderedAccounts.length > 0 && (
+          {!sharedSection && activeAccounts.length > 0 && (
             <p className="text-sm text-muted">No shared accounts.</p>
           )}
         </section>
+      )}
+
+      {/* Every account inactive: no account section renders, but the Household links stay reachable. */}
+      {!showSharedSection && hasHouseholdViews && <HouseholdLinks />}
+
+      {inactiveAccounts.length > 0 && (
+        <div className="space-y-3" data-testid="accounts-inactive">
+          <button
+            type="button"
+            className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+            aria-expanded={inactiveOpen}
+            aria-controls={inactiveOpen ? 'accounts-inactive-list' : undefined}
+            data-testid="accounts-inactive-toggle"
+            onClick={() => setInactiveOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{inactiveOpen ? '\u25BE' : '\u25B8'}</span>
+            Inactive accounts ({inactiveAccounts.length})
+          </button>
+          {inactiveOpen && (
+            <div id="accounts-inactive-list" className="grid grid-cols-1 gap-3" data-testid="accounts-inactive-list">
+              {inactiveAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  credit={usableCredit(account)}
+                  creditPhase={creditPhase}
+                  holderName={limitHolderName(account)}
+                  onOpen={openActionModal}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {orderedAccounts.length > 0 && (
@@ -1131,7 +1202,7 @@ export function AccountsPage() {
       {isActionModalOpen && actionAccount && (
         <div
           className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60"
-          onClick={closeActionModal}
+          onClick={dismissActionModal}
         >
           <div className="min-h-full flex items-center justify-center">
           <div
@@ -1156,7 +1227,7 @@ export function AccountsPage() {
                 )}
               </div>
                 <button
-                onClick={closeActionModal}
+                onClick={dismissActionModal}
                 className="text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close account actions modal"
               >
