@@ -161,6 +161,8 @@ function AccountDetailPage() {
     // Saved under the Transactions page's own form, so a later save of the row from either page supersedes a failed
     // one; the draft names this account, so a refusal's Edit comes back here.
     openerAccountId: id ?? undefined,
+    // The form shows only over a loaded account (the branches below show none while it loads or fails).
+    formShown: account !== undefined && !accountError,
   })
   const openRow = (row: Transaction) => {
     openedRow.current = row.id

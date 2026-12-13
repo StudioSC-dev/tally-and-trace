@@ -63,6 +63,8 @@ interface Ledger {
   /** Answers the next PUT with `reply` (a refusal or a server error), held until `release` when `hold` is set. */
   replyNextPut: (reply: { status: number; body: unknown }, hold?: boolean) => void
   release: () => void
+  /** Answers `GET /accounts/<id>` with 404 while denied, as when the caller loses access to it. */
+  denyAccount: (accountId: number, denied: boolean) => void
 }
 
 const cents = (n: number): number => Math.round(n * 100) / 100
@@ -95,6 +97,7 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
   await mockHousehold(page, data)
   let next: { reply: { status: number; body: unknown }; hold: boolean } | null = null
   let releaseHeld: () => void = () => undefined
+  const denied = new Set<number>()
   const ledger: Ledger = {
     rows: [...rows],
     balances: new Map(household.accounts.map((a) => [a.id, a.balance])),
@@ -104,6 +107,10 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
       next = { reply, hold }
     },
     release: () => releaseHeld(),
+    denyAccount: (accountId, deny) => {
+      if (deny) denied.add(accountId)
+      else denied.delete(accountId)
+    },
   }
   const apply = (t: Transaction, sign: 1 | -1): void => {
     for (const [id, delta] of effect(t)) ledger.balances.set(id, cents((ledger.balances.get(id) ?? 0) + sign * delta))
@@ -114,6 +121,11 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
     ...household.accounts.map((a) => queryRoute<Account>('GET', `/accounts/${a.id}`, () => accountNow(a))),
     errorRoute('GET', `/accounts/${MISSING}`, 404, 'Account not found'),
   ])
+  await page.route('**/api/v1/accounts/*', async (route) => {
+    const match = /\/accounts\/(\d+)$/.exec(new URL(route.request().url()).pathname)
+    if (route.request().method() !== 'GET' || !match || !denied.has(Number(match[1]))) return route.fallback()
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Account not found' }) })
+  })
   // Registered after the mock's catch-all, so it is asked first; anything but a row's PUT or DELETE falls back to it.
   await page.route('**/api/v1/transactions/*', async (route) => {
     const request = route.request()
@@ -558,4 +570,36 @@ test('pending account save locks the due row', async ({ page }) => {
   await shot(page, 'account-pending-due-row')
   ledger.release()
   await expect(dueRow.locator('button[data-row-title]')).toHaveCount(1)
+})
+
+test('refused save survives an account that fails to load', async ({ page }) => {
+  const ledger = await openLedger(page, [row(98945, 'Weekly groceries', 845.5)])
+  const refusal = 'Amount is over this account’s daily limit'
+  await openAccount(page, PAYROLL)
+  ledger.replyNextPut({ status: 422, body: { detail: refusal } })
+  await opener(page, 'Weekly groceries').click()
+  await editForm(page).locator('#transaction-amount').fill('999')
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(page.getByTestId('save-toast-edit')).toBeVisible()
+
+  // A fresh load elsewhere (the refused save is kept on the device), then the account can no longer be read: Edit goes
+  // to its page, which cannot show the form, and the save stays, with its Edit.
+  await page.goto('/transactions')
+  await expect(page.getByTestId('save-toast-edit')).toBeVisible({ timeout: 15_000 })
+  ledger.denyAccount(PAYROLL, true)
+  await page.getByTestId('save-toast-edit').click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${PAYROLL}`)
+  await expect(page.getByTestId('account-not-found')).toBeVisible()
+  await page.waitForTimeout(1000)
+  await expect(page.getByTestId('save-toast-edit')).toBeVisible()
+  await expect(editForm(page)).toHaveCount(0)
+  await shot(page, 'account-refused-no-access')
+
+  // Readable again: Edit on its page reopens the form with the draft and the reason.
+  ledger.denyAccount(PAYROLL, false)
+  await page.goto(`/accounts/${PAYROLL}`)
+  await page.getByTestId('save-toast-edit').click()
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('999')
+  await expect(editForm(page)).toContainText(refusal)
 })

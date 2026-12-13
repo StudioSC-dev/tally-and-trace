@@ -295,6 +295,11 @@ export type TransactionDialogsOptions = {
    * that page and only that page's opener reopens it. Undefined on the Transactions page.
    */
   openerAccountId?: number
+  /**
+   * Whether the page shows the dialogs now (true by default). A refused save's Edit waits for it: an account page that
+   * is loading, failed to load or is no longer shared shows no form, so the draft stays in the outbox, with its Edit.
+   */
+  formShown?: boolean
 }
 
 type RecentPicks = ReturnType<typeof useRecentPicks>
@@ -328,6 +333,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     getTransactionMeta,
     saveForm = 'transaction',
     openerAccountId,
+    formShown = true,
   } = options
   const onChangedRef = useLatestRef(options.onChanged)
   const onCloseRef = useLatestRef(options.onClose)
@@ -1684,7 +1690,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         ? (editEntry.draft as TransactionDraft).openerAccountId === openerAccountId
         : editEntry.form === INSTALLMENT_PLAN_FORM && openerAccountId === undefined
     if (!ours) return
-    if (isAccountsLoading || isCategoriesLoading) return
+    if (!formShown || isAccountsLoading || isCategoriesLoading) return
     const draft = editEntry.draft as TransactionDraft
     dispatch(outboxActions.editHandled(editEntry.clientId))
     resetForm()
@@ -1708,7 +1714,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       superseded: editEntry.error?.superseded === true,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
-  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId])
+  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown])
   useEffect(() => {
     if (!pendingRefusal || !isCreateModalOpen) return
     setPendingRefusal(null)
