@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import type {
   Transaction,
 } from '../store/api'
-import { ordinalDay, formatCadenceLabel, formatEntryDate, isLimited, isOwnerFull, isSharedFull, listBounds, pageWindow, scheduledRange, postingDay, rowAmount, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
+import { ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import type { ListRange, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage } from '../utils/apiError'
@@ -18,8 +18,6 @@ import { createdByLabel, foldFacts, isSharedAccount, viewerDisplayName } from '.
 import type { AppDispatch, RootState } from '../store'
 import { outboxActions } from '../store/outbox'
 import { formatCurrency, CurrencyCode } from '../utils/currency'
-import { amountClass, formatAmount } from '../utils/amount'
-import type { AmountKind } from '../utils/amount'
 import { SpendingBreakdownDialog } from '../components/SpendingBreakdownDialog'
 import { ListSheet } from '../components/ListSheet'
 import { PageHeader } from '../components/PageHeader'
@@ -44,6 +42,7 @@ import { StatusText } from '../components/StatusText'
 import { STATUS_LABELS, TRANSACTION_TYPE_LABELS, lockedBy, useTransactionDialogs } from '../components/transactions/useTransactionDialogs'
 import { TransactionActionsModal } from '../components/transactions/TransactionActionsModal'
 import { useAccountLookups } from '../components/transactions/useAccountLookups'
+import { transactionMeta } from '../components/transactions/transactionMeta'
 import { TransactionFormModal } from '../components/transactions/TransactionFormModal'
 import type { StatusTone } from '../components/StatusText'
 
@@ -730,77 +729,7 @@ export function TransactionsPage() {
   )
 
   const getTransactionMeta = useCallback(
-    (transaction: Transaction) => {
-      const currencyCode = (transaction.currency as CurrencyCode) || fallbackCurrency
-      const amountKind: AmountKind = transaction.transaction_type === 'credit' ? 'in' : 'out'
-      const amountLabel = formatAmount(amountKind, transaction.amount, currencyCode)
-      const transferFeeLabel =
-        transaction.transfer_fee && transaction.transfer_fee > 0
-          ? formatCurrency(transaction.transfer_fee, currencyCode)
-          : null
-      const typeBadgeStyles = amountClass(amountKind)
-      const amountClassName = amountClass(amountKind)
-
-      // A Limited row names its accounts through references (a hidden one is a neutral
-      // name with no id); every other row looks them up in the caller's account list.
-      if (isLimited(transaction)) {
-        return {
-          accountLabel: transaction.account?.name || 'Account',
-          sourceLabel: transaction.account?.name || 'Source',
-          destinationLabel: transaction.counterpart?.name || 'Destination',
-          categoryName: transaction.category_name,
-          amountLabel,
-          projectedLabel: null,
-          transferFeeLabel,
-          typeBadgeStyles,
-          amountClass: amountClassName,
-          budgetEntry: undefined,
-          scheduleLabel: null,
-        }
-      }
-
-      const primaryAccount = accounts.find((a) => a.id === transaction.account_id)
-      // An unposted foreign debit or credit is listed by its face, in the face's own currency;
-      // a row whose account is not in the list keeps its stored figure.
-      const shown = primaryAccount
-        ? rowAmount(transaction, primaryAccount.currency as CurrencyCode)
-        : { amount: transaction.amount, currency: transaction.currency as CurrencyCode }
-      const fromAccount = transaction.transfer_from_account_id
-        ? accounts.find((a) => a.id === transaction.transfer_from_account_id)
-        : undefined
-      const toAccount = transaction.transfer_to_account_id
-        ? accounts.find((a) => a.id === transaction.transfer_to_account_id)
-        : undefined
-      const projectedLabel =
-        !transaction.is_posted && transaction.projected_amount && transaction.projected_currency
-          ? formatCurrency(transaction.projected_amount, transaction.projected_currency as CurrencyCode)
-          : null
-      const categoryName = isSharedFull(transaction)
-        ? transaction.category_name
-        : transaction.category_id
-        ? categories.find((cat) => cat.id === transaction.category_id)?.name ?? null
-        : null
-      const budgetEntry = isOwnerFull(transaction) && transaction.budget_entry_id
-        ? budgetEntries.find((entry) => entry.id === transaction.budget_entry_id)
-        : undefined
-      const scheduleLabel = budgetEntry
-        ? `${budgetEntry.name} (${formatCadenceLabel(budgetEntry.cadence)})`
-        : null
-
-      return {
-        accountLabel: primaryAccount?.name || 'Account',
-        sourceLabel: fromAccount?.name || primaryAccount?.name || 'Source',
-        destinationLabel: toAccount?.name || 'Destination',
-        categoryName,
-        amountLabel: formatAmount(amountKind, shown.amount, shown.currency),
-        projectedLabel,
-        transferFeeLabel,
-        typeBadgeStyles,
-        amountClass: amountClassName,
-        budgetEntry,
-        scheduleLabel,
-      }
-    },
+    (transaction: Transaction) => transactionMeta(transaction, { accounts, categories, budgetEntries, fallbackCurrency }),
     [accounts, categories, fallbackCurrency, budgetEntries]
   )
 
