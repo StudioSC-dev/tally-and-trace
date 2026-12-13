@@ -63,8 +63,8 @@ interface Ledger {
   /** Answers the next PUT with `reply` (a refusal or a server error), held until `release` when `hold` is set. */
   replyNextPut: (reply: { status: number; body: unknown }, hold?: boolean) => void
   release: () => void
-  /** Answers `GET /accounts/<id>` with 404 while denied, as when the caller loses access to it. */
-  denyAccount: (accountId: number, denied: boolean) => void
+  /** Answers `GET /accounts/<id>` with `status` (404: access lost, 500: a server error) until set back to null. */
+  failAccount: (accountId: number, status: number | null) => void
 }
 
 const cents = (n: number): number => Math.round(n * 100) / 100
@@ -97,7 +97,7 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
   await mockHousehold(page, data)
   let next: { reply: { status: number; body: unknown }; hold: boolean } | null = null
   let releaseHeld: () => void = () => undefined
-  const denied = new Set<number>()
+  const failing = new Map<number, number>()
   const ledger: Ledger = {
     rows: [...rows],
     balances: new Map(household.accounts.map((a) => [a.id, a.balance])),
@@ -107,9 +107,9 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
       next = { reply, hold }
     },
     release: () => releaseHeld(),
-    denyAccount: (accountId, deny) => {
-      if (deny) denied.add(accountId)
-      else denied.delete(accountId)
+    failAccount: (accountId, status) => {
+      if (status === null) failing.delete(accountId)
+      else failing.set(accountId, status)
     },
   }
   const apply = (t: Transaction, sign: 1 | -1): void => {
@@ -123,8 +123,10 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
   ])
   await page.route('**/api/v1/accounts/*', async (route) => {
     const match = /\/accounts\/(\d+)$/.exec(new URL(route.request().url()).pathname)
-    if (route.request().method() !== 'GET' || !match || !denied.has(Number(match[1]))) return route.fallback()
-    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Account not found' }) })
+    const status = match ? failing.get(Number(match[1])) : undefined
+    if (route.request().method() !== 'GET' || status === undefined) return route.fallback()
+    const detail = status === 404 ? 'Account not found' : 'The server had a problem'
+    return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ detail }) })
   })
   // Registered after the mock's catch-all, so it is asked first; anything but a row's PUT or DELETE falls back to it.
   await page.route('**/api/v1/transactions/*', async (route) => {
@@ -653,7 +655,7 @@ test('refused save survives an account that fails to load', async ({ page }) => 
   // to its page, which cannot show the form, and the save stays, with its Edit.
   await page.goto('/transactions')
   await expect(page.getByTestId('save-toast-edit')).toBeVisible({ timeout: 15_000 })
-  ledger.denyAccount(PAYROLL, true)
+  ledger.failAccount(PAYROLL, 404)
   await page.getByTestId('save-toast-edit').click()
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${PAYROLL}`)
   await expect(page.getByTestId('account-not-found')).toBeVisible()
@@ -663,10 +665,39 @@ test('refused save survives an account that fails to load', async ({ page }) => 
   await shot(page, 'account-refused-no-access')
 
   // Readable again: Edit on its page reopens the form with the draft and the reason.
-  ledger.denyAccount(PAYROLL, false)
+  ledger.failAccount(PAYROLL, null)
   await page.goto(`/accounts/${PAYROLL}`)
   await page.getByTestId('save-toast-edit').click()
   await expect(editForm(page)).toHaveCount(1)
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('999')
   await expect(editForm(page)).toContainText(refusal)
+})
+
+test('focus stays in the form after the account reloads', async ({ page }) => {
+  const ledger = await openLedger(page, [row(98946, 'Weekly groceries', 845.5), row(98947, 'Electric bill', 2310)])
+  await openAccount(page, PAYROLL)
+
+  // A save of one row is held while another row's form is open.
+  ledger.replyNextPut({ status: 200, body: { ...row(98946, 'Weekly groceries', 900) } }, true)
+  await opener(page, 'Weekly groceries').click()
+  await editForm(page).locator('#transaction-amount').fill('900')
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+  await expect.poll(() => ledger.puts.length).toBe(1)
+  await opener(page, 'Electric bill').click()
+  await expect(editForm(page)).toHaveCount(1)
+  await expectFocusKept(page, editForm(page))
+
+  // The save lands and the account is read again, but that read fails: the page shows its error in place of the form.
+  ledger.failAccount(PAYROLL, 500)
+  ledger.release()
+  await expect(page.getByTestId('account-error')).toBeVisible()
+  await expect(editForm(page)).toHaveCount(0)
+
+  // Retry reads it again: the form, still open, is back, and focus is in it, with Tab kept inside.
+  ledger.failAccount(PAYROLL, null)
+  await page.getByTestId('account-error').getByRole('button', { name: 'Retry' }).click()
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('2310')
+  await expectFocusKept(page, editForm(page))
 })

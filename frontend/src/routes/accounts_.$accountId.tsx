@@ -170,11 +170,13 @@ function AccountDetailPage() {
   })
   // Keyboard focus while a dialog is open: it moves into the dialog (again when the action modal gives way to the form),
   // Tab and Shift+Tab go round inside it, and the page behind is inert, so no other row can be reached or opened. The
-  // inert comes off in a layout effect, before `onClose` (a passive effect) puts focus back on the row.
-  const dialogHost = useRef<HTMLDivElement>(null)
+  // inert comes off in a layout effect, before `onClose` (a passive effect) puts focus back on the row. The host is
+  // state, set by a callback ref, so this runs again when it remounts: an account read that fails while a dialog is
+  // open swaps the page for its error (the inert comes off), and Retry brings the page and the open dialog back.
+  const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
   const openDialog = dialogs.isCreateModalOpen ? 'form' : dialogs.isActionModalOpen ? 'actions' : null
   useLayoutEffect(() => {
-    const host = dialogHost.current
+    const host = dialogHost
     if (openDialog === null || !host?.parentElement) return
     const behind = Array.from(host.parentElement.children).filter((el) => el !== host && !el.hasAttribute('inert'))
     for (const el of behind) el.setAttribute('inert', '')
@@ -182,12 +184,12 @@ function AccountDetailPage() {
     return () => {
       for (const el of behind) el.removeAttribute('inert')
     }
-  }, [openDialog])
+  }, [openDialog, dialogHost])
   const { trapSuspended } = dialogs.formOverlayHost
   const trapTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // A control that handles Tab itself, or a phone sheet open over the form, owns it.
     if (event.key !== 'Tab' || event.defaultPrevented || trapSuspended()) return
-    const host = dialogHost.current
+    const host = dialogHost
     const items = Array.from(host?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getClientRects().length > 0)
     const first = items[0]
     const last = items[items.length - 1]
@@ -422,7 +424,7 @@ function AccountDetailPage() {
       </section>
 
       {/* No box of its own (`contents`): the dialogs, and the page's keyboard trap for them. */}
-      <div ref={dialogHost} className="contents" onKeyDown={trapTab} data-testid="account-dialogs">
+      <div ref={setDialogHost} className="contents" onKeyDown={trapTab} data-testid="account-dialogs">
         <TransactionActionsModal dialogs={dialogs} />
         <TransactionFormModal dialogs={dialogs} />
       </div>
