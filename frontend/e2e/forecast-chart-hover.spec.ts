@@ -129,6 +129,21 @@ async function tipItem(item: Locator): Promise<Omit<RowText, 'date'>> {
   }
 }
 
+/** Every plotted marker of the line (the opening point first), in svg units. */
+async function pointsOf(page: Page): Promise<{ x: number; y: number }[]> {
+  return page.getByTestId('chart-point').evaluateAll((cs) => cs.map((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) })))
+}
+
+/** Where an svg point is on the page. */
+async function onPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.getByTestId('chart-box').locator('svg[role="img"]').evaluate((svg, at) => {
+    if (!(svg instanceof SVGSVGElement)) throw new Error('no svg')
+    const m = svg.getScreenCTM()
+    if (!m) throw new Error('no transform')
+    return { x: m.a * at.x + m.e, y: m.d * at.y + m.f }
+  }, { x, y })
+}
+
 /** Fails unless the tooltip box lies fully inside the chart box. */
 async function expectInside(page: Page, label: string): Promise<void> {
   await expect(tooltip(page), `${label}: the tooltip shows`).toBeVisible()
@@ -172,14 +187,23 @@ test('same day items listed in table order', async ({ page }) => {
   const names = await page.getByRole('row').filter({ hasText: /Tuition|Electric bill/ }).evaluateAll((rows) => rows.map((r) => r.textContent ?? ''))
   expect(names[0]).toContain('Tuition')
   expect(names[1]).toContain('Electric bill')
-  // The guide line sits at the date's x, and the last balance listed is the last event's plotted balance.
-  const guideX = await page.getByTestId('chart-guide').locator('line').evaluate((l) => Number(l.getAttribute('x1')))
-  const dots = await page.getByTestId('chart-guide').locator('circle').evaluateAll((cs) => cs.map((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) })))
-  expect(dots).toHaveLength(TWO_ITEMS.length)
-  for (const d of dots) expect(d.x).toBeCloseTo(guideX, 1)
-  expect((await tipItem(items.nth(1))).balance).toBe((await rowText(page, 'Electric bill')).balance)
-  // The plotted point of the last event is the lowest dot of the day: the balance falls through the day.
-  expect(dots[1].y).toBeGreaterThan(dots[0].y)
+  // The guide line sits at the date's x: the same x as the two events' own markers on the line.
+  const guide = page.getByTestId('chart-guide')
+  const guideX = await guide.locator('line').evaluate((l) => Number(l.getAttribute('x1')))
+  const markers = await pointsOf(page)
+  const at = DATA.timeline.events.findIndex((e) => e.date === date)
+  expect(at, 'the fixture has the day').toBeGreaterThan(0)
+  for (let k = 0; k < TWO_ITEMS.length; k += 1) expect(markers[at + 1 + k].x, `marker ${k} is on the guide`).toBeCloseTo(guideX, 1)
+  // The last balance listed is the last event's plotted balance: its marker sits where that balance maps to.
+  const lastEvent = DATA.timeline.events[at + TWO_ITEMS.length - 1]
+  const scale = (markers[1].y - markers[0].y) / (DATA.timeline.events[0].running_balance - OPENING)
+  const expectedY = markers[0].y + (lastEvent.running_balance - OPENING) * scale
+  expect(markers[at + TWO_ITEMS.length].y, 'the last marker is at its balance').toBeCloseTo(expectedY, 1)
+  expect((await tipItem(items.nth(TWO_ITEMS.length - 1))).balance).toBe((await rowText(page, TWO_ITEMS[TWO_ITEMS.length - 1].name)).balance)
+  // And the ring drawn on the guide is on that marker.
+  const rings = await guide.locator('circle').evaluateAll((cs) => cs.map((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) })))
+  expect(rings).toHaveLength(TWO_ITEMS.length)
+  expect(rings[TWO_ITEMS.length - 1].y).toBeCloseTo(markers[at + TWO_ITEMS.length].y, 1)
 })
 
 test('keyboard focus shows tooltip', async ({ page }) => {
@@ -194,10 +218,18 @@ test('keyboard focus shows tooltip', async ({ page }) => {
     if (i > 0) await page.keyboard.press('Tab')
     await expect(target(page, date), `Tab ${i + 1} reaches ${date}`).toBeFocused()
     await expect(tooltip(page)).toBeVisible()
-    const first = tooltip(page).getByTestId('chart-tooltip-item').first()
-    const row = await rowText(page, await first.getByTestId('chart-tooltip-name').innerText())
-    await expect(page.getByTestId('chart-tooltip-date')).toHaveText(row.date)
-    expect(await tipItem(first)).toEqual({ name: row.name, amount: row.amount, balance: row.balance })
+    // What the date holds comes from the fixture, in its order, each read against its own table row.
+    const expected = DATA.timeline.events.filter((e) => e.date.slice(0, 10) === date)
+    expect(expected.length, `${date} has events in the fixture`).toBeGreaterThan(0)
+    const items = tooltip(page).getByTestId('chart-tooltip-item')
+    await expect(items, `${date} lists every item`).toHaveCount(expected.length)
+    for (const [k, e] of expected.entries()) {
+      const name = e.view === 'limited' ? e.display_name : e.name
+      const row = await rowText(page, name)
+      await expect(page.getByTestId('chart-tooltip-date')).toHaveText(row.date)
+      expect(await tipItem(items.nth(k)), `${date} item ${k}`).toEqual({ name: row.name, amount: row.amount, balance: row.balance })
+      expect(row.name, 'the table row is the fixture event').toBe(name)
+    }
   }
   await shot(page, 'keyboard-last-target')
   await page.keyboard.press('Escape')
@@ -290,4 +322,93 @@ test('dashboard card has no tooltip', async ({ page }) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.getByTestId('chart-tooltip')).toHaveCount(0)
   await expect(page.getByRole('tooltip')).toHaveCount(0)
+})
+
+/** One day of many wrapped rows, to overflow the card at any width. */
+const MANY = Array.from({ length: 14 }, (_, i) => planned('2026-03-20', `Long recurring payment ${i + 1} to a vendor with a rather long name`, -(100 + i)))
+const MANY_DATA = withEvents(household, [ONE_ITEM, ...MANY, LAST])
+
+test('overflowing day scrolls to its last item', async ({ page }) => {
+  await openForecast(page, MANY_DATA)
+  await target(page, '2026-03-20').click()
+  const tip = tooltip(page)
+  await expect(tip.getByTestId('chart-tooltip-item')).toHaveCount(MANY.length)
+  const room = await tip.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(room.scroll, 'the day does not fit the card').toBeGreaterThan(room.client)
+  const inside = async (item: Locator): Promise<boolean> => {
+    const t = await tip.boundingBox()
+    const b = await item.boundingBox()
+    if (!t || !b) throw new Error('no box')
+    return b.y >= t.y - 0.5 && b.y + b.height <= t.y + t.height + 0.5
+  }
+  const last = tip.getByTestId('chart-tooltip-item').last()
+  expect(await inside(last), 'the last item starts out of view').toBe(false)
+  // By pointer: the wheel over the card scrolls it.
+  const box = await tip.boundingBox()
+  if (!box) throw new Error('no tooltip box')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(tip).toBeVisible()
+  await page.mouse.wheel(0, 3000)
+  await expect.poll(() => inside(last), { message: 'the wheel brings the last item into view' }).toBe(true)
+  await tip.evaluate((el) => { el.scrollTop = 0 })
+  // By keyboard: Arrow Down on the focused date scrolls the card.
+  await target(page, '2026-03-20').focus()
+  for (let i = 0; i < 60 && !(await inside(last)); i += 1) await page.keyboard.press('ArrowDown')
+  expect(await inside(last), 'arrow keys bring the last item into view').toBe(true)
+  await expect(target(page, '2026-03-20')).toBeFocused()
+  await shot(page, 'overflow-scrolled', { fullPage: false })
+})
+
+test('opening point has no tooltip', async ({ page }) => {
+  await openForecast(page)
+  const opening = (await pointsOf(page))[0]
+  const at = await onPage(page, opening.x, opening.y)
+  await page.mouse.move(at.x, at.y)
+  await expect(tooltip(page)).toHaveCount(0)
+  // The first date still answers a little further along.
+  const first = (await pointsOf(page))[1]
+  const there = await onPage(page, first.x, first.y)
+  await page.mouse.move(there.x, there.y)
+  await expect(tooltip(page)).toBeVisible()
+})
+
+test('window change closes the tooltip and nothing reopens', async ({ page }) => {
+  await openForecast(page)
+  await target(page, LAST_DATE).hover()
+  await expect(tooltip(page)).toBeVisible()
+  // The next window holds no such date (the page swaps the chart for its spinner while it loads).
+  const shorter = withEvents(household, [ONE_ITEM, ...TWO_ITEMS]).timeline
+  await page.route(/\/api\/v1\/forecast\/timeline/, (route) => route.fulfill({ json: { ...shorter, window_end: '2026-04-05' } }))
+  await page.getByRole('button', { name: '30 days' }).click()
+  await expect(targets(page)).toHaveCount(2)
+  await expect(tooltip(page)).toHaveCount(0)
+  // Back to the first window, from the cache: nobody pointed at anything, so nothing opens.
+  await page.unroute(/\/api\/v1\/forecast\/timeline/)
+  await page.getByRole('button', { name: '60 days' }).click()
+  await expect(targets(page)).toHaveCount(DATES.length)
+  await expect(tooltip(page)).toHaveCount(0)
+})
+
+test('focus mark stays after Escape', async ({ page }) => {
+  await openForecast(page)
+  await page.getByRole('button', { name: '90 days' }).focus()
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab')
+    if (await targets(page).first().evaluate((el) => el === document.activeElement)) break
+  }
+  const first = target(page, FIRST_DATE)
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(tooltip(page)).toHaveCount(0)
+  await expect(first).toBeFocused()
+  const mark = await first.evaluate((el) => {
+    const css = getComputedStyle(el)
+    const ink = getComputedStyle(document.body)
+    return { stroke: css.stroke, width: css.strokeWidth, matches: el.matches(':focus-visible'), bodyColor: ink.color }
+  })
+  expect(mark.matches, 'the browser treats it as keyboard focus').toBe(true)
+  expect(mark.stroke, 'a stroke is drawn on the focused date').not.toBe('none')
+  expect(mark.stroke, 'the stroke is visible').not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  expect(Number.parseFloat(mark.width), 'the stroke has width').toBeGreaterThan(0)
+  await shot(page, 'focus-after-escape', { fullPage: false })
 })

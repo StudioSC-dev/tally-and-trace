@@ -114,7 +114,8 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
       }
     })
     out.forEach((d, i) => {
-      d.from = i === 0 ? padL : (out[i - 1].x + d.x) / 2
+      // The first strip starts halfway from the opening point, so the opening point itself is no target.
+      d.from = i === 0 ? Math.max(padL, (geom.coords[0].x + d.x) / 2) : (out[i - 1].x + d.x) / 2
       d.to = i === out.length - 1 ? W - padR : (d.x + out[i + 1].x) / 2
     })
     return out
@@ -203,7 +204,7 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
 
       {/* Event points (rose when the balance is negative there) */}
       {geom.coords.map((c, i) => (
-        <circle key={i} cx={c.x} cy={c.y} r={i === 0 ? 3 : 3.2}
+        <circle key={i} data-testid="chart-point" cx={c.x} cy={c.y} r={i === 0 ? 3 : 3.2}
           fill={c.v < 0 ? DANGER : SERIES}
           className="stroke-paper" strokeWidth={1.5} />
       ))}
@@ -238,14 +239,21 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
           data-testid="chart-target"
           data-date={d.key}
           x={d.from} width={Math.max(d.to - d.from, 1)} y={padT} height={Math.max(H - padT - padB, 1)}
-          fill="transparent" tabIndex={0} style={{ outline: 'none', cursor: 'default' }}
+          fill="transparent" tabIndex={0} strokeWidth={2} style={{ outline: 'none', cursor: 'default' }}
+          className="focus-visible:stroke-ink"
           aria-label={`${tooltip.dateText(d.key)}: ${d.indexes.map((i) => timelineEventName(timeline.events[i])).join(', ')}`}
           aria-describedby={activeKey === d.key ? tipId : undefined}
           onMouseEnter={() => setActiveKey(d.key)}
           onFocus={() => setActiveKey(d.key)}
           onBlur={clear}
           onClick={() => setActiveKey(d.key)}
-          onKeyDown={(ev) => { if (ev.key === 'Escape') clear() }}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Escape') { clear(); return }
+            // A day with more rows than the card holds scrolls by key, so every row can be read.
+            const tip = tipRef.current
+            const step = ev.key === 'ArrowDown' ? 40 : ev.key === 'ArrowUp' ? -40 : ev.key === 'PageDown' ? 200 : ev.key === 'PageUp' ? -200 : 0
+            if (tip && step !== 0 && tip.scrollHeight > tip.clientHeight) { ev.preventDefault(); tip.scrollBy({ top: step }) }
+          }}
         />
       ))}
 
@@ -271,7 +279,7 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
           id={tipId}
           role="tooltip"
           data-testid="chart-tooltip"
-          className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded-md p-3 text-xs pointer-events-none"
+          className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded-md p-3 text-xs overscroll-contain"
           style={{
             left: tipPos?.left ?? 0,
             top: tipPos?.top ?? 0,
