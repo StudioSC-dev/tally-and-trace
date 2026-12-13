@@ -66,7 +66,9 @@ const modalOf = (page: Page): Locator => page.locator('.modal-backdrop')
 
 /** Flips an account's status from its open action modal. */
 const flipStatus = async (modal: Locator, to: 'inactive' | 'active'): Promise<void> => {
-  await modal.getByRole('button', { name: to === 'inactive' ? 'Mark as inactive' : 'Activate account', exact: true }).click()
+  const control = modal.getByRole('switch', { name: 'Account active' })
+  await expect(control).toHaveAttribute('aria-checked', to === 'inactive' ? 'true' : 'false')
+  await control.click()
 }
 
 test.describe('Accounts inactive drawer', () => {

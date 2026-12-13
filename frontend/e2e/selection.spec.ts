@@ -938,8 +938,8 @@ const INVENTORY: Group[] = [
     kind: 'switch',
     dialog: true,
     open: (page) => openAccountDialog(page),
-    group: (page) => page.getByRole('switch', { name: 'Active' }),
-    items: (page) => page.getByRole('switch', { name: 'Active' }),
+    group: (page) => page.getByRole('switch', { name: 'Account active' }),
+    items: (page) => page.getByRole('switch', { name: 'Account active' }),
     selected: 'Active',
     other: 'Active',
     effect:
@@ -1412,7 +1412,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         expect(api.bodies('POST', '/accounts/')[0]).toMatchObject({ ...newAccountInput, is_active: false })
         // On (the dialog's default), then created: saved active and answered active.
         await page.getByRole('button', { name: 'Add account', exact: true }).click()
-        await expect(page.getByRole('switch', { name: 'Active' })).toHaveAttribute('aria-checked', 'true')
+        await expect(page.getByRole('switch', { name: 'Account active' })).toHaveAttribute('aria-checked', 'true')
         await seedAccount(page)
         await expectAccountSeeded(page)
         const active = accountCreated(page)

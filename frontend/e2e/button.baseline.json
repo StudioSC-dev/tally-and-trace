@@ -20,16 +20,16 @@
             "look": ""
           },
           {
-            "name": "Mark as inactive",
-            "height": 48,
+            "name": "Account active",
+            "height": 24,
             "icons": 0,
             "variant": null,
-            "selection": false,
-            "look": ""
+            "selection": true,
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
           },
           {
             "name": "Edit account",
-            "height": 48,
+            "height": 46,
             "icons": 1,
             "variant": null,
             "selection": false,
@@ -52,7 +52,7 @@
             "look": ""
           }
         ],
-        "text": "BPI PayrollcheckingBalance₱84,250.40Currency: PHPStatusActiveView transactionsMark as inactiveEdit accountShare accountDelete account"
+        "text": "BPI PayrollcheckingBalance₱84,250.40Currency: PHPView transactionsActiveShown in lists and pickersEdit accountShare accountDelete account"
       },
       "account-create": {
         "controls": [
@@ -81,7 +81,7 @@
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
           },
           {
-            "name": "Active",
+            "name": "Account active",
             "height": 24,
             "icons": 0,
             "variant": null,
@@ -105,7 +105,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)ActiveShown in lists and pickersCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -3718,7 +3718,6 @@
           "Debit (1)",
           "BPI Payroll",
           "Balance",
-          "Status",
           "Delete account?"
         ],
         "buttons": [
@@ -3739,7 +3738,7 @@
           "View transactions for BDO Joint household",
           "Close account actions modal",
           "View transactions",
-          "Mark as inactive",
+          "Account active",
           "Edit account",
           "Share account",
           "Delete account",
@@ -3791,58 +3790,11 @@
           "Close account modal",
           "Household",
           "Japan trip",
-          "Active",
+          "Account active",
           "Update account",
           "Cancel"
         ],
         "requests": []
-      },
-      "account-actions | Mark as inactive | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/accounts",
-        "dialogs": 1,
-        "headings": [
-          "Accounts",
-          "Individual (4)",
-          "Debit (1)",
-          "Credit (1)",
-          "E-wallet (1)",
-          "Cash (1)",
-          "Shared (1)",
-          "Debit (1)",
-          "BPI Payroll",
-          "Balance",
-          "Status"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Dashboard",
-          "Forecast",
-          "Accounts",
-          "Transactions",
-          "Allocations",
-          "Toggle theme",
-          "MSMara Santos",
-          "Add account",
-          "View transactions for Metrobank Savings",
-          "View transactions for HSBC Red Mastercard",
-          "View transactions for GCash",
-          "View transactions for Cash on hand",
-          "View transactions for BDO Joint household",
-          "▸Inactive accounts (1)",
-          "Close account actions modal",
-          "View transactions",
-          "Activate account",
-          "Edit account",
-          "Share account",
-          "Delete account"
-        ],
-        "requests": [
-          "GET /accounts/?limit=1000",
-          "GET /cards/credit",
-          "PUT /accounts/11 {\"is_active\":false}"
-        ]
       },
       "account-actions | Share account | 1": {
         "fields": [],
@@ -3862,8 +3814,7 @@
           "People with access",
           "Add a person",
           "BPI Payroll",
-          "Balance",
-          "Status"
+          "Balance"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3886,7 +3837,7 @@
           "Look up",
           "Close account actions modal",
           "View transactions",
-          "Mark as inactive",
+          "Account active",
           "Edit account",
           "Share account",
           "Delete account"
@@ -4054,7 +4005,7 @@
           "Close account modal",
           "Household",
           "Japan trip",
-          "Active",
+          "Account active",
           "Create account",
           "Cancel"
         ],
@@ -12320,12 +12271,12 @@
             "look": ""
           },
           {
-            "name": "Mark as inactive",
-            "height": 48,
+            "name": "Account active",
+            "height": 44,
             "icons": 0,
             "variant": null,
-            "selection": false,
-            "look": ""
+            "selection": true,
+            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
           },
           {
             "name": "Edit account",
@@ -12352,7 +12303,7 @@
             "look": ""
           }
         ],
-        "text": "BPI PayrollcheckingBalance₱84,250.40Currency: PHPStatusActiveView transactionsMark as inactiveEdit accountShare accountDelete account"
+        "text": "BPI PayrollcheckingBalance₱84,250.40Currency: PHPView transactionsActiveShown in lists and pickersEdit accountShare accountDelete account"
       },
       "account-create": {
         "controls": [
@@ -12381,8 +12332,8 @@
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 0px"
           },
           {
-            "name": "Active",
-            "height": 24,
+            "name": "Account active",
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
@@ -12405,7 +12356,7 @@
             "look": ""
           }
         ],
-        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)Account statusInactive accounts stay in history but are hidden from most views.ActiveCreate accountCancel"
+        "text": "Create accountAccount nameAccount typeCheckingSavingsCredit CardCashE-WalletLoanBankNoneBDOBPIMetrobankUnionBankSecurity BankRCBCLandbankPNBChina BankEastWestAUBGoTymeGCashMayaHSBCCIMBTonikMariBankSpending walletCash on hand or an e-wallet: its balance is shown but not counted in available cash or projections. Topping it up counts as the expense.Account currencyPHP (₱)USD ($)EUR (€)GBP (£)JPY (¥)AUD (A$)CAD (C$)CHF (CHF)CNY (¥)SGD (S$)TWD (NT$)Initial balance₱Tags (optional)HouseholdJapan tripDescription (optional)ActiveShown in lists and pickersCreate accountCancel"
       },
       "accounts": {
         "controls": [
@@ -15978,7 +15929,6 @@
           "Debit (1)",
           "BPI Payroll",
           "Balance",
-          "Status",
           "Delete account?"
         ],
         "buttons": [
@@ -15994,7 +15944,7 @@
           "View transactions for BDO Joint household",
           "Close account actions modal",
           "View transactions",
-          "Mark as inactive",
+          "Account active",
           "Edit account",
           "Share account",
           "Delete account",
@@ -16045,7 +15995,7 @@
           "Close account modal",
           "Household",
           "Japan trip",
-          "Active",
+          "Account active",
           "Update account",
           "Cancel",
           "Dashboard",
@@ -16054,52 +16004,6 @@
           "Allocations"
         ],
         "requests": []
-      },
-      "account-actions | Mark as inactive | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/accounts",
-        "dialogs": 1,
-        "headings": [
-          "Accounts",
-          "Individual (4)",
-          "Debit (1)",
-          "Credit (1)",
-          "E-wallet (1)",
-          "Cash (1)",
-          "Shared (1)",
-          "Debit (1)",
-          "BPI Payroll",
-          "Balance",
-          "Status"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Toggle theme",
-          "MSMara Santos",
-          "Add account",
-          "View transactions for Metrobank Savings",
-          "View transactions for HSBC Red Mastercard",
-          "View transactions for GCash",
-          "View transactions for Cash on hand",
-          "View transactions for BDO Joint household",
-          "▸Inactive accounts (1)",
-          "Close account actions modal",
-          "View transactions",
-          "Activate account",
-          "Edit account",
-          "Share account",
-          "Delete account",
-          "Dashboard",
-          "Accounts",
-          "Transactions",
-          "Allocations"
-        ],
-        "requests": [
-          "GET /accounts/?limit=1000",
-          "GET /cards/credit",
-          "PUT /accounts/11 {\"is_active\":false}"
-        ]
       },
       "account-actions | Share account | 1": {
         "fields": [],
@@ -16119,8 +16023,7 @@
           "People with access",
           "Add a person",
           "BPI Payroll",
-          "Balance",
-          "Status"
+          "Balance"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -16138,7 +16041,7 @@
           "Look up",
           "Close account actions modal",
           "View transactions",
-          "Mark as inactive",
+          "Account active",
           "Edit account",
           "Share account",
           "Delete account",
@@ -16302,7 +16205,7 @@
           "Close account modal",
           "Household",
           "Japan trip",
-          "Active",
+          "Account active",
           "Create account",
           "Cancel",
           "Dashboard",

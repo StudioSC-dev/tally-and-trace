@@ -552,7 +552,7 @@ const DIALOGS: Surface[] = [
     key: 'account-actions',
     dialog: true,
     open: (p) => openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: /BPI Payroll/ }).first(), /BPI Payroll/),
-    migrated: ['View transactions', 'Mark as inactive', 'Edit account', 'Share account', 'Delete account'],
+    migrated: ['View transactions', 'Edit account', 'Share account', 'Delete account'],
   },
   {
     key: 'share-account',

@@ -926,7 +926,8 @@ test.describe('Account card behaviour', () => {
     await expect(modalHeading(page, 'Amex Platinum')).toBeVisible()
     const modal = page.locator('.modal-backdrop')
     await expect(modal.getByRole('link', { name: 'View transactions' }), 'the modal offers View transactions').toBeVisible()
-    for (const action of ['Mark as inactive', 'Edit account', 'Share account', 'Delete account']) {
+    await expect(modal.getByRole('switch', { name: 'Account active' }), 'the modal offers the status switch').toBeVisible()
+    for (const action of ['Edit account', 'Share account', 'Delete account']) {
       await expect(modal.getByRole('button', { name: action, exact: true }), `the modal offers ${action}`).toBeVisible()
     }
     await modal.getByRole('button', { name: 'Edit account', exact: true }).click()

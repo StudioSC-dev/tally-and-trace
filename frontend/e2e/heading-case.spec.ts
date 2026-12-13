@@ -1782,20 +1782,20 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'add account dialog': {
     headings: ['Create account'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Active', 'Create account', 'Cancel'],
+    buttons: ['Close account modal', 'Household', 'Japan trip', 'Account active', 'Create account', 'Cancel'],
   },
   'add account dialog, credit card': {
     headings: ['Create account', 'Credit card settings'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Active', 'Create account', 'Cancel'],
+    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Account active', 'Create account', 'Cancel'],
   },
   'account actions dialog': {
-    headings: ['BPI Payroll', 'Balance', 'Status'],
+    headings: ['BPI Payroll', 'Balance'],
     titles: ['BPI Payroll'],
     buttons: [
       'Close account actions modal',
       'View transactions',
-      'Mark as inactive',
+      'Account active',
       'Edit account',
       'Share account',
       'Delete account',
@@ -1807,19 +1807,19 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Close account actions modal',
       'View transactions',
-      'Mark as inactive',
+      'Account active',
       'Edit account',
       'Share account',
       'Delete account',
     ],
   },
   'shared account actions dialog': {
-    headings: ['BDO Joint household', 'Balance', 'Status'],
+    headings: ['BDO Joint household', 'Balance'],
     titles: ['BDO Joint household'],
     buttons: ['Close account actions modal', 'View transactions'],
   },
   'loan account actions dialog': {
-    headings: ['Pag-IBIG housing loan', 'Balance', 'Status', 'Next due dates'],
+    headings: ['Pag-IBIG housing loan', 'Balance', 'Next due dates'],
     titles: ['Pag-IBIG housing loan'],
     buttons: [
       'Close account actions modal',
@@ -1827,14 +1827,14 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Record payment',
       'Extra principal',
       'View transactions',
-      'Mark as inactive',
+      'Account active',
       'Edit account',
       'Share account',
       'Delete account',
     ],
   },
   'loan record payment form': {
-    headings: ['Pag-IBIG housing loan', 'Balance', 'Status', 'Next due dates', 'Record payment'],
+    headings: ['Pag-IBIG housing loan', 'Balance', 'Next due dates', 'Record payment'],
     titles: ['Pag-IBIG housing loan'],
     buttons: [
       'Close account actions modal',
@@ -1845,7 +1845,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Save',
       'Cancel',
       'View transactions',
-      'Mark as inactive',
+      'Account active',
       'Edit account',
       'Share account',
       'Delete account',
@@ -1854,7 +1854,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'edit account dialog': {
     headings: ['Edit account', 'Credit card settings'],
     titles: ['Edit account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Show details', 'Active', 'Update account', 'Cancel'],
+    buttons: ['Close account modal', 'Household', 'Japan trip', 'Show details', 'Account active', 'Update account', 'Cancel'],
   },
   'share account dialog': {
     headings: ['Share BPI Payroll', 'People with access', 'Add a person'],
