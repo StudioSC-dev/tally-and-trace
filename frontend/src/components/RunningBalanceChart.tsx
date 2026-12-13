@@ -1,4 +1,4 @@
-import { useMemo, useId } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CashflowTimeline } from '../store/api'
 import { timelineEventName } from '@tally-trace/shared'
 import { tokenColor } from '../utils/palette'
@@ -9,11 +9,21 @@ export type ChartTimeline = Pick<
   'window_start' | 'window_end' | 'opening_balance' | 'lowest_balance' | 'trough_date' | 'events'
 >
 
+/**
+ * What the tooltip needs from the page, so it reads the table's own text: the signed amount of an event as its row
+ * shows it, and a date as the table's Date column shows it. A chart without it (the dashboard's) has no tooltip.
+ */
+export interface ChartTooltipText {
+  amountText: (event: ChartTimeline['events'][number]) => string
+  dateText: (iso: string) => string
+}
+
 interface Props {
   timeline: ChartTimeline
   format: (n: number) => string
   height?: number
   compact?: boolean
+  tooltip?: ChartTooltipText
 }
 
 const W = 720
@@ -25,6 +35,10 @@ const W = 720
 const SERIES = tokenColor('ink')
 const DANGER = tokenColor('danger')
 const WARN = tokenColor('warn')
+const GUIDE = tokenColor('line-strong')
+
+/** Space kept between the tooltip and the chart's edge, in px. */
+const EDGE = 4
 
 const shortDate = (iso: string) => {
   const d = new Date(iso)
@@ -37,8 +51,15 @@ const shortDate = (iso: string) => {
  * order, with a zero baseline (the solvency threshold), a shaded danger zone
  * below it, and a labelled trough. No legend — one series, named by the title.
  */
-export function RunningBalanceChart({ timeline, format, height = 280, compact = false }: Props) {
+export function RunningBalanceChart({ timeline, format, height = 280, compact = false, tooltip }: Props) {
   const gradId = useId()
+  const tipId = useId()
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null)
+  const interactive = !compact && tooltip !== undefined
   const H = height
   const padL = compact ? 14 : 60
   const padR = compact ? 14 : 26
@@ -78,12 +99,75 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
     return { coords, line, area, zeroY, trough: coords[troughIdx] }
   }, [timeline, H, padL, padR, padT, padB])
 
+  // One hover target per date that has events, in date order; the opening point is not one. A strip of the plot
+  // belongs to the date nearest to it, so the pointer needs no aim.
+  const days = useMemo(() => {
+    const out: { key: string; x: number; y: number; first: number; indexes: number[]; from: number; to: number }[] = []
+    timeline.events.forEach((e, i) => {
+      const key = e.date.slice(0, 10)
+      const last = out[out.length - 1]
+      if (last && last.key === key) {
+        last.indexes.push(i)
+        last.y = geom.coords[i + 1].y
+      } else {
+        out.push({ key, x: geom.coords[i + 1].x, y: geom.coords[i + 1].y, first: i, indexes: [i], from: 0, to: 0 })
+      }
+    })
+    out.forEach((d, i) => {
+      d.from = i === 0 ? padL : (out[i - 1].x + d.x) / 2
+      d.to = i === out.length - 1 ? W - padR : (d.x + out[i + 1].x) / 2
+    })
+    return out
+  }, [timeline.events, geom.coords, padL, padR])
+  const active = interactive ? days.find((d) => d.key === activeKey) ?? null : null
+
+  const clear = useCallback(() => setActiveKey(null), [])
+
+  // Place the card beside the guide line, flipped and clamped so it stays inside the chart box.
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const svg = svgRef.current
+    const tip = tipRef.current
+    const ctm = svg?.getScreenCTM()
+    if (!active || !wrap || !svg || !tip || !ctm) { setTipPos(null); return }
+    const place = () => {
+      const m = svg.getScreenCTM()
+      if (!m) return
+      const box = wrap.getBoundingClientRect()
+      const anchorX = m.a * active.x + m.e - box.left
+      const anchorY = m.d * active.y + m.f - box.top
+      const w = tip.offsetWidth
+      const h = tip.offsetHeight
+      const right = anchorX + 12
+      const left = right + w > box.width - EDGE ? anchorX - 12 - w : right
+      setTipPos({
+        left: Math.max(EDGE, Math.min(left, box.width - w - EDGE)),
+        top: Math.max(EDGE, Math.min(anchorY - h / 2, box.height - h - EDGE)),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [active])
+
+  // A tap or click outside the chart hides the card.
+  useEffect(() => {
+    if (activeKey === null) return
+    const onDown = (ev: PointerEvent) => {
+      if (ev.target instanceof Node && wrapRef.current?.contains(ev.target)) return
+      clear()
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [activeKey, clear])
+
   const negative = timeline.lowest_balance < 0
   const troughColor = negative ? DANGER : WARN
   const dangerH = Math.max(0, H - padB - geom.zeroY)
 
-  return (
+  const chart = (
     <svg
+      ref={svgRef}
       viewBox={`0 0 ${W} ${H}`}
       width="100%"
       height={H}
@@ -137,6 +221,34 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
         </text>
       )}
 
+      {/* Guide line and ring at the date being read */}
+      {active && (
+        <g pointerEvents="none" data-testid="chart-guide">
+          <line x1={active.x} x2={active.x} y1={padT} y2={H - padB} stroke={GUIDE} strokeWidth={1} />
+          {active.indexes.map((i) => (
+            <circle key={i} cx={geom.coords[i + 1].x} cy={geom.coords[i + 1].y} r={6} fill="none" stroke={SERIES} strokeWidth={1.5} />
+          ))}
+        </g>
+      )}
+
+      {/* Hover targets: one focusable strip per date with events */}
+      {tooltip && interactive && days.map((d) => (
+        <rect
+          key={d.key}
+          data-testid="chart-target"
+          data-date={d.key}
+          x={d.from} width={Math.max(d.to - d.from, 1)} y={padT} height={Math.max(H - padT - padB, 1)}
+          fill="transparent" tabIndex={0} style={{ outline: 'none', cursor: 'default' }}
+          aria-label={`${tooltip.dateText(d.key)}: ${d.indexes.map((i) => timelineEventName(timeline.events[i])).join(', ')}`}
+          aria-describedby={activeKey === d.key ? tipId : undefined}
+          onMouseEnter={() => setActiveKey(d.key)}
+          onFocus={() => setActiveKey(d.key)}
+          onBlur={clear}
+          onClick={() => setActiveKey(d.key)}
+          onKeyDown={(ev) => { if (ev.key === 'Escape') clear() }}
+        />
+      ))}
+
       {/* X-axis endpoints */}
       {!compact && (
         <>
@@ -147,5 +259,44 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
         </>
       )}
     </svg>
+  )
+
+  if (!interactive) return chart
+  return (
+    <div ref={wrapRef} className="relative" data-testid="chart-box" onMouseLeave={clear}>
+      {chart}
+      {active && tooltip && (
+        <div
+          ref={tipRef}
+          id={tipId}
+          role="tooltip"
+          data-testid="chart-tooltip"
+          className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded-md p-3 text-xs pointer-events-none"
+          style={{
+            left: tipPos?.left ?? 0,
+            top: tipPos?.top ?? 0,
+            visibility: tipPos ? 'visible' : 'hidden',
+            maxWidth: `min(18rem, calc(100% - ${EDGE * 2}px))`,
+            maxHeight: `calc(100% - ${EDGE * 2}px)`,
+          }}
+        >
+          <p className="font-semibold text-muted" data-testid="chart-tooltip-date">{tooltip.dateText(active.key)}</p>
+          <ul className="mt-1 space-y-2">
+            {active.indexes.map((i) => {
+              const e = timeline.events[i]
+              return (
+                <li key={i} data-testid="chart-tooltip-item">
+                  <p className="font-medium" data-testid="chart-tooltip-name">{timelineEventName(e)}</p>
+                  <p className="flex justify-between gap-4">
+                    <span data-testid="chart-tooltip-amount">{tooltip.amountText(e)}</span>
+                    <span className={`font-semibold ${e.running_balance < 0 ? 'text-danger' : ''}`} data-testid="chart-tooltip-balance">{format(e.running_balance)}</span>
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
