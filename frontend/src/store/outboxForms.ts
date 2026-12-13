@@ -1,7 +1,6 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
-import { pendingTargets } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxCompletion, OutboxKind, OutboxState, RecurringAction } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxCompletion, RecurringAction } from '@tally-trace/shared'
 import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
@@ -10,8 +9,6 @@ export interface OutboxFormHandlers {
   path: '/transactions'
   /** The page Edit reopens the draft on, read from the draft, when it is not `path`. */
   editTarget?: (draft: unknown) => OutboxEditTarget | null
-  /** The form View's highlight is for on `path`, when the listed row is known there under another form. */
-  viewForm?: string
   /** The delete that undoes a create, or null when the create named no row. */
   undo?: (completion: OutboxCompletion) => NewOutboxEntry | null
   /** The success toast's text, when it is not `Saved "<description>"`. */
@@ -25,24 +22,15 @@ export interface OutboxEditTarget {
 }
 
 /**
- * The outbox form of a transaction edited from an account page (STU-894). Its draft names that account
- * (`openerAccountId`), so a refusal's Edit reopens the form there, whichever side of a transfer it was opened from.
+ * The account page a transaction draft was saved from (STU-894), or null for a draft from the Transactions page. Both
+ * pages save under the one `transaction` form, so a later save of a row from either page supersedes a failed one; the
+ * draft's `openerAccountId` is what sends a refusal's Edit back to the account page, whichever side of a transfer it
+ * was opened from.
  */
-export const ACCOUNT_TRANSACTION_FORM = 'account-transaction' as const
-
-/** The account page a transaction draft was saved from, or null for a draft from the Transactions page. */
 export function draftOpenerAccountId(draft: unknown): number | null {
   if (typeof draft !== 'object' || draft === null) return null
   const id = (draft as { openerAccountId?: unknown }).openerAccountId
   return typeof id === 'number' ? id : null
-}
-
-/**
- * The transaction rows with a save of their own pending, from either page: the Transactions page's saves, posts and
- * deletes (`transaction`) and an account page's edits. A row in it reads "Saving…" and cannot be opened.
- */
-export function transactionPendingTargets(state: OutboxState): Map<number, OutboxKind> {
-  return new Map([...pendingTargets(state, ACCOUNT_TRANSACTION_FORM), ...pendingTargets(state, 'transaction')])
 }
 
 /** Tags a transaction save invalidates (as the mutations it replaces did). */
@@ -144,19 +132,15 @@ export const INSTALLMENT_PLAN_FORM = 'installment-plan' as const
 export const INSTALLMENT_PLAN_TAGS = ['BudgetEntry', 'Transaction', 'Allocation', 'Due']
 
 export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
+  // A transaction from either page: Edit reopens a draft saved on an account page there, and any other on Transactions.
   transaction: {
     path: '/transactions',
-    undo: (completion) =>
-      completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
-  },
-  // An edit from an account page: Edit reopens the form on that page, and View shows the row on Transactions.
-  [ACCOUNT_TRANSACTION_FORM]: {
-    path: '/transactions',
-    viewForm: 'transaction',
     editTarget: (draft) => {
       const accountId = draftOpenerAccountId(draft)
       return accountId === null ? null : { to: '/accounts/$accountId', params: { accountId: String(accountId) } }
     },
+    undo: (completion) =>
+      completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
   },
   // The Due card's dialogs: Edit reopens them on Transactions (DueAndOverdueSection).
   [DUE_ENTRY_FORM]: { path: '/transactions' },

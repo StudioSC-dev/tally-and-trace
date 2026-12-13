@@ -207,7 +207,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         label: 'View',
         testId: 'save-toast-view',
         onClick: () => {
-          dispatch(outboxActions.highlightRequested({ form: handlers.viewForm ?? completion.form, id: serverId }))
+          dispatch(outboxActions.highlightRequested({ form: completion.form, id: serverId }))
           void navigate({ to: handlers.path })
         },
       })

@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import type {
   Transaction,
 } from '../store/api'
-import { ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown } from '@tally-trace/shared'
+import { ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import type { ListRange, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage } from '../utils/apiError'
@@ -17,7 +17,6 @@ import { useAuth } from '../contexts/AuthContext'
 import { createdByLabel, foldFacts, isSharedAccount, viewerDisplayName } from '../utils/createdBy'
 import type { AppDispatch, RootState } from '../store'
 import { outboxActions } from '../store/outbox'
-import { transactionPendingTargets } from '../store/outboxForms'
 import { formatCurrency, CurrencyCode } from '../utils/currency'
 import { SpendingBreakdownDialog } from '../components/SpendingBreakdownDialog'
 import { ListSheet } from '../components/ListSheet'
@@ -866,7 +865,7 @@ export function TransactionsPage() {
   // Background saves (STU-605): rows with a save of their own pending, and display-only
   // "Saving…" rows for creates, kept until the list has refetched with the server row.
   // A row's pending edit may come from an account page too (STU-894).
-  const rowTargets = transactionPendingTargets(outbox)
+  const rowTargets = pendingTargets(outbox, 'transaction')
   const rowsStale = mainSettled && loadedKey !== `${filterKey}|${page}`
   const listedIds = new Set(transactions.map((transaction) => transaction.id))
   const inRange = (day: string) =>

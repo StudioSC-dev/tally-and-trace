@@ -10,6 +10,7 @@ import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, R
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 
 const PAYROLL = 11
 const SAVINGS = 12
@@ -59,8 +60,8 @@ interface Ledger {
   balances: Map<number, number>
   puts: { path: string; body: Record<string, unknown> }[]
   deletes: string[]
-  /** Holds the next PUT until `release`, then answers it with `reply`. */
-  holdNextPut: (reply: { status: number; body: unknown }) => void
+  /** Answers the next PUT with `reply` (a refusal or a server error), held until `release` when `hold` is set. */
+  replyNextPut: (reply: { status: number; body: unknown }, hold?: boolean) => void
   release: () => void
 }
 
@@ -84,18 +85,23 @@ function effect(t: Transaction): Map<number, number> {
  * ledger: the list (`GET /transactions/`) and each account (`GET /accounts/<id>`) read its current rows and balances,
  * and a PUT or DELETE of a row changes them.
  */
-async function openLedger(page: Page, rows: Transaction[]): Promise<Ledger> {
-  const data = { ...household, transactions: rows }
+async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = []): Promise<Ledger> {
+  const data = {
+    ...household,
+    transactions: rows,
+    // The Transactions page's Due card lists `due` under Not posted yet.
+    due: due.length > 0 ? { ...household.due, unposted: { ...household.due.unposted, items: due, total: due.length } } : household.due,
+  }
   await mockHousehold(page, data)
-  let held: { status: number; body: unknown } | null = null
+  let next: { reply: { status: number; body: unknown }; hold: boolean } | null = null
   let releaseHeld: () => void = () => undefined
   const ledger: Ledger = {
     rows: [...rows],
     balances: new Map(household.accounts.map((a) => [a.id, a.balance])),
     puts: [],
     deletes: [],
-    holdNextPut: (reply) => {
-      held = reply
+    replyNextPut: (reply, hold = false) => {
+      next = { reply, hold }
     },
     release: () => releaseHeld(),
   }
@@ -125,12 +131,14 @@ async function openLedger(page: Page, rows: Transaction[]): Promise<Ledger> {
     }
     const body = JSON.parse(request.postData() ?? '{}') as Record<string, unknown>
     ledger.puts.push({ path, body })
-    if (held !== null) {
-      const reply = held
-      held = null
-      await new Promise<void>((resolve) => {
-        releaseHeld = resolve
-      })
+    if (next !== null) {
+      const { reply, hold } = next
+      next = null
+      if (hold) {
+        await new Promise<void>((resolve) => {
+          releaseHeld = resolve
+        })
+      }
       return route.fulfill({ status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.body) })
     }
     const updated = { ...stored, ...body } as Transaction
@@ -170,6 +178,27 @@ async function expectOnAccount(page: Page, accountId: number): Promise<void> {
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${accountId}`)
   expect(await stayed(page), 'the page was not reloaded').toBe(true)
 }
+
+/** A link of the app's own navigation (the top bar on desktop, the tab bar on a phone): an in-app move, no reload. */
+const navLink = (page: Page, name: 'Accounts' | 'Transactions'): Locator =>
+  page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+
+/** Moves in-app to Transactions. */
+async function goToTransactions(page: Page): Promise<void> {
+  await navLink(page, 'Transactions').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+}
+
+/** Moves in-app to an account's page, through Accounts and the account's Transactions link. */
+async function goToAccount(page: Page, accountId: number): Promise<void> {
+  await navLink(page, 'Accounts').click()
+  await page.getByTestId(`account-detail-link-${accountId}`).click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${accountId}`)
+  await expect(page.getByTestId('account-transaction-list')).toBeVisible({ timeout: 15_000 })
+}
+
+/** The save toast whose text includes `text`. */
+const toastWith = (page: Page, text: string): Locator => page.getByTestId('save-toast').filter({ hasText: text })
 
 /** Every URL the page's main frame shows, in-app moves included. */
 function urlsSeen(page: Page): string[] {
@@ -241,7 +270,7 @@ test('pending save locks row and refusal returns to form', async ({ page }) => {
   const seen = urlsSeen(page)
   const ledger = await openLedger(page, [row(98941, 'Weekly groceries', 845.5)])
   await openAccount(page, PAYROLL)
-  ledger.holdNextPut({ status: 422, body: { detail: 'Amount is over this account’s daily limit' } })
+  ledger.replyNextPut({ status: 422, body: { detail: 'Amount is over this account’s daily limit' } }, true)
 
   await opener(page, 'Weekly groceries').click()
   await editForm(page).locator('#transaction-amount').fill('999')
@@ -457,4 +486,76 @@ test('removed row sends focus to heading', async ({ page }) => {
   await expect(heading(page)).toBeFocused()
   await expectOnAccount(page, PAYROLL)
   await shot(page, 'account-removed-focus')
+})
+
+test('retry never overwrites a newer edit from the other page', async ({ page }) => {
+  const groceries = row(98943, 'Weekly groceries', 845.5)
+  const ledger = await openLedger(page, [groceries])
+  const serverError = { status: 503, body: { detail: 'The server is busy' } }
+  const superseded = 'A newer change to it was made since'
+  const editOnTransactions = async (amount: string): Promise<void> => {
+    await page.getByRole('button', { name: 'Weekly groceries', exact: true }).first().click()
+    await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+    await editForm(page).locator('#transaction-amount').fill(amount)
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(editForm(page)).toHaveCount(0)
+  }
+  const editOnAccount = async (amount: string): Promise<void> => {
+    await opener(page, 'Weekly groceries').click()
+    await editForm(page).locator('#transaction-amount').fill(amount)
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(editForm(page)).toHaveCount(0)
+  }
+  const toast = toastWith(page, 'Weekly groceries')
+
+  // The account page's edit fails with a server error (Retry offered); a newer edit on Transactions then saves. The
+  // older one is superseded: no Retry, so it can never land after the newer amount.
+  await openAccount(page, PAYROLL)
+  ledger.replyNextPut(serverError)
+  await editOnAccount('1000')
+  await expect(toast.getByTestId('save-toast-retry')).toBeVisible()
+  await goToTransactions(page)
+  await editOnTransactions('1200')
+  await expect.poll(() => ledger.rows.find((t) => t.id === groceries.id)?.amount).toBe(1200)
+  await expect(toastWith(page, superseded)).toHaveCount(1)
+  await expect(page.getByTestId('save-toast-retry')).toHaveCount(0)
+  await shot(page, 'account-superseded-by-transactions')
+  await toastWith(page, superseded).getByTestId('save-toast-discard').click()
+
+  // The other order: the Transactions edit fails, a newer edit on the account page saves, and the older is superseded.
+  ledger.replyNextPut(serverError)
+  await editOnTransactions('1300')
+  await expect(toast.getByTestId('save-toast-retry')).toBeVisible()
+  await goToAccount(page, PAYROLL)
+  await editOnAccount('1400')
+  await expect.poll(() => ledger.rows.find((t) => t.id === groceries.id)?.amount).toBe(1400)
+  await expect(toastWith(page, superseded)).toHaveCount(1)
+  await expect(page.getByTestId('save-toast-retry')).toHaveCount(0)
+  expect(ledger.puts.map((p) => p.body.amount)).toEqual([1000, 1200, 1300, 1400])
+})
+
+test('pending account save locks the due row', async ({ page }) => {
+  const ride = row(98944, 'Angkas ride, pending', 180, { is_posted: false, posting_date: undefined })
+  const ledger = await openLedger(page, [ride], [ride])
+  await openAccount(page, PAYROLL)
+  ledger.replyNextPut({ status: 200, body: { ...ride, amount: 190 } }, true)
+
+  await opener(page, 'Angkas ride, pending').click()
+  await editForm(page).locator('#transaction-projected-amount').fill('190')
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+  await expect.poll(() => ledger.puts.length).toBe(1)
+  await expect(rowOf(page, 'Angkas ride, pending')).toHaveAttribute('data-pending', 'update')
+
+  // While it is held, the same row on Transactions' Due card can be neither opened nor posted.
+  await goToTransactions(page)
+  await expandDue(page)
+  await page.getByTestId('due-tab-not-posted').click()
+  const dueRow = page.getByTestId('due-panel-not-posted').getByTestId('due-row').filter({ hasText: 'Angkas ride, pending' })
+  await expect(dueRow).toHaveCount(1)
+  await expect(dueRow.getByTestId('due-mark-posted')).toBeDisabled()
+  await expect(dueRow.locator('button[data-row-title]')).toHaveCount(0)
+  await shot(page, 'account-pending-due-row')
+  ledger.release()
+  await expect(dueRow.locator('button[data-row-title]')).toHaveCount(1)
 })

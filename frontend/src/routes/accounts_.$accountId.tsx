@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { isOwnerFull, joinNames, listBounds, pageWindow, parsePage, parsePositiveId, queryPhase } from '@tally-trace/shared'
+import { isOwnerFull, joinNames, listBounds, pageWindow, parsePage, parsePositiveId, pendingTargets, queryPhase } from '@tally-trace/shared'
 import type { Account } from '@tally-trace/shared'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
 import { AccountTransactionList } from '../components/AccountTransactionList'
@@ -30,7 +30,6 @@ import {
   useGetTransactionsQuery,
 } from '../store/api'
 import type { CurrencyCode, Transaction } from '../store/api'
-import { ACCOUNT_TRANSACTION_FORM, transactionPendingTargets } from '../store/outboxForms'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
@@ -159,7 +158,8 @@ function AccountDetailPage() {
       void refetchAccount()
     },
     onClose: onDialogsClosed,
-    saveForm: ACCOUNT_TRANSACTION_FORM,
+    // Saved under the Transactions page's own form, so a later save of the row from either page supersedes a failed
+    // one; the draft names this account, so a refusal's Edit comes back here.
     openerAccountId: id ?? undefined,
   })
   const openRow = (row: Transaction) => {
@@ -171,7 +171,7 @@ function AccountDetailPage() {
   // Saves go through the outbox; once it drains, the `Transaction` and `Balance` tags it invalidates refetch the list
   // and the balance above. Until then a row with a save of its own pending reads "Saving…" and cannot be opened.
   const outbox = useSelector((state: RootState) => state.outbox)
-  const rowTargets = transactionPendingTargets(outbox)
+  const rowTargets = pendingTargets(outbox, 'transaction')
   const deletedRows = useMemo(
     () => new Set(outbox.completions.filter((c) => c.kind === 'delete' && c.targetId !== undefined).map((c) => c.targetId)),
     [outbox.completions],
