@@ -341,8 +341,13 @@ test('transfer edit shows on both accounts', async ({ page }) => {
   })
   const ledger = await openLedger(page, [transfer])
 
+  // The sending account's page is read first, so its list and balance are already in the app's cache.
+  await openAccount(page, PAYROLL)
+  await expect(rowOf(page, 'Move to savings').getByTestId('account-transaction-amount')).toHaveText('−₱5,000.00')
+  await expect(balance(page)).toHaveText('₱84,250.40')
+
   // The receiving account's page: its row comes in, and editing it there changes that row and that balance.
-  await openAccount(page, SAVINGS)
+  await goToAccount(page, SAVINGS)
   await expect(balance(page)).toHaveText('₱212,600.00')
   await expect(rowOf(page, 'Move to savings').getByTestId('account-transaction-amount')).toHaveText('+₱5,000.00')
   await expect(rowOf(page, 'Move to savings').getByTestId('account-transaction-counterpart')).toHaveText('From BPI Payroll')
@@ -356,10 +361,11 @@ test('transfer edit shows on both accounts', async ({ page }) => {
   await expect(balance(page)).toHaveText('₱213,600.00')
   await expectOnAccount(page, SAVINGS)
 
-  // The sending account's page shows the same change.
-  await openAccount(page, PAYROLL)
+  // Back on the sending account's page, with no reload: it shows the same change.
+  await goToAccount(page, PAYROLL)
   await expect(rowOf(page, 'Move to savings').getByTestId('account-transaction-amount')).toHaveText('−₱6,000.00')
   await expect(balance(page)).toHaveText('₱83,250.40')
+  await expectOnAccount(page, PAYROLL)
   await shot(page, 'account-transfer-sender')
 })
 
@@ -518,6 +524,47 @@ test('removed row sends focus to heading', async ({ page }) => {
   await expect(heading(page)).toBeFocused()
   await expectOnAccount(page, PAYROLL)
   await shot(page, 'account-removed-focus')
+})
+
+test('refused transfer edit reopens on the receiving account', async ({ page }) => {
+  const transfer = row(98952, 'Move to savings', 5000, {
+    transaction_type: 'transfer',
+    transfer_from_account_id: PAYROLL,
+    transfer_to_account_id: SAVINGS,
+  })
+  const ledger = await openLedger(page, [transfer])
+  const refusal = 'Savings accepts transfers of up to ₱5,500.00'
+  const refuseFromSavings = async (amount: string): Promise<void> => {
+    ledger.replyNextPut({ status: 422, body: { detail: refusal } })
+    await opener(page, 'Move to savings').click()
+    await editForm(page).locator('#transaction-amount').fill(amount)
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(editForm(page)).toHaveCount(0)
+    await expect(page.getByTestId('save-toast-edit')).toBeVisible()
+  }
+  const expectReopened = async (amount: string): Promise<void> => {
+    await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${SAVINGS}`)
+    await expect(editForm(page)).toHaveCount(1)
+    await expect(editForm(page).locator('#transaction-amount')).toHaveValue(amount)
+    await expect(editForm(page)).toContainText(refusal)
+    expect(await stayed(page), 'the page was not reloaded').toBe(true)
+  }
+
+  // Refused on the receiving account's page, Edit clicked on the sending account's page: back to the receiver.
+  await openAccount(page, SAVINGS)
+  await refuseFromSavings('6000')
+  await goToAccount(page, PAYROLL)
+  await page.getByTestId('save-toast-edit').click()
+  await expectReopened('6000')
+  await shot(page, 'account-transfer-refused-from-sender')
+  await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // Refused again, Edit clicked on Transactions: back to the receiver too.
+  await refuseFromSavings('7000')
+  await goToTransactions(page)
+  await page.getByTestId('save-toast-edit').click()
+  await expectReopened('7000')
+  expect(ledger.puts.map((p) => p.body.amount)).toEqual([6000, 7000])
 })
 
 test('retry never overwrites a newer edit from the other page', async ({ page }) => {
