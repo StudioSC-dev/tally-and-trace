@@ -544,6 +544,8 @@ export function AccountsPage() {
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const statusMoved = useRef<number | null>(null)
+  const statusSavingId = useRef<number | null>(null)
+  const closedWhileSaving = useRef<number | null>(null)
   // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
   // drawer toggle when the card is out of sight (STU-895).
   const focusAfterClose = useRef<number | null>(null)
@@ -988,6 +990,8 @@ export function AccountsPage() {
 
   const dismissActionModal = () => {
     if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
+    // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
+    if (actionAccount && statusSavingId.current === actionAccount.id) closedWhileSaving.current = actionAccount.id
     statusMoved.current = null
     closeActionModal()
   }
@@ -999,18 +1003,23 @@ export function AccountsPage() {
 
   const handleToggleActive = async (account: Account) => {
     setActionError(null)
+    statusSavingId.current = account.id
     try {
       const nextIsActive = !isAccountActive(account)
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
       setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
-      statusMoved.current = account.id
+      if (closedWhileSaving.current === account.id) focusAfterClose.current = account.id
+      else statusMoved.current = account.id
       if (actionAccount?.id === account.id) {
         setActionAccount(updatedAccount)
       }
     } catch (error) {
       console.error('Error updating account status:', error)
       setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+    } finally {
+      if (statusSavingId.current === account.id) statusSavingId.current = null
+      if (closedWhileSaving.current === account.id) closedWhileSaving.current = null
     }
   }
 

@@ -209,6 +209,52 @@ test.describe('Accounts inactive drawer', () => {
     await expect.poll(() => cardIds(page.getByTestId('accounts-region'))).toEqual([oldPassbook.id, oldWallet.id, oldShared.id])
   })
 
+  test('last active account deactivated leaves only the drawer', async ({ page }) => {
+    let active = true
+    await openAccounts(page, () => [{ ...payroll, is_active: active }, oldPassbook, oldShared], [
+      { method: 'PUT', path: `/accounts/${payroll.id}`, body: payroll, respond: () => ({ ...payroll, is_active: (active = false) }) },
+    ])
+    await expect(page.getByTestId('accounts-section-individual')).toBeVisible()
+    await expect(page.getByTestId('accounts-section-shared')).toBeVisible()
+    await cardOf(page, 'BPI Payroll').getByTestId('account-name').click()
+    await flipStatus(modalOf(page), 'inactive')
+    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    // Same page, no reload: no section or heading is left, the drawer holds all three, the Household links stay.
+    await expect(toggle(page)).toHaveText(/Inactive accounts \(3\)/)
+    await expect(page.getByTestId('accounts-section-individual')).toHaveCount(0)
+    await expect(page.getByTestId('accounts-section-shared')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: /^(Individual|Shared)/ })).toHaveCount(0)
+    await expect(page.locator('[data-testid^="accounts-group-"]')).toHaveCount(0)
+    await expect(page.getByTestId('household-links')).toBeVisible()
+    await expect(page.getByTestId('household-link-1')).toHaveText('Your household')
+    await toggle(page).click()
+    await expect.poll(() => cardIds(drawerList(page))).toEqual([payroll.id, oldPassbook.id, oldShared.id])
+  })
+
+  test('focus is restored when the modal closes before the save settles', async ({ page }) => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let seen = 0
+    await openAccounts(page, () => [payroll, savings, oldPassbook])
+    await page.route(`**/api/v1/accounts/${savings.id}`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      seen += 1
+      await held
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...savings, is_active: false }) })
+    })
+    await cardOf(page, 'Metrobank Savings').getByTestId('account-name').click()
+    await flipStatus(modalOf(page), 'inactive')
+    await expect.poll(() => seen).toBe(1)
+    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await expect(modalOf(page)).toHaveCount(0)
+    release()
+    // The card moved into the closed drawer after the modal had closed: focus goes to the drawer toggle.
+    await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
+    await expect(toggle(page)).toBeFocused()
+  })
+
   test('tag filter narrows the drawer', async ({ page }) => {
     await openAccounts(page, () => [payroll, savings, oldPassbook, oldWallet])
     await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
