@@ -29,7 +29,7 @@
           },
           {
             "name": "Edit account",
-            "height": 46,
+            "height": 48,
             "icons": 1,
             "variant": null,
             "selection": false,
@@ -37,7 +37,7 @@
           },
           {
             "name": "Share account",
-            "height": 46,
+            "height": 48,
             "icons": 0,
             "variant": null,
             "selection": false,

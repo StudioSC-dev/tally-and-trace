@@ -33,6 +33,7 @@ export function AccountStatusSwitch({ active, onToggle, pending = false, 'data-t
           aria-label="Account active"
           aria-describedby={helperId}
           aria-busy={pending || undefined}
+          aria-disabled={pending || undefined}
           onClick={() => {
             if (!pending) onToggle()
           }}

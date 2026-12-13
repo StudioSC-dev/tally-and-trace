@@ -340,8 +340,11 @@ test('Account details show the closing day with the right suffix', async ({ page
     await expect(line).toHaveCount(1)
     await expect(status.getByText(/statement|due/i)).toHaveCount(1)
     // The state is the status switch row, not part of this box, and the line appears once in the whole modal.
+    const wording = ((await line.textContent()) ?? '').trim()
+    await expect(page.locator('.modal-backdrop').getByText(wording, { exact: true }), 'the statement wording appears once in the modal').toHaveCount(1)
     await expect(page.getByTestId('account-statement-line')).toHaveCount(1)
     await expect(status.getByRole('switch')).toHaveCount(0)
+    await expect(status.getByText(/^(Active|Inactive)$/), 'no state pill in the Status box').toHaveCount(0)
     const statusText = (await status.textContent()) ?? ''
     expect(statusText).not.toMatch(/days after statement|closes every/i)
     return (await line.textContent()) ?? ''

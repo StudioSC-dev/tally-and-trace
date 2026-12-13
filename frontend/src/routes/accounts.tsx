@@ -544,14 +544,16 @@ export function AccountsPage() {
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const statusMoved = useRef<number | null>(null)
-  const statusSavingId = useRef<number | null>(null)
   const closedWhileSaving = useRef<number | null>(null)
   // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
   // drawer toggle when the card is out of sight (STU-895).
   const focusAfterClose = useRef<number | null>(null)
-  // A status save in flight: the switch shows the old state until it succeeds and ignores activations meanwhile.
-  const [statusPending, setStatusPending] = useState(false)
-  const statusSaving = useRef(false)
+  // The accounts whose status save is in flight: that account's switch shows its old state until the save succeeds and
+  // ignores activations meanwhile. Another account's modal is not locked, and a response only reaches the modal that is
+  // open for its own account.
+  const [savingStatusIds, setSavingStatusIds] = useState<ReadonlySet<number>>(new Set())
+  const statusSaving = useRef<Set<number>>(new Set())
+  const actionAccountRef = useLatestRef(actionAccount)
   const askConfirm = useConfirm()
   const showToast = useToast()
   const [shareAccount, setShareAccount] = useState<Account | null>(null)
@@ -987,6 +989,8 @@ export function AccountsPage() {
   }
 
   const openActionModal = (account: Account) => {
+    statusMoved.current = null
+    setActionError(null)
     setActionAccount(account)
     setIsActionModalOpen(true)
   }
@@ -994,7 +998,7 @@ export function AccountsPage() {
   const dismissActionModal = () => {
     if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
     // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
-    if (actionAccount && statusSavingId.current === actionAccount.id) closedWhileSaving.current = actionAccount.id
+    if (actionAccount && statusSaving.current.has(actionAccount.id)) closedWhileSaving.current = actionAccount.id
     statusMoved.current = null
     closeActionModal()
   }
@@ -1005,29 +1009,30 @@ export function AccountsPage() {
   }
 
   const handleToggleActive = async (account: Account) => {
-    if (statusSaving.current) return
-    statusSaving.current = true
-    setStatusPending(true)
+    if (statusSaving.current.has(account.id)) return
+    statusSaving.current.add(account.id)
+    setSavingStatusIds(new Set(statusSaving.current))
     setActionError(null)
-    statusSavingId.current = account.id
     try {
       const nextIsActive = !isAccountActive(account)
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
       setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
-      if (closedWhileSaving.current === account.id) focusAfterClose.current = account.id
-      else statusMoved.current = account.id
-      if (actionAccount?.id === account.id) {
+      if (actionAccountRef.current?.id === account.id) {
+        statusMoved.current = account.id
         setActionAccount(updatedAccount)
+      } else if (closedWhileSaving.current === account.id) {
+        focusAfterClose.current = account.id
       }
     } catch (error) {
       console.error('Error updating account status:', error)
-      setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+      if (actionAccountRef.current?.id === account.id) {
+        setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+      }
     } finally {
-      if (statusSavingId.current === account.id) statusSavingId.current = null
+      statusSaving.current.delete(account.id)
       if (closedWhileSaving.current === account.id) closedWhileSaving.current = null
-      statusSaving.current = false
-      setStatusPending(false)
+      setSavingStatusIds(new Set(statusSaving.current))
     }
   }
 
@@ -1325,7 +1330,7 @@ export function AccountsPage() {
               <div className="sm:col-span-2">
                 <AccountStatusSwitch
                   active={isAccountActive(actionAccount)}
-                  pending={statusPending}
+                  pending={savingStatusIds.has(actionAccount.id)}
                   onToggle={actionAccount.permissions.can_delete ? () => void handleToggleActive(actionAccount) : undefined}
                   data-testid="account-status-row"
                 />
@@ -1334,7 +1339,7 @@ export function AccountsPage() {
               <Button
                 variant="primary"
                 onClick={() => openEditFromModal(actionAccount)}
-                className="flex min-h-11 py-2.5"
+                className="flex min-h-12 py-2.5"
               >
                 <Icon name="edit" />
                 Edit account
