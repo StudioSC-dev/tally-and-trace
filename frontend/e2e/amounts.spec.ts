@@ -381,8 +381,8 @@ test.describe('amount classes', () => {
     expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
     expectCalls('src/routes/allocations.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
     expectCalls('src/routes/transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
-    expectCalls('src/components/transactions/TransactionActionsModal.tsx', /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g, 1, 'the action modal Amount row uses the row class')
-    expectCalls('src/components/transactions/TransactionActionsModal.tsx', /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g, 1, 'the transfer fee is amount-out')
+    expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
+    expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
     expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
     // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
     expectCalls('src/routes/accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
