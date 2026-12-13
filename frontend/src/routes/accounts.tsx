@@ -33,7 +33,7 @@ import { CloseDayDialog } from '../components/CloseDayDialog'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { tagIdsIfChanged, tagIdsOf } from '../utils/tags'
-import { withSelection } from '../utils/selection'
+import { AccountStatusSwitch } from '../components/AccountStatusSwitch'
 import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/networks'
@@ -544,11 +544,16 @@ export function AccountsPage() {
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const statusMoved = useRef<number | null>(null)
-  const statusSavingId = useRef<number | null>(null)
   const closedWhileSaving = useRef<number | null>(null)
   // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
   // drawer toggle when the card is out of sight (STU-895).
   const focusAfterClose = useRef<number | null>(null)
+  // The accounts whose status save is in flight: that account's switch shows its old state until the save succeeds and
+  // ignores activations meanwhile. Another account's modal is not locked, and a response only reaches the modal that is
+  // open for its own account.
+  const [savingStatusIds, setSavingStatusIds] = useState<ReadonlySet<number>>(new Set())
+  const statusSaving = useRef<Set<number>>(new Set())
+  const actionAccountRef = useLatestRef(actionAccount)
   const askConfirm = useConfirm()
   const showToast = useToast()
   const [shareAccount, setShareAccount] = useState<Account | null>(null)
@@ -984,6 +989,8 @@ export function AccountsPage() {
   }
 
   const openActionModal = (account: Account) => {
+    statusMoved.current = null
+    setActionError(null)
     setActionAccount(account)
     setIsActionModalOpen(true)
   }
@@ -991,7 +998,7 @@ export function AccountsPage() {
   const dismissActionModal = () => {
     if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
     // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
-    if (actionAccount && statusSavingId.current === actionAccount.id) closedWhileSaving.current = actionAccount.id
+    if (actionAccount && statusSaving.current.has(actionAccount.id)) closedWhileSaving.current = actionAccount.id
     statusMoved.current = null
     closeActionModal()
   }
@@ -1002,24 +1009,30 @@ export function AccountsPage() {
   }
 
   const handleToggleActive = async (account: Account) => {
+    if (statusSaving.current.has(account.id)) return
+    statusSaving.current.add(account.id)
+    setSavingStatusIds(new Set(statusSaving.current))
     setActionError(null)
-    statusSavingId.current = account.id
     try {
       const nextIsActive = !isAccountActive(account)
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
       setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
-      if (closedWhileSaving.current === account.id) focusAfterClose.current = account.id
-      else statusMoved.current = account.id
-      if (actionAccount?.id === account.id) {
+      if (actionAccountRef.current?.id === account.id) {
+        statusMoved.current = account.id
         setActionAccount(updatedAccount)
+      } else if (closedWhileSaving.current === account.id) {
+        focusAfterClose.current = account.id
       }
     } catch (error) {
       console.error('Error updating account status:', error)
-      setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+      if (actionAccountRef.current?.id === account.id) {
+        setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
+      }
     } finally {
-      if (statusSavingId.current === account.id) statusSavingId.current = null
+      statusSaving.current.delete(account.id)
       if (closedWhileSaving.current === account.id) closedWhileSaving.current = null
+      setSavingStatusIds(new Set(statusSaving.current))
     }
   }
 
@@ -1255,15 +1268,13 @@ export function AccountsPage() {
                 )}
               </div>
 
-              <div className="border border-line bg-surface/50 p-4">
-                <h3 className="text-sm font-semibold text-body">Status</h3>
-                <p className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${isAccountActive(actionAccount) ? 'text-ink' : 'bg-sunken text-body'}`}>
-                  {isAccountActive(actionAccount) ? 'Active' : 'Inactive'}
-                </p>
-                {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
+              {/* The state itself is the status row below; this box keeps a card's statement line. */}
+              {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
+                <div className="border border-line bg-surface/50 p-4">
+                  <h3 className="text-sm font-semibold text-body">Status</h3>
                   <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {actionAccount.my_role === 'tag_viewer' && (
@@ -1316,27 +1327,19 @@ export function AccountsPage() {
               >
                 View transactions
               </Link>
-              {actionAccount.permissions.can_delete && (
-              <Button
-                variant="secondary"
-                onClick={() => handleToggleActive(actionAccount)}
-                className="flex h-12 justify-between gap-3 py-2.5"
-              >
-                <span>{isAccountActive(actionAccount) ? 'Mark as inactive' : 'Activate account'}</span>
-                <span
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${ isAccountActive(actionAccount) ? 'bg-ink' : 'bg-sunken' }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform duration-200 ${ isAccountActive(actionAccount) ? 'translate-x-5' : 'translate-x-1' }`}
-                  />
-                </span>
-              </Button>
-              )}
+              <div className="sm:col-span-2">
+                <AccountStatusSwitch
+                  active={isAccountActive(actionAccount)}
+                  pending={savingStatusIds.has(actionAccount.id)}
+                  onToggle={actionAccount.permissions.can_delete ? () => void handleToggleActive(actionAccount) : undefined}
+                  data-testid="account-status-row"
+                />
+              </div>
               {actionAccount.permissions.can_edit_settings && (
               <Button
                 variant="primary"
                 onClick={() => openEditFromModal(actionAccount)}
-                className="flex min-h-11 py-2.5"
+                className="flex min-h-12 py-2.5"
               >
                 <Icon name="edit" />
                 Edit account
@@ -1891,33 +1894,10 @@ export function AccountsPage() {
               )}
 
               {(!editingAccount || editingAccount.permissions.can_delete) && (
-              <div className="flex items-center justify-between border border-line bg-surface/50 px-4 py-3">
-                <div>
-                  <p className="text-sm font-medium text-body">Account status</p>
-                  <p className="text-xs text-muted">Inactive accounts stay in history but are hidden from most views.</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-body">{formData.is_active ? 'Active' : 'Inactive'}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={formData.is_active}
-                    aria-label="Active"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        is_active: !prev.is_active,
-                      }))
-                    }
-                    className={withSelection(formData.is_active, 'relative inline-flex h-6 w-11 items-center border border-line-strong')}
-                    data-testid="account-active-switch"
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform transition-transform duration-fast ${ formData.is_active ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
-                    />
-                  </button>
-                </div>
-              </div>
+              <AccountStatusSwitch
+                active={formData.is_active}
+                onToggle={() => setFormData((prev) => ({ ...prev, is_active: !prev.is_active }))}
+              />
               )}
 
               {saveError && (
