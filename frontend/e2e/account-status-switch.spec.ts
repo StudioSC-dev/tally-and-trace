@@ -242,6 +242,28 @@ test.describe('Account status switch', () => {
     expect(puts[payroll.id]).toEqual([{ is_active: false }])
   })
 
+  test('focus returns when the modal closes before the save settles', async ({ page }) => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let seen = 0
+    await openAccounts(page, () => [payroll, savings, oldPassbook])
+    await page.route(`**/api/v1/accounts/${savings.id}`, async (route: Route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      seen += 1
+      await held
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...savings, is_active: false }) })
+    })
+    const modal = await openModal(page, 'Metrobank Savings')
+    await switchOf(modal).click()
+    await expect.poll(() => seen).toBe(1)
+    await closeModal(page)
+    release()
+    await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
+    await expect(toggle(page)).toBeFocused()
+  })
+
   test('refusal for a closed modal does not show in the open one', async ({ page }) => {
     let release: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
