@@ -170,7 +170,7 @@ function ForecastPage() {
 
           {/* Chart */}
           <div className="bg-surface border border-line p-4 sm:p-6">
-            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} />
+            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} tooltip={{ amountText: signedEvent, dateText: longDate }} />
             <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: data.account ? `Opening · ${scopeName ?? 'account'}` : 'Opening', value: row.opening_balance, color: 'text-ink' },
