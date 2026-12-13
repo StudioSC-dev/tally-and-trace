@@ -412,3 +412,36 @@ test('focus mark stays after Escape', async ({ page }) => {
   expect(Number.parseFloat(mark.width), 'the stroke has width').toBeGreaterThan(0)
   await shot(page, 'focus-after-escape', { fullPage: false })
 })
+
+test('neighbour date stays selectable under an open card on phone', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the 390 px phone project only')
+  await openForecast(page, MANY_DATA)
+  await target(page, '2026-03-20').tap()
+  await expect(tooltip(page).getByTestId('chart-tooltip-item')).toHaveCount(MANY.length)
+  // March 15's strip lies under the open card: that is the case to answer.
+  const strip = await target(page, ONE_ITEM.date).boundingBox()
+  if (!strip) throw new Error('no strip box')
+  const at = { x: strip.x + strip.width / 2, y: strip.y + strip.height / 2 }
+  const covered = await page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="chart-tooltip"]') !== null, at)
+  expect(covered, 'the open card covers the neighbouring date').toBe(true)
+  await page.touchscreen.tap(at.x, at.y)
+  const row = await rowText(page, ONE_ITEM.name)
+  await expect(page.getByTestId('chart-tooltip-date')).toHaveText(row.date)
+  await expect(tooltip(page).getByTestId('chart-tooltip-item')).toHaveCount(1)
+})
+
+test('arrow keys scroll the page at the limit of the card', async ({ page }) => {
+  await openForecast(page, MANY_DATA)
+  await target(page, '2026-03-20').focus()
+  const tip = tooltip(page)
+  await expect(tip).toBeVisible()
+  const atBottom = () => tip.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1)
+  for (let i = 0; i < 80 && !(await atBottom()); i += 1) await page.keyboard.press('PageDown')
+  expect(await atBottom(), 'the card is at its end').toBe(true)
+  const room = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY)
+  expect(room, 'the page has room to scroll').toBeGreaterThan(50)
+  const before = await page.evaluate(() => window.scrollY)
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page scrolled' }).toBeGreaterThan(before)
+  await expect(target(page, '2026-03-20')).toBeFocused()
+})

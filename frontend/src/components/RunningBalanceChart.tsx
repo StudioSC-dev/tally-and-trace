@@ -249,10 +249,13 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
           onClick={() => setActiveKey(d.key)}
           onKeyDown={(ev) => {
             if (ev.key === 'Escape') { clear(); return }
-            // A day with more rows than the card holds scrolls by key, so every row can be read.
+            // A day with more rows than the card holds scrolls by key, so every row can be read. At the end of the
+            // card the key goes on to the page.
             const tip = tipRef.current
             const step = ev.key === 'ArrowDown' ? 40 : ev.key === 'ArrowUp' ? -40 : ev.key === 'PageDown' ? 200 : ev.key === 'PageUp' ? -200 : 0
-            if (tip && step !== 0 && tip.scrollHeight > tip.clientHeight) { ev.preventDefault(); tip.scrollBy({ top: step }) }
+            if (!tip || step === 0) return
+            const room = step > 0 ? tip.scrollHeight - tip.clientHeight - tip.scrollTop : tip.scrollTop
+            if (room > 1) { ev.preventDefault(); tip.scrollBy({ top: step }) }
           }}
         />
       ))}
@@ -279,6 +282,15 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
           id={tipId}
           role="tooltip"
           data-testid="chart-tooltip"
+          // Pressing the card must not pull focus off the date, which would close it.
+          onMouseDown={(ev) => ev.preventDefault()}
+          onClick={(ev) => {
+            // The card can cover other dates: a tap on it that lands on one of their strips selects that date.
+            const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el instanceof SVGElement && el.dataset.testid === 'chart-target')
+            if (!(hit instanceof SVGElement) || hit.dataset.date === undefined || hit.dataset.date === activeKey) return
+            setActiveKey(hit.dataset.date)
+            hit.focus()
+          }}
           className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded-md p-3 text-xs overscroll-contain"
           style={{
             left: tipPos?.left ?? 0,
