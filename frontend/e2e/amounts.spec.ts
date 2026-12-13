@@ -345,15 +345,16 @@ test.describe('amount classes', () => {
     for (const cls of ['amount-out', 'amount-in', 'amount-negative']) {
       expect(css, `the stylesheet defines .${cls}`).toMatch(new RegExp(`\\.${cls}\\s*\\{`))
     }
-    // The Transactions page's dialogs live in their own files (STU-893): the page's scans read them with the route.
+    // The Transactions page's dialogs live in their own files (STU-893): the colour scans read them with the route; the
+    // import and count checks read the route alone.
     const transactionDialogs = [
       'src/components/transactions/useTransactionDialogs.ts',
       'src/components/transactions/TransactionActionsModal.tsx',
       'src/components/transactions/TransactionFormModal.tsx',
     ]
-    const readSite = (site: string): string =>
+    const colourSource = (site: string): string =>
       site === 'src/routes/transactions.tsx' ? [site, ...transactionDialogs].map(readFrontend).join('\n') : readFrontend(site)
-    const transactions = readSite('src/routes/transactions.tsx')
+    const transactions = colourSource('src/routes/transactions.tsx')
     expect(/amountClass\s*=[^;]{0,400}text-danger/.test(transactions), 'transactions.tsx has no amountClass choosing text-danger').toBe(false)
     // Every call site in the ticket's Scope renders through the shared helper, and none picks text-ok or text-danger for an amount itself.
     const sites = [
@@ -368,17 +369,17 @@ test.describe('amount classes', () => {
     const lines = (source: string, pattern: RegExp): string[] => source.split('\n').filter((l) => pattern.test(l))
     const count = (source: string, pattern: RegExp): number => (source.match(pattern) ?? []).length
     for (const site of sites) {
-      const source = readSite(site)
-      expect(source, `${site} imports the shared amount helper`).toMatch(/from '(\.\.\/)+utils\/amount'/)
+      expect(readFrontend(site), `${site} imports the shared amount helper`).toMatch(/from '(\.\.\/)+utils\/amount'/)
+      const source = colourSource(site)
       expect(lines(source, /text-danger/).filter((l) => /usedAmount|current_amount|transferFeeLabel|amountLabel|amountClass|expenses|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l)), `${site}: no amount is coloured text-danger directly`).toEqual([])
       expect(lines(source, /text-ok/).filter((l) => /amountLabel|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l) || (site !== 'src/routes/index.tsx' && /balance/i.test(l))), `${site}: no amount or balance is coloured text-ok directly`).toEqual([])
     }
     // Per site: the amount markup takes its class from the helper, and only from the helper. Any literal colour
     // beside an amount's markup, or a lost helper call, fails here even when the rendered colour is unchanged.
     const amountMarkup = /(text-lg font-bold|text-2xl font-bold \$\{|usedAmount\)|current_amount\)|Transfer Fee|transferFeeLabel|upcoming-occurrence-amount|account-transaction-amount)/
-    const sourceOf = Object.fromEntries(sites.map((site) => [site, readSite(site)] as const))
+    const sourceOf = Object.fromEntries(sites.map((site) => [site, readFrontend(site)] as const))
     for (const site of sites) {
-      const literal = lines(sourceOf[site], /className=/).filter((l) => amountMarkup.test(l) && /\btext-(ok|ink|danger|body|muted)\b/.test(l) && !/row\.amount|format\(allocation\.current_amount\)|current_amount(, \w+\.currency)?\)\}<\/p>/.test(l))
+      const literal = lines(colourSource(site), /className=/).filter((l) => amountMarkup.test(l) && /\btext-(ok|ink|danger|body|muted)\b/.test(l) && !/row\.amount|format\(allocation\.current_amount\)|current_amount(, \w+\.currency)?\)\}<\/p>/.test(l))
       expect(literal, `${site}: no amount element names a literal text colour`).toEqual([])
     }
     const expectCalls = (site: string, pattern: RegExp, n: number, what: string): void => {
