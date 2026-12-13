@@ -11,6 +11,10 @@ class IdempotencyKey(Base):
     so a stored key always has its record and a record made under a key always has
     its key. ``status_code`` and ``response_json`` stay null only inside that
     transaction, where the row holds the key while the handler runs.
+
+    ``replay_meta`` (STU-832) is stored by the same update as the response: what a
+    replay rechecks access against. A stored row without it is a legacy-format record,
+    written before it existed.
     """
     __tablename__ = "idempotency_keys"
 
@@ -21,5 +25,6 @@ class IdempotencyKey(Base):
     status_code = Column(Integer, nullable=True)
     response_json = Column(JSONB, nullable=True)
     response_headers = Column(JSONB, nullable=True)  # the X-Occurrence* headers of a Mark paid
+    replay_meta = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(),
                         index=True)

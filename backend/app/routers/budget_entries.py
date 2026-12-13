@@ -14,7 +14,9 @@ from app.core import locking
 from app.core.config import settings
 from app.core.context import RequestContext, request_context
 from app.core.auth import get_current_active_user
-from app.core.idempotency import Idempotency, finish, idempotency
+from app.core.idempotency import (
+    LEGACY_KEY_MESSAGE, Idempotency, finish, idempotency_deferred,
+)
 from app.core.database import get_db
 from app.core.time import manila_midnight, manila_today, utc_now
 from app.core.record_dates import (
@@ -28,6 +30,7 @@ from app.core.access import (
     get_record_or_404,
     household_grants,
     readable_criterion,
+    record_account_ids,
     require_account,
     require_owned_ref,
     viewable_account_ids,
@@ -43,7 +46,8 @@ from app.models.allocation import Allocation
 from app.models.transaction import RecurrenceFrequency, Transaction, TransactionType
 from app.models.user import User
 from app.core.redaction import (
-    full_view_criterion, serialize_entries, serialize_entry, serialize_transaction,
+    LIMITED, Redactor, full_view_criterion, serialize_entries, serialize_entry,
+    serialize_transaction,
 )
 from app.schemas.budget_entry import (
     CascadeUndo,
@@ -664,13 +668,23 @@ def create_budget_entry(
     entry_in: BudgetEntryCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
+    """Create a recurring entry. A keyed replay (STU-832) rechecks the stored entry's
+    accounts as the create checks them (404) before returning the first answer."""
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        from app.routers.transactions import recheck_stored_entry
+
+        recheck_stored_entry(db, current_user, idem.stored)
+        return idem.replay
+    from app.routers.transactions import entry_replay_meta
+
     entry = add_budget_entry(db, current_user, entry_in)
     db.flush()
     db.refresh(entry)
     return finish(idem, db, serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0]),
-                  model=BudgetEntryOut, status_code=201)
+                  model=BudgetEntryOut, status_code=201,
+                  meta={"entries": [entry_replay_meta(entry)]})
 
 
 def add_budget_entry(db: Session, current_user: User, entry_in: BudgetEntryCreate) -> BudgetEntry:
@@ -1083,6 +1097,8 @@ def delete_budget_entry(
 
 
 NO_ACCOUNT_MESSAGE = "This entry has no account to post to"
+CANT_EDIT_MESSAGE = "This occurrence is recorded on a transaction you can't edit"
+GONE_MESSAGE = "Transaction no longer exists; resend with a new key"
 SKIPPED_HEADER_LIMIT = 60  # the most skipped dates ``X-Occurrences-Skipped`` lists
 
 
@@ -1434,6 +1450,116 @@ def _pay_from(db: Session, current_user: User, entry: BudgetEntry,
     return occurrence, skipped, recorded
 
 
+def _entry_update_checks(entry: BudgetEntry, account_id: int) -> list:
+    """The account checks Pay from's ``make_entry_account`` edit runs
+    (``_ensure_prospective_accounts``): ``[account id, refusal]`` for each account the
+    entry will touch, in that order."""
+    prospective = {"account_id": account_id}
+    return [[prospective.get(field, getattr(entry, field)), detail]
+            for field, detail in PROSPECTIVE_ACCOUNT_FIELDS
+            if prospective.get(field, getattr(entry, field))]
+
+
+def _recorded_meta(entry_accounts: tuple, entry: BudgetEntry, recorded, answered: list,
+                   entry_update: Optional[list] = None) -> dict:
+    """A Mark paid's replay metadata (STU-832): the entry's accounts as the request
+    found them and its creator, Pay from's entry-update checks (``entry_update``), and
+    each recorded transaction with its outcome, type, accounts (both legs of a transfer),
+    creator and the view its serialised answer carries (``answered``, the stored
+    bodies in the same order: never a second access read, which a revocation in
+    between could make disagree with the body), in the answer's order."""
+    def item(txn: Transaction, outcome, body) -> dict:
+        kind = txn.transaction_type
+        return {"id": txn.id, "outcome": outcome.value, "transaction_type": getattr(kind, "value", kind),
+                "account_id": txn.account_id,
+                "transfer_from_account_id": txn.transfer_from_account_id,
+                "transfer_to_account_id": txn.transfer_to_account_id,
+                "accounts": list(record_account_ids(txn)), "creator": txn.user_id,
+                "view": body.view}
+
+    return {"entry": {"accounts": list(entry_accounts), "creator": entry.user_id},
+            "entry_update": entry_update or [],
+            "transactions": [item(r.transaction, r.outcome, body)
+                             for r, body in zip(recorded, answered, strict=True)]}
+
+
+def _legs(transaction_type, account_id, source, destination) -> tuple:
+    """A transaction's accounts by leg: a transfer's account and both legs, in order, so
+    swapping the legs changes them; a debit's or credit's account alone."""
+    if transaction_type in (TransactionType.TRANSFER, TransactionType.TRANSFER.value):
+        return (account_id, source, destination)
+    return (account_id, None, None)
+
+
+def _editable(db: Session, user, account_ids) -> bool:
+    """Whether ``user`` holds an edit role on every one of ``account_ids`` now."""
+    for account_id in account_ids:
+        account = db.query(Account).filter(Account.id == account_id).first()
+        if account is None or not can_edit_account(user, account):
+            return False
+    return True
+
+
+def _view_narrowed(db: Session, user: User, txn: Transaction, item: dict) -> bool:
+    """Whether ``user`` would now get the limited view of ``txn`` where the stored
+    answer gave a full or shared one (``item["view"]``; a record without one is read
+    as full)."""
+    return item.get("view", "full") != LIMITED and Redactor(db, user).view(txn) == LIMITED
+
+
+def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
+                              idem: Idempotency) -> None:
+    """A Mark paid or Post N due replay's checks (STU-832), in this order:
+
+    - the entry as it is now: the write rule, its creator's included (404);
+    - a legacy-format record: 409, resend with a new key;
+    - then each recorded transaction in the answer's order: deleted since (409,
+      resend with a new key); moved since, any account it touches added, removed,
+      changed or swapped between legs (409 unless the caller can edit every account of
+      both versions); then the check its outcome passed on the first request, against
+      the accounts it had then: ``created`` the create's account checks for the caller
+      and the entry's creator (404), ``posted_pending`` the edit right for the caller
+      and the row's creator (409), ``already_posted`` the entry's write rule on the
+      entry's accounts as the request found them and no narrower view of the
+      transaction than the answer gave (a full or shared view the caller would now get
+      as limited: a first request would answer with that) (404);
+    - last, Pay from's entry-update checks when it made the funding account the entry's
+      (each account the entry then touched, for the caller and the entry's creator).
+    """
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if idem.legacy:
+        raise HTTPException(status_code=409, detail=LEGACY_KEY_MESSAGE)
+    from app.routers.transactions import recheck_stored_transaction
+
+    meta = idem.replay_meta
+    original_entry = meta["entry"]
+    for item in meta["transactions"]:
+        txn = db.query(Transaction).filter(Transaction.id == item["id"]).first()
+        if txn is None:
+            raise HTTPException(status_code=409, detail=GONE_MESSAGE)
+        stored, current = list(item["accounts"]), list(record_account_ids(txn))
+        moved = (_legs(item["transaction_type"], item["account_id"],
+                       item["transfer_from_account_id"], item["transfer_to_account_id"])
+                 != _legs(txn.transaction_type, txn.account_id, txn.transfer_from_account_id,
+                          txn.transfer_to_account_id))
+        if moved and not _editable(db, current_user, dict.fromkeys(stored + current)):
+            raise HTTPException(status_code=409, detail=CANT_EDIT_MESSAGE)
+        if item["outcome"] == posting.Outcome.CREATED.value:
+            recheck_stored_transaction(db, current_user, item, owner=db.get(User, entry.user_id))
+        elif item["outcome"] == posting.Outcome.POSTED_PENDING.value:
+            if not (_editable(db, current_user, stored)
+                    and _editable(db, item["creator"], stored)):
+                raise HTTPException(status_code=409, detail=CANT_EDIT_MESSAGE)
+        elif not (_editable(db, current_user, original_entry["accounts"])
+                  and _editable(db, original_entry["creator"], original_entry["accounts"])
+                  and not _view_narrowed(db, current_user, txn, item)):
+            raise HTTPException(status_code=404, detail="Budget entry not found")
+    for account_id, detail in meta.get("entry_update", []):
+        require_account(db, current_user, account_id, detail, owner=original_entry["creator"])
+
+
 @router.post("/{entry_id}/materialize", response_model=TransactionOut, status_code=201)
 def materialize_budget_entry(
     entry_id: int,
@@ -1443,7 +1569,7 @@ def materialize_budget_entry(
     # Last, so a direct call (entry_id, payload, db=, current_user=) still works;
     # FastAPI injects it by its type.
     response: Response = None,
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """
     Record one occurrence of a recurring entry (Mark paid) and advance its schedule.
@@ -1525,17 +1651,28 @@ def materialize_budget_entry(
     occurrence on that account instead (``_pay_from``); ``make_entry_account``
     then also makes it the entry's account. Absent, or the entry's own account,
     neither field changes anything.
+
+    A keyed replay (STU-832) returns the first answer only after
+    ``_recheck_mark_paid_replay``'s checks; one stored before its replay metadata
+    existed is a 409 asking for a new key.
     """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        _recheck_mark_paid_replay(db, current_user, entry_id, idem)
+        return idem.replay
     entry = _lock_entry_to_post(db, current_user, entry_id)
+    entry_accounts = record_account_ids(entry)
     _refuse_paused_or_ended(entry)
     if payload.account_id is not None and payload.account_id != entry.account_id:
+        entry_update = (_entry_update_checks(entry, payload.account_id)
+                        if payload.make_entry_account else [])
         occurrence, skipped, recorded = _pay_from(db, current_user, entry, payload)
         db.flush()
         db.refresh(recorded.transaction)
+        body = serialize_transaction(db, current_user, recorded.transaction)
         return finish(
-            idem, db, serialize_transaction(db, current_user, recorded.transaction),
-            model=TransactionOut, status_code=201,
-            headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response)
+            idem, db, body, model=TransactionOut, status_code=201,
+            headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response,
+            meta=_recorded_meta(entry_accounts, entry, [recorded], [body], entry_update))
     if not payload.is_posted and entry_kind(entry, db.get(Account, entry.account_id)) not in (
             "subscription", "installment", "bill"):
         raise HTTPException(status_code=400,
@@ -1556,11 +1693,12 @@ def materialize_budget_entry(
     # advance commit together: a failure anywhere leaves none of them.
     db.flush()
     db.refresh(recorded.transaction)
+    body = serialize_transaction(db, current_user, recorded.transaction)
     return finish(
-        idem, db, serialize_transaction(db, current_user, recorded.transaction),
-        model=TransactionOut,
+        idem, db, body, model=TransactionOut,
         status_code=201 if recorded.outcome == posting.Outcome.CREATED else 200,
-        headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response)
+        headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response,
+        meta=_recorded_meta(entry_accounts, entry, [recorded], [body]))
 
 
 @router.post("/{entry_id}/materialize-due", response_model=MaterializeDueResult)
@@ -1568,7 +1706,7 @@ def materialize_due_budget_entry(
     entry_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Post every due occurrence of a recurring expense at once (Post N due).
 
@@ -1586,8 +1724,16 @@ def materialize_due_budget_entry(
     each need the amount charged, and income and transfers are refused (400).
     The caller needs the write rule on the entry, as for Mark paid. An ended or
     paused entry is refused with a 409 first, as for Mark paid.
+
+    A keyed replay (STU-832) returns the first answer only after
+    ``_recheck_mark_paid_replay``'s checks, each occurrence in the answer's order; one
+    stored before its replay metadata existed is a 409 asking for a new key.
     """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        _recheck_mark_paid_replay(db, current_user, entry_id, idem)
+        return idem.replay
     entry = _lock_entry_to_post(db, current_user, entry_id)
+    entry_accounts = record_account_ids(entry)
     _refuse_paused_or_ended(entry)
     account = db.get(Account, entry.account_id)
     kind = entry_kind(entry, account)
@@ -1606,14 +1752,17 @@ def materialize_due_budget_entry(
     for item in recorded:
         db.refresh(item.transaction)
     db.refresh(entry)
+    results = [{"occurrence_date": item.occurrence.date(), "outcome": item.outcome.value,
+                "transaction": serialize_transaction(db, current_user, item.transaction)}
+               for item in recorded]
     return finish(idem, db, {
         "entry_id": entry.id,
-        "results": [{"occurrence_date": item.occurrence.date(), "outcome": item.outcome.value,
-                     "transaction": serialize_transaction(db, current_user, item.transaction)}
-                    for item in recorded],
+        "results": results,
         "next_occurrence": entry.next_occurrence,
         "is_active": entry.is_active,
-    }, model=MaterializeDueResult, status_code=200)
+    }, model=MaterializeDueResult, status_code=200,
+        meta=_recorded_meta(entry_accounts, entry, recorded,
+                            [result["transaction"] for result in results]))
 
 
 # --- Card installment review and turn off (STU-343 Plan B) ------------------------------------

@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from app.core import locking
 from app.core.access import (
-    EDIT_ROLES, MANAGE_ROLES, NONE, account_role, get_account_or_404, role_map,
-    viewable_account_ids,
+    EDIT_ROLES, MANAGE_ROLES, NONE, account_role, get_account_or_404, require_account,
+    role_map, viewable_account_ids,
 )
 from app.core.auth import get_current_active_user
 from app.core.idempotency import Idempotency, finish, idempotency, idempotency_deferred
@@ -416,7 +416,7 @@ def reconcile_statement(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     fx: FxRates = Depends(get_fx),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Reconcile one closed statement with the bank's (STU-749,
     ``services/statement_reconcile_apply.py``). The statement always wins.
@@ -435,7 +435,16 @@ def reconcile_statement(
     refuses an action, or the check finds a gap (returned). On success every line
     item on the statement is reconciled and the reconciliation is returned with
     the applied actions and any notes. ``Idempotency-Key`` is honoured.
+
+    A keyed replay (STU-832) needs the owner or admin role on the card first (404).
+    A dry run then replays; an apply rechecks its row actions
+    (``reconcile.recheck_replay``), and one stored before its replay metadata
+    existed is a 409 asking for a new key.
     """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        get_account_or_404(db, current_user, account_id, roles=MANAGE_ROLES)
+        reconcile.recheck_replay(db, current_user, idem, dry_run=body.dry_run)
+        return idem.replay
     card = _managed_card(db, current_user, account_id)
     statement = body.statement
     if body.dry_run:
@@ -447,7 +456,8 @@ def reconcile_statement(
     applied = reconcile.apply(db, current_user, card, statement, body.fingerprint, fx)
     return finish(idem, db, reconcile.as_out(
         applied.diff, dry_run=False, created=applied.created, notes=applied.notes,
-        reconciliation=applied.reconciliation), model=ReconcileOut)
+        reconciliation=applied.reconciliation), model=ReconcileOut,
+        meta={"rows": applied.replay_rows})
 
 
 def _closed_statement(db: Session, card: Account, close_date: str) -> date:
@@ -670,7 +680,7 @@ def record_card_payment(
     payment: CardPaymentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Pay a card: one transfer from an account into the card (201).
 
@@ -682,8 +692,21 @@ def record_card_payment(
     then both accounts in ascending id) and the rules re-run on the refreshed
     rows, with the caller's roles re-read, before ``add_transaction`` records
     the transfer.
+
+    A keyed replay (STU-832) returns the first answer once the caller still is an
+    owner or admin of the card (404 "Account not found") and holds an edit role on the
+    paying account it recorded (404 "from_account_id account not found"). The card's
+    type and active state guard a new payment only.
     """
-    from app.routers.transactions import add_transaction
+    from app.routers.transactions import add_transaction, transaction_replay_meta
+
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        get_account_or_404(db, current_user, account_id, roles=MANAGE_ROLES)
+        funding = idem.stored.get("transfer_from_account_id")
+        if funding is None:  # a stored payment always names it: never skip the check
+            raise HTTPException(status_code=404, detail="from_account_id account not found")
+        require_account(db, current_user, funding, "from_account_id account not found")
+        return idem.replay
 
     card = db.query(Account).filter(Account.id == account_id).first()
     payer = db.query(Account).filter(Account.id == payment.from_account_id).first()
@@ -715,7 +738,8 @@ def record_card_payment(
     db.flush()
     db.refresh(txn)
     return finish(idem, db, serialize_transaction(db, current_user, txn),
-                  model=TransactionOut, status_code=201)
+                  model=TransactionOut, status_code=201,
+                  meta={"transactions": [transaction_replay_meta(txn)]})
 
 
 def _close_day_report(result, *, dry_run: bool) -> CloseDayReport:

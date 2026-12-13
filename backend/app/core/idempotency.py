@@ -25,6 +25,11 @@ How it works (one dependency, ``idempotency``, and one call, ``finish``):
 - ``idempotency_deferred`` is the same dependency for a route that checks access
   before it replays (STU-829): a stored answer comes back as ``Idempotency.replay``,
   no key held, for the handler to return once its check passes.
+- ``finish`` also stores the route's replay metadata (``meta``) in the same update
+  as the answer (STU-832): what a replay rechecks access against, independently of
+  the stored body. A stored row without it (``replay_meta`` null) is a legacy-format
+  record, written before the metadata existed; ``Idempotency.legacy`` says which a
+  replay is, and ``Idempotency.stored`` holds the stored body.
 
 ``OUTBOX_ENDPOINTS`` lists every route the frontend's save outbox (PERF-10) sends
 with a key; a test fails when one of them lacks the ``idempotency`` dependency.
@@ -47,6 +52,11 @@ from app.models.idempotency_key import IdempotencyKey
 from app.models.user import User
 
 RETENTION = timedelta(days=7)
+# The replay metadata's format: every record ``finish`` stores carries it (STU-832).
+REPLAY_FORMAT = 1
+# A route that cannot recheck a legacy-format record refuses it with this (409): the
+# client resends as a new request with a new key.
+LEGACY_KEY_MESSAGE = "Request key format is no longer supported; resend with a new key"
 
 # (method, route path under /api/v1, as declared). The outbox's create paths and the Due card's
 # record action; PUT updates are idempotent by body and DELETE by outcome, so they are not here.
@@ -74,17 +84,41 @@ class IdempotentReplay(Exception):
 
 class Idempotency:
     """What the dependency hands a handler: the key it holds, or none; from
-    ``idempotency_deferred``, the stored answer to replay instead (``replay``)."""
+    ``idempotency_deferred``, the stored answer to replay instead (``replay``), with
+    its stored body (``stored``) and replay metadata (``replay_meta``, None for a
+    legacy-format record)."""
 
     def __init__(self, user_id: Optional[int] = None, key: Optional[uuid.UUID] = None,
-                 replay: Optional[Response] = None):
+                 replay: Optional[Response] = None, stored: Any = None,
+                 replay_meta: Optional[dict] = None):
         self.user_id = user_id
         self.key = key
         self.replay = replay
+        self.stored = stored
+        self.replay_meta = replay_meta
 
     @property
     def active(self) -> bool:
         return self.key is not None
+
+    @property
+    def legacy(self) -> bool:
+        """Whether the answer to replay is a legacy-format record (no replay metadata)."""
+        return self.replay is not None and self.replay_meta is None
+
+
+class _Stored:
+    """A stored answer, as ``_take`` reads it."""
+
+    def __init__(self, status_code: int, payload: Any, headers: Optional[Mapping[str, str]],
+                 meta: Optional[dict]):
+        self.status_code = status_code
+        self.payload = payload
+        self.headers = headers
+        self.meta = meta
+
+    def response(self) -> Response:
+        return _response(self.status_code, self.payload, self.headers)
 
 
 def _canonical(body: bytes) -> str:
@@ -118,7 +152,7 @@ async def _raw_body(request: Request) -> bytes:
 
 
 def _take(request: Request, body: bytes, db: Session, current_user: User,
-          idempotency_key: Optional[str]) -> Idempotency | Response:
+          idempotency_key: Optional[str]) -> Idempotency | _Stored:
     """The held key (or none), or the stored answer the key already has."""
     if idempotency_key is None:
         return Idempotency()
@@ -139,7 +173,8 @@ def _take(request: Request, body: bytes, db: Session, current_user: User,
     # Someone has it, and has committed by now (the insert waited): read it afresh.
     row = db.execute(
         select(IdempotencyKey.route, IdempotencyKey.request_hash, IdempotencyKey.status_code,
-               IdempotencyKey.response_json, IdempotencyKey.response_headers)
+               IdempotencyKey.response_json, IdempotencyKey.response_headers,
+               IdempotencyKey.replay_meta)
         .where(IdempotencyKey.user_id == current_user.id, IdempotencyKey.key == key)
     ).first()
     if row is None:  # purged between the two statements: take it as new
@@ -150,7 +185,7 @@ def _take(request: Request, body: bytes, db: Session, current_user: User,
             detail="This Idempotency-Key was already used for a different request")
     if row.status_code is None:  # never stored by a finished create: not a replayable answer
         raise HTTPException(status_code=409, detail="This request is still being processed")
-    return _response(row.status_code, row.response_json, row.response_headers)
+    return _Stored(row.status_code, row.response_json, row.response_headers, row.replay_meta)
 
 
 def idempotency(
@@ -164,8 +199,8 @@ def idempotency(
 ) -> Idempotency:
     """Take the request's idempotency key, or replay the answer it already has."""
     taken = _take(request, body, db, current_user, idempotency_key)
-    if isinstance(taken, Response):
-        raise IdempotentReplay(taken)
+    if isinstance(taken, _Stored):
+        raise IdempotentReplay(taken.response())
     return taken
 
 
@@ -179,10 +214,12 @@ def idempotency_deferred(
         description="A UUID the client makes once per save and repeats on every retry."),
 ) -> Idempotency:
     """``idempotency``, but a stored answer is handed over as ``replay`` (no key held)
-    for the handler to return after its access check (STU-829)."""
+    for the handler to return after its access check (STU-829), with its stored body
+    and replay metadata (STU-832)."""
     taken = _take(request, body, db, current_user, idempotency_key)
-    if isinstance(taken, Response):
-        return Idempotency(replay=taken)
+    if isinstance(taken, _Stored):
+        return Idempotency(replay=taken.response(), stored=taken.payload,
+                           replay_meta=taken.meta)
     return taken
 
 
@@ -195,6 +232,7 @@ def finish(
     status_code: int = 200,
     headers: Optional[Mapping[str, str]] = None,
     response: Optional[Response] = None,
+    meta: Optional[Mapping[str, Any]] = None,
 ) -> Any:
     """Commit the create, storing its answer when the request holds a key.
 
@@ -203,6 +241,8 @@ def finish(
     route's response model. Without a key (or called directly, ``idem`` not a held key) it
     only commits and returns ``payload`` for FastAPI to serialise, setting ``status_code``
     and ``headers`` on ``response`` when one is given; with one it returns the response itself.
+    ``meta`` is the route's replay metadata (JSON), stored in the same update as the
+    answer under ``REPLAY_FORMAT`` (STU-832).
     """
     if not isinstance(idem, Idempotency) or not idem.active:
         db.commit()
@@ -218,7 +258,8 @@ def finish(
         .where(IdempotencyKey.user_id == idem.user_id, IdempotencyKey.key == idem.key,
                IdempotencyKey.status_code.is_(None))
         .values(status_code=status_code, response_json=stored,
-                response_headers=dict(headers) if headers else None)
+                response_headers=dict(headers) if headers else None,
+                replay_meta={"format": REPLAY_FORMAT, **(meta or {})})
     )
     if result.rowcount != 1:
         # The handler rolled the key's row away: committing would leave an unguarded create.

@@ -2,13 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy import and_, case, func, or_, tuple_
 from sqlalchemy.orm import Session
-from typing import Annotated, List, Literal, Optional, Set
+from typing import Annotated, List, Literal, Mapping, Optional, Set
 from pydantic import Field
 from app.core.conditional import conditional_get
 from app.core import locking
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
-from app.core.idempotency import Idempotency, finish, idempotency
+from app.core.idempotency import Idempotency, finish, idempotency_deferred
 from app.core.access import (
     VIEW_ROLES,
     RecordAccess,
@@ -262,6 +262,66 @@ def _require_account(db: Session, user: User, account_id: Optional[int], detail:
     so an edit never moves a record onto an account its owner can't reach.
     """
     require_account(db, user, account_id, detail, owner=owner)
+
+
+def recheck_stored_transaction(db: Session, user: User, txn: Mapping,
+                               owner: Optional[User] = None) -> None:
+    """A replay's recheck of ``add_transaction``'s account checks (STU-832) on a stored
+    transaction (its JSON): a transfer's source, then its destination, else its account,
+    each a 404 as a new create would answer; a stored transfer missing either leg is
+    that leg's 404, never a skipped check. ``owner``, the row's owner when not the caller, must
+    still hold an edit role too."""
+    if txn.get("transaction_type") == TransactionType.TRANSFER.value:
+        _require_stored(db, user, txn.get("transfer_from_account_id"),
+                        "Source account not found", owner)
+        _require_stored(db, user, txn.get("transfer_to_account_id"),
+                        "Destination account not found", owner)
+    else:
+        # A stored answer naming no account keeps the previous behaviour: the check is
+        # skipped, as ``require_account`` skips None (AC5 keeps the existing suite as is).
+        require_account(db, user, txn.get("account_id"), "Account not found", owner=owner)
+
+
+def _require_stored(db: Session, user: User, account_id: Optional[int], detail: str,
+                    owner: Optional[User] = None) -> None:
+    """``require_account`` on an account id a stored answer must name: one it lacks is
+    the same 404, never a skipped check (STU-832)."""
+    if account_id is None:
+        raise HTTPException(status_code=404, detail=detail)
+    require_account(db, user, account_id, detail, owner=owner)
+
+
+# A new recurring entry's account checks, in ``add_budget_entry``'s order.
+STORED_ENTRY_CHECKS = (
+    ("account_id", "Account not found"),
+    ("overflow_account_id", "Overflow account not found"),
+    ("transfer_to_account_id", "Transfer destination account not found"),
+)
+
+
+def recheck_stored_entry(db: Session, user: User, entry: Mapping) -> None:
+    """A replay's recheck of ``add_budget_entry``'s account checks (STU-832) on a stored
+    recurring entry (its JSON): its account, its overflow account, then its transfer
+    destination, each a 404 as a new create would answer. An entry with no account
+    has none to check."""
+    for column, detail in STORED_ENTRY_CHECKS:
+        require_account(db, user, entry.get(column), detail)
+
+
+def transaction_replay_meta(txn: Transaction) -> dict:
+    """A transaction's replay metadata (STU-832): its type and accounts, both legs of a
+    transfer, stored with the answer independently of its body."""
+    kind = txn.transaction_type
+    return {"id": txn.id, "transaction_type": getattr(kind, "value", kind),
+            "account_id": txn.account_id,
+            "transfer_from_account_id": txn.transfer_from_account_id,
+            "transfer_to_account_id": txn.transfer_to_account_id}
+
+
+def entry_replay_meta(entry) -> dict:
+    """A recurring entry's replay metadata (STU-832): the accounts it touches."""
+    return {"id": entry.id, **{column: getattr(entry, column)
+                               for column, _ in STORED_ENTRY_CHECKS}}
 
 
 def _usable(user: User, owner: Optional[User], account: Optional[Account]) -> bool:
@@ -1107,16 +1167,22 @@ def create_transaction(
     transaction: TransactionCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Create a new transaction and update account balance.
 
-    With an ``Idempotency-Key`` header a repeat returns the first answer (core/idempotency.py)."""
+    With an ``Idempotency-Key`` header a repeat returns the first answer (core/idempotency.py)
+    once the caller still holds an edit role on every account it recorded (STU-832; the
+    create's 404 otherwise)."""
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        recheck_stored_transaction(db, current_user, idem.stored)
+        return idem.replay
     db_transaction = add_transaction(db, current_user, transaction)
     db.flush()
     db.refresh(db_transaction)
     return finish(idem, db, serialize_transaction(db, current_user, db_transaction),
-                  model=TransactionOut, status_code=200)
+                  model=TransactionOut, status_code=200,
+                  meta={"transactions": [transaction_replay_meta(db_transaction)]})
 
 
 @router.post("/repeating", response_model=RepeatingCreated, status_code=201)
@@ -1124,7 +1190,7 @@ def create_repeating_transaction(
     body: RepeatingCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Add a transaction and start the recurring entry it is the first occurrence of.
 
@@ -1139,7 +1205,14 @@ def create_repeating_transaction(
     "autopay" turns autopay on, refused (422) when anything would still be due
     through today. The entry, the transaction, their tags, the balance and
     budget effects, the advance and the flag commit together: any refusal
-    leaves nothing (services/repeat.py)."""
+    leaves nothing (services/repeat.py).
+
+    A keyed replay (STU-832) rechecks the stored entry's accounts, then the stored
+    transaction's, as the create checks them, before returning the first answer."""
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        recheck_stored_entry(db, current_user, idem.stored["entry"])
+        recheck_stored_transaction(db, current_user, idem.stored["transaction"])
+        return idem.replay
     txn, entry = repeat_svc.create_repeating(db, current_user, body.transaction, body.repeat)
     db.flush()
     db.refresh(txn)
@@ -1147,7 +1220,9 @@ def create_repeating_transaction(
     return finish(idem, db, {
         "transaction": serialize_transaction(db, current_user, txn),
         "entry": serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])},
-        model=RepeatingCreated, status_code=201)
+        model=RepeatingCreated, status_code=201,
+        meta={"transactions": [transaction_replay_meta(txn)],
+              "entries": [entry_replay_meta(entry)]})
 
 
 def add_transaction(db: Session, current_user: User, transaction: TransactionCreate,
@@ -1539,7 +1614,7 @@ def make_transaction_repeat(
     body: RepeatExisting,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
-    idem: Idempotency = Depends(idempotency),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Make a saved transaction repeat: apply the Edit dialog's changes and start
     the recurring entry the row is the first occurrence of (STU-585).
@@ -1551,7 +1626,15 @@ def make_transaction_repeat(
     with the edit right may do it (404 without the right, 400 for anyone
     else); a row already linked to an entry is a 409 and a transfer a 400. The
     edits, the entry, its tags, the link, the advance and the autopay flag
-    commit together: any refusal leaves the row as it was (services/repeat.py)."""
+    commit together: any refusal leaves the row as it was (services/repeat.py).
+
+    A keyed replay (STU-832) returns the first answer only while the row still exists
+    and the caller may edit every account it touches now (404 "Transaction not found"
+    otherwise), and every account the stored row and entry name (404 "Account not
+    found")."""
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        _recheck_repeat_replay(db, current_user, transaction_id, idem.stored)
+        return idem.replay
     txn = _locked_for_edit(db, current_user, transaction_id)
     txn, entry = repeat_svc.make_repeat(db, current_user, txn, body.transaction, body.repeat)
     db.flush()
@@ -1560,7 +1643,26 @@ def make_transaction_repeat(
     return finish(idem, db, {
         "transaction": serialize_transaction(db, current_user, txn),
         "entry": serialize_entry(db, current_user, _attach_occurrence_counts(db, [entry])[0])},
-        model=RepeatingCreated, status_code=201)
+        model=RepeatingCreated, status_code=201,
+        meta={"transactions": [transaction_replay_meta(txn)],
+              "entries": [entry_replay_meta(entry)]})
+
+
+def _recheck_repeat_replay(db: Session, user: User, transaction_id: int, stored: Mapping) -> None:
+    """``make_transaction_repeat``'s replay check (STU-832): the row as it is now, then
+    the accounts of the stored answer (the row and the entry it started)."""
+    txn = db.query(Transaction).filter(Transaction.id == transaction_id).first()
+    if txn is None or not RecordAccess(db, user).permissions(txn)["can_edit"]:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    row, entry = stored["transaction"], stored["entry"]
+    if row.get("account_id") is None:  # a stored row always names its account
+        raise HTTPException(status_code=404, detail="Account not found")
+    ids = [row.get("account_id")]
+    if row.get("transaction_type") == TransactionType.TRANSFER.value:
+        ids += [row.get("transfer_from_account_id"), row.get("transfer_to_account_id")]
+    ids += [entry.get(column) for column, _ in STORED_ENTRY_CHECKS]
+    for account_id in dict.fromkeys(i for i in ids if i is not None):
+        require_account(db, user, account_id, "Account not found")
 
 
 def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
