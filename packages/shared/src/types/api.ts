@@ -3,6 +3,11 @@ import type { AccountPermissions, AccountRef, AccountRole, RecordPermissions } f
 
 // ─── Tag ─────────────────────────────────────────────────────────────────────
 
+/** `long_lived` (the default) stays until deleted. `temporary` can be archived, by hand or after an end date. */
+export type TagKind = 'long_lived' | 'temporary'
+/** NULL until a person archives or unarchives the tag: `archived` by hand, `kept` after an unarchive. */
+export type TagArchiveState = 'archived' | 'kept' | null
+
 /** A tag as it appears on a record (`tags` in account, transaction and entry responses). */
 export interface TagRef {
   id: number
@@ -11,11 +16,25 @@ export interface TagRef {
   color: string | null
   /** The Household tag: it can be recoloured but not renamed or deleted. */
   is_system: boolean
+  /**
+   * An archived tag stays on the records that carry it. Optional because a replayed response
+   * stored before STU-903 lacks it: `undefined` means active.
+   */
+  archived?: boolean
 }
 
 /** A tag as the tags endpoints return it. */
 export interface Tag extends TagRef {
   created_at: string
+  kind: TagKind
+  /** `YYYY-MM-DD`. Only a temporary tag with an end date has dates. */
+  starts_on: string | null
+  /** `YYYY-MM-DD`. A temporary tag with one archives itself the day after. */
+  ends_on: string | null
+  archive_state: TagArchiveState
+  archived: boolean
+  /** `YYYY-MM-DD` (Manila): the hand-archive day, or `ends_on` + 1 day. Null when active. */
+  archived_on: string | null
 }
 
 /** POST /tags/. `name` is 1-50 characters, trimmed, unique per user ignoring case. */
@@ -23,12 +42,23 @@ export interface TagCreate {
   name: string
   /** `#RRGGBB`. */
   color?: string
+  /** Defaults to `long_lived`. */
+  kind?: TagKind
+  /** Temporary tags only. `starts_on` needs `ends_on` and must not be after it. */
+  starts_on?: string
+  ends_on?: string
 }
 
-/** PUT /tags/{id}. Omit a field to leave it unchanged. The system tag cannot be renamed. */
+/**
+ * PUT /tags/{id}. Omit a field to leave it unchanged. The system tag cannot be renamed and is
+ * always long-lived. `null` clears a date.
+ */
 export interface TagUpdate {
   name?: string
   color?: string
+  kind?: TagKind
+  starts_on?: string | null
+  ends_on?: string | null
 }
 
 /**

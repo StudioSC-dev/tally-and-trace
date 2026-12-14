@@ -1,5 +1,5 @@
 // Type-level checks, compiled by `pnpm build` (`tsc --noEmit`); vitest does not run this file.
-import type { Account, AccountInput, Bank, CardNetwork, CashflowTimelineEvent } from './api'
+import type { Account, AccountInput, Bank, CardNetwork, CashflowTimelineEvent, Tag, TagArchiveState, TagCreate, TagKind, TagRef, TagUpdate } from './api'
 
 // STU-306, timeline_event_rejects_unconverted: the timeline never sends `unconverted`,
 // so a timeline event cannot carry it. The estimate labels it does send still type-check.
@@ -54,4 +54,26 @@ const inputUnknownBank: AccountInput = { bank: 'other' }
 export const bankChecks = [
   banksAreExact, accountBankIsOptional, inputBankIsOptional,
   inputOmitsBank, inputClearsBank, inputSetsBank, inputUnknownBank,
+]
+
+// STU-903, tag_kind_and_archive_contract: a tag has a kind, optional dates and an archive state, and a record's
+// tag reference carries `archived` only optionally (a replayed response from before STU-903 lacks it).
+const kindIsExact: Equal<TagKind, 'long_lived' | 'temporary'> = true
+const stateIsExact: Equal<TagArchiveState, 'archived' | 'kept' | null> = true
+const tagKindIsRequired: Equal<Pick<Tag, 'kind'>, { kind: TagKind }> = true
+const tagDatesAreNullable: Equal<Pick<Tag, 'starts_on' | 'ends_on' | 'archived_on'>, {
+  starts_on: string | null
+  ends_on: string | null
+  archived_on: string | null
+}> = true
+const tagArchivedIsRequired: Equal<Pick<Tag, 'archived'>, { archived: boolean }> = true
+const refArchivedIsOptional: Equal<Pick<TagRef, 'archived'>, { archived?: boolean }> = true
+const updateClearsDates: TagUpdate = { starts_on: null, ends_on: null, kind: 'long_lived' }
+const createIsPlain: TagCreate = { name: 'Trip' }
+// @ts-expect-error a tag needs the STU-903 fields
+const tagWithoutKind: Tag = { id: 1, name: 'Trip', color: null, is_system: false, created_at: '2026-01-01T00:00:00' }
+
+export const tagContractChecks = [
+  kindIsExact, stateIsExact, tagKindIsRequired, tagDatesAreNullable, tagArchivedIsRequired, refArchivedIsOptional,
+  updateClearsDates, createIsPlain, tagWithoutKind,
 ]
