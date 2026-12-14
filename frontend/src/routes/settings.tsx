@@ -202,26 +202,29 @@ function SettingsPage() {
   const archivePreview = autoArchivePreview(editingTag, tagForm)
 
   const renderTagRow = (t: Tag) => (
-    <li key={t.id} className="p-4 sm:px-6 flex items-center justify-between gap-4" data-testid="tag-row">
-      <div className="flex items-center gap-3 min-w-0">
+    <li key={t.id} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="tag-row">
+      <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="h-4 w-4 rounded-full flex-shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
-        <span className="font-medium text-ink truncate">{t.name}</span>
+        <span className="min-w-0 max-w-full truncate font-medium text-ink">{t.name}</span>
         <TagKindBadge tag={t} />
+        {/* The dates wrap onto their own lines when the row is narrow, so they never run under the actions. */}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted" data-testid="tag-meta">
         {t.ends_on && (
-          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-dates">
+          <span data-testid="tag-dates">
             {t.starts_on ? `Starts ${formatTagDay(t.starts_on)} \u00B7 Ends ${formatTagDay(t.ends_on)}` : `Ends ${formatTagDay(t.ends_on)}`}
           </span>
         )}
         {!t.archived && t.ends_on && t.archive_state === null && (
-          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-auto-archive">
+          <span data-testid="tag-auto-archive">
             archives itself {formatTagDay(dayAfter(t.ends_on))}
           </span>
         )}
         {t.archived && t.archived_on && (
-          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-archived-on">
+          <span data-testid="tag-archived-on">
             archived {formatTagDay(t.archived_on)}
           </span>
         )}
+        </span>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
         {t.kind === 'temporary' && !t.archived && (

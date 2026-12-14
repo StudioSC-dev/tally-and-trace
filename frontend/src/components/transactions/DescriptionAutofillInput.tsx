@@ -29,6 +29,9 @@ export function DescriptionAutofillInput({ value, onValueChange, enabled, onAuto
   const gate = useRef(createLatestGate())
   const current = useRef(value)
   current.current = value
+  // A delayed answer autofills through the latest render's `onAutofill`, so it judges tags (archived since) as they are now.
+  const autofillRef = useRef(onAutofill)
+  autofillRef.current = onAutofill
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The answer for one Description value: shown only while it is still the value.
   const [answer, setAnswer] = useState<{ key: string; items: DescriptionSuggestion[] }>({ key: '', items: [] })
@@ -63,7 +66,7 @@ export function DescriptionAutofillInput({ value, onValueChange, enabled, onAuto
         setAnswer({ key, items: result.items })
         if (thenExact) {
           const exact = exactSuggestion(result.items, current.current)
-          if (exact) onAutofill(exact)
+          if (exact) autofillRef.current(exact)
         }
       })
       .catch(() => {

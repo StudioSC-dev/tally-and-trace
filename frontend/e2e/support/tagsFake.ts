@@ -19,6 +19,8 @@ export interface TagsFake {
   requests: string[]
   /** Fails the next calls of that action with this reply until cleared. */
   fail: { archive?: TagFailure; unarchive?: TagFailure }
+  /** While set, `GET /tags/` answers with the list as it is when asked, but only once this settles. */
+  hold?: Promise<void>
   /** The tag as the API would send it right now. */
   view: (tag: Tag) => Tag
   /** Replaces a tag, in the list order. */
@@ -74,7 +76,11 @@ export async function fakeTags(page: Page, tags: Tag[], now: Date, archivedAt: R
     const match = /^\/tags\/(\d+)\/?(archive|unarchive)?$/.exec(path)
     if (path !== '/tags/' && !match) return route.fallback()
     fake.requests.push(`${method} ${path}`)
-    if (path === '/tags/' && method === 'GET') return route.fulfill(json(fake.tags.map(read)))
+    if (path === '/tags/' && method === 'GET') {
+      const body = fake.tags.map(read)
+      if (fake.hold) await fake.hold
+      return route.fulfill(json(body))
+    }
     if (path === '/tags/' && method === 'POST') {
       const body = request.postDataJSON() as TagCreate
       const tag: Tag = {

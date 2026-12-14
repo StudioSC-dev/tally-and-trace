@@ -108,7 +108,15 @@ test.describe('Temporary tags in Settings', () => {
     await dialog(page).getByRole('button', { name: 'Update', exact: true }).click()
     await expect(dialog(page)).toHaveCount(0)
     const row = rowOf(tagsList(page), 'Taiwan Trip')
-    await expect(row.getByTestId('tag-dates')).toHaveText('Ends Feb 20, 2027')
+    await expect(row.getByTestId('tag-dates'), 'Starts can be left empty').toHaveText('Ends Feb 20, 2027')
+
+    // Put a Starts date back, so the switch to manual archive has two dates to clear.
+    await openEdit(page, 'Taiwan Trip')
+    await page.locator('#tag-starts-on').fill('2027-02-05')
+    await dialog(page).getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(row.getByTestId('tag-dates')).toHaveText('Starts Feb 5, 2027 · Ends Feb 20, 2027')
+    expect(fake.tags.find((t) => t.id === 61)).toMatchObject({ starts_on: '2027-02-05', ends_on: '2027-02-20' })
 
     await openEdit(page, 'Taiwan Trip')
     await pressed(archiveGroup(page), 'When I archive it').click()
@@ -126,6 +134,53 @@ test.describe('Temporary tags in Settings', () => {
     await expect(dialog(page).getByRole('heading', { name: 'Recolour tag' })).toBeVisible()
     await expect(kindGroup(page), "Household's form has no Kind control").toHaveCount(0)
     await expect(archiveGroup(page)).toHaveCount(0)
+  })
+
+  test('keeps dated tag rows clear of their actions', async ({ page }) => {
+    const long = temporaryTag(68, 'Taiwan trip with the whole family and cousins', { starts_on: '2026-03-01', ends_on: '2026-03-20' })
+    const gone = temporaryTag(69, 'Cebu trip with the whole family and cousins', { starts_on: '2026-01-01', ends_on: '2026-02-11' })
+    await open(page, [long, gone])
+    await archivedToggle(page).click()
+    for (const [list, name] of [[tagsList(page), long.name], [archivedList(page), gone.name]] as const) {
+      const row = rowOf(list, name)
+      await expect(row).toBeVisible()
+      const box = async (l: Locator) => (await l.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+      const meta = await box(row.getByTestId('tag-meta'))
+      const actions = await box(row.getByRole('button', { name: `Edit tag ${name}` }).locator('xpath=..'))
+      const whole = await box(row)
+      const apart = meta.x + meta.width <= actions.x + 0.5 || meta.y + meta.height <= actions.y + 0.5
+      expect(apart, `${name}: the dates (${JSON.stringify(meta)}) sit beside or above the actions (${JSON.stringify(actions)})`).toBe(true)
+      expect(actions.x + actions.width, `${name}: the actions stay inside the row`).toBeLessThanOrEqual(whole.x + whole.width + 0.5)
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${name}: the row does not scroll sideways`).toBe(true)
+    }
+  })
+
+  test('refetches tags that were in flight when the Manila day changed', async ({ page }) => {
+    const before = new Date('2026-03-12T15:59:50Z')
+    const after = new Date('2026-03-12T16:00:10Z')
+    const dated = temporaryTag(70, 'Taiwan Trip', { ends_on: '2026-03-12' })
+    const other = temporaryTag(71, 'Someday', {})
+    const fake = await open(page, [dated, other])
+    fake.now = before
+    await page.clock.setFixedTime(before)
+    await expect(rowOf(tagsList(page), 'Taiwan Trip')).toBeVisible()
+    // A tags read starts before midnight (the archive below invalidates them) and is answered after it.
+    let release: () => void = () => undefined
+    fake.hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const reads = (): number => fake.requests.filter((r) => r === 'GET /tags/').length
+    const readsBefore = reads()
+    await rowOf(tagsList(page), 'Someday').getByTestId('tag-archive').click()
+    await expect.poll(reads).toBe(readsBefore + 1)
+    fake.now = after
+    await page.clock.setFixedTime(after)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    release()
+    fake.hold = undefined
+    await expect(archivedToggle(page), 'the pre-midnight answer was read again after midnight').toHaveText(/Archived \(2\)/)
+    await archivedToggle(page).click()
+    expect((await names(archivedList(page))).sort()).toEqual(['Someday', 'Taiwan Trip'])
   })
 
   test('previews automatic archive only when the edited date will apply', async ({ page }) => {

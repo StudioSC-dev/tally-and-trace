@@ -362,6 +362,8 @@ test.describe('Archived tags on records', () => {
     await expect(editForm).toBeVisible()
     await expect(option(editForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
     await expect(option(editForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)
+    await expect(picker(editForm).locator('[aria-pressed="true"]'), 'the record has no tags left').toHaveCount(0)
+    await expect(option(editForm, 'Cebu weekend'), 'the active tags are still offered').toHaveAttribute('aria-pressed', 'false')
     await closeForm(editForm)
 
     // Account: the same on its edit form.
@@ -385,6 +387,8 @@ test.describe('Archived tags on records', () => {
     await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
     await expect(accountForm).toBeVisible()
     await expect(option(accountForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
+    await expect(picker(accountForm).locator('[aria-pressed="true"]'), 'the account has no tags left').toHaveCount(0)
+    await expect(option(accountForm, 'Cebu weekend'), 'the active tags are still offered').toHaveAttribute('aria-pressed', 'false')
     await closeForm(accountForm)
 
     // Recurring entry: the same on its edit form.
@@ -408,6 +412,8 @@ test.describe('Archived tags on records', () => {
     await entryRow.click({ position: { x: 8, y: 8 } })
     await expect(entryForm).toBeVisible()
     await expect(option(entryForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
+    await expect(picker(entryForm).locator('[aria-pressed="true"]'), 'the entry has no tags left').toHaveCount(0)
+    await expect(option(entryForm, 'Cebu weekend'), 'the active tags are still offered').toHaveAttribute('aria-pressed', 'false')
   })
 
   test('skips archived tags in transaction description autofill', async ({ page }) => {
@@ -438,6 +444,53 @@ test.describe('Archived tags on records', () => {
     await expect(form).toBeHidden()
     await expect.poll(() => world.writes.length).toBe(1)
     expect(world.writes[0]).toMatchObject({ method: 'POST', path: '/transactions/', body: { description: 'Airport transfer', tag_ids: [CEBU.id] } })
+  })
+
+  test('does not select a tag archived while a blur suggestion was in flight', async ({ page }) => {
+    const before = new Date('2026-03-12T15:59:50Z')
+    const after = new Date('2026-03-12T16:00:10Z')
+    const dated = temporaryTag(64, 'Cebu weekend', { ends_on: '2026-03-12' })
+    const world = await openWorld(page, '/transactions', { tags: [dated], clock: before, transactions: [], accountTags: [], entries: [] })
+    await transactionsReady(page)
+    const form = await openAddTransaction(page)
+    await expect(option(form, 'Cebu weekend')).toBeVisible()
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let asked = 0
+    const suggestion: DescriptionSuggestion = {
+      description: 'Airport transfer',
+      transaction_type: 'debit',
+      account_id: CASH,
+      category_id: null,
+      tag_ids: [dated.id],
+      transfer_from_account_id: null,
+      transfer_to_account_id: null,
+    }
+    await page.route(
+      (url) => url.pathname === '/api/v1/transactions/description-suggestions',
+      async (route) => {
+        asked++
+        await gate
+        await route.fulfill(json({ items: [suggestion] }))
+      },
+    )
+    const input = form.getByPlaceholder('Add notes about this transaction')
+    await input.fill('Airport transfer')
+    await input.blur()
+    await expect.poll(() => asked, 'the suggestion is in flight').toBeGreaterThan(0)
+    // Midnight passes while it is out: the tag is archived and the form's tags are read again.
+    world.fake.now = after
+    await page.clock.setFixedTime(after)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(option(form, 'Cebu weekend'), 'the picker no longer offers the archived tag').toHaveCount(0)
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/transactions/description-suggestions')
+    release()
+    await answered
+    await page.waitForTimeout(300)
+    await expect(option(form, 'Cebu weekend', true), 'the late answer did not select it').toHaveCount(0)
+    await expect(picker(form).locator('[aria-pressed="true"]')).toHaveCount(0)
   })
 
   test('recovers an open form refused for an archived tag', async ({ page }) => {
