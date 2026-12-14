@@ -897,6 +897,16 @@ export const accountingApi = createApi({
       query: (id) => ({ url: `tags/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due'],
     }),
+    // Archiving changes which tags the pickers offer and how the records show them, so those refresh too. A refused
+    // click (a stale "Tag is already archived" after midnight) invalidates nothing: the row stays where it is.
+    archiveTag: builder.mutation<Tag, number>({
+      query: (id) => ({ url: `tags/${id}/archive`, method: 'POST' }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due']),
+    }),
+    unarchiveTag: builder.mutation<Tag, number>({
+      query: (id) => ({ url: `tags/${id}/unarchive`, method: 'POST' }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due']),
+    }),
 
     // ── Shares ────────────────────────────────────────────────────────────────
     // Owner or admin only (and never a demo user: those get 403). Any share change
@@ -1144,6 +1154,8 @@ export const {
   useCreateTagMutation,
   useUpdateTagMutation,
   useDeleteTagMutation,
+  useArchiveTagMutation,
+  useUnarchiveTagMutation,
 
   // Share hooks
   useGetAccountSharesQuery,

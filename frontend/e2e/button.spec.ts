@@ -117,6 +117,28 @@ const withoutWishlistAdditions = (effect: Effect, opensForm: boolean): Effect =>
   rows: effect.rows.map((r) => r.replace(WISHLIST_BADGE, '')),
 })
 
+/**
+ * What STU-903 added to Settings' tags, which the baseline (recorded before it) lacks. A settings surface is compared
+ * with the baseline minus exactly these, each matched whole:
+ * - each row's kind badge: "Long-lived · system" stands where Household's "System" was, and "Long-lived" is new on a
+ *   long-lived tag (the badge text `textOf` joins with no separators);
+ * - the tag form's Kind group (its label and its "Long-lived" and "Temporary" segment buttons). Household's form has
+ *   no Kind control, and the Archive group appears only for a temporary tag, so nothing else changes.
+ * A long-lived row gains no control, and the request bodies stay as recorded.
+ */
+const TAG_KIND_GROUP_TEXT = 'KindLong-livedTemporary'
+const TAG_KIND_BUTTONS = new Set(['Long-lived', 'Temporary'])
+const isSettings = (key: string): boolean => key.startsWith('settings')
+const tagBaselineText = (text: string): string =>
+  text.replace(TAG_KIND_GROUP_TEXT, '').replaceAll('Long-lived \u00B7 system', 'System').replaceAll('Long-lived', '')
+/** The Kind segment buttons are gone from a settings surface's controls, so its accessible names match the recorded ones. */
+const withoutTagKindButtons = (names: string[]): string[] => names.filter((n) => !TAG_KIND_BUTTONS.has(n))
+const withoutTagKindAdditions = (effect: Effect): Effect => ({
+  ...effect,
+  buttons: withoutTagKindButtons(effect.buttons),
+  rows: effect.rows.map(tagBaselineText),
+})
+
 /** Selection controls, owned by STU-679: AC2 skips them and AC6 checks they are untouched. */
 const SELECTION = '[role="tab"], [aria-pressed], [aria-current], [role="switch"]'
 /**
@@ -1137,8 +1159,9 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     test(`button migration preserves surrounding behavior and layout: ${s.key} layout`, async ({ page }, testInfo) => {
       await s.open(page)
       const scope = scopeOf(page, s)
-      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)))
-      const text = isWishlist(s.key) ? wishlistBaselineText(await textOf(scope)) : await textOf(scope)
+      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)) && !(isSettings(s.key) && TAG_KIND_BUTTONS.has(c.name)))
+      const rawText = await textOf(scope)
+      const text = isWishlist(s.key) ? wishlistBaselineText(rawText) : isSettings(s.key) ? tagBaselineText(rawText) : rawText
       await capture(page, s, `layout-${s.key}`)
       const project = testInfo.project.name
       if (RECORD) {
@@ -1181,7 +1204,8 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         const project = testInfo.project.name
         const enabled = await target.isEnabled()
         const seen = enabled ? await effectOf(page, target, saved?.row(page)) : null
-        const effect = seen && isWishlist(s.key) ? withoutWishlistAdditions(seen, c.name === 'Add wishlist item' || c.name === 'Edit') : seen
+        const withoutWishlist = seen && isWishlist(s.key) ? withoutWishlistAdditions(seen, c.name === 'Add wishlist item' || c.name === 'Edit') : seen
+        const effect = withoutWishlist && isSettings(s.key) ? withoutTagKindAdditions(withoutWishlist) : withoutWishlist
         await viewportShot(page, `effect-${c.key.replace(/[^a-z0-9]+/gi, '-')}`)
         if (RECORD) {
           record(project, (b) => {

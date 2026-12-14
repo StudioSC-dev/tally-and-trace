@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { categoryKindOf, isPinnableAccount, queryPhase } from '@tally-trace/shared'
+import { autoArchivePreview, categoryKindOf, dayAfter, formatTagDay, isPinnableAccount, queryPhase, splitArchivedTags, tagFormBody } from '@tally-trace/shared'
+import type { TagArchiveMode, TagFormValues } from '@tally-trace/shared'
 import {
   useGetAccountsQuery,
   useGetCategoriesQuery,
@@ -12,12 +13,15 @@ import {
   useCreateTagMutation,
   useUpdateTagMutation,
   useDeleteTagMutation,
+  useArchiveTagMutation,
+  useUnarchiveTagMutation,
 } from '../store/api'
 import type { Category, Tag } from '../store/api'
 import { downloadAuthed } from '../utils/download'
 import { HouseholdShares } from '../components/HouseholdShares'
 import { SkeletonRows } from '../components/Loading'
-import { Swatch } from '../components/SegmentedControl'
+import { Segment, Swatch } from '../components/SegmentedControl'
+import { TagKindBadge } from '../components/TagKindBadge'
 import { CustomColourInput } from '../components/CustomColourInput'
 import { useConfirm } from '../hooks/useConfirm'
 import { localToday } from '@tally-trace/shared'
@@ -90,12 +94,15 @@ function SettingsPage() {
   const [createTag] = useCreateTagMutation()
   const [updateTag] = useUpdateTagMutation()
   const [deleteTag] = useDeleteTagMutation()
+  const [archiveTag] = useArchiveTagMutation()
+  const [unarchiveTag] = useUnarchiveTagMutation()
 
   // Tag modal
-  const emptyTag = { name: '', color: DEFAULT_SWATCH_COLOR }
+  const emptyTag: TagFormValues = { name: '', color: DEFAULT_SWATCH_COLOR, kind: 'long_lived', mode: 'manual', starts_on: '', ends_on: '' }
   const [tagModal, setTagModal] = useState(false)
   const [editingTag, setEditingTag] = useState<Tag | null>(null)
-  const [tagForm, setTagForm] = useState(emptyTag)
+  const [tagForm, setTagForm] = useState<TagFormValues>(emptyTag)
+  const [archivedOpen, setArchivedOpen] = useState(false)
   const [tagError, setTagError] = useState<string | null>(null)
   const [tagListError, setTagListError] = useState<string | null>(null)
 
@@ -145,7 +152,15 @@ function SettingsPage() {
   const openCreateTag = () => { setEditingTag(null); setTagForm(emptyTag); setTagError(null); setTagModal(true) }
   const openEditTag = (t: Tag) => {
     setEditingTag(t)
-    setTagForm({ name: t.name, color: t.color || DEFAULT_SWATCH_COLOR })
+    const mode: TagArchiveMode = t.ends_on ? 'end_date' : 'manual'
+    setTagForm({
+      name: t.name,
+      color: t.color || DEFAULT_SWATCH_COLOR,
+      kind: t.kind,
+      mode,
+      starts_on: t.starts_on ?? '',
+      ends_on: t.ends_on ?? '',
+    })
     setTagError(null)
     setTagModal(true)
   }
@@ -153,13 +168,10 @@ function SettingsPage() {
     ev.preventDefault()
     setTagError(null)
     try {
-      if (editingTag) {
-        // The system tag keeps its name, so only its colour is sent.
-        const data = editingTag.is_system ? { color: tagForm.color } : { name: tagForm.name, color: tagForm.color }
-        await updateTag({ id: editingTag.id, data }).unwrap()
-      } else {
-        await createTag({ name: tagForm.name, color: tagForm.color }).unwrap()
-      }
+      // The system tag keeps its name and its kind, so only its colour is sent. A long-lived tag's body is only
+      // its name and colour; the kind and the dates are sent when they change.
+      if (editingTag) await updateTag({ id: editingTag.id, data: tagFormBody(editingTag, tagForm) }).unwrap()
+      else await createTag(tagFormBody(null, tagForm)).unwrap()
       setTagModal(false)
     } catch (err) {
       setTagError(apiErrorMessage(err, 'Could not save the tag.'))
@@ -175,6 +187,74 @@ function SettingsPage() {
     setTagListError(null)
     try { await deleteTag(t.id).unwrap() } catch (err) { setTagListError(apiErrorMessage(err, 'Could not delete the tag.')) }
   }
+
+  // Archive and Unarchive run from the row. A refusal (a stale click after midnight) shows in the list's alert,
+  // the row stays where it is and the same button can be tried again.
+  const archiveTagRow = async (t: Tag) => {
+    setTagListError(null)
+    try { await archiveTag(t.id).unwrap() } catch (err) { setTagListError(apiErrorMessage(err, 'Could not archive the tag.')) }
+  }
+  const unarchiveTagRow = async (t: Tag) => {
+    setTagListError(null)
+    try { await unarchiveTag(t.id).unwrap() } catch (err) { setTagListError(apiErrorMessage(err, 'Could not unarchive the tag.')) }
+  }
+
+  const archivePreview = autoArchivePreview(editingTag, tagForm)
+
+  const renderTagRow = (t: Tag) => (
+    <li key={t.id} className="p-4 sm:px-6 flex items-center justify-between gap-4" data-testid="tag-row">
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="h-4 w-4 rounded-full flex-shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
+        <span className="font-medium text-ink truncate">{t.name}</span>
+        <TagKindBadge tag={t} />
+        {t.ends_on && (
+          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-dates">
+            {t.starts_on ? `Starts ${formatTagDay(t.starts_on)} \u00B7 Ends ${formatTagDay(t.ends_on)}` : `Ends ${formatTagDay(t.ends_on)}`}
+          </span>
+        )}
+        {!t.archived && t.ends_on && t.archive_state === null && (
+          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-auto-archive">
+            archives itself {formatTagDay(dayAfter(t.ends_on))}
+          </span>
+        )}
+        {t.archived && t.archived_on && (
+          <span className="text-xs text-muted whitespace-nowrap" data-testid="tag-archived-on">
+            archived {formatTagDay(t.archived_on)}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {t.kind === 'temporary' && !t.archived && (
+          <Button variant="quiet" onClick={() => archiveTagRow(t)} className={COMPACT_ACTION} data-testid="tag-archive" aria-label={`Archive tag ${t.name}`}>
+            Archive now
+          </Button>
+        )}
+        {t.archived && (
+          <Button variant="quiet" onClick={() => unarchiveTagRow(t)} className={COMPACT_ACTION} data-testid="tag-unarchive" aria-label={`Unarchive tag ${t.name}`}>
+            Unarchive
+          </Button>
+        )}
+        <Button
+          variant="quiet"
+          onClick={() => openEditTag(t)}
+          className={COMPACT_ACTION}
+          aria-label={`${t.is_system ? 'Recolour' : 'Edit'} tag ${t.name}`}
+        >
+          {t.is_system ? 'Recolour' : 'Edit'}
+        </Button>
+        <Button
+          variant="danger"
+          onClick={() => removeTag(t)}
+          disabled={t.is_system}
+          title={t.is_system ? 'The Household tag cannot be deleted' : undefined}
+          aria-label={`Delete tag ${t.name}`}
+          className={COMPACT_ACTION}
+        >
+          Delete
+        </Button>
+      </div>
+    </li>
+  )
 
   const exportData = async (kind: 'json' | 'zip') => {
     setDownloading(kind)
@@ -308,37 +388,31 @@ function SettingsPage() {
         ) : tags.length === 0 ? (
           <p className="p-4 sm:p-6 text-sm text-muted">No tags yet.</p>
         ) : (
-          <ul className="divide-y divide-line/50">
-            {tags.map((t) => (
-              <li key={t.id} className="p-4 sm:px-6 flex items-center justify-between gap-4" data-testid="tag-row">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="h-4 w-4 rounded-full flex-shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
-                  <span className="font-medium text-ink truncate">{t.name}</span>
-                  {t.is_system && <span className="badge text-muted">System</span>}
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <Button
-                    variant="quiet"
-                    onClick={() => openEditTag(t)}
-                    className={COMPACT_ACTION}
-                    aria-label={`${t.is_system ? 'Recolour' : 'Edit'} tag ${t.name}`}
-                  >
-                    {t.is_system ? 'Recolour' : 'Edit'}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    onClick={() => removeTag(t)}
-                    disabled={t.is_system}
-                    title={t.is_system ? 'The Household tag cannot be deleted' : undefined}
-                    aria-label={`Delete tag ${t.name}`}
-                    className={COMPACT_ACTION}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="divide-y divide-line/50" data-testid="tags-list">
+              {splitArchivedTags(tags).active.map((t) => renderTagRow(t))}
+            </ul>
+            {splitArchivedTags(tags).archived.length > 0 && (
+              <div className="border-t border-line/50 p-4 sm:px-6 space-y-3" data-testid="tags-archived">
+                <button
+                  type="button"
+                  className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                  aria-expanded={archivedOpen}
+                  aria-controls={archivedOpen ? 'tags-archived-list' : undefined}
+                  data-testid="tags-archived-toggle"
+                  onClick={() => setArchivedOpen(!archivedOpen)}
+                >
+                  <span aria-hidden="true">{archivedOpen ? '\u25BE' : '\u25B8'}</span>
+                  Archived ({splitArchivedTags(tags).archived.length})
+                </button>
+                {archivedOpen && (
+                  <ul id="tags-archived-list" className="divide-y divide-line/50" data-testid="tags-archived-list">
+                    {splitArchivedTags(tags).archived.map((t) => renderTagRow(t))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -374,6 +448,45 @@ function SettingsPage() {
                     <CustomColourInput value={tagForm.color} onChange={(color) => setTagForm({ ...tagForm, color })} />
                   </div>
                 </div>
+                {!editingTag?.is_system && (
+                  <div>
+                    <label className="label" id="tag-kind-label">Kind</label>
+                    <div className="flex items-center gap-2 flex-wrap" role="group" aria-labelledby="tag-kind-label">
+                      <Segment selected={tagForm.kind === 'long_lived'} className="px-3 py-2 text-sm" onClick={() => setTagForm({ ...tagForm, kind: 'long_lived' })}>Long-lived</Segment>
+                      <Segment selected={tagForm.kind === 'temporary'} className="px-3 py-2 text-sm" onClick={() => setTagForm({ ...tagForm, kind: 'temporary' })}>Temporary</Segment>
+                    </div>
+                  </div>
+                )}
+                {!editingTag?.is_system && tagForm.kind === 'temporary' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="label" id="tag-archive-label">Archive</label>
+                      <div className="flex items-center gap-2 flex-wrap" role="group" aria-labelledby="tag-archive-label">
+                        <Segment selected={tagForm.mode === 'manual'} className="px-3 py-2 text-sm" onClick={() => setTagForm({ ...tagForm, mode: 'manual' })}>When I archive it</Segment>
+                        <Segment selected={tagForm.mode === 'end_date'} className="px-3 py-2 text-sm" onClick={() => setTagForm({ ...tagForm, mode: 'end_date' })}>After an end date</Segment>
+                      </div>
+                    </div>
+                    {tagForm.mode === 'end_date' && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="label" htmlFor="tag-ends-on">Ends</label>
+                            <input id="tag-ends-on" type="date" value={tagForm.ends_on} onChange={(e) => setTagForm({ ...tagForm, ends_on: e.target.value })} className="input-field focus-ring" required />
+                          </div>
+                          <div>
+                            <label className="label" htmlFor="tag-starts-on">Starts (optional)</label>
+                            <input id="tag-starts-on" type="date" value={tagForm.starts_on} onChange={(e) => setTagForm({ ...tagForm, starts_on: e.target.value })} className="input-field focus-ring" />
+                          </div>
+                        </div>
+                        {archivePreview && (
+                          <p className="text-xs text-muted" data-testid="tag-archive-preview">
+                            Archives itself {formatTagDay(archivePreview)}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
                 {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
                   <Button variant="primary" type="submit" className="flex-1 py-3">{editingTag ? 'Update' : 'Create'}</Button>
