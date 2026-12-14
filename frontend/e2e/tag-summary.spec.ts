@@ -487,12 +487,20 @@ test.describe('Tag summary', () => {
     expect(shown).not.toContain('Move to savings')
     expect(shown).not.toContain('Pending card charge')
 
-    // Positive control: the Transactions API does list the excluded rows for this tag.
+    // The tag-only Transactions result, complete: the fixture's own filter skips limited rows, so this answers the tag
+    // filter with every row of the tag, the limited one too, in the API order.
+    await page.route(
+      (url) => url.pathname === '/api/v1/transactions/' && url.searchParams.get('tag') === '62',
+      (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: everything, total: everything.length, has_more: false }) }),
+    )
     const listed = await page.evaluate(async () => {
       const res = await fetch('/api/v1/transactions/?tag=62&limit=100')
-      return ((await res.json()) as { items: { id: number }[] }).items.map((i) => i.id)
+      const body = (await res.json()) as { items: { id: number; transaction_type: string; is_posted: boolean; description?: string; display_description?: string }[] }
+      return body.items.map((i) => ({ id: i.id, type: i.transaction_type, posted: i.is_posted, name: i.description ?? i.display_description ?? '' }))
     })
-    expect(listed).toEqual(expect.arrayContaining([transfer.id, unposted.id]))
+    expect(listed.map((r) => r.id), 'the tag-only result holds the excluded rows and the limited row').toEqual(expect.arrayContaining([transfer.id, unposted.id, limited.id]))
+    const visible = listed.filter((r) => r.type !== 'transfer' && r.posted)
+    expect(visible.length).toBe(31)
 
     await page.getByRole('button', { name: 'Copy as CSV' }).click()
     await expect(page.getByTestId('tag-summary-copy-status')).toHaveText('Copied 31 transactions')
@@ -511,6 +519,7 @@ test.describe('Tag summary', () => {
         t.currency,
       ]
     })
+    expect(parsed.slice(1).map((r) => r[1]), 'the export is the tag-only result minus transfers and unposted rows, in order').toEqual(visible.map((r) => r.name))
     expect(parsed, 'the whole export is the visible rows in order').toEqual([['Date', 'Description', 'Type', 'Account', 'Category', 'Amount', 'Currency'], ...expectedRows])
     expect(parsed[1]).toEqual(['2026-03-11', 'Row 01', 'Expense', 'Cash wallet', 'Food', '101.00', 'PHP'])
     expect(parsed[31]).toEqual(['2026-03-09', 'Other transaction', 'Expense', 'Other account', 'Uncategorized', '90.00', 'PHP'])
