@@ -7,6 +7,7 @@ import {
   isArchivedTagRefusal,
   pickerTags,
   splitArchivedTags,
+  tagOffered,
   tagFormBody,
   tagKindLabel,
 } from './tagArchive'
@@ -139,5 +140,15 @@ describe('tagFormBody', () => {
   })
   it('sends the Household tag colour only', () => {
     expect(tagFormBody(tag({ is_system: true }), form({ name: 'Other', color: '#111111' }))).toEqual({ color: '#111111' })
+  })
+})
+
+describe('tagOffered', () => {
+  it('rules out an archived tag and a dated tag past its end date, but not a kept one', () => {
+    expect(tagOffered(tag(), '2026-03-13')).toBe(true)
+    expect(tagOffered(tag({ archived: true, archive_state: 'archived' }), '2026-03-13')).toBe(false)
+    expect(tagOffered(tag({ kind: 'temporary', ends_on: '2026-03-12' }), '2026-03-12')).toBe(true)
+    expect(tagOffered(tag({ kind: 'temporary', ends_on: '2026-03-12' }), '2026-03-13')).toBe(false)
+    expect(tagOffered(tag({ kind: 'temporary', ends_on: '2026-03-12', archive_state: 'kept' }), '2026-03-13')).toBe(true)
   })
 })

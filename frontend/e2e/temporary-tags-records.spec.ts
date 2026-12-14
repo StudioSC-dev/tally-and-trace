@@ -387,6 +387,7 @@ test.describe('Archived tags on records', () => {
     await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
     await expect(accountForm).toBeVisible()
     await expect(option(accountForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
+    await expect(option(accountForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)
     await expect(picker(accountForm).locator('[aria-pressed="true"]'), 'the account has no tags left').toHaveCount(0)
     await expect(option(accountForm, 'Cebu weekend'), 'the active tags are still offered').toHaveAttribute('aria-pressed', 'false')
     await closeForm(accountForm)
@@ -412,6 +413,7 @@ test.describe('Archived tags on records', () => {
     await entryRow.click({ position: { x: 8, y: 8 } })
     await expect(entryForm).toBeVisible()
     await expect(option(entryForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
+    await expect(option(entryForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)
     await expect(picker(entryForm).locator('[aria-pressed="true"]'), 'the entry has no tags left').toHaveCount(0)
     await expect(option(entryForm, 'Cebu weekend'), 'the active tags are still offered').toHaveAttribute('aria-pressed', 'false')
   })
@@ -481,14 +483,21 @@ test.describe('Archived tags on records', () => {
     await input.blur()
     await expect.poll(() => asked, 'the suggestion is in flight').toBeGreaterThan(0)
     // Midnight passes while it is out: the tag is archived and the form's tags are read again.
+    // The refreshed tags are held back, so the suggestion is answered while the cached ones are still the old day's.
+    let releaseTags: () => void = () => undefined
+    world.fake.hold = new Promise<void>((resolve) => {
+      releaseTags = resolve
+    })
     world.fake.now = after
     await page.clock.setFixedTime(after)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(option(form, 'Cebu weekend'), 'the picker no longer offers the archived tag').toHaveCount(0)
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/transactions/description-suggestions')
     release()
     await answered
     await page.waitForTimeout(300)
+    world.fake.hold = undefined
+    releaseTags()
+    await expect(option(form, 'Cebu weekend'), 'the picker no longer offers the archived tag').toHaveCount(0)
     await expect(option(form, 'Cebu weekend', true), 'the late answer did not select it').toHaveCount(0)
     await expect(picker(form).locator('[aria-pressed="true"]')).toHaveCount(0)
   })

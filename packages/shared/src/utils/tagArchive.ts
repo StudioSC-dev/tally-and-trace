@@ -53,6 +53,15 @@ export function tagKindLabel(tag: Pick<Tag, 'kind' | 'is_system'>): string {
   return tag.is_system ? 'Long-lived · system' : 'Long-lived'
 }
 
+/**
+ * Whether a tag may be put on a record today (`today` is the Manila day). The cached `archived` flag can be a day
+ * old, so a dated tag past its end date counts as archived too, unless its owner kept it (`archive_state` 'kept').
+ */
+export function tagOffered(tag: Pick<Tag, 'archived' | 'ends_on' | 'archive_state'>, today: string): boolean {
+  if (tag.archived) return false
+  return !(tag.ends_on !== null && tag.archive_state === null && tag.ends_on < today)
+}
+
 /** Splits tags into the active ones and the archived ones, each in the order the API gave. */
 export function splitArchivedTags<T extends { archived?: boolean }>(tags: readonly T[]): { active: T[]; archived: T[] } {
   const active: T[] = []
