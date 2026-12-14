@@ -112,6 +112,7 @@ export type {
   TagRef,
   TagCreate,
   TagUpdate,
+  TagSummaryReport,
   AccountInput,
   BudgetEntryInput,
   TransactionInput,
@@ -196,6 +197,7 @@ import type {
   Tag,
   TagCreate,
   TagUpdate,
+  TagSummaryReport,
   AccountInput,
   BudgetEntryInput,
   TransactionInput,
@@ -900,6 +902,11 @@ export const accountingApi = createApi({
       query: (id) => ({ url: `tags/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due'],
     }),
+    // STU-904: one tag's report. Every mutation that changes a figure, a name or a row invalidates one of these tags.
+    getTagSummary: builder.query<TagSummaryReport, number>({
+      query: (id) => `tags/${id}/summary`,
+      providesTags: ['Tag', 'Transaction', 'Account', 'Category'],
+    }),
     // Archiving changes which tags the pickers offer and how the records show them, so those refresh too. A refused
     // click (a stale "Tag is already archived" after midnight) invalidates nothing: the row stays where it is.
     archiveTag: builder.mutation<Tag, number>({
@@ -1157,6 +1164,7 @@ export const {
   useCreateTagMutation,
   useUpdateTagMutation,
   useDeleteTagMutation,
+  useGetTagSummaryQuery,
   useArchiveTagMutation,
   useUnarchiveTagMutation,
 

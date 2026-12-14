@@ -20,6 +20,7 @@ import { Route as ForecastRouteImport } from './routes/forecast'
 import { Route as AllocationsRouteImport } from './routes/allocations'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as TagsTagIdRouteImport } from './routes/tags.$tagId'
 import { Route as AccountsHouseholdRouteImport } from './routes/accounts_.household'
 import { Route as AccountsAccountIdRouteImport } from './routes/accounts_.$accountId'
 
@@ -78,6 +79,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TagsTagIdRoute = TagsTagIdRouteImport.update({
+  id: '/tags/$tagId',
+  path: '/tags/$tagId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountsHouseholdRoute = AccountsHouseholdRouteImport.update({
   id: '/accounts_/household',
   path: '/accounts/household',
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/wishlist': typeof WishlistRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
   '/accounts/household': typeof AccountsHouseholdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/wishlist': typeof WishlistRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
   '/accounts/household': typeof AccountsHouseholdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/wishlist': typeof WishlistRoute
   '/accounts_/$accountId': typeof AccountsAccountIdRoute
   '/accounts_/household': typeof AccountsHouseholdRoute
+  '/tags/$tagId': typeof TagsTagIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/accounts/$accountId'
     | '/accounts/household'
+    | '/tags/$tagId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -166,6 +176,7 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/accounts/$accountId'
     | '/accounts/household'
+    | '/tags/$tagId'
   id:
     | '__root__'
     | '/'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/accounts_/$accountId'
     | '/accounts_/household'
+    | '/tags/$tagId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -197,6 +209,7 @@ export interface RootRouteChildren {
   WishlistRoute: typeof WishlistRoute
   AccountsAccountIdRoute: typeof AccountsAccountIdRoute
   AccountsHouseholdRoute: typeof AccountsHouseholdRoute
+  TagsTagIdRoute: typeof TagsTagIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -278,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tags/$tagId': {
+      id: '/tags/$tagId'
+      path: '/tags/$tagId'
+      fullPath: '/tags/$tagId'
+      preLoaderRoute: typeof TagsTagIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/accounts_/household': {
       id: '/accounts_/household'
       path: '/accounts/household'
@@ -309,6 +329,7 @@ const rootRouteChildren: RootRouteChildren = {
   WishlistRoute: WishlistRoute,
   AccountsAccountIdRoute: AccountsAccountIdRoute,
   AccountsHouseholdRoute: AccountsHouseholdRoute,
+  TagsTagIdRoute: TagsTagIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

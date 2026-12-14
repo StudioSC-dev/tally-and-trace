@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { autoArchivePreview, categoryKindOf, dayAfter, formatTagDay, isPinnableAccount, queryPhase, splitArchivedTags, tagFormBody } from '@tally-trace/shared'
@@ -29,7 +29,7 @@ import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
 import { PageHeader } from '../components/PageHeader'
 import { DEFAULT_SWATCH_COLOR, displayColor, NO_COLOR, SWATCHES, swatchOf, tokenColor } from '../utils/palette'
-import { Button } from '../components/Button'
+import { Button, buttonClass } from '../components/Button'
 
 /**
  * The export buttons and a category or tag row's Edit and Delete. They had no border; a Button carries a 1px border,
@@ -227,6 +227,16 @@ function SettingsPage() {
         </span>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
+        <Link
+          to="/tags/$tagId"
+          params={{ tagId: String(t.id) }}
+          className={buttonClass('quiet', COMPACT_ACTION)}
+          data-variant="quiet"
+          data-testid="tag-summary-link"
+          aria-label={`Summary for tag ${t.name}`}
+        >
+          Summary
+        </Link>
         {t.kind === 'temporary' && !t.archived && (
           <Button variant="quiet" onClick={() => archiveTagRow(t)} className={COMPACT_ACTION} data-testid="tag-archive" aria-label={`Archive tag ${t.name}`}>
             Archive now
