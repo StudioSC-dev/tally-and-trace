@@ -70,6 +70,73 @@ export interface TagIdsInput {
   tag_ids?: number[]
 }
 
+/** The days a tag summary covers, inclusive of both ends. `YYYY-MM-DD`. */
+export interface TagSummaryPeriod {
+  starts_on: string
+  ends_on: string
+  days: number
+}
+
+/** Spent in one currency paid (the face currency: the original when shown, else the posted one). */
+export interface TagSummaryCurrencyTotal {
+  currency: CurrencyCode
+  /** Fixed-point decimal string with two places, such as `"105.00"`. Never parse it into a number to show it. */
+  spent: string
+}
+
+/** Default-currency Spent in one category. The no-category row has `uncategorized` set. */
+export interface TagSummaryCategoryRow {
+  name: string
+  uncategorized: boolean
+  /** Fixed-point decimal string with two places. */
+  spent: string
+}
+
+/** Default-currency Spent on one account. `account_id` is null for an account the caller cannot see. */
+export interface TagSummaryAccountRow {
+  account_id: number | null
+  name: string
+  /** Fixed-point decimal string with two places. */
+  spent: string
+}
+
+/** What to show for `items[i]`: the account and category the breakdowns used for that row. */
+export interface TagSummaryRowLabel {
+  id: number
+  account: AccountRef
+  category_name: string | null
+}
+
+/**
+ * GET /tags/{id}/summary. Every money figure is a fixed-point decimal string with two places
+ * (display them with `formatCurrencyExact`). `items` are the Transactions API rows, with
+ * numeric amounts, in the list's default order.
+ */
+export interface TagSummaryReport {
+  tag: Tag
+  /** The caller's default currency: the currency of `spent`, `money_in`, `per_day` and the breakdowns. */
+  currency: CurrencyCode
+  /** Included rows: posted debits and credits. */
+  transaction_count: number
+  spent: string
+  money_in: string
+  per_day: string | null
+  period: TagSummaryPeriod | null
+  by_currency: TagSummaryCurrencyTotal[]
+  by_category: TagSummaryCategoryRow[]
+  by_account: TagSummaryAccountRow[]
+  /** Matching transfers, left out of every figure. */
+  transfer_count: number
+  /** Matching unposted rows, left out of every figure. */
+  unposted_count: number
+  /** Included rows with no stored rate: in the face-currency totals, left out of the default-currency ones. */
+  unconverted_count: number
+  /** A converted figure used a rate more than a day old. */
+  rate_stale: boolean
+  items: Transaction[]
+  row_labels: TagSummaryRowLabel[]
+}
+
 // ─── Account ────────────────────────────────────────────────────────────────
 
 export type AccountType = 'cash' | 'e_wallet' | 'savings' | 'checking' | 'credit' | 'loan'
