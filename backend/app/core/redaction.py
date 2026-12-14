@@ -241,7 +241,8 @@ class Redactor:
             "view": view,
             "permissions": self.access.permissions(record),
             "created_by": self.created_by(record),
-            "tags": [{"id": t.id, "name": t.name, "color": t.color, "is_system": t.is_system}
+            "tags": [{"id": t.id, "name": t.name, "color": t.color, "is_system": t.is_system,
+                      "archived": t.archived}
                      for t in (getattr(record, "visible_tags", None) or [])],
         }
 

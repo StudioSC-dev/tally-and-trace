@@ -31,6 +31,12 @@ from app.models.transaction import Transaction, TransactionType
 TAG_NOT_FOUND = "Tag not found"
 SYSTEM_TAG_LOCKED = "The Household tag is a system tag: it can't be renamed or deleted"
 DUPLICATE_TAG = "Tag with this name already exists"
+# Temporary tags (STU-903).
+SYSTEM_TAG_KIND_LOCKED = "The Household tag is always long-lived"
+DATES_NEED_TEMPORARY = "Only a temporary tag has dates"
+START_NEEDS_END = "A start date needs an end date"
+START_AFTER_END = "The start date must be on or before the end date"
+ARCHIVED_TAG = 'Tag "{name}" is archived'
 
 
 def _uid(user) -> Optional[int]:
@@ -77,8 +83,18 @@ def usable_tag_ids(db: Session, user) -> Set[int]:
     return own | {g.tag_id for g in household_grants(db, user)}
 
 
-def get_own_tag_or_404(db: Session, user, tag_id: int) -> Tag:
-    """The caller's own tag, 404ing for an unknown id or anyone else's."""
+def get_own_tag_or_404(db: Session, user, tag_id: int, *, lock: bool = False) -> Tag:
+    """The caller's own tag, 404ing for an unknown id or anyone else's.
+
+    ``lock=True`` takes the row lock (``FOR UPDATE``) until the transaction ends,
+    with ownership in the query itself, so another user's row is never locked.
+    """
+    if lock:
+        tag = (db.query(Tag).filter(Tag.id == tag_id, Tag.user_id == _uid(user))
+               .with_for_update().first())
+        if tag is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=TAG_NOT_FOUND)
+        return tag
     tag = db.query(Tag).filter(Tag.id == tag_id).first()
     if tag is None or tag.user_id != _uid(user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=TAG_NOT_FOUND)
@@ -173,8 +189,11 @@ def attach_visible_tags(db: Session, user, records):
 
     Those are the caller's own tags, plus a sharer's Household tag where read
     rule (c) applies (``_shows_shared_tag``); never another user's private tag.
-    Responses read it as ``tags``. Accepts one record or a list; returns it.
+    Responses read it as ``tags``, each with ``archived`` for the request's Manila
+    day (STU-903). Accepts one record or a list; returns it.
     """
+    from app.services.tag_archive import annotate_tags
+
     items = records if isinstance(records, list) else [records]
     by_model: Dict[type, list] = {}
     for record in items:
@@ -190,6 +209,7 @@ def attach_visible_tags(db: Session, user, records):
         rows = db.query(link.c[column], Tag).join(Tag, Tag.id == link.c.tag_id).filter(
             link.c[column].in_([r.id for r in group]), Tag.id.in_(list(usable)),
         ).order_by(Tag.is_system.desc(), Tag.name, Tag.id).all()
+        annotate_tags(db, [tag for _, tag in rows])
         tags_by_record: Dict[int, list] = {}
         for record_id, tag in rows:
             tags_by_record.setdefault(record_id, []).append(tag)
