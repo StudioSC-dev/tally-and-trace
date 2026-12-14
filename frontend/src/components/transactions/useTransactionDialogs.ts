@@ -9,7 +9,7 @@ import type {
   RecordPermissions,
   SharedFullTransaction,
 } from '../../store/api'
-import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, localToday, manilaToday, postedCycleHint, postingDateField, postingDay, recordDateError, relativeEntryDay, toTotal, transactionDate, transactionDescription, transferAccountFields, withoutError } from '@tally-trace/shared'
+import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, localToday, manilaToday, tagOffered, postedCycleHint, postingDateField, postingDay, recordDateError, relativeEntryDay, toTotal, transactionDate, transactionDescription, transferAccountFields, withoutError } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
@@ -920,7 +920,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         account: (id) => writableAccounts.some((account) => account.id === id),
         category: (id, type) =>
           categories.some((category) => category.id === id && categoryKind(category) === TYPE_TO_KIND[type]),
-        tag: (id) => tagOptions.some((tag) => tag.id === id),
+        // A suggestion's archived tag is skipped, as the picker does not offer it.
+        tag: (id) => tagOptions.some((tag) => tag.id === id && tagOffered(tag, manilaToday())),
       }, typeFits)
       if (next.account_id !== prev.account_id) {
         // The account's currency is the form's recording currency, as a manual pick sets it.

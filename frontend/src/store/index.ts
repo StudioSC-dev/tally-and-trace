@@ -3,6 +3,7 @@ import { setupListeners } from '@reduxjs/toolkit/query'
 import { accountingApi } from './api'
 import { authApi } from './authApi'
 import { outboxListener, outboxReducer } from './outbox'
+import { tagRefusalListener } from './tagRefusal'
 
 export const store = configureStore({
   reducer: {
@@ -11,7 +12,7 @@ export const store = configureStore({
     outbox: outboxReducer,
   },
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware().prepend(outboxListener.middleware).concat(accountingApi.middleware, authApi.middleware),
+    getDefaultMiddleware().prepend(outboxListener.middleware, tagRefusalListener.middleware).concat(accountingApi.middleware, authApi.middleware),
 })
 
 setupListeners(store.dispatch)

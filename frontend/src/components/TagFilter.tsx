@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useGetTagsQuery } from '../store/api'
+import { splitArchivedTags } from '@tally-trace/shared'
 import { parseTagFilter } from '../utils/tags'
 
 /** A tag selector that drives a `?tag=` filter. "All tags" clears it. */
@@ -18,6 +19,7 @@ export function TagFilter({
   const { data: tags = [], isSuccess } = useGetTagsQuery()
   // A tag deleted since it was chosen must not leave the list filtered by an id that no
   // longer shows in the selector.
+  const { active, archived } = splitArchivedTags(tags)
   const known = value === undefined || tags.some((tag) => tag.id === value)
   // A long name is cut inside the closed select on a phone, so the name and the title carry the whole of it.
   const selectedName = value !== undefined ? tags.find((tag) => tag.id === value)?.name : undefined
@@ -36,11 +38,20 @@ export function TagFilter({
         className="select-field focus-ring min-w-0"
       >
         <option value="">All tags</option>
-        {tags.map((tag) => (
+        {active.map((tag) => (
           <option key={tag.id} value={tag.id}>
             {tag.name}
           </option>
         ))}
+        {archived.length > 0 && (
+          <optgroup label="Archived">
+            {archived.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                {tag.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </label>
   )

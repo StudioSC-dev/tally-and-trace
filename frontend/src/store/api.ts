@@ -288,9 +288,10 @@ export const accountingApi = createApi({
     // `Balance` marks the figures a transaction save moves (balances, loan schedules). A list read only
     // to pick an account (`forSelector`, the Transactions page's) does not carry it, so a save does not
     // refetch it; it still changes with `Account`.
-    getAccounts: builder.query<PaginatedResponse<Account>, { account_type?: string; is_active?: boolean; tag?: number; limit?: number; offset?: number; forSelector?: boolean }>({
-      // `forSelector` only shapes the cache entry and its tags; it is not sent.
-      query: (arg) => ({ url: 'accounts/', params: { ...arg, forSelector: undefined } }),
+    getAccounts: builder.query<PaginatedResponse<Account>, { account_type?: string; is_active?: boolean; tag?: number; limit?: number; offset?: number; forSelector?: boolean; manilaDay?: string }>({
+      // `forSelector` only shapes the cache entry and its tags; it is not sent. `manilaDay` is not sent either: it gives
+      // the reload after Manila midnight its own cache entry, so it cannot join a request that started the day before.
+      query: (arg) => ({ url: 'accounts/', params: { ...arg, forSelector: undefined, manilaDay: undefined } }),
       providesTags: (_result, _error, arg) => (arg.forSelector ? ['Account'] : ['Account', 'Balance']),
     }),
     getAccount: builder.query<Account, number>({
@@ -537,8 +538,10 @@ export const accountingApi = createApi({
       offset?: number
       /** Cursor: entries with a higher id, in id order (the page's last id). Sent without `offset`. */
       after_id?: number
+      /** Not sent: it gives the reload after Manila midnight its own cache entry (see `getAccounts`). */
+      manilaDay?: string
     }>({
-      query: (params) => ({ url: 'budget-entries/', params }),
+      query: (params) => ({ url: 'budget-entries/', params: { ...params, manilaDay: undefined } }),
       providesTags: ['BudgetEntry'],
     }),
     getBudgetEntry: builder.query<BudgetEntry, number>({
@@ -897,6 +900,16 @@ export const accountingApi = createApi({
       query: (id) => ({ url: `tags/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due'],
     }),
+    // Archiving changes which tags the pickers offer and how the records show them, so those refresh too. A refused
+    // click (a stale "Tag is already archived" after midnight) invalidates nothing: the row stays where it is.
+    archiveTag: builder.mutation<Tag, number>({
+      query: (id) => ({ url: `tags/${id}/archive`, method: 'POST' }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due']),
+    }),
+    unarchiveTag: builder.mutation<Tag, number>({
+      query: (id) => ({ url: `tags/${id}/unarchive`, method: 'POST' }),
+      invalidatesTags: (_result, error) => (error ? [] : ['Tag', 'Account', 'Transaction', 'BudgetEntry', 'Due']),
+    }),
 
     // ── Shares ────────────────────────────────────────────────────────────────
     // Owner or admin only (and never a demo user: those get 403). Any share change
@@ -1144,6 +1157,8 @@ export const {
   useCreateTagMutation,
   useUpdateTagMutation,
   useDeleteTagMutation,
+  useArchiveTagMutation,
+  useUnarchiveTagMutation,
 
   // Share hooks
   useGetAccountSharesQuery,

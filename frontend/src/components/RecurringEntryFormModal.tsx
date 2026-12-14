@@ -861,6 +861,7 @@ export function RecurringEntryFormModal({
                 {(!editingBudgetEntry || editingBudgetEntry.permissions.can_tag) && (
                   <TagPicker
                     value={subscriptionForm.tag_ids}
+                    linkedIds={tagIdsOf(editingBudgetEntry?.tags)}
                     onChange={(tag_ids) => setSubscriptionForm((prev) => ({ ...prev, tag_ids }))}
                   />
                 )}

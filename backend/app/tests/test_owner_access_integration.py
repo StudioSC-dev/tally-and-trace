@@ -264,6 +264,8 @@ def _id_routes(w):
         ("get", f"/tags/{w['tag']}", {}),
         ("put", f"/tags/{w['tag']}", {"json": {"name": "Taken"}}),
         ("delete", f"/tags/{w['tag']}", {}),
+        ("post", f"/tags/{w['tag']}/archive", {}),
+        ("post", f"/tags/{w['tag']}/unarchive", {}),
         ("get", f"/accounts/{w['bank']}/shares", {}),
         ("post", f"/accounts/{w['bank']}/shares",
          {"json": {"email": "nobody@example.com", "role": "viewer"}}),

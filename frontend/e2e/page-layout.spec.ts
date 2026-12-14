@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { accountTrigger } from './support/accountSelect'
-import { HOUSEHOLD_TODAY, household, householdViewRoutes, householdWishlistRoutes, mockHousehold, wishlistRoutes, withDollars, withFiveCurrencies } from './support/fixtures/household'
+import { HOUSEHOLD_TODAY, LONG_LIVED_TAG_FIELDS, household, householdViewRoutes, householdWishlistRoutes, mockHousehold, wishlistRoutes, withDollars, withFiveCurrencies } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { ITEMS, PLAN_OK } from './support/fixtures/wishlistPlan'
 import { addRoutes, apiRoute, sequenceRoute } from './support/mockApi'
@@ -586,7 +586,7 @@ test('STU-803: the Recurring search and tag filter share one toolbar row on desk
 for (const width of [900, 700]) {
   test(`STU-803: a 50-character tag keeps the Recurring search and tag filter on one row at ${width}px`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'phone', 'desktop widths only')
-    const longTag: Tag = { id: 77, name: 'W'.repeat(50), color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
+    const longTag: Tag = { id: 77, name: 'W'.repeat(50), color: '#a35f2a', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
     await page.setViewportSize({ width, height: 900 })
     await open(page, ROUTES[2], { ...household, tags: [...household.tags, longTag] }, POPULATED_WISHLIST)
     const toolbar = page.getByTestId('recurring-toolbar')

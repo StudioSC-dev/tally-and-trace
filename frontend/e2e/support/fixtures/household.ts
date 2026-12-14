@@ -230,8 +230,18 @@ const categories: Category[] = [
   cat(31, 'Household help', 'expense'),
 ]
 
-const householdTag: Tag = { id: 41, name: 'Household', color: '#3f6b5c', is_system: true, created_at: '2025-06-01T00:00:00' }
-export const tripTag: Tag = { id: 42, name: 'Japan trip', color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
+/** The tag fields STU-903 added, for a long-lived tag. Spread into every typed `Tag` fixture. */
+export const LONG_LIVED_TAG_FIELDS = {
+  kind: 'long_lived',
+  starts_on: null,
+  ends_on: null,
+  archive_state: null,
+  archived: false,
+  archived_on: null,
+} as const
+
+const householdTag: Tag = { id: 41, name: 'Household', color: '#3f6b5c', is_system: true, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
+export const tripTag: Tag = { id: 42, name: 'Japan trip', color: '#a35f2a', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
 const tags = [householdTag, tripTag]
 
 let txId = 500
@@ -1116,10 +1126,11 @@ export const legacyTags: Tag[] = LEGACY_SWATCHES.map((l, i) => ({
   name: `${legacyNames[i]} swatch`,
   color: l.color,
   is_system: false,
+  ...LONG_LIVED_TAG_FIELDS,
   created_at: '2025-06-01T00:00:00',
 }))
 /** The same blue as swatch 1, saved in capitals: still a legacy swatch, and it must stay as saved. */
-export const upperBlueTag: Tag = { id: 59, name: 'Capital blue', color: '#2563EB', is_system: false, created_at: '2025-06-01T00:00:00' }
+export const upperBlueTag: Tag = { id: 59, name: 'Capital blue', color: '#2563EB', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
 /** Tags saved with a colour outside the palette (not a legacy swatch): they keep their colour as saved. */
 export const customTags: Tag[] = tags.filter((t) => !LEGACY_SWATCHES.some((l) => l.color === t.color))
 /** Categories saved with a legacy swatch colour (`Groceries`) and with a colour outside the palette (`Dining out`). */
@@ -1903,7 +1914,7 @@ export const householdSaveRoutes = (data: HouseholdData): ApiRoute[] => [
   // Add transaction with a repeat or an installment: the first payment and its recurring entry, on the card.
   apiRoute<RepeatingCreated>('POST', '/transactions/repeating', { transaction: tx(data.today, 'New installment', 2000, card, 0), entry: entry('New installment', 'expense', 2000, data.today, card) }, 201),
   apiRoute<Category>('POST', '/categories/', { id: 90, name: 'New category', is_expense: true, kind: 'expense', is_active: true, created_at: `${data.today}T09:00:00Z` }, 201),
-  apiRoute<Tag>('POST', '/tags/', { id: 90, name: 'New tag', color: '#5B7553', is_system: false, created_at: `${data.today}T09:00:00Z` }, 201),
+  apiRoute<Tag>('POST', '/tags/', { id: 90, name: 'New tag', color: '#5B7553', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: `${data.today}T09:00:00Z` }, 201),
   // Settings' category and tag Update.
   ...data.categories.map((c) => apiRoute<Category>('PUT', `/categories/${c.id}`, c)),
   ...data.tags.map((t) => apiRoute<Tag>('PUT', `/tags/${t.id}`, t)),
@@ -1934,7 +1945,7 @@ export async function mockHousehold(page: Page, data: HouseholdData = household)
 }
 
 /** A tag whose name is too long for the phone's closed tag filter (STU-743). */
-export const LONG_TAG: Tag = { id: 43, name: 'Japan trip 2027 with the whole family and cousins', color: '#a35f2a', is_system: false, created_at: '2025-06-01T00:00:00' }
+export const LONG_TAG: Tag = { id: 43, name: 'Japan trip 2027 with the whole family and cousins', color: '#a35f2a', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
 
 /** The household with `LONG_TAG` among its tags. */
 export const withLongTag = (data: HouseholdData): HouseholdData => ({ ...data, tags: [...data.tags, LONG_TAG] })

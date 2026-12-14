@@ -840,7 +840,7 @@ def update_account(account_id: int, account_update: AccountUpdate, db: Session =
     # Tags: the caller's own only, on an account whose settings they may change.
     tag_ids = update_data.pop("tag_ids", None)
     if tag_ids is not None:
-        tag_ids = own_tag_ids(db, current_user, tag_ids)
+        tag_ids = own_tag_ids(db, current_user, tag_ids, linked_to=(Account, db_account.id))
     # Deactivating (or reactivating) is the owner's alone; an admin's form that
     # resends the stored value unchanged still saves.
     if ("is_active" in update_data and update_data["is_active"] != db_account.is_active

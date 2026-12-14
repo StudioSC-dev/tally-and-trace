@@ -157,7 +157,8 @@ def test_create_update_and_read_tags(client, db, owner_world, kind):
         **body(w["bank"]), "tag_ids": [w["travel"], w["business"], w["business"]]})
     rid = created["id"]
     assert _names(created) == ["Business", "Travel"]
-    assert {"id", "name", "color", "is_system"} == set(created["tags"][0])
+    assert {"id", "name", "color", "is_system", "archived"} == set(created["tags"][0])
+    assert [t["archived"] for t in created["tags"]] == [False, False]
     assert "tag_ids" not in created
     assert _names(client.get(f"{API}{base}{rid}", headers=owner["headers"]).json()) == [
         "Business", "Travel"]

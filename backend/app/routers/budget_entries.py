@@ -860,7 +860,7 @@ def apply_budget_entry_update(db: Session, entry: BudgetEntry, changes: dict,
     # Tags: the caller's own only, on an entry they may edit (checked by the caller).
     tag_ids = prospective_data.pop("tag_ids", None)
     if tag_ids is not None:
-        tag_ids = own_tag_ids(db, current_user, tag_ids)
+        tag_ids = own_tag_ids(db, current_user, tag_ids, linked_to=(BudgetEntry, entry.id))
 
     def changed(field: str) -> Optional[int]:
         """The request's new reference, or None when it leaves the stored one."""

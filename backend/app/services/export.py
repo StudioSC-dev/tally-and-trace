@@ -138,7 +138,8 @@ PAYMENT_DATE_OVERRIDE_FIELDS = (
     "created_at", "updated_at",
 )
 
-TAG_FIELDS = ("id", "name", "color", "is_system", "created_at")
+TAG_FIELDS = ("id", "name", "color", "is_system", "created_at",
+              "kind", "starts_on", "ends_on", "archive_state", "archived_at")
 
 ACCOUNT_TAG_FIELDS = ("tag_id", "account_id")
 TRANSACTION_TAG_FIELDS = ("tag_id", "transaction_id")

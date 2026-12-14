@@ -12,6 +12,7 @@ import { SegmentedControl } from '../SegmentedControl'
 import { TagPicker } from '../TagPicker'
 import { DescriptionAutofillInput } from './DescriptionAutofillInput'
 import { InstallmentSection, InstallmentFieldError } from './InstallmentSection'
+import { tagIdsOf } from '../../utils/tags'
 import { installmentErrorProps } from './installmentField'
 import { RepeatSection } from './RepeatSection'
 import { REPEAT_EDIT_UNAVAILABLE, REPEAT_UNAVAILABLE, TRANSACTION_TYPE_LABELS, fieldErrorId } from './useTransactionDialogs'
@@ -592,6 +593,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
           {(!editingTransaction || editingTransaction.permissions.can_tag) && (
             <TagPicker
               value={formData.tag_ids}
+              linkedIds={tagIdsOf(editingTransaction?.tags)}
               onChange={(tag_ids) => {
                 markChanged('tag_ids')
                 setFormData((prev) => ({ ...prev, tag_ids }))

@@ -391,8 +391,10 @@ const iconOnlyControls = (page: Page): Promise<{ where: string; label: string | 
 const WISHLIST_BADGE = 'Fits your monthly budget'
 const WISHLIST_PAYMENT_TEXT = ['Pay from', 'No account', ...WISHLIST_PAY_FROM_OPTIONS, 'Payment', 'Full', 'Installments'].join(' ')
 const WISHLIST_ADDED_CONTROLS = new Set(['Full', 'Installments', ...WISHLIST_WORDING.levelButtons])
+/** STU-903's kind badge on each Settings tag row, put back to the recorded text: Household's "System" and nothing on a long-lived tag. */
+const withoutTagKindBadges = (text: string): string => text.replaceAll(' Long-lived · system ', ' System ').replaceAll(' Long-lived ', ' ')
 const normalise = (text: string): string =>
-  text.replace(REMOVED, '').replaceAll(WISHLIST_BADGE, '').replace(/\s+/g, ' ').replace(WISHLIST_PAYMENT_TEXT, '').replace(WISHLIST_WORDING.header.now, WISHLIST_WORDING.header.old).replace(WISHLIST_WORDING.purchaseNote, '').replace(WISHLIST_WORDING.priority.now, WISHLIST_WORDING.priority.old).replace(/\s+/g, ' ').trim()
+  text.replace(REMOVED, '').replaceAll(WISHLIST_BADGE, '').replace(/\s+/g, ' ').replace(WISHLIST_PAYMENT_TEXT, '').replace(WISHLIST_WORDING.header.now, WISHLIST_WORDING.header.old).replace(WISHLIST_WORDING.purchaseNote, '').replace(WISHLIST_WORDING.priority.now, WISHLIST_WORDING.priority.old).replace(/\s+/g, ' ').trim().replace(/^.*$/s, withoutTagKindBadges).trim()
 
 interface SurfaceBaseline {
   text: string

@@ -1,13 +1,29 @@
 import type { TagRef } from '@tally-trace/shared'
 import { displayColor, NO_COLOR, swatchOf, tokenColor } from '../utils/palette'
+import { Icon } from './Icon'
 
 /**
  * One tag as a small chip. A tag in the palette is a chip on its swatch; any other saved colour keeps its own dot on
  * a plain chip. `measure` draws it without its test hook, for an invisible ruler that sizes chips before they show.
+ * An archived tag is drawn muted with a dashed border and an archive icon, and its group is named "<name> (archived)".
  */
 export function TagChip({ tag, measure = false }: { tag: TagRef; measure?: boolean }) {
   const swatch = swatchOf(tag.color)
   const hook = measure ? undefined : 'tag-chip'
+  if (tag.archived) {
+    return (
+      <span
+        role="group"
+        aria-label={`${tag.name} (archived)`}
+        className="inline-flex items-center gap-1 rounded-sm border border-dashed border-line px-2 py-0.5 text-xs text-muted"
+        data-testid={hook}
+        data-archived="true"
+      >
+        <Icon name="archived" />
+        {tag.name}
+      </span>
+    )
+  }
   return swatch !== null ? (
     <span
       className="inline-flex items-center rounded-sm px-2 py-0.5 text-xs text-ink"

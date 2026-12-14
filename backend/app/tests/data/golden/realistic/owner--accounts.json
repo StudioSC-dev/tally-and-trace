@@ -431,6 +431,7 @@
     "statement_closes": [],
     "tags": [
      {
+      "archived": false,
       "color": null,
       "id": "tags#1",
       "is_system": true,

@@ -2,27 +2,34 @@ import { LoadingLine } from './Loading'
 import { Link } from '@tanstack/react-router'
 import { useGetTagsQuery } from '../store/api'
 import { Segment } from './SegmentedControl'
+import { pickerTags } from '@tally-trace/shared'
 import { displayColor, NO_COLOR } from '../utils/palette'
 
 /**
  * Multi-select of the caller's tags. With `warnHousehold` (the account form) it says what
  * tagging an account Household means for the people holding the owner's Household share.
+ * Archived tags are not offered, except one that is selected in the open form or already on the saved record
+ * (`linkedIds`): it shows marked "archived" so it can be removed and, until the form is saved, picked again.
  */
 export function TagPicker({
   value,
   onChange,
   warnHousehold = false,
   label = 'Tags',
+  linkedIds = [],
 }: {
   value: number[]
   onChange: (ids: number[]) => void
   warnHousehold?: boolean
   label?: string
+  /** The ids of the tags the saved record carries (empty when creating). */
+  linkedIds?: number[]
 }) {
   const { data: tags = [], isLoading, isError } = useGetTagsQuery()
   const selected = new Set(value)
   const toggle = (id: number) =>
     onChange(selected.has(id) ? value.filter((v) => v !== id) : [...value, id])
+  const offered = pickerTags(tags, value, linkedIds)
   const householdSelected = tags.some((tag) => tag.is_system && selected.has(tag.id))
 
   return (
@@ -32,13 +39,13 @@ export function TagPicker({
         <LoadingLine>Loading tags…</LoadingLine>
       ) : isError ? (
         <p className="text-sm text-danger">Could not load your tags.</p>
-      ) : tags.length === 0 ? (
+      ) : offered.length === 0 ? (
         <p className="text-sm text-muted">
           No tags yet. Create some in <Link to="/settings" className="underline">Settings</Link>.
         </p>
       ) : (
         <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-          {tags.map((tag) => (
+          {offered.map((tag) => (
             <Segment
               key={tag.id}
               selected={selected.has(tag.id)}
@@ -51,6 +58,7 @@ export function TagPicker({
                 style={{ backgroundColor: displayColor(tag.color, NO_COLOR) }}
               />
               {tag.name}
+              {tag.archived && <span className="text-xs text-muted">archived</span>}
             </Segment>
           ))}
         </div>

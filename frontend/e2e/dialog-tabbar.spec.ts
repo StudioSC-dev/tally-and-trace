@@ -25,6 +25,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -114,7 +115,7 @@ const createdCategory: Category = {
   created_at: '2026-01-15T00:00:00',
 }
 
-const createdTag: Tag = { id: 801, name: 'Trip', color: '#2563eb', is_system: false, created_at: '2026-01-15T00:00:00' }
+const createdTag: Tag = { id: 801, name: 'Trip', color: '#2563eb', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2026-01-15T00:00:00' }
 
 const emptyPage = <T>(): PaginatedResponse<T> => ({ items: [], total: 0, has_more: false })
 const noOccurrences: UpcomingOccurrences = { items: [], total: 0, auto_post_scheduled: true }

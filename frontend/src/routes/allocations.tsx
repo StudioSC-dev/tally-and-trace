@@ -56,7 +56,7 @@ import {
   withoutError,
 } from '@tally-trace/shared'
 import type { CardCredit, FieldErrors, KindGroup, KindGroupKey, RecurringAction, RecurringSectionView, RecurringSortKey, RecurringStatusFilter } from '@tally-trace/shared'
-import { accountPickerGroups, matchesRecurringSearch, parseAllocationsTab } from '@tally-trace/shared'
+import { accountPickerGroups, manilaToday, matchesRecurringSearch, parseAllocationsTab } from '@tally-trace/shared'
 import type { AllocationsTab, PickerGroup } from '@tally-trace/shared'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
@@ -510,6 +510,8 @@ export function AllocationsPage() {
   // The checks' window starts at Manila midnight, so refetch when the day turns.
   useManilaDay(() => {
     if (isAuthenticated) void refetchCredit()
+    // The recurring list is held in state, and its tags are archived by the day, so it reloads itself.
+    void loadBudgetEntriesRef.current(true)
   })
   const { data: categoriesData } = useGetCategoriesQuery(
     { is_active: true },
@@ -748,7 +750,8 @@ export function AllocationsPage() {
 
   // Pages through `GET budget-entries/` by `after_id`, from the first request, so an entry that is deleted or moves
   // between two requests cannot make the next one skip another. The list is replaced only once every page has come.
-  const loadBudgetEntries = useCallback(async () => {
+  // `dayChanged`: the reload after Manila midnight, asked under its own cache key so it cannot join an earlier request.
+  const loadBudgetEntries = useCallback(async (dayChanged = false) => {
     if (!isAuthenticated || !recurringOpenRef.current) {
       return
     }
@@ -758,7 +761,7 @@ export function AllocationsPage() {
       const loaded: BudgetEntry[] = []
       let afterId = 0
       for (;;) {
-        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...tagParam })
+        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam })
         budgetEntriesRequestRef.current = request
         const page = await request.unwrap()
         if (!isCurrent()) return

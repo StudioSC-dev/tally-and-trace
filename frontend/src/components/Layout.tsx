@@ -8,10 +8,12 @@ import { ToastProvider } from './Toast'
 import { OutboxHost } from './OutboxHost'
 import { PageLoader } from './Loading'
 import { useEffect, useState } from 'react'
+import { useTagDayRefresh } from '../hooks/useTagDayRefresh'
 
 export function Layout() {
   const { isAuthenticated, isLoading, user } = useAuth()
   const [showOnboarding, setShowOnboarding] = useState(false)
+  useTagDayRefresh()
 
   useEffect(() => {
     if (!isLoading && isAuthenticated && user && !user.onboarding_completed) {

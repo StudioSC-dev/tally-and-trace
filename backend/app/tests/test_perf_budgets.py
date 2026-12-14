@@ -107,12 +107,17 @@ class Budget(NamedTuple):
 # ``usual_start``, ``usual_close``, ``close_overridden`` and ``start_overridden`` (132 bytes
 # each, from the closes already loaded: no statement): the owner card-credit byte ceiling
 # rose by exactly those bytes (9,374 to 11,618, 17 statements).
+# STU-903 added ``archived`` to every tag shown on a record (``"archived":false``, 17 bytes
+# each, computed from the tags already loaded: no statement, no instance): the byte
+# ceilings of the four responses carrying a tag rose by exactly those bytes (owner
+# budget-entries 15,939 to 15,956, owner accounts 11,044 to 11,061, household accounts 415
+# to 432, Household dashboard 7,860 to 7,877).
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
-    ("owner", "budget-entries"): Budget(16, 15_939, 0, 0, 29),
-    ("owner", "accounts"): Budget(12, 11_044, 0, 0, 16),
+    ("owner", "budget-entries"): Budget(16, 15_956, 0, 0, 29),
+    ("owner", "accounts"): Budget(12, 11_061, 0, 0, 16),
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
@@ -137,12 +142,12 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("household", "due"): Budget(47, 8_525, 37, 1, 82),
     ("household", "installment-plans"): Budget(13, 61, 0, 0, 5),
     ("household", "budget-entries"): Budget(11, 39, 0, 0, 1),
-    ("household", "accounts"): Budget(14, 415, 0, 0, 5),
+    ("household", "accounts"): Budget(14, 432, 0, 0, 5),
     ("household", "transactions"): Budget(18, 4_601, 0, 0, 21),
     ("household", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("household", "household-upcoming"): Budget(39, 7_416, 38, 1, 73),
     ("household", "household-monthly"): Budget(63, 138, 38, 1, 82),
-    ("household", "household-dashboard"): Budget(69, 7_860, 38, 1, 85),
+    ("household", "household-dashboard"): Budget(69, 7_877, 38, 1, 85),
 }
 
 # The owner's median CPU (ms) on the machine that wrote the budgets, one run at full
