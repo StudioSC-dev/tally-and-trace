@@ -30,6 +30,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -107,7 +108,7 @@ const card = (id: number, name: string, closeDay: number | null): Account => ({
 })
 
 const category: Category = { id: CATEGORY_ID, name: 'Gadgets', is_expense: true, kind: 'expense', is_active: true, created_at: '2026-01-01T00:00:00' }
-const tag: Tag = { id: TAG_ID, name: 'Work', color: '#2563eb', is_system: false, created_at: '2026-01-01T00:00:00' }
+const tag: Tag = { id: TAG_ID, name: 'Work', color: '#2563eb', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2026-01-01T00:00:00' }
 
 const entryPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
 

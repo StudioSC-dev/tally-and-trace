@@ -42,6 +42,7 @@ import {
   savedTransaction,
   sharedWithMatch,
   withInstallmentReview,
+  LONG_LIVED_TAG_FIELDS,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
@@ -332,7 +333,7 @@ const SAVED_ALLOCATION = savedRow(
 const newCategory: Category = { id: 90, name: SAVED_NAME, description: '', color: '#2563eb', is_expense: true, kind: 'expense', is_active: true, created_at: `${household.today}T09:00:00Z` }
 const SAVED_CATEGORY = savedRow({ ...household, categories: [...household.categories, newCategory] }, SAVED_NAME)
 const UPDATED_CATEGORY = savedRow({ ...household, categories: household.categories.map((c) => (c.id === FIRST_CATEGORY.id ? { ...c, name: SAVED_NAME } : c)) }, SAVED_NAME)
-const newTag: Tag = { id: 90, name: SAVED_NAME, color: '#2563eb', is_system: false, created_at: `${household.today}T09:00:00Z` }
+const newTag: Tag = { id: 90, name: SAVED_NAME, color: '#2563eb', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: `${household.today}T09:00:00Z` }
 const SAVED_TAG = savedRow({ ...household, tags: [...household.tags, newTag] }, SAVED_NAME)
 const UPDATED_TAG = savedRow({ ...household, tags: household.tags.map((t) => (t.name === TRIP_TAG ? { ...t, name: SAVED_NAME } : t)) }, SAVED_NAME)
 /** The account AC6's Create account saves: only the name is filled, so the rest is the form's defaults. */
