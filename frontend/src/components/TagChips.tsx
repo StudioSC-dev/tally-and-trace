@@ -15,7 +15,7 @@ export function TagChip({ tag, measure = false }: { tag: TagRef; measure?: boole
       <span
         role="group"
         aria-label={`${tag.name} (archived)`}
-        className="inline-flex items-center gap-1 rounded-sm border border-dashed border-line px-2 py-0.5 text-xs text-muted"
+        className="inline-flex min-w-0 max-w-full break-all items-center gap-1 rounded-sm border border-dashed border-line px-2 py-0.5 text-xs text-muted"
         data-testid={hook}
         data-archived="true"
       >
@@ -26,14 +26,14 @@ export function TagChip({ tag, measure = false }: { tag: TagRef; measure?: boole
   }
   return swatch !== null ? (
     <span
-      className="inline-flex items-center rounded-sm px-2 py-0.5 text-xs text-ink"
+      className="inline-flex min-w-0 max-w-full break-all items-center rounded-sm px-2 py-0.5 text-xs text-ink"
       style={{ backgroundColor: tokenColor(`swatch-${swatch}`) }}
       data-testid={hook}
     >
       {tag.name}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-sm bg-sunken px-2 py-0.5 text-xs text-body" data-testid={hook}>
+    <span className="inline-flex min-w-0 max-w-full break-all items-center gap-1.5 rounded-sm bg-sunken px-2 py-0.5 text-xs text-body" data-testid={hook}>
       <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: displayColor(tag.color, NO_COLOR) }} />
       {tag.name}
     </span>
@@ -44,7 +44,7 @@ export function TagChip({ tag, measure = false }: { tag: TagRef; measure?: boole
 export function TagChips({ tags, className = '' }: { tags: TagRef[] | undefined; className?: string }) {
   if (!tags || tags.length === 0) return null
   return (
-    <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`} data-testid="tag-chips">
+    <span className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${className}`} data-testid="tag-chips">
       {tags.map((tag) => (
         <TagChip key={tag.id} tag={tag} />
       ))}

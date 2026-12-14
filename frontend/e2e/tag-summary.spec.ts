@@ -2,8 +2,10 @@
 // and the summary by the route below, which answers from a test-owned reply per tag. There is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import type { FullTransaction, LimitedTransaction, Tag, TagSummaryReport, Transaction } from '@tally-trace/shared'
+import type { FullTransaction, LimitedTransaction, Tag, TagRef, TagSummaryReport, Transaction } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
 import { openTransactionFilters } from './support/transactions'
 import { fakeTags, temporaryTag } from './support/tagsFake'
 
@@ -11,6 +13,7 @@ test.use({ locale: 'en-US' })
 
 const READY_MS = 15_000
 const CEBU = temporaryTag(62, 'Cebu weekend')
+const refOf = (t: Tag): TagRef => ({ id: t.id, name: t.name, color: t.color, is_system: t.is_system })
 const TAIWAN = temporaryTag(61, 'Taiwan Trip', { archive_state: 'archived' })
 const EMPTY_TAG = temporaryTag(63, 'Empty trip')
 const CASH = { id: 14, name: 'Cash wallet' }
@@ -65,8 +68,11 @@ function report(tag: Tag, items: Transaction[], over: ReportOver = {}): TagSumma
 // ─── Tag 62: a trip with a foreign original, a fee, a debit outside the month view, and a credit ───────────────────
 
 const FERRY = full(7001, 'Ferry tickets', '2026-03-10T09:00:00', 1000, { original_amount: 540, original_currency: 'TWD', transfer_fee: 5 })
-const HOTEL = full(7002, 'Old hotel deposit', '2026-01-05T09:00:00', 2000)
+const HOTEL = full(7002, 'Old hotel deposit', '2026-03-08T09:00:00', 2000)
 const REFUND = full(7003, 'Ferry refund', '2026-03-11T09:00:00', 250, { transaction_type: 'credit' })
+/** The household's Transactions data with the tagged hotel debit in it, so the tag filter lists it. */
+const WITH_HOTEL: HouseholdData = { ...household, transactions: [{ ...HOTEL, tags: [refOf(CEBU)] }, ...household.transactions] }
+
 const CEBU_REPORT = report(CEBU, [REFUND, FERRY, HOTEL], {
   spent: '3005.00',
   money_in: '250.00',
@@ -116,8 +122,8 @@ interface World {
   hold: (id: number) => () => void
 }
 
-async function openWorld(page: Page, path: string, replies: Record<number, Reply>): Promise<World> {
-  await mockHousehold(page, household)
+async function openWorld(page: Page, path: string, replies: Record<number, Reply>, data: HouseholdData = household): Promise<World> {
+  await mockHousehold(page, data)
   await fakeTags(page, [...household.tags, CEBU, TAIWAN, EMPTY_TAG], HOUSEHOLD_NOW, { 61: '2026-03-01T00:00:00Z' })
   const current = new Map<number, Reply>(Object.entries(replies).map(([id, r]) => [Number(id), r]))
   const holds = new Map<number, Promise<void>>()
@@ -200,7 +206,7 @@ async function goSettings(page: Page): Promise<void> {
 
 test.describe('Tag summary', () => {
   test('opens a tag summary from Settings and from the tag filter', async ({ page }) => {
-    const world = await openWorld(page, '/settings', { 62: { body: CEBU_REPORT }, 61: { body: TAIWAN_REPORT } })
+    const world = await openWorld(page, '/settings', { 62: { body: CEBU_REPORT }, 61: { body: TAIWAN_REPORT } }, WITH_HOTEL)
     await goSettings(page)
 
     await settingsLink(page, 'Cebu weekend').click()
@@ -248,18 +254,33 @@ test.describe('Tag summary', () => {
     await expect(title(page)).toHaveText('Taiwan Trip', { timeout: READY_MS })
     await expect(page.getByTestId('tag-summary-spent')).toHaveText('₱300.00')
 
-    // From Transactions: no link until a tag is picked, and the summary ignores the page's date range.
+    // From Transactions: no link until a tag is picked, and the summary ignores the page's date range and account filter.
     await page.goto('/transactions')
     await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
     await openTransactionFilters(page)
     await expect(page.getByTestId('tag-filter')).toBeVisible()
     await expect(viewSummary(page)).toHaveCount(0)
+    const optionGroups = await page.getByTestId('tag-filter').evaluate((el) => {
+      const groupOf = (name: string): string | null =>
+        [...el.querySelectorAll('option')].find((o) => o.textContent?.trim() === name)?.parentElement?.getAttribute('label') ?? null
+      return { archived: groupOf('Taiwan Trip'), active: groupOf('Cebu weekend') }
+    })
+    expect(optionGroups, 'Taiwan Trip is in the Archived group and Cebu weekend is not').toEqual({ archived: 'Archived', active: null })
     const before = world.requests.length
     await page.getByTestId('tag-filter').selectOption({ label: 'Cebu weekend' })
+    const hotelRow = page.locator('article[data-transaction-id="7002"]')
+    await expect(hotelRow, 'the tag-only list holds the hotel debit').toBeVisible({ timeout: READY_MS })
+    await page.getByLabel('Custom start date').fill('2026-03-09')
+    await page.getByLabel('Custom end date').fill('2026-03-11')
+    await chooseAccount(page.locator('body'), 'filter_accounts', 'GCash')
+    await expect(hotelRow, 'the date range and account filter hide it').toHaveCount(0)
     await expect(viewSummary(page)).toBeVisible()
     await viewSummary(page).click()
     await expect(title(page)).toHaveText('Cebu weekend', { timeout: READY_MS })
+    await expect(page.getByTestId('tag-summary-header').locator('span[aria-hidden="true"]').first()).toHaveCSS('background-color', 'rgb(163, 95, 42)')
     await expect(rowsOf(page).filter({ hasText: 'Old hotel deposit' })).toBeVisible()
+    await expect(rowsOf(page).filter({ hasText: 'Old hotel deposit' }).getByTestId('tag-summary-row-amount')).toContainText('2,000.00')
+    await expect(page.getByTestId('tag-summary-spent'), 'the hidden debit counts in Spent').toHaveText('\u20B13,005.00')
     expect(world.requests.slice(before)).toEqual(['/tags/62/summary'])
 
     // An archived tag opens from the filter's Archived group.
@@ -383,7 +404,8 @@ test.describe('Tag summary', () => {
   test('fits the tag summary on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     const longName = 'A very long account name for the Taiwan trip that keeps going and going'
-    const zero = report(CEBU, [full(7201, 'A very long description for a small tiny foreign purchase that rounds to nothing', '2026-03-10T09:00:00', 0.004)], {
+    const longTag: TagRef = { id: 99, name: 'T'.repeat(50), color: null, is_system: false }
+    const zero = report(CEBU, [full(7201, 'A very long description for a small tiny foreign purchase that rounds to nothing', '2026-03-10T09:00:00', 0.004, { tags: [longTag] })], {
       spent: '0.00',
       by_currency: [{ currency: 'PHP', spent: '0.00' }],
       by_category: [{ name: 'Food', uncategorized: false, spent: '0.00' }],
@@ -399,40 +421,138 @@ test.describe('Tag summary', () => {
     await expect(page.getByTestId('tag-summary-bar-row').last()).toContainText('A very long account name')
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
     expect(fits, 'nothing scrolls sideways at 360 px').toBe(true)
+    const chip = page.getByTestId('tag-chip').first()
+    await expect(chip).toBeVisible()
+    const box = await chip.boundingBox()
+    expect(box === null ? 0 : box.x + box.width, 'an unbroken tag chip stays inside the 360 px viewport').toBeLessThanOrEqual(360)
   })
 
   test('copies the tag summary transactions as CSV', async ({ page }) => {
     await stubClipboard(page)
-    // 30 rows in the API order: newest first, and rows 25 and 26 (the page boundary) share a timestamp, id descending.
-    const items: Transaction[] = Array.from({ length: 30 }, (_, i) => {
+    // The tag's rows as the Transactions API has them: 30 full debits in the API order (newest first, and rows 25 and 26,
+    // across the page boundary, share a timestamp, id descending), then a transfer and an unposted debit that the summary
+    // leaves out, and a row only a limited view of it shows.
+    const tagged: FullTransaction[] = Array.from({ length: 30 }, (_, i) => {
       const n = i + 1
       const tie = n === 26 ? 25 : n
       const minute = String(59 - tie).padStart(2, '0')
-      return full(8000 - n, n === 5 ? 'Dinner, "late"\nwith friends' : `Row ${String(n).padStart(2, '0')}`, `2026-03-11T10:${minute}:00`, 100 + n, n === 1 ? { original_amount: 540, original_currency: 'TWD' } : {})
+      return full(8000 - n, n === 5 ? 'Dinner, "late"\nwith friends' : `Row ${String(n).padStart(2, '0')}`, `2026-03-11T10:${minute}:00`, 100 + n, {
+        tags: [refOf(CEBU)],
+        ...(n === 1 ? { original_amount: 540, original_currency: 'TWD' as const } : {}),
+      })
     })
-    const big = report(CEBU, items, { spent: '3000.00', by_currency: [{ currency: 'PHP', spent: '3000.00' }], by_category: [{ name: 'Food', uncategorized: false, spent: '3000.00' }], by_account: [{ account_id: 14, name: 'Cash wallet', spent: '3000.00' }] })
-    await openWorld(page, '/tags/62', { 62: { body: big } })
+    const transfer = full(8501, 'Move to savings', '2026-03-10T08:00:00', 700, { transaction_type: 'transfer', tags: [refOf(CEBU)] })
+    const unposted = full(8502, 'Pending card charge', '2026-03-10T07:00:00', 800, { is_posted: false, tags: [refOf(CEBU)] })
+    const limited: LimitedTransaction = {
+      view: 'limited',
+      id: 8503,
+      permissions: tagged[0].permissions,
+      created_by: 'Mara S.',
+      date: '2026-03-09T09:00:00',
+      display_description: 'Other transaction',
+      amount: 90,
+      transfer_fee: null,
+      currency: 'PHP',
+      transaction_type: 'debit',
+      is_posted: true,
+      category_name: null,
+      account: { id: null, name: 'Other account' },
+      counterpart: null,
+      tags: [refOf(CEBU)],
+    }
+    const everything: Transaction[] = [...tagged, transfer, unposted, limited]
+    const included = everything.filter((t) => t.transaction_type !== 'transfer' && t.is_posted)
+    const labelsFor = (t: Transaction): { account: { id: number | null; name: string }; category_name: string | null } =>
+      t.view === 'limited' ? { account: { id: null, name: 'Other account' }, category_name: null } : { account: CASH, category_name: 'Food' }
+    const big = report(CEBU, included, {
+      spent: '3000.00',
+      by_currency: [{ currency: 'PHP', spent: '3000.00' }],
+      by_category: [{ name: 'Food', uncategorized: false, spent: '3000.00' }],
+      by_account: [{ account_id: 14, name: 'Cash wallet', spent: '3000.00' }],
+      transfer_count: 1,
+      unposted_count: 1,
+      labels: included.map(labelsFor),
+    })
+    await openWorld(page, '/tags/62', { 62: { body: big } }, { ...household, transactions: [...tagged, transfer, unposted, ...household.transactions] })
     await expect(rowsOf(page)).toHaveCount(25, { timeout: READY_MS })
     const first = await descriptions(page)
     await page.getByRole('button', { name: 'Next', exact: true }).click()
-    await expect(rowsOf(page)).toHaveCount(5)
+    await expect(rowsOf(page)).toHaveCount(6)
     const second = await descriptions(page)
     const shown = [...first, ...second]
-    const apiOrder = items.map((i) => (i.view === 'limited' ? i.display_description : i.description) ?? '')
+    const nameOf = (t: Transaction): string => (t.view === 'limited' ? t.display_description : t.description) ?? ''
+    const apiOrder = included.map(nameOf)
     expect(shown, 'pages are plain slices of the API order').toEqual(apiOrder)
-    expect(new Set(shown).size).toBe(30)
+    expect(new Set(shown).size).toBe(31)
+    expect(shown).not.toContain('Move to savings')
+    expect(shown).not.toContain('Pending card charge')
+
+    // Positive control: the Transactions API does list the excluded rows for this tag.
+    const listed = await page.evaluate(async () => {
+      const res = await fetch('/api/v1/transactions/?tag=62&limit=100')
+      return ((await res.json()) as { items: { id: number }[] }).items.map((i) => i.id)
+    })
+    expect(listed).toEqual(expect.arrayContaining([transfer.id, unposted.id]))
 
     await page.getByRole('button', { name: 'Copy as CSV' }).click()
-    await expect(page.getByTestId('tag-summary-copy-status')).toHaveText('Copied 30 transactions')
+    await expect(page.getByTestId('tag-summary-copy-status')).toHaveText('Copied 31 transactions')
     const [text] = await copied(page)
     expect(text.split('\r\n')[0]).toBe('Date,Description,Type,Account,Category,Amount,Currency')
     const parsed = parseCsv(text)
-    expect(parsed[0]).toEqual(['Date', 'Description', 'Type', 'Account', 'Category', 'Amount', 'Currency'])
-    expect(parsed.slice(1).map((r) => r[1])).toEqual(apiOrder)
+    const expectedRows = included.map((t) => {
+      const label = labelsFor(t)
+      return [
+        (t.view === 'limited' ? t.date : t.transaction_date).slice(0, 10),
+        nameOf(t),
+        'Expense',
+        label.account.name,
+        label.category_name ?? 'Uncategorized',
+        t.amount.toFixed(2),
+        t.currency,
+      ]
+    })
+    expect(parsed, 'the whole export is the visible rows in order').toEqual([['Date', 'Description', 'Type', 'Account', 'Category', 'Amount', 'Currency'], ...expectedRows])
     expect(parsed[1]).toEqual(['2026-03-11', 'Row 01', 'Expense', 'Cash wallet', 'Food', '101.00', 'PHP'])
-    expect(parsed[5][1]).toBe('Dinner, "late"\nwith friends')
+    expect(parsed[31]).toEqual(['2026-03-09', 'Other transaction', 'Expense', 'Other account', 'Uncategorized', '90.00', 'PHP'])
     expect(text).not.toContain('TWD')
-    expect(parsed).toHaveLength(31)
+    expect(text).not.toContain('Move to savings')
+    expect(text).not.toContain('Pending card charge')
+  })
+
+  test('shows fractional yen the same on the page and in the CSV', async ({ page }) => {
+    await stubClipboard(page)
+    const yen = full(7301, 'Vending machine', '2026-03-10T09:00:00', 0.01, { currency: 'JPY', tags: [] })
+    const world = report(CEBU, [yen], { spent: '0.02', by_currency: [{ currency: 'JPY', spent: '0.02' }], by_category: [{ name: 'Food', uncategorized: false, spent: '0.02' }], by_account: [{ account_id: 14, name: 'Cash wallet', spent: '0.02' }] })
+    await openWorld(page, '/tags/62', { 62: { body: world } })
+    await expect(rowsOf(page)).toHaveCount(1, { timeout: READY_MS })
+    await expect(page.getByTestId('tag-summary-row-amount')).toHaveText('\u00A50')
+    await expect(page.getByTestId('tag-summary-currency')).toContainText('\u00A50')
+    await page.getByRole('button', { name: 'Copy as CSV' }).click()
+    const [text] = await copied(page)
+    expect(parseCsv(text)[1]).toEqual(['2026-03-10', 'Vending machine', 'Expense', 'Cash wallet', 'Food', '0', 'JPY'])
+  })
+
+  test('clamps the page when a refreshed report has fewer rows', async ({ page }) => {
+    const rows = (n: number): Transaction[] => Array.from({ length: n }, (_, i) => full(9000 + i, `Item ${String(i + 1).padStart(2, '0')}`, `2026-03-11T10:${String(59 - i).padStart(2, '0')}:00`, 10 + i))
+    const sized = (n: number): TagSummaryReport => report(CEBU, rows(n), { spent: '100.00' })
+    const world = await openWorld(page, '/tags/62', { 62: { body: sized(26) }, 61: { body: TAIWAN_REPORT } })
+    await expect(rowsOf(page)).toHaveCount(25, { timeout: READY_MS })
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(rowsOf(page)).toHaveCount(1)
+    // Leave for another tag and come back after the report shrank to 24 rows: page two no longer exists.
+    world.reply(62, { body: sized(24) })
+    await page.evaluate(() => {
+      history.pushState(null, '', '/tags/61')
+      dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await expect(title(page)).toHaveText('Taiwan Trip', { timeout: READY_MS })
+    await page.evaluate(() => {
+      history.pushState(null, '', '/tags/62')
+      dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await expect(page.getByTestId('tag-summary-count')).toHaveText('24 transactions', { timeout: READY_MS })
+    await expect(rowsOf(page), 'every remaining row is listed').toHaveCount(24)
+    await expect(page.getByTestId('tag-summary-pager')).toHaveCount(0)
   })
 
   test('shows a tag summary clipboard error', async ({ page }) => {

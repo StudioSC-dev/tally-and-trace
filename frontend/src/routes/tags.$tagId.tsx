@@ -5,6 +5,7 @@ import {
   entryDay,
   formatEntryDate,
   formatCurrencyExact,
+  getCurrencyConfig,
   parsePositiveId,
   toCsv,
   transactionDate,
@@ -70,7 +71,7 @@ function summaryRows(report: TagSummaryReport): SummaryRow[] | null {
 const csvOf = (rows: SummaryRow[]): string =>
   toCsv(
     CSV_HEADER,
-    rows.map((row) => [row.day, row.description, row.typeLabel, row.account, row.category, row.item.amount.toFixed(2), row.item.currency]),
+    rows.map((row) => [row.day, row.description, row.typeLabel, row.account, row.category, row.item.amount.toFixed(getCurrencyConfig(row.item.currency).decimalPlaces), row.item.currency]),
   )
 
 const isZero = (value: string): boolean => /^-?0(\.0+)?$/.test(value)
@@ -160,7 +161,9 @@ function TagSummaryPage() {
   if (rows === null) return shell(loadError)
 
   const currency = report.currency as CurrencyCode
-  const page = pageState.tagId === id ? pageState.page : 1
+  // A refreshed report can hold fewer rows than the stored page reaches: clamp, and use this page for the pager too.
+  const lastPage = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const page = Math.min(pageState.tagId === id ? pageState.page : 1, lastPage)
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const empty = report.transaction_count === 0
   const bothZero = report.unposted_count === 0 && report.transfer_count === 0
@@ -364,7 +367,9 @@ function SummaryRowItem({ row }: { row: SummaryRow }) {
           {' · '}
           <span className="font-medium">{row.typeLabel}</span>
         </p>
-        <TagChips tags={item.tags} />
+        <div className="min-w-0 max-w-full">
+          <TagChips tags={item.tags} />
+        </div>
       </div>
       <div className="shrink-0 text-right">
         <p className={`tnum text-sm ${amountClass(row.kind)}`} data-testid="tag-summary-row-amount">{formatAmount(row.kind, item.amount, code)}</p>
