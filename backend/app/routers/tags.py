@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_active_user
+from app.core.context import request_context
 from app.core.database import get_db
 from app.core.tags import (
     DATES_NEED_TEMPORARY, DUPLICATE_TAG, START_AFTER_END, START_NEEDS_END,
@@ -26,10 +27,13 @@ from app.core.tags import (
 from app.models.tag import Tag
 from app.models.user import User
 from app.schemas.tag import TagCreate, TagResponse, TagUpdate
+from app.schemas.tag_summary import TagSummaryReport
 from app.services.archive import today_of
+from app.services.fx import FxRates, get_fx
 from app.services.tag_archive import (
     ARCHIVED, KEPT, LONG_LIVED, TEMPORARY, annotate_tags, archive_now, is_tag_archived,
 )
+from app.services.tag_summary import summarize_tag
 
 router = APIRouter()
 
@@ -116,6 +120,19 @@ def get_tag(
     current_user: User = Depends(get_current_active_user),
 ):
     return _respond(db, get_own_tag_or_404(db, current_user, tag_id))
+
+
+@router.get("/{tag_id}/summary", response_model=TagSummaryReport,
+            dependencies=[Depends(request_context)])
+def get_tag_summary(
+    tag_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    fx: FxRates = Depends(get_fx),
+):
+    """The tag's totals, breakdowns and rows (``services/tag_summary.py``). The
+    caller's own tag only, archived or not; anyone else's id is the same 404."""
+    return summarize_tag(db, current_user, get_own_tag_or_404(db, current_user, tag_id), fx)
 
 
 @router.put("/{tag_id}", response_model=TagResponse)

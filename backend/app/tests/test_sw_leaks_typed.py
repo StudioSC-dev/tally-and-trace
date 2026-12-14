@@ -157,7 +157,8 @@ MOVED = {
     "test_household_views_integration.py", "test_installment_review_integration.py",
     "test_recurring_missed_integration.py", "test_scheduled_list_integration.py",
     "test_shared_export_integration.py", "test_shared_projection_integration.py",
-    "test_shared_redaction_integration.py", "test_upcoming_occurrences_integration.py",
+    "test_shared_redaction_integration.py", "test_tag_summary_integration.py",
+    "test_upcoming_occurrences_integration.py",
 }
 
 

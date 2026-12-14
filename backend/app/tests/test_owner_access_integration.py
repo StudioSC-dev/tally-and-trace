@@ -262,6 +262,7 @@ def _id_routes(w):
         ("get", f"/wishlist/{w['wish']}/readiness", {}),
         ("get", f"/wishlist/{w['wish']}/outlook", {}),
         ("get", f"/tags/{w['tag']}", {}),
+        ("get", f"/tags/{w['tag']}/summary", {}),
         ("put", f"/tags/{w['tag']}", {"json": {"name": "Taken"}}),
         ("delete", f"/tags/{w['tag']}", {}),
         ("post", f"/tags/{w['tag']}/archive", {}),
