@@ -519,3 +519,42 @@ def test_tag_archive_preserves_idempotent_replays(w):
     assert r.status_code == 200, r.text
     assert r.json()["tags"][0]["archived"] is True
     assert date.fromisoformat(_get(w, trip)["archived_on"]) == date(2027, 2, 11)
+
+
+def test_archive_answers_with_the_state_it_wrote(w):
+    """A write that commits right after an archive (or unarchive) commits cannot
+    change that request's answer: it is built while the row is still locked."""
+    import os
+
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import Session
+
+    trip = _create(w, name="Taiwan Trip", kind="temporary")["id"]
+    other = create_engine(os.environ["DATABASE_URL"])
+    pending = []  # the next commit's overlapping write, run once
+
+    def after_commit(session):
+        if pending:
+            with other.begin() as c:
+                c.execute(text(pending.pop()), {"t": trip})
+
+    def overlap(sql):
+        pending.append(sql)
+
+    event.listen(Session, "after_commit", after_commit)
+    try:
+        overlap("UPDATE tags SET archive_state = 'kept', archived_at = NULL WHERE id = :t")
+        body = _action(w, trip, "archive").json()
+        assert (body["archived"], body["archive_state"], body["archived_on"]) == (
+            True, "archived", "2027-02-11")
+        assert _stored(w["db"], trip)[5:] == ("kept", None)  # the overlapping write landed
+
+        assert _action(w, trip, "archive").status_code == 200
+        overlap("UPDATE tags SET archive_state = 'archived', archived_at = now() WHERE id = :t")
+        body = _action(w, trip, "unarchive").json()
+        assert (body["archived"], body["archive_state"], body["archived_on"]) == (
+            False, "kept", None)
+        assert _stored(w["db"], trip)[5] == "archived"
+    finally:
+        event.remove(Session, "after_commit", after_commit)
+        other.dispose()

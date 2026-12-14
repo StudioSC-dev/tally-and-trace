@@ -49,6 +49,17 @@ def _respond(db: Session, tag: Tag) -> Tag:
     return tag
 
 
+def _commit_locked(db: Session, tag: Tag) -> TagResponse:
+    """Write the locked tag and answer with the state this request wrote: the
+    response is built while the row lock is held, before the commit releases it,
+    so a write that lands right after cannot change it."""
+    db.flush()
+    db.refresh(tag)
+    body = TagResponse.model_validate(_respond(db, tag))
+    db.commit()
+    return body
+
+
 def _check_dates(starts_on: Optional[date], ends_on: Optional[date]) -> None:
     """A temporary tag's date pair: a start needs an end, on or before it (400)."""
     if starts_on is not None and ends_on is None:
@@ -184,9 +195,7 @@ def archive_tag(
         raise HTTPException(status_code=409, detail="Tag is already archived")
     tag.archive_state = ARCHIVED
     tag.archived_at = archive_now()
-    db.commit()
-    db.refresh(tag)
-    return _respond(db, tag)
+    return _commit_locked(db, tag)
 
 
 @router.post("/{tag_id}/unarchive", response_model=TagResponse)
@@ -202,6 +211,4 @@ def unarchive_tag(
         raise HTTPException(status_code=409, detail="Tag is not archived")
     tag.archive_state = KEPT
     tag.archived_at = None
-    db.commit()
-    db.refresh(tag)
-    return _respond(db, tag)
+    return _commit_locked(db, tag)
