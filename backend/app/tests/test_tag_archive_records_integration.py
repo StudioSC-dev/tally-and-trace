@@ -232,3 +232,190 @@ def test_filter_by_archived_tag(archive_world):
         assert _without_tag_flags(after[path]) == _without_tag_flags(before[path]), path
     hotel = [i for i in after["/transactions/"]["items"] if i["id"] == t["hotel"]][0]
     assert [(x["id"], x["archived"]) for x in hotel["tags"]] == [(trip, True)]
+
+
+# --- AC7: records refuse adding an archived tag ---------------------------------------------
+
+RECORDS = {
+    "account": ("/accounts/", "accounts",
+                lambda w, name: {"name": name, "account_type": "checking", "balance": 0},
+                {"name": "Edited"}),
+    "transaction": ("/transactions/", "transactions",
+                    lambda w, name: {"account_id": w["checking"], "amount": 75,
+                                     "transaction_type": "debit", "description": name,
+                                     "transaction_date": "2027-01-27T00:00:00",
+                                     "is_posted": True},
+                    {"amount": 11}),
+    "entry": ("/budget-entries/", "budget_entries",
+              lambda w, name: {"name": name, "entry_type": "expense", "amount": 75,
+                               "cadence": "monthly", "next_occurrence": "2027-02-15T00:00:00",
+                               "account_id": w["checking"]},
+              {"amount": 11}),
+}
+NAME_COLUMN = {"accounts": "name", "transactions": "description", "budget_entries": "name"}
+
+
+@pytest.fixture
+def refusal_world(archive_world, sw_people):
+    """``archive_world`` plus two more of O's temporary tags, archived after records
+    took them ("Old trip", "Older trip"), and a stranger's archived tag."""
+    w = archive_world
+    client, o = w["client"], w["o"]
+    s = sw_people("Sam", "Stranger")
+    w["s"] = s
+    w["old"] = sw_post(client, o, "/tags/", {"name": "Old trip", "kind": "temporary"})["id"]
+    w["older"] = sw_post(client, o, "/tags/", {"name": "Older trip", "kind": "temporary"})["id"]
+    w["secret"] = sw_post(client, s, "/tags/", {"name": "Zq7Secret", "kind": "temporary"})["id"]
+    # An account carrying "Old trip": records on it match it only through the account.
+    w["old_wallet"] = sw_post(client, o, "/accounts/", {
+        "name": "Old wallet", "account_type": "savings", "balance": 0,
+        "tag_ids": [w["old"]]})["id"]
+    return w
+
+
+def _count(db, table, uid, name):
+    db.rollback()
+    n = db.execute(text(f"SELECT count(*) FROM {table} WHERE user_id = :u "
+                        f"AND {NAME_COLUMN[table]} = :n"), {"u": uid, "n": name}).scalar()
+    db.rollback()
+    return n
+
+
+@pytest.mark.parametrize("kind", sorted(RECORDS))
+def test_archived_tag_refused_on_records(refusal_world, kind):
+    w = refusal_world
+    client, o, db = w["client"], w["o"], w["db"]
+    base, table, body, edit = RECORDS[kind]
+    trip, old, older, secret = w["trip"], w["old"], w["older"], w["secret"]
+
+    carrying = sw_post(client, o, base, {**body(w, "Carrying"), "tag_ids": [old, older]})["id"]
+    bare = sw_post(client, o, base, {**body(w, "Bare"), "tag_ids": [trip]})["id"]
+    via_account = None
+    if kind != "account":
+        via_account = sw_post(client, o, base, {**body(w, "Via account"),
+                                                "account_id": w["old_wallet"]})["id"]
+    for tag_id in (old, older):
+        _archive(client, o, tag_id)
+    _archive(client, w["s"], secret)
+
+    def create(tag_ids):
+        return client.post(f"{API}{base}", headers=o["headers"],
+                           json={**body(w, "Refused"), "tag_ids": tag_ids})
+
+    def update(record_id, tag_ids):
+        return client.put(f"{API}{base}{record_id}", headers=o["headers"],
+                          json={**edit, "tag_ids": tag_ids})
+
+    def read(record_id):
+        r = client.get(f"{API}{base}{record_id}", headers=o["headers"])
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def refused(r, name):
+        assert (r.status_code, r.json()) == (400, {"detail": f'Tag "{name}" is archived'})
+
+    # Create: refused, naming the first archived tag submitted; no record is made.
+    refused(create([old]), "Old trip")
+    refused(create([trip, older, old]), "Older trip")
+    assert _count(db, table, o["id"], "Refused") == 0
+
+    # Update adding an archived tag: refused; the record's fields and links stay.
+    snapshots = {r: (read(r), _links(db, kind, r)) for r in (bare, carrying, via_account)
+                 if r is not None}
+    refused(update(bare, [trip, old]), "Old trip")
+    refused(update(bare, [older, old]), "Older trip")
+    if via_account is not None:
+        # Matching "Old trip" through its account does not count as carrying it.
+        refused(update(via_account, [old]), "Old trip")
+    for r, (got, links) in snapshots.items():
+        assert (read(r), _links(db, kind, r)) == (got, links)
+
+    # Another user's archived tag and an unknown id: the same 404, without its name;
+    # ownership is checked before archive status.
+    for tag_ids in ([secret], [2_000_000_000], [old, secret], [2_000_000_000, old]):
+        for r in (create(tag_ids), update(bare, tag_ids)):
+            assert (r.status_code, r.json()) == (404, {"detail": "Tag not found"})
+            assert "Zq7Secret" not in r.text
+    assert _count(db, table, o["id"], "Refused") == 0
+    for r, (got, links) in snapshots.items():
+        assert (read(r), _links(db, kind, r)) == (got, links)
+
+    # An update of a record already carrying them: kept, then one removed.
+    r = update(carrying, [older, trip, old])
+    assert r.status_code == 200, r.text
+    assert _links(db, kind, carrying) == sorted([trip, old, older])
+    assert sorted((t["id"], t["archived"]) for t in r.json()["tags"]) == sorted(
+        [(trip, False), (old, True), (older, True)])
+    r = update(carrying, [older])
+    assert r.status_code == 200, r.text
+    assert _links(db, kind, carrying) == [older]
+    # Once removed it is no longer on the record, so adding it back is refused.
+    refused(update(carrying, [older, old]), "Old trip")
+    assert _links(db, kind, carrying) == [older]
+    assert update(carrying, []).status_code == 200
+    assert _links(db, kind, carrying) == []
+
+
+def test_make_transaction_repeat_with_archived_tag(refusal_world):
+    w = refusal_world
+    client, o, db = w["client"], w["o"], w["db"]
+    trip, old = w["trip"], w["old"]
+    repeat = {"cadence": "monthly", "end_mode": "indefinite"}
+
+    def saved(name):
+        return sw_post(client, o, "/transactions/", {
+            "account_id": w["checking"], "amount": 549, "transaction_type": "debit",
+            "description": name, "transaction_date": "2027-01-27T00:00:00",
+            "is_posted": True, "tag_ids": [trip, old]})["id"]
+
+    gym, netflix, spotify = saved("Gym"), saved("Netflix"), saved("Spotify")
+    _archive(client, o, old)
+
+    made = sw_post(client, o, f"/transactions/{gym}/repeat", {"repeat": repeat})
+    assert _links(db, "transaction", gym) == sorted([trip, old])
+    assert _links(db, "entry", made["entry"]["id"]) == [trip]
+    assert [(t["id"], t["archived"]) for t in made["entry"]["tags"]] == [(trip, False)]
+
+    # An edit that keeps the archived link keeps it; one that removes it removes it.
+    made = sw_post(client, o, f"/transactions/{netflix}/repeat",
+                   {"transaction": {"tag_ids": [old, trip]}, "repeat": repeat})
+    assert _links(db, "transaction", netflix) == sorted([trip, old])
+    assert _links(db, "entry", made["entry"]["id"]) == [trip]
+    made = sw_post(client, o, f"/transactions/{spotify}/repeat",
+                   {"transaction": {"tag_ids": [trip]}, "repeat": repeat})
+    assert _links(db, "transaction", spotify) == [trip]
+    assert _links(db, "entry", made["entry"]["id"]) == [trip]
+
+
+def test_create_repeating_transaction_refuses_archived_tag(refusal_world):
+    w = refusal_world
+    client, o, db = w["client"], w["o"], w["db"]
+    _archive(client, o, w["old"])
+
+    def balance():
+        db.rollback()
+        value = db.execute(text("SELECT balance FROM accounts WHERE id = :a"),
+                           {"a": w["checking"]}).scalar()
+        db.rollback()
+        return value
+
+    def links():
+        db.rollback()
+        n = db.execute(text(
+            "SELECT (SELECT count(*) FROM transaction_tags WHERE tag_id = :t) + "
+            "(SELECT count(*) FROM budget_entry_tags WHERE tag_id = :t)"),
+            {"t": w["old"]}).scalar()
+        db.rollback()
+        return n
+
+    before = (balance(), links())
+    r = client.post(f"{API}/transactions/repeating", headers=o["headers"], json={
+        "transaction": {"account_id": w["checking"], "amount": 549,
+                        "transaction_type": "debit", "description": "Zq7Repeat",
+                        "transaction_date": "2027-01-27T00:00:00", "is_posted": True,
+                        "tag_ids": [w["trip"], w["old"]]},
+        "repeat": {"cadence": "monthly", "end_mode": "indefinite"}})
+    assert (r.status_code, r.json()) == (400, {"detail": 'Tag "Old trip" is archived'})
+    assert _count(db, "transactions", o["id"], "Zq7Repeat") == 0
+    assert _count(db, "budget_entries", o["id"], "Zq7Repeat") == 0
+    assert (balance(), links()) == before

@@ -36,6 +36,7 @@ from app.schemas.transaction import RepeatEdits, RepeatSchedule, TransactionCrea
 from app.services import loans as loan_svc
 from app.services import posting
 from app.services.recurring_kinds import entry_kind
+from app.services.tag_archive import annotate_tags
 
 AUTOPAY_DUE_MESSAGE = ("Turn autopay on from the recurring entry, where you confirm the "
                        "payments it would post")
@@ -107,12 +108,14 @@ def _source_from_row(db: Session, txn: Transaction, owner: User) -> _EntrySource
     """The source of the entry a saved debit or credit starts, read from the row
     as edited: its stripped description, its face (``projected_*`` when set,
     else ``amount`` and ``currency``), its account, category and envelope, and
-    only the owner's own tags on it (anyone else's stay off the entry)."""
-    tag_ids = [tag_id for (tag_id,) in (
-        db.query(transaction_tags.c.tag_id)
-        .join(Tag, Tag.id == transaction_tags.c.tag_id)
-        .filter(transaction_tags.c.transaction_id == txn.id, Tag.user_id == owner.id)
-        .order_by(transaction_tags.c.tag_id))]
+    only the owner's own tags on it (anyone else's stay off the entry) that are
+    not archived (STU-903: the row keeps its archived tags, the entry starts
+    without them)."""
+    tags = (db.query(Tag)
+            .join(transaction_tags, Tag.id == transaction_tags.c.tag_id)
+            .filter(transaction_tags.c.transaction_id == txn.id, Tag.user_id == owner.id)
+            .order_by(Tag.id).all())
+    tag_ids = [t.id for t in annotate_tags(db, tags) if not t.archived]
     projected = txn.projected_amount is not None
     return _EntrySource(
         description=(txn.description or "").strip(),

@@ -1707,7 +1707,8 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
     # Tags: the caller's own only, on a row they may edit (checked above).
     tag_ids = requested.pop("tag_ids", None)
     if tag_ids is not None:
-        tag_ids = own_tag_ids(db, current_user, tag_ids)
+        tag_ids = own_tag_ids(db, current_user, tag_ids,
+                              linked_to=(Transaction, db_transaction.id))
 
     # Every account the edit touches must be one the caller may change: the ones
     # it reverses (checked by get_record_or_404, reported as the row not being

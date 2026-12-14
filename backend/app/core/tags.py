@@ -123,18 +123,38 @@ LINKS = {
 }
 
 
-def own_tag_ids(db: Session, user, tag_ids: Iterable[int]) -> List[int]:
+def own_tag_ids(db: Session, user, tag_ids: Iterable[int], *, linked_to=None) -> List[int]:
     """``tag_ids`` without duplicates, 404ing unless every one is the caller's own.
 
     Tagging uses the caller's own tags only (a shared tag never grants writes).
-    An unknown id and another user's id get the same 404.
+    An unknown id and another user's id get the same 404, archived or not.
+
+    Then an archived tag (STU-903) is refused with 400, naming the first one in
+    the order submitted, unless it is already explicitly linked to the record
+    being updated: ``linked_to`` is ``(Model, record_id)``, given on update only.
+    A link through the record's account does not count.
     """
+    from app.services.tag_archive import annotate_tags
+
     ids = list(dict.fromkeys(tag_ids))
     if not ids:
         return []
-    found = {row[0] for row in db.query(Tag.id).filter(Tag.id.in_(ids), Tag.user_id == _uid(user))}
-    if found != set(ids):
+    tags = {t.id: t for t in db.query(Tag).filter(Tag.id.in_(ids), Tag.user_id == _uid(user))}
+    if set(tags) != set(ids):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=TAG_NOT_FOUND)
+    annotate_tags(db, tags.values())
+    archived = [i for i in ids if tags[i].archived]
+    if archived:
+        linked = set()
+        if linked_to is not None:
+            model, record_id = linked_to
+            link, column = LINKS[model]
+            linked = {row[0] for row in db.query(link.c.tag_id).filter(
+                link.c[column] == record_id, link.c.tag_id.in_(archived))}
+        refused = [i for i in archived if i not in linked]
+        if refused:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=ARCHIVED_TAG.format(name=tags[refused[0]].name))
     return ids
 
 
