@@ -2,12 +2,13 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
-import { BANKS, groupAccounts, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import { BANKS, groupAccounts, manilaToday, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
 import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
+import { useManilaDay } from '../hooks/useManilaDay'
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
@@ -716,7 +717,9 @@ export function AccountsPage() {
   })()
 
   const loadAccounts = useCallback(
-    async () => {
+    // `dayChanged`: the reload after Manila midnight. It asks under its own cache key, so it cannot join a request that
+    // started the day before; every other load keeps the arguments it always had.
+    async (dayChanged = false) => {
       if (!isAuthenticated) {
         return
       }
@@ -724,6 +727,7 @@ export function AccountsPage() {
       const params = {
         limit,
         ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
+        ...(dayChanged ? { manilaDay: manilaToday() } : {}),
       }
 
       const isCurrent = beginAccountsRequest(true)
@@ -750,6 +754,10 @@ export function AccountsPage() {
     [triggerAccounts, beginAccountsRequest, isAuthenticated, selectedTag]
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
+  // A tag with an end date archives itself at Manila midnight and the list is held in state, so it reloads itself.
+  useManilaDay(() => {
+    void loadAccountsRef.current(true)
+  })
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
@@ -1552,6 +1560,7 @@ export function AccountsPage() {
               
               <TagPicker
                 value={formData.tag_ids}
+                linkedIds={tagIdsOf(editingAccount?.tags)}
                 onChange={(tag_ids) => setFormData((prev) => ({ ...prev, tag_ids }))}
                 warnHousehold
               />

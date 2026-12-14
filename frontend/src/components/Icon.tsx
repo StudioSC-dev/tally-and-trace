@@ -1,4 +1,5 @@
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react/dist/lib/types'
+import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
@@ -44,6 +45,7 @@ import { XCircleIcon } from '@phosphor-icons/react/dist/csr/XCircle'
 const ICONS = {
   accounts: BankIcon,
   allocations: WalletIcon,
+  archived: ArchiveIcon,
   budget: EnvelopeIcon,
   'caret-down': CaretDownIcon,
   'caret-left': CaretLeftIcon,

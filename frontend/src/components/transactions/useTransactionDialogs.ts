@@ -920,7 +920,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         account: (id) => writableAccounts.some((account) => account.id === id),
         category: (id, type) =>
           categories.some((category) => category.id === id && categoryKind(category) === TYPE_TO_KIND[type]),
-        tag: (id) => tagOptions.some((tag) => tag.id === id),
+        // A suggestion's archived tag is skipped, as the picker does not offer it.
+        tag: (id) => tagOptions.some((tag) => tag.id === id && !tag.archived),
       }, typeFits)
       if (next.account_id !== prev.account_id) {
         // The account's currency is the form's recording currency, as a manual pick sets it.
