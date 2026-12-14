@@ -2,6 +2,7 @@
 export {
   getCurrencyLogoSymbol,
   formatCurrency,
+  formatCurrencyExact,
   getCurrencySymbol,
   getCurrencyConfig,
   CURRENCY_CONFIGS,

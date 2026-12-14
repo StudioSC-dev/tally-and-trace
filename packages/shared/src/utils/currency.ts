@@ -148,6 +148,35 @@ export function formatCurrency(amount: number, currencyCode: CurrencyCode): stri
 }
 
 /**
+ * Format a fixed-point decimal string (`"-1234.50"`, always two places) as currency without
+ * going through a number, so every cent survives (`"80000000000000.01"` stays exact). Rounds
+ * half up for a currency with no decimal places. Throws on any other input.
+ */
+export function formatCurrencyExact(value: string, currencyCode: CurrencyCode): string {
+  const config = CURRENCY_CONFIGS[currencyCode]
+  const match = /^(-?)(\d+)\.(\d{2})$/.exec(value)
+  if (!match) throw new Error(`Not a fixed-point amount: ${value}`)
+  const sign = match[1]
+  let whole = match[2]
+  const cents = match[3]
+
+  let digits: string
+  if (config.decimalPlaces === 0) {
+    whole = (BigInt(whole) + (Number(cents) >= 50 ? 1n : 0n)).toString()
+    digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, config.thousandsSeparator)
+  } else {
+    digits =
+      whole.replace(/\B(?=(\d{3})+(?!\d))/g, config.thousandsSeparator) +
+      config.decimalSeparator +
+      cents
+  }
+
+  return config.position === 'before'
+    ? `${config.symbol}${sign}${digits}`
+    : `${sign}${digits} ${config.symbol}`
+}
+
+/**
  * Get currency symbol for a given currency code
  */
 export function getCurrencySymbol(currencyCode: CurrencyCode): string {

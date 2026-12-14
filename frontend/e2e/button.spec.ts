@@ -129,10 +129,15 @@ const withoutWishlistAdditions = (effect: Effect, opensForm: boolean): Effect =>
 const TAG_KIND_GROUP_TEXT = 'KindLong-livedTemporary'
 const TAG_KIND_BUTTONS = new Set(['Long-lived', 'Temporary'])
 const isSettings = (key: string): boolean => key.startsWith('settings')
+/**
+ * STU-904: each Settings tag row gains a Summary link (a link styled as a quiet button), absent from the baseline. It is
+ * left out of the controls and the text, and nothing else on the surface changes.
+ */
+const TAG_SUMMARY_LINK = /^Summary( for tag .+)?$/
 const tagBaselineText = (text: string): string =>
-  text.replace(TAG_KIND_GROUP_TEXT, '').replaceAll('Long-lived \u00B7 system', 'System').replaceAll('Long-lived', '')
+  text.replace(TAG_KIND_GROUP_TEXT, '').replaceAll('Long-lived \u00B7 system', 'System').replaceAll('Long-lived', '').replaceAll('Summary', '')
 /** The Kind segment buttons are gone from a settings surface's controls, so its accessible names match the recorded ones. */
-const withoutTagKindButtons = (names: string[]): string[] => names.filter((n) => !TAG_KIND_BUTTONS.has(n))
+const withoutTagKindButtons = (names: string[]): string[] => names.filter((n) => !TAG_KIND_BUTTONS.has(n) && !TAG_SUMMARY_LINK.test(n))
 const withoutTagKindAdditions = (effect: Effect): Effect => ({
   ...effect,
   buttons: withoutTagKindButtons(effect.buttons),
@@ -1159,7 +1164,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     test(`button migration preserves surrounding behavior and layout: ${s.key} layout`, async ({ page }, testInfo) => {
       await s.open(page)
       const scope = scopeOf(page, s)
-      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)) && !(isSettings(s.key) && TAG_KIND_BUTTONS.has(c.name)))
+      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)) && !(isSettings(s.key) && (TAG_KIND_BUTTONS.has(c.name) || TAG_SUMMARY_LINK.test(c.name))))
       const rawText = await textOf(scope)
       const text = isWishlist(s.key) ? wishlistBaselineText(rawText) : isSettings(s.key) ? tagBaselineText(rawText) : rawText
       await capture(page, s, `layout-${s.key}`)

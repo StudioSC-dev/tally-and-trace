@@ -1,4 +1,4 @@
-import { createFileRoute, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import { useLazyGetTransactionsQuery, useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useGetTransactionQuery } from '../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
@@ -34,7 +34,7 @@ import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
 import { isLatestPeriod, periodRange, shownYear, stepPeriod, switchPeriod } from '../utils/period'
 import type { Period } from '../utils/period'
-import { Button } from '../components/Button'
+import { Button, buttonClass } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { RowAccountMark } from '../components/bankLogo/BankMark'
 import { hasRowMark } from '../components/bankLogo/banks'
@@ -1482,8 +1482,19 @@ export function TransactionsPage() {
             </div>
             <div>
               <h3 className="text-sm font-semibold text-body">Tag</h3>
-              <div className="mt-2">
+              <div className="mt-2 flex flex-wrap items-center gap-3">
                 <TagFilter value={selectedTag} onChange={setSelectedTag} />
+                {selectedTag !== undefined && (
+                  <Link
+                    to="/tags/$tagId"
+                    params={{ tagId: String(selectedTag) }}
+                    className={buttonClass('quiet', 'min-h-8 px-2.5 py-1')}
+                    data-variant="quiet"
+                    data-testid="tag-view-summary"
+                  >
+                    View summary
+                  </Link>
+                )}
               </div>
             </div>
             {isScheduled ? (
