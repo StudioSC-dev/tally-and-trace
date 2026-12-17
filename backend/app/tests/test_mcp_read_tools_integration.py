@@ -280,6 +280,9 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
     both = token_for(sw_db, who, "read,write")
     assert sorted(t["name"] for t in listed(mcp_client, both)) == sorted(FIVE)
     assert all(t["annotations"]["readOnlyHint"] is True for t in listed(mcp_client, both))
+    assert call_tool(mcp_client, name="ping", headers=bearer(both)).json()["result"]["isError"] is True
+    _, _, accounts = tool(mcp_client, both, "list_accounts")
+    assert [x["name"] for x in accounts["accounts"]] == ["Mine"]
     upcoming = next(t for t in tools_ if t["name"] == "upcoming_bills")
     assert DESCRIPTION_SENTENCES in upcoming["description"]
 
@@ -310,7 +313,7 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
 # ---- AC2 ---------------------------------------------------------------------------------------
 
 
-def test_get_summary_matches_the_snapshot_totals(mcp_client, mcp_on, sw_client, sw_db, world):
+def test_get_summary_matches_the_snapshot_totals(mcp_client, mcp_on, sw_client, sw_db, sw_people, world):
     sw = world["sw"]
     for who in (sw["a"], sw["b"], sw["v"]):
         snapshot = get(sw_client, who, "/dashboard/snapshot")
@@ -342,6 +345,43 @@ def test_get_summary_matches_the_snapshot_totals(mcp_client, mcp_on, sw_client, 
     assert payload == exp_summary(snapshot, "USD")
     assert [r["currency"] for r in payload["balances"]["by_currency"]] == ["USD", "PHP"]
     assert payload["balances"]["total"] == amount(snapshot["balances"]["total"], "USD") == "437.85"
+    # a JPY default: the five scalar totals take JPY's zero decimals, and a recurring
+    # PHP-to-JPY transfer makes moved_in and moved_out nonzero in the breakdown
+    jp = sw_people("Yen", "Holder")
+    php_acc = sw_post(sw_client, jp, "/accounts/", {"name": "Yen PHP", "account_type": "checking",
+                                                    "currency": "PHP", "balance": 10_000.55})["id"]
+    jpy_acc = sw_post(sw_client, jp, "/accounts/", {"name": "Yen JPY", "account_type": "checking",
+                                                    "currency": "JPY", "balance": 5_000.5})["id"]
+    usd_acc = sw_post(sw_client, jp, "/accounts/", {"name": "Yen USD", "account_type": "checking",
+                                                    "currency": "USD", "balance": 20.5})["id"]
+    sw_post(sw_client, jp, "/budget-entries/", {
+        "name": "Yen pay", "entry_type": "income", "amount": 1_200.4, "currency": "JPY", "cadence": "monthly",
+        "next_occurrence": "2026-12-01T00:00:00", "account_id": jpy_acc})
+    sw_post(sw_client, jp, "/budget-entries/", {
+        "name": "Yen rent", "entry_type": "expense", "amount": 300.6, "currency": "JPY", "cadence": "monthly",
+        "next_occurrence": "2026-11-27T00:00:00", "account_id": jpy_acc})
+    sw_post(sw_client, jp, "/budget-entries/", {
+        "name": "To yen", "entry_type": "expense", "amount": 1_000.55, "currency": "PHP", "cadence": "monthly",
+        "next_occurrence": "2026-11-25T00:00:00", "account_id": php_acc, "transfer_to_account_id": usd_acc,
+        "received_amount": 17.25})
+    set_default_currency(sw_db, jp, "JPY")
+    snapshot = get(sw_client, jp, "/dashboard/snapshot")
+    _, _, payload = tool(mcp_client, token_for(sw_db, jp), "get_summary")
+    assert payload == exp_summary(snapshot, "JPY")
+    assert payload["default_currency"] == "JPY"
+    moved = {r["currency"]: r for r in snapshot["monthly_summary"]["by_currency"]}
+    assert moved["PHP"]["moved_out"] > 0 and moved["USD"]["moved_in"] > 0
+    rows = {r["currency"]: r for r in payload["monthly_summary"]["by_currency"]}
+    assert rows["PHP"]["moved_out"] == amount(moved["PHP"]["moved_out"], "PHP")
+    assert rows["USD"]["moved_in"] == amount(moved["USD"]["moved_in"], "USD") != "0.00"
+    assert "." in rows["PHP"]["moved_out"] and "." not in rows["JPY"]["monthly_income"]
+    assert payload["balances"]["total"] == "5001"  # JPY 5000.5, no decimals
+    assert payload["monthly_summary"]["monthly_income"] == "1200"
+    assert [r["currency"] for r in payload["balances"]["by_currency"]] == ["JPY", "PHP", "USD"]
+    for key in ("monthly_expenses", "monthly_disposable"):
+        assert "." not in payload["monthly_summary"][key], key
+    assert "." not in payload["available_cash"]
+
     # an unset default: the column is NOT NULL and a new user starts on PHP, which is what the
     # snapshot reports for them; the summary's default_currency says PHP
     fresh = sw["s"]
@@ -432,6 +472,23 @@ def test_search_transactions_matches_the_transactions_route(mcp_client, mcp_on, 
             if set(case) - {"limit", "offset"} and who is a:
                 assert [i["id"] for i in payload["items"]] != [i["id"] for i in everything["items"]], case
     assert seen_views == {"full", "shared_full", "limited"}
+
+    # two categories of the same caller in one request: both match, a third row does not
+    fun = sw_post(sw_client, a, "/categories/", {"name": "Fun", "kind": "expense"})
+    fun_tx = sw_post(sw_client, a, "/transactions/", {
+        "account_id": sw["joint"], "transaction_type": "debit", "amount": 15, "description": "Alice fun",
+        "transaction_date": "2026-11-06T00:00:00", "category_id": fun["id"]})["id"]
+    both = {"category_ids": [cats["food"]["id"], fun["id"]]}
+    rest = get(sw_client, a, "/transactions/", **both)
+    _, _, payload = tool(mcp_client, token_for(sw_db, a), "search_transactions", both)
+    assert payload == exp_page(rest)
+    expected_ids = {world["tx"]["lunch"], world["tx"]["shoes"], fun_tx}
+    assert {i["id"] for i in payload["items"]} == expected_ids and payload["total"] == 3
+    assert world["tx"]["usd"] not in {i["id"] for i in payload["items"]}  # a row outside the filter
+    for single, wanted in (({"category_ids": [fun["id"]]}, {fun_tx}),
+                           ({"category_ids": [cats["food"]["id"]]}, expected_ids - {fun_tx})):
+        _, _, one = tool(mcp_client, token_for(sw_db, a), "search_transactions", single)
+        assert {i["id"] for i in one["items"]} == wanted
 
     # a null description stays null in every view; Bea's row is full for her, shared_full for
     # the owner, limited for the viewer
@@ -756,29 +813,51 @@ def test_search_transactions_returns_at_most_50_and_pages(mcp_client, mcp_on, sw
     third = sw_people("Cut", "Page")
     account = sw_post(sw_client, third, "/accounts/", {"name": "Cut bank", "account_type": "checking",
                                                        "balance": 1})["id"]
-    _rows(sw_db, third, account, 12, description=lambda i: f"row {i:02d} " + "x" * 2_500,
+    _rows(sw_db, third, account, 30, description=lambda i: f"row {i:02d} " + "x" * 2_500,
           day=datetime(2026, 11, 1), same_day=False)
     token = token_for(sw_db, third)
-    route = get(sw_client, third, "/transactions/", limit=50)
-    source = [exp_tx(r) for r in route["items"]]
-    assert (route["total"], route["has_more"], len(source)) == (12, False, 12)
-    offset = 0
-    seen = []
+    source = [exp_tx(r) for r in get(sw_client, third, "/transactions/", limit=50)["items"]]
+    assert len(source) == 30
+    offset, seen, later_cuts = 0, [], 0
     while True:
-        r, result, page = tool(mcp_client, token, "search_transactions", {"offset": offset, "limit": 12})
+        # the same page as REST gives it, byte cut or not
+        rest = exp_page(get(sw_client, third, "/transactions/", limit=30, offset=offset))
+        r, result, page = tool(mcp_client, token, "search_transactions", {"offset": offset, "limit": 30})
         assert len(_wire_result(r)) < LIMIT
         returned = len(page["items"])
-        uncapped = source[offset:offset + 12]
-        assert page["items"] == uncapped[:returned]  # the prefix of the route's page
-        assert page["total"] == 12
-        assert page.get("omitted", 0) == len(uncapped) - returned
-        assert page["has_more"] is (offset + returned < 12)
+        assert returned >= 1
+        assert page["items"] == rest["items"][:returned]  # the prefix of the route's page
+        assert page["total"] == rest["total"] == 30
+        assert page.get("omitted", 0) == len(rest["items"]) - returned
+        assert page["has_more"] is (offset + returned < 30)
+        later_cuts += bool(offset and page.get("omitted"))
         seen += [i["id"] for i in page["items"]]
         if not page["has_more"]:
             break
-        assert page["omitted"] > 0 and returned >= 1
+        assert page["omitted"] > 0
         offset += returned
-    assert seen == [i["id"] for i in source]
+    assert seen == [i["id"] for i in source]  # no gap, no repeat
+    assert later_cuts >= 2  # pages after the first were cut too
+
+    # an oversized description that becomes the first row at a nonzero offset
+    fourth = sw_people("Late", "Huge")
+    account = sw_post(sw_client, fourth, "/accounts/", {"name": "Late bank", "account_type": "checking",
+                                                        "balance": 1})["id"]
+    rows = [_rows(sw_db, fourth, account, 1, description=lambda i, d=d, t=t: t, day=datetime(2026, 11, d))[0]
+            for d, t in ((20, "new a"), (19, "new b"), (18, huge), (17, "old c"), (16, "old d"))]
+    token = token_for(sw_db, fourth)
+    rest = exp_page(get(sw_client, fourth, "/transactions/", limit=20, offset=2))
+    assert [i["id"] for i in rest["items"]] == rows[2:]
+    r, result, page = tool(mcp_client, token, "search_transactions", {"offset": 2})
+    assert len(_wire_result(r)) < LIMIT
+    (row,) = page["items"]
+    assert row["id"] == rows[2] and row["description"].endswith("…") and len(row["description"]) > 1000
+    assert huge.startswith(row["description"][:-1])
+    assert {k: v for k, v in row.items() if k != "description"} == {
+        k: v for k, v in rest["items"][0].items() if k != "description"}
+    assert (page["total"], page["has_more"], page["omitted"]) == (5, True, len(rest["items"]) - 1)
+    _, _, nxt = tool(mcp_client, token, "search_transactions", {"offset": 2 + len(page["items"])})
+    assert [i["id"] for i in nxt["items"]] == rows[3:] and nxt["has_more"] is False and "omitted" not in nxt
 
 
 # ---- AC6 ---------------------------------------------------------------------------------------
