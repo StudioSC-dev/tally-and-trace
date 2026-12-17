@@ -177,12 +177,12 @@ def parse_day(value: Any, field: str) -> Optional[date]:
 
 def parse_amount(value: Any, field: str) -> Optional[Decimal]:
     """A decimal greater than 0 with at most 13 digits before the point and 2 after it, from a
-    decimal string or a JSON number, in cents (so "100", "100.0" and "100.00" are one value);
+    decimal string (never a JSON number), in cents (so "100", "100.0" and "100.00" are one value);
     None when omitted. Checked before any database read or route call."""
     if value is None:
         return None
-    text = value.strip() if isinstance(value, str) else (
-        str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else "")
+    # A decimal string only: a JSON number has lost its digits by now.
+    text = value.strip() if isinstance(value, str) else ""
     if not _DECIMAL.fullmatch(text) or Decimal(text) <= 0:
         raise Invalid(f"{field} must be a decimal number greater than 0 with at most 13 digits "
                       "before the point and 2 after it, such as \"450.10\".")

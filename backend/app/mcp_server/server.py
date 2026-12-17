@@ -7,17 +7,18 @@ can be run only once per instance, and the app's lifespan runs once per process
 start (many times in a test process), so each run builds its own. ``get_app``
 returns the FastAPI app the tools call in-process.
 """
-from typing import Annotated, Any, Callable, List, Literal, Optional, Union
+from typing import Annotated, Any, Callable, List, Literal, Optional
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, ToolAnnotations
-from pydantic import Field, StrictFloat, StrictInt, StrictStr, ValidationError
+from pydantic import Field, StrictStr, ValidationError
 
 from app.mcp_server import read_tools, tools, write_tools
 
-# A decimal string such as "450.10"; a JSON number is taken too. The tool checks the value.
-Amount = Union[StrictStr, StrictInt, StrictFloat]
+# A decimal string such as "450.10", and only a string: a JSON number is decoded to a float
+# before the tool could check its digits, so it is refused. The tool checks the value.
+Amount = StrictStr
 RequestId = Annotated[str, Field(description="A UUID: a fresh one per new purchase, payment or bill, "
                                              "the same one on every retry of it.")]
 Day = Annotated[Optional[str], Field(description="A date, YYYY-MM-DD. Defaults to today in Manila.")]
@@ -112,7 +113,7 @@ def build_mcp_server(get_app: Callable) -> MCPServer:
         amount: Annotated[Amount, Field(description="A decimal string greater than 0, in the paying account's currency.")],
         payment_date: Day = None,
         description: Optional[str] = None,
-        received_amount: Annotated[Optional[Amount], Field(
+        received_amount: Annotated[Amount, Field(
             description="What the card receives, in its currency, when the currencies differ.")] = None,
         allow_duplicate: bool = False,
     ) -> CallToolResult:
@@ -125,8 +126,8 @@ def build_mcp_server(get_app: Callable) -> MCPServer:
         request_id: RequestId,
         entry_id: int,
         occurrence_date: Annotated[str, Field(description="The occurrence's date, YYYY-MM-DD, from upcoming_bills.")],
-        amount: Annotated[Optional[Amount], Field(description="A decimal string; defaults to the bill's amount.")] = None,
-        received_amount: Annotated[Optional[Amount], Field(
+        amount: Annotated[Amount, Field(description="A decimal string; defaults to the bill's amount.")] = None,
+        received_amount: Annotated[Amount, Field(
             description="What the destination receives, in its currency, for a transfer between currencies.")] = None,
         transaction_date: Day = None,
     ) -> CallToolResult:

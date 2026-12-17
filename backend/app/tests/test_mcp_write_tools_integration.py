@@ -479,8 +479,11 @@ def test_same_request_id_with_other_input_is_refused(mcp_client, mcp_on, sw_clie
     args = {"request_id": rid(), "account_id": spend, "transaction_type": "debit", "amount": "100"}
     first = recorded(mcp_client, token, "add_transaction", args)
     before = state(sw_client, sw_db, me, accounts, [entry], [me["id"]])
-    for same in ("100.0", "100.00", 100):
+    for same in ("100.0", "100.00"):
         assert recorded(mcp_client, token, "add_transaction", {**args, "amount": same}) == first, same
+    # a JSON number is not a decimal string: refused, whatever its value
+    _, message = failure(mcp_client, token, "add_transaction", {**args, "amount": 100})
+    assert message == ARGS_INVALID.format("amount")
     assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
 
 
@@ -1132,6 +1135,31 @@ def test_write_tools_refuse_bad_input(mcp_client, mcp_on, sw_client, sw_db, sw_p
                          {"i": top["transaction"]["id"]}).scalar() == Decimal("9999999999999.99")
     assert balance(sw_client, me, largest) == Decimal("-9999999999999.99")
 
+    # amounts are decimal strings only: a JSON number (decoded before any check could see its
+    # digits) is refused with a fixed message, before any read or route call, for each tool
+    before = state(sw_client, sw_db, me, accounts + [largest], [entry], [me["id"]])
+    inner.clear()
+    for name, args, field in (
+        ("add_transaction", {"request_id": rid(), **add, "amount": 450.1}, "amount"),
+        ("pay_card", {"request_id": rid(), **pay, "amount": 450.1}, "amount"),
+        ("mark_bill_paid", {"request_id": rid(), **mark, "amount": 450.1}, "amount"),
+        ("pay_card", {"request_id": rid(), **pay, "received_amount": 450.1}, "received_amount"),
+        ("mark_bill_paid", {"request_id": rid(), **mark, "received_amount": 450.1}, "received_amount"),
+        ("add_transaction", {"request_id": rid(), **add, "amount": 1.00000000000000001}, "amount"),
+    ):
+        r, message = failure(mcp_client, token, name, args)
+        assert message == ARGS_INVALID.format(field), (name, field)
+        assert "450.1" not in r.text
+    assert inner == []
+    assert state(sw_client, sw_db, me, accounts + [largest], [entry], [me["id"]]) == before
+    # and the advertised schema says string, nothing else
+    for listed_tool in listed(mcp_client, token):
+        for field in ("amount", "received_amount"):
+            if listed_tool["name"] in ("add_transaction", "pay_card", "mark_bill_paid") and \
+                    field in listed_tool["inputSchema"]["properties"]:
+                prop = listed_tool["inputSchema"]["properties"][field]
+                assert prop["type"] == "string" and "anyOf" not in prop, (listed_tool["name"], field)
+
     # undeclared arguments are dropped before the route request is built
     payload = recorded(mcp_client, token, "add_transaction", {
         "request_id": rid(), **add, "receipt_url": "https://example.test/r.png", "budget_entry_id": entry})
@@ -1227,7 +1255,7 @@ def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_cli
     assert (php["transaction"]["amount"], php["transaction"]["currency"]) == ("450.10", "PHP")
     assert php["transaction"]["transfer_fee"] == "0.00"
     jpy = recorded(mcp_client, token, "add_transaction", {
-        "request_id": rid(), "account_id": yen, "transaction_type": "debit", "amount": 1200})
+        "request_id": rid(), "account_id": yen, "transaction_type": "debit", "amount": "1200"})
     assert (jpy["transaction"]["amount"], jpy["transaction"]["currency"]) == ("1200", "JPY")
     paid = recorded(mcp_client, token, "pay_card", {
         "request_id": rid(), "account_id": the_card, "from_account_id": payer, "amount": "99.9"})
