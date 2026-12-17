@@ -1376,7 +1376,12 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
     async def garbled(client, jwt, params):
         return httpx.Response(200, content=b"not json")
 
-    # valid JSON that is not a usable page
+    # valid JSON that is not a usable page; seen_row is a full row of the lookup's kind, a
+    # payment into the card from the spending account, made just now
+    seen_row = {"id": 1, "view": "full", "account_id": spend, "transaction_type": "transfer",
+                "transfer_from_account_id": spend, "transfer_to_account_id": the_card, "amount": 5.0,
+                "currency": "PHP", "transaction_date": "2027-01-01T00:00:00Z", "is_posted": True,
+                "created_at": datetime.now(timezone.utc).isoformat()}
     def page(body):
         async def answer(client, jwt, params):
             return httpx.Response(200, json=body)
@@ -1388,7 +1393,11 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
               page({"items": [], "total": 1, "has_more": "no"}),
               page({"items": [], "total": 3, "has_more": True}),
               page({"items": None, "total": 0, "has_more": False}),
-              page([])]
+              page([]),
+              page({"items": [{}], "total": 1, "has_more": False}),
+              page({"items": [{**seen_row, "view": "partial"}], "total": 1, "has_more": False}),
+              page({"items": [{k: v for k, v in seen_row.items() if k != "account_id"}], "total": 1,
+                    "has_more": False})]
     for broken_list in (failing, raising, garbled, *shaped):
         monkeypatch.setattr(write_tools, "list_page", broken_list)
         for name, args in (

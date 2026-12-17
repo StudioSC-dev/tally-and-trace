@@ -64,6 +64,7 @@ ENTRIES_PATH = f"{settings.API_V1_STR}/budget-entries/"
 LOOKUP_PAGE = 1000
 DUPLICATE_WINDOW = timedelta(minutes=10)
 FULL_VIEWS = ("full", "shared_full")
+KNOWN_VIEWS = FULL_VIEWS + ("limited",)
 
 NOT_ALLOWED = "This token cannot write."
 CARD_REFUSED = "A transfer into a credit card can't be recorded here: use pay_card to pay a card."
@@ -430,6 +431,27 @@ def _same_amount(row: dict, value: Decimal) -> bool:
     return tools.money(row["amount"], row["currency"]) == tools.money(value, row["currency"])
 
 
+def _usable(row: Any) -> bool:
+    """Whether a lookup row is one the matcher can judge: a known view, and for a ``full`` or
+    ``shared_full`` row every field the matcher reads, with the route's types. ``limited`` rows
+    are skipped, so only their view is checked."""
+    if not isinstance(row, dict) or row.get("view") not in KNOWN_VIEWS:
+        return False
+    if row["view"] == "limited":
+        return True
+
+    def number(value: Any) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+    return (isinstance(row.get("account_id"), int) and not isinstance(row.get("account_id"), bool)
+            and isinstance(row.get("transaction_type"), str)
+            and "transfer_to_account_id" in row
+            and (row["transfer_to_account_id"] is None or (isinstance(row["transfer_to_account_id"], int)
+                                                           and not isinstance(row["transfer_to_account_id"], bool)))
+            and number(row.get("amount")) and isinstance(row.get("currency"), str)
+            and isinstance(row.get("transaction_date"), str) and isinstance(row.get("created_at"), str))
+
+
 async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decimal,
                          matches: Callable[[dict], bool]):
     """``(row, failed)``: the first recent ``full`` or ``shared_full`` row on ``account_id`` that
@@ -452,7 +474,7 @@ async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decima
             body = response.json()
             items, more = body["items"], body["has_more"]
             # Anything but a page of rows is a failed lookup: it fails closed.
-            if (not isinstance(items, list) or not all(isinstance(row, dict) for row in items)
+            if (not isinstance(items, list) or not all(_usable(row) for row in items)
                     or not isinstance(more, bool) or (more and not items)):
                 return None, True
             for row in items:
