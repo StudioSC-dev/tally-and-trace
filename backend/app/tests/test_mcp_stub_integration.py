@@ -391,7 +391,12 @@ def test_mcp_logs_refusals_without_the_token(mcp_client, mcp_on, caplog):
 
 
 def test_stub_token_is_rejected_by_existing_routes(mcp_client, mcp_on):
-    r = mcp_client.get("/api/v1/accounts/", headers=bearer())
+    header = bearer()
+    signed_in = initialize(mcp_client, headers=header)
+    assert signed_in.status_code == 200, signed_in.text
+    body = signed_in.json()
+    assert "result" in body and "error" not in body
+    r = mcp_client.get("/api/v1/accounts/", headers=header)
     assert r.status_code == 401
 
 
