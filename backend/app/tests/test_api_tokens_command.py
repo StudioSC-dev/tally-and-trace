@@ -477,7 +477,11 @@ def test_commands_keep_credentials_out_of_stdout_and_stderr(sw_people, sw_db, tm
         run("revoke", *_target(), "--id", MADE_UP),
         run("list", *_target(), MADE_UP),
         issue(user["email"], tmp_path / "h.txt", scopes=MADE_UP),
+        run("list", f"--expect={MADE_UP}", "--expect-db", "x"),        # an ambiguous abbreviation
+        run("list", f"--expect-host={MADE_UP}"),                        # --expect-db missing
+        run("list", *_target(), f"--nope={MADE_UP}"),                   # an unknown option
     ]
-    assert [r.returncode for r in runs] == [0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 2, 2, 2, 2]
-    assert "--id" in runs[-3].stderr and "unrecognised arguments" in runs[-2].stderr
+    assert [r.returncode for r in runs] == [0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2]
+    assert "required: --expect-db" in runs[-2].stderr
+    assert "--id" in runs[-6].stderr and "invalid arguments" in runs[-5].stderr
     _no_credentials(_outputs(*runs), *values, MADE_UP)

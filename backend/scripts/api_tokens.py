@@ -42,13 +42,26 @@ class Failed(Exception):
 
 class _Parser(argparse.ArgumentParser):
     """argparse, except that a refusal never echoes an argument's value (a token pasted
-    into the wrong place): it names the option, or says the arguments were unrecognised."""
+    into the wrong place). Only messages built from this parser's own option names pass;
+    every other refusal is one fixed line. No abbreviations: ``--expect=<value>`` is not
+    read as a prefix of ``--expect-host`` or ``--expect-db``."""
+
+    REQUIRED = "the following arguments are required: "
+
+    def __init__(self, *args, **kwargs):
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
 
     def error(self, message):
-        if message.startswith("argument "):
-            message = message.split(":", 1)[0] + ": missing or invalid value"
-        elif message.startswith("unrecognized arguments"):
-            message = "unrecognised arguments"
+        names = set()
+        for action in self._actions:
+            names.update({"/".join(action.option_strings), action.dest, str(action.metavar)})
+        name = message[len("argument "):].split(":", 1)[0] if message.startswith("argument ") else None
+        if name in names:
+            message = f"argument {name}: missing or invalid value"
+        elif not (message.startswith(self.REQUIRED)
+                  and set(message[len(self.REQUIRED):].split(", ")) <= names):
+            message = "invalid arguments"
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog}: error: {message}\n")
 
