@@ -239,7 +239,16 @@ def twin_rows(first, second, mapping) -> None:
 # ---- AC1 ---------------------------------------------------------------------------------------
 
 
-def test_read_only_token_cannot_call_a_write_tool(mcp_client, mcp_on, sw_client, sw_db, sw, inner):
+def test_read_only_token_cannot_call_a_write_tool(mcp_client, mcp_on, sw_client, sw_db, sw, inner,
+                                                  monkeypatch):
+    from app.mcp_server import write_tools
+
+    # the write tools' direct database reads: the stored-key read and the two access checks
+    reads = []
+    for boundary in ("stored_key", "add_access", "payment_access"):
+        real = getattr(write_tools, boundary)
+        monkeypatch.setattr(write_tools, boundary,
+                            lambda *a, _name=boundary, _real=real: reads.append(_name) or _real(*a))
     a = sw["a"]
     entry = bill(sw_client, a, sw["joint"])
     accounts = [sw["joint"], sw["a_private"], sw["a_card"]]
@@ -255,7 +264,14 @@ def test_read_only_token_cannot_call_a_write_tool(mcp_client, mcp_on, sw_client,
         _, message = failure(mcp_client, token, name, args)
         assert message == NOT_WRITE, name
     assert inner == []
+    assert reads == []
     assert state(sw_client, sw_db, a, accounts, [entry], [a["id"]]) == before
+    # the instruments do see those reads for a token that may write
+    recorded(mcp_client, writer(sw_db, a), "add_transaction", {
+        "request_id": rid(), "account_id": sw["joint"], "transaction_type": "debit", "amount": "1"})
+    recorded(mcp_client, writer(sw_db, a), "pay_card", {
+        "request_id": rid(), "account_id": sw["a_card"], "from_account_id": sw["a_private"], "amount": "1"})
+    assert reads == ["stored_key", "add_access", "stored_key", "payment_access"]
 
 
 # ---- AC2 ---------------------------------------------------------------------------------------
@@ -406,21 +422,31 @@ def test_same_request_id_replays_the_first_result(mcp_client, mcp_on, sw_client,
             assert recorded(mcp_client, token, name, args) == first
             assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == after_first
 
-    # the date left out on both sides of Manila midnight
-    late = bank(sw_client, me, "Late")
-    pin_clock(monkeypatch, datetime(2026, 12, 31, 15, 55))
-    args = {"request_id": rid(), "account_id": late, "transaction_type": "debit", "amount": "99.95"}
-    first = recorded(mcp_client, token, "add_transaction", args)
-    assert first["transaction"]["transaction_date"] == "2026-12-31T00:00:00Z"
-    after_first = state(sw_client, sw_db, me, [late], (), [me["id"]])
-    pin_clock(monkeypatch, datetime(2026, 12, 31, 16, 5))
-    _, message = failure(mcp_client, token, "add_transaction", args)
-    assert message == OTHER_INPUT
-    assert state(sw_client, sw_db, me, [late], (), [me["id"]]) == after_first
-    again = recorded(mcp_client, token, "add_transaction", {**args, "transaction_date": "2026-12-31"})
-    assert again == first
-    assert state(sw_client, sw_db, me, [late], (), [me["id"]]) == after_first
-    assert len(after_first["rows"]) == 1
+    # the date left out on both sides of Manila midnight, for each tool
+    late, late_payer, late_card, late_billed = (bank(sw_client, me, "Late"), bank(sw_client, me, "Late payer"),
+                                                card(sw_client, me, "Late card"), bank(sw_client, me, "Late billed"))
+    late_entry = bill(sw_client, me, late_billed)
+    for name, args, accounts, date_key in (
+        ("add_transaction", {"account_id": late, "transaction_type": "debit", "amount": "99.95"}, [late],
+         "transaction_date"),
+        ("pay_card", {"account_id": late_card, "from_account_id": late_payer, "amount": "88.80"},
+         [late_card, late_payer], "payment_date"),
+        ("mark_bill_paid", {"entry_id": late_entry, "occurrence_date": "2026-12-25"}, [late_billed],
+         "transaction_date"),
+    ):
+        pin_clock(monkeypatch, datetime(2026, 12, 31, 15, 55))
+        args = {"request_id": rid(), **args}
+        first = recorded(mcp_client, token, name, args)
+        assert first["transaction"]["transaction_date"] == "2026-12-31T00:00:00Z", name
+        after_first = state(sw_client, sw_db, me, accounts, [late_entry], [me["id"]])
+        assert len(after_first["rows"]) == 1, name
+        pin_clock(monkeypatch, datetime(2026, 12, 31, 16, 5))
+        _, message = failure(mcp_client, token, name, args)
+        assert message == OTHER_INPUT, name
+        assert state(sw_client, sw_db, me, accounts, [late_entry], [me["id"]]) == after_first
+        again = recorded(mcp_client, token, name, {**args, date_key: "2026-12-31"})
+        assert again == first, name
+        assert state(sw_client, sw_db, me, accounts, [late_entry], [me["id"]]) == after_first
 
 
 def test_same_request_id_with_other_input_is_refused(mcp_client, mcp_on, sw_client, sw_db, sw_people):
@@ -458,8 +484,19 @@ def test_same_request_id_with_other_input_is_refused(mcp_client, mcp_on, sw_clie
     assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
 
 
-def test_replay_honors_current_route_access(mcp_client, mcp_on, sw_client, sw_db, sw):
+def test_replay_honors_current_route_access(mcp_client, mcp_on, sw_client, sw_db, sw, monkeypatch):
+    from app.mcp_server import write_tools
     from app.models.account_share import AccountShare
+
+    posted = []
+    real_post = write_tools.post_route
+
+    async def recording(client, jwt, path, body, key):
+        response = await real_post(client, jwt, path, body, key)
+        posted.append((path, key, response.status_code))
+        return response
+
+    monkeypatch.setattr(write_tools, "post_route", recording)
 
     a, b, d = sw["a"], sw["b"], sw["d"]
     joint, the_card = sw["joint"], sw["a_card"]
@@ -479,8 +516,11 @@ def test_replay_honors_current_route_access(mcp_client, mcp_on, sw_client, sw_db
         downgrade(share_id, role)
         before = state(sw_client, sw_db, a, accounts, [entry], [who["id"]])
         before_d = balance(sw_client, d, d_bank)
+        posted.clear()
         _, message = failure(mcp_client, token, name, args)
         assert message == detail, name
+        # the refusal is the keyed route's: one POST, with the request_id as its key
+        assert posted == [(f"{API}{path}", args["request_id"], 404)], name
         # the route itself, sent the same key and body, refuses the same way
         r = direct(sw_client, who, path, body, args["request_id"])
         assert (r.status_code, r.json()) == (404, {"detail": detail}), name
@@ -707,9 +747,11 @@ def test_possible_duplicate_blocks_until_allowed(mcp_client, mcp_on, sw_client, 
     joint = sw["joint"]
     seeded = post_txn(sw_client, a, joint, 321, "2026-12-31T16:00:00")
     assert route_row(sw_client, b, seeded["id"])["view"] == "shared_full"
+    before = state(sw_client, sw_db, a, [joint], (), [b["id"]])
     hit = held(mcp_client, writer(sw_db, b), "add_transaction", {
         "request_id": rid(), "account_id": joint, "transaction_type": "debit", "amount": "321"})
     assert hit["transaction"] == exp_row(route_row(sw_client, b, seeded["id"]))
+    assert state(sw_client, sw_db, a, [joint], (), [b["id"]]) == before
     sw_share(sw_db, sw["a_card"], d["id"], "admin", a["id"])
     paid = post_txn(sw_client, a, joint, 654, "2026-12-31T16:00:00", kind="transfer",
                     transfer_from_account_id=joint, transfer_to_account_id=sw["a_card"])
@@ -895,7 +937,8 @@ def test_tools_list_shows_exactly_the_eight_tools(mcp_client, mcp_on, sw_db, sw_
 # ---- AC8 ---------------------------------------------------------------------------------------
 
 
-def test_add_transaction_refuses_a_transfer_into_a_card_or_loan(mcp_client, mcp_on, sw_client, sw_db, sw):
+def test_add_transaction_refuses_a_transfer_into_a_card_or_loan(mcp_client, mcp_on, sw_client, sw_db, sw,
+                                                                inner):
     a, s = sw["a"], sw["s"]
     source = sw["a_private"]
     s_card = card(sw_client, s, "Sam card")
@@ -907,10 +950,13 @@ def test_add_transaction_refuses_a_transfer_into_a_card_or_loan(mcp_client, mcp_
         post_txn(sw_client, a, source, float(value))
         before = state(sw_client, sw_db, a, accounts, (), [a["id"]])
         for extra in ({}, {"allow_duplicate": True}):
+            inner.clear()
             _, message = failure(mcp_client, token, "add_transaction", {
                 "request_id": rid(), "account_id": source, "transaction_type": "transfer",
                 "amount": value, "transfer_to_account_id": destination, **extra})
             assert message == refusal, (destination, extra)
+            # refused before any transaction list is read, and nothing is posted
+            assert inner == [], (destination, extra)
         assert state(sw_client, sw_db, a, accounts, (), [a["id"]]) == before
     # a destination the caller cannot see: the same answer as an id that does not exist
     before = state(sw_client, sw_db, a, accounts, (), [a["id"]])
@@ -1105,7 +1151,17 @@ def test_mark_bill_paid_advertises_only_the_contract_arguments(mcp_client, mcp_o
 
 
 def test_mark_bill_paid_cannot_use_unadvertised_route_options(mcp_client, mcp_on, sw_client, sw_db,
-                                                             sw_people, inner):
+                                                             sw_people, inner, monkeypatch):
+    from app.mcp_server import write_tools
+
+    bodies = []
+    real_post = write_tools.post_route
+
+    async def recording(client, jwt, path, body, key):
+        bodies.append(json.loads(json.dumps(body)))
+        return await real_post(client, jwt, path, body, key)
+
+    monkeypatch.setattr(write_tools, "post_route", recording)
     me = sw_people("Hidden", "Options")
     token = writer(sw_db, me)
     the_card, elsewhere = card(sw_client, me), bank(sw_client, me, "Elsewhere")
@@ -1116,6 +1172,8 @@ def test_mark_bill_paid_cannot_use_unadvertised_route_options(mcp_client, mcp_on
         "request_id": rid(), "entry_id": entry, "occurrence_date": "2026-12-25", **extras})
     posts = [path for method, path in inner if method == "POST"]
     assert posts == [f"{API}/budget-entries/{entry}/materialize"]
+    # only the contract's arguments reach the route
+    assert bodies == [{"occurrence_date": "2026-12-25T00:00:00", "transaction_date": MIDNIGHT}]
     (row,) = rows_touching(sw_db, the_card, elsewhere)
     txn = route_row(sw_client, me, row)
     # the entry's own account, posted, no fee, and the schedule advanced
@@ -1174,9 +1232,11 @@ def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_cli
     paid = recorded(mcp_client, token, "pay_card", {
         "request_id": rid(), "account_id": the_card, "from_account_id": payer, "amount": "99.9"})
     assert paid["transaction"]["amount"] == "99.90"
-    marked = recorded(mcp_client, token, "mark_bill_paid", {
+    r, _, marked = tool(mcp_client, token, "mark_bill_paid", {
         "request_id": rid(), "entry_id": bill(sw_client, me, billed, 1200.5), "occurrence_date": "2026-12-25"})
+    assert marked["status"] == "recorded"
     assert marked["transaction"]["amount"] == "1200.50"
+    assert len(_wire_result(r)) < LIMIT
     hit = held(mcp_client, token, "add_transaction", {
         "request_id": rid(), "account_id": spend, "transaction_type": "debit", "amount": "450.10"})
     assert hit["transaction"]["amount"] == "450.10"
