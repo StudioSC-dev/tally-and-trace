@@ -33,6 +33,7 @@ result stays under ``tools.RESULT_LIMIT`` UTF-8 bytes: a description too long fo
 the answer carries ``truncated``. Nothing here logs, and no error text is built from the request.
 """
 import contextlib
+import math
 import re
 import uuid
 from dataclasses import dataclass
@@ -53,7 +54,8 @@ from app.core.time import manila_day, manila_today, utc_now
 from app.mcp_server import read_tools, signin, tools
 from app.models.account import Account, AccountType
 from app.models.idempotency_key import IdempotencyKey
-from app.models.user import User
+from app.models.transaction import TransactionType
+from app.models.user import CurrencyType, User
 
 TRANSACTIONS_PATH = f"{settings.API_V1_STR}/transactions/"
 ACCOUNTS_PATH = f"{settings.API_V1_STR}/accounts/"
@@ -422,44 +424,83 @@ async def write(inner: Inner, path: str, body: dict, key: uuid.UUID, *, bill: bo
 # ---- the duplicate check ----------------------------------------------------------------------
 
 
-def _stamp(value: str) -> datetime:
-    stamp = datetime.fromisoformat(value)
+class Unreadable(Exception):
+    """A lookup row the matcher cannot judge: the whole lookup fails."""
+
+
+def _integer(value: Any) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise Unreadable()
+    return value
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise Unreadable()
+    return value
+
+
+def _stamp(value: Any) -> datetime:
+    """A route timestamp as an aware UTC instant (a naive one is UTC, as stored)."""
+    stamp = datetime.fromisoformat(_text(value))
     return stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=timezone.utc)
 
 
-def _same_amount(row: dict, value: Decimal) -> bool:
-    return tools.money(row["amount"], row["currency"]) == tools.money(value, row["currency"])
+@dataclass(frozen=True)
+class Candidate:
+    """A ``full`` or ``shared_full`` lookup row, parsed: exactly the values the matcher uses,
+    and the route row itself for the answer."""
+    row: dict
+    account_id: int
+    transaction_type: TransactionType
+    transfer_to_account_id: Optional[int]
+    amount: str  # at the row currency's precision (``tools.money``)
+    currency: str
+    day: date  # the Manila day of ``transaction_date``
+    created_at: datetime  # aware UTC
 
 
-def _usable(row: Any) -> bool:
-    """Whether a lookup row is one the matcher can judge: a known view, and for a ``full`` or
-    ``shared_full`` row every field the matcher reads, with the route's types. ``limited`` rows
-    are skipped, so only their view is checked."""
+TRANSACTION_TYPES = {kind.value: kind for kind in TransactionType}
+CURRENCIES = frozenset(currency.value for currency in CurrencyType)
+
+
+def parse_row(row: Any) -> Optional[Candidate]:
+    """A lookup row as a ``Candidate``; None for a ``limited`` row, which carries none of the
+    values the matcher uses and is skipped. Anything else that is not a fully readable row of
+    the route raises ``Unreadable``."""
     if not isinstance(row, dict) or row.get("view") not in KNOWN_VIEWS:
-        return False
+        raise Unreadable()
     if row["view"] == "limited":
-        return True
-
-    def number(value: Any) -> bool:
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-    return (isinstance(row.get("account_id"), int) and not isinstance(row.get("account_id"), bool)
-            and isinstance(row.get("transaction_type"), str)
-            and "transfer_to_account_id" in row
-            and (row["transfer_to_account_id"] is None or (isinstance(row["transfer_to_account_id"], int)
-                                                           and not isinstance(row["transfer_to_account_id"], bool)))
-            and number(row.get("amount")) and isinstance(row.get("currency"), str)
-            and isinstance(row.get("transaction_date"), str) and isinstance(row.get("created_at"), str))
+        return None
+    try:
+        kind = TRANSACTION_TYPES.get(_text(row.get("transaction_type")))
+        currency = _text(row.get("currency"))
+        raw = row.get("amount")
+        if kind is None or currency not in CURRENCIES or "transfer_to_account_id" not in row:
+            raise Unreadable()
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw):
+            raise Unreadable()
+        destination = row["transfer_to_account_id"]
+        return Candidate(
+            row=row, account_id=_integer(row.get("account_id")), transaction_type=kind,
+            transfer_to_account_id=None if destination is None else _integer(destination),
+            amount=tools.money(raw, currency), currency=currency,
+            day=manila_day(_stamp(row.get("transaction_date"))), created_at=_stamp(row.get("created_at")))
+    except (ValueError, TypeError, ArithmeticError) as exc:
+        raise Unreadable() from exc
 
 
 async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decimal,
-                         matches: Callable[[dict], bool]):
-    """``(row, failed)``: the first recent ``full`` or ``shared_full`` row on ``account_id`` that
-    ``matches`` with an equal amount on Manila day ``day``, reading every page of the window."""
+                         matches: Callable[[Candidate], bool]):
+    """``(row, failed)``. Every page of the window is read and every row parsed (``parse_row``)
+    before any match is returned: one unreadable row anywhere fails the whole lookup. Then the
+    first ``full`` or ``shared_full`` row that ``matches``, with an equal amount at its
+    currency's precision, on Manila day ``day``, created in the last 10 minutes."""
     # A Manila day as stored (naive UTC): 16:00 the day before to 15:59:59.999999 that day.
     start = datetime.combine(day - timedelta(days=1), time(16))
     end = datetime.combine(day, time(15, 59, 59, 999999))
     cutoff = utc_now() - DUPLICATE_WINDOW
+    candidates: list = []
     offset = 0
     while True:
         params = [("account_ids", account_id), ("start_date", start.isoformat()),
@@ -472,25 +513,30 @@ async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decima
             return None, True
         try:
             body = response.json()
-            items, more = body["items"], body["has_more"]
+            if not isinstance(body, dict):
+                return None, True
+            items, more = body.get("items"), body.get("has_more")
             # Anything but a page of rows is a failed lookup: it fails closed.
-            if (not isinstance(items, list) or not all(_usable(row) for row in items)
-                    or not isinstance(more, bool) or (more and not items)):
+            if not isinstance(items, list) or not isinstance(more, bool) or (more and not items):
                 return None, True
             for row in items:
-                if (row.get("view") in FULL_VIEWS and matches(row) and _same_amount(row, value)
-                        and manila_day(datetime.fromisoformat(row["transaction_date"])) == day
-                        and _stamp(row["created_at"]) >= cutoff):
-                    return row, False
-        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+                candidate = parse_row(row)
+                if candidate is not None:
+                    candidates.append(candidate)
+        except (Unreadable, ValueError):
             return None, True
         if not more:
-            return None, False
+            break
         offset += len(items)
+    for candidate in candidates:
+        if (matches(candidate) and candidate.amount == tools.money(value, candidate.currency)
+                and candidate.day == day and candidate.created_at >= cutoff):
+            return candidate.row, False
+    return None, False
 
 
 async def held_back(inner: Inner, key: uuid.UUID, account_id: int, day: date, value: Decimal,
-                    matches: Callable[[dict], bool]) -> Optional[CallToolResult]:
+                    matches: Callable[[Candidate], bool]) -> Optional[CallToolResult]:
     """``possible_duplicate``, or a lookup failure, as the answer; None to go on to the route."""
     row, failed = await find_duplicate(inner, account_id, day, value, matches)
     if failed:
@@ -581,7 +627,7 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
                     return read_tools.error(denied_access)
                 if not allow_duplicate:
                     hit = await held_back(inner, key, account_id, day, value,
-                                          lambda row: row.get("account_id") == account_id)
+                                          lambda row: row.account_id == account_id)
                     if hit is not None:
                         return hit
         except Exception:  # a database error can carry bound values: show none of it
@@ -623,8 +669,8 @@ async def pay_card(ctx: Context, app, request_id: str, account_id: int, from_acc
                     # A card payment row is a transfer into the card; its amount is the paying side.
                     hit = await held_back(
                         inner, key, account_id, day, value,
-                        lambda row: (row.get("transaction_type") == "transfer"
-                                     and row.get("transfer_to_account_id") == account_id))
+                        lambda row: (row.transaction_type is TransactionType.TRANSFER
+                                     and row.transfer_to_account_id == account_id))
                     if hit is not None:
                         return hit
         except Exception:  # a database error can carry bound values: show none of it

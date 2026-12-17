@@ -1384,9 +1384,25 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
                 "created_at": datetime.now(timezone.utc).isoformat()}
     def page(body):
         async def answer(client, jwt, params):
-            return httpx.Response(200, json=body)
+            # json.dumps writes NaN and Infinity as the tokens JSON parsers read back
+            return httpx.Response(200, content=json.dumps(body).encode())
         answer.__name__ = json.dumps(body)
         return answer
+
+    def pages(*bodies):
+        """One body per page: the page at offset n is the one after n rows."""
+        async def answer(client, jwt, params):
+            offset, seen = dict(params)["offset"], 0
+            for body in bodies:
+                if seen == offset:
+                    return httpx.Response(200, content=json.dumps(body).encode())
+                seen += len(body["items"])
+            raise AssertionError("no page at that offset")
+        answer.__name__ = json.dumps(bodies)
+        return answer
+
+    def one(**changes):
+        return page({"items": [{**seen_row, **changes}], "total": 1, "has_more": False})
 
     shaped = [page({"items": {}, "total": 0, "has_more": False}),
               page({"items": [1], "total": 1, "has_more": False}),
@@ -1397,7 +1413,19 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
               page({"items": [{}], "total": 1, "has_more": False}),
               page({"items": [{**seen_row, "view": "partial"}], "total": 1, "has_more": False}),
               page({"items": [{k: v for k, v in seen_row.items() if k != "account_id"}], "total": 1,
-                    "has_more": False})]
+                    "has_more": False}),
+              # a full row any value of which the matcher cannot read fails the whole lookup,
+              # whether or not it would have matched
+              one(transaction_type="refund"),
+              one(created_at="not a time", amount=6.0),
+              one(transaction_date="31/12/2026"),
+              one(amount="5"),
+              one(amount=float("nan")),
+              one(amount=float("inf")),
+              one(currency="XYZ"),
+              # a clean first page (no match on it) and a bad row on the second
+              pages({"items": [{**seen_row, "amount": 999.0}], "total": 2, "has_more": True},
+                    {"items": [{**seen_row, "transaction_type": "refund"}], "total": 2, "has_more": False})]
     for broken_list in (failing, raising, garbled, *shaped):
         monkeypatch.setattr(write_tools, "list_page", broken_list)
         for name, args in (
