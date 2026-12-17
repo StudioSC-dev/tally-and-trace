@@ -40,6 +40,19 @@ class Failed(Exception):
     """Refused or failed after connecting; nothing was written (exit 1)."""
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse, except that a refusal never echoes an argument's value (a token pasted
+    into the wrong place): it names the option, or says the arguments were unrecognised."""
+
+    def error(self, message):
+        if message.startswith("argument "):
+            message = message.split(":", 1)[0] + ": missing or invalid value"
+        elif message.startswith("unrecognized arguments"):
+            message = "unrecognised arguments"
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\n")
+
+
 def _bootstrap_module():
     backend = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     if backend not in sys.path:
@@ -50,10 +63,10 @@ def _bootstrap_module():
 
 
 def _parser() -> argparse.ArgumentParser:
-    target = argparse.ArgumentParser(add_help=False)
+    target = _Parser(add_help=False)
     target.add_argument("--expect-host", required=True)
     target.add_argument("--expect-db", required=True)
-    parser = argparse.ArgumentParser(description="Issue, list and revoke MCP API tokens")
+    parser = _Parser(description="Issue, list and revoke MCP API tokens")
     sub = parser.add_subparsers(dest="command", required=True)
     issue = sub.add_parser("issue", parents=[target], help="issue a token to a new file")
     issue.add_argument("--user-email", required=True)

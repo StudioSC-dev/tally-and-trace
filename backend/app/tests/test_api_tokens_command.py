@@ -34,6 +34,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 SCRIPT = str(BACKEND_DIR / "scripts" / "api_tokens.py")
 TOKEN_SHAPE = re.compile(r"tt_[A-Za-z0-9_-]{43}")
 JWT_SHAPE = re.compile(r"eyJ[A-Za-z0-9_-]+\.")
+MADE_UP = "tt_" + "M" * 43  # token-shaped, never issued
 
 # Runs the command's main() with one fault injected (API_TOKENS_FAULT), as the script does.
 DRIVER = """
@@ -437,6 +438,11 @@ def test_commands_keep_credentials_out_of_stdout_and_stderr(sw_people, sw_db, tm
         issue(user["email"], tmp_path / "f.txt", fault="write"),      # failed write
         issue(user["email"], tmp_path / "g.txt", fault="commit"),     # failed commit
         run("list", "--expect-host", "elsewhere", "--expect-db", "x"),  # refused target
+        # parser refusals: a made-up token pasted in the wrong place is not echoed
+        run("revoke", *_target(), "--id", MADE_UP),
+        run("list", *_target(), MADE_UP),
+        issue(user["email"], tmp_path / "h.txt", scopes=MADE_UP),
     ]
-    assert [r.returncode for r in runs] == [0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 2]
-    _no_credentials(_outputs(*runs), *values)
+    assert [r.returncode for r in runs] == [0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 2, 1, 1, 2, 2, 2, 2]
+    assert "--id" in runs[-3].stderr and "unrecognised arguments" in runs[-2].stderr
+    _no_credentials(_outputs(*runs), *values, MADE_UP)
