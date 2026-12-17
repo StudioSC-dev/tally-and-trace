@@ -142,12 +142,14 @@ import { hasRowMark } from '../bankLogo/banks'
  * transactions (`is_posted=false`, so a posted one leaves the list and the badge, STU-917),
  * soonest first, and the occurrences of entries no other tab lists (`plan=none`), as compact
  * rows; "Subscriptions" holds the open-ended subscriptions (`plan_kind` `subscription`):
- * missed, today's and overdue rows from the snapshot and the same window's occurrences, card rows with the owner's credit check; "Installments" holds one row per
- * active installment plan with its next charge and "N of M left". A transaction row opens the
- * page's action modal; every recurring action opens this card's dialogs. Each windowed tab
- * reads `currentData` for arguments built from `today`, and the snapshot and the plans must be
- * for that day (`freshFor`), so a new Manila day reads "…" until its data lands. Every panel shell stays mounted; only the selected panel of an
- * open card has content. The tab and each tab's page are component state only.
+ * missed, today's and overdue rows from the snapshot and the same window's occurrences, card
+ * rows with the owner's credit check; "Installments" holds one row per active installment plan
+ * with its next charge and "N of M left". A transaction row opens the page's action modal;
+ * every recurring action opens this card's dialogs. Each windowed tab reads `currentData` for
+ * arguments built from `today`, and the snapshot and the plans must be for that day
+ * (`freshFor`), so a new Manila day reads "…" until its data lands. Every panel shell stays
+ * mounted; only the selected panel of an open card has content. The tab and each tab's page are
+ * component state only.
  */
 
 const WINDOW_DAYS = 30
