@@ -47,6 +47,13 @@ services:
       # same value is the JOB_TOKEN GitHub secret. Unset = endpoint returns 404.
       - key: JOB_TOKEN
         sync: false
+      # MCP connector for Claude (STU-918). Values live only in Render. Off unless
+      # MCP_ENABLED is true; MCP_STUB_TOKEN is the temporary bearer token PR 0
+      # signs in with (removed by STU-198).
+      - key: MCP_ENABLED
+        sync: false
+      - key: MCP_STUB_TOKEN
+        sync: false
 
   # ── Frontend: Vite React SPA ──────────────────────────────────────────────────
   - type: web

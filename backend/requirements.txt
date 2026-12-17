@@ -19,4 +19,5 @@ Pillow>=10.1.0
 resend>=2.19.0
 sentry-sdk[fastapi]>=2.20.0,<3
 holidays==0.108
+mcp==2.3.0
 
