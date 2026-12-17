@@ -1,32 +1,42 @@
-"""The ASGI gate in front of the SDK's Streamable HTTP app (STU-918).
+"""The ASGI gate in front of the SDK's Streamable HTTP app (STU-918, STU-198).
 
 Every request under ``/mcp`` passes these checks, in order, before the SDK sees it:
 
 1. ``MCP_ENABLED`` (read on every request): false is a 404, whatever the headers.
-2. The bearer token against ``MCP_STUB_TOKEN`` in constant time. No match, no
-   header, or an unset or empty setting: a 401 with ``WWW-Authenticate: Bearer`` and
-   the same body every time.
-3. Host and Origin against the allowlists (DNS-rebinding protection). A request
-   with no Origin is accepted. The SDK repeats these checks; this copy exists so
-   that a refused Host or Origin is logged here, redacted, and never by the SDK.
+2. The bearer token. One ``Authorization: Bearer <value>`` header whose value is ASCII
+   ``b64token`` (RFC 6750) and has the API token's shape is looked up by its SHA-256
+   hash (``signin.authenticate``, in a worker thread, with a session it closes before
+   returning). No header, a malformed value, an unknown, expired or revoked token, or
+   a token whose user is inactive: a 401 with ``WWW-Authenticate: Bearer`` and the same
+   body every time. A failed lookup is a 503 with a fixed body and one fixed log line.
+3. Host and Origin against the allowlists (DNS-rebinding protection). A request with
+   no Origin header is accepted; an empty or repeated one is not. The SDK repeats these
+   checks; this copy exists so that a refused Host or Origin is logged here, as a label,
+   and never by the SDK.
 4. The path must be exactly ``/mcp`` (no redirect to ``/mcp/``); anything below it is a 404.
 
-Each refusal in 2 and 3 writes one log line with the status, reason, Host and
-Origin. A Host or Origin that contains the token or the Authorization value is
-logged as ``[redacted]``. Nothing here logs the Authorization header.
+Only then is ``last_used_at`` written (at most once every 10 minutes per token, in a
+session of its own, closed before the SDK runs), and the request handed to the SDK with
+the signed-in ``Principal`` in its scope (``signin.PRINCIPAL_KEY``), where a tool finds it.
+
+Each refusal in 2 and 3 writes one log line with the status, reason, Host and Origin.
+Host and Origin appear only as the allowlist entry they match, or as a fixed label
+(``absent``, ``not_allowed``, and for Origin ``malformed`` when empty or repeated); no
+request text is logged. Nothing here logs the Authorization header, a token or a hash.
 """
 import contextlib
-import hmac
 import logging
 import re
 from typing import Optional
 
+import anyio.to_thread
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from app.core.config import settings
+from app.mcp_server import signin, tokens
 from app.mcp_server.server import build_mcp_server
 
 logger = logging.getLogger(__name__)
@@ -34,7 +44,6 @@ logger = logging.getLogger(__name__)
 MCP_PATH = "/mcp"
 # RFC 6750 section 2.1: b64token. ASCII only, so a Latin-1 decoded byte never matches.
 _B64TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
-REDACTED = "[redacted]"
 
 
 def _not_found() -> JSONResponse:
@@ -59,6 +68,8 @@ def _listed(value: Optional[str], allowed: list) -> bool:
 class McpGateway:
     def __init__(self) -> None:
         self.manager = None
+        # The FastAPI app the tools call in-process; set by ``install``.
+        self.app = None
         self._hosts: list = []
         self._origins: list = []
 
@@ -67,7 +78,7 @@ class McpGateway:
         """Start the SDK's session manager for one run of the app's lifespan."""
         hosts = settings.MCP_ALLOWED_HOSTS
         origins = settings.MCP_ALLOWED_ORIGINS
-        server = build_mcp_server()
+        server = build_mcp_server(lambda: self.app)
         server.streamable_http_app(
             streamable_http_path=MCP_PATH,
             json_response=True,
@@ -101,14 +112,18 @@ class McpGateway:
         authorization = headers.getlist("authorization")
         host = headers.get("host")
         origins = headers.getlist("origin")
-        origin = ", ".join(origins) if origins else None
 
-        refusal = self._check_token(authorization)
+        try:
+            principal, refusal = await self._check_token(authorization)
+        except Exception:  # a driver error can carry the bound hash: log nothing of it
+            logger.warning("mcp sign-in unavailable: the token lookup failed")
+            await JSONResponse({"detail": "Service Unavailable"}, status_code=503)(scope, receive, send)
+            return
         if refusal is None:
             refusal = self._check_host_and_origin(host, origins)
         if refusal is not None:
             status, reason, response = refusal
-            self._log_refusal(status, reason, host, origin, authorization)
+            self._log_refusal(status, reason, host, origins)
             await response(scope, receive, send)
             return
 
@@ -118,22 +133,27 @@ class McpGateway:
         if self.manager is None:
             await JSONResponse({"detail": "Service Unavailable"}, status_code=503)(scope, receive, send)
             return
+        if principal.touch_due:
+            try:
+                await anyio.to_thread.run_sync(signin.record_use, principal.token_id)
+            except Exception:  # the call goes on; a driver error can carry the DSN or bound values
+                logger.warning("mcp last_used_at not written")
+        scope[signin.PRINCIPAL_KEY] = principal
         await self.manager.handle_request(scope, receive, send)
 
     @staticmethod
-    def _check_token(authorization: list):
-        configured = settings.MCP_STUB_TOKEN
-        # An unset, empty or malformed token can never authenticate (fail closed).
-        if not configured or not _B64TOKEN.fullmatch(configured):
-            return 401, "token_not_configured", _unauthorized()
+    async def _check_token(authorization: list):
+        """``(principal, None)`` when signed in, else ``(None, (status, reason, response))``."""
         if len(authorization) != 1:
-            return 401, "missing_credentials" if not authorization else "invalid_credentials", _unauthorized()
+            reason = "missing_credentials" if not authorization else "invalid_credentials"
+            return None, (401, reason, _unauthorized())
         scheme, _, value = authorization[0].partition(" ")
-        if scheme.lower() != "bearer" or not _B64TOKEN.fullmatch(value):
-            return 401, "invalid_credentials", _unauthorized()
-        if not hmac.compare_digest(value.encode("utf-8"), configured.encode("utf-8")):
-            return 401, "invalid_token", _unauthorized()
-        return None
+        if scheme.lower() != "bearer" or not _B64TOKEN.fullmatch(value) or not tokens.well_formed(value):
+            return None, (401, "invalid_credentials", _unauthorized())
+        principal, reason = await anyio.to_thread.run_sync(signin.authenticate, value)
+        if principal is None:
+            return None, (401, reason, _unauthorized())
+        return principal, None
 
     def _check_host_and_origin(self, host: Optional[str], origins: list):
         if not _listed(host, self._hosts):
@@ -144,22 +164,23 @@ class McpGateway:
             return 403, "origin_not_allowed", JSONResponse({"detail": "Invalid Origin header"}, status_code=403)
         return None
 
-    @staticmethod
-    def _log_refusal(status: int, reason: str, host: Optional[str], origin: Optional[str], authorization: list) -> None:
-        secrets_ = [s for s in (settings.MCP_STUB_TOKEN, *authorization) if s]
-        for header in authorization:
-            _, _, credential = header.partition(" ")
-            if credential:
-                secrets_.append(credential)
+    def _log_refusal(self, status: int, reason: str, host: Optional[str], origins: list) -> None:
+        """Host and Origin are logged only as an allowlist entry or a fixed label: never
+        request text, which can hold anything (a token, a JWT, a password)."""
 
-        def shown(value: Optional[str]) -> str:
-            if value is None:
-                return "-"
-            if any(s in value for s in secrets_):
-                return REDACTED
-            return repr(value)
+        def shown(value: Optional[str], allowed: list) -> str:
+            if not value:
+                return "absent"
+            entry = next((a for a in allowed if _listed(value, [a])), None)
+            return repr(entry) if entry is not None else "not_allowed"
 
+        if not origins:
+            origin = "absent"
+        elif len(origins) != 1 or not origins[0]:
+            origin = "malformed"
+        else:
+            origin = shown(origins[0], self._origins)
         logger.warning(
             "mcp request refused: status=%s reason=%s host=%s origin=%s",
-            status, reason, shown(host), shown(origin),
+            status, reason, shown(host, self._hosts), origin,
         )

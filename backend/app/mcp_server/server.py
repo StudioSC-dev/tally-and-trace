@@ -1,31 +1,29 @@
-"""The MCP server behind ``/mcp`` (STU-918): one tool, ``ping``.
+"""The MCP server behind ``/mcp`` (STU-918, STU-198): one tool, ``list_accounts``.
 
 ``build_mcp_server`` makes a fresh server on every call. The SDK's session manager
 can be run only once per instance, and the app's lifespan runs once per process
-start (many times in a test process), so each run builds its own.
+start (many times in a test process), so each run builds its own. ``get_app``
+returns the FastAPI app the tools call in-process.
 """
-from mcp.server.mcpserver import MCPServer
-from mcp_types import ToolAnnotations
+from typing import Callable
 
-PING_REPLY = "connected"
+from mcp.server.mcpserver import Context, MCPServer
+from mcp_types import CallToolResult, ToolAnnotations
 
-
-def ping_handler() -> str:
-    """What ``ping`` answers. Reads nothing and returns no user data."""
-    return PING_REPLY
+from app.mcp_server import tools
 
 
-def _ping() -> str:
-    # Looked up on every call so the handler can be swapped (a test counts the calls).
-    return ping_handler()
-
-
-def build_mcp_server() -> MCPServer:
+def build_mcp_server(get_app: Callable) -> MCPServer:
     server = MCPServer("tally-and-trace")
+
+    async def list_accounts(ctx: Context) -> CallToolResult:
+        # Looked up on every call so a test can wrap the tool.
+        return await tools.list_accounts(ctx, get_app())
+
     server.add_tool(
-        _ping,
-        name="ping",
-        description="Check that the connector is signed in. Returns the text 'connected'.",
+        list_accounts,
+        name="list_accounts",
+        description=tools.LIST_ACCOUNTS_DESCRIPTION,
         annotations=ToolAnnotations(readOnlyHint=True),
         structured_output=False,
     )

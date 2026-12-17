@@ -9,6 +9,7 @@ from app.models.budget_period import BudgetPeriod as BudgetPeriod
 from app.models.budget_entry import BudgetEntry as BudgetEntry, BudgetEntryType as BudgetEntryType
 from app.models.email_token import EmailToken as EmailToken, EmailTokenType as EmailTokenType
 from app.models.refresh_token import RefreshToken as RefreshToken
+from app.models.api_token import ApiToken as ApiToken
 from app.models.wishlist_item import WishlistItem as WishlistItem, WishlistPriority as WishlistPriority
 from app.models.demo_state import DemoState as DemoState
 from app.models.tag import Tag as Tag
