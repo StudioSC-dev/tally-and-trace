@@ -70,10 +70,12 @@ CARD_REFUSED = "A transfer into a credit card can't be recorded here: use pay_ca
 LOAN_REFUSED = "Loan payments are not available from Claude."
 # The route's answer to a stored key sent with another body (``core/idempotency.py``).
 KEY_REUSED = "This Idempotency-Key was already used for a different request"
-OTHER_INPUT = (
-    "This request_id was already used with other arguments, so nothing was recorded. If this "
-    "retries an earlier call, send the same request_id with that call's arguments and give its "
-    "date explicitly; do not switch to a new request_id for the same purchase.")
+# Added after the route's message when the route refuses a stored key sent with another body.
+RETRY_ADVICE = (
+    "Nothing was recorded. If this retries an earlier call, send the same request_id with that "
+    "call's arguments and give its date explicitly; do not switch to a new request_id for the "
+    "same purchase.")
+OTHER_INPUT = f"{KEY_REUSED}. {RETRY_ADVICE}"
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
                  "recorded. Try again.")
 UNREADABLE = ("The request was sent, but its answer could not be read. Call again with the "
@@ -362,7 +364,7 @@ def route_failed(response: httpx.Response) -> CallToolResult:
     except (ValueError, AttributeError):
         detail = None
     if response.status_code == 422 and detail == KEY_REUSED:
-        return read_tools.error(OTHER_INPUT)
+        return read_tools.error(f"{detail}. {RETRY_ADVICE}")
     return read_tools.route_error(response)
 
 

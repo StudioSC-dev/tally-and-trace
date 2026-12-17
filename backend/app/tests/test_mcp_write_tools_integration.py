@@ -40,9 +40,9 @@ NOT_WRITE = "This token cannot write."
 CARD_REFUSED = "A transfer into a credit card can't be recorded here: use pay_card to pay a card."
 LOAN_REFUSED = "Loan payments are not available from Claude."
 OTHER_INPUT = (
-    "This request_id was already used with other arguments, so nothing was recorded. If this "
-    "retries an earlier call, send the same request_id with that call's arguments and give its "
-    "date explicitly; do not switch to a new request_id for the same purchase.")
+    "This Idempotency-Key was already used for a different request. Nothing was recorded. If "
+    "this retries an earlier call, send the same request_id with that call's arguments and give "
+    "its date explicitly; do not switch to a new request_id for the same purchase.")
 AMOUNT_INVALID = ("{} must be a decimal number greater than 0 with at most 13 digits before the "
                   "point and 2 after it, such as \"450.10\".")
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
@@ -803,6 +803,7 @@ def test_write_where_the_user_cannot_edit_is_refused(mcp_client, mcp_on, sw_clie
     assert route_row(sw_client, v, paid)["view"] == "full"
     s_bank = sw["s_bank"]
     accounts = [joint, the_card, sw["a_private"]]
+    theirs = sw_post(sw_client, a, "/categories/", {"name": "Not yours", "kind": "expense"})["id"]
     for who, payer in ((v, joint), (s, s_bank)):
         token = writer(sw_db, who)
         before = state(sw_client, sw_db, a, accounts, [entry], [who["id"]])
@@ -821,6 +822,15 @@ def test_write_where_the_user_cannot_edit_is_refused(mcp_client, mcp_on, sw_clie
             assert r.status_code == 404, (name, r.text)
             _, message = failure(mcp_client, token, name, {"request_id": rid(), **args})
             assert message == r.json()["detail"], name
+        # no edit access and another user's category: the access check answers first
+        r = sw_client.post(f"{API}/transactions/", json={
+            "account_id": joint, "transaction_type": "debit", "amount": 450.1, "transaction_date": MIDNIGHT,
+            "category_id": theirs}, headers=who["headers"])
+        assert r.status_code == 404
+        _, message = failure(mcp_client, token, "add_transaction", {
+            "request_id": rid(), "account_id": joint, "transaction_type": "debit", "amount": "450.10",
+            "category_id": theirs})
+        assert message == "Account not found"
         assert state(sw_client, sw_db, a, accounts, [entry], [who["id"]]) == before
         assert balance(sw_client, s, s_bank) == before_s
 
