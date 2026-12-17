@@ -137,6 +137,10 @@ def test_api_tokens_table_enforces_ownership_and_unique_hashes():
                     "INSERT INTO users (email, password_hash, first_name, last_name, is_active) "
                     "VALUES (:e, 'x', 'Tok', 'Owner', true) RETURNING id"),
                     {"e": f"tok-{os.urandom(4).hex()}@example.com"}).scalar()
+                other_user = c.execute(text(
+                    "INSERT INTO users (email, password_hash, first_name, last_name, is_active) "
+                    "VALUES (:e, 'x', 'Tok', 'Other', true) RETURNING id"),
+                    {"e": f"tok-{os.urandom(4).hex()}@example.com"}).scalar()
                 missing_user = c.execute(text("SELECT COALESCE(MAX(id), 0) + 1000 FROM users")).scalar()
 
                 def insert(uid, token_hash, scopes="read"):
@@ -157,6 +161,7 @@ def test_api_tokens_table_enforces_ownership_and_unique_hashes():
                 assert c.execute(text("SELECT count(*) FROM api_tokens WHERE user_id = :u"),
                                  {"u": user_id}).scalar() == 2
                 refused(UNIQUE, user_id, _sha("tt_one"))           # a duplicate hash
+                refused(UNIQUE, other_user, _sha("tt_one"))        # the same hash, another user
                 refused(NOT_NULL, None, _sha("tt_three"))          # no user
                 refused(FOREIGN_KEY, missing_user, _sha("tt_four"))  # a user that does not exist
                 refused(CHECK, user_id, _sha("tt_five"), "write")  # an unsupported scope set
