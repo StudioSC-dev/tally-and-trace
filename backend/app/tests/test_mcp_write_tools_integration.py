@@ -46,10 +46,12 @@ OTHER_INPUT = (
     "its date explicitly; do not switch to a new request_id for the same purchase.")
 AMOUNT_INVALID = ("{} must be a decimal number greater than 0 with at most 13 digits before the "
                   "point and 2 after it, such as \"450.10\".")
+ARGS_INVALID = "These arguments are missing or not valid: {}."
 UNCONFIRMED_NOTE = ("Could not confirm whether this bill is charged to a credit card. If it is, a "
                     "charge was recorded on the card and the card was not paid.")
 RECEIVED_UNREAD = ("The currency of received_amount could not be read, so it is shown as the "
                    "server returned it.")
+MARKER = "Zq9Marker"
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
                  "recorded. Try again.")
 SERVER_FAILED = "The server failed."
@@ -1043,6 +1045,25 @@ def test_write_tools_refuse_bad_input(mcp_client, mcp_on, sw_client, sw_db, sw_p
         args = {"request_id": rid(), **(add if name == "add_transaction" else pay), field: "5.555"}
         _, message = failure(mcp_client, token, name, args)
         assert message == AMOUNT_INVALID.format(field), name
+
+    # arguments the SDK refuses: a fixed message naming the argument, never its value
+    for name, args, field in (
+        ("add_transaction", {"request_id": rid(), **add, "transaction_type": MARKER}, "transaction_type"),
+        ("add_transaction", {"request_id": rid(), **add, "account_id": MARKER}, "account_id"),
+        ("pay_card", {"request_id": rid(), **pay, "from_account_id": [MARKER]}, "from_account_id"),
+        ("pay_card", {"request_id": [MARKER], **{k: v for k, v in pay.items()}}, "request_id"),
+        ("mark_bill_paid", {"request_id": rid(), **mark, "amount": {"x": MARKER}}, "amount"),
+        ("mark_bill_paid", {"request_id": rid(), "entry_id": entry, "occurrence_date": None}, "occurrence_date"),
+        ("mark_bill_paid", {"request_id": rid(), "entry_id": entry, "note": MARKER}, "occurrence_date"),
+        ("add_transaction", {"request_id": MARKER * 3_000, "account_id": MARKER, "transaction_type": MARKER,
+                             "amount": [MARKER] * 3_000}, "account_id, amount, transaction_type"),
+    ):
+        r, message = failure(mcp_client, token, name, args)
+        assert message == ARGS_INVALID.format(field), (name, field)
+        assert MARKER not in r.text, (name, field)
+        assert len(_wire_result(r)) < LIMIT
+    assert inner == []
+    assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
 
     # a retry whose amount differs only beyond the second decimal is refused before the route
     args = {"request_id": rid(), **add, "amount": "100.00"}

@@ -7,11 +7,12 @@ can be run only once per instance, and the app's lifespan runs once per process
 start (many times in a test process), so each run builds its own. ``get_app``
 returns the FastAPI app the tools call in-process.
 """
-from typing import Annotated, Callable, List, Literal, Optional, Union
+from typing import Annotated, Any, Callable, List, Literal, Optional, Union
 
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, ToolAnnotations
-from pydantic import Field, StrictFloat, StrictInt, StrictStr
+from pydantic import Field, StrictFloat, StrictInt, StrictStr, ValidationError
 
 from app.mcp_server import read_tools, tools, write_tools
 
@@ -22,8 +23,28 @@ RequestId = Annotated[str, Field(description="A UUID: a fresh one per new purcha
 Day = Annotated[Optional[str], Field(description="A date, YYYY-MM-DD. Defaults to today in Manila.")]
 
 
+class Server(MCPServer):
+    """The SDK's server, except that a write tool's arguments the SDK's validation refuses
+    become a bounded tool error with a fixed message (``write_tools.invalid_arguments``). The
+    SDK's own text quotes the refused values; the advertised input schemas are unchanged."""
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Optional[Context] = None):
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if name not in write_tools.WRITE_TOOLS or not isinstance(exc.__cause__, ValidationError):
+                raise
+            tool = self._tool_manager.get_tool(name)
+            declared = tool.parameters.get("properties", {}) if tool is not None else {}
+            try:
+                principal = tools.principal_of(context) if context is not None else None
+            except ToolError:
+                principal = None
+            return write_tools.invalid_arguments(principal, exc.__cause__.errors(), declared)
+
+
 def build_mcp_server(get_app: Callable) -> MCPServer:
-    server = MCPServer("tally-and-trace")
+    server = Server("tally-and-trace")
     read_only = ToolAnnotations(readOnlyHint=True)
 
     # Each tool looks the app and its implementation up on every call, so a test can wrap it.

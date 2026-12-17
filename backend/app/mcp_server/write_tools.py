@@ -90,6 +90,11 @@ UNCONFIRMED_NOTE = ("Could not confirm whether this bill is charged to a credit 
                     "charge was recorded on the card and the card was not paid.")
 RECEIVED_UNREAD = ("The currency of received_amount could not be read, so it is shown as the "
                    "server returned it.")
+# The SDK refused the arguments (a wrong JSON type, an invalid choice, a missing or null
+# required argument): the argument names only, never the values.
+ARGS_INVALID = "These arguments are missing or not valid: {}."
+ARGS_INVALID_ANY = "The arguments are missing or not valid."
+WRITE_TOOLS = ("add_transaction", "pay_card", "mark_bill_paid")
 
 FRESH_ID = "Use a fresh request_id (a new UUID) for each new purchase, payment or bill."
 RETRY = "When you retry, send the same request_id with the same arguments and give the date explicitly."
@@ -485,6 +490,19 @@ async def held_back(inner: Inner, key: uuid.UUID, account_id: int, day: date, va
         return None
     return read_tools.error(LOOKUP_FAILED) if payload is None else bounded(payload)
 
+
+# ---- arguments the SDK refuses -----------------------------------------------------------------
+
+
+def invalid_arguments(principal: Optional[signin.Principal], errors: list, declared) -> CallToolResult:
+    """The tool error for arguments the SDK's validation refused: the scope check still answers
+    first, then a fixed message naming the arguments (only names the tool declares), never a
+    value."""
+    if principal is not None and (denied := refused(principal)) is not None:
+        return denied
+    names = sorted({str(err["loc"][0]) for err in errors
+                    if err.get("loc") and str(err["loc"][0]) in declared})
+    return read_tools.error(ARGS_INVALID.format(", ".join(names)) if names else ARGS_INVALID_ANY)
 
 
 # ---- the tools --------------------------------------------------------------------------------
