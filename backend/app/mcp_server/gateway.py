@@ -20,8 +20,8 @@ session of its own, closed before the SDK runs), and the request handed to the S
 the signed-in ``Principal`` in its scope (``signin.PRINCIPAL_KEY``), where a tool finds it.
 
 Each refusal in 2 and 3 writes one log line with the status, reason, Host and Origin.
-A Host or Origin that contains the Authorization value or the presented credential is
-logged as ``[redacted]``. Nothing here logs the Authorization header, a token or a hash.
+A Host or Origin that contains the Authorization value, the presented credential, or
+anything shaped like an API token is logged as ``[redacted]``. Nothing here logs the Authorization header, a token or a hash.
 """
 import contextlib
 import logging
@@ -169,14 +169,16 @@ class McpGateway:
     def _log_refusal(status: int, reason: str, host: Optional[str], origin: Optional[str], authorization: list) -> None:
         secrets_ = [s for s in authorization if s]
         for header in authorization:
-            _, _, credential = header.partition(" ")
-            if credential.strip():
-                secrets_.append(credential.strip())
+            # the remainder after the scheme, however it was separated (a space, a tab)
+            parts = header.strip().split(None, 1)
+            if len(parts) == 2:
+                secrets_.append(parts[1].strip())
 
         def shown(value: Optional[str]) -> str:
             if value is None:
                 return "-"
-            if any(s in value for s in secrets_):
+            # anything shaped like an API token, whatever the Authorization header holds
+            if any(s in value for s in secrets_) or tokens.VALUE_PATTERN.search(value):
                 return REDACTED
             return repr(value)
 

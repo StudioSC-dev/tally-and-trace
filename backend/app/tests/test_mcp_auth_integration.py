@@ -424,6 +424,16 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
         "host holds a malformed credential": (
             {"Authorization": "Bearer synthetic-cred-456", "Host": "synthetic-cred-456.example"},
             _line(401, "invalid_credentials", host=mark), ["synthetic-cred-456"]),
+        "tab after bearer, origin repeats the synthetic token": (
+            {"Authorization": f"Bearer\t{SYNTHETIC}", "Origin": f"https://{SYNTHETIC}.example"},
+            _line(401, "invalid_credentials", origin=mark), [SYNTHETIC]),
+        "tab after bearer, origin repeats a malformed credential": (
+            {"Authorization": "Bearer\tsynthetic-cred-789", "Origin": "https://synthetic-cred-789.example"},
+            _line(401, "invalid_credentials", origin=mark), ["synthetic-cred-789"]),
+        "no authorization, origin holds the issued token": (
+            {"Origin": f"https://{value}.example"}, _line(401, "missing_credentials", origin=mark), []),
+        "no authorization, host holds the issued token": (
+            {"Host": f"{value}.example"}, _line(401, "missing_credentials", host=mark), []),
     }
     for name, (headers, line, supplied) in cases.items():
         caplog.clear()
