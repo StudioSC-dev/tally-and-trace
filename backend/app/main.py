@@ -8,6 +8,7 @@ from app.routers import api_router
 from app.core.seed import seed_database
 from app.core.tags import backfill_household_tags
 from app.core.observability import init_sentry
+from app import mcp_server
 from contextlib import asynccontextmanager
 import logging
 import sys
@@ -76,11 +77,19 @@ def _run_startup():
     logger.info("Database seeding completed")
 
 
+mcp_gateway = mcp_server.McpGateway()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Run startup seeding (replaces the deprecated on_event hook)."""
+    """Run startup seeding (replaces the deprecated on_event hook).
+
+    FastAPI does not run a mounted app's own lifespan, so the MCP session manager
+    is started and stopped here. Each run builds a fresh one (STU-918).
+    """
     _run_startup()
-    yield
+    async with mcp_gateway.run():
+        yield
 
 
 app = FastAPI(
@@ -118,6 +127,7 @@ app.add_middleware(
 app.include_router(api_router, prefix=settings.API_V1_STR)
 idempotency.install(app)
 conditional.install(app)
+mcp_server.install(app, mcp_gateway)
 
 
 @app.get("/")
