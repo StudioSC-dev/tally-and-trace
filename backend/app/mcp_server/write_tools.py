@@ -86,6 +86,10 @@ DUPLICATE = (
     "call again with allow_duplicate true.")
 CHARGE_NOTE = ("This bill is charged to a credit card, so a charge was recorded on the card. "
                "The card was not paid.")
+UNCONFIRMED_NOTE = ("Could not confirm whether this bill is charged to a credit card. If it is, a "
+                    "charge was recorded on the card and the card was not paid.")
+RECEIVED_UNREAD = ("The currency of received_amount could not be read, so it is shown as the "
+                   "server returned it.")
 
 FRESH_ID = "Use a fresh request_id (a new UUID) for each new purchase, payment or bill."
 RETRY = "When you retry, send the same request_id with the same arguments and give the date explicitly."
@@ -302,7 +306,9 @@ async def account_of(inner: Inner, account_id: Any) -> Optional[dict]:
 
 def project(row: dict, received_currency: Optional[str]) -> dict:
     """One route row as the write tools show it, its amounts decimal strings in their currency
-    (``received_amount`` in the destination's, ``received_currency``)."""
+    (``received_amount`` in the destination's, ``received_currency``). The row carries its own
+    currency; when the destination's could not be read (``received_currency`` None),
+    ``received_amount`` is the route's figure unchanged, as a string."""
     currency = row["currency"]
     if row.get("view") == "limited":
         return {"id": row["id"], "view": "limited", "date": row["date"],
@@ -319,7 +325,8 @@ def project(row: dict, received_currency: Optional[str]) -> dict:
         "transfer_from_account_id": row.get("transfer_from_account_id"),
         "transfer_to_account_id": row.get("transfer_to_account_id"),
         "transfer_fee": tools.money(row.get("transfer_fee"), currency),
-        "received_amount": tools.money(received, received_currency) if received is not None else None,
+        "received_amount": (None if received is None else str(received) if received_currency is None
+                            else tools.money(received, received_currency)),
         "received_currency": received_currency if received is not None else None,
         "loan_payment_kind": row.get("loan_payment_kind"), "created_at": row.get("created_at"),
     }
@@ -330,13 +337,18 @@ def project(row: dict, received_currency: Optional[str]) -> dict:
     return out
 
 
-async def projected(inner: Inner, row: dict) -> dict:
-    """``project`` with the destination's currency read for a transfer's ``received_amount``."""
-    received_currency = None
+async def projected(inner: Inner, row: dict) -> tuple:
+    """``(project(row), notes)``. The row does not carry the destination's currency, so it is
+    read for a transfer's ``received_amount``; when that read fails, the figure is shown as the
+    route returned it, its currency null, and a note says so."""
+    received_currency, notes = None, []
     if row.get("view") != "limited" and row.get("received_amount") is not None:
         destination = await account_of(inner, row.get("transfer_to_account_id"))
         received_currency = destination.get("currency") if destination else None
-    return project(row, received_currency)
+        if not isinstance(received_currency, str):
+            received_currency = None
+            notes.append(RECEIVED_UNREAD)
+    return project(row, received_currency), notes
 
 
 def bounded(payload: dict) -> CallToolResult:
@@ -378,15 +390,24 @@ async def write(inner: Inner, path: str, body: dict, key: uuid.UUID, *, bill: bo
         return route_failed(response)
     try:
         row = response.json()
-        payload: dict = {"status": "recorded", "transaction": await projected(inner, row)}
+        shown, notes = await projected(inner, row)
+        payload: dict = {"status": "recorded", "transaction": shown}
         if bill:
             payload["outcome"] = response.headers.get("X-Occurrence-Outcome")
             payload["occurrence_date"] = response.headers.get("X-Occurrence-Recorded")
+            # The row does not say whether its account is a card: read it. A debit on a card
+            # is a charge; when the read fails, the answer says the kind is unconfirmed.
             if row.get("view") != "limited" and row.get("transaction_type") == "debit":
                 account = await account_of(inner, row.get("account_id"))
-                if account is not None and account.get("account_type") == AccountType.CREDIT.value:
+                kind = account.get("account_type") if account is not None else None
+                if not isinstance(kind, str):
+                    payload["recorded_as"] = "unconfirmed"
+                    notes.append(UNCONFIRMED_NOTE)
+                elif kind == AccountType.CREDIT.value:
                     payload["recorded_as"] = "card_charge"
-                    payload["note"] = CHARGE_NOTE
+                    notes.append(CHARGE_NOTE)
+        if notes:
+            payload["notes"] = notes
     except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
         return read_tools.error(UNREADABLE)
     return bounded(payload)
@@ -452,8 +473,10 @@ async def held_back(inner: Inner, key: uuid.UUID, account_id: int, day: date, va
     # The whole answer is built first (the destination's currency read included), so nothing
     # is awaited between the second key check and the return.
     try:
-        shown = await projected(inner, row)
+        shown, notes = await projected(inner, row)
         payload: Optional[dict] = {"status": "possible_duplicate", "message": DUPLICATE, "transaction": shown}
+        if notes:
+            payload["notes"] = notes
     except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
         payload = None
     # The second key check: a key stored while the lookup ran is a retry of a call that has

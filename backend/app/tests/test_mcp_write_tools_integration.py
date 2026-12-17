@@ -46,6 +46,10 @@ OTHER_INPUT = (
     "its date explicitly; do not switch to a new request_id for the same purchase.")
 AMOUNT_INVALID = ("{} must be a decimal number greater than 0 with at most 13 digits before the "
                   "point and 2 after it, such as \"450.10\".")
+UNCONFIRMED_NOTE = ("Could not confirm whether this bill is charged to a credit card. If it is, a "
+                    "charge was recorded on the card and the card was not paid.")
+RECEIVED_UNREAD = ("The currency of received_amount could not be read, so it is shown as the "
+                   "server returned it.")
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
                  "recorded. Try again.")
 SERVER_FAILED = "The server failed."
@@ -949,7 +953,7 @@ def test_mark_bill_paid_twice_records_one_payment(mcp_client, mcp_on, sw_client,
 
 
 def test_mark_bill_paid_on_a_card_backed_bill_records_a_charge(mcp_client, mcp_on, sw_client, sw_db,
-                                                               sw_people):
+                                                               sw_people, monkeypatch):
     me = sw_people("Card", "Biller")
     token = writer(sw_db, me)
     the_card, payer = card(sw_client, me), bank(sw_client, me, "Payer")
@@ -963,11 +967,29 @@ def test_mark_bill_paid_on_a_card_backed_bill_records_a_charge(mcp_client, mcp_o
     assert balance(sw_client, me, payer) == Decimal("10000.00")
     assert payload["transaction"] == exp_row(txn)
     assert payload["recorded_as"] == "card_charge"
-    assert payload["note"] == CHARGE_NOTE
+    assert payload["notes"] == [CHARGE_NOTE]
     # a bill on a bank account says nothing of the kind
     plain = recorded(mcp_client, token, "mark_bill_paid", {
         "request_id": rid(), "entry_id": bill(sw_client, me, payer), "occurrence_date": "2026-12-25"})
-    assert "recorded_as" not in plain and "note" not in plain
+    assert "recorded_as" not in plain and "notes" not in plain
+    # the account cannot be read: the answer says the kind of record is unconfirmed, never
+    # that it was an ordinary payment
+    from app.mcp_server import read_tools
+
+    real_fetch = read_tools.fetch
+
+    async def accounts_down(client, jwt, path, params):
+        if path.startswith(f"{API}/accounts/"):
+            return httpx.Response(500, json={"detail": "down"})
+        return await real_fetch(client, jwt, path, params)
+
+    monkeypatch.setattr(read_tools, "fetch", accounts_down)
+    other = bill(sw_client, me, the_card, 45.5)
+    unsure = recorded(mcp_client, token, "mark_bill_paid",
+                      {"request_id": rid(), "entry_id": other, "occurrence_date": "2026-12-25"})
+    assert unsure["recorded_as"] == "unconfirmed"
+    assert unsure["notes"] == [UNCONFIRMED_NOTE]
+    assert (unsure["transaction"]["amount"], unsure["transaction"]["currency"]) == ("45.50", "PHP")
 
 
 # ---- AC11 --------------------------------------------------------------------------------------
@@ -1113,7 +1135,8 @@ def test_dates_default_to_today_in_manila(mcp_client, mcp_on, sw_client, sw_db, 
 # ---- AC14 --------------------------------------------------------------------------------------
 
 
-def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_client, sw_db, sw_people):
+def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_client, sw_db, sw_people,
+                                                     monkeypatch):
     me = sw_people("Money", "Format")
     token = writer(sw_db, me)
     spend, yen = bank(sw_client, me, "Spend"), bank(sw_client, me, "Yen", 100_000, "JPY")
@@ -1162,6 +1185,29 @@ def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_cli
             assert len(_wire_result(r)) < LIMIT
         else:
             assert "truncated" not in payload
+
+    # a payment between currencies whose card cannot be read: the route's received figure
+    # unchanged, its currency null, and a note saying so (no assumed decimals)
+    from app.mcp_server import read_tools
+
+    real_fetch = read_tools.fetch
+
+    async def accounts_down(client, jwt, path, params):
+        if path.startswith(f"{API}/accounts/"):
+            return httpx.Response(500, json={"detail": "down"})
+        return await real_fetch(client, jwt, path, params)
+
+    usd, fx_card = bank(sw_client, me, "USD", 5_000, "USD"), card(sw_client, me, "FX card")
+    monkeypatch.setattr(read_tools, "fetch", accounts_down)
+    unread = recorded(mcp_client, token, "pay_card", {
+        "request_id": rid(), "account_id": fx_card, "from_account_id": usd, "amount": "10",
+        "received_amount": "560.5"})
+    monkeypatch.setattr(read_tools, "fetch", real_fetch)
+    txn = route_row(sw_client, me, unread["transaction"]["id"])
+    assert unread["transaction"]["received_amount"] == str(txn["received_amount"]) == "560.5"
+    assert unread["transaction"]["received_currency"] is None
+    assert unread["notes"] == [RECEIVED_UNREAD]
+    assert (unread["transaction"]["amount"], unread["transaction"]["currency"]) == ("10.00", "USD")
 
 
 def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, sw_people, monkeypatch,
