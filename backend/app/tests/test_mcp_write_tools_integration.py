@@ -43,6 +43,8 @@ OTHER_INPUT = (
     "This request_id was already used with other arguments, so nothing was recorded. If this "
     "retries an earlier call, send the same request_id with that call's arguments and give its "
     "date explicitly; do not switch to a new request_id for the same purchase.")
+AMOUNT_INVALID = ("{} must be a decimal number greater than 0 with at most 13 digits before the "
+                  "point and 2 after it, such as \"450.10\".")
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
                  "recorded. Try again.")
 SERVER_FAILED = "The server failed."
@@ -434,6 +436,19 @@ def test_same_request_id_with_other_input_is_refused(mcp_client, mcp_on, sw_clie
         _, message = failure(mcp_client, token, name, {**args, **other})
         assert message == OTHER_INPUT, name
         assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
+    # amounts one cent apart are two requests; one amount written three ways is one request
+    args = {"request_id": rid(), "account_id": spend, "transaction_type": "debit", "amount": "100.01"}
+    recorded(mcp_client, token, "add_transaction", args)
+    before = state(sw_client, sw_db, me, accounts, [entry], [me["id"]])
+    _, message = failure(mcp_client, token, "add_transaction", {**args, "amount": "100.02"})
+    assert message == OTHER_INPUT
+    assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
+    args = {"request_id": rid(), "account_id": spend, "transaction_type": "debit", "amount": "100"}
+    first = recorded(mcp_client, token, "add_transaction", args)
+    before = state(sw_client, sw_db, me, accounts, [entry], [me["id"]])
+    for same in ("100.0", "100.00", 100):
+        assert recorded(mcp_client, token, "add_transaction", {**args, "amount": same}) == first, same
+    assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
 
 
 def test_replay_honors_current_route_access(mcp_client, mcp_on, sw_client, sw_db, sw):
@@ -939,12 +954,16 @@ def test_write_tools_refuse_bad_input(mcp_client, mcp_on, sw_client, sw_db, sw_p
         ("add_transaction", {"request_id": rid(), **add, "transaction_date": "tomorrow"}),
         ("pay_card", {"request_id": rid(), **pay, "payment_date": "2027/01/01"}),
     ]
-    for value in ("0", "0.00", "-5", "abc", "NaN", "Infinity", "1e3x", 0, -5):
+    for value in ("0", "0.00", "-5", "abc", "NaN", "Infinity", "1e3x", 0, -5, "450.105", "0.001",
+                  "12345678901234", "12345678901234.5", "0.0000000000000000001", 1e-19, 12345678901234.0,
+                  "1e2"):
         bad += [("add_transaction", {"request_id": rid(), **add, "amount": value}),
                 ("pay_card", {"request_id": rid(), **pay, "amount": value}),
                 ("mark_bill_paid", {"request_id": rid(), **mark, "amount": value})]
     bad += [("pay_card", {"request_id": rid(), **pay, "received_amount": "-1"}),
-            ("mark_bill_paid", {"request_id": rid(), **mark, "received_amount": "x"})]
+            ("pay_card", {"request_id": rid(), **pay, "received_amount": "1.001"}),
+            ("mark_bill_paid", {"request_id": rid(), **mark, "received_amount": "x"}),
+            ("mark_bill_paid", {"request_id": rid(), **mark, "received_amount": "99999999999999"})]
     for kind in ("debit", "credit"):
         bad.append(("add_transaction", {"request_id": rid(), **add, "transaction_type": kind,
                                         "transfer_to_account_id": other}))
@@ -958,6 +977,31 @@ def test_write_tools_refuse_bad_input(mcp_client, mcp_on, sw_client, sw_db, sw_p
     assert inner == []
     assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
     assert before["entries"][entry] == ("2026-12-25T00:00:00Z", True)
+    for name, field in (("add_transaction", "amount"), ("pay_card", "received_amount")):
+        args = {"request_id": rid(), **(add if name == "add_transaction" else pay), field: "5.555"}
+        _, message = failure(mcp_client, token, name, args)
+        assert message == AMOUNT_INVALID.format(field), name
+
+    # a retry whose amount differs only beyond the second decimal is refused before the route
+    args = {"request_id": rid(), **add, "amount": "100.00"}
+    first = recorded(mcp_client, token, "add_transaction", args)
+    before = state(sw_client, sw_db, me, accounts, [entry], [me["id"]])
+    inner.clear()
+    _, message = failure(mcp_client, token, "add_transaction", {**args, "amount": "100.001"})
+    assert message == AMOUNT_INVALID.format("amount")
+    assert inner == []
+    assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
+    assert recorded(mcp_client, token, "add_transaction", args) == first
+
+    # the largest accepted amount reaches the row exactly
+    largest = bank(sw_client, me, "Largest", 0)
+    top = recorded(mcp_client, token, "add_transaction", {
+        "request_id": rid(), "account_id": largest, "transaction_type": "debit", "amount": "9999999999999.99"})
+    assert top["transaction"]["amount"] == "9999999999999.99"
+    sw_db.rollback()
+    assert sw_db.execute(text("SELECT amount FROM transactions WHERE id = :i"),
+                         {"i": top["transaction"]["id"]}).scalar() == Decimal("9999999999999.99")
+    assert balance(sw_client, me, largest) == Decimal("-9999999999999.99")
 
     # undeclared arguments are dropped before the route request is built
     payload = recorded(mcp_client, token, "add_transaction", {

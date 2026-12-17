@@ -129,7 +129,10 @@ MARK_BILL_PAID_DESCRIPTION = (
 
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
-_DECIMAL = re.compile(r"\d+(\.\d+)?")
+# At most 13 digits before the point and 2 after it: the routes' Numeric(15, 2), so every
+# accepted value converts exactly.
+_DECIMAL = re.compile(r"\d{1,13}(\.\d{1,2})?")
+CENT = Decimal("0.01")
 
 
 class Invalid(Exception):
@@ -162,14 +165,23 @@ def parse_day(value: Any, field: str) -> Optional[date]:
 
 
 def parse_amount(value: Any, field: str) -> Optional[Decimal]:
-    """A decimal greater than 0, from a decimal string or a JSON number; None when omitted."""
+    """A decimal greater than 0 with at most 13 digits before the point and 2 after it, from a
+    decimal string or a JSON number, in cents (so "100", "100.0" and "100.00" are one value);
+    None when omitted. Checked before any database read or route call."""
     if value is None:
         return None
     text = value.strip() if isinstance(value, str) else (
         str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else "")
     if not _DECIMAL.fullmatch(text) or Decimal(text) <= 0:
-        raise Invalid(f"{field} must be a decimal number greater than 0, such as \"450.10\".")
-    return Decimal(text)
+        raise Invalid(f"{field} must be a decimal number greater than 0 with at most 13 digits "
+                      "before the point and 2 after it, such as \"450.10\".")
+    return Decimal(text).quantize(CENT)
+
+
+def wire_amount(value: Decimal) -> float:
+    """An amount for a route body. A value of at most 15 significant digits round-trips through
+    a float exactly, and equal values give equal JSON."""
+    return float(value)
 
 
 def midnight(day: date) -> str:
@@ -475,7 +487,7 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
         return read_tools.error(exc.message)
 
     body: dict = {"account_id": account_id, "transaction_type": transaction_type,
-                  "amount": float(value), "transaction_date": midnight(day)}
+                  "amount": wire_amount(value), "transaction_date": midnight(day)}
     if currency is not None:
         body["currency"] = currency
     if description is not None:
@@ -520,12 +532,12 @@ async def pay_card(ctx: Context, app, request_id: str, account_id: int, from_acc
     except Invalid as exc:
         return read_tools.error(exc.message)
 
-    body: dict = {"amount": float(value), "from_account_id": from_account_id,
+    body: dict = {"amount": wire_amount(value), "from_account_id": from_account_id,
                   "payment_date": day.isoformat()}
     if description is not None:
         body["description"] = description
     if received is not None:
-        body["received_amount"] = float(received)
+        body["received_amount"] = wire_amount(received)
 
     async with inner_client(app, principal) as inner:
         try:
@@ -568,9 +580,9 @@ async def mark_bill_paid(ctx: Context, app, request_id: str, entry_id: int, occu
     # fee options keep their defaults.
     body: dict = {"occurrence_date": midnight(occurrence), "transaction_date": midnight(day)}
     if value is not None:
-        body["amount"] = float(value)
+        body["amount"] = wire_amount(value)
     if received is not None:
-        body["received_amount"] = float(received)
+        body["received_amount"] = wire_amount(received)
 
     async with inner_client(app, principal) as inner:
         return await write(inner, f"{ENTRIES_PATH}{entry_id}/materialize", body, key, bill=True)
