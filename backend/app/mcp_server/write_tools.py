@@ -449,15 +449,19 @@ async def held_back(inner: Inner, key: uuid.UUID, account_id: int, day: date, va
         return read_tools.error(LOOKUP_FAILED)
     if row is None:
         return None
+    # The whole answer is built first (the destination's currency read included), so nothing
+    # is awaited between the second key check and the return.
+    try:
+        shown = await projected(inner, row)
+        payload: Optional[dict] = {"status": "possible_duplicate", "message": DUPLICATE, "transaction": shown}
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
+        payload = None
     # The second key check: a key stored while the lookup ran is a retry of a call that has
     # committed by now; the route replays its answer.
     if await key_is_stored(inner.principal, key):
         return None
-    try:
-        shown = await projected(inner, row)
-    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
-        return read_tools.error(LOOKUP_FAILED)
-    return bounded({"status": "possible_duplicate", "message": DUPLICATE, "transaction": shown})
+    return read_tools.error(LOOKUP_FAILED) if payload is None else bounded(payload)
+
 
 
 # ---- the tools --------------------------------------------------------------------------------

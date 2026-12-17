@@ -556,6 +556,35 @@ def test_same_request_id_replays_when_first_call_commits_during_lookup(mcp_clien
             assert moved[payer] == Decimal("-300.00")
             assert moved[the_card] == Decimal("300.00")
 
+    # an earlier payment between currencies matches; the first call (sent past that warning with
+    # allow_duplicate, which the route body leaves out) commits while the retry reads the card's
+    # currency for its possible_duplicate answer
+    import anyio.to_thread
+
+    from app.mcp_server import read_tools
+
+    usd, fx_card = bank(sw_client, me, "USD payer", 5_000, "USD"), card(sw_client, me, "FX card")
+    pay = {"account_id": fx_card, "from_account_id": usd, "amount": "100", "received_amount": "5600"}
+    earlier = recorded(mcp_client, token, "pay_card", {"request_id": rid(), **pay})
+    args = {"request_id": rid(), **pay}
+    real_fetch, armed, first = read_tools.fetch, [True], {}
+
+    def first_call():
+        first["payload"] = recorded(mcp_client, token, "pay_card", {**args, "allow_duplicate": True})
+
+    async def enriching(client, jwt, path, params):
+        if armed[0] and path == f"{API}/accounts/{fx_card}":
+            armed[0] = False
+            await anyio.to_thread.run_sync(first_call)
+        return await real_fetch(client, jwt, path, params)
+
+    monkeypatch.setattr(read_tools, "fetch", enriching)
+    retry = recorded(mcp_client, token, "pay_card", args)
+    monkeypatch.setattr(read_tools, "fetch", real_fetch)
+    assert armed == [False]
+    assert retry == first["payload"]
+    assert rows_touching(sw_db, fx_card) == [earlier["transaction"]["id"], retry["transaction"]["id"]]
+
 
 def test_request_id_is_fresh_after_the_existing_purge(mcp_client, mcp_on, sw_client, sw_db, sw_people):
     from app.core.idempotency import purge_expired
