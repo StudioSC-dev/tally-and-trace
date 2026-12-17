@@ -17,7 +17,7 @@ Every request under ``/mcp`` passes these checks, in order, before the SDK sees 
 
 Only then is ``last_used_at`` written (at most once every 10 minutes per token, in a
 session of its own, closed before the SDK runs), and the request handed to the SDK with
-the signed-in ``Principal`` in its scope (``PRINCIPAL_KEY``), where a tool finds it.
+the signed-in ``Principal`` in its scope (``signin.PRINCIPAL_KEY``), where a tool finds it.
 
 Each refusal in 2 and 3 writes one log line with the status, reason, Host and Origin.
 A Host or Origin that contains the Authorization value or the presented credential is
@@ -41,8 +41,6 @@ from app.mcp_server.server import build_mcp_server
 logger = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
-# Where the gateway leaves the signed-in ``signin.Principal`` in the ASGI scope.
-PRINCIPAL_KEY = "tt.mcp.principal"
 # RFC 6750 section 2.1: b64token. ASCII only, so a Latin-1 decoded byte never matches.
 _B64TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
 REDACTED = "[redacted]"
@@ -136,7 +134,7 @@ class McpGateway:
                 await anyio.to_thread.run_sync(signin.record_use, principal.token_id)
             except Exception as exc:  # the call goes on; the message may carry the DSN
                 logger.warning("mcp last_used_at not written: %s", type(exc).__name__)
-        scope[PRINCIPAL_KEY] = principal
+        scope[signin.PRINCIPAL_KEY] = principal
         await self.manager.handle_request(scope, receive, send)
 
     @staticmethod

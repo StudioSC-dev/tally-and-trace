@@ -26,6 +26,8 @@ from app.models.api_token import ApiToken
 from app.models.user import User
 
 TOUCH_INTERVAL = timedelta(minutes=10)
+# Where the gateway leaves the signed-in ``Principal`` in the ASGI scope for the tools.
+PRINCIPAL_KEY = "tt.mcp.principal"
 
 
 @dataclass(frozen=True)
