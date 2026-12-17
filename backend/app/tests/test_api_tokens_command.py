@@ -375,6 +375,7 @@ def test_commands_refuse_missing_or_mismatched_database_target(sw_people, sw_db,
     before = rows(sw_db)
     trap_url = f"postgresql://trap_user:trap_pw@127.0.0.1:{listener.port}/trapdb"
     trap = ["--expect-host", "127.0.0.1", "--expect-db", "trapdb"]
+    no_db_url = f"postgresql://trap_user:trap_pw@127.0.0.1:{listener.port}"
 
     def subcommand(name, out):
         if name == "issue":
@@ -394,9 +395,19 @@ def test_commands_refuse_missing_or_mismatched_database_target(sw_people, sw_db,
                                 trap_url),
             "mismatched db": (subcommand(name, out) + ["--expect-host", "127.0.0.1", "--expect-db", "otherdb"],
                               trap_url),
+            "blank --expect-db, no database in the URL": (
+                subcommand(name, out) + ["--expect-host", "127.0.0.1", "--expect-db", ""], no_db_url),
+            "whitespace --expect-db, no database in the URL": (
+                subcommand(name, out) + ["--expect-host", "127.0.0.1", "--expect-db", " "], no_db_url),
+            "blank --expect-host": (subcommand(name, out) + ["--expect-host", "", "--expect-db", "trapdb"],
+                                    trap_url),
+            "whitespace --expect-host": (subcommand(name, out) + ["--expect-host", " ", "--expect-db", "trapdb"],
+                                         trap_url),
+            "no database in the URL": (subcommand(name, out) + trap, no_db_url),
         }
         for case, (args, url) in cases.items():
-            done = run(*args, env=_clean_env(DATABASE_URL=url))
+            # a connection attempt to the listener would hang, so bound it
+            done = run(*args, env=_clean_env(DATABASE_URL=url, PGCONNECT_TIMEOUT="3"))
             assert done.returncode == 2, (name, case, done.returncode, done.stderr)
             assert not out.exists(), (name, case)
             assert listener.connections() == 0, (name, case)

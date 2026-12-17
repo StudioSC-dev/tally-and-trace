@@ -219,8 +219,13 @@ def main(argv=None) -> int:
     bootstrap = _bootstrap_module()
     try:
         bootstrap.hermetic()
+        for option, value in (("--expect-host", args.expect_host), ("--expect-db", args.expect_db)):
+            if not value.strip():
+                raise Refused(f"{option} is blank")
         url = bootstrap.validate_url(os.environ.get("DATABASE_URL"), args.expect_host,
                                      args.expect_db, os.environ)
+        if not (url.database or "").strip():
+            raise Refused("DATABASE_URL names no database")
         if args.command == "issue":
             _issue_inputs(args)
     except (bootstrap.BootstrapError, Refused) as exc:
