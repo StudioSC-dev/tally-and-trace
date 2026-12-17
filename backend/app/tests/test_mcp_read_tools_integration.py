@@ -844,20 +844,32 @@ def _stub(monkeypatch, response):
 
 
 @pytest.fixture
-def reader(mcp_client, mcp_on, sw_db, sw_people, sw_client):
+def reader_user(mcp_client, mcp_on, sw_people, sw_client):
     who = sw_people("Err", "Reader")
     sw_post(sw_client, who, "/accounts/", {"name": "Mine", "account_type": "checking", "balance": 1})
-    return token_for(sw_db, who)
+    return who
 
 
-def test_route_422_becomes_a_tool_error_with_its_message(mcp_client, reader, monkeypatch):
+@pytest.fixture
+def reader(reader_user, sw_db):
+    return token_for(sw_db, reader_user)
+
+
+def test_route_422_becomes_a_tool_error_with_its_message(mcp_client, sw_client, reader, reader_user,
+                                                        monkeypatch):
     one = httpx.Response(422, json={"detail": [{"loc": ["query", "limit"], "msg": "known message",
                                                 "type": "value_error"}]})
     two = httpx.Response(422, json={"detail": [
         {"loc": ["query", "limit"], "msg": "first known message", "type": "value_error"},
         {"loc": ["query", "offset"], "msg": "second known message", "type": "value_error"}]})
+    long_two = httpx.Response(422, json={"detail": [
+        {"loc": ["query", "limit"], "msg": "a" * 500, "type": "value_error"},
+        {"loc": ["query", "offset"], "msg": "second known message", "type": "value_error"}]})
     real_fetch = read_tools.fetch
     for name in NEW_FOUR:
+        _stub(monkeypatch, long_two)
+        _, text = failure(mcp_client, reader, name)
+        assert text == "a" * 500 + "; second known message", name  # nothing is cut off
         reached = _stub(monkeypatch, one)
         r, text = failure(mcp_client, reader, name)
         assert reached, name  # the stubbed call was the one made
@@ -867,14 +879,37 @@ def test_route_422_becomes_a_tool_error_with_its_message(mcp_client, reader, mon
         assert "first known message" in text and "second known message" in text, name
         for leak in ("value_error", "loc", "Traceback"):
             assert leak not in text, (name, leak)
-    # the real route accepts a reversed date range and gives no rows, so no 422 is reachable
+    # at the real boundary: a reversed date range is accepted and gives no rows, while a
+    # malformed date reaches the route's own validation and gets its message
     monkeypatch.setattr(read_tools, "fetch", real_fetch)
+    rest = sw_client.get(f"{API}/transactions/", params={"start_date": "not-a-date"},
+                         headers=reader_user["headers"])
+    assert rest.status_code == 422
+    route_messages = "; ".join(d["msg"] for d in rest.json()["detail"])
+    assert route_messages
+    r, text = failure(mcp_client, reader, "search_transactions", {"start_date": "not-a-date"})
+    assert text == route_messages
+    for leak in ("Traceback", "File \"", "/srv/", "RuntimeError", "value_error", "loc"):
+        assert leak not in r.text, leak
     _, _, page = tool(mcp_client, reader, "search_transactions",
                       {"start_date": "2026-12-01T00:00:00", "end_date": "2026-01-01T00:00:00"})
     assert (page["items"], page["total"], page["has_more"]) == ([], 0, False)
 
 
 def test_route_string_detail_becomes_a_tool_error_with_its_message(mcp_client, reader, monkeypatch):
+    whole = "b" * 550
+    for name in NEW_FOUR:
+        _stub(monkeypatch, httpx.Response(404, json={"detail": whole}))
+        _, text = failure(mcp_client, reader, name)
+        assert text == whole, name  # a long message arrives whole
+    # a message that cannot fit the 20,000-byte result budget is cut at a character boundary
+    huge = "語" * 10_000
+    _stub(monkeypatch, httpx.Response(404, json={"detail": huge}))
+    r, text = failure(mcp_client, reader, "list_categories")
+    assert len(_wire_result(r)) < LIMIT
+    assert text.endswith("…") and huge.startswith(text[:-1]) and len(text) > 1000
+    longer = {"content": [{"type": "text", "text": huge[:len(text)] + "…"}], "isError": True}
+    assert size(longer) >= LIMIT  # one more character would not fit
     for status in (404, 400, 403):
         _stub(monkeypatch, httpx.Response(status, json={"detail": "known route message"}))
         for name in NEW_FOUR:
@@ -902,7 +937,7 @@ def test_route_500_becomes_a_tool_error_without_a_trace(mcp_client, reader, sw_d
         assert text == "The server failed.", (name, text)
         for leak in (PRIVATE, "internal detail", "RuntimeError", "Traceback", "File \"", "/srv/", ".py"):
             assert leak not in r.text, (name, leak)
-        # a following call in the same session succeeds
+        # a following call with the same client and token succeeds (the transport is stateless)
         _, _, payload = tool(mcp_client, reader, name)
         assert payload
     _, _, accounts = tool(mcp_client, reader, "list_accounts")

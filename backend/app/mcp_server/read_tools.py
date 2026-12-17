@@ -32,7 +32,6 @@ CATEGORIES_PATH = f"{settings.API_V1_STR}/categories/"
 
 SERVER_FAILED = "The server failed."
 NOT_ALLOWED = "This token cannot read."
-MAX_MESSAGE = 500
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 DEFAULT_CURRENCY = "PHP"
@@ -83,8 +82,22 @@ LIST_CATEGORIES_DESCRIPTION = (
 
 
 def error(message: str) -> CallToolResult:
-    """A tool error whose text is exactly ``message``."""
-    return CallToolResult(content=[TextContent(type="text", text=message[:MAX_MESSAGE])], is_error=True)
+    """A tool error whose text is exactly ``message``. Only when the whole result would not fit
+    the byte budget is the message shortened, at a character boundary, and ended with ``…``."""
+
+    def result(text: str) -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
+
+    if tools.result_bytes(result(message)) < tools.RESULT_LIMIT:
+        return result(message)
+    low, high, best = 0, len(message), 0
+    while low <= high:
+        mid = (low + high) // 2
+        if tools.result_bytes(result(message[:mid] + ELLIPSIS)) < tools.RESULT_LIMIT:
+            best, low = mid, mid + 1
+        else:
+            high = mid - 1
+    return result(message[:best] + ELLIPSIS)
 
 
 def route_error(response: httpx.Response) -> CallToolResult:
