@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, settings
 from app.main import app, mcp_gateway
+from app.mcp_server import signin
 from app.tests.conftest import sw_db_reachable
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
@@ -138,6 +139,11 @@ def test_mcp_returns_404_when_disabled(mcp_client, monkeypatch, token, handed, e
     loaded = _flag_from_environment(monkeypatch, explicit)
     assert loaded is False
     monkeypatch.setattr(settings, "MCP_ENABLED", loaded)
+    signin_calls = []
+    for name in ("authenticate", "record_use"):
+        real = getattr(signin, name)
+        monkeypatch.setattr(signin, name,
+                            lambda *a, _name=name, _real=real, **k: signin_calls.append(_name) or _real(*a, **k))
 
     auth_variants = {"valid": bearer(token["value"]), "unknown": bearer(UNKNOWN), "none": {}}
     for path in PATHS:
@@ -152,6 +158,7 @@ def test_mcp_returns_404_when_disabled(mcp_client, monkeypatch, token, handed, e
         r = mcp_client.options(path, follow_redirects=False)
         assert r.status_code == 404, path
     assert handed.calls == 0
+    assert signin_calls == [], "the token was looked up while the flag was off"
 
     preflight = {"Origin": "https://claude.ai", "Access-Control-Request-Method": "POST"}
     on_mcp = mcp_client.options("/mcp", headers=preflight, follow_redirects=False)
