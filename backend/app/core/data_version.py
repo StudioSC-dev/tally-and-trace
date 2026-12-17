@@ -42,6 +42,7 @@ MARK_FUNCTION = "data_version_mark"
 # simply skipped.
 EXCLUDED_TABLES = frozenset({
     "refresh_tokens",
+    "api_tokens",
     "email_tokens",
     "card_statements",
     "card_statement_state",
