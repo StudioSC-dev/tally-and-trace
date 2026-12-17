@@ -13,7 +13,7 @@ import pytest
 from app.mcp_server import tools
 from app.tests import test_mcp_transport_integration as transport
 from app.tests.conftest import API, PRIVATE, sw_db_reachable, sw_post
-from app.tests.test_mcp_transport_integration import bearer, call_tool, issue_token, rpc
+from app.tests.test_mcp_transport_integration import bearer, call_tool, issue_token
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
 
@@ -278,25 +278,6 @@ def test_list_accounts_is_capped_at_20kb_and_says_when_cut(mcp_client, mcp_on, s
     assert payload["accounts"] == []
     assert (payload["truncated"], payload["omitted_count"]) == (True, 2)
     assert len(_wire_result(r)) < LIMIT
-
-
-# AC7 -------------------------------------------------------------------------------------------
-
-
-def test_tools_list_shows_only_list_accounts(mcp_client, mcp_on, sw_db, sw_people, sw_client):
-    who = sw_people("Tools", "List")
-    sw_post(sw_client, who, "/accounts/", {"name": "Mine", "account_type": "checking", "balance": 1})
-    for scopes in ("read", "read,write"):
-        token = token_for(sw_db, who, scopes)
-        r = rpc(mcp_client, "tools/list", {}, headers=bearer(token))
-        assert r.status_code == 200, r.text
-        listed = r.json()["result"]["tools"]
-        assert [t["name"] for t in listed] == ["list_accounts"], scopes
-        assert listed[0]["annotations"]["readOnlyHint"] is True
-        assert not listed[0]["inputSchema"].get("properties")
-        assert call_tool(mcp_client, name="ping", headers=bearer(token)).json()["result"]["isError"] is True
-        _, _, payload = tool(mcp_client, token)
-        assert [x["name"] for x in payload["accounts"]] == ["Mine"]
 
 
 # AC10 ------------------------------------------------------------------------------------------

@@ -271,6 +271,15 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
     for name in FIVE:
         _, result = call(mcp_client, token, name)
         assert result["isError"] is False, (name, result)
+    # list_accounts, as the single-tool check asserted it: no arguments, the same list for a
+    # read,write token, an unknown tool is an error, and it answers with the user's accounts
+    assert not next(t for t in tools_ if t["name"] == "list_accounts")["inputSchema"].get("properties")
+    assert call_tool(mcp_client, name="ping", headers=bearer(token)).json()["result"]["isError"] is True
+    _, _, accounts = tool(mcp_client, token, "list_accounts")
+    assert [x["name"] for x in accounts["accounts"]] == ["Mine"]
+    both = token_for(sw_db, who, "read,write")
+    assert sorted(t["name"] for t in listed(mcp_client, both)) == sorted(FIVE)
+    assert all(t["annotations"]["readOnlyHint"] is True for t in listed(mcp_client, both))
     upcoming = next(t for t in tools_ if t["name"] == "upcoming_bills")
     assert DESCRIPTION_SENTENCES in upcoming["description"]
 
