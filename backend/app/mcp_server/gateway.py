@@ -8,7 +8,7 @@ Every request under ``/mcp`` passes these checks, in order, before the SDK sees 
    hash (``signin.authenticate``, in a worker thread, with a session it closes before
    returning). No header, a malformed value, an unknown, expired or revoked token, or
    a token whose user is inactive: a 401 with ``WWW-Authenticate: Bearer`` and the same
-   body every time.
+   body every time. A failed lookup is a 503 with a fixed body and one fixed log line.
 3. Host and Origin against the allowlists (DNS-rebinding protection). A request with
    no Origin header is accepted; an empty or repeated one is not. The SDK repeats these
    checks; this copy exists so that a refused Host or Origin is logged here, redacted,
@@ -114,7 +114,12 @@ class McpGateway:
         origins = headers.getlist("origin")
         origin = ", ".join(origins) if origins else None
 
-        principal, refusal = await self._check_token(authorization)
+        try:
+            principal, refusal = await self._check_token(authorization)
+        except Exception:  # a driver error can carry the bound hash: log nothing of it
+            logger.warning("mcp sign-in unavailable: the token lookup failed")
+            await JSONResponse({"detail": "Service Unavailable"}, status_code=503)(scope, receive, send)
+            return
         if refusal is None:
             refusal = self._check_host_and_origin(host, origins)
         if refusal is not None:
@@ -132,8 +137,8 @@ class McpGateway:
         if principal.touch_due:
             try:
                 await anyio.to_thread.run_sync(signin.record_use, principal.token_id)
-            except Exception as exc:  # the call goes on; the message may carry the DSN
-                logger.warning("mcp last_used_at not written: %s", type(exc).__name__)
+            except Exception:  # the call goes on; a driver error can carry the DSN or bound values
+                logger.warning("mcp last_used_at not written")
         scope[signin.PRINCIPAL_KEY] = principal
         await self.manager.handle_request(scope, receive, send)
 

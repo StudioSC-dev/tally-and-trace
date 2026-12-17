@@ -251,7 +251,7 @@ def _line(status, reason, host=repr(HOST), origin="-"):
 
 
 SENTRY_CHILD = """
-import copy, json, logging, os, sys
+import copy, hashlib, json, logging, os, sys
 
 import sentry_sdk
 from fastapi.testclient import TestClient
@@ -264,6 +264,8 @@ from app.mcp_server import tools
 from app.routers import accounts as accounts_router
 
 base, token = sys.argv[1], os.environ["MCP_TEST_TOKEN"]
+mode = os.environ.get("MCP_TEST_MODE", "route-fails")
+token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
 records = []
 
 
@@ -317,21 +319,43 @@ def boom(*args, **kwargs):
     raise RuntimeError("accounts route failed after sign-in")
 
 
+def failing_lookup_sessions(real_factory, bound):
+    \"\"\"Sessions whose queries fail with the token's hash bound, as a driver error would.\"\"\"
+    from sqlalchemy.exc import ProgrammingError
+
+    def factory():
+        session = real_factory()
+
+        def execute(statement, *args, **kwargs):
+            raise ProgrammingError(str(statement), {"token_hash_1": bound}, Exception("injected failure"))
+
+        session.execute = execute
+        return session
+
+    return factory
+
+
 tools.mint_inner_jwt = mint
 auth.verify_token = verify
-accounts_router.serialize_accounts = boom
+if mode == "lookup-fails":
+    from app.mcp_server import signin
+
+    signin.SessionLocal = failing_lookup_sessions(signin.SessionLocal, token_hash)
+else:
+    accounts_router.serialize_accounts = boom
 assert observability.init_sentry() is True
-with TestClient(app, base_url=base) as client:
+with TestClient(app, base_url=base, raise_server_exceptions=False) as client:
     r = client.post("/mcp", content=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                                 "params": {"name": "list_accounts", "arguments": {}}}),
                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
                              "Accept": "application/json, text/event-stream"})
 sentry_sdk.flush()
 blob = json.dumps([sent, scrubbed], default=str) + "\\n".join(records)
-secrets_ = [token] + minted
+secrets_ = [token, token_hash] + minted
 print(json.dumps({
     "status": r.status_code,
-    "is_error": r.json()["result"]["isError"],
+    "body": r.text if r.status_code != 200 else None,
+    "is_error": r.json()["result"]["isError"] if r.status_code == 200 else None,
     "minted": len(minted),
     "route_received_the_jwt": received == minted and len(minted) == 1,
     "error_events_after_scrub": sum(1 for e in scrubbed if e and e.get("exception")),
@@ -367,7 +391,8 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
     r = call_tool(mcp_client, headers=bearer(value))
     assert r.status_code == 200 and r.json()["result"]["isError"] is False, r.text
     assert len(minted) == 1
-    issued = [value, f"Bearer {value}", minted[0], minted[0].rsplit(".", 1)[-1]]
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    issued = [value, f"Bearer {value}", digest, minted[0], minted[0].rsplit(".", 1)[-1]]
     assert _refusals(caplog.records) == []
     assert not [s for s in issued if s in _record_text(caplog.records)]
 
@@ -409,15 +434,19 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
         leaked = [s for s in issued + supplied if s in logged]
         assert not leaked, (name, leaked)
 
+    # a failed sign-in query (the hash bound in the driver error): a generic 503, one fixed line
+    with monkeypatch.context() as m:
+        m.setattr(signin, "SessionLocal", _failing_lookup_sessions(signin.SessionLocal, digest))
+        caplog.clear()
+        r = initialize(mcp_client, headers=bearer(value))
+    assert (r.status_code, r.json()) == (503, {"detail": "Service Unavailable"})
+    assert [x.getMessage() for x in caplog.records if x.name.startswith("app.mcp_server")] == [
+        "mcp sign-in unavailable: the token lookup failed"]
+    assert all(not x.exc_info for x in caplog.records)
+    assert not [s for s in issued if s in _record_text(caplog.records) or s in r.text]
+
     # Sentry: the inner route raises after receiving the JWT; the event is captured after scrubbing
-    done = subprocess.run(
-        [sys.executable, "-c", SENTRY_CHILD, BASE],  # the token rides env: Sentry captures argv
-        env={**os.environ, "MCP_TEST_TOKEN": value}, capture_output=True, text=True, timeout=180,
-        cwd=BACKEND_DIR,
-    )
-    assert done.returncode == 0, done.stderr[-3000:].replace(value, "[token]")
-    assert value not in done.stdout and value not in done.stderr
-    result = json.loads(done.stdout.strip().splitlines()[-1])
+    result = _sentry_child(value, "route-fails")
     assert result["status"] == 200
     assert result["is_error"] is True
     assert result["minted"] == 1 and result["route_received_the_jwt"] is True
@@ -425,7 +454,41 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
     assert result["sent"] >= 1
     assert result["authorization_filtered"] is True
     assert result["leaked"] == [] and result["leaked_jwt_signature"] is False
+
+    # Sentry: the sign-in query fails with the hash bound; neither the token nor its hash leaves
+    result = _sentry_child(value, "lookup-fails")
+    assert (result["status"], result["body"]) == (503, '{"detail":"Service Unavailable"}')
+    assert result["leaked"] == []
     assert not sentry_sdk.get_client().is_active(), "Sentry is active in the test process"
+
+
+def _sentry_child(value, mode):
+    done = subprocess.run(
+        [sys.executable, "-c", SENTRY_CHILD, BASE],  # the token rides env: Sentry captures argv
+        env={**os.environ, "MCP_TEST_TOKEN": value, "MCP_TEST_MODE": mode}, capture_output=True,
+        text=True, timeout=180, cwd=BACKEND_DIR,
+    )
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    assert done.returncode == 0, done.stderr[-3000:].replace(value, "[token]").replace(digest, "[hash]")
+    for secret in (value, digest):
+        assert secret not in done.stdout and secret not in done.stderr, mode
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def _failing_lookup_sessions(real_factory, bound):
+    """Sessions whose queries fail with the token's hash bound, as a driver error would."""
+    from sqlalchemy.exc import ProgrammingError
+
+    def factory():
+        session = real_factory()
+
+        def execute(statement, *args, **kwargs):
+            raise ProgrammingError(str(statement), {"token_hash_1": bound}, Exception("injected failure"))
+
+        session.execute = execute
+        return session
+
+    return factory
 
 
 def _text_columns(db):
