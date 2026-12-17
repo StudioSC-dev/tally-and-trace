@@ -11,7 +11,7 @@ Every request under ``/mcp`` passes these checks, in order, before the SDK sees 
    body every time. A failed lookup is a 503 with a fixed body and one fixed log line.
 3. Host and Origin against the allowlists (DNS-rebinding protection). A request with
    no Origin header is accepted; an empty or repeated one is not. The SDK repeats these
-   checks; this copy exists so that a refused Host or Origin is logged here, redacted,
+   checks; this copy exists so that a refused Host or Origin is logged here, as a label,
    and never by the SDK.
 4. The path must be exactly ``/mcp`` (no redirect to ``/mcp/``); anything below it is a 404.
 
@@ -20,8 +20,9 @@ session of its own, closed before the SDK runs), and the request handed to the S
 the signed-in ``Principal`` in its scope (``signin.PRINCIPAL_KEY``), where a tool finds it.
 
 Each refusal in 2 and 3 writes one log line with the status, reason, Host and Origin.
-A Host or Origin that contains the Authorization value, the presented credential, or
-anything shaped like an API token is logged as ``[redacted]``. Nothing here logs the Authorization header, a token or a hash.
+Host and Origin appear only as the allowlist entry they match, or as a fixed label
+(``absent``, ``not_allowed``, and for Origin ``malformed`` when empty or repeated); no
+request text is logged. Nothing here logs the Authorization header, a token or a hash.
 """
 import contextlib
 import logging
@@ -43,7 +44,6 @@ logger = logging.getLogger(__name__)
 MCP_PATH = "/mcp"
 # RFC 6750 section 2.1: b64token. ASCII only, so a Latin-1 decoded byte never matches.
 _B64TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
-REDACTED = "[redacted]"
 
 
 def _not_found() -> JSONResponse:
@@ -112,7 +112,6 @@ class McpGateway:
         authorization = headers.getlist("authorization")
         host = headers.get("host")
         origins = headers.getlist("origin")
-        origin = ", ".join(origins) if origins else None
 
         try:
             principal, refusal = await self._check_token(authorization)
@@ -124,7 +123,7 @@ class McpGateway:
             refusal = self._check_host_and_origin(host, origins)
         if refusal is not None:
             status, reason, response = refusal
-            self._log_refusal(status, reason, host, origin, authorization)
+            self._log_refusal(status, reason, host, origins)
             await response(scope, receive, send)
             return
 
@@ -165,24 +164,23 @@ class McpGateway:
             return 403, "origin_not_allowed", JSONResponse({"detail": "Invalid Origin header"}, status_code=403)
         return None
 
-    @staticmethod
-    def _log_refusal(status: int, reason: str, host: Optional[str], origin: Optional[str], authorization: list) -> None:
-        secrets_ = [s for s in authorization if s]
-        for header in authorization:
-            # the remainder after the scheme, however it was separated (a space, a tab)
-            parts = header.strip().split(None, 1)
-            if len(parts) == 2:
-                secrets_.append(parts[1].strip())
+    def _log_refusal(self, status: int, reason: str, host: Optional[str], origins: list) -> None:
+        """Host and Origin are logged only as an allowlist entry or a fixed label: never
+        request text, which can hold anything (a token, a JWT, a password)."""
 
-        def shown(value: Optional[str]) -> str:
-            if value is None:
-                return "-"
-            # anything shaped like an API token, whatever the Authorization header holds
-            if any(s in value for s in secrets_) or tokens.VALUE_PATTERN.search(value):
-                return REDACTED
-            return repr(value)
+        def shown(value: Optional[str], allowed: list) -> str:
+            if not value:
+                return "absent"
+            entry = next((a for a in allowed if _listed(value, [a])), None)
+            return repr(entry) if entry is not None else "not_allowed"
 
+        if not origins:
+            origin = "absent"
+        elif len(origins) != 1 or not origins[0]:
+            origin = "malformed"
+        else:
+            origin = shown(origins[0], self._origins)
         logger.warning(
             "mcp request refused: status=%s reason=%s host=%s origin=%s",
-            status, reason, shown(host), shown(origin),
+            status, reason, shown(host, self._hosts), origin,
         )

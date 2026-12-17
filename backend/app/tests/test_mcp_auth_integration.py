@@ -246,8 +246,16 @@ def _refusals(records):
     return [r for r in records if r.name.startswith("app.mcp_server") and "refused" in r.getMessage()]
 
 
-def _line(status, reason, host=repr(HOST), origin="-"):
+def _line(status, reason, host=repr(HOST), origin="absent"):
     return f"mcp request refused: status={status} reason={reason} host={host} origin={origin}"
+
+
+# The only things a refusal line may show for Host and Origin: an allowlisted value, or a label.
+HOST_FIELDS = {"absent", "not_allowed"} | {repr(h) for h in settings.MCP_ALLOWED_HOSTS}
+ORIGIN_FIELDS = {"absent", "malformed", "not_allowed"} | {repr(o) for o in settings.MCP_ALLOWED_ORIGINS}
+REFUSAL = re.compile(r"mcp request refused: status=\d+ reason=\w+ host=(.*) origin=(.*)")
+SYNTHETIC_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c3ludGhldGljLXNpZ25hdHVyZQ"
+SYNTHETIC_SECRET = "hunter2-correct-horse-battery"
 
 
 SENTRY_CHILD = """
@@ -397,7 +405,7 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
     assert not [s for s in issued if s in _record_text(caplog.records)]
 
     # every refusal path, with synthetic credentials and with the issued token
-    mark = "[redacted]"
+    na = "not_allowed"
     cases = {
         "missing": ({}, _line(401, "missing_credentials"), []),
         "unknown token": (bearer(SYNTHETIC), _line(401, "unknown_token"), [SYNTHETIC]),
@@ -407,39 +415,61 @@ def test_token_and_jwt_never_reach_logs_or_sentry(mcp_client, mcp_on, sw_people,
                          [SYNTHETIC]),
         "non-ascii": ({"Authorization": b"Bearer caf\xe9-synthetic"}, _line(401, "invalid_credentials"),
                       ["caf", "synthetic"]),
+        "allowlisted origin, unknown token": ({**bearer(SYNTHETIC), "Origin": "https://claude.ai"},
+                                              _line(401, "unknown_token", origin="'https://claude.ai'"),
+                                              [SYNTHETIC]),
         "unknown host, issued token": ({**bearer(value), "Host": "evil.example"},
-                                       _line(421, "host_not_allowed", host="'evil.example'"), []),
+                                       _line(421, "host_not_allowed", host=na), ["evil.example"]),
         "unknown origin, issued token": ({**bearer(value), "Origin": "https://evil.example"},
-                                         _line(403, "origin_not_allowed", origin="'https://evil.example'"), []),
+                                         _line(403, "origin_not_allowed", origin=na), ["evil.example"]),
+        "empty origin, issued token": ({**bearer(value), "Origin": ""},
+                                       _line(403, "origin_not_allowed", origin="malformed"), []),
         "host holds the issued token": ({**bearer(value), "Host": f"x-{value}-y.example"},
-                                        _line(421, "host_not_allowed", host=mark), []),
+                                        _line(421, "host_not_allowed", host=na), []),
         "origin holds the issued token": ({**bearer(value), "Origin": f"https://x-{value}-y.example"},
-                                          _line(403, "origin_not_allowed", origin=mark), []),
+                                          _line(403, "origin_not_allowed", origin=na), []),
         "host holds the synthetic authorization": (
             {"Authorization": f"Bearer {SYNTHETIC}", "Host": f"Bearer {SYNTHETIC}"},
-            _line(401, "unknown_token", host=mark), [SYNTHETIC]),
+            _line(401, "unknown_token", host=na), [SYNTHETIC]),
         "origin holds the synthetic credential": (
             {"Authorization": f"Bearer {SYNTHETIC}", "Origin": f"https://{SYNTHETIC}.example"},
-            _line(401, "unknown_token", origin=mark), [SYNTHETIC]),
+            _line(401, "unknown_token", origin=na), [SYNTHETIC]),
         "host holds a malformed credential": (
             {"Authorization": "Bearer synthetic-cred-456", "Host": "synthetic-cred-456.example"},
-            _line(401, "invalid_credentials", host=mark), ["synthetic-cred-456"]),
+            _line(401, "invalid_credentials", host=na), ["synthetic-cred-456"]),
         "tab after bearer, origin repeats the synthetic token": (
             {"Authorization": f"Bearer\t{SYNTHETIC}", "Origin": f"https://{SYNTHETIC}.example"},
-            _line(401, "invalid_credentials", origin=mark), [SYNTHETIC]),
+            _line(401, "invalid_credentials", origin=na), [SYNTHETIC]),
         "tab after bearer, origin repeats a malformed credential": (
             {"Authorization": "Bearer\tsynthetic-cred-789", "Origin": "https://synthetic-cred-789.example"},
-            _line(401, "invalid_credentials", origin=mark), ["synthetic-cred-789"]),
+            _line(401, "invalid_credentials", origin=na), ["synthetic-cred-789"]),
+        "tab then space, origin repeats the credential": (
+            {"Authorization": "Bearer\tx synthetic-cred-321", "Origin": "https://synthetic-cred-321.example"},
+            _line(401, "invalid_credentials", origin=na), ["synthetic-cred-321"]),
         "no authorization, origin holds the issued token": (
-            {"Origin": f"https://{value}.example"}, _line(401, "missing_credentials", origin=mark), []),
+            {"Origin": f"https://{value}.example"}, _line(401, "missing_credentials", origin=na), []),
         "no authorization, host holds the issued token": (
-            {"Host": f"{value}.example"}, _line(401, "missing_credentials", host=mark), []),
+            {"Host": f"{value}.example"}, _line(401, "missing_credentials", host=na), []),
+        "no authorization, origin holds a JWT": (
+            {"Origin": f"https://{SYNTHETIC_JWT}.example"}, _line(401, "missing_credentials", origin=na),
+            [SYNTHETIC_JWT, SYNTHETIC_JWT.rsplit(".", 1)[-1]]),
+        "no authorization, host holds a JWT": (
+            {"Host": f"{SYNTHETIC_JWT}.example"}, _line(401, "missing_credentials", host=na),
+            [SYNTHETIC_JWT, SYNTHETIC_JWT.rsplit(".", 1)[-1]]),
+        "host holds a secret-looking string": (
+            {**bearer(SYNTHETIC), "Host": f"{SYNTHETIC_SECRET}.example"},
+            _line(401, "unknown_token", host=na), [SYNTHETIC, SYNTHETIC_SECRET]),
+        "origin holds a secret-looking string": (
+            {**bearer(SYNTHETIC), "Origin": f"https://{SYNTHETIC_SECRET}.example"},
+            _line(401, "unknown_token", origin=na), [SYNTHETIC, SYNTHETIC_SECRET]),
     }
     for name, (headers, line, supplied) in cases.items():
         caplog.clear()
         r = initialize(mcp_client, headers=headers)
         assert r.status_code == int(line.split("status=")[1].split()[0]), (name, r.status_code)
         assert [x.getMessage() for x in _refusals(caplog.records)] == [line], name
+        logged_host, logged_origin = REFUSAL.fullmatch(line).groups()
+        assert logged_host in HOST_FIELDS and logged_origin in ORIGIN_FIELDS, name
         logged = _record_text(caplog.records)
         leaked = [s for s in issued + supplied if s in logged]
         assert not leaked, (name, leaked)
