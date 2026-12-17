@@ -21,7 +21,8 @@ interface Props {
 
 /**
  * A future transaction as one compact row of the Due card's Upcoming tab and the Scheduled
- * view: one button that opens it in the page's action modal.
+ * view: one button that opens it in the page's action modal. Upcoming lists only unposted rows
+ * (STU-917); the Scheduled view also lists posted ones, so the Posted label stays.
  */
 export function UpcomingTransactionRow({ transaction: txn, localDay, onOpen, accountCurrencies }: Props) {
   // A Limited row has no account id, so it keeps its stored figure.

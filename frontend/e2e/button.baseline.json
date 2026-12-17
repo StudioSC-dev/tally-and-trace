@@ -5908,7 +5908,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "PUT /budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-08\"}"
         ]
       },
@@ -6106,7 +6106,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
         ]
       },
@@ -6424,7 +6424,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
         ]
       },
@@ -10986,7 +10986,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "PUT /transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
         ]
       },
@@ -11051,7 +11051,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
@@ -11189,7 +11189,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
@@ -11254,7 +11254,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
@@ -11471,7 +11471,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
@@ -11595,7 +11595,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc"
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc"
         ]
       },
       "transactions | Add transaction | 1": {
@@ -18114,7 +18114,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "PUT /budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-08\"}"
         ]
       },
@@ -18309,7 +18309,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
         ]
       },
@@ -18622,7 +18622,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
         ]
       },
@@ -23127,7 +23127,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "PUT /transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
         ]
       },
@@ -23191,7 +23191,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
@@ -23327,7 +23327,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Button check\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
         ]
       },
@@ -23391,7 +23391,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
@@ -23605,7 +23605,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc",
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc",
           "POST /transactions/repeating {\"transaction\":{\"account_id\":15,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Button check laptop\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":2000,\"final_amount\":2000}}"
         ]
       },
@@ -23727,7 +23727,7 @@
           "GET /budget-entries/installment-plans",
           "GET /dashboard/due",
           "GET /transactions/?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0",
-          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&limit=100&offset=0&order=asc"
+          "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc"
         ]
       },
       "transactions | Add transaction | 1": {

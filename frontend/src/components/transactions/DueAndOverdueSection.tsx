@@ -138,11 +138,11 @@ import { hasRowMark } from '../bankLogo/banks'
  * default) holds what is owed, with the review notice, today lines, the page-open status and
  * Post now; "Not posted yet" holds the one-off pending rows (no recurring link) dated today or
  * earlier, each with "logged N days ago" on the Manila day; "Upcoming" holds the fixed window
- * from the Manila day (T+1 to T+30, whatever the page's month and filters): transactions in
- * every state, soonest first, and the occurrences of entries no other tab lists (`plan=none`),
- * as compact rows; "Subscriptions" holds the open-ended subscriptions (`plan_kind`
- * `subscription`): missed, today's and overdue rows from the snapshot and the same window's
- * occurrences, card rows with the owner's credit check; "Installments" holds one row per
+ * from the Manila day (T+1 to T+30, whatever the page's month and filters): the unposted
+ * transactions (`is_posted=false`, so a posted one leaves the list and the badge, STU-917),
+ * soonest first, and the occurrences of entries no other tab lists (`plan=none`), as compact
+ * rows; "Subscriptions" holds the open-ended subscriptions (`plan_kind` `subscription`):
+ * missed, today's and overdue rows from the snapshot and the same window's occurrences, card rows with the owner's credit check; "Installments" holds one row per
  * active installment plan with its next charge and "N of M left". A transaction row opens the
  * page's action modal; every recurring action opens this card's dialogs. Each windowed tab
  * reads `currentData` for arguments built from `today`, and the snapshot and the plans must be
@@ -543,10 +543,11 @@ export function DueAndOverdueSection({
   // Stale-data guard: every query the rows come from. The row actions wait while any of them refetches.
   const listsFetching = sourceFetching || windowState.fetching || legacyLinked.fetching
   // Upcoming: the fixed window from the Manila day. Its arguments come from `today`, so a new
-  // day is a new cache entry, and `currentData` reads it as not loaded until it lands.
+  // day is a new cache entry, and `currentData` reads it as not loaded until it lands. `is_posted: false` is
+  // asked of the server, not filtered here: the badge reads the response's `total` (STU-917).
   const upcomingRange = useMemo(() => upcomingWindow(today), [today])
   const upcomingTxnResult = useGetTransactionsQuery(
-    { start_date: upcomingRange.start, end_date: upcomingRange.end, order: 'asc', limit: UPCOMING_LIMIT, offset: 0 },
+    { start_date: upcomingRange.start, end_date: upcomingRange.end, is_posted: false, order: 'asc', limit: UPCOMING_LIMIT, offset: 0 },
   )
   const upcomingOccResult = useGetUpcomingOccurrencesQuery(
     { start_date: upcomingRange.start, end_date: upcomingRange.end, plan: 'none', limit: OCCURRENCE_LIMIT },

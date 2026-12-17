@@ -1210,11 +1210,14 @@ function pageFor<T>(items: T[], query: URLSearchParams): PaginatedResponse<T> {
  * `GET /transactions/` as the pages ask it: `start_date` and `end_date` (inclusive, by Manila day), `order`
  * (newest first unless `asc`, by date then id as the API sorts), `limit` and `offset`. Sorted before it is paged.
  * The list's filters as the API applies them: `account_ids` (any leg on one of them), `transaction_types`, and
- * `entered_by=me` (the caller's own rows, which the API sends as the `full` view), `search` (the description holds
+ * `entered_by=me` (the caller's own rows, which the API sends as the `full` view), `is_posted` (true: posted only, false:
+ * unposted only), `search` (the description holds
  * the text, any case) and `tag` (a row carrying that tag).
  */
 export function transactionsFor(data: HouseholdData, query: URLSearchParams): PaginatedResponse<Transaction> {
-  only(query, ['start_date', 'end_date', 'order', 'limit', 'offset', 'account_ids', 'transaction_types', 'entered_by', 'category_names', 'search', 'tag'])
+  only(query, ['start_date', 'end_date', 'is_posted', 'order', 'limit', 'offset', 'account_ids', 'transaction_types', 'entered_by', 'category_names', 'search', 'tag'])
+  const isPosted = query.get('is_posted')
+  if (isPosted !== null && isPosted !== 'true' && isPosted !== 'false') throw new Error(`unhandled is_posted: ${isPosted}`)
   const search = query.get('search')?.toLowerCase()
   const tagId = query.get('tag') === null ? null : Number(query.get('tag'))
   const describes = (t: Transaction): boolean => !search || ((t.view === 'limited' ? t.display_description : t.description) ?? '').toLowerCase().includes(search)
@@ -1237,6 +1240,7 @@ export function transactionsFor(data: HouseholdData, query: URLSearchParams): Pa
     (t) =>
       (!start || dayOf(t) >= start) &&
       (!end || dayOf(t) <= end) &&
+      (isPosted === null || String(t.is_posted) === isPosted) &&
       (!accountIds.length || touches(t)) &&
       (!types.length || types.includes(t.transaction_type)) &&
       (!categoryNames.length || categoryNames.includes(categoryOf(t) ?? '')) &&
