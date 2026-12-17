@@ -10,6 +10,7 @@ The expected values are written in this file, independently of the tool code, fr
 routes' own answers for the same user. The clock is pinned to Friday 2027-01-01, 10:00 in
 Manila (02:00 UTC) unless a scenario moves it. Every token and figure here is made up.
 """
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -1134,7 +1135,8 @@ def test_write_tools_format_money_and_bound_responses(mcp_client, mcp_on, sw_cli
             assert "truncated" not in payload
 
 
-def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, sw_people, monkeypatch):
+def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, sw_people, monkeypatch,
+                                        inner):
     from app.mcp_server import write_tools
     from app.routers import transactions as transactions_router
     from app.services import posting
@@ -1190,13 +1192,28 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
     async def garbled(client, jwt, params):
         return httpx.Response(200, content=b"not json")
 
-    for broken_list in (failing, raising, garbled):
+    # valid JSON that is not a usable page
+    def page(body):
+        async def answer(client, jwt, params):
+            return httpx.Response(200, json=body)
+        answer.__name__ = json.dumps(body)
+        return answer
+
+    shaped = [page({"items": {}, "total": 0, "has_more": False}),
+              page({"items": [1], "total": 1, "has_more": False}),
+              page({"items": [], "total": 1, "has_more": "no"}),
+              page({"items": [], "total": 3, "has_more": True}),
+              page({"items": None, "total": 0, "has_more": False}),
+              page([])]
+    for broken_list in (failing, raising, garbled, *shaped):
         monkeypatch.setattr(write_tools, "list_page", broken_list)
         for name, args in (
             ("add_transaction", {"account_id": spend, "transaction_type": "debit", "amount": "5"}),
             ("pay_card", {"account_id": the_card, "from_account_id": payer, "amount": "5"}),
         ):
+            inner.clear()
             r, message = failure(mcp_client, token, name, {"request_id": rid(), **args})
             assert message == LOOKUP_FAILED, (name, broken_list.__name__)
             assert PRIVATE not in r.text
+            assert [c for c in inner if c[0] == "POST"] == [], (name, broken_list.__name__)
     assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before

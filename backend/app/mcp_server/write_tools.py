@@ -424,7 +424,11 @@ async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decima
             return None, True
         try:
             body = response.json()
-            items, more = list(body["items"]), bool(body["has_more"])
+            items, more = body["items"], body["has_more"]
+            # Anything but a page of rows is a failed lookup: it fails closed.
+            if (not isinstance(items, list) or not all(isinstance(row, dict) for row in items)
+                    or not isinstance(more, bool) or (more and not items)):
+                return None, True
             for row in items:
                 if (row.get("view") in FULL_VIEWS and matches(row) and _same_amount(row, value)
                         and manila_day(datetime.fromisoformat(row["transaction_date"])) == day
@@ -432,7 +436,7 @@ async def find_duplicate(inner: Inner, account_id: int, day: date, value: Decima
                     return row, False
         except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
             return None, True
-        if not more or not items:
+        if not more:
             return None, False
         offset += len(items)
 
