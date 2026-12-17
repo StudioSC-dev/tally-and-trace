@@ -55,6 +55,18 @@ elif fault == "commit":
     def failing_commit(self):
         raise sqlalchemy.exc.OperationalError("COMMIT", {}, Exception("injected"))
     sqlalchemy.orm.Session.commit = failing_commit
+elif fault == "after-commit":
+    import sqlalchemy.engine
+    import sqlalchemy.event
+    import sqlalchemy.exc
+    import sqlalchemy.orm
+    real_commit = sqlalchemy.orm.Session.commit
+    def refuse(*args, **kwargs):
+        raise sqlalchemy.exc.OperationalError("after commit", {}, Exception("injected"))
+    def commit_then_fail(self):
+        real_commit(self)
+        sqlalchemy.event.listen(sqlalchemy.engine.Engine, "before_cursor_execute", refuse)
+    sqlalchemy.orm.Session.commit = commit_then_fail
 elif fault == "record-random":
     real = secrets.token_bytes
     def recording(n=None):
@@ -241,6 +253,18 @@ def test_issue_cleans_up_after_file_write_or_database_failure(sw_people, sw_db, 
     assert list(tmp_path.iterdir()) == []
     assert rows(sw_db) == before
     _no_credentials(_outputs(done))
+
+
+def test_issue_reports_success_when_the_database_fails_after_the_commit(sw_people, sw_db, tmp_path):
+    user = sw_people("Cmd", "AfterCommit")
+    out = tmp_path / "token.txt"
+    done = issue(user["email"], out, fault="after-commit")
+    assert done.returncode == 0, done.stderr
+    (row,) = _user_tokens(sw_db, user["id"])
+    assert done.stdout.startswith(f"issued: id={row.id} name=")
+    assert "not issued" not in done.stdout + done.stderr
+    assert tokens.hash_token(out.read_text()) == row.token_hash
+    _no_credentials(_outputs(done), out.read_text())
 
 
 def test_list_prints_no_value_or_hash(sw_people, sw_db, tmp_path):

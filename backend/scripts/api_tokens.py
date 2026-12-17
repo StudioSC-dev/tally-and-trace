@@ -152,6 +152,8 @@ def _issue(db, args) -> str:
                    scopes=args.scopes, expires_at=now + timedelta(days=int(args.days)))
     db.add(row)
     db.flush()
+    # built now: the commit expires the row, and nothing may read the database after it
+    issued = f"issued: id={row.id} name={row.name!r} scopes={row.scopes} expires={_when(row.expires_at)}"
     try:
         _write_out(args.out, value)
     except Exception as exc:
@@ -163,7 +165,7 @@ def _issue(db, args) -> str:
         _remove(args.out)
         db.rollback()
         raise Failed(f"could not save the token ({_error_class(exc)}); no token was issued") from None
-    return f"issued: id={row.id} name={row.name!r} scopes={row.scopes} expires={_when(row.expires_at)}"
+    return issued
 
 
 def _list(db, args) -> list:
