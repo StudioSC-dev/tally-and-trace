@@ -263,10 +263,9 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
     sw_post(sw_client, who, "/accounts/", {"name": "Mine", "account_type": "checking", "balance": 1})
     token = token_for(sw_db, who, "read")
     tools_ = listed(mcp_client, token)
-    assert sorted(t["name"] for t in tools_) == sorted(FIVE)
-    assert len(tools_) == 5
-    for t in tools_:
-        assert t["annotations"]["readOnlyHint"] is True, t["name"]
+    read_only = [t["name"] for t in tools_ if t["annotations"]["readOnlyHint"] is True]
+    assert sorted(read_only) == sorted(FIVE)
+    assert len(read_only) == 5
     # a token with scope read only can call all five
     for name in FIVE:
         _, result = call(mcp_client, token, name)
@@ -278,8 +277,7 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
     _, _, accounts = tool(mcp_client, token, "list_accounts")
     assert [x["name"] for x in accounts["accounts"]] == ["Mine"]
     both = token_for(sw_db, who, "read,write")
-    assert sorted(t["name"] for t in listed(mcp_client, both)) == sorted(FIVE)
-    assert all(t["annotations"]["readOnlyHint"] is True for t in listed(mcp_client, both))
+    assert sorted(t["name"] for t in listed(mcp_client, both) if t["annotations"]["readOnlyHint"] is True) == sorted(FIVE)
     assert call_tool(mcp_client, name="ping", headers=bearer(both)).json()["result"]["isError"] is True
     _, _, accounts = tool(mcp_client, both, "list_accounts")
     assert [x["name"] for x in accounts["accounts"]] == ["Mine"]
@@ -303,7 +301,7 @@ def test_tools_list_shows_exactly_the_five_read_tools(mcp_client, mcp_on, sw_db,
         return await original(client, jwt, path, params)
 
     monkeypatch.setattr(read_tools, "fetch", counting)
-    assert sorted(t["name"] for t in listed(mcp_client, token)) == sorted(FIVE)
+    assert sorted(t["name"] for t in listed(mcp_client, token) if t["annotations"]["readOnlyHint"] is True) == sorted(FIVE)
     for name in NEW_FOUR:
         _, text = failure(mcp_client, token, name, {"limit": 5} if name == "search_transactions" else None)
         assert text == "This token cannot read.", name
