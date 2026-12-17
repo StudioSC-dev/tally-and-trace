@@ -25,7 +25,7 @@
 //   (h) the window is fixed: T+1 to T+30 from the Manila day ("Through <date>"), T+30
 //       listed and T+31 not; the previous month and a custom range change nothing
 //   (i) over 100 items: the badge is the total, "showing the next 100 of N", the pager reads
-//       1-3 of 100, and one ascending window request (order=asc, limit=100) is sent
+//       1-3 of 100, and one ascending window request (order=asc, limit=100, is_posted=false) is sent
 //   (j) Due and overdue holds Manila today and earlier only: with rows due today, in a few
 //       days (cash, card, income, transfer) and a missed month, no Due row is dated after
 //       today, none of the later entries is in Due, a card subscription due today is in
@@ -643,8 +643,8 @@ async function overHundred(browser) {
   check('(i) the weekly occurrences before the cut are listed, the later ones are not', occ.map((r) => r.day), occDays.slice(0, 3))
   check('(i) the first row is the soonest day', rows[0]?.day, start)
   const tx = windowRequests.filter((r) => r.kind === 'transactions')
-  check('(i) exactly one window transactions request, order=asc, limit=100',
-    [tx.length, tx[0]?.params.get('order'), tx[0]?.params.get('limit')], [1, 'asc', '100'])
+  check('(i) exactly one window transactions request, order=asc, limit=100, is_posted=false',
+    [tx.length, tx[0]?.params.get('order'), tx[0]?.params.get('limit'), tx[0]?.params.get('is_posted')], [1, 'asc', '100', 'false'])
   check('(i) no window transactions request with an offset above 0', tx.filter((r) => Number(r.params.get('offset') ?? '0') > 0).length, 0)
   check('(i) the weekly entry exists in the API', typeof weekly.id, 'number')
   checkNoNative('i', native)
@@ -779,9 +779,10 @@ async function partitionOnManilaDay(browser) {
   await ctx.close()
 }
 
-/** A GET of the transaction list, not the section's pending queries (no is_posted, no ids). */
+/** A GET of the transaction list, not the section's pending queries (no ids; `is_posted` only on Upcoming's own window, `order=asc`, STU-917). */
 const listRequest = (url) =>
-  url.pathname.endsWith('/api/v1/transactions/') && !url.searchParams.has('is_posted') && url.searchParams.getAll('ids').length === 0
+  url.pathname.endsWith('/api/v1/transactions/') && url.searchParams.getAll('ids').length === 0 &&
+  (!url.searchParams.has('is_posted') || url.searchParams.get('order') === 'asc')
 /**
  * The occurrence requests for the window that starts on `from`, counted per partition.
  * Commit 6 sends `plan=none` only; the Subscriptions tab adds `plan=subscription` (commit 7).
