@@ -37,9 +37,12 @@ def rpc(client, method, params=None, *, rid=1, headers=None, path="/mcp"):
     body = {"jsonrpc": "2.0", "id": rid, "method": method}
     if params is not None:
         body["params"] = params
-    sent = {"Accept": ACCEPT, "Content-Type": "application/json"}
-    sent.update(bearer() if headers is None else headers)
-    return client.post(path, content=json.dumps(body), headers=sent, follow_redirects=False)
+    extra = bearer() if headers is None else headers
+    pairs = list(extra.items()) if isinstance(extra, dict) else list(extra)
+    names = {k.lower() for k, _ in pairs}
+    # A header given in `headers` replaces the default one (so Host can be overridden).
+    sent = [(k, v) for k, v in (("Accept", ACCEPT), ("Content-Type", "application/json")) if k.lower() not in names]
+    return client.post(path, content=json.dumps(body), headers=sent + pairs, follow_redirects=False)
 
 
 def initialize(client, **kw):
@@ -90,10 +93,32 @@ def shape(response):
 # AC1 -------------------------------------------------------------------------------------------
 
 
+def _flag_from_environment(monkeypatch, explicit):
+    """MCP_ENABLED as the app loads it: a fresh Settings, no .env, the variable absent or false."""
+    if explicit:
+        monkeypatch.setenv("MCP_ENABLED", "false")
+    else:
+        monkeypatch.delenv("MCP_ENABLED", raising=False)
+    return Settings(_env_file=None).MCP_ENABLED
+
+
+def _websocket_outcome(client, path):
+    from starlette.websockets import WebSocketDisconnect
+
+    try:
+        with client.websocket_connect(path):
+            return "connected"
+    except WebSocketDisconnect as e:
+        return ("disconnect", e.code)
+    except Exception as e:  # noqa: BLE001 - the exact exception type is the outcome compared
+        return (type(e).__name__, str(e))
+
+
 @pytest.mark.parametrize("explicit", [False, True], ids=["unset", "explicit-false"])
 def test_mcp_returns_404_when_disabled(mcp_client, monkeypatch, explicit):
-    assert Settings.model_fields["MCP_ENABLED"].default is False
-    monkeypatch.setattr(settings, "MCP_ENABLED", False if explicit else Settings.model_fields["MCP_ENABLED"].default)
+    loaded = _flag_from_environment(monkeypatch, explicit)
+    assert loaded is False
+    monkeypatch.setattr(settings, "MCP_ENABLED", loaded)
     monkeypatch.setattr(settings, "MCP_STUB_TOKEN", TOKEN)
 
     auth_variants = {"valid": bearer(), "wrong": bearer(WRONG), "none": {}}
@@ -102,9 +127,7 @@ def test_mcp_returns_404_when_disabled(mcp_client, monkeypatch, explicit):
             for method in ("GET", "POST"):
                 r = mcp_client.request(method, path, headers=auth, follow_redirects=False)
                 assert r.status_code == 404, (method, path, name, r.status_code)
-            r = mcp_client.post(
-                path, content=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": INITIALIZE}),
-                headers={**auth, "Accept": ACCEPT, "Content-Type": "application/json"}, follow_redirects=False)
+            r = initialize(mcp_client, headers=auth, path=path)
             assert r.status_code == 404, (path, name)
         r = mcp_client.options(path, follow_redirects=False)
         assert r.status_code == 404, path
@@ -113,9 +136,18 @@ def test_mcp_returns_404_when_disabled(mcp_client, monkeypatch, explicit):
     on_mcp = mcp_client.options("/mcp", headers=preflight, follow_redirects=False)
     elsewhere = mcp_client.options("/no-such-path", headers=preflight, follow_redirects=False)
     assert on_mcp.status_code == elsewhere.status_code
-    drop = {"date"}
-    assert {k: v for k, v in on_mcp.headers.items() if k not in drop} == {
-        k: v for k, v in elsewhere.headers.items() if k not in drop}
+    assert dict(on_mcp.headers) == dict(elsewhere.headers)
+    assert on_mcp.content == elsewhere.content
+
+
+@pytest.mark.parametrize("flag", [False, True], ids=["off", "on"])
+def test_mcp_websocket_handshake_is_refused_like_any_unmatched_path(mcp_client, monkeypatch, flag):
+    monkeypatch.setattr(settings, "MCP_ENABLED", flag)
+    monkeypatch.setattr(settings, "MCP_STUB_TOKEN", TOKEN)
+    expected = _websocket_outcome(mcp_client, "/no-such-path")
+    assert expected != "connected"
+    for path in ("/mcp", "/mcp/probe"):
+        assert _websocket_outcome(mcp_client, path) == expected, path
 
 
 # AC2 -------------------------------------------------------------------------------------------
@@ -156,7 +188,7 @@ BAD_AUTH = {
 }
 
 
-def test_mcp_rejects_missing_or_wrong_token(mcp_client, mcp_on, pings):
+def test_mcp_rejects_missing_or_wrong_token(mcp_client, mcp_on, pings, monkeypatch):
     reference = None
     for name, auth in BAD_AUTH.items():
         for send in (initialize, ping_call):
@@ -169,6 +201,17 @@ def test_mcp_rejects_missing_or_wrong_token(mcp_client, mcp_on, pings):
     assert pings.calls == 0
     # the same request with the right token does run the tool
     assert ping_call(mcp_client).status_code == 200
+    assert pings.calls == 1
+
+    # Starlette reads header bytes as Latin-1, so these bytes spell a non-ASCII configured token
+    monkeypatch.setattr(settings, "MCP_STUB_TOKEN", "caf\u00e9-token")
+    for send in (initialize, ping_call):
+        r = send(mcp_client, headers={"Authorization": b"Bearer caf\xe9-token"})
+        assert shape(r) == reference
+    # a configured token that is not valid b64token can never authenticate
+    monkeypatch.setattr(settings, "MCP_STUB_TOKEN", "has space")
+    for send in (initialize, ping_call):
+        assert shape(send(mcp_client, headers={"Authorization": "Bearer has space"})) == reference
     assert pings.calls == 1
 
 
@@ -219,6 +262,14 @@ def test_mcp_refuses_unknown_host(mcp_client, mcp_on, pings):
 def test_mcp_refuses_unknown_origin(mcp_client, mcp_on, pings):
     r = ping_call(mcp_client, headers={**bearer(), "Origin": "https://evil.example"})
     assert 400 <= r.status_code < 500
+    unknown = r.status_code
+    # an Origin that is present but empty, or repeated, is not "no Origin"
+    for origins in ([""], ["https://claude.ai", "https://evil.example"],
+                    ["https://evil.example", "https://claude.ai"],
+                    ["https://claude.ai", "https://claude.ai"]):
+        pairs = list(bearer().items()) + [("Origin", o) for o in origins]
+        r = ping_call(mcp_client, headers=pairs)
+        assert r.status_code == unknown, origins
     assert pings.calls == 0
 
 
@@ -316,6 +367,7 @@ def test_mcp_stub_runs_no_sql(mcp_on, monkeypatch):
             assert r.status_code == 200, r.text
             assert "result" in r.json() and "error" not in r.json()
         assert results[2].json()["result"]["content"][0]["text"] == "connected"
+        assert not results[2].json()["result"].get("isError")
         assert (len(opened), len(statements)) == (0, 0)
 
 
@@ -336,55 +388,64 @@ def all_text(caplog):
     return "\n".join(parts)
 
 
-def test_mcp_logs_refusals_without_the_token(mcp_client, mcp_on, caplog):
-    caplog.set_level(logging.DEBUG)
-    auth_value = f"Bearer {WRONG}"
+HOST_SHOWN = repr(HOST)
+MARK = "[redacted]"
+AUTH_WRONG = f"Bearer {WRONG}"
 
-    # an accepted request logs nothing sensitive and no refusal
+
+def diagnostic(status, reason, host=HOST_SHOWN, origin="-"):
+    return f"mcp request refused: status={status} reason={reason} host={host} origin={origin}"
+
+
+def test_mcp_logs_refusals_without_the_token(mcp_client, mcp_on, caplog, monkeypatch):
+    caplog.set_level(logging.DEBUG)
+    sensitive = [TOKEN, WRONG, AUTH_WRONG, f"Bearer {TOKEN}"]
+
+    # an accepted request: no refusal record, and no secret in any record, checked before any clear
     assert initialize(mcp_client).status_code == 200
     assert refusal_records(caplog) == []
+    assert not [v for v in sensitive if v in all_text(caplog)]
 
-    cases = [
-        ("401", {}, "missing"),
-        ("401", bearer(WRONG), "wrong"),
-        ("421", {**bearer(), "Host": "evil.example"}, "evil.example"),
-        ("403", {**bearer(), "Origin": "https://evil.example"}, "https://evil.example"),
-    ]
-    for status, headers, marker in cases:
+    # (headers, expected diagnostic line, extra values that must stay out of every record)
+    cases = {
+        "missing": ({}, diagnostic(401, "missing_credentials"), []),
+        "wrong token": (bearer(WRONG), diagnostic(401, "invalid_token"), []),
+        "non-bearer scheme": ({"Authorization": f"Basic {WRONG}"}, diagnostic(401, "invalid_credentials"),
+                              [f"Basic {WRONG}"]),
+        "empty bearer": ({"Authorization": "Bearer "}, diagnostic(401, "invalid_credentials"), []),
+        "non-ascii bearer": ({"Authorization": b"Bearer caf\xe9"}, diagnostic(401, "invalid_credentials"),
+                             ["Bearer caf"]),
+        "unknown host": ({**bearer(), "Host": "evil.example"},
+                         diagnostic(421, "host_not_allowed", host="'evil.example'"), []),
+        "unknown origin": ({**bearer(), "Origin": "https://evil.example"},
+                           diagnostic(403, "origin_not_allowed", origin="'https://evil.example'"), []),
+        "host holds the token": ({**bearer(), "Host": f"x-{TOKEN}-y.example"},
+                                 diagnostic(421, "host_not_allowed", host=MARK), []),
+        "origin holds the token": ({**bearer(), "Origin": f"https://x-{TOKEN}-y.example"},
+                                   diagnostic(403, "origin_not_allowed", origin=MARK), []),
+        "host holds the wrong authorization": ({"Authorization": AUTH_WRONG, "Host": AUTH_WRONG},
+                                               diagnostic(401, "invalid_token", host=MARK), []),
+        "origin holds the wrong authorization": ({"Authorization": AUTH_WRONG, "Origin": AUTH_WRONG},
+                                                 diagnostic(401, "invalid_token", origin=MARK), []),
+        "host holds the wrong credential": ({"Authorization": AUTH_WRONG, "Host": f"{WRONG}.example"},
+                                            diagnostic(401, "invalid_token", host=MARK), []),
+    }
+    for name, (headers, line, extra) in cases.items():
         caplog.clear()
         r = initialize(mcp_client, headers=headers)
-        assert str(r.status_code) == status, (status, marker, r.status_code)
+        assert r.status_code == int(line.split("status=")[1].split()[0]), (name, r.status_code)
         records = refusal_records(caplog)
-        assert len(records) == 1, (status, marker, [x.getMessage() for x in records])
-        text = records[0].getMessage()
-        assert status in text
-        if marker not in ("missing", "wrong"):
-            assert marker in text  # the harmless Host or Origin value is shown
-        assert TOKEN not in all_text(caplog) and auth_value not in all_text(caplog)
-        assert WRONG not in all_text(caplog)
+        assert [x.getMessage() for x in records] == [line], name
+        leaked = [v for v in sensitive + extra if v in all_text(caplog)]
+        assert not leaked, (name, leaked)
 
-    # redaction: Host and Origin holding the configured token (valid authorization) ...
-    for header, status in (("Host", "421"), ("Origin", "403")):
-        caplog.clear()
-        r = initialize(mcp_client, headers={**bearer(), header: f"x-{TOKEN}-y.example"})
-        assert str(r.status_code) == status
-        records = refusal_records(caplog)
-        assert len(records) == 1
-        text = records[0].getMessage()
-        assert status in text and "redacted" in text
-        assert TOKEN not in all_text(caplog)
-
-    # ... and holding the exact Authorization value of a request with a wrong token
-    for header in ("Host", "Origin"):
-        caplog.clear()
-        r = initialize(mcp_client, headers={"Authorization": auth_value, header: auth_value})
-        assert 400 <= r.status_code < 500
-        records = refusal_records(caplog)
-        assert len(records) == 1
-        text = records[0].getMessage()
-        assert str(r.status_code) in text and "redacted" in text
-        assert auth_value not in all_text(caplog) and WRONG not in all_text(caplog)
-        assert TOKEN not in all_text(caplog)
+    # a refusal because no token is configured
+    monkeypatch.setattr(settings, "MCP_STUB_TOKEN", None)
+    caplog.clear()
+    r = initialize(mcp_client, headers=bearer(WRONG))
+    assert r.status_code == 401
+    assert [x.getMessage() for x in refusal_records(caplog)] == [diagnostic(401, "token_not_configured")]
+    assert not [v for v in sensitive if v in all_text(caplog)]
 
 
 # AC11 ------------------------------------------------------------------------------------------

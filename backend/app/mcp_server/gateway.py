@@ -18,6 +18,7 @@ logged as ``[redacted]``. Nothing here logs the Authorization header.
 import contextlib
 import hmac
 import logging
+import re
 from typing import Optional
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -31,6 +32,8 @@ from app.mcp_server.server import build_mcp_server
 logger = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
+# RFC 6750 section 2.1: b64token. ASCII only, so a Latin-1 decoded byte never matches.
+_B64TOKEN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
 REDACTED = "[redacted]"
 
 
@@ -97,11 +100,12 @@ class McpGateway:
         headers = Headers(scope=scope)
         authorization = headers.getlist("authorization")
         host = headers.get("host")
-        origin = headers.get("origin")
+        origins = headers.getlist("origin")
+        origin = ", ".join(origins) if origins else None
 
         refusal = self._check_token(authorization)
         if refusal is None:
-            refusal = self._check_host_and_origin(host, origin)
+            refusal = self._check_host_and_origin(host, origins)
         if refusal is not None:
             status, reason, response = refusal
             self._log_refusal(status, reason, host, origin, authorization)
@@ -119,22 +123,24 @@ class McpGateway:
     @staticmethod
     def _check_token(authorization: list):
         configured = settings.MCP_STUB_TOKEN
-        if not configured:
+        # An unset, empty or malformed token can never authenticate (fail closed).
+        if not configured or not _B64TOKEN.fullmatch(configured):
             return 401, "token_not_configured", _unauthorized()
         if len(authorization) != 1:
             return 401, "missing_credentials" if not authorization else "invalid_credentials", _unauthorized()
         scheme, _, value = authorization[0].partition(" ")
-        if scheme.lower() != "bearer" or not value:
+        if scheme.lower() != "bearer" or not _B64TOKEN.fullmatch(value):
             return 401, "invalid_credentials", _unauthorized()
-        # Bytes, so a non-ASCII header byte is a mismatch rather than a TypeError.
         if not hmac.compare_digest(value.encode("utf-8"), configured.encode("utf-8")):
             return 401, "invalid_token", _unauthorized()
         return None
 
-    def _check_host_and_origin(self, host: Optional[str], origin: Optional[str]):
+    def _check_host_and_origin(self, host: Optional[str], origins: list):
         if not _listed(host, self._hosts):
             return 421, "host_not_allowed", JSONResponse({"detail": "Invalid Host header"}, status_code=421)
-        if origin and not _listed(origin, self._origins):
+        # No Origin header at all is fine (server-to-server clients send none). A
+        # header that is present must be one allowlisted value: empty or repeated is refused.
+        if origins and (len(origins) != 1 or not _listed(origins[0], self._origins)):
             return 403, "origin_not_allowed", JSONResponse({"detail": "Invalid Origin header"}, status_code=403)
         return None
 
