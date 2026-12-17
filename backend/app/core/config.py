@@ -73,6 +73,14 @@ class Settings(BaseSettings):
     # endpoint is a 404.
     JOB_TOKEN: Optional[str] = None
 
+    # MCP connector for Claude (STU-918). Off unless MCP_ENABLED is true; the flag is
+    # read on every request. MCP_STUB_TOKEN is the one temporary bearer token PR 0
+    # signs in with (removed by STU-198); unset or empty, every /mcp request is a 401.
+    MCP_ENABLED: bool = False
+    MCP_STUB_TOKEN: Optional[str] = None
+    MCP_ALLOWED_HOSTS_STR: str = "api.tallyandtrace.studiosc.dev"
+    MCP_ALLOWED_ORIGINS_STR: str = "https://claude.ai,https://claude.com"
+
     @field_validator("JOB_TOKEN", mode="before")
     @classmethod
     def _blank_job_token_is_unset(cls, value):
@@ -118,6 +126,14 @@ class Settings(BaseSettings):
     def BACKEND_CORS_ORIGINS(self) -> List[str]:
         return [origin.strip() for origin in self.BACKEND_CORS_ORIGINS_STR.split(",")]
     
+    @property
+    def MCP_ALLOWED_HOSTS(self) -> List[str]:
+        return [h.strip() for h in self.MCP_ALLOWED_HOSTS_STR.split(",") if h.strip()]
+
+    @property
+    def MCP_ALLOWED_ORIGINS(self) -> List[str]:
+        return [o.strip() for o in self.MCP_ALLOWED_ORIGINS_STR.split(",") if o.strip()]
+
     @property
     def ALLOWED_EXTENSIONS(self) -> List[str]:
         return [ext.strip() for ext in self.ALLOWED_EXTENSIONS_STR.split(",")]
