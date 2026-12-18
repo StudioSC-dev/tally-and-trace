@@ -4,7 +4,6 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,6 +17,7 @@ from app.core.auth import (
     revoke_refresh_token,
     revoke_all_refresh_tokens,
 )
+from app.core.emails import email_taken, find_user_by_email, normalise_email
 from app.core.seed import DEMO_EMAILS
 from app.core.categories import ensure_default_categories
 from app.core.tags import ensure_household_tag
@@ -84,9 +84,8 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     # Check if user already exists, in any case (an email differing only by case
     # would make share-by-email ambiguous). The demo users' fixed emails are
     # reserved too, answered as any taken email is.
-    wanted = user.email.strip().lower()
-    existing_user = db.query(User).filter(func.lower(User.email) == wanted).first()
-    if existing_user or wanted in DEMO_EMAILS:
+    wanted = normalise_email(db, user.email)
+    if email_taken(db, user.email) or wanted in DEMO_EMAILS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
@@ -95,7 +94,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     # Create new user
     hashed_password = get_password_hash(user.password)
     db_user = User(
-        email=user.email,
+        email=wanted,
         password_hash=hashed_password,
         first_name=user.first_name,
         last_name=user.last_name,
@@ -125,7 +124,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
 def login(user_credentials: UserLogin, response: Response, db: Session = Depends(get_db)):
     """Login user and return access token."""
     # Verify user credentials
-    user = db.query(User).filter(User.email == user_credentials.email).first()
+    user = find_user_by_email(db, user_credentials.email)
     if not user or not verify_password(user_credentials.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -328,7 +327,7 @@ def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db
 @router.post("/resend-verification")
 def resend_verification(request: ResendVerificationRequest, db: Session = Depends(get_db)):
     """Resend verification email to user."""
-    user = db.query(User).filter(User.email == request.email).first()
+    user = find_user_by_email(db, request.email)
     if not user:
         # Do not leak registered emails
         return {"message": "If that account exists, a verification email has been sent."}
@@ -345,7 +344,7 @@ def resend_verification(request: ResendVerificationRequest, db: Session = Depend
 
 @router.post("/forgot-password")
 def forgot_password(request: PasswordResetRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == request.email).first()
+    user = find_user_by_email(db, request.email)
     if not user or not user.is_active:
         # Respond generically to avoid email enumeration
         return {"message": "If that account exists, a reset link has been sent."}
