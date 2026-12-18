@@ -9,12 +9,18 @@ can't disagree, including for non-ASCII letters. There are two forms:
   compare, on both sides, inside ``find_user_by_email`` and ``email_taken``. It is
   never stored or returned. NFC makes an address match the spelling that request
   validation (``EmailStr``) returns for it.
+
+``email_ref`` (STU-923) is the HMAC-SHA256 of the comparison form, so a rate-limit
+bucket follows the account the lookups would find.
 """
+import hashlib
+import hmac
 from typing import Optional
 
 from sqlalchemy import Text, bindparam, func, literal, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.user import User
 
 # Space, tab, line feed, vertical tab, form feed, carriage return.
@@ -60,3 +66,10 @@ def find_user_by_email(db: Session, value: str) -> Optional[User]:
 def email_taken(db: Session, value: str) -> bool:
     """True when one or more rows match ``value``."""
     return bool(_matches(db, value))
+
+
+def email_ref(db: Session, value: str) -> str:
+    """The hex HMAC-SHA256, keyed with ``SECRET_KEY``, of ``value``'s comparison form
+    (``email_match_sql``). Rate-limit buckets hold this, never the email."""
+    form = db.execute(select(email_match_sql(value))).scalar_one()
+    return hmac.new(settings.SECRET_KEY.encode(), form.encode(), hashlib.sha256).hexdigest()

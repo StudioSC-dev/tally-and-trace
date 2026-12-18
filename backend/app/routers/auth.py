@@ -3,7 +3,8 @@ import logging
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -17,6 +18,7 @@ from app.core.auth import (
     revoke_refresh_token,
     revoke_all_refresh_tokens,
 )
+from app.core.client_ip import client_ip
 from app.core.emails import email_taken, find_user_by_email, normalise_email
 from app.core.seed import DEMO_EMAILS
 from app.core.categories import ensure_default_categories
@@ -37,6 +39,7 @@ from app.schemas.user import (
     UserResponse,
     UserUpdate,
 )
+from app.services import rate_limit
 from app.services.forecast import main_account_or_none, require_main_account
 from app.services.email import (
     build_password_reset_email,
@@ -48,6 +51,71 @@ from app.services.email import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Rate limits (STU-923, app/services/rate_limit.py). login, register and reset-password
+# answer a rejection with 429 and a limiter failure with 503; the two mail routes answer
+# both with their generic reply, so neither reveals whether an account exists.
+TOO_MANY_REQUESTS = "Too many requests. Try again later."
+LIMITER_UNAVAILABLE = "Service temporarily unavailable"
+
+
+def _end_request_tx(db: Session) -> bool:
+    """End the request's transaction before a judgement or release, so the request never
+    holds two pooled connections at once. The request has written nothing by then.
+
+    Returns False when the rollback fails with a database error: the route then answers as
+    for a failed judgement. The session is invalidated, so its connection is discarded
+    rather than handed back to the pool in an unknown state."""
+    if db.new or db.dirty or db.deleted:
+        raise RuntimeError("the request session has pending changes before a rate-limit step")
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        try:
+            db.invalidate()
+        except Exception:
+            pass
+        return False
+    return True
+
+
+def _reload_user(db: Session, user_id: int) -> tuple[bool, Optional[User]]:
+    """Reload the user that ``_end_request_tx`` expired, once the limiter work is done and
+    before any write or send, in the one SELECT the first attribute read would have made.
+
+    Returns ``(False, None)`` when the database fails: the route then answers as for a
+    failed judgement, and the session is invalidated as in ``_end_request_tx``. Returns
+    ``(True, None)`` when the row has gone meanwhile."""
+    try:
+        return True, db.get(User, user_id, populate_existing=True)
+    except SQLAlchemyError:
+        try:
+            db.invalidate()
+        except Exception:
+            pass
+        return False, None
+
+
+def _judge_or_raise(judge, *args) -> "rate_limit.Decision":
+    """A judgement for a route that answers 429 when rejected and 503 when unavailable."""
+    try:
+        decision = judge(*args)
+    except rate_limit.LimiterUnavailable:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=LIMITER_UNAVAILABLE) from None
+    if not decision.admitted:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail=TOO_MANY_REQUESTS,
+                            headers={"Retry-After": str(decision.retry_after)})
+    return decision
+
+
+def _admitted_quietly(judge, *args) -> bool:
+    """A judgement for a mail route: rejected and unavailable both mean "not admitted"."""
+    try:
+        return judge(*args).admitted
+    except rate_limit.LimiterUnavailable:
+        return False
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -79,8 +147,10 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 @router.post("/register", response_model=UserResponse)
-def register(user: UserCreate, db: Session = Depends(get_db)):
+def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
     """Register a new user."""
+    ip, _ = client_ip(request)
+    _judge_or_raise(rate_limit.judge_ip, "register", ip)
     # Check if user already exists, in any case (an email differing only by case
     # would make share-by-email ambiguous). The demo users' fixed emails are
     # reserved too, answered as any taken email is.
@@ -121,17 +191,41 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     return db_user
 
 @router.post("/login", response_model=Token)
-def login(user_credentials: UserLogin, response: Response, db: Session = Depends(get_db)):
+def login(
+    user_credentials: UserLogin,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     """Login user and return access token."""
+    ip, _ = client_ip(request)
+    _judge_or_raise(rate_limit.judge_ip, "login", ip)
+    # The email judgement reserves a failure slot before the password check, so
+    # concurrent attempts can't overshoot; a correct password releases it below.
+    reservation = _judge_or_raise(rate_limit.judge_email, "login", user_credentials.email, ip)
     # Verify user credentials
+    wrong_credentials = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Incorrect email or password",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
     user = find_user_by_email(db, user_credentials.email)
     if not user or not verify_password(user_credentials.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
+        raise wrong_credentials
+    user_id = user.id
+    if not _end_request_tx(db):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=LIMITER_UNAVAILABLE)
+    rate_limit.release(reservation.row_id)
+    # After the release, so the request still holds one connection at a time; the
+    # password was correct, so the slot is freed whatever the reload finds.
+    loaded, user = _reload_user(db, user_id)
+    if not loaded:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=LIMITER_UNAVAILABLE)
+    if user is None:
+        raise wrong_credentials
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -325,9 +419,16 @@ def verify_email(payload: EmailVerificationRequest, db: Session = Depends(get_db
 
 
 @router.post("/resend-verification")
-def resend_verification(request: ResendVerificationRequest, db: Session = Depends(get_db)):
+def resend_verification(
+    payload: ResendVerificationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     """Resend verification email to user."""
-    user = find_user_by_email(db, request.email)
+    ip, _ = client_ip(request)
+    if not _admitted_quietly(rate_limit.judge_ip, "resend-verification", ip):
+        return {"message": "If that account exists, a verification email has been sent."}
+    user = find_user_by_email(db, payload.email)
     if not user:
         # Do not leak registered emails
         return {"message": "If that account exists, a verification email has been sent."}
@@ -335,18 +436,41 @@ def resend_verification(request: ResendVerificationRequest, db: Session = Depend
     if user.is_verified:
         return {"message": "Email is already verified."}
 
+    user_id = user.id
+    if not _end_request_tx(db) or not _admitted_quietly(
+            rate_limit.judge_email, "resend-verification", payload.email):
+        return {"message": "If that account exists, a verification email has been sent."}
+    _, user = _reload_user(db, user_id)
+    if user is None:
+        return {"message": "If that account exists, a verification email has been sent."}
+
     email_sent = _send_verification_email(db, user)
     if not email_sent:
-        logger.warning(f"Failed to resend verification email to {request.email}")
+        logger.warning(f"Failed to resend verification email to {payload.email}")
     
     return {"message": "If that account exists, a verification email has been sent."}
 
 
 @router.post("/forgot-password")
-def forgot_password(request: PasswordResetRequest, db: Session = Depends(get_db)):
-    user = find_user_by_email(db, request.email)
+def forgot_password(
+    payload: PasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    ip, _ = client_ip(request)
+    if not _admitted_quietly(rate_limit.judge_ip, "forgot-password", ip):
+        return {"message": "If that account exists, a reset link has been sent."}
+    user = find_user_by_email(db, payload.email)
     if not user or not user.is_active:
         # Respond generically to avoid email enumeration
+        return {"message": "If that account exists, a reset link has been sent."}
+
+    user_id = user.id
+    if not _end_request_tx(db) or not _admitted_quietly(
+            rate_limit.judge_email, "forgot-password", payload.email):
+        return {"message": "If that account exists, a reset link has been sent."}
+    _, user = _reload_user(db, user_id)
+    if user is None:
         return {"message": "If that account exists, a reset link has been sent."}
 
     token = _create_email_token(
@@ -363,7 +487,9 @@ def forgot_password(request: PasswordResetRequest, db: Session = Depends(get_db)
 
 
 @router.post("/reset-password")
-def reset_password(payload: PasswordResetConfirm, db: Session = Depends(get_db)):
+def reset_password(payload: PasswordResetConfirm, request: Request, db: Session = Depends(get_db)):
+    ip, _ = client_ip(request)
+    _judge_or_raise(rate_limit.judge_ip, "reset-password", ip)
     token = (
         db.query(EmailToken)
         .filter(
