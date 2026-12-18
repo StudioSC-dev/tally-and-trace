@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Enum, ForeignKey, Index, JSON
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Enum, ForeignKey, Index, JSON, literal_column
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -50,10 +50,11 @@ class User(Base):
     # Operational state: not exported, not in any response.
     installments_page_posted_at = Column(DateTime(timezone=True), nullable=True)
 
-    # One user per email ignoring case (STU-241): registration and the share
-    # picker compare emails case-insensitively, and the database enforces it.
+    # One user per email ignoring case (STU-241), widened by STU-922 to ignore
+    # surrounding whitespace too: the database enforces one user per normalised email.
     __table_args__ = (
-        Index("uq_users_lower_email", func.lower(email), unique=True),
+        Index("uq_users_lower_email",
+              func.lower(func.btrim(email, literal_column(r"E' \t\n\x0b\f\r'"))), unique=True),
     )
 
     # Relationships

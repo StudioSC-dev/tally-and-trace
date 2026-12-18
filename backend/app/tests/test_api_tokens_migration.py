@@ -35,7 +35,8 @@ def _script():
 
 def test_alembic_has_one_head():
     script = _script()
-    assert script.get_heads() == [REVISION]
+    (head,) = script.get_heads()
+    assert REVISION in {rev.revision for rev in script.walk_revisions("base", head)}
     assert script.get_revision(REVISION).down_revision == PARENT
 
 
@@ -90,21 +91,21 @@ def _version(url) -> str:
 
 def test_migration_upgrades_from_empty_and_from_previous_head(scratch_url):
     empty = scratch_url()
-    _alembic(empty, "upgrade", "head")
+    _alembic(empty, "upgrade", REVISION)
     assert _has_table(empty)
     assert _version(empty) == REVISION
 
     previous = scratch_url()
     _alembic(previous, "upgrade", PARENT)
     assert not _has_table(previous)
-    _alembic(previous, "upgrade", "head")
+    _alembic(previous, "upgrade", REVISION)
     assert _has_table(previous)
     assert _version(previous) == REVISION
 
 
 def test_migration_downgrade_removes_the_table(scratch_url):
     url = scratch_url()
-    _alembic(url, "upgrade", "head")
+    _alembic(url, "upgrade", REVISION)
     assert _has_table(url)
     _alembic(url, "downgrade", "-1")
     assert not _has_table(url)
