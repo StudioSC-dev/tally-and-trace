@@ -182,6 +182,71 @@ def pytest_configure(config):
         "markers",
         "schedule_date_guards: the schedule walk's guards on 1970, 1985 and 9999 schedules "
         "(STU-427 scenario schedule-date-guards; run with -m schedule_date_guards)")
+    config.addinivalue_line(
+        "markers",
+        "real_rate_limits: the auth rate limits at their defaults on an empty "
+        "auth_rate_events (STU-923); every other test runs with the limits raised")
+
+
+# --- Auth rate limits (STU-923) --------------------------------------------------------------
+
+def _rate_limit_names():
+    from app.core.config import Settings
+
+    return [name for name in Settings.model_fields if name.startswith("RATE_LIMIT_")]
+
+
+def _rate_table_exists(connection) -> bool:
+    return connection.execute(
+        text("SELECT to_regclass('public.auth_rate_events')")).scalar() is not None
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _auth_rate_limits_raised():
+    """Every ``RATE_LIMIT_*_LIMIT`` at 1,000,000 for the whole session, so the suites that
+    sign in many times from one test client never meet a limit. Session-scoped because
+    module-scoped fixtures (``realistic``) sign in before any function fixture runs.
+
+    With REQUIRE_DB=1 the test database must be migrated: the five auth routes judge
+    against ``auth_rate_events`` and fail closed without it."""
+    from app.core.config import settings
+
+    if os.environ.get("REQUIRE_DB") == "1":
+        with _app_engine.connect() as c:
+            migrated = _rate_table_exists(c)
+        if not migrated:
+            pytest.exit("auth_rate_events is missing: run alembic upgrade head on the test database",
+                        returncode=2)
+    with pytest.MonkeyPatch.context() as mp:
+        for name in _rate_limit_names():
+            if name.endswith("_LIMIT"):
+                mp.setattr(settings, name, 1_000_000)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _auth_rate_limits_real(request):
+    """For a test marked ``real_rate_limits``: every ``RATE_LIMIT_*`` back at its default,
+    ``auth_rate_events`` emptied (through the guarded app engine) and the cleanup
+    throttle reset, before and after. Unmarked tests are left alone."""
+    if request.node.get_closest_marker("real_rate_limits") is None:
+        yield
+        return
+    from app.core.config import Settings, settings
+    from app.services import rate_limit
+
+    with pytest.MonkeyPatch.context() as mp:
+        for name in _rate_limit_names():
+            mp.setattr(settings, name, Settings.model_fields[name].default)
+        with _app_engine.begin() as c:
+            if not _rate_table_exists(c):
+                pytest.fail("auth_rate_events is missing: run alembic upgrade head on the test database")
+            c.execute(text("DELETE FROM auth_rate_events"))
+        rate_limit._last_cleanup = None
+        try:
+            yield
+        finally:
+            rate_limit._last_cleanup = None
 
 
 @pytest.fixture

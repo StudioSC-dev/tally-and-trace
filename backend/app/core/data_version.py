@@ -38,8 +38,8 @@ MARK_FUNCTION = "data_version_mark"
 # Tables whose writes do not change what any opted-in GET returns:
 # tokens (auth only), stored statements (derived from rows that do bump, and written
 # by reads catching up, PERF-6), the version machinery itself, idempotency replies
-# (PERF-9) and Alembic's bookkeeping. A table listed here that does not exist yet is
-# simply skipped.
+# (PERF-9), the auth rate-limit events (STU-923) and Alembic's bookkeeping. A table
+# listed here that does not exist yet is simply skipped.
 EXCLUDED_TABLES = frozenset({
     "refresh_tokens",
     "api_tokens",
@@ -50,6 +50,8 @@ EXCLUDED_TABLES = frozenset({
     "data_version_pending",
     "idempotency_keys",
     "alembic_version",
+    # Auth rate-limit bookkeeping (STU-923): written on every auth request, read by no GET.
+    "auth_rate_events",
 })
 
 

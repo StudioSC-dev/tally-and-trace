@@ -36,6 +36,19 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
+# Tables that only a migration defines, with no model on ``Base.metadata`` (STU-923).
+# ``include_object`` keeps autogenerate from proposing to drop them or their indexes.
+HAND_WRITTEN_TABLES = frozenset({"auth_rate_events"})
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    """Alembic's autogenerate filter (``migrations/env.py``): skip hand-written tables."""
+    if type_ == "table" and name in HAND_WRITTEN_TABLES:
+        return False
+    if type_ == "index" and getattr(getattr(obj, "table", None), "name", None) in HAND_WRITTEN_TABLES:
+        return False
+    return True
+
 
 # Stored card statements are write-through (STU-601, docs/statements-store.md):
 # every ORM session, the app's and any script's, runs the hook. Registered here,

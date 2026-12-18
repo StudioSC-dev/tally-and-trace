@@ -1,6 +1,6 @@
 import os
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
 
@@ -79,6 +79,33 @@ class Settings(BaseSettings):
     MCP_ENABLED: bool = False
     MCP_ALLOWED_HOSTS_STR: str = "api.tallyandtrace.studiosc.dev"
     MCP_ALLOWED_ORIGINS_STR: str = "https://claude.ai,https://claude.com"
+
+    # Rate limits on the five auth routes (STU-923, app/services/rate_limit.py). Each
+    # limit admits that many judged requests per window, per bucket. Read on every
+    # judgement, never copied at import.
+    RATE_LIMIT_LOGIN_IP_LIMIT: int = Field(10, ge=1)
+    RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS: int = Field(60, ge=1)
+    # Keyed on the email plus the client IP: wrong passwords and unknown emails only.
+    RATE_LIMIT_LOGIN_EMAIL_LIMIT: int = Field(5, ge=1)
+    RATE_LIMIT_LOGIN_EMAIL_WINDOW_SECONDS: int = Field(900, ge=1)
+    RATE_LIMIT_REGISTER_IP_LIMIT: int = Field(5, ge=1)
+    RATE_LIMIT_REGISTER_IP_WINDOW_SECONDS: int = Field(3600, ge=1)
+    RATE_LIMIT_RESEND_VERIFICATION_IP_LIMIT: int = Field(5, ge=1)
+    RATE_LIMIT_RESEND_VERIFICATION_IP_WINDOW_SECONDS: int = Field(3600, ge=1)
+    RATE_LIMIT_RESEND_VERIFICATION_EMAIL_LIMIT: int = Field(3, ge=1)
+    RATE_LIMIT_RESEND_VERIFICATION_EMAIL_WINDOW_SECONDS: int = Field(3600, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_IP_LIMIT: int = Field(5, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_IP_WINDOW_SECONDS: int = Field(3600, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_EMAIL_LIMIT: int = Field(3, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_EMAIL_WINDOW_SECONDS: int = Field(3600, ge=1)
+    RATE_LIMIT_RESET_PASSWORD_IP_LIMIT: int = Field(10, ge=1)
+    RATE_LIMIT_RESET_PASSWORD_IP_WINDOW_SECONDS: int = Field(3600, ge=1)
+
+    # How many X-Forwarded-For entries from the right the client IP is read from
+    # (app/core/client_ip.py). 0 ignores the header and uses the socket peer. A positive
+    # value is only safe behind a proxy that appends to the header, with Uvicorn started
+    # with --no-proxy-headers (render.yaml).
+    CLIENT_IP_XFF_HOPS: int = Field(0, ge=0, le=5)
 
     @field_validator("JOB_TOKEN", mode="before")
     @classmethod
