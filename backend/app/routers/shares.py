@@ -36,7 +36,7 @@ from collections import defaultdict, deque
 from typing import Deque, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, or_
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -46,6 +46,7 @@ from app.core.access import (
 )
 from app.core.auth import get_current_active_user
 from app.core.database import get_db
+from app.core.emails import find_user_by_email
 from app.core.redaction import display_name
 from app.core.seed import DEMO_EMAILS
 from app.core.tags import ensure_household_tag
@@ -341,19 +342,19 @@ def _check_rate(user: User) -> None:
 
 
 def _match(db: Session, email: str) -> Optional[User]:
-    """The active, verified, non-demo user with exactly this email
-    (case-insensitive), else None.
+    """The active, verified, non-demo user with exactly this email, else None.
+
+    Case and surrounding space, tab, line feed, vertical tab, form feed and
+    carriage return are ignored (``app/core/emails.py``); a no-break space is not.
 
     An unverified user may have registered someone else's email, under a name
     they chose, so they name no one until they verify (STU-241). The database
     refuses emails differing only by case (``uq_users_lower_email``); more than
     one match still names no one, never whichever row comes first.
     """
-    wanted = email.strip().lower()
-    users = db.query(User).filter(func.lower(User.email) == wanted).limit(2).all()
-    if len(users) != 1:
+    user = find_user_by_email(db, email)
+    if user is None:
         return None
-    user = users[0]
     if not user.is_active or not user.is_verified or _is_demo(user):
         return None
     return user

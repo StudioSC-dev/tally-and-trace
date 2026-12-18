@@ -8,6 +8,7 @@ from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.emails import find_user_by_email
 from app.core.time import naive_utc_now, utc_now
 from app.models.user import User
 from app.models.refresh_token import RefreshToken
@@ -71,7 +72,10 @@ def get_current_user(
     token = credentials.credentials
     token_data = verify_token(token, credentials_exception)
     
+    # An exact match first: a token keeps resolving to the user it was issued for.
     user = db.query(User).filter(User.email == token_data.email).first()
+    if user is None:
+        user = find_user_by_email(db, token_data.email)
     if user is None:
         raise credentials_exception
     
