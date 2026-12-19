@@ -76,6 +76,8 @@ def _cleanup(db, users):
 @pytest.fixture
 def people(client, db):
     """Factory for throwaway users registered through the API, then logged in."""
+    from sqlalchemy import select
+
     from app.models.user import User
     from app.routers import auth
 
@@ -91,7 +93,7 @@ def people(client, db):
         finally:
             auth._send_verification_email = original
         assert r.status_code == 200, r.text
-        uid = r.json()["id"]
+        uid = db.execute(select(User.id).where(User.email == email)).scalar_one()
         users.append(uid)
         db.query(User).filter(User.id == uid).update({"is_verified": True})
         db.commit()

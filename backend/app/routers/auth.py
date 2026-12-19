@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,8 +18,8 @@ from app.core.auth import (
     revoke_refresh_token,
     revoke_all_refresh_tokens,
 )
-from app.core.client_ip import client_ip
-from app.core.emails import email_taken, find_user_by_email, normalise_email
+from app.core.auth_events import AuthEvent
+from app.core.emails import find_user_by_email, lookup_email, normalise_email
 from app.core.seed import DEMO_EMAILS
 from app.core.categories import ensure_default_categories
 from app.core.tags import ensure_household_tag
@@ -32,6 +32,7 @@ from app.schemas.user import (
     PasswordResetConfirm,
     PasswordResetRequest,
     RefreshRequest,
+    RegisterResponse,
     ResendVerificationRequest,
     Token,
     UserCreate,
@@ -57,6 +58,16 @@ router = APIRouter()
 # both with their generic reply, so neither reveals whether an account exists.
 TOO_MANY_REQUESTS = "Too many requests. Try again later."
 LIMITER_UNAVAILABLE = "Service temporarily unavailable"
+
+# Generic replies (STU-924): the same for every admitted request, so none reveals
+# whether an email has an account.
+REGISTER_MESSAGE = "Check your email to verify your account."
+RESEND_MESSAGE = "If that account exists, a verification email has been sent."
+FORGOT_MESSAGE = "If that account exists, a reset link has been sent."
+# Unique indexes and constraints on users.email. Only an IntegrityError naming one of
+# these is a duplicate registration. users_email_key matches nothing today; it stays
+# because the ticket names it.
+EMAIL_UNIQUE_CONSTRAINTS = frozenset({"uq_users_lower_email", "ix_users_email", "users_email_key"})
 
 
 def _end_request_tx(db: Session) -> bool:
@@ -96,26 +107,39 @@ def _reload_user(db: Session, user_id: int) -> tuple[bool, Optional[User]]:
         return False, None
 
 
-def _judge_or_raise(judge, *args) -> "rate_limit.Decision":
+def _judge_or_raise(ev: AuthEvent, kind: str, judge, *args) -> "rate_limit.Decision":
     """A judgement for a route that answers 429 when rejected and 503 when unavailable."""
     try:
         decision = judge(*args)
     except rate_limit.LimiterUnavailable:
+        ev.set("error")  # the event stays the route's event
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail=LIMITER_UNAVAILABLE) from None
     if not decision.admitted:
+        ev.rate_limited(kind, decision.ref)
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                             detail=TOO_MANY_REQUESTS,
                             headers={"Retry-After": str(decision.retry_after)})
     return decision
 
 
-def _admitted_quietly(judge, *args) -> bool:
+def _admitted_quietly(ev: AuthEvent, kind: str, judge, *args) -> bool:
     """A judgement for a mail route: rejected and unavailable both mean "not admitted"."""
     try:
-        return judge(*args).admitted
+        decision = judge(*args)
     except rate_limit.LimiterUnavailable:
+        ev.set("error")
         return False
+    if not decision.admitted:
+        ev.rate_limited(kind, decision.ref)
+        return False
+    return True
+
+
+def _is_email_conflict(exc: IntegrityError) -> bool:
+    """True when the violated constraint is one of the uniqueness rules on users.email."""
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) in EMAIL_UNIQUE_CONSTRAINTS
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -146,49 +170,64 @@ def _clear_refresh_cookie(response: Response) -> None:
         path=settings.REFRESH_COOKIE_PATH,
     )
 
-@router.post("/register", response_model=UserResponse)
+@router.post("/register", response_model=RegisterResponse)
 def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
-    """Register a new user."""
-    ip, _ = client_ip(request)
-    _judge_or_raise(rate_limit.judge_ip, "register", ip)
-    # Check if user already exists, in any case (an email differing only by case
-    # would make share-by-email ambiguous). The demo users' fixed emails are
-    # reserved too, answered as any taken email is.
-    wanted = normalise_email(db, user.email)
-    if email_taken(db, user.email) or wanted in DEMO_EMAILS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-    
-    # Create new user
-    hashed_password = get_password_hash(user.password)
-    db_user = User(
-        email=wanted,
-        password_hash=hashed_password,
-        first_name=user.first_name,
-        last_name=user.last_name,
-        default_currency=user.default_currency
-    )
-    
-    db.add(db_user)
-    db.flush()
-    # Every user has their Household system tag from the start (same transaction).
-    ensure_household_tag(db, db_user)
-    ensure_default_categories(db, db_user)
-    db.commit()
-    db.refresh(db_user)
-    
-    # Send verification email (non-blocking - log warning if it fails)
-    email_sent = _send_verification_email(db, db_user)
-    if not email_sent:
-        logger.warning(
-            f"Failed to send verification email to {user.email}. "
-            "User registration succeeded but email verification may not be available. "
-            "Please check email configuration (RESEND_API_KEY and RESEND_FROM_EMAIL)."
-        )
+    """Register a new user. Every admitted request gets the same reply, whether or not
+    the email already has an account."""
+    with AuthEvent(request, "register") as ev:
+        _judge_or_raise(ev, "ip", rate_limit.judge_ip, "register", ev.ip)
+        # An email is taken in any case (an email differing only by case would make
+        # share-by-email ambiguous). The demo users' fixed emails are reserved too,
+        # answered as any taken email is.
+        wanted = normalise_email(db, user.email)
+        found = lookup_email(db, user.email)
+        ev.ref = found.ref
+        if wanted in DEMO_EMAILS:
+            # Reserved: the subject is the ref, even where a demo row exists.
+            ev.set("exists")
+            return {"message": REGISTER_MESSAGE}
+        if found.users:
+            if found.user is not None:
+                ev.user_id = found.user.id  # loaded by the lookup, not expired
+            ev.set("exists")  # an ambiguous match keeps the ref as the subject
+            return {"message": REGISTER_MESSAGE}
 
-    return db_user
+        # Create new user
+        hashed_password = get_password_hash(user.password)
+        db_user = User(
+            email=wanted,
+            password_hash=hashed_password,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            default_currency=user.default_currency
+        )
+        try:
+            db.add(db_user)
+            db.flush()
+            new_id = db_user.id  # read before the commit expires it
+            # Every user has their Household system tag from the start (same transaction).
+            ensure_household_tag(db, db_user)
+            ensure_default_categories(db, db_user)
+            db.commit()
+        except IntegrityError as exc:
+            if not _is_email_conflict(exc):
+                raise
+            # A concurrent request registered the same email first.
+            db.rollback()
+            try:
+                winner = find_user_by_email(db, user.email)
+            except SQLAlchemyError:
+                winner = None  # the reply is unchanged; the subject stays the ref
+            if winner is not None:
+                ev.user_id = winner.id
+            ev.set("exists")
+            return {"message": REGISTER_MESSAGE}
+        ev.user_id = new_id
+        db.refresh(db_user)
+
+        # A failed token or send still answers 200: the account exists.
+        ev.set("created" if _send_verification_email(db, db_user) else "error")
+        return {"message": REGISTER_MESSAGE}
 
 @router.post("/login", response_model=Token)
 def login(
@@ -198,65 +237,76 @@ def login(
     db: Session = Depends(get_db),
 ):
     """Login user and return access token."""
-    ip, _ = client_ip(request)
-    _judge_or_raise(rate_limit.judge_ip, "login", ip)
-    # The email judgement reserves a failure slot before the password check, so
-    # concurrent attempts can't overshoot; a correct password releases it below.
-    reservation = _judge_or_raise(rate_limit.judge_email, "login", user_credentials.email, ip)
-    # Verify user credentials
-    wrong_credentials = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Incorrect email or password",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    user = find_user_by_email(db, user_credentials.email)
-    if not user or not verify_password(user_credentials.password, user.password_hash):
-        raise wrong_credentials
-    user_id = user.id
-    if not _end_request_tx(db):
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                            detail=LIMITER_UNAVAILABLE)
-    rate_limit.release(reservation.row_id)
-    # After the release, so the request still holds one connection at a time; the
-    # password was correct, so the slot is freed whatever the reload finds.
-    loaded, user = _reload_user(db, user_id)
-    if not loaded:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                            detail=LIMITER_UNAVAILABLE)
-    if user is None:
-        raise wrong_credentials
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Inactive user"
+    with AuthEvent(request, "login") as ev:
+        _judge_or_raise(ev, "ip", rate_limit.judge_ip, "login", ev.ip)
+        # The email judgement reserves a failure slot before the password check, so
+        # concurrent attempts can't overshoot; a correct password releases it below.
+        reservation = _judge_or_raise(ev, "email", rate_limit.judge_email, "login",
+                                      user_credentials.email, ev.ip)
+        ev.ref = reservation.ref
+        # Verify user credentials
+        wrong_credentials = HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
         )
+        user = find_user_by_email(db, user_credentials.email)
+        if user is not None:
+            ev.user_id = user.id  # a wrong password on an existing account logs the id
+        if not user or not verify_password(user_credentials.password, user.password_hash):
+            ev.set("bad_credentials")
+            raise wrong_credentials
+        user_id = user.id
+        if not _end_request_tx(db):
+            ev.set("error")
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail=LIMITER_UNAVAILABLE)
+        rate_limit.release(reservation.row_id)
+        # After the release, so the request still holds one connection at a time; the
+        # password was correct, so the slot is freed whatever the reload finds.
+        loaded, user = _reload_user(db, user_id)
+        if not loaded:
+            ev.set("error")
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail=LIMITER_UNAVAILABLE)
+        if user is None:
+            ev.set("bad_credentials")  # the row went: the held id stays the subject
+            raise wrong_credentials
 
-    if not user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email not verified"
+        if not user.is_active:
+            ev.set("inactive")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Inactive user"
+            )
+
+        if not user.is_verified:
+            ev.set("unverified")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email not verified"
+            )
+
+        # Update last login
+        user.last_login = utc_now()
+        db.commit()
+
+        # Create access + refresh tokens
+        access_token = create_access_token(
+            data={"sub": user.email},
+            expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
         )
-    
-    # Update last login
-    user.last_login = utc_now()
-    db.commit()
-    
-    # Create access + refresh tokens
-    access_token = create_access_token(
-        data={"sub": user.email},
-        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
-    refresh_token = create_refresh_token(db, user)
-    _set_refresh_cookie(response, refresh_token)
+        refresh_token = create_refresh_token(db, user)
+        _set_refresh_cookie(response, refresh_token)
 
-    return {
-        "access_token": access_token,
-        # Also returned in the body for native clients (no cookie jar). Web ignores it.
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-    }
+        ev.set("ok", event="login_ok")
+        return {
+            "access_token": access_token,
+            # Also returned in the body for native clients (no cookie jar). Web ignores it.
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+            "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        }
 
 
 @router.post("/refresh", response_model=Token)
@@ -424,31 +474,49 @@ def resend_verification(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Resend verification email to user."""
-    ip, _ = client_ip(request)
-    if not _admitted_quietly(rate_limit.judge_ip, "resend-verification", ip):
-        return {"message": "If that account exists, a verification email has been sent."}
-    user = find_user_by_email(db, payload.email)
-    if not user:
-        # Do not leak registered emails
-        return {"message": "If that account exists, a verification email has been sent."}
+    """Resend verification email to user. Every admitted request gets the same reply;
+    only an active, unverified account gets a token and a send."""
+    with AuthEvent(request, "resend-verification") as ev:
+        if not _admitted_quietly(ev, "ip", rate_limit.judge_ip, "resend-verification", ev.ip):
+            return {"message": RESEND_MESSAGE}
+        found = lookup_email(db, payload.email)
+        user = found.user
+        if not user:
+            ev.ref = found.ref
+            ev.set("not_found")
+            return {"message": RESEND_MESSAGE}
+        user_id = user.id
+        ev.user_id = user_id
+        if not user.is_active:  # inactive before verified
+            ev.set("inactive")
+            return {"message": RESEND_MESSAGE}
+        if user.is_verified:
+            ev.set("verified")
+            return {"message": RESEND_MESSAGE}
 
-    if user.is_verified:
-        return {"message": "Email is already verified."}
+        if not _end_request_tx(db):
+            ev.set("error")
+            return {"message": RESEND_MESSAGE}
+        if not _admitted_quietly(ev, "email", rate_limit.judge_email, "resend-verification",
+                                 payload.email):
+            return {"message": RESEND_MESSAGE}
+        loaded, user = _reload_user(db, user_id)
+        if not loaded:
+            ev.set("error")
+            return {"message": RESEND_MESSAGE}
+        if user is None:  # the row went: answered as for no account
+            ev.set("not_found")
+            return {"message": RESEND_MESSAGE}
+        # Checked again on the reloaded row, in the same order.
+        if not user.is_active:
+            ev.set("inactive")
+            return {"message": RESEND_MESSAGE}
+        if user.is_verified:
+            ev.set("verified")
+            return {"message": RESEND_MESSAGE}
 
-    user_id = user.id
-    if not _end_request_tx(db) or not _admitted_quietly(
-            rate_limit.judge_email, "resend-verification", payload.email):
-        return {"message": "If that account exists, a verification email has been sent."}
-    _, user = _reload_user(db, user_id)
-    if user is None:
-        return {"message": "If that account exists, a verification email has been sent."}
-
-    email_sent = _send_verification_email(db, user)
-    if not email_sent:
-        logger.warning(f"Failed to resend verification email to {payload.email}")
-    
-    return {"message": "If that account exists, a verification email has been sent."}
+        ev.set("sent" if _send_verification_email(db, user) else "error")
+        return {"message": RESEND_MESSAGE}
 
 
 @router.post("/forgot-password")
@@ -457,65 +525,90 @@ def forgot_password(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    ip, _ = client_ip(request)
-    if not _admitted_quietly(rate_limit.judge_ip, "forgot-password", ip):
-        return {"message": "If that account exists, a reset link has been sent."}
-    user = find_user_by_email(db, payload.email)
-    if not user or not user.is_active:
+    with AuthEvent(request, "forgot-password") as ev:
+        if not _admitted_quietly(ev, "ip", rate_limit.judge_ip, "forgot-password", ev.ip):
+            return {"message": FORGOT_MESSAGE}
         # Respond generically to avoid email enumeration
-        return {"message": "If that account exists, a reset link has been sent."}
+        found = lookup_email(db, payload.email)
+        user = found.user
+        if not user:
+            ev.ref = found.ref
+            ev.set("not_found")
+            return {"message": FORGOT_MESSAGE}
+        user_id = user.id
+        ev.user_id = user_id
+        if not user.is_active:
+            ev.set("inactive")
+            return {"message": FORGOT_MESSAGE}
 
-    user_id = user.id
-    if not _end_request_tx(db) or not _admitted_quietly(
-            rate_limit.judge_email, "forgot-password", payload.email):
-        return {"message": "If that account exists, a reset link has been sent."}
-    _, user = _reload_user(db, user_id)
-    if user is None:
-        return {"message": "If that account exists, a reset link has been sent."}
+        if not _end_request_tx(db):
+            ev.set("error")
+            return {"message": FORGOT_MESSAGE}
+        if not _admitted_quietly(ev, "email", rate_limit.judge_email, "forgot-password",
+                                 payload.email):
+            return {"message": FORGOT_MESSAGE}
+        loaded, user = _reload_user(db, user_id)
+        if not loaded:
+            ev.set("error")
+            return {"message": FORGOT_MESSAGE}
+        if user is None:  # the row went: answered as for no account
+            ev.set("not_found")
+            return {"message": FORGOT_MESSAGE}
+        if not user.is_active:  # checked again on the reloaded row
+            ev.set("inactive")
+            return {"message": FORGOT_MESSAGE}
 
-    token = _create_email_token(
-        db,
-        user=user,
-        token_type=EmailTokenType.RESET_PASSWORD,
-        expire_hours=settings.PASSWORD_RESET_EXPIRE_HOURS,
-    )
+        token = _create_email_token(
+            db,
+            user=user,
+            token_type=EmailTokenType.RESET_PASSWORD,
+            expire_hours=settings.PASSWORD_RESET_EXPIRE_HOURS,
+        )
 
-    reset_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/reset-password?token={token}"
-    email_payload = build_password_reset_email(recipient=user.email, reset_url=reset_url)
-    send_email(**email_payload)
-    return {"message": "If that account exists, a reset link has been sent."}
+        reset_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/reset-password?token={token}"
+        email_payload = build_password_reset_email(recipient=user.email, reset_url=reset_url)
+        try:
+            sent = send_email(**email_payload)
+        except Exception:
+            sent = False
+        ev.set("sent" if sent else "error")
+        return {"message": FORGOT_MESSAGE}
 
 
 @router.post("/reset-password")
 def reset_password(payload: PasswordResetConfirm, request: Request, db: Session = Depends(get_db)):
-    ip, _ = client_ip(request)
-    _judge_or_raise(rate_limit.judge_ip, "reset-password", ip)
-    token = (
-        db.query(EmailToken)
-        .filter(
-            EmailToken.token == payload.token,
-            EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
+    with AuthEvent(request, "reset-password") as ev:
+        _judge_or_raise(ev, "ip", rate_limit.judge_ip, "reset-password", ev.ip)
+        token = (
+            db.query(EmailToken)
+            .filter(
+                EmailToken.token == payload.token,
+                EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
+            )
+            .first()
         )
-        .first()
-    )
-    if not token:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
+        if not token:
+            ev.set("invalid_token")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
 
-    if token.expires_at < utc_now():
-        db.delete(token)
+        if token.expires_at < utc_now():
+            db.delete(token)
+            db.commit()
+            ev.set("expired_token")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token has expired")
+
+        user = token.user
+        ev.user_id = user.id
+        user.password_hash = get_password_hash(payload.new_password)
+        user.updated_at = utc_now()
+        db.query(EmailToken).filter(
+            EmailToken.user_id == user.id,
+            EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
+        ).delete()
         db.commit()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token has expired")
 
-    user = token.user
-    user.password_hash = get_password_hash(payload.new_password)
-    user.updated_at = utc_now()
-    db.query(EmailToken).filter(
-        EmailToken.user_id == user.id,
-        EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
-    ).delete()
-    db.commit()
-
-    return {"message": "Password updated successfully."}
+        ev.set("ok", event="reset_ok")
+        return {"message": "Password updated successfully."}
 
 
 @router.get("/email-config")
@@ -572,7 +665,6 @@ def _create_email_token(
     )
     db.add(db_token)
     db.commit()
-    db.refresh(db_token)
     return token_value
 
 
@@ -587,8 +679,11 @@ def _send_verification_email(db: Session, user: User) -> bool:
         )
         verification_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/verify-email?token={token}"
         email_payload = build_verification_email(recipient=user.email, verification_url=verification_url)
-        result = send_email(**email_payload)
-        return result
-    except Exception as e:
-        logger.exception(f"Error sending verification email to {user.email}: {e}")
+        return send_email(**email_payload)
+    except Exception as exc:
+        try:
+            db.rollback()  # a failed token commit leaves the session unusable
+        except Exception:
+            pass
+        logger.warning("Verification email failed: %s", type(exc).__name__)
         return False

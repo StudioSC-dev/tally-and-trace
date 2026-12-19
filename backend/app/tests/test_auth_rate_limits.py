@@ -30,13 +30,12 @@ PASSWORD = "Password123!"
 NEW_PASSWORD = "BrandNewPassword456!"
 GENERIC_RESET = {"message": "If that account exists, a reset link has been sent."}
 GENERIC_RESEND = {"message": "If that account exists, a verification email has been sent."}
-ALREADY_VERIFIED = {"message": "Email is already verified."}
 TOO_MANY = {"detail": "Too many requests. Try again later."}
 UNAVAILABLE = {"detail": "Service temporarily unavailable"}
 BAD_LOGIN = {"detail": "Incorrect email or password"}
 BAD_TOKEN = {"detail": "Invalid or expired token"}
 EXPIRED_TOKEN = {"detail": "Token has expired"}
-TAKEN = {"detail": "Email already registered"}
+REGISTERED = {"message": "Check your email to verify your account."}
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
 WAIT = 30  # seconds: the deadline on every wait and join
 
@@ -543,18 +542,18 @@ def test_ineligible_skips_email_bucket(client, users, mail, token_calls):
         ("forgot-password", unknown, GENERIC_RESET),
         ("forgot-password", inactive, GENERIC_RESET),
         ("resend-verification", unknown, GENERIC_RESEND),
-        ("resend-verification", verified, ALREADY_VERIFIED),
+        ("resend-verification", verified, GENERIC_RESEND),
     ]:
         r = post(client, route, {"email": email}, IP1)
         assert r.status_code == 200 and r.json() == body
     assert rows("%:email:%") == 0
     assert token_calls == [] and mail == []
 
-    # Until STU-924, an inactive, unverified account still gets its mail under the limits.
+    # An inactive account gets no mail, verified or not (STU-924).
     r = post(client, "resend-verification", {"email": inactive_unverified}, IP2)
     assert r.status_code == 200 and r.json() == GENERIC_RESEND
-    assert len(token_calls) == 1 and len(mail) == 1
-    assert rows(mail_bucket("resend-verification", inactive_unverified)) == 1
+    assert token_calls == [] and mail == []
+    assert rows(mail_bucket("resend-verification", inactive_unverified)) == 0
 
 
 # --- AC6 --------------------------------------------------------------------------------------
@@ -767,15 +766,14 @@ def test_unthrottled_replies_unchanged(client, users, mail, token_calls, case):
             users.adopt(email)
         r = post(client, "register", register_body(email), IP1)
         if case == "register-new":
-            assert r.status_code == 200, r.text
-            body = r.json()
-            assert body["email"] == email and body["is_verified"] is False
+            assert (r.status_code, r.json()) == (200, REGISTERED)
             (user_id,) = user_ids_for(email)
+            assert sql("SELECT is_verified FROM users WHERE id = :u", u=user_id)[0][0] is False
             assert sql("SELECT count(*) FROM tags WHERE user_id = :u AND name = 'Household'",
                        u=user_id)[0][0] == 1
             assert len(mail) == 1 and len(token_calls) == 1
         else:
-            assert r.status_code == 400 and r.json() == TAKEN
+            assert (r.status_code, r.json()) == (200, REGISTERED)
             assert mail == [] and token_calls == []
         return
 
@@ -815,10 +813,7 @@ def test_unthrottled_replies_unchanged(client, users, mail, token_calls, case):
             _, email = users(**flags[kind])
         r = post(client, route, {"email": email}, IP1)
         assert r.status_code == 200
-        if kind == "verified":
-            assert r.json() == ALREADY_VERIFIED
-        else:
-            assert r.json() == MAIL_ROUTES[route][0]
+        assert r.json() == MAIL_ROUTES[route][0]
         sends = 1 if kind in ("unverified", "active") else 0
         assert len(mail) == sends and len(token_calls) == sends
         return

@@ -69,12 +69,22 @@ def created(db):
 
 
 def _register(client, created):
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.models.user import User
+
+    email = f"cats-{secrets.token_hex(6)}@example.com"
     r = client.post(f"{API}/auth/register", json={
-        "email": f"cats-{secrets.token_hex(6)}@example.com", "password": PASSWORD,
-        "first_name": "Cat", "last_name": "Probe"})
+        "email": email, "password": PASSWORD, "first_name": "Cat", "last_name": "Probe"})
     assert r.status_code == 200, r.text
-    created.append(r.json()["id"])
-    return r.json()["id"]
+    db = SessionLocal()
+    try:
+        user_id = db.execute(select(User.id).where(User.email == email)).scalar_one()
+    finally:
+        db.close()
+    created.append(user_id)
+    return user_id
 
 
 def _categories(db, user_id):

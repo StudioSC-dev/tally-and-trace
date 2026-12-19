@@ -36,6 +36,7 @@ def _db_reachable() -> bool:
 pytestmark = pytest.mark.skipif(not _db_reachable(), reason="no database available")
 
 API = "/api/v1"
+REGISTERED = {"message": "Check your email to verify your account."}
 
 
 @pytest.fixture(scope="module")
@@ -516,21 +517,23 @@ def test_a_current_startup_restores_a_missing_demo_share_without_reseeding(db, s
 def test_registration_refuses_the_demo_emails_as_taken(client, db, email):
     from app.models import Category, User
 
+    taken_email = f"share-{secrets.token_hex(6)}@example.com"
     taken = client.post(f"{API}/auth/register", json={
-        "email": f"share-{secrets.token_hex(6)}@example.com", "password": "Password123!",
+        "email": taken_email, "password": "Password123!",
         "first_name": "Taken", "last_name": "Probe"})
-    assert taken.status_code == 200, taken.text
+    assert (taken.status_code, taken.json()) == (200, REGISTERED)
     duplicate = client.post(f"{API}/auth/register", json={
-        "email": taken.json()["email"], "password": "Password123!",
+        "email": taken_email, "password": "Password123!",
         "first_name": "Again", "last_name": "Probe"})
     r = client.post(f"{API}/auth/register", json={
         "email": email, "password": "Password123!", "first_name": "Not", "last_name": "Demo"})
     assert (r.status_code, r.json()) == (duplicate.status_code, duplicate.json()) == (
-        400, {"detail": "Email already registered"})
+        200, REGISTERED)
     db.expire_all()
     assert db.query(User).filter(User.email == email, User.first_name == "Not").count() == 0
-    db.query(Category).filter(Category.user_id == taken.json()["id"]).delete()
-    db.query(User).filter(User.id == taken.json()["id"]).delete()
+    taken_id = db.query(User.id).filter(User.email == taken_email).scalar()
+    db.query(Category).filter(Category.user_id == taken_id).delete()
+    db.query(User).filter(User.id == taken_id).delete()
     db.commit()
 
 
