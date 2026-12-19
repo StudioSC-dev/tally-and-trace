@@ -54,7 +54,21 @@ users = shared.users
 token_calls = shared.token_calls
 rl_clock = shared.rl_clock
 rl = store.rl
-no_cleanup = store.no_cleanup
+
+
+@pytest.fixture
+def no_cleanup(rl, rl_clock, monkeypatch):
+    """The cleanup throttle stamped now, so no judgement in the test opens a cleanup;
+    the stamp is put back afterwards."""
+    monkeypatch.setattr(rl, "_last_cleanup", rl_clock())
+
+
+@pytest.fixture
+def limiter_rows_removed():
+    """The limiter rows the test writes are deleted afterwards."""
+    (last_id,) = sql("SELECT coalesce(max(id), 0) FROM auth_rate_events")[0]
+    yield
+    sql("DELETE FROM auth_rate_events WHERE id > :i", i=last_id)
 
 API = "/api/v1"
 REGISTERED = {"message": "Check your email to verify your account."}
@@ -122,8 +136,6 @@ def captured(caplog):
 
 def auth_events(records) -> list:
     """The parsed ``auth_event`` records, each checked for its shape."""
-    from app.core.auth_events import KEYS
-
     found = []
     for r in records:
         msg = r.getMessage()
@@ -134,7 +146,8 @@ def auth_events(records) -> list:
         assert msg.startswith("auth_event ")
         assert "\n" not in msg and "\r" not in msg
         pairs = json.loads(msg[len("auth_event "):], object_pairs_hook=list)
-        assert tuple(k for k, _ in pairs) == KEYS
+        assert tuple(k for k, _ in pairs) == (
+            "event", "route", "outcome", "status", "ip", "ip_source", "ua", "subject")
         assert msg == "auth_event " + json.dumps(dict(pairs), separators=(",", ":"))
         obj = dict(pairs)
         assert type(obj["status"]) is int

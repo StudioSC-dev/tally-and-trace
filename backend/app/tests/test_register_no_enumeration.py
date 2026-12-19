@@ -1,10 +1,12 @@
 """STU-924: ``register`` answers every admitted request with the same reply, so it no
 longer reveals whether an email has an account. ``example.com`` emails only."""
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 from app.tests import _auth_event_cases as cases
@@ -30,8 +32,10 @@ captured = cases.captured
 hops = cases.hops
 sender = cases.sender
 users = cases.users
+limiter_rows_removed = cases.limiter_rows_removed
 
-pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
+pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
+              pytest.mark.usefixtures("limiter_rows_removed")]
 
 
 def test_same_response(sw_client, hops, sender, captured, users):
@@ -94,6 +98,7 @@ def test_new_sends_once(sw_client, hops, sender, captured, users):
 def test_concurrent_duplicates(sw_client, hops, sender, captured, users, monkeypatch):
     """Five requests for one new email pass the existence check together; one inserts,
     four lose on the unique index and answer as for an existing email."""
+    from app.core.database import SessionLocal, get_db
     from app.main import app
     from app.routers import auth as auth_router
 
@@ -107,7 +112,23 @@ def test_concurrent_duplicates(sw_client, hops, sender, captured, users, monkeyp
         barrier.wait()
         return found
 
+    def bounded_db():
+        """The request session with every transaction's waits bounded, so a worker that
+        blocks on another's insert fails within seconds instead of hanging."""
+        db = SessionLocal()
+
+        @event.listens_for(db, "after_begin")
+        def bound(session, transaction, connection):
+            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
+            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+
+        try:
+            yield db
+        finally:
+            db.close()
+
     monkeypatch.setattr(auth_router, "lookup_email", lookup_then_wait)
+    monkeypatch.setitem(app.dependency_overrides, get_db, bounded_db)
     replies, errors = [None] * 5, []
 
     def worker(i):
@@ -116,12 +137,17 @@ def test_concurrent_duplicates(sw_client, hops, sender, captured, users, monkeyp
         except Exception as exc:  # recorded, asserted empty below
             errors.append(exc)
 
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(5)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-    assert not [t for t in threads if t.is_alive()], "a thread is still running"
+    threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(5)]
+    try:
+        for t in threads:
+            t.start()
+    finally:
+        # Joined here, inside the test, so no worker outlives the patches above.
+        deadline = time.monotonic() + 60
+        for t in threads:
+            t.join(timeout=max(0.0, deadline - time.monotonic()))
+    alive = [t.name for t in threads if t.is_alive()]
+    assert not alive, f"worker threads still running after 60s: {alive}"
     assert errors == []
 
     assert [(r.status_code, r.json()) for r in replies] == [(200, REGISTERED)] * 5

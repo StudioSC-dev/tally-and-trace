@@ -60,8 +60,10 @@ rl_clock = cases.rl_clock
 sender = cases.sender
 token_calls = cases.token_calls
 users = cases.users
+limiter_rows_removed = cases.limiter_rows_removed
 
-pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
+pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
+              pytest.mark.usefixtures("limiter_rows_removed")]
 
 
 def _one_event(caplog):
