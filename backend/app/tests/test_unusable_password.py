@@ -14,8 +14,12 @@ from app.tests._auth_event_cases import (
     API,
     HEADERS,
     NEW_PASSWORD,
+    WRONG_PASSWORD,
+    auth_events,
+    new_email,
     password_hash_of,
     quiet_client,
+    record_text,
     reset_token,
     sql,
 )
@@ -25,6 +29,10 @@ from app.tests.conftest import sw_db_reachable
 hops = cases.hops
 users = cases.users
 limiter_rows_removed = cases.limiter_rows_removed
+captured = cases.captured
+no_cleanup = cases.no_cleanup
+rl = cases.rl
+rl_clock = cases.rl_clock
 
 pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
               pytest.mark.usefixtures("limiter_rows_removed")]
@@ -97,9 +105,52 @@ def password_errors(r, field):
     return errors
 
 
+def ac_requests(users):
+    """Every AC1 to AC3 request, as ``(route, JSON text, password)``."""
+    _, verified = users()
+    _, unverified = users(verified=False)
+    unknown = new_email("login")
+    uid, _ = users()
+    tokens = [reset_token(uid), BOGUS_TOKEN, reset_token(uid, expired=True)]
+    out = []
+    for passwords in LOGIN_PASSWORDS.values():
+        for password in passwords:
+            for email in (verified, unverified, unknown, None):
+                out.append(("login", login_text(email, password), password))
+    for passwords in RESET_PASSWORDS.values():
+        for password in passwords:
+            for token in (*tokens, None):
+                out.append(("reset-password", reset_text(token, password), password))
+    return out
+
+
+# --- AC1, AC2 ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("case", ["nul", "surrogate"])
+def test_login_unusable_password_alike(hops, users, case):
+    client = quiet_client()
+    _, verified = users()
+    _, unverified = users(verified=False)
+    unknown = new_email("login")
+    for password in LOGIN_PASSWORDS[case]:
+        responses = [send_raw(client, "login", login_text(email, password))
+                     for email in (verified, unverified, unknown)]
+        assert_alike(responses)
+        for error in password_errors(responses[0], "password"):
+            if case == "nul":
+                assert error["input"] == password
+            else:
+                assert set(error) == {"type", "loc", "msg"}
+
+        # With a non-finite number in the email as well.
+        mixed = send_raw(client, "login", login_text(None, password))
+        assert_alike([mixed])
+        password_errors(mixed, "password")
+
+
 # --- AC3 --------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("case", ["surrogate"])
+@pytest.mark.parametrize("case", ["nul", "surrogate"])
 def test_reset_unusable_password_alike(hops, users, case):
     client = quiet_client()
     uid, _ = users()
@@ -135,7 +186,103 @@ def test_reset_unusable_password_alike(hops, users, case):
     assert password_hash_of(uid) != hash_before
 
 
+# --- AC4 --------------------------------------------------------------------------------------
+
+def test_unusable_password_event_lines(hops, users, captured):
+    client = quiet_client()
+    requests = ac_requests(users)
+    captured.clear()
+    for route, text, _ in requests:
+        assert send_raw(client, route, text).status_code == 422
+    assert auth_events(captured.records) == []
+    texts = [record_text(r) for r in captured.records]
+    for _, _, password in requests:
+        character = NUL if NUL in password else SURROGATE
+        shown = [password.lower()]
+        if password != character:
+            shown.append(password.replace(character, "a").lower())
+        for value in shown:
+            assert not any(value in t for t in texts), value
+
+    # Control: an ordinary wrong password writes exactly one line, without the password.
+    _, email = users()
+    captured.clear()
+    r = send_raw(client, "login", login_text(email, WRONG_PASSWORD))
+    assert r.status_code == 401
+    assert len(auth_events(captured.records)) == 1
+    assert not any(WRONG_PASSWORD.lower() in record_text(rec) for rec in captured.records)
+
+
+# --- AC5 --------------------------------------------------------------------------------------
+
+def total_rows() -> int:
+    return sql("SELECT count(*) FROM auth_rate_events")[0][0]
+
+
+def test_unusable_password_limiter_rows(hops, users, no_cleanup):
+    client = quiet_client()
+    for route, text, _ in ac_requests(users):
+        before = total_rows()
+        assert send_raw(client, route, text).status_code == 422
+        assert total_rows() == before, text
+
+    # An ordinary 422 is not counted either.
+    before = total_rows()
+    r = send_raw(client, "reset-password", reset_text(BOGUS_TOKEN, "abc"))
+    assert r.status_code == 422
+    assert total_rows() == before
+
+    # Control: handled replies are counted (login: ip and email-ip; reset: ip).
+    before = total_rows()
+    r = send_raw(client, "login", login_text(new_email("login"), WRONG_PASSWORD))
+    assert r.status_code == 401
+    assert total_rows() == before + 2
+    before = total_rows()
+    r = send_raw(client, "reset-password", reset_text(BOGUS_TOKEN, NEW_PASSWORD))
+    assert r.status_code == 400
+    assert total_rows() == before + 1
+
+
 # --- AC6 --------------------------------------------------------------------------------------
+
+def test_reset_password_responses_unchanged(hops, users):
+    client = quiet_client()
+    uid, _ = users()
+    valid, expired = reset_token(uid), reset_token(uid, expired=True)
+    hash_before = password_hash_of(uid)
+
+    bogus_body = b'{"detail":"Invalid or expired token"}'
+    r = send_raw(client, "reset-password", reset_text(BOGUS_TOKEN, NEW_PASSWORD))
+    assert_reply(r, 400, bogus_body, json_headers(bogus_body))
+    assert password_hash_of(uid) == hash_before
+
+    expired_body = b'{"detail":"Token has expired"}'
+    r = send_raw(client, "reset-password", reset_text(expired, NEW_PASSWORD))
+    assert_reply(r, 400, expired_body, json_headers(expired_body))
+    assert password_hash_of(uid) == hash_before
+
+    ok_body = b'{"message":"Password updated successfully."}'
+    r = send_raw(client, "reset-password", reset_text(valid, NEW_PASSWORD))
+    assert_reply(r, 200, ok_body, json_headers(ok_body))
+    assert password_hash_of(uid) != hash_before
+
+
+@pytest.mark.parametrize("route", ["login", "reset"])
+def test_long_password_still_works(hops, users, route):
+    from app.core.auth import get_password_hash
+
+    assert len(LONG.encode("utf-8")) == 80
+    client = quiet_client()
+    uid, email = users()
+    if route == "login":
+        sql("UPDATE users SET password_hash = :h WHERE id = :u", h=get_password_hash(LONG), u=uid)
+    else:
+        r = send_raw(client, "reset-password", reset_text(reset_token(uid), LONG))
+        assert (r.status_code, r.content) == (200, b'{"message":"Password updated successfully."}')
+    r = send_raw(client, "login", login_text(email, LONG))
+    assert r.status_code == 200
+    assert "tt_refresh" in r.cookies
+
 
 def _invalid_email(value: bytes) -> bytes:
     return (b'{"detail":[{"type":"value_error","loc":["body","email"],"msg":"value is not a '

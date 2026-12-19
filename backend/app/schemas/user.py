@@ -69,6 +69,11 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
+    @field_validator('password')
+    @classmethod
+    def reject_unusable(cls, v: str) -> str:
+        return reject_unusable_password(v)
+
 class Token(BaseModel):
     access_token: str
     # Omitted for web callers (the refresh token lives in an httpOnly cookie they
@@ -102,7 +107,12 @@ class PasswordResetRequest(BaseModel):
 class PasswordResetConfirm(BaseModel):
     token: str = Field(..., min_length=10)
     new_password: str = Field(..., min_length=8, max_length=100)
-    
+
+    @field_validator('new_password')
+    @classmethod
+    def reject_unusable(cls, v: str) -> str:
+        return reject_unusable_password(v)
+
     @field_validator('new_password')
     @classmethod
     def validate_password(cls, v: str) -> str:
