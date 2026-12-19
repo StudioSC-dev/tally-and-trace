@@ -461,6 +461,14 @@ Both the backend and the web frontend are deployed on **Render** via the `render
 
 **Note:** The database is hosted on **Supabase** (not Render). Connection string is configured via the `DATABASE_URL` environment variable.
 
+### When a deploy happens
+
+Render deploys a commit on `main` only after every CI check on that commit has passed
+(`autoDeployTrigger: checksPass` in `render.yaml`). A passing CI run on `main` makes the commit
+eligible; Render then builds and deploys it, so a merge goes live some minutes after CI finishes,
+not at merge time. A commit with a failed check is not deployed: re-run the failed job or fix
+forward. CI does not call a deploy hook.
+
 ### Deploying
 
 1. Connect the repo to Render as a **Blueprint**.

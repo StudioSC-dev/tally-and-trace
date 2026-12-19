@@ -177,25 +177,3 @@ jobs:
           path: frontend/test-results/
           retention-days: 14
           if-no-files-found: ignore
-
-  # ---------------------------------------------------------------------------
-  # Deploy (only on push to main)
-  # ---------------------------------------------------------------------------
-  deploy:
-    name: Deploy to Render
-    needs: [backend, frontend]
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-
-    steps:
-      - name: Deploy backend
-        if: env.RENDER_BACKEND_DEPLOY_HOOK_URL != ''
-        run: curl -s -X POST "$RENDER_BACKEND_DEPLOY_HOOK_URL"
-        env:
-          RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
-
-      - name: Deploy frontend
-        if: env.RENDER_FRONTEND_DEPLOY_HOOK_URL != ''
-        run: curl -s -X POST "$RENDER_FRONTEND_DEPLOY_HOOK_URL"
-        env:
-          RENDER_FRONTEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK_URL }}
