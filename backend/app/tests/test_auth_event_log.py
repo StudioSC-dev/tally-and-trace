@@ -363,18 +363,28 @@ def test_user_agent_field(sw_client, hops, sender, captured, users):
 
 # --- AC4 --------------------------------------------------------------------------------------
 
+REGISTERED_EMAIL = "registered@example.com"  # replaced by an existing account
+
 INVALID = {
-    "register": {"email": "a@example.com", "first_name": "A", "last_name": "B"},
-    "login": {"password": PASSWORD},
-    "resend-verification": {"email": "not-an-email"},
-    "forgot-password": {},
-    "reset-password": {"token": "x" * 20, "new_password": "abc"},
+    "register": ("register", {"email": "a@example.com", "first_name": "A", "last_name": "B"}),
+    "register-first_name-nul": ("register", {**register_body(REGISTERED_EMAIL), "first_name": "A\x00"}),
+    "register-last_name-nul": ("register", {**register_body(REGISTERED_EMAIL), "last_name": "B\x00"}),
+    "register-password-nul": ("register", {**register_body(REGISTERED_EMAIL),
+                                           "password": "Nul-pass1!\x00"}),
+    "login": ("login", {"password": PASSWORD}),
+    "resend-verification": ("resend-verification", {"email": "not-an-email"}),
+    "forgot-password": ("forgot-password", {}),
+    "reset-password": ("reset-password", {"token": "x" * 20, "new_password": "abc"}),
 }
 
 
-@pytest.mark.parametrize("route", sorted(INVALID))
-def test_invalid_body_not_logged(sw_client, hops, captured, route):
-    r = send(sw_client, route, INVALID[route])
+@pytest.mark.parametrize("case", sorted(INVALID))
+def test_invalid_body_not_logged(sw_client, hops, captured, users, case):
+    route, body = INVALID[case]
+    if body.get("email") == REGISTERED_EMAIL:
+        _, email = users()  # an existing account: still refused before any lookup
+        body = {**body, "email": email}
+    r = send(sw_client, route, body)
     assert r.status_code == 422
     assert auth_events(captured.records) == []
 
