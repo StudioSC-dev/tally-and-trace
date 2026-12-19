@@ -4,6 +4,9 @@ services:
     name: tally-and-trace-api
     plan: free
     runtime: python
+    # Render deploys a commit on main only after every CI check on it has passed.
+    # CI does not call a deploy hook. A commit with a failed check is not deployed.
+    autoDeployTrigger: checksPass
     # Co-locate with Supabase (ap-southeast-1) to kill cross-Pacific DB latency.
     # Live service confirmed running in Singapore (2026-07-16); the Oregon->SG
     # recreation is done. Render regions are immutable per service, so changing
@@ -63,6 +66,9 @@ services:
   - type: web
     name: tally-and-trace-web
     runtime: static
+    # Render deploys a commit on main only after every CI check on it has passed.
+    # CI does not call a deploy hook. A commit with a failed check is not deployed.
+    autoDeployTrigger: checksPass
     buildCommand: cd frontend && pnpm install && pnpm run build
     staticPublishPath: ./frontend/dist
     domains:
