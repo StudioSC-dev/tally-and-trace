@@ -28,9 +28,11 @@ captured = cases.captured
 hops = cases.hops
 sender = cases.sender
 users = cases.users
+limiter_rows_removed = cases.limiter_rows_removed
 
 
 @pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
+@pytest.mark.usefixtures("limiter_rows_removed")
 def test_no_secrets_in_logs(sw_client, hops, sender, captured, users, monkeypatch):
     from app.routers import auth as auth_router
 
@@ -96,6 +98,9 @@ def test_send_email_lines(monkeypatch, caplog):
 
     monkeypatch.setattr(settings, "RESEND_API_KEY", "re_test")
     monkeypatch.setattr(settings, "RESEND_FROM_EMAIL", "noreply@example.com")
+    # send_email sets the SDK's module-level key; registered here so teardown restores it.
+    monkeypatch.setattr(email_service.resend, "api_key", getattr(email_service.resend, "api_key", None),
+                        raising=False)
     caplog.set_level(logging.DEBUG)
     caplog.set_level(logging.DEBUG, logger="app.services.email")
     to = "user@example.com"

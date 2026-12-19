@@ -13,6 +13,7 @@ from app.tests._auth_event_cases import (
     rows,
     same_headers,
     send,
+    tokens,
 )
 from app.tests.conftest import sw_db_reachable
 
@@ -22,8 +23,10 @@ hops = cases.hops
 sender = cases.sender
 token_calls = cases.token_calls
 users = cases.users
+limiter_rows_removed = cases.limiter_rows_removed
 
-pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
+pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
+              pytest.mark.usefixtures("limiter_rows_removed")]
 
 STATES = {
     "unknown": (None, "not_found"),
@@ -60,6 +63,9 @@ def test_resend_by_account_state(sw_client, hops, sender, captured, users, token
     same_headers([baseline, r])
     sends = 1 if state == "active-unverified" else 0
     assert len(token_calls) == sends and len(sender.calls) == sends
+    if user_id is not None:  # the rows committed, not only the tokens handed out
+        assert tokens(user_id, "verify_email") == sends
+        assert tokens(user_id) == sends
     # The first eligibility check decides the email bucket.
     admitted = state in ("active-unverified", "deactivated-at-handoff", "verified-at-handoff")
     assert rows(bucket) == (1 if admitted else 0)
