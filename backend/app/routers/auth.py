@@ -178,6 +178,7 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 _PASSWORD_FIELDS = ("password", "new_password")
+_FALLBACK_MESSAGE = "Invalid value"
 
 
 def _has_unusable_password(errors) -> bool:
@@ -190,6 +191,14 @@ def _has_unusable_password(errors) -> bool:
             except ValueError:
                 return True
     return False
+
+
+def _fallback_entry(err) -> dict:
+    """One error of the fixed-shape reply. A password-field error keeps its message, which is
+    static; any other validator's message can quote the submitted value, so it is replaced."""
+    loc = list(err.get("loc") or ())
+    msg = err.get("msg") if loc and loc[-1] in _PASSWORD_FIELDS else _FALLBACK_MESSAGE
+    return {"type": err.get("type"), "loc": loc, "msg": msg}
 
 
 class _EscapedJSONResponse(JSONResponse):
@@ -218,8 +227,7 @@ class _ValidationReplyRoute(APIRoute):
                     JSONResponse({"detail": jsonable_encoder(errors)})  # as FastAPI's default handler
                 except ValueError:  # UnicodeEncodeError (surrogate) or a non-finite number
                     if _has_unusable_password(errors):
-                        detail = [{"type": e.get("type"), "loc": list(e.get("loc") or ()),
-                                   "msg": e.get("msg")} for e in errors]
+                        detail = [_fallback_entry(e) for e in errors]
                         return _EscapedJSONResponse({"detail": detail}, status_code=422)
                 raise
 
