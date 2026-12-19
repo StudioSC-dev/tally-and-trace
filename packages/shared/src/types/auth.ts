@@ -27,6 +27,10 @@ export interface RegisterRequest {
   default_currency: string
 }
 
+export interface RegisterResponse {
+  message: string
+}
+
 export interface TokenResponse {
   access_token: string
   /**
