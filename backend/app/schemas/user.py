@@ -55,6 +55,16 @@ class UserResponse(UserBase):
 class RegisterResponse(BaseModel):
     message: str
 
+def reject_unusable_password(v: str) -> str:
+    """The hasher refuses a NUL character and anything not encodable as UTF-8 (a lone surrogate),
+    so both are refused at validation, before any lookup."""
+    if "\x00" in v:
+        raise ValueError('must not contain a NUL character')
+    if any("\ud800" <= c <= "\udfff" for c in v):
+        raise ValueError('must not contain a lone surrogate')
+    return v
+
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str

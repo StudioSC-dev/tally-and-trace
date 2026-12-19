@@ -1,9 +1,14 @@
+import json
 import secrets
 import logging
 from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -39,6 +44,7 @@ from app.schemas.user import (
     UserLogin,
     UserResponse,
     UserUpdate,
+    reject_unusable_password,
 )
 from app.services import rate_limit
 from app.services.forecast import main_account_or_none, require_main_account
@@ -170,6 +176,65 @@ def _clear_refresh_cookie(response: Response) -> None:
         path=settings.REFRESH_COOKIE_PATH,
     )
 
+
+_PASSWORD_FIELDS = ("password", "new_password")
+
+
+def _has_unusable_password(errors) -> bool:
+    """True when an error is for a password field whose value the hasher cannot take."""
+    for err in errors:
+        loc, value = err.get("loc") or (), err.get("input")
+        if loc and loc[-1] in _PASSWORD_FIELDS and isinstance(value, str):
+            try:
+                reject_unusable_password(value)
+            except ValueError:
+                return True
+    return False
+
+
+class _EscapedJSONResponse(JSONResponse):
+    """JSON with non-ASCII escaped, so a lone surrogate in the content still encodes."""
+
+    def render(self, content) -> bytes:
+        return json.dumps(content, ensure_ascii=True, allow_nan=False, indent=None,
+                          separators=(",", ":")).encode("ascii")
+
+
+class _ValidationReplyRoute(APIRoute):
+    """A route whose 422 for an unusable password always builds. The default validation reply repeats
+    the rejected input; when that cannot be serialised the caller would get a 500. Only then, and only
+    when a password field holds an unusable value, a fixed-shape 422 is returned. Every other
+    validation error is left to the app's handler unchanged."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def route_handler(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                errors = exc.errors()
+                try:
+                    JSONResponse({"detail": jsonable_encoder(errors)})  # as FastAPI's default handler
+                except ValueError:  # UnicodeEncodeError (surrogate) or a non-finite number
+                    if _has_unusable_password(errors):
+                        detail = [{"type": e.get("type"), "loc": list(e.get("loc") or ()),
+                                   "msg": e.get("msg")} for e in errors]
+                        return _EscapedJSONResponse({"detail": detail}, status_code=422)
+                raise
+
+        return route_handler
+
+
+def _post_with_validation_reply(path: str, **kwargs):
+    """``router.post`` with ``_ValidationReplyRoute``, registered at the handler's own position."""
+    def decorator(func):
+        router.add_api_route(path, func, methods=["POST"],
+                             route_class_override=_ValidationReplyRoute, **kwargs)
+        return func
+    return decorator
+
+
 @router.post("/register", response_model=RegisterResponse)
 def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
     """Register a new user. Every admitted request gets the same reply, whether or not
@@ -229,7 +294,7 @@ def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
         ev.set("created" if _send_verification_email(db, db_user) else "error")
         return {"message": REGISTER_MESSAGE}
 
-@router.post("/login", response_model=Token)
+@_post_with_validation_reply("/login", response_model=Token)
 def login(
     user_credentials: UserLogin,
     request: Request,
@@ -575,7 +640,7 @@ def forgot_password(
         return {"message": FORGOT_MESSAGE}
 
 
-@router.post("/reset-password")
+@_post_with_validation_reply("/reset-password")
 def reset_password(payload: PasswordResetConfirm, request: Request, db: Session = Depends(get_db)):
     with AuthEvent(request, "reset-password") as ev:
         _judge_or_raise(ev, "ip", rate_limit.judge_ip, "reset-password", ev.ip)
