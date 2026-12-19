@@ -1475,19 +1475,30 @@ def watch(monkeypatch):
     from app.core.auth import ALGORITHM, SECRET_KEY
     from app.mcp_server import read_tools, write_tools
 
-    seen = {"posts": [], "reads": []}
-    real_post, real_fetch = write_tools.post_route, read_tools.fetch
+    # "calls" is every request to the transactions route (the duplicate lookup's GET and the
+    # POST, with its answer's status) and every account read, in the order they were made
+    seen = {"posts": [], "reads": [], "calls": []}
+    real_post, real_fetch, real_list = write_tools.post_route, read_tools.fetch, write_tools.list_page
 
     async def posting(client, jwt, path, body, key):
         seen["posts"].append((path, json.loads(json.dumps(body)), key))
-        return await real_post(client, jwt, path, body, key)
+        response = await real_post(client, jwt, path, body, key)
+        seen["calls"].append(("post", path, key, response.status_code))
+        return response
+
+    async def listing(client, jwt, params):
+        seen["calls"].append(("list",))
+        return await real_list(client, jwt, params)
 
     async def fetching(client, jwt, path, params):
         if path.startswith(f"{API}/accounts/"):
-            seen["reads"].append((path, jose_jwt.decode(jwt, SECRET_KEY, algorithms=[ALGORITHM])["sub"]))
+            who = jose_jwt.decode(jwt, SECRET_KEY, algorithms=[ALGORITHM])["sub"]
+            seen["reads"].append((path, who))
+            seen["calls"].append(("read", path, who))
         return await real_fetch(client, jwt, path, params)
 
     monkeypatch.setattr(write_tools, "post_route", posting)
+    monkeypatch.setattr(write_tools, "list_page", listing)
     monkeypatch.setattr(read_tools, "fetch", fetching)
     return seen
 
@@ -1615,7 +1626,7 @@ def test_not_posted_request_replays_and_refuses_other_input(mcp_client, mcp_on, 
         again = recorded(mcp_client, token, "add_transaction", {**first_args, **same})
         assert again == first, same
         assert again["transaction"]["created_at"] == first["transaction"]["created_at"], same
-        assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 450.1, is_posted=False))], same
+        assert seen["posts"] == [(TXNS, txn_body(the_card, 450.1, is_posted=False), first_args["request_id"])], same
         assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after, same
         assert key_records(sw_db, me["id"], first_args["request_id"]) == record, same
     _, message = failure(mcp_client, token, "add_transaction", {**first_args, "posted": True})
@@ -1649,7 +1660,7 @@ def test_not_posted_request_replays_and_refuses_other_input(mcp_client, mcp_on, 
     _, message = failure(mcp_client, token, "add_transaction", old)
     assert message == OTHER_INPUT
     # the body differs from the stored one only by is_posted false, and the route refused it
-    assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 320.75, is_posted=False))]
+    assert seen["posts"] == [(TXNS, txn_body(the_card, 320.75, is_posted=False), old["request_id"])]
     assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
     assert key_records(sw_db, me["id"], old["request_id"]) == record
     seen = watch(monkeypatch)
@@ -1658,7 +1669,7 @@ def test_not_posted_request_replays_and_refuses_other_input(mcp_client, mcp_on, 
     assert replay["transaction"]["id"] == original["id"]
     assert replay["transaction"]["created_at"] == original["created_at"]
     assert replay["transaction"]["is_posted"] is True
-    assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 320.75))]
+    assert seen["posts"] == [(TXNS, txn_body(the_card, 320.75), old["request_id"])]
     assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
     assert key_records(sw_db, me["id"], old["request_id"]) == record
 
@@ -1675,8 +1686,23 @@ def test_not_posted_request_replays_and_refuses_other_input(mcp_client, mcp_on, 
     before = state(sw_client, sw_db, a, [shared_card], (), [d["id"]])
     record = key_records(sw_db, d["id"], lost["request_id"])
     assert len(record) == 1
+
+    def whole_row():
+        sw_db.rollback()
+        return [tuple(r) for r in sw_db.execute(text("SELECT * FROM transactions WHERE id = :i"),
+                                                {"i": original["transaction"]["id"]})]
+
+    row_before = whole_row()
+    assert len(row_before) == 1
+    seen = watch(monkeypatch)
     _, message = failure(mcp_client, d_token, "add_transaction", lost)
     assert message == "Account not found"
+    # in order: the card read as the caller, then one keyed POST to the transactions route that
+    # the route itself refused with 404 (so the refusal is not a local check); no lookup
+    assert seen["calls"] == [("read", f"{API}/accounts/{shared_card}", d["email"]),
+                             ("post", TXNS, lost["request_id"], 404)]
+    assert seen["posts"] == [(TXNS, txn_body(shared_card, 75.25, is_posted=False), lost["request_id"])]
+    assert whole_row() == row_before
     assert state(sw_client, sw_db, a, [shared_card], (), [d["id"]]) == before
     assert before["rows"] == [original["transaction"]["id"]]
     assert before["balances"][shared_card] == Decimal("0.00")
@@ -1746,15 +1772,28 @@ def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on
         answer["answer"] = response
         before = state(sw_client, sw_db, me, [the_card], (), [me["id"]])
         seen["posts"].clear()
+        seen["calls"].clear()
         r, message = failure(mcp_client, token, "add_transaction", {
             "request_id": rid(), "account_id": the_card, "transaction_type": "debit", "amount": "450.10",
             "description": f"{MARKER} lunch"})
         assert message == expected, label
         if expected == NOT_READ:
             assert "recorded" in message and MARKER not in r.text, label
-        assert seen["posts"] == [], label  # the transactions route is never called
+        # the transactions route is never called: neither the duplicate lookup's GET nor the POST
+        assert [c for c in seen["calls"] if c[0] in ("list", "post")] == [], label
+        assert seen["posts"] == [], label
         assert state(sw_client, sw_db, me, [the_card], (), [me["id"]]) == before, label
         assert before["rows"] == [] and before["keys"] == 0, label
+    # any 2xx with a usable type is an answer, not only 200: the default applies
+    answer["answer"] = httpx.Response(203, json={**good, "account_type": "credit"})
+    seen["posts"].clear()
+    key = rid()
+    payload = recorded(mcp_client, token, "add_transaction", {
+        "request_id": key, "account_id": the_card, "transaction_type": "debit", "amount": "460.10"})
+    assert payload["transaction"]["is_posted"] is False
+    assert seen["posts"] == [(TXNS, txn_body(the_card, 460.1, is_posted=False), key)]
+    assert balance(sw_client, me, the_card) == Decimal("0.00")
+    answer.clear()
     # with posted given, the same debit skips the lookup and is recorded
     seen["reads"].clear()
     for given, number in ((True, 450.1), (False, 451.1)):
@@ -1765,7 +1804,7 @@ def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on
         assert payload["transaction"]["is_posted"] is given
         assert [b for _, b, _ in seen["posts"]] == [txn_body(the_card, number, **({} if given else {"is_posted": False}))]
     assert seen["reads"] == []
-    assert len(rows_touching(sw_db, the_card)) == 2
+    assert len(rows_touching(sw_db, the_card)) == 3
 
 
 def test_add_transaction_advertises_posted(mcp_client, mcp_on, sw_db, sw_people):
@@ -1781,8 +1820,10 @@ def test_add_transaction_advertises_posted(mcp_client, mcp_on, sw_db, sw_people)
         for sentence in (
             "posted true records the transaction as posted, so it changes the account balance",
             "posted false records it as not posted, so it leaves the account balance alone",
-            "a debit on a credit card",
-            "is recorded as not posted",
+            # the default, in one passage: left out or null, a card debit is not posted and
+            # everything else is posted
+            "Leave posted out (or null) and a debit on a credit card is recorded as not posted, "
+            "because a card purchase often has not posted yet; everything else is recorded as posted.",
         ):
             assert sentence in description, sentence
         assert "posted" in description
