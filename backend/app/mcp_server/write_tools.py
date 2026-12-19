@@ -18,8 +18,9 @@ Each call, in this order:
    - the access check, with the route's own helpers and messages (``require_account``;
      ``_check_payment`` in ``routers/cards.py``), read only, in a session of its own. For an
      ``add_transaction`` transfer, a card or loan destination is then refused;
-   - ``add_transaction`` only, for every request id (a replay too, so it builds the first call's
-     body): when ``posted`` is not given (or null) and the type is ``debit``, the account's type
+   - ``add_transaction`` only, for every request id (a replay too: the value is worked out again
+     from the account as it is now, and the route compares the resulting body with the stored
+     request, so a changed effective value is refused as a different request): when ``posted`` is not given (or null) and the type is ``debit``, the account's type
      is read through the accounts route as the caller (``account_kind``). A debit on a
      ``credit`` account is then sent with ``is_posted`` false; a refused read is the route's
      message, an unusable answer or a failed read is ``ACCOUNT_UNREAD``, and nothing is sent;
@@ -664,7 +665,9 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
         except Exception:  # a database error can carry bound values: show none of it
             return read_tools.error(read_tools.SERVER_FAILED)
         # Not given means the default: not posted for a debit on a credit card, posted otherwise.
-        # It is worked out the same way on a replay, so a retry builds the first call's body.
+        # A retry works the value out again from the account as it is now, and the route compares
+        # the resulting body with the stored request (so a changed effective value is refused as
+        # a different request).
         # The account's type is read (as the caller) only when it decides.
         posted_value = posted
         if posted_value is None:
