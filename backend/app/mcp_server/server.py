@@ -12,7 +12,7 @@ from typing import Annotated, Any, Callable, List, Literal, Optional
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, ToolAnnotations
-from pydantic import Field, StrictStr, ValidationError
+from pydantic import Field, StrictBool, StrictStr, ValidationError
 
 from app.mcp_server import read_tools, tools, write_tools
 
@@ -100,10 +100,12 @@ def build_mcp_server(get_app: Callable) -> MCPServer:
         transaction_date: Day = None,
         transfer_to_account_id: Annotated[Optional[int], Field(description="Transfers only.")] = None,
         allow_duplicate: bool = False,
+        posted: Annotated[Optional[StrictBool], Field(
+            description="true or false, never text or a number. Leave it out or null for the default.")] = None,
     ) -> CallToolResult:
         return await write_tools.add_transaction(
             ctx, get_app(), request_id, account_id, transaction_type, amount, currency, description,
-            category_id, transaction_date, transfer_to_account_id, allow_duplicate)
+            category_id, transaction_date, transfer_to_account_id, allow_duplicate, posted)
 
     async def pay_card(
         ctx: Context,

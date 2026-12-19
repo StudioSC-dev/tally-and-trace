@@ -863,7 +863,8 @@ def test_duplicate_check_ignores_rows_that_differ_or_are_older(mcp_client, mcp_o
 # ---- AC6 ---------------------------------------------------------------------------------------
 
 
-def test_write_where_the_user_cannot_edit_is_refused(mcp_client, mcp_on, sw_client, sw_db, sw):
+def test_write_where_the_user_cannot_edit_is_refused(mcp_client, mcp_on, sw_client, sw_db, sw, monkeypatch):
+    from app.mcp_server import read_tools
     from app.models.account_share import AccountShare
 
     a, v, s = sw["a"], sw["v"], sw["s"]
@@ -912,6 +913,22 @@ def test_write_where_the_user_cannot_edit_is_refused(mcp_client, mcp_on, sw_clie
             "request_id": rid(), "account_id": joint, "transaction_type": "debit", "amount": "450.10",
             "category_id": theirs})
         assert message == "Account not found"
+        # STU-927: the refusal comes first, even where the account lookup would fail too, with
+        # posted left out (the card default would need the lookup) and with posted false
+        real_fetch = read_tools.fetch
+
+        async def accounts_down(client, jwt, path, params):
+            if path.startswith(f"{API}/accounts/"):
+                return httpx.Response(500, json={"detail": "down"})
+            return await real_fetch(client, jwt, path, params)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(read_tools, "fetch", accounts_down)
+            for extra in ({}, {"posted": False}):
+                _, message = failure(mcp_client, token, "add_transaction", {
+                    "request_id": rid(), "account_id": joint, "transaction_type": "debit", "amount": "450.10",
+                    **extra})
+                assert message == "Account not found", extra
         assert state(sw_client, sw_db, a, accounts, [entry], [who["id"]]) == before
         assert balance(sw_client, s, s_bank) == before_s
 
@@ -1106,6 +1123,9 @@ def test_write_tools_refuse_bad_input(mcp_client, mcp_on, sw_client, sw_db, sw_p
         ("mark_bill_paid", {"request_id": rid(), "entry_id": entry, "note": MARKER}, "occurrence_date"),
         ("add_transaction", {"request_id": MARKER * 3_000, "account_id": MARKER, "transaction_type": MARKER,
                              "amount": [MARKER] * 3_000}, "account_id, amount, transaction_type"),
+        # STU-927: posted is a JSON boolean or null, never coerced from a string or a number
+        ("add_transaction", {"request_id": rid(), **add, "posted": "false"}, "posted"),
+        ("add_transaction", {"request_id": rid(), **add, "posted": 0}, "posted"),
     ):
         r, message = failure(mcp_client, token, name, args)
         assert message == ARGS_INVALID.format(field), (name, field)
@@ -1438,3 +1458,436 @@ def test_write_tools_report_route_errors(mcp_client, mcp_on, sw_client, sw_db, s
             assert PRIVATE not in r.text
             assert [c for c in inner if c[0] == "POST"] == [], (name, broken_list.__name__)
     assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
+
+
+# ---- STU-927: the optional ``posted`` argument of add_transaction -------------------------------
+
+NOT_READ = ("The account could not be read, so nothing was recorded. Try again, or say whether "
+            "the purchase has posted by giving posted true or false.")
+TXNS = f"{API}/transactions/"
+
+
+def watch(monkeypatch):
+    """Every body the tool sends to a write route, and every account read it makes (path and the
+    token's user, as the inner request's JWT names it)."""
+    from jose import jwt as jose_jwt
+
+    from app.core.auth import ALGORITHM, SECRET_KEY
+    from app.mcp_server import read_tools, write_tools
+
+    seen = {"posts": [], "reads": []}
+    real_post, real_fetch = write_tools.post_route, read_tools.fetch
+
+    async def posting(client, jwt, path, body, key):
+        seen["posts"].append((path, json.loads(json.dumps(body)), key))
+        return await real_post(client, jwt, path, body, key)
+
+    async def fetching(client, jwt, path, params):
+        if path.startswith(f"{API}/accounts/"):
+            seen["reads"].append((path, jose_jwt.decode(jwt, SECRET_KEY, algorithms=[ALGORITHM])["sub"]))
+        return await real_fetch(client, jwt, path, params)
+
+    monkeypatch.setattr(write_tools, "post_route", posting)
+    monkeypatch.setattr(read_tools, "fetch", fetching)
+    return seen
+
+
+def txn_body(account, value, kind="debit", **extra) -> dict:
+    """The body the tool sends for a plain add_transaction dated today in Manila."""
+    return {"account_id": account, "transaction_type": kind, "amount": value,
+            "transaction_date": MIDNIGHT, **extra}
+
+
+def key_records(db, user_id, key) -> list:
+    """The stored request-id record(s), whole."""
+    db.rollback()
+    return [tuple(r) for r in db.execute(text("SELECT * FROM idempotency_keys WHERE user_id = :u AND key = :k"),
+                                         {"u": user_id, "k": key})]
+
+
+def test_add_transaction_card_debit_defaults_to_not_posted(mcp_client, mcp_on, sw_client, sw_db, sw_people,
+                                                          monkeypatch):
+    me = sw_people("Card", "Default")
+    token = writer(sw_db, me)
+    the_card = card(sw_client, me)
+    for given, value, number in (({}, "450.10", 450.1), ({"posted": None}, "451.10", 451.1)):
+        seen = watch(monkeypatch)
+        args = {"request_id": rid(), "account_id": the_card, "transaction_type": "debit", "amount": value,
+                **given}
+        before = rows_touching(sw_db, the_card)
+        payload = recorded(mcp_client, token, "add_transaction", args)
+        assert payload["transaction"]["is_posted"] is False, given
+        (new,) = [i for i in rows_touching(sw_db, the_card) if i not in before]
+        assert payload["transaction"] == exp_row(route_row(sw_client, me, new)), given
+        assert route_row(sw_client, me, new)["is_posted"] is False, given
+        assert balance(sw_client, me, the_card) == Decimal("0.00"), given
+        # the card was read once through the accounts route, as the token's user
+        assert seen["reads"] == [(f"{API}/accounts/{the_card}", me["email"])], given
+        assert seen["posts"] == [(TXNS, txn_body(the_card, number, is_posted=False), args["request_id"])], given
+
+
+def test_add_transaction_other_defaults_stay_posted(mcp_client, mcp_on, sw_client, sw_db, sw_people,
+                                                   monkeypatch):
+    me = sw_people("Other", "Defaults")
+    token = writer(sw_db, me)
+    spend, the_card, dest = bank(sw_client, me, "Spend"), card(sw_client, me), bank(sw_client, me, "Dest", 500)
+    cases = (
+        ("debit on checking", {"account_id": spend, "transaction_type": "debit", "amount": "100"},
+         txn_body(spend, 100), True, {spend: Decimal("9900.00")}),
+        ("credit on a card", {"account_id": the_card, "transaction_type": "credit", "amount": "250"},
+         txn_body(the_card, 250, kind="credit"), False, {the_card: Decimal("250.00")}),
+        ("transfer out of checking",
+         {"account_id": spend, "transaction_type": "transfer", "amount": "300", "transfer_to_account_id": dest},
+         txn_body(spend, 300, kind="transfer", transfer_from_account_id=spend, transfer_to_account_id=dest),
+         False, {spend: Decimal("9600.00"), dest: Decimal("800.00")}),
+    )
+    for label, args, body, looks_up, balances in cases:
+        seen = watch(monkeypatch)
+        args = {"request_id": rid(), **args}
+        payload = recorded(mcp_client, token, "add_transaction", args)
+        assert payload["transaction"]["is_posted"] is True, label
+        assert route_row(sw_client, me, payload["transaction"]["id"])["is_posted"] is True, label
+        for account, expected in balances.items():
+            assert balance(sw_client, me, account) == expected, label
+        # no is_posted key at all: the body is what the tool sent before this change
+        assert seen["posts"] == [(TXNS, body, args["request_id"])], label
+        assert "is_posted" not in seen["posts"][0][1], label
+        # only a debit looks the account type up
+        assert seen["reads"] == ([(f"{API}/accounts/{spend}", me["email"])] if looks_up else []), label
+
+
+def test_add_transaction_posted_argument_overrides_the_default(mcp_client, mcp_on, sw_client, sw_db, sw_people,
+                                                              monkeypatch):
+    me = sw_people("Posted", "Override")
+    token = writer(sw_db, me)
+    spend, the_card, dest = bank(sw_client, me, "Spend"), card(sw_client, me), bank(sw_client, me, "Dest", 500)
+    cases = (
+        ("posted true on a card debit",
+         {"account_id": the_card, "transaction_type": "debit", "amount": "75.25", "posted": True},
+         txn_body(the_card, 75.25), True, {the_card: Decimal("-75.25")}),
+        ("posted false on a checking debit",
+         {"account_id": spend, "transaction_type": "debit", "amount": "60", "posted": False},
+         txn_body(spend, 60, is_posted=False), False, {spend: Decimal("10000.00")}),
+        ("posted false on a card credit",
+         {"account_id": the_card, "transaction_type": "credit", "amount": "40", "posted": False},
+         txn_body(the_card, 40, kind="credit", is_posted=False), False, {the_card: Decimal("-75.25")}),
+        ("posted false on a transfer",
+         {"account_id": spend, "transaction_type": "transfer", "amount": "30", "transfer_to_account_id": dest,
+          "posted": False},
+         txn_body(spend, 30, kind="transfer", transfer_from_account_id=spend, transfer_to_account_id=dest,
+                  is_posted=False), False, {spend: Decimal("10000.00"), dest: Decimal("500.00")}),
+        ("posted true on a checking debit",
+         {"account_id": spend, "transaction_type": "debit", "amount": "20", "posted": True},
+         txn_body(spend, 20), True, {spend: Decimal("9980.00")}),
+    )
+    for label, args, body, is_posted, balances in cases:
+        seen = watch(monkeypatch)
+        args = {"request_id": rid(), **args}
+        payload = recorded(mcp_client, token, "add_transaction", args)
+        assert payload["transaction"]["is_posted"] is is_posted, label
+        assert route_row(sw_client, me, payload["transaction"]["id"])["is_posted"] is is_posted, label
+        for account, expected in balances.items():
+            assert balance(sw_client, me, account) == expected, label
+        assert seen["reads"] == [], label  # the account type is never looked up
+        assert seen["posts"] == [(TXNS, body, args["request_id"])], label
+        assert ("is_posted" in seen["posts"][0][1]) is (not is_posted), label
+
+
+def test_not_posted_request_replays_and_refuses_other_input(mcp_client, mcp_on, sw_client, sw_db, sw, sw_people,
+                                                           monkeypatch):
+    from app.models.account_share import AccountShare
+
+    me = sw_people("Not", "Posted")
+    token = writer(sw_db, me)
+    the_card, spend = card(sw_client, me), bank(sw_client, me, "Spend")
+    accounts = [the_card, spend]
+    args = {"account_id": the_card, "transaction_type": "debit", "amount": "450.10"}
+
+    # a card debit: leaving posted out and giving posted false are one request; posted true is another
+    first_args = {"request_id": rid(), **args}
+    first = recorded(mcp_client, token, "add_transaction", first_args)
+    assert first["transaction"]["is_posted"] is False
+    after = state(sw_client, sw_db, me, accounts, (), [me["id"]])
+    record = key_records(sw_db, me["id"], first_args["request_id"])
+    assert len(record) == 1 and len(after["rows"]) == 1
+    for same in ({}, {"posted": False}, {"posted": None}):
+        seen = watch(monkeypatch)
+        again = recorded(mcp_client, token, "add_transaction", {**first_args, **same})
+        assert again == first, same
+        assert again["transaction"]["created_at"] == first["transaction"]["created_at"], same
+        assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 450.1, is_posted=False))], same
+        assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after, same
+        assert key_records(sw_db, me["id"], first_args["request_id"]) == record, same
+    _, message = failure(mcp_client, token, "add_transaction", {**first_args, "posted": True})
+    assert message == OTHER_INPUT
+    assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
+    assert key_records(sw_db, me["id"], first_args["request_id"]) == record
+
+    # a checking debit recorded posted (nothing given): posted false is another request, true the same
+    bank_args = {"request_id": rid(), "account_id": spend, "transaction_type": "debit", "amount": "99.50"}
+    posted_first = recorded(mcp_client, token, "add_transaction", bank_args)
+    assert posted_first["transaction"]["is_posted"] is True
+    after = state(sw_client, sw_db, me, accounts, (), [me["id"]])
+    _, message = failure(mcp_client, token, "add_transaction", {**bank_args, "posted": False})
+    assert message == OTHER_INPUT
+    assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
+    for same in ({}, {"posted": True}, {"posted": None}):
+        assert recorded(mcp_client, token, "add_transaction", {**bank_args, **same}) == posted_first, same
+        assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after, same
+
+    # a card debit made before this change: posted, by the REST route, with the old body and the same
+    # caller and request id
+    old = {"request_id": rid(), "account_id": the_card, "transaction_type": "debit", "amount": "320.75"}
+    r = direct(sw_client, me, "/transactions/", txn_body(the_card, 320.75), old["request_id"])
+    assert r.status_code == 200, r.text
+    original = r.json()
+    assert original["is_posted"] is True
+    after = state(sw_client, sw_db, me, accounts, (), [me["id"]])
+    record = key_records(sw_db, me["id"], old["request_id"])
+    assert len(record) == 1
+    seen = watch(monkeypatch)
+    _, message = failure(mcp_client, token, "add_transaction", old)
+    assert message == OTHER_INPUT
+    # the body differs from the stored one only by is_posted false, and the route refused it
+    assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 320.75, is_posted=False))]
+    assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
+    assert key_records(sw_db, me["id"], old["request_id"]) == record
+    seen = watch(monkeypatch)
+    replay = recorded(mcp_client, token, "add_transaction", {**old, "posted": True})
+    assert replay["transaction"] == exp_row(route_row(sw_client, me, original["id"]))
+    assert replay["transaction"]["id"] == original["id"]
+    assert replay["transaction"]["created_at"] == original["created_at"]
+    assert replay["transaction"]["is_posted"] is True
+    assert [(p, b) for p, b, _ in seen["posts"]] == [(TXNS, txn_body(the_card, 320.75))]
+    assert state(sw_client, sw_db, me, accounts, (), [me["id"]]) == after
+    assert key_records(sw_db, me["id"], old["request_id"]) == record
+
+    # access lost after the first call: the retry gets the route's refusal and nothing changes
+    a, d, shared_card = sw["a"], sw["d"], sw["a_card"]
+    share = sw_share(sw_db, shared_card, d["id"], "admin", a["id"])
+    lost = {"request_id": rid(), "account_id": shared_card, "transaction_type": "debit", "amount": "75.25"}
+    d_token = writer(sw_db, d)
+    original = recorded(mcp_client, d_token, "add_transaction", lost)
+    assert original["transaction"]["is_posted"] is False
+    sw_db.rollback()
+    sw_db.query(AccountShare).filter(AccountShare.id == share).update({"role": "viewer"})
+    sw_db.commit()
+    before = state(sw_client, sw_db, a, [shared_card], (), [d["id"]])
+    record = key_records(sw_db, d["id"], lost["request_id"])
+    assert len(record) == 1
+    _, message = failure(mcp_client, d_token, "add_transaction", lost)
+    assert message == "Account not found"
+    assert state(sw_client, sw_db, a, [shared_card], (), [d["id"]]) == before
+    assert before["rows"] == [original["transaction"]["id"]]
+    assert before["balances"][shared_card] == Decimal("0.00")
+    assert key_records(sw_db, d["id"], lost["request_id"]) == record
+
+
+def test_duplicate_check_counts_not_posted_rows(mcp_client, mcp_on, sw_client, sw_db, sw_people):
+    me = sw_people("Dupe", "NotPosted")
+    token = writer(sw_db, me)
+    the_card = card(sw_client, me)
+    args = {"account_id": the_card, "transaction_type": "debit", "amount": "450.10"}
+    first = recorded(mcp_client, token, "add_transaction", {"request_id": rid(), **args})
+    assert first["transaction"]["is_posted"] is False
+    before = state(sw_client, sw_db, me, [the_card], (), [me["id"]])
+    assert len(before["rows"]) == 1
+    # held back whether the new request would be posted or not (or says nothing)
+    for extra in ({}, {"posted": True}, {"posted": False}):
+        hit = held(mcp_client, token, "add_transaction", {"request_id": rid(), **args, **extra})
+        assert hit["transaction"] == first["transaction"], extra
+        assert state(sw_client, sw_db, me, [the_card], (), [me["id"]]) == before, extra
+    # allowed: recorded, as the request says
+    key = rid()
+    allowed = recorded(mcp_client, token, "add_transaction", {"request_id": key, **args, "allow_duplicate": True})
+    assert allowed["transaction"]["id"] != first["transaction"]["id"]
+    assert allowed["transaction"]["is_posted"] is False
+    assert rows_touching(sw_db, the_card) == [first["transaction"]["id"], allowed["transaction"]["id"]]
+    posted_one = recorded(mcp_client, token, "add_transaction", {
+        "request_id": rid(), **args, "posted": True, "allow_duplicate": True})
+    assert posted_one["transaction"]["is_posted"] is True
+    assert balance(sw_client, me, the_card) == Decimal("-450.10")
+
+
+def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on, sw_client, sw_db, sw_people,
+                                                             monkeypatch):
+    from app.mcp_server import read_tools
+
+    me = sw_people("Unreadable", "Account")
+    token = writer(sw_db, me)
+    the_card = card(sw_client, me)
+    path = f"{API}/accounts/{the_card}"
+    real_fetch = read_tools.fetch
+    answer = {}
+
+    async def reading(client, jwt, p, params):
+        if p == path and "answer" in answer:
+            if isinstance(answer["answer"], Exception):
+                raise answer["answer"]
+            return answer["answer"]
+        return await real_fetch(client, jwt, p, params)
+
+    monkeypatch.setattr(read_tools, "fetch", reading)
+    seen = watch(monkeypatch)  # wraps the stub above, so reads are still counted
+    good = {"id": the_card, "name": "Card", "currency": "PHP"}
+    failures = (
+        ("the read raises", httpx.ConnectError(f"{MARKER} down"), NOT_READ),
+        ("account_type missing", httpx.Response(200, json=good), NOT_READ),
+        ("account_type null", httpx.Response(200, json={**good, "account_type": None}), NOT_READ),
+        ("account_type unknown", httpx.Response(200, json={**good, "account_type": "mortgage"}), NOT_READ),
+        ("account_type of the wrong kind", httpx.Response(200, json={**good, "account_type": 7}), NOT_READ),
+        ("account_type in other case", httpx.Response(200, json={**good, "account_type": "CREDIT"}), NOT_READ),
+        ("answer is a list", httpx.Response(200, json=[good]), NOT_READ),
+        ("answer is not JSON", httpx.Response(200, content=b"not json"), NOT_READ),
+        ("the route refuses", httpx.Response(404, json={"detail": f"{MARKER} detail"}), f"{MARKER} detail"),
+        ("the route fails", httpx.Response(500, json={"detail": f"{MARKER} internal"}), SERVER_FAILED),
+    )
+    for label, response, expected in failures:
+        answer["answer"] = response
+        before = state(sw_client, sw_db, me, [the_card], (), [me["id"]])
+        seen["posts"].clear()
+        r, message = failure(mcp_client, token, "add_transaction", {
+            "request_id": rid(), "account_id": the_card, "transaction_type": "debit", "amount": "450.10",
+            "description": f"{MARKER} lunch"})
+        assert message == expected, label
+        if expected == NOT_READ:
+            assert "recorded" in message and MARKER not in r.text, label
+        assert seen["posts"] == [], label  # the transactions route is never called
+        assert state(sw_client, sw_db, me, [the_card], (), [me["id"]]) == before, label
+        assert before["rows"] == [] and before["keys"] == 0, label
+    # with posted given, the same debit skips the lookup and is recorded
+    seen["reads"].clear()
+    for given, number in ((True, 450.1), (False, 451.1)):
+        seen["posts"].clear()
+        payload = recorded(mcp_client, token, "add_transaction", {
+            "request_id": rid(), "account_id": the_card, "transaction_type": "debit",
+            "amount": f"{number:.2f}", "posted": given})
+        assert payload["transaction"]["is_posted"] is given
+        assert [b for _, b, _ in seen["posts"]] == [txn_body(the_card, number, **({} if given else {"is_posted": False}))]
+    assert seen["reads"] == []
+    assert len(rows_touching(sw_db, the_card)) == 2
+
+
+def test_add_transaction_advertises_posted(mcp_client, mcp_on, sw_db, sw_people):
+    who = sw_people("Advertises", "Posted")
+    for scopes in ("read", "read,write"):
+        (add,) = [t for t in listed(mcp_client, token_for(sw_db, who, scopes)) if t["name"] == "add_transaction"]
+        schema = add["inputSchema"]
+        assert "posted" in schema["properties"] and "posted" not in schema["required"]
+        prop = schema["properties"]["posted"]
+        assert sorted(o["type"] for o in prop["anyOf"]) == ["boolean", "null"]
+        assert prop["default"] is None
+        description = add["description"]
+        for sentence in (
+            "posted true records the transaction as posted, so it changes the account balance",
+            "posted false records it as not posted, so it leaves the account balance alone",
+            "a debit on a credit card",
+            "is recorded as not posted",
+        ):
+            assert sentence in description, sentence
+        assert "posted" in description
+    # the other tools are what origin/main advertised, word for word
+    by_name = {t["name"]: t for t in listed(mcp_client, token_for(sw_db, who, "read,write"))}
+    for name, expected in ORIGIN_MAIN_TOOLS.items():
+        assert by_name[name]["description"] == expected["description"], name
+        assert by_name[name]["inputSchema"] == expected["inputSchema"], name
+# Literal copies of the origin/main tools/list entries (STU-927 AC7), captured from a run at the base commit.
+ORIGIN_MAIN_TOOLS = {
+    "pay_card": {'description': "Pay a credit card (account_id) from one of the user's bank, cash or e-wallet "
+                    'accounts (from_account_id): one transfer into the card. amount is what leaves '
+                    'the paying account, a decimal string greater than 0 in its currency; '
+                    'received_amount is what the card receives in its own currency, needed only '
+                    'when the two currencies differ. payment_date (YYYY-MM-DD) defaults to today '
+                    'in Manila; a later date records a planned payment. Use a fresh request_id (a '
+                    'new UUID) for each new purchase, payment or bill. When you retry, send the '
+                    'same request_id with the same arguments and give the date explicitly. The '
+                    'date here is payment_date. Before recording under a new request_id, the tool '
+                    'looks for a payment into the same card with the same amount and Manila date '
+                    'created in the last 10 minutes; if it finds one it records nothing and '
+                    'answers status possible_duplicate with that row. Ask the user, then call '
+                    'again with allow_duplicate true to record it anyway. The duplicate check is a '
+                    'warning, not a lock: two simultaneous calls can both pass it. The answer is '
+                    'the recorded row, its amounts decimal strings with their currency.',
+     'inputSchema': {'properties': {'account_id': {'description': 'The credit card.',
+                                                   'title': 'Account Id',
+                                                   'type': 'integer'},
+                                    'allow_duplicate': {'default': False,
+                                                        'title': 'Allow Duplicate',
+                                                        'type': 'boolean'},
+                                    'amount': {'description': 'A decimal string greater than 0, in '
+                                                              "the paying account's currency.",
+                                               'title': 'Amount',
+                                               'type': 'string'},
+                                    'description': {'anyOf': [{'type': 'string'}, {'type': 'null'}],
+                                                    'default': None,
+                                                    'title': 'Description'},
+                                    'from_account_id': {'description': 'The bank, cash or e-wallet '
+                                                                       'account paying.',
+                                                        'title': 'From Account Id',
+                                                        'type': 'integer'},
+                                    'payment_date': {'anyOf': [{'type': 'string'},
+                                                               {'type': 'null'}],
+                                                     'default': None,
+                                                     'description': 'A date, YYYY-MM-DD. Defaults '
+                                                                    'to today in Manila.',
+                                                     'title': 'Payment Date'},
+                                    'received_amount': {'default': None,
+                                                        'description': 'What the card receives, in '
+                                                                       'its currency, when the '
+                                                                       'currencies differ.',
+                                                        'title': 'Received Amount',
+                                                        'type': 'string'},
+                                    'request_id': {'description': 'A UUID: a fresh one per new '
+                                                                  'purchase, payment or bill, the '
+                                                                  'same one on every retry of it.',
+                                                   'title': 'Request Id',
+                                                   'type': 'string'}},
+                     'required': ['request_id', 'account_id', 'from_account_id', 'amount'],
+                     'title': 'pay_cardArguments',
+                     'type': 'object'}},
+    "mark_bill_paid": {'description': 'Mark one occurrence of a recurring bill paid: entry_id and occurrence_date '
+                    '(YYYY-MM-DD) come from upcoming_bills. occurrence_date is required, so a '
+                    'retry can never pay the next occurrence, and one occurrence is recorded only '
+                    "once. amount (defaults to the bill's amount) and received_amount (for a "
+                    'transfer between currencies) are decimal strings; transaction_date '
+                    '(YYYY-MM-DD) defaults to today in Manila. A bill charged to a credit card '
+                    'records a charge on that card; it does not pay the card. There are no '
+                    'pay-from, charged-only or no-advance options. Use a fresh request_id (a new '
+                    'UUID) for each new purchase, payment or bill. When you retry, send the same '
+                    'request_id with the same arguments and give the date explicitly. The date '
+                    'here is transaction_date. The answer is the recorded row with the occurrence '
+                    'recorded and its outcome.',
+     'inputSchema': {'properties': {'amount': {'default': None,
+                                               'description': 'A decimal string; defaults to the '
+                                                              "bill's amount.",
+                                               'title': 'Amount',
+                                               'type': 'string'},
+                                    'entry_id': {'title': 'Entry Id', 'type': 'integer'},
+                                    'occurrence_date': {'description': "The occurrence's date, "
+                                                                       'YYYY-MM-DD, from '
+                                                                       'upcoming_bills.',
+                                                        'title': 'Occurrence Date',
+                                                        'type': 'string'},
+                                    'received_amount': {'default': None,
+                                                        'description': 'What the destination '
+                                                                       'receives, in its currency, '
+                                                                       'for a transfer between '
+                                                                       'currencies.',
+                                                        'title': 'Received Amount',
+                                                        'type': 'string'},
+                                    'request_id': {'description': 'A UUID: a fresh one per new '
+                                                                  'purchase, payment or bill, the '
+                                                                  'same one on every retry of it.',
+                                                   'title': 'Request Id',
+                                                   'type': 'string'},
+                                    'transaction_date': {'anyOf': [{'type': 'string'},
+                                                                   {'type': 'null'}],
+                                                         'default': None,
+                                                         'description': 'A date, YYYY-MM-DD. '
+                                                                        'Defaults to today in '
+                                                                        'Manila.',
+                                                         'title': 'Transaction Date'}},
+                     'required': ['request_id', 'entry_id', 'occurrence_date'],
+                     'title': 'mark_bill_paidArguments',
+                     'type': 'object'}},
+}

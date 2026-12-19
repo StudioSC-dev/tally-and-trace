@@ -18,6 +18,11 @@ Each call, in this order:
    - the access check, with the route's own helpers and messages (``require_account``;
      ``_check_payment`` in ``routers/cards.py``), read only, in a session of its own. For an
      ``add_transaction`` transfer, a card or loan destination is then refused;
+   - ``add_transaction`` only, for every request id (a replay too, so it builds the first call's
+     body): when ``posted`` is not given (or null) and the type is ``debit``, the account's type
+     is read through the accounts route as the caller (``account_kind``). A debit on a
+     ``credit`` account is then sent with ``is_posted`` false; a refused read is the route's
+     message, an unusable answer or a failed read is ``ACCOUNT_UNREAD``, and nothing is sent;
    - unless ``allow_duplicate``, the duplicate check: the caller's rows through
      ``GET /transactions/`` for the Manila day, every page, ``full`` and ``shared_full`` rows
      only. A row on the same account with an equal amount (at its currency's precision), on the
@@ -81,6 +86,9 @@ RETRY_ADVICE = (
 OTHER_INPUT = f"{KEY_REUSED}. {RETRY_ADVICE}"
 LOOKUP_FAILED = ("The duplicate check could not read recent transactions, so nothing was "
                  "recorded. Try again.")
+# The card default needed the account's type and could not read it (nothing was sent).
+ACCOUNT_UNREAD = ("The account could not be read, so nothing was recorded. Try again, or say whether "
+                  "the purchase has posted by giving posted true or false.")
 UNREADABLE = ("The request was sent, but its answer could not be read. Call again with the "
               "same request_id and arguments to see what was recorded.")
 DUPLICATE = (
@@ -115,7 +123,13 @@ ADD_TRANSACTION_DESCRIPTION = (
     "account with the same amount and Manila date created in the last 10 minutes; if it finds "
     "one it records nothing and answers status possible_duplicate with that row. Ask the user, "
     f"then call again with allow_duplicate true to record it anyway. {RACE} "
-    "The answer is the recorded row, its amounts decimal strings with their currency."
+    "posted (true or false, optional) says whether the transaction has posted: posted true "
+    "records the transaction as posted, so it changes the account balance; posted false records "
+    "it as not posted, so it leaves the account balance alone. Leave posted out (or null) and a "
+    "debit on a credit card is recorded as not posted, because a card purchase often has not "
+    "posted yet; everything else is recorded as posted. Give the same posted on a retry. "
+    "The answer is the recorded row, its amounts decimal strings with their currency, and its "
+    "is_posted says which was recorded."
 )
 PAY_CARD_DESCRIPTION = (
     "Pay a credit card (account_id) from one of the user's bank, cash or e-wallet accounts "
@@ -307,6 +321,25 @@ async def account_of(inner: Inner, account_id: Any) -> Optional[dict]:
         return response.json() if response.status_code == 200 else None
     except (httpx.HTTPError, ValueError):
         return None
+
+
+async def account_kind(inner: Inner, account_id: int) -> tuple:
+    """``(account_type, None)`` as the accounts route shows the account to the caller, or
+    ``(None, tool error)``: the route's own refusal when it answers anything but 2xx, and the
+    ``ACCOUNT_UNREAD`` error when the read fails or the answer has no usable type."""
+    try:
+        response = await read_tools.fetch(inner.client, inner.jwt, f"{ACCOUNTS_PATH}{account_id}", None)
+    except Exception:  # nothing of the failure is shown
+        return None, read_tools.error(ACCOUNT_UNREAD)
+    if not 200 <= response.status_code < 300:
+        return None, read_tools.route_error(response)
+    try:
+        kind = response.json().get("account_type")
+    except (ValueError, AttributeError):
+        kind = None
+    if not isinstance(kind, str) or kind not in {known.value for known in AccountType}:
+        return None, read_tools.error(ACCOUNT_UNREAD)
+    return kind, None
 
 
 # ---- answers ----------------------------------------------------------------------------------
@@ -585,7 +618,7 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
                           amount: Any, currency: Optional[str] = None, description: Optional[str] = None,
                           category_id: Optional[int] = None, transaction_date: Optional[str] = None,
                           transfer_to_account_id: Optional[int] = None,
-                          allow_duplicate: bool = False) -> CallToolResult:
+                          allow_duplicate: bool = False, posted: Optional[bool] = None) -> CallToolResult:
     principal = tools.principal_of(ctx)
     if (denied := refused(principal)) is not None:
         return denied
@@ -593,6 +626,8 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
         key = parse_request_id(request_id)
         value = parse_amount(amount, "amount")
         day = parse_day(transaction_date, "transaction_date") or manila_today()
+        if posted is not None and not isinstance(posted, bool):
+            raise Invalid("posted must be true or false.")
         if value is None:
             raise Invalid("amount is required.")
         transfer = transaction_type == "transfer"
@@ -620,16 +655,33 @@ async def add_transaction(ctx: Context, app, request_id: str, account_id: int, t
 
     async with inner_client(app, principal) as inner:
         try:
-            if not await key_is_stored(principal, key):
+            fresh = not await key_is_stored(principal, key)
+            if fresh:
                 denied_access = await anyio.to_thread.run_sync(
                     add_access, principal.user_id, account_id, transfer_to_account_id)
                 if denied_access is not None:
                     return read_tools.error(denied_access)
-                if not allow_duplicate:
-                    hit = await held_back(inner, key, account_id, day, value,
-                                          lambda row: row.account_id == account_id)
-                    if hit is not None:
-                        return hit
+        except Exception:  # a database error can carry bound values: show none of it
+            return read_tools.error(read_tools.SERVER_FAILED)
+        # Not given means the default: not posted for a debit on a credit card, posted otherwise.
+        # It is worked out the same way on a replay, so a retry builds the first call's body.
+        # The account's type is read (as the caller) only when it decides.
+        posted_value = posted
+        if posted_value is None:
+            posted_value = True
+            if transaction_type == "debit":
+                kind, unread = await account_kind(inner, account_id)
+                if unread is not None:
+                    return unread
+                posted_value = kind != AccountType.CREDIT.value
+        if not posted_value:
+            body["is_posted"] = False
+        try:
+            if fresh and not allow_duplicate:
+                hit = await held_back(inner, key, account_id, day, value,
+                                      lambda row: row.account_id == account_id)
+                if hit is not None:
+                    return hit
         except Exception:  # a database error can carry bound values: show none of it
             return read_tools.error(read_tools.SERVER_FAILED)
         return await write(inner, TRANSACTIONS_PATH, body, key)
