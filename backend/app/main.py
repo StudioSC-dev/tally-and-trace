@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from app.core import conditional, idempotency
 from app.core.config import settings
+from app.core.forwarded_proto import ForwardedProtoMiddleware
 from app.core.database import SessionLocal
 from app.routers import api_router
 from app.core.seed import seed_database
@@ -128,6 +129,11 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 idempotency.install(app)
 conditional.install(app)
 mcp_server.install(app, mcp_gateway)
+
+# The scheme from X-Forwarded-Proto when Uvicorn runs with --no-proxy-headers
+# (app/core/forwarded_proto.py). Added last so it is the outermost middleware and
+# everything inside, redirects included, sees the restored scheme.
+app.add_middleware(ForwardedProtoMiddleware)
 
 
 @app.get("/")
