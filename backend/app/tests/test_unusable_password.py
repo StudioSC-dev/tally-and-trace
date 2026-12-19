@@ -43,6 +43,10 @@ LOGIN_PASSWORDS = {"nul": ["Pass\x00word123!"], "surrogate": ["Pass\ud800word123
 RESET_PASSWORDS = {"nul": ["BrandNew\x00Password456!"],
                    "surrogate": ["BrandNew\ud800Password456!", "\ud800"]}
 BOGUS_TOKEN = "x" * 32
+NON_FINITE = "1e999"
+# The email validator's message for this address quotes its invalid characters.
+QUOTED_EMAIL, QUOTED_CHARACTERS = "a(q)b@example.com", ("(", ")")
+FALLBACK_MESSAGE = "Invalid value"
 LONG = "Aa1!" + "b" * 76
 JSON_TYPE = "application/json"
 FORM_TYPE = "application/x-www-form-urlencoded"
@@ -105,6 +109,26 @@ def password_errors(r, field):
     return errors
 
 
+def spellings(value: str) -> set:
+    """A submitted value as text and as JSON writes it (``ensure_ascii=True``, no quotes)."""
+    return {value, json.dumps(value)[1:-1]}
+
+
+def assert_fallback(r, field, submitted):
+    """A fixed-shape 422: every entry is exactly ``type``, ``loc`` and ``msg``; entries for
+    other fields carry the static message; no submitted value appears in the body."""
+    assert_alike([r])
+    detail = r.json()["detail"]
+    assert detail and all(set(e) == {"type", "loc", "msg"} for e in detail), detail
+    password_errors(r, field)
+    for e in detail:
+        if e["loc"] != ["body", field]:
+            assert e["msg"] == FALLBACK_MESSAGE, e
+    for value in submitted:
+        for spelling in spellings(value):
+            assert spelling.encode("utf-8", "surrogatepass") not in r.content, spelling
+
+
 def ac_requests(users):
     """Every AC1 to AC3 request, as ``(route, JSON text, password)``."""
     _, verified = users()
@@ -144,8 +168,15 @@ def test_login_unusable_password_alike(hops, users, case):
 
         # With a non-finite number in the email as well.
         mixed = send_raw(client, "login", login_text(None, password))
-        assert_alike([mixed])
-        password_errors(mixed, "password")
+        assert_fallback(mixed, "password", [password, NON_FINITE])
+
+        if case == "surrogate":
+            # With an email whose validator message would quote its characters.
+            quoted = send_raw(client, "login", login_text(QUOTED_EMAIL, password))
+            assert_fallback(quoted, "password", [password, QUOTED_EMAIL])
+            assert not any(c.encode() in quoted.content for c in QUOTED_CHARACTERS)
+            (email_error,) = [e for e in quoted.json()["detail"] if e["loc"] == ["body", "email"]]
+            assert email_error["msg"] == FALLBACK_MESSAGE
 
 
 # --- AC3 --------------------------------------------------------------------------------------
@@ -174,8 +205,7 @@ def test_reset_unusable_password_alike(hops, users, case):
 
         # With a non-finite number in the token as well.
         mixed = send_raw(client, "reset-password", reset_text(None, password))
-        assert_alike([mixed])
-        password_errors(mixed, "new_password")
+        assert_fallback(mixed, "new_password", [password, NON_FINITE])
 
         assert password_hash_of(uid) == hash_before
         assert sql("SELECT token FROM email_tokens WHERE user_id = :u "
@@ -198,7 +228,7 @@ def test_unusable_password_event_lines(hops, users, captured):
     texts = [record_text(r) for r in captured.records]
     for _, _, password in requests:
         character = NUL if NUL in password else SURROGATE
-        shown = [password.lower()]
+        shown = [password.lower(), json.dumps(password)[1:-1].lower()]
         if password != character:
             shown.append(password.replace(character, "a").lower())
         for value in shown:
