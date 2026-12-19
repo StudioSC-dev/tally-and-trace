@@ -6,6 +6,7 @@ from app.tests.conftest import API, sw_db_reachable, sw_post
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
 
 WHEN = "2026-11-01T00:00:00"
+REGISTERED = {"message": "Check your email to verify your account."}
 
 
 @pytest.fixture(autouse=True)
@@ -371,6 +372,6 @@ def test_registration_refuses_an_email_differing_only_by_case(sw, sw_client, sw_
         r = sw_client.post(f"{API}/auth/register", json={
             "email": email, "password": "Password123!", "first_name": "Eve",
             "last_name": "Variant"})
-        assert (r.status_code, r.json()) == (400, {"detail": "Email already registered"}), email
+        assert (r.status_code, r.json()) == (200, REGISTERED), email
     from sqlalchemy import func
     assert sw_db.query(User).filter(func.lower(User.email) == existing.lower()).count() == 1

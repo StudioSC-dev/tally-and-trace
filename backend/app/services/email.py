@@ -45,14 +45,14 @@ def send_email(*, to: Iterable[str], subject: str, html_body: str) -> bool:
         result = resend.Emails.send(params)
         
         if result:
-            logger.info(f"Email sent successfully to {', '.join(to)}")
+            logger.info("Email sent")
             return True
         else:
-            logger.warning(f"Resend API returned falsy result for email to {', '.join(to)}")
+            logger.warning("Email send failed: empty provider result")
             return False
             
     except Exception as e:  # pragma: no cover - log unexpected errors
-        logger.exception(f"Failed to send email via Resend to {', '.join(to)}: {e}")
+        logger.error("Email send failed: %s", type(e).__name__)
         return False
 
 

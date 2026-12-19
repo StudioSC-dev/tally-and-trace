@@ -43,6 +43,9 @@ class UserResponse(UserBase):
     class Config:
         from_attributes = True
 
+class RegisterResponse(BaseModel):
+    message: str
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str

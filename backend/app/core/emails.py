@@ -15,7 +15,7 @@ bucket follows the account the lookups would find.
 """
 import hashlib
 import hmac
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from sqlalchemy import Text, bindparam, func, literal, select
 from sqlalchemy.orm import Session
@@ -68,8 +68,38 @@ def email_taken(db: Session, value: str) -> bool:
     return bool(_matches(db, value))
 
 
+def _ref_of(form: str) -> str:
+    """The hex HMAC-SHA256, keyed with ``SECRET_KEY``, of a comparison form."""
+    return hmac.new(settings.SECRET_KEY.encode(), form.encode(), hashlib.sha256).hexdigest()
+
+
 def email_ref(db: Session, value: str) -> str:
     """The hex HMAC-SHA256, keyed with ``SECRET_KEY``, of ``value``'s comparison form
     (``email_match_sql``). Rate-limit buckets hold this, never the email."""
     form = db.execute(select(email_match_sql(value))).scalar_one()
-    return hmac.new(settings.SECRET_KEY.encode(), form.encode(), hashlib.sha256).hexdigest()
+    return _ref_of(form)
+
+
+class EmailLookup(NamedTuple):
+    users: list  # as ``_matches``: at most two rows, by id
+    ref: str  # as ``email_ref(db, value)``, computed in Python
+
+    @property
+    def user(self) -> Optional[User]:
+        """As ``find_user_by_email``: the user only when exactly one row matches."""
+        return self.users[0] if len(self.users) == 1 else None
+
+
+def lookup_email(db: Session, value: str) -> EmailLookup:
+    """One statement: the comparison form of ``value`` joined to the users it matches.
+
+    The same rows as ``_matches`` (same comparison on both sides, same order and limit),
+    and the same ref as ``email_ref``. The one-row subquery returns the comparison form
+    even when no user matches."""
+    q = select(email_match_sql(value).label("form")).subquery()
+    rows = db.execute(
+        select(q.c.form, User).select_from(q)
+        .outerjoin(User, email_match_sql(User.email) == q.c.form)
+        .order_by(User.id).limit(2)
+    ).all()
+    return EmailLookup([u for _, u in rows if u is not None], _ref_of(rows[0].form))

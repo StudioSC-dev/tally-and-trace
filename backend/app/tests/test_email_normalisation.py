@@ -22,7 +22,7 @@ TRIM = " \t\n\x0b\f\r"
 NBSP = "\u00a0"
 GENERIC_RESET = {"message": "If that account exists, a reset link has been sent."}
 GENERIC_RESEND = {"message": "If that account exists, a verification email has been sent."}
-TAKEN = {"detail": "Email already registered"}
+REGISTERED = {"message": "Check your email to verify your account."}
 BAD_LOGIN = {"detail": "Incorrect email or password"}
 NORMALISED = "lower(btrim(email, E' \\t\\n\\x0b\\f\\r'))"
 INDEX = "uq_users_lower_email"
@@ -226,15 +226,15 @@ def test_register_stores_normalised(sw_client, sw_db, users, mailer):
             "first_name": "Reg", "last_name": "Probe"}
     users.expect_registration(body["email"])
     r = sw_client.post(f"{API}/auth/register", json=body)
-    assert r.status_code == 200, r.text
+    assert (r.status_code, r.json()) == (200, REGISTERED)
     stored = f"nrm-{tag}@x.com"
-    assert r.json()["email"] == stored
-    assert _scalar(sw_db, "SELECT email FROM users WHERE id = :i", i=r.json()["id"]) == stored
+    (uid,) = _ids_for_address(sw_db, body["email"])
+    assert _scalar(sw_db, "SELECT email FROM users WHERE id = :i", i=uid) == stored
     assert _recipients(mailer) == [[stored]]
 
     for again in (f"nrm-{tag}@x.com", f"NRM-{tag}@x.com"):
         r = sw_client.post(f"{API}/auth/register", json={**body, "email": again})
-        assert (r.status_code, r.json()) == (400, TAKEN), again
+        assert (r.status_code, r.json()) == (200, REGISTERED), again
     assert _matching_rows(sw_db, stored) == 1
     assert mailer.call_count == 1
 
@@ -245,20 +245,20 @@ def test_register_refuses_legacy_padded_row(sw_client, sw_db, users, mailer):
     body = {"email": f"Legacy-{tag}@x.com", "password": PASSWORD,
             "first_name": "Reg", "last_name": "Probe"}
     r = sw_client.post(f"{API}/auth/register", json=body)
-    assert (r.status_code, r.json()) == (400, TAKEN)
+    assert (r.status_code, r.json()) == (200, REGISTERED)
     assert _matching_rows(sw_db, f"legacy-{tag}@x.com") == 1
     assert mailer.call_count == 0
 
     before = _scalar(sw_db, "SELECT count(*) FROM users")
     r = sw_client.post(f"{API}/auth/register", json={**body, "email": "Demo@Example.com"})
-    assert (r.status_code, r.json()) == (400, TAKEN)
+    assert (r.status_code, r.json()) == (200, REGISTERED)
     assert _scalar(sw_db, "SELECT count(*) FROM users") == before
     assert mailer.call_count == 0
 
 
 @pytest.mark.parametrize("local", ["\u00dcnal-{tag}", "J\u030c{tag}"], ids=["capital-u-umlaut", "j-combining-caron"])
 def test_register_then_login_non_ascii(sw_client, sw_db, users, mailer, local):
-    """The address the reply returns is what a client copies back, so it must work too.
+    """The NFC spelling, which ``EmailStr`` gives a client, must work too.
 
     ``J`` + U+030C lowercases to ``j`` + U+030C, but the response's ``EmailStr`` turns
     that into the one character U+01F0 (NFC). Lookups compare the NFC form on both sides.
@@ -268,10 +268,10 @@ def test_register_then_login_non_ascii(sw_client, sw_db, users, mailer, local):
     users.expect_registration(given)
     r = sw_client.post(f"{API}/auth/register", json={
         "email": given, "password": PASSWORD, "first_name": "Reg", "last_name": "Probe"})
-    assert r.status_code == 200, r.text
-    uid, returned = r.json()["id"], r.json()["email"]
+    assert (r.status_code, r.json()) == (200, REGISTERED)
+    (uid,) = _ids_for_address(sw_db, given)
     stored = _scalar(sw_db, "SELECT email FROM users WHERE id = :i", i=uid)
-    assert unicodedata.normalize("NFC", stored) == returned
+    returned = unicodedata.normalize("NFC", stored)
     sw_db.execute(text("UPDATE users SET is_verified = true WHERE id = :i"), {"i": uid})
     sw_db.commit()
 
@@ -353,7 +353,7 @@ def test_lookup_negative_cases(sw_client, sw_db, users, mailer):
     assert (r.status_code, r.json()) == (401, BAD_LOGIN)
 
     r = sw_client.post(f"{API}/auth/resend-verification", json={"email": f"NEG-OK-{tag}@example.com"})
-    assert (r.status_code, r.json()) == (200, {"message": "Email is already verified."})
+    assert (r.status_code, r.json()) == (200, GENERIC_RESEND)
 
     r = sw_client.post(f"{API}/auth/forgot-password", json={"email": f"neg-off-{tag}@example.com"})
     assert (r.status_code, r.json()) == (200, GENERIC_RESET)
@@ -385,7 +385,7 @@ def test_ambiguous_match(sw_client, sw_db, sw_people, users, ambiguous, mailer):
     r = sw_client.post(f"{API}/auth/register", json={
         "email": f"AMB-{tag}@example.com", "password": PASSWORD,
         "first_name": "Reg", "last_name": "Probe"})
-    assert (r.status_code, r.json()) == (400, TAKEN)
+    assert (r.status_code, r.json()) == (200, REGISTERED)
     assert _scalar(sw_db, "SELECT count(*) FROM users") == users_before
     assert _scalar(sw_db, "SELECT count(*) FROM email_tokens") == tokens_before
 
