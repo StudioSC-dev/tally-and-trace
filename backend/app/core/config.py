@@ -104,7 +104,8 @@ class Settings(BaseSettings):
     # How many X-Forwarded-For entries from the right the client IP is read from
     # (app/core/client_ip.py). 0 ignores the header and uses the socket peer. A positive
     # value is only safe behind a proxy that appends to the header, with Uvicorn started
-    # with --no-proxy-headers (render.yaml).
+    # with --no-proxy-headers (render.yaml). A positive value also has the app read
+    # X-Forwarded-Proto itself (app/core/forwarded_proto.py).
     CLIENT_IP_XFF_HOPS: int = Field(0, ge=0, le=5)
 
     @field_validator("JOB_TOKEN", mode="before")

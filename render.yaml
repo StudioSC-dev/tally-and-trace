@@ -54,7 +54,8 @@ services:
         sync: false
       # Client IP for the auth rate limits (STU-923): how many X-Forwarded-For entries
       # from the right to read, 0 to 5. The value lives only in Render; it needs the
-      # --no-proxy-headers start flag above. Unset = 0 (the socket peer).
+      # --no-proxy-headers start flag above. Unset = 0 (the socket peer). A positive
+      # count also has the app read X-Forwarded-Proto itself.
       - key: CLIENT_IP_XFF_HOPS
         sync: false
 
