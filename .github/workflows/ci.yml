@@ -134,14 +134,12 @@ jobs:
           VITE_API_URL: https://tally-and-trace-api.onrender.com
 
   # ---------------------------------------------------------------------------
-  # E2E – Playwright suite (report-only: not in deploy.needs, not a required check)
+  # E2E – Playwright suite (required check: a failed test fails the job)
   # ---------------------------------------------------------------------------
   e2e:
     name: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Report-only for the first 3-5 UI tickets; a failure must not turn the PR red.
-    continue-on-error: true
     defaults:
       run:
         working-directory: frontend
