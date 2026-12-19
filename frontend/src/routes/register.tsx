@@ -3,6 +3,7 @@ import { SignupForm } from '../components/auth/SignupForm'
 import { useAuth } from '../contexts/AuthContext'
 import { useEffect } from 'react'
 import { PageLoader } from '../components/Loading'
+import { redirectAfterRegister } from '../utils/registerRedirect'
 
 export const Route = createFileRoute('/register')({
   component: RegisterPage,
@@ -18,13 +19,7 @@ export function RegisterPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const handleSuccess = () => {
-    // Redirect to login page with message about email verification
-    navigate({ 
-      to: '/login',
-      search: { message: 'Registration successful! Please check your email to verify your account before logging in.' }
-    })
-  }
+  const handleSuccess = () => redirectAfterRegister(navigate)
 
   if (authLoading) {
     return <PageLoader />
