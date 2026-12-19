@@ -13,6 +13,15 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     password: str = Field(..., min_length=8, max_length=100)
     
+    @field_validator('first_name', 'last_name', 'password')
+    @classmethod
+    def reject_nul(cls, v: str) -> str:
+        # PostgreSQL text and the bcrypt hasher both refuse a NUL character, so refuse it
+        # here, before register looks up the email.
+        if "\x00" in v:
+            raise ValueError('must not contain a NUL character')
+        return v
+
     @field_validator('password')
     @classmethod
     def validate_password(cls, v: str) -> str:

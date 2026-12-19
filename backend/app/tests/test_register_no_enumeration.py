@@ -135,6 +135,39 @@ def test_concurrent_duplicates(sw_client, hops, sender, captured, users, monkeyp
     assert {e["subject"] for e in events} == {str(user_id)}
 
 
+NUL_PASSWORD = "Nul-pass1!\x00tail"
+
+# Values the request schema let through before, which the password hasher or PostgreSQL
+# text storage cannot take. Each must be refused before any account lookup.
+UNSTORABLE = {
+    "first_name-nul": {"first_name": "Ra\x00te"},
+    "last_name-nul": {"last_name": "Pro\x00be"},
+    "password-nul": {"password": NUL_PASSWORD},
+}
+
+
+@pytest.mark.parametrize("field", sorted(UNSTORABLE))
+def test_unstorable_values_rejected_alike(sw_client, hops, sender, captured, users, field):
+    existing_id, existing = users(verified=False)
+    fresh = new_email("reg-unstorable")
+    users.adopt(fresh)
+
+    replies = []
+    for email in (existing, fresh):
+        body = {**register_body(email), **UNSTORABLE[field]}
+        replies.append(send(sw_client, "register", body))
+    assert [r.status_code for r in replies] == [422, 422], [r.text for r in replies]
+    assert replies[0].content == replies[1].content
+    same_headers(replies)
+    detail = replies[0].json()["detail"]
+    assert [e["loc"] for e in detail] == [["body", field.split("-")[0]]]
+
+    assert user_ids_for(fresh) == []
+    assert tokens(existing_id) == 0
+    assert sender.calls == []
+    assert auth_events(captured.records) == []
+
+
 class _Orig(Exception):
     pass
 
