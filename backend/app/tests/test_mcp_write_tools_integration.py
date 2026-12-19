@@ -1736,7 +1736,7 @@ def test_duplicate_check_counts_not_posted_rows(mcp_client, mcp_on, sw_client, s
 
 
 def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on, sw_client, sw_db, sw_people,
-                                                             monkeypatch):
+                                                             monkeypatch, inner):
     from app.mcp_server import read_tools
 
     me = sw_people("Unreadable", "Account")
@@ -1773,6 +1773,7 @@ def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on
         before = state(sw_client, sw_db, me, [the_card], (), [me["id"]])
         seen["posts"].clear()
         seen["calls"].clear()
+        inner.clear()
         r, message = failure(mcp_client, token, "add_transaction", {
             "request_id": rid(), "account_id": the_card, "transaction_type": "debit", "amount": "450.10",
             "description": f"{MARKER} lunch"})
@@ -1782,17 +1783,25 @@ def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on
         # the transactions route is never called: neither the duplicate lookup's GET nor the POST
         assert [c for c in seen["calls"] if c[0] in ("list", "post")] == [], label
         assert seen["posts"] == [], label
+        # and at the transport every in-process call goes through: no request of any method
+        assert [c for c in inner if c[1].startswith(f"{API}/transactions")] == [], label
         assert state(sw_client, sw_db, me, [the_card], (), [me["id"]]) == before, label
         assert before["rows"] == [] and before["keys"] == 0, label
-    # any 2xx with a usable type is an answer, not only 200: the default applies
-    answer["answer"] = httpx.Response(203, json={**good, "account_type": "credit"})
-    seen["posts"].clear()
-    key = rid()
-    payload = recorded(mcp_client, token, "add_transaction", {
-        "request_id": key, "account_id": the_card, "transaction_type": "debit", "amount": "460.10"})
-    assert payload["transaction"]["is_posted"] is False
-    assert seen["posts"] == [(TXNS, txn_body(the_card, 460.1, is_posted=False), key)]
-    assert balance(sw_client, me, the_card) == Decimal("0.00")
+    # any 2xx with a usable type is an answer, not only 200: the default applies. The capture at
+    # the transport sees the lookup's GET and the POST of each of these normal calls, so the
+    # "none" assertions above cannot be passing because it is blind.
+    for status, number in ((200, 460.1), (201, 461.1), (203, 462.1), (299, 463.1)):
+        answer["answer"] = httpx.Response(status, json={**good, "account_type": "credit"})
+        seen["posts"].clear()
+        inner.clear()
+        key = rid()
+        payload = recorded(mcp_client, token, "add_transaction", {
+            "request_id": key, "account_id": the_card, "transaction_type": "debit",
+            "amount": f"{number:.2f}"})
+        assert payload["transaction"]["is_posted"] is False, status
+        assert seen["posts"] == [(TXNS, txn_body(the_card, number, is_posted=False), key)], status
+        assert ("GET", TXNS) in inner and ("POST", TXNS) in inner, status
+        assert balance(sw_client, me, the_card) == Decimal("0.00"), status
     answer.clear()
     # with posted given, the same debit skips the lookup and is recorded
     seen["reads"].clear()
@@ -1804,7 +1813,7 @@ def test_card_default_refuses_when_the_account_cannot_be_read(mcp_client, mcp_on
         assert payload["transaction"]["is_posted"] is given
         assert [b for _, b, _ in seen["posts"]] == [txn_body(the_card, number, **({} if given else {"is_posted": False}))]
     assert seen["reads"] == []
-    assert len(rows_touching(sw_db, the_card)) == 3
+    assert len(rows_touching(sw_db, the_card)) == 6
 
 
 def test_add_transaction_advertises_posted(mcp_client, mcp_on, sw_db, sw_people):
