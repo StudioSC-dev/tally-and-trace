@@ -7,11 +7,19 @@ export type {
   User,
   LoginRequest,
   RegisterRequest,
+  RegisterResponse,
   TokenResponse,
   UpdateUserRequest,
 } from '@tally-trace/shared'
 
-import type { User, LoginRequest, RegisterRequest, TokenResponse, UpdateUserRequest } from '@tally-trace/shared'
+import type {
+  User,
+  LoginRequest,
+  RegisterRequest,
+  RegisterResponse,
+  TokenResponse,
+  UpdateUserRequest,
+} from '@tally-trace/shared'
 
 // ─── Auth API ─────────────────────────────────────────────────────────────────
 
@@ -23,7 +31,7 @@ export const authApi = createApi({
   tagTypes: ['User'],
   endpoints: (builder) => ({
     // Register new user
-    register: builder.mutation<User, RegisterRequest>({
+    register: builder.mutation<RegisterResponse, RegisterRequest>({
       query: (userData) => ({
         url: 'auth/register',
         method: 'POST',

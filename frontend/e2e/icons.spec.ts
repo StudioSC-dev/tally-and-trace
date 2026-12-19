@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, User } from '@tally-trace/shared'
+import type { Account, RegisterResponse } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -750,9 +750,9 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: sign-up validation', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    const created: User = { ...household.user, id: 77, email: 'mara@example.com', is_verified: false, onboarding_completed: false }
+    const registered: RegisterResponse = { message: 'Check your email to verify your account.' }
     const api = await openSignUp(page)
-    await addRoutes(page, [apiRoute<User>('POST', '/auth/register', created, 201)])
+    await addRoutes(page, [apiRoute<RegisterResponse>('POST', '/auth/register', registered, 200)])
     const requirement = (text: string): Locator => page.locator('li', { hasText: text })
     await page.locator('#password').fill('abc1')
     await expect(requirement('One lowercase letter').locator('svg[data-icon="check"]')).toHaveCount(1)
@@ -791,6 +791,8 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
       last_name: 'Santos',
       default_currency: 'PHP',
     })
+    await page.waitForURL((url) => url.pathname === '/login' && url.searchParams.get('message') ===
+      'Registration successful! Please check your email to verify your account before logging in.')
   })
 })
 
