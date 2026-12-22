@@ -2,12 +2,15 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSelector } from 'react-redux'
-import { isOwnerFull, joinNames, listBounds, pageWindow, parsePage, parsePositiveId, pendingTargets, queryPhase } from '@tally-trace/shared'
+import { isOwnerFull, joinNames, listBounds, manilaToday, pageWindow, parsePage, parsePositiveId, pendingTargets } from '@tally-trace/shared'
 import type { Account } from '@tally-trace/shared'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
 import { AccountTransactionList } from '../components/AccountTransactionList'
 import { CardCreditPanel } from '../components/CardCreditPanel'
 import { SkeletonRows } from '../components/Loading'
+import { Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { recall, viewKey } from '../store/visitCache'
 import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
@@ -73,33 +76,35 @@ function AccountDetailPage() {
     if (!authLoading && !isAuthenticated) navigate({ to: '/login', search: { message: undefined } })
   }, [authLoading, isAuthenticated, navigate])
 
-  // `currentData`, not `data`: `data` keeps the previous arguments' result while the next
-  // one loads, which would show another account's header or rows (and clamp a page on
-  // that account's total).
-  const {
-    currentData: account,
-    error: accountError,
-    refetch: refetchAccount,
-  } = useGetAccountQuery(id ?? 0, { skip })
-  const accountListQuery = useGetAccountsQuery({ limit: 1000 }, { skip })
-  const accountList = accountListQuery.currentData
-  const categoriesQuery = useGetCategoriesQuery({}, { skip })
-  const categories = categoriesQuery.currentData
-  const accountListPhase = queryPhase(accountList, accountListQuery, skip)
-  const categoriesPhase = queryPhase(categories, categoriesQuery, skip)
+  // `useKept` reads `currentData`, not `data`: `data` keeps the previous arguments' result while the next one loads,
+  // which would show another account's header or rows (and clamp a page on that account's total). Every return reads
+  // again, with the last figures of this account on screen meanwhile (STU-970).
+  const revalidate = { skip, refetchOnMountOrArgChange: true }
+  const prefix = `account:${id}:`
+  const accountQuery = useGetAccountQuery(id ?? 0, revalidate)
+  const { error: accountError, refetch: refetchAccount } = accountQuery
+  const accountView = useKept(`${prefix}record`, accountQuery, { dropPrefix: prefix })
+  const account = accountView.data
+  const accountListArgs = { limit: 1000 }
+  // The list the Accounts page reads carries the Manila day, so this one does too and shares that answer.
+  const [openedOn] = useState(manilaToday)
+  // The Accounts list may have just read this: ask again only on a return to it, not on the first showing.
+  const accountListKey = viewKey('accounts', accountListArgs)
+  const accountListView = useKept(accountListKey, useGetAccountsQuery({ ...accountListArgs, manilaDay: openedOn }, { ...revalidate, refetchOnMountOrArgChange: recall(accountListKey) !== undefined }))
+  const accountList = accountListView.data
+  const categoriesView = useKept(viewKey('categories', {}), useGetCategoriesQuery({}, revalidate))
+  const categories = categoriesView.data
+  const accountListPhase = accountListView.phase
+  const categoriesPhase = categoriesView.phase
   // Rows wait for both name lookups, so a transfer never reads "Other account" and a
   // category never reads "Uncategorized" before the real name lands.
   const namesPending = accountListPhase === 'pending' || categoriesPhase === 'pending'
   const namesError = accountListPhase === 'error' || categoriesPhase === 'error'
-  const {
-    currentData: transactions,
-    error: transactionsError,
-    isFetching: transactionsFetching,
-    refetch: refetchTransactions,
-  } = useGetTransactionsQuery(
-    { account_ids: id === null ? [] : [id], end_date: end, limit: PAGE_SIZE, offset },
-    { skip },
-  )
+  const transactionsArgs = { account_ids: id === null ? [] : [id], end_date: end, limit: PAGE_SIZE, offset }
+  const transactionsQuery = useGetTransactionsQuery(transactionsArgs, revalidate)
+  const { error: transactionsError, isFetching: transactionsFetching, refetch: refetchTransactions } = transactionsQuery
+  const transactionsView = useKept(`${prefix}${viewKey('transactions', transactionsArgs)}`, transactionsQuery, { dropPrefix: prefix })
+  const transactions = accountView.refused ? undefined : transactionsView.data
 
   const accountNames = useMemo(
     () => new Map((accountList?.items ?? []).map((item) => [item.id, item.name] as const)),
@@ -165,14 +170,14 @@ function AccountDetailPage() {
     // Saved under the Transactions page's own form, so a later save of the row from either page supersedes a failed
     // one; the draft names this account, so a refusal's Edit comes back here.
     openerAccountId: id ?? undefined,
-    // The form shows only over a loaded account (the branches below show none while it loads or fails).
-    formShown: account !== undefined && !accountError,
+    // The form shows only over a loaded account (the branches below show none while it loads or is refused).
+    formShown: account !== undefined,
   })
   // Keyboard focus while a dialog is open: it moves into the dialog (again when the action modal gives way to the form),
   // Tab and Shift+Tab go round inside it, and the page behind is inert, so no other row can be reached or opened. The
   // inert comes off in a layout effect, before `onClose` (a passive effect) puts focus back on the row. The host is
-  // state, set by a callback ref, so this runs again when it remounts: an account read that fails while a dialog is
-  // open swaps the page for its error (the inert comes off), and Retry brings the page and the open dialog back.
+  // state, set by a callback ref, so this runs again when it remounts: an account that is refused while a dialog is
+  // open swaps the page for its message (the inert comes off).
   const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
   const openDialog = dialogs.isCreateModalOpen ? 'form' : dialogs.isActionModalOpen ? 'actions' : null
   useLayoutEffect(() => {
@@ -278,7 +283,7 @@ function AccountDetailPage() {
     )
   }
 
-  if (accountError) {
+  if (!account && accountView.phase === 'error') {
     return (
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
@@ -297,7 +302,7 @@ function AccountDetailPage() {
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
         <div className="card p-6" data-testid="account-loading">
-          <p className="text-body font-medium">Loading…</p>
+          <Outline label="Loading this account" />
         </div>
       </div>
     )
@@ -333,6 +338,8 @@ function AccountDetailPage() {
         </div>
       </div>
 
+      <RefreshNotice of={[accountView, transactionsView, accountListView, categoriesView]} />
+
       <div className="card p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <p className="text-sm text-muted">Balance ({account.currency})</p>
@@ -346,7 +353,7 @@ function AccountDetailPage() {
         {account.account_type === 'credit' && account.credit_limit != null && (
           <p className="text-sm text-body">Limit {formatCurrency(account.credit_limit, currency)}</p>
         )}
-        {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} />}
+        {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} manilaDay={manilaDay} />}
         {account.my_role === 'tag_viewer' && (
           <p className="border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
             {account.owner_name ?? 'Its owner'} shares this account through their Household. You can see its balance and
@@ -363,7 +370,7 @@ function AccountDetailPage() {
           <p className="text-sm text-muted">On or before today, newest first.</p>
         </div>
 
-        {transactionsError ? (
+        {!transactions && transactionsView.phase === 'error' ? (
           <div className="card p-4 space-y-3" role="alert" data-testid="account-transactions-error">
             <p className="text-sm text-danger">
               {apiErrorMessage(transactionsError) || 'Could not load the transactions.'}
@@ -374,7 +381,7 @@ function AccountDetailPage() {
           </div>
         ) : !transactions ? (
           <div className="card p-4" data-testid="account-transactions-loading">
-            <p className="text-sm text-body">Loading transactions…</p>
+            <Outline label="Loading transactions" />
           </div>
         ) : namesPending && transactions.total > 0 && offset < transactions.total ? (
           <div data-testid="account-transactions-names-pending" aria-busy="true">
@@ -444,8 +451,12 @@ function BackLink() {
  * The shared-limit line under the balance: a linked card says whose limit it uses, and a card
  * whose limit others use names them. Reads the card's credit, which the panel below loads too.
  */
-function SharedLimitLine({ account }: { account: Account }) {
-  const { currentData: detail } = useGetCardCreditQuery(account.id)
+function SharedLimitLine({ account, manilaDay }: { account: Account; manilaDay: string }) {
+  const query = useGetCardCreditQuery({ accountId: account.id, manilaDay }, { refetchOnMountOrArgChange: true })
+  const { data: detail } = useKept(`account:${account.id}:credit:${manilaDay}`, query, {
+    dropPrefix: `account:${account.id}:`,
+    repeats: false,
+  })
   const names = (detail?.credit?.shared_with ?? []).map((c) => c.name)
   if (names.length === 0) return null
   return (

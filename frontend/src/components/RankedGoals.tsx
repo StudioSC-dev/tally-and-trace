@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import type { Allocation, WishlistFreeFlow, WishlistFreeFlowGoal } from '@tally-trace/shared'
+import { useFirstRead } from '../hooks/useFirstRead'
 import { useGetRankedAllocationsQuery, useGetWishlistFreeFlowQuery, useReorderRankedAllocationsMutation } from '../store/api'
+import { Outline, RefreshNotice } from './Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { useToast } from '../hooks/useToast'
 import { apiErrorMessage } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
@@ -97,11 +101,16 @@ function GoalFlow({ goal }: { goal: WishlistFreeFlowGoal }) {
  * puts the old order back and shows the reason in the toast.
  */
 export function RankedGoals({ renderCard }: { renderCard: (goal: Allocation) => ReactNode }) {
-  const { data, isLoading, isError, refetch } = useGetRankedAllocationsQuery()
+  // Read again on a return to the page, not on a switch of tabs within it (STU-970).
+  const firstRanked = useFirstRead('allocations/ranked')
+  const firstFlow = useFirstRead('wishlist/free-flow')
+  const view = useKept(viewKey('allocations/ranked'), useGetRankedAllocationsQuery(undefined, { refetchOnMountOrArgChange: firstRanked }))
+  const { data } = view
   const [reorder, { isLoading: isSaving }] = useReorderRankedAllocationsMutation({ fixedCacheKey: REORDER_KEY })
   const showToast = useToast()
   const goals = data?.items
-  const { data: flow } = useGetWishlistFreeFlowQuery()
+  const flowView = useKept(viewKey('wishlist/free-flow'), useGetWishlistFreeFlowQuery(undefined, { refetchOnMountOrArgChange: firstFlow }))
+  const flow = flowView.data
   const flowByGoal = useMemo(() => new Map((flow?.goals ?? []).map((entry) => [entry.allocation_id, entry])), [flow])
   const flowNote = noteFor(flow)
 
@@ -198,15 +207,16 @@ export function RankedGoals({ renderCard }: { renderCard: (goal: Allocation) => 
           {flowNote}
         </p>
       )}
-      {isError && (
+      <RefreshNotice of={[view, flowView]} />
+      {view.phase === 'error' && (
         <div className="card p-4 space-y-3" role="alert" data-testid="ranked-goals-error">
           <p className="text-sm text-danger">Could not load your savings goals.</p>
-          <Button variant="secondary" data-testid="ranked-goals-retry" onClick={() => void refetch()}>
+          <Button variant="secondary" data-testid="ranked-goals-retry" onClick={view.retry}>
             Retry
           </Button>
         </div>
       )}
-      {isLoading && <p className="text-sm text-muted">Loading savings goals...</p>}
+      {view.phase === 'pending' && <Outline label="Loading savings goals" />}
       {goals && goals.length === 0 && (
         <p className="text-sm text-muted" data-testid="ranked-goals-empty">
           No ranked savings goals yet. A new savings goal joins here, at the bottom.

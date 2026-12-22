@@ -346,13 +346,14 @@ export const accountingApi = createApi({
     // Available credit reads posted and pending transactions, recurring entries and
     // the card itself, so both credit queries provide all three tags: any transaction,
     // Mark paid or entry edit refreshes the figure.
-    getCardCredits: builder.query<{ items: CardCredit[] }, void>({
+    // `manilaDay` is not sent: the figures are worked out for a day, so each day is its own cache entry.
+    getCardCredits: builder.query<{ items: CardCredit[] }, { manilaDay: string }>({
       query: () => 'cards/credit',
       providesTags: ['Account', 'Transaction', 'BudgetEntry'],
     }),
     // 404 for anyone who does not own or administer the card.
-    getCardCredit: builder.query<CardCreditDetail, number>({
-      query: (accountId) => `cards/${accountId}/credit`,
+    getCardCredit: builder.query<CardCreditDetail, { accountId: number; manilaDay: string }>({
+      query: ({ accountId }) => `cards/${accountId}/credit`,
       providesTags: ['Account', 'Transaction', 'BudgetEntry'],
     }),
     // One transfer into the card. A day after today is a planned payment.

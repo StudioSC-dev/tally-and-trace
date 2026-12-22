@@ -16,6 +16,10 @@ import type { ForceDateTarget } from './ForceDateDialog'
 import { Button } from './Button'
 import { StatCell, StatSection } from './AccountStatCells'
 import { balanceClass, formatBalance } from '../utils/amount'
+import { LoadFailed, RefreshNotice } from './Kept'
+import { useKept } from '../hooks/useKept'
+import { useFirstRead } from '../hooks/useFirstRead'
+import { viewKey } from '../store/visitCache'
 
 /** A calendar date (YYYY-MM-DD) shown without a timezone shift. */
 const formatDueDate = (value: string): string => {
@@ -71,17 +75,33 @@ export function LoanSummary({ account }: { account: Account }) {
   )
 }
 
+/** The list's loan schedule, kept across refreshes and returns. */
+function useLoanSchedule(accountId: number, canView: boolean) {
+  const first = useFirstRead(`loan-schedule:${accountId}`)
+  const query = useGetLoanScheduleQuery(accountId, { skip: !canView, refetchOnMountOrArgChange: first })
+  return useKept(viewKey('loan-schedule', accountId), query)
+}
+
+/** What a loan's list card says when its schedule could not be read. It sits outside the card's clickable area. */
+export function LoanFailure({ account }: { account: Account }) {
+  const view = useLoanSchedule(account.id, account.permissions.can_view_details)
+  if (view.phase === 'error' && !view.refused) {
+    return <LoadFailed message={`Could not load the loan details for ${account.name}.`} onRetry={view.retry} retrying={view.retrying} className="mt-3" />
+  }
+  return <RefreshNotice of={[view]} className="mt-3" />
+}
+
 /**
  * The Accounts list's loan section: Owed (red), Payments left and Next due from GET loan-schedule, as stat cells.
- * While the schedule loads, after the request fails, or when the caller cannot view it, the account balance is the
- * section's only figure, with the loading or error line where one applies.
+ * While the schedule first loads, after that load fails, or when the caller cannot view it, the account balance is the
+ * section's only figure, with the loading or error line where one applies. Later reads keep the last figures.
  */
 export function LoanFigures({ account }: { account: Account }) {
   const canView = account.permissions.can_view_details
-  const { data: schedule, isLoading, isError } = useGetLoanScheduleQuery(account.id, { skip: !canView })
+  const { data: schedule, phase } = useLoanSchedule(account.id, canView)
   const currency = account.currency as CurrencyCode
 
-  if (!canView || isLoading || isError || !schedule) {
+  if (!canView || !schedule) {
     return (
       <StatSection className="space-y-2" testId="loan-section">
         <dl>
@@ -89,8 +109,8 @@ export function LoanFigures({ account }: { account: Account }) {
             {formatBalance(account.balance, currency)}
           </StatCell>
         </dl>
-        {canView && isLoading && <LoadingLine size="xs">Loading loan details...</LoadingLine>}
-        {canView && !isLoading && (isError || !schedule) && <p className="text-xs text-muted">Loan details unavailable.</p>}
+        {canView && phase === 'pending' && <LoadingLine size="xs">Loading loan details...</LoadingLine>}
+        {canView && phase === 'error' && <p className="text-xs text-muted">Loan details unavailable.</p>}
       </StatSection>
     )
   }

@@ -1,4 +1,5 @@
-import { LoadingLine } from '../Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../Kept'
+import { useHouseholdKept } from './useHouseholdKept'
 import { useState } from 'react'
 import { useGetHouseholdMonthlyQuery } from '../../store/api'
 import { apiErrorMessage } from '../../utils/apiError'
@@ -27,7 +28,10 @@ export function HouseholdMonthlyTab({ sharerId }: { sharerId: number }) {
         : span > MAX_MONTHS
           ? `Choose at most ${MAX_MONTHS} months.`
           : null
-  const { data, isLoading, error } = useGetHouseholdMonthlyQuery({ sharerId, from, to }, { skip: rangeError !== null })
+  const args = { sharerId, from, to }
+  const query = useGetHouseholdMonthlyQuery(args, { skip: rangeError !== null, refetchOnMountOrArgChange: true })
+  const view = useHouseholdKept(sharerId, 'household/monthly', args, query)
+  const { data } = view
 
   return (
     <section className="card p-4 sm:p-5 space-y-4" data-testid="household-monthly">
@@ -60,12 +64,15 @@ export function HouseholdMonthlyTab({ sharerId }: { sharerId: number }) {
           {rangeError}
         </p>
       )}
-      {!rangeError && isLoading && <LoadingLine>Loading...</LoadingLine>}
-      {!rangeError && error && (
-        <p className="text-sm text-danger" role="alert">
-          {apiErrorMessage(error) || 'Could not load the monthly totals.'}
-        </p>
+      {!rangeError && view.phase === 'pending' && <Outline label="Loading the monthly totals" rows={4} />}
+      {!rangeError && view.phase === 'error' && (
+        <LoadFailed
+          message={apiErrorMessage(query.error) || 'Could not load the monthly totals.'}
+          onRetry={view.retry}
+          retrying={view.retrying}
+        />
       )}
+      {!rangeError && <RefreshNotice of={[view]} />}
       {!rangeError && data && (
         <div className="divide-y divide-line border border-line">
           {data.months.map((row) => (

@@ -1,5 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react'
-import { baseQueryWithReauth, beginNewSession } from './baseQuery'
+import { baseQueryWithReauth, beginNewSession, currentSessionGeneration } from './baseQuery'
+import type { ThunkDispatch, UnknownAction } from '@reduxjs/toolkit'
 import { accountingApi } from './api'
 
 // Re-export auth types from shared so existing imports continue to work
@@ -20,6 +21,29 @@ import type {
   TokenResponse,
   UpdateUserRequest,
 } from '@tally-trace/shared'
+
+/** The stored user's id and email, or null when there is none to read. */
+function storedUser(value: string | null): { id?: number; email?: string } | null {
+  try {
+    return value === null ? null : (JSON.parse(value) as { id?: number; email?: string } | null)
+  } catch {
+    return null
+  }
+}
+
+/** Whether a change another tab made to storage ends the visit of the user `userId`: signed out, or someone else. */
+export function endsVisit({ key, newValue }: StorageEvent, userId: number): boolean {
+  if (key === null) return true
+  if (key === 'access_token') return newValue === null
+  return key === 'user' && storedUser(newValue)?.id !== userId
+}
+
+/** The end of a signed-in visit in this tab: late answers are dropped and nothing cached stays. */
+export function endVisit(dispatch: ThunkDispatch<unknown, unknown, UnknownAction>): void {
+  beginNewSession()
+  dispatch(authApi.util.resetApiState())
+  dispatch(accountingApi.util.resetApiState())
+}
 
 // ─── Auth API ─────────────────────────────────────────────────────────────────
 
@@ -46,7 +70,7 @@ export const authApi = createApi({
         method: 'POST',
         body: credentials,
       }),
-      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+      async onQueryStarted(credentials, { dispatch, queryFulfilled }) {
         beginNewSession()
         try {
           const { data } = await queryFulfilled
@@ -54,6 +78,9 @@ export const authApi = createApi({
           // A new session must never see the previous user's cached data, and
           // requests still in flight from that session are aborted by the reset.
           dispatch(accountingApi.util.resetApiState())
+          // Another tab must not use this token under someone else's name: the stored user goes first.
+          const saved = storedUser(localStorage.getItem('user'))
+          if (saved?.email?.toLowerCase() !== credentials.email.toLowerCase()) localStorage.removeItem('user')
           localStorage.setItem('access_token', data.access_token)
           // The refresh token is NOT stored in JS — it arrives as an httpOnly cookie
           // the browser holds and sends automatically. data.refresh_token is present
@@ -71,9 +98,11 @@ export const authApi = createApi({
       query: () => 'auth/me',
       providesTags: ['User'],
       async onQueryStarted(_, { queryFulfilled }) {
+        const generation = currentSessionGeneration()
         try {
           const { data } = await queryFulfilled
-          localStorage.setItem('user', JSON.stringify(data))
+          // A late answer from an ended session must not put its user back.
+          if (generation === currentSessionGeneration()) localStorage.setItem('user', JSON.stringify(data))
         } catch (error) {
           console.error('Failed to get current user:', error)
         }
@@ -99,13 +128,11 @@ export const authApi = createApi({
         body: {},
       }),
       async onQueryStarted(_, { dispatch }) {
-        beginNewSession()
         localStorage.removeItem('access_token')
         localStorage.removeItem('refresh_token') // legacy key cleanup
         localStorage.removeItem('user')
         // Clear all cached data
-        dispatch(authApi.util.resetApiState())
-        dispatch(accountingApi.util.resetApiState())
+        endVisit(dispatch)
       },
     }),
 
@@ -135,8 +162,10 @@ export const authApi = createApi({
       }),
       invalidatesTags: ['User'],
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        const generation = currentSessionGeneration()
         try {
           const { data } = await queryFulfilled
+          if (generation !== currentSessionGeneration()) return
           localStorage.setItem('user', JSON.stringify(data))
           // Refetch user to update state
           dispatch(authApi.endpoints.getCurrentUser.initiate())

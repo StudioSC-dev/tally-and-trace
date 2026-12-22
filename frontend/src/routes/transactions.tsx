@@ -8,7 +8,7 @@ import type {
 import { ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import type { ListRange, TransactionStatus } from '@tally-trace/shared'
-import { apiErrorMessage } from '../utils/apiError'
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useToast } from '../hooks/useToast'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -30,6 +30,10 @@ import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSe
 import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { SlowReload, Spinner } from '../components/Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { currentSessionGeneration } from '../store/baseQuery'
+import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
 import { isLatestPeriod, periodRange, shownYear, stepPeriod, switchPeriod } from '../utils/period'
@@ -211,6 +215,13 @@ function withPendingRows(rows: Transaction[], pending: PendingListRow[], page: n
     items.splice(at, 0, { kind: 'pending', row: p })
   }
   return items
+}
+
+/** One page of the list, as it was answered, with the outbox drain it was asked after. */
+interface ListPage {
+  items: Transaction[]
+  total: number
+  drainSeq: number
 }
 
 export function TransactionsPage() {
@@ -443,19 +454,22 @@ export function TransactionsPage() {
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
-  const { data: accountsData, isLoading: isAccountsLoading } = useGetAccountsQuery(
-    // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
-    { is_active: true, limit: 100, forSelector: true },
-    { skip: !isAuthenticated }
-  )
-  const {
-    data: categoriesData,
-    isLoading: isCategoriesLoading,
-  } = useGetCategoriesQuery({ is_active: true }, { skip: !isAuthenticated })
-  const {
-    data: budgetEntriesData,
-    isLoading: budgetEntriesLoading,
-  } = useGetBudgetEntriesQuery({ is_active: true, limit: 200 }, { skip: !isAuthenticated })
+  // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
+  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
+  // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
+  const accountsArgs = { is_active: true, limit: 100, forSelector: true }
+  const accountsView = useKept(viewKey('accounts', accountsArgs), useGetAccountsQuery(accountsArgs, revalidate))
+  const accountsData = accountsView.data
+  const categoriesArgs = { is_active: true }
+  const categoriesView = useKept(viewKey('categories', categoriesArgs), useGetCategoriesQuery(categoriesArgs, revalidate))
+  const categoriesData = categoriesView.data
+  const budgetEntriesArgs = { is_active: true, limit: 200 }
+  const budgetEntriesView = useKept(viewKey('budget-entries', budgetEntriesArgs), useGetBudgetEntriesQuery(budgetEntriesArgs, revalidate))
+  const budgetEntriesData = budgetEntriesView.data
+  const lookupViews = [accountsView, categoriesView, budgetEntriesView]
+  // The rows wait for the names they are read with.
+  const lookupsPending = lookupViews.some((view) => view.phase === 'pending')
+  const failedLookups = lookupViews.filter((view) => view.phase === 'error')
   
 
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
@@ -496,36 +510,24 @@ export function TransactionsPage() {
   const budgetEntries = useMemo(() => (budgetEntriesData?.items ?? []).filter(isOwnerFull), [budgetEntriesData])
   // The viewer's local day, for display only: a row's status, "Today" / "Tomorrow" and the form's defaults.
   const today = useToday()
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  // The accounts the listed rows name, for the card network logos beside their names (STU-813): read from `accounts`,
-  // and those it lacks looked up (`lookUpLogoAccount`).
-  const listedAccountIds = useMemo(
-    () => [...new Set(transactions.flatMap(rowAccountIds).filter((id): id is number => id != null))],
-    [transactions]
-  )
+  // The last page loaded here, under the filters and page it was asked for. Another selection's rows never show: a
+  // view not loaded yet reads this visit's memory, and else shows the outline.
+  const [loaded, setLoaded] = useState<{ key: string; page: ListPage } | null>(null)
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts])
   const accountOf = useCallback(
     (id: number | null | undefined) => (id == null ? undefined : accountsById.get(id) ?? freshAccounts[id] ?? undefined),
     [accountsById, freshAccounts]
   )
-  const [totalTransactions, setTotalTransactions] = useState(0)
-  // The full-page spinner is for the first load only; later loads keep the rows on screen.
-  const [mainSettled, setMainSettled] = useState(false)
-  // Whether the list reflects its latest request, and whether that request failed. A
-  // failure keeps the rows already on screen and never turns them into an empty list.
+  // Whether the list reflects its latest request. A failure keeps the rows already on screen and never turns them
+  // into an empty list.
   const [mainCurrent, setMainCurrent] = useState(false)
-  const [mainError, setMainError] = useState(false)
-  const listError = mainError
+  // The view whose last load failed.
+  const [failedKey, setFailedKey] = useState<string | null>(null)
   const listsCurrent = mainCurrent
   const [isMainLoading, setIsMainLoading] = useState(false)
-  // The filter, page and outbox drain the rows on screen were loaded under. Rows from another
-  // filter or page are stale: dimmed, and their actions wait for the fresh ones.
-  const [loadedKey, setLoadedKey] = useState('')
   const outbox = useSelector((state: RootState) => state.outbox)
   const drainSeqRef = useLatestRef(outbox.drainSeq)
-  const [listDrainSeq, setListDrainSeq] = useState(outbox.drainSeq)
-  const isInitialLoading = !mainSettled
-  const isRefreshing = isMainLoading
+  const [mountDrainSeq] = useState(outbox.drainSeq)
 
   const [pageSize, setPageSizeState] = useState<PageSize>(readStoredPageSize)
   // The search term enters the filter key 450ms after the last keystroke.
@@ -558,6 +560,25 @@ export function TransactionsPage() {
     setPageState((prev) => (prev.key === filterKey ? prev : { key: filterKey, page: 1 }))
   }, [filterKey])
   const goToPage = useCallback((next: number) => setPageState({ key: filterKey, page: next }), [filterKey])
+  const requestKey = `${filterKey}|${page}`
+  const listKey = viewKey('transactions/page', requestKey)
+  const shown = loaded?.key === requestKey ? loaded.page : recall<ListPage>(listKey)
+  const transactions = useMemo(() => shown?.items ?? [], [shown])
+  // The count belongs to the filters, not the page, so the pager stays while another page loads.
+  const knownTotal = useRef<{ filterKey: string; total: number }>()
+  if (shown) knownTotal.current = { filterKey, total: shown.total }
+  const totalTransactions = shown?.total ?? (knownTotal.current?.filterKey === filterKey ? knownTotal.current.total : 0)
+  // The outbox drain the rows on screen were loaded under: a save finished since then still shows as "Saving…".
+  const listDrainSeq = shown?.drainSeq ?? loaded?.page.drainSeq ?? mountDrainSeq
+  const listError = failedKey === requestKey
+  // "Updating..." is for a refresh of rows on screen; a first load shows the outline.
+  const isRefreshing = isMainLoading && shown !== undefined
+  // The accounts the listed rows name, for the card network logos beside their names (STU-813): read from `accounts`,
+  // and those it lacks looked up (`lookUpLogoAccount`).
+  const listedAccountIds = useMemo(
+    () => [...new Set(transactions.flatMap(rowAccountIds).filter((id): id is number => id != null))],
+    [transactions]
+  )
   const setPageSize = useCallback((next: PageSize) => {
     try {
       localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(next))
@@ -626,18 +647,22 @@ export function TransactionsPage() {
       }
       const isCurrent = beginTransactionsRequest(true)
       const requestKey = `${filterKey}|${page}`
+      const key = viewKey('transactions/page', requestKey)
+      const startedIn = currentSessionGeneration()
       const drainAtStart = drainSeqRef.current
       let refetching = false
+      const show = (items: Transaction[], total: number) => {
+        const next: ListPage = { items, total, drainSeq: drainAtStart }
+        remember(key, next, startedIn)
+        setLoaded({ key: requestKey, page: next })
+        setFailedKey(null)
+        setMainCurrent(true)
+      }
       try {
         setIsMainLoading(true)
         setMainCurrent(false)
         if (bounds.main === null) {
-          setTransactions([])
-          setTotalTransactions(0)
-          setMainError(false)
-          setMainCurrent(true)
-          setLoadedKey(requestKey)
-          setListDrainSeq(drainAtStart)
+          show([], 0)
           return
         }
         const offset = (page - 1) * pageSize
@@ -649,21 +674,19 @@ export function TransactionsPage() {
           goToPage(pageWindow(result.total, page, pageSize).pages)
           return
         }
-        setTransactions(result.items)
-        setTotalTransactions(result.total)
-        setMainError(false)
-        setMainCurrent(true)
-        setLoadedKey(requestKey)
-        setListDrainSeq(drainAtStart)
+        show(result.items, result.total)
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading transactions:', error)
-        setMainError(true)
-      } finally {
-        if (isCurrent() && !refetching) {
-          setIsMainLoading(false)
-          setMainSettled(true)
+        // Refused rows are dropped; any other failure keeps them.
+        const status = apiErrorStatus(error)
+        if (status === 403 || status === 404) {
+          refuse(key)
+          setLoaded(null)
         }
+        setFailedKey(requestKey)
+      } finally {
+        if (isCurrent() && !refetching) setIsMainLoading(false)
       }
     },
     [beginTransactionsRequest, bounds.main, drainSeqRef, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, triggerTransactions]
@@ -759,8 +782,6 @@ export function TransactionsPage() {
       lookUpLogoAccount(accountId)
     }
   }, [listedAccountIds, lookUpLogoAccount])
-
-  const isLoading = isInitialLoading || isAccountsLoading || isCategoriesLoading || budgetEntriesLoading
 
   // A link from the dashboard (`?edit=<id>&from=dashboard`) opens that transaction: its
   // form when the caller may edit it and it is classified, else its action modal, which
@@ -866,7 +887,6 @@ export function TransactionsPage() {
   // "Saving…" rows for creates, kept until the list has refetched with the server row.
   // A row's pending edit may come from an account page too (STU-894).
   const rowTargets = pendingTargets(outbox, 'transaction')
-  const rowsStale = mainSettled && loadedKey !== `${filterKey}|${page}`
   const listedIds = new Set(transactions.map((transaction) => transaction.id))
   const inRange = (day: string) =>
     bounds.main !== null && (bounds.main.start === undefined || day >= bounds.main.start) && (bounds.main.end === undefined || day <= bounds.main.end)
@@ -892,16 +912,7 @@ export function TransactionsPage() {
   const lastPage = page >= pageWindow(totalTransactions, page, pageSize).pages
   const listItems = withPendingRows(transactions, pendingRows, page, lastPage)
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-96">
-        <div className="text-center">
-          <div className="loading-spinner mx-auto mb-4"></div>
-          <p className="text-body font-medium">Loading transactions...</p>
-        </div>
-      </div>
-    )
-  }
+  const listPending = lookupsPending || (shown === undefined && !listError)
 
   const viewerName = viewerDisplayName(user)
   const renderTransactionRow = (transaction: Transaction) => {
@@ -930,10 +941,9 @@ export function TransactionsPage() {
     // An unposted row reads on the gutter tone; the sheet's rule stays its only line.
     const cardStateClasses = transaction.is_posted ? '' : 'bg-sunken'
     const description = transactionDescription(transaction)?.trim() || 'Untitled transaction'
-    // A row with a save of its own in the outbox is read-only until it settles (STU-605); rows
-    // from another filter or page wait for the fresh ones.
+    // A row with a save of its own in the outbox is read-only until it settles (STU-605).
     const pendingKind = rowTargets.get(transaction.id)
-    const actionable = pendingKind === undefined && !rowsStale
+    const actionable = pendingKind === undefined
     const open = () => {
       if (actionable) openActionModal(transaction)
     }
@@ -1181,6 +1191,57 @@ export function TransactionsPage() {
     </div>
   )
 
+  const pager = totalTransactions > 0 && (
+            <nav className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between" aria-label="Transactions pages" data-testid="transactions-pager">
+              <p className="text-xs text-muted">
+                {pageView.from}–{pageView.to} of {totalTransactions}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => goToPage(pageView.page - 1)}
+                  disabled={pageView.page <= 1}
+                >
+                  Previous
+                </Button>
+                {pageItems(pageView.pages, pageView.page).map((item, index) =>
+                  item === 0 ? (
+                    <span key={`gap-${index}`} className="px-1 text-muted" aria-hidden="true">…</span>
+                  ) : (
+                    <button
+                      type="button"
+                      key={item}
+                      onClick={() => goToPage(item)}
+                      aria-current={item === pageView.page ? 'page' : undefined}
+                      className={withSelection(item === pageView.page, 'px-3 py-1.5 text-sm')}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+                <Button
+                  variant="secondary"
+                  onClick={() => goToPage(pageView.page + 1)}
+                  disabled={pageView.page >= pageView.pages}
+                >
+                  Next
+                </Button>
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  Per page
+                  <select
+                    value={pageSize}
+                    onChange={(event) => setPageSize(Number(event.target.value) as PageSize)}
+                    className="input-field focus-ring !w-auto !py-1"
+                  >
+                    {PAGE_SIZES.map((size) => (
+                      <option key={size} value={size}>{size}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </nav>
+  )
+
   const loadErrorAlert = (
     <div className="card p-4 space-y-3" role="alert" data-testid="transactions-load-error">
       <p className="text-sm text-danger">Could not load transactions.</p>
@@ -1208,6 +1269,16 @@ export function TransactionsPage() {
         )}
       </PageHeader>
 
+      <RefreshNotice of={lookupViews} />
+      {failedLookups.length > 0 && (
+        <LoadFailed message="Could not load accounts and categories." onRetry={() => failedLookups.forEach((view) => view.retry())} />
+      )}
+
+      {lookupsPending ? (
+        <div className="card p-4">
+          <Outline label="Loading what is due" testId="due-outline" />
+        </div>
+      ) : (
       <DueAndOverdueSection
         today={partitionDay}
         onPost={(transaction) => {
@@ -1224,6 +1295,7 @@ export function TransactionsPage() {
         accountOf={accountOf}
         onLookUpAccount={lookUpLogoAccount}
       />
+      )}
 
       {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
           period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
@@ -1561,7 +1633,9 @@ export function TransactionsPage() {
         )}
       </div>
 
-      {isScheduled ? (
+      {isScheduled && lookupsPending ? (
+        <Outline label="Loading scheduled transactions" />
+      ) : isScheduled ? (
         <ScheduledView
           filters={filterParams}
           range={scheduled}
@@ -1587,65 +1661,26 @@ export function TransactionsPage() {
         )}
         <SlowReload active={isRefreshing} />
       </p>
-      {listItems.length === 0 ? (
-        // Not before the first load settles; after that the previous state stays up while refreshing.
-        isInitialLoading ? null : listError ? loadErrorAlert : emptyState
+      {listPending ? (
+        <div className="space-y-6">
+          <Outline label="Loading transactions" rows={6} testId="transactions-outline" />
+          {/* A save in progress still shows while the rows load. */}
+          {pendingRows.length > 0 && (
+            <ListSheet>
+              {withPendingRows([], pendingRows, page, lastPage).flatMap((item) => (item.kind === 'row' ? [] : [renderPendingRow(item.row)]))}
+            </ListSheet>
+          )}
+          {pager}
+        </div>
+      ) : listItems.length === 0 ? (
+        listError ? loadErrorAlert : emptyState
       ) : (
-        <div className={`space-y-6 transition-opacity ${isRefreshing || rowsStale ? 'opacity-60' : ''}`} aria-busy={isRefreshing}>
+        <div className={`space-y-6 transition-opacity ${isRefreshing ? 'opacity-60' : ''}`} aria-busy={isRefreshing}>
           {listError && !listsCurrent && loadErrorAlert}
           <ListSheet>
             {listItems.map((item) => (item.kind === 'row' ? renderTransactionRow(item.row) : renderPendingRow(item.row)))}
           </ListSheet>
-          {totalTransactions > 0 && (
-            <nav className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between" aria-label="Transactions pages" data-testid="transactions-pager">
-              <p className="text-xs text-muted">
-                {pageView.from}–{pageView.to} of {totalTransactions}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => goToPage(pageView.page - 1)}
-                  disabled={pageView.page <= 1}
-                >
-                  Previous
-                </Button>
-                {pageItems(pageView.pages, pageView.page).map((item, index) =>
-                  item === 0 ? (
-                    <span key={`gap-${index}`} className="px-1 text-muted" aria-hidden="true">…</span>
-                  ) : (
-                    <button
-                      type="button"
-                      key={item}
-                      onClick={() => goToPage(item)}
-                      aria-current={item === pageView.page ? 'page' : undefined}
-                      className={withSelection(item === pageView.page, 'px-3 py-1.5 text-sm')}
-                    >
-                      {item}
-                    </button>
-                  )
-                )}
-                <Button
-                  variant="secondary"
-                  onClick={() => goToPage(pageView.page + 1)}
-                  disabled={pageView.page >= pageView.pages}
-                >
-                  Next
-                </Button>
-                <label className="flex items-center gap-2 text-xs text-muted">
-                  Per page
-                  <select
-                    value={pageSize}
-                    onChange={(event) => setPageSize(Number(event.target.value) as PageSize)}
-                    className="input-field focus-ring !w-auto !py-1"
-                  >
-                    {PAGE_SIZES.map((size) => (
-                      <option key={size} value={size}>{size}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </nav>
-          )}
+          {pager}
         </div>
       )}
       </>
@@ -1670,9 +1705,13 @@ export function TransactionsPage() {
         />
       )}
 
-      <TransactionActionsModal dialogs={dialogs} />
+      {!lookupsPending && (
+        <>
+          <TransactionActionsModal dialogs={dialogs} />
 
-      <TransactionFormModal dialogs={dialogs} />
+          <TransactionFormModal dialogs={dialogs} />
+        </>
+      )}
     </div>
   )
 }

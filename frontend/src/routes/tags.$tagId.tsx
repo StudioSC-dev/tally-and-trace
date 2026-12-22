@@ -14,6 +14,8 @@ import {
 import type { TagSummaryReport, Transaction } from '@tally-trace/shared'
 import { Button } from '../components/Button'
 import { SkeletonRows } from '../components/Loading'
+import { LoadFailed, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
 import { Pager } from '../components/Pager'
 import { TagChips } from '../components/TagChips'
 import { TagKindBadge } from '../components/TagKindBadge'
@@ -109,9 +111,9 @@ function TagSummaryPage() {
     if (!authLoading && !isAuthenticated) navigate({ to: '/login', search: { message: undefined } })
   }, [authLoading, isAuthenticated, navigate])
 
-  // The cache may show an older answer until the refetch lands (a known, accepted gap). `currentData`, not `data`:
-  // `data` keeps the previous tag's result while the next one loads.
-  const { currentData, isError, error } = useGetTagSummaryQuery(id ?? 0, { skip, refetchOnMountOrArgChange: true })
+  // The tag's last answer shows until the refetch lands.
+  const query = useGetTagSummaryQuery(id ?? 0, { skip, refetchOnMountOrArgChange: true })
+  const view = useKept(`tag:${id}:summary`, query)
 
   if (authLoading) {
     return (
@@ -130,7 +132,7 @@ function TagSummaryPage() {
   )
 
   // Errors first, so a failed load is never hidden behind the loading state.
-  if (id === null || (isError && apiErrorStatus(error) === 404)) {
+  if (id === null || (view.refused && apiErrorStatus(query.error) === 404)) {
     return shell(
       <div className="card p-6" data-testid="tag-summary-not-found">
         <p className="text-base font-semibold text-ink">Tag not found</p>
@@ -138,13 +140,13 @@ function TagSummaryPage() {
     )
   }
   const loadError = (
-    <div className="card p-6" role="alert" data-testid="tag-summary-error">
-      <p className="text-sm text-danger">Could not load this tag summary.</p>
+    <div className="card p-6" data-testid="tag-summary-error">
+      <LoadFailed message="Could not load this tag summary." onRetry={view.retry} retrying={view.retrying} />
     </div>
   )
-  if (isError) return shell(loadError)
+  const report = view.data !== undefined && view.data.tag.id === id ? view.data : undefined
+  if (view.refused || (!report && view.phase === 'error')) return shell(loadError)
 
-  const report = currentData !== undefined && currentData.tag.id === id ? currentData : undefined
   if (!report) {
     return shell(
       <div data-testid="tag-summary-loading" aria-busy="true" className="space-y-4">
@@ -196,6 +198,7 @@ function TagSummaryPage() {
 
   return shell(
     <>
+      <RefreshNotice of={[view]} />
       <header className="space-y-2" data-testid="tag-summary-header">
         <div className="flex min-w-0 items-center gap-3">
           <span

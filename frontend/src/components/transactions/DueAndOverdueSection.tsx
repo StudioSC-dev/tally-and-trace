@@ -96,6 +96,8 @@ import type { AppDispatch, RootState } from '../../store'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { apiErrorMessage } from '../../utils/apiError'
+import { useKept } from '../../hooks/useKept'
+import { viewKey } from '../../store/visitCache'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import { CardPayDialog } from '../CardPayDialog'
 import { CreditCheckBadge } from '../CreditSummary'
@@ -112,6 +114,7 @@ import type { CardPayDraft } from '../../store/outboxForms'
 import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
+import { LoadFailed, RefreshNotice } from '../Kept'
 import { StatusText } from '../StatusText'
 import { RowAccountMark } from '../bankLogo/BankMark'
 import { hasRowMark } from '../bankLogo/banks'
@@ -154,8 +157,6 @@ import { hasRowMark } from '../bankLogo/banks'
 
 const WINDOW_DAYS = 30
 const PAGE = 1000
-/** Seconds a Due read stays current when the card mounts again; focus also revalidates (a 304 when nothing changed). */
-const DUE_REVALIDATE_SECONDS = 60
 const NO_TRANSACTIONS: readonly Transaction[] = []
 const NO_PAGES: readonly number[] = []
 /** The most ids one transactions request may name (the API's `ids` limit). */
@@ -463,8 +464,10 @@ export function DueAndOverdueSection({
   // occurrence lists and the unposted rows. An API without the route answers 404; the card then reads
   // the older queries (snapshot, linked ids, the window batches, the occurrences) until it has one, with the
   // refetch-on-mount they always had: the fallback behaves as the card did before `/dashboard/due`.
-  const dueQuery = useGetDashboardDueQuery(undefined, { refetchOnMountOrArgChange: DUE_REVALIDATE_SECONDS, refetchOnFocus: true })
+  // Read again on every return, with this visit's last answer on screen meanwhile (STU-970).
+  const dueQuery = useGetDashboardDueQuery(undefined, { refetchOnMountOrArgChange: true, refetchOnFocus: true })
   const legacy = isNotFound(dueQuery.error)
+  const dueView = useKept(viewKey('dashboard/due'), dueQuery, { refusals: [403] })
   const snapshotQuery = useGetDashboardSnapshotQuery(
     {},
     { skip: !legacy, refetchOnMountOrArgChange: true, refetchOnFocus: true },
@@ -473,18 +476,20 @@ export function DueAndOverdueSection({
   // A `/dashboard/due` answer dated another Manila day is not this day's data (a statement may have closed, a
   // row become overdue): it is treated as not loaded, so its rows, badge and the page-open decision wait for a
   // refetch of the new day. The older API's snapshot keeps the behavior it always had.
-  const dueRaw: DashboardDue | undefined = legacy ? undefined : dueQuery.data
+  const dueRaw: DashboardDue | undefined = legacy ? undefined : dueView.data
   const dueStale = dueRaw !== undefined && !freshFor(dueRaw.today, today)
   const dueData: DashboardDue | undefined = dueStale ? undefined : dueRaw
   const snapshot: DueLists | undefined = legacy ? snapshotQuery.data : dueData
   const {
     isSuccess: snapshotSuccess,
     isFetching: sourceFetching,
-    isError: snapshotIsError,
-    isLoading: sourceLoading,
-    error: snapshotError,
+    isError: sourceIsError,
+    error: sourceError,
   } = source
-  const snapshotLoading = sourceLoading || dueStale
+  // A failed refresh keeps the figures (with a notice); only a read with nothing to show is an error here.
+  const snapshotIsError = sourceIsError && snapshot === undefined
+  const snapshotError = snapshot === undefined ? sourceError : undefined
+  const snapshotLoading = (snapshot === undefined && !sourceIsError) || dueStale
   const refetchSource = () => void (legacy ? snapshotQuery.refetch() : dueQuery.refetch())
   // A cached answer of another day (the page was left open past midnight, or the cache outlived it) is refetched
   // once per day; the card shows no rows from it meanwhile.
@@ -501,12 +506,12 @@ export function DueAndOverdueSection({
   if (legacy && legacyStartId.current === undefined) {
     legacyStartId.current = snapshotQuery.isFetching ? null : snapshotQuery.requestId ?? null
   }
-  // Page-open auto-post (Q1): once per mount, decided by a settled read. A read cached under a minute is
-  // not refetched on mount, and is as good a decision as a fresh one: the POST is throttled by the server
-  // and recomputes what is postable. A failed refetch consumes nothing.
+  // Page-open auto-post (Q1): once per mount, decided by a settled read. An answer still cached when the card
+  // mounts is as good a decision as a fresh one: the POST is throttled by the server and recomputes what is
+  // postable. A failed refetch consumes nothing.
   useEffect(() => {
     if (pageOpenDone.current) return
-    if (snapshot === undefined || !snapshotSuccess || sourceFetching || snapshotIsError) return
+    if (snapshot === undefined || !snapshotSuccess || sourceFetching || sourceIsError) return
     if (legacy && (snapshotQuery.requestId ?? null) === legacyStartId.current) return
     pageOpenDone.current = true
     if (!shouldPostOnOpen(snapshot)) return
@@ -515,7 +520,7 @@ export function DueAndOverdueSection({
       .unwrap()
       .then((result) => setOpenPosted(result.posted))
       .catch(() => undefined)
-  }, [snapshot, snapshotSuccess, sourceFetching, snapshotIsError, postOnOpen, legacy, snapshotQuery.requestId])
+  }, [snapshot, snapshotSuccess, sourceFetching, sourceIsError, postOnOpen, legacy, snapshotQuery.requestId])
   // A new Manila day can close a statement or make one overdue.
   useManilaDay(refetchSource)
   const endDate = dayEndWire(addDays(today, WINDOW_DAYS))
@@ -548,9 +553,9 @@ export function DueAndOverdueSection({
   // day is a new cache entry, and `currentData` reads it as not loaded until it lands. `is_posted: false` is
   // asked of the server, not filtered here: the badge reads the response's `total` (STU-917).
   const upcomingRange = useMemo(() => upcomingWindow(today), [today])
-  const upcomingTxnResult = useGetTransactionsQuery(
-    { start_date: upcomingRange.start, end_date: upcomingRange.end, is_posted: false, order: 'asc', limit: UPCOMING_LIMIT, offset: 0 },
-  )
+  const upcomingArgs = { start_date: upcomingRange.start, end_date: upcomingRange.end, is_posted: false, order: 'asc' as const, limit: UPCOMING_LIMIT, offset: 0 }
+  const upcomingTxnResult = useGetTransactionsQuery(upcomingArgs, { refetchOnMountOrArgChange: true })
+  const upcomingTxnView = useKept(viewKey('transactions', upcomingArgs), upcomingTxnResult)
   const upcomingOccResult = useGetUpcomingOccurrencesQuery(
     { start_date: upcomingRange.start, end_date: upcomingRange.end, plan: 'none', limit: OCCURRENCE_LIMIT },
     { skip: !legacy, refetchOnMountOrArgChange: true },
@@ -561,7 +566,8 @@ export function DueAndOverdueSection({
     { skip: !legacy, refetchOnMountOrArgChange: true },
   )
   // Installments: one row per active plan. `day` is only the cache key, so a new day is a new request.
-  const plansResult = useGetInstallmentPlansQuery({ day: today })
+  const plansResult = useGetInstallmentPlansQuery({ day: today }, { refetchOnMountOrArgChange: true })
+  const plansView = useKept(viewKey('installment-plans', { day: today }), plansResult)
   // The viewer's local day: an Upcoming transaction's Planned / Pending / Posted label only.
   const localDay = useToday()
 
@@ -622,22 +628,23 @@ export function DueAndOverdueSection({
     return kept !== undefined && kept.day === today ? kept.total : undefined
   }
   // Upcoming: both sources soonest first, merged and cut at UPCOMING_LIMIT; the badge is the exact total.
-  const upcomingTxns = upcomingTxnResult.currentData
+  const upcomingTxns = upcomingTxnView.data
+  const upcomingTxnFailed = upcomingTxnResult.isError && upcomingTxns === undefined
   // The occurrences: the older API's own queries, or `/dashboard/due`'s lists while they are for today.
   const dueFresh = dueData !== undefined
   const upcomingOccs = legacy ? upcomingOccResult.currentData : dueFresh ? dueData?.upcoming_occurrences : undefined
   const upcomingOccFetching = legacy ? upcomingOccResult.isFetching : sourceFetching
   const upcomingOccFailed = legacy ? upcomingOccResult.isError : snapshotIsError
-  const upcomingFailed = upcomingTxnResult.isError || upcomingOccFailed
+  const upcomingFailed = upcomingTxnFailed || upcomingOccFailed
   const upcomingPending =
-    (upcomingTxns === undefined && !upcomingTxnResult.isError) || (upcomingOccs === undefined && !upcomingOccFailed)
+    (upcomingTxns === undefined && !upcomingTxnFailed) || (upcomingOccs === undefined && !upcomingOccFailed)
   const upcomingRows = useMemo(
     () => mergeUpcoming(upcomingTxns?.items ?? [], upcomingOccs?.items ?? [], UPCOMING_LIMIT),
     [upcomingTxns, upcomingOccs],
   )
   const upcomingBadge = dueTabBadge(
     [
-      { hasData: upcomingTxns !== undefined, fresh: true, fetching: upcomingTxnResult.isFetching, failed: upcomingTxnResult.isError, count: upcomingTxns?.total ?? 0 },
+      { hasData: upcomingTxns !== undefined, fresh: true, fetching: upcomingTxnResult.isFetching, failed: upcomingTxnFailed, count: upcomingTxns?.total ?? 0 },
       { hasData: upcomingOccs !== undefined, fresh: true, fetching: upcomingOccFetching, failed: upcomingOccFailed, count: upcomingOccs?.total ?? 0 },
     ],
     keptFor('upcoming'),
@@ -696,10 +703,10 @@ export function DueAndOverdueSection({
   const creditFor = (entryId: number, day: string): CreditCheck | undefined =>
     snapshot !== undefined && snapshotFresh ? occurrenceCreditCheck(snapshot.card_charges, entryId, day) : undefined
   // Installments: the plans, only while they are for today; its badge follows the shared rule (D7).
-  const plans = plansResult.currentData
+  const plans = plansView.data
   const plansFresh = plans !== undefined && freshFor(plans.today, today)
   const planItems = useMemo(() => (plans !== undefined && plansFresh ? plans.items : []), [plans, plansFresh])
-  const plansFailed = plansResult.isError
+  const plansFailed = plansResult.isError && plans === undefined
   const plansPending = !plansFresh && !plansFailed
   const planCount = planItems.length
   const planBadge = dueTabBadge(
@@ -1731,8 +1738,30 @@ export function DueAndOverdueSection({
           })}
         </Tabs>
       )}
+      <RefreshNotice
+        className="mx-3 my-2"
+        of={[
+          { data: snapshot, failed: sourceError !== undefined, retrying: sourceFetching, retry: refetchSource },
+          upcomingTxnView,
+          plansView,
+        ]}
+      />
       {open && snapshotError && (
-        <p className="border-t border-line px-4 py-3 text-sm text-danger" role="alert">Could not load what is due.</p>
+        <LoadFailed
+          message="Could not load what is due."
+          onRetry={refetchSource}
+          retrying={sourceFetching}
+          className="border-t border-line px-4 py-3"
+          testId="due-load-failed"
+        />
+      )}
+      {/* Closed, the banner line already says so. */}
+      {!open && snapshotError && (
+        <div className="border-t border-line px-4 py-3" data-testid="due-load-failed">
+          <Button variant="secondary" onClick={refetchSource} disabled={sourceFetching}>
+            Try again
+          </Button>
+        </div>
       )}
       {open && !snapshotError && (windowState.failed || linkedFailed) && (
         <p className="border-t border-line px-4 py-3 text-sm text-danger" role="alert" data-testid="due-pending-error">

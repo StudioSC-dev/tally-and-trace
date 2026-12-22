@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useGetAllocationsQuery, useGetDashboardSnapshotQuery, useGetTransactionSummaryQuery } from '../store/api'
 import type { Allocation } from '../store/api'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatCurrency } from '../utils/currency'
@@ -21,10 +21,12 @@ import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { PayableDetailDialog } from '../components/payables/PayableDetailDialog'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
-import { ordinalDay, heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, queryPhase, settlementDetail } from '@tally-trace/shared'
+import { ordinalDay, heldPaymentLink, heldPaymentNotice, payableActions, payableTarget, periodWindow, settlementDetail } from '@tally-trace/shared'
 import { Skeleton, SkeletonRows } from '../components/Loading'
+import { LoadFailed, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { SegmentedControl } from '../components/SegmentedControl'
-import { Button } from '../components/Button'
 import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 import { fullCardChargeKeys, isLimitedEvent, isOtherUpcoming, loggedDays, localToday, statusFromDate, upcomingItemAmount } from '@tally-trace/shared'
@@ -144,26 +146,35 @@ export function Dashboard() {
   const manilaDay = useManilaDay()
   const dateRange = useMemo(() => periodWindow(selectedPeriod, manilaDay), [selectedPeriod, manilaDay])
 
-  const snapshotQuery = useGetDashboardSnapshotQuery(tagParam, { skip: !isAuthenticated })
-  const { data: snapshot, error: snapshotError } = snapshotQuery
-  const summaryQuery = useGetTransactionSummaryQuery({ ...dateRange, ...tagParam }, { skip: !isAuthenticated })
-  const { data: periodSummary, error: summaryError } = summaryQuery
-  const allocationsQuery = useGetAllocationsQuery({ limit: 1000, offset: 0 }, { skip: !isAuthenticated })
-  const { data: allocationsData, error: allocationsError } = allocationsQuery
+  // Refreshed on every return; the last figures of the same tag and period show meanwhile (STU-970).
+  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
+  const snapshotView = useKept(viewKey('dashboard/snapshot', tagParam), useGetDashboardSnapshotQuery(tagParam, revalidate))
+  const summaryArgs = { ...dateRange, ...tagParam }
+  const summaryView = useKept(viewKey('transactions/summary', summaryArgs), useGetTransactionSummaryQuery(summaryArgs, revalidate))
+  const allocationsArgs = { limit: 1000, offset: 0 }
+  const allocationsView = useKept(viewKey('allocations', allocationsArgs), useGetAllocationsQuery(allocationsArgs, revalidate))
+  const snapshot = snapshotView.data
+  const periodSummary = summaryView.data
+  const allocationsData = allocationsView.data
 
-  // `data`, not `currentData`: a period or tag change keeps the old figures until the new ones land.
-  const snapshotPhase = queryPhase(snapshot, snapshotQuery)
-  const summaryPhase = queryPhase(periodSummary, summaryQuery)
-  const allocationsPhase = queryPhase(allocationsData, allocationsQuery)
+  const snapshotPhase = snapshotView.phase
+  const summaryPhase = summaryView.phase
+  const allocationsPhase = allocationsView.phase
   // Every total is read in the snapshot's currency; until it lands the profile default may be the wrong one.
   const currencyReady = snapshotPhase === 'ready'
-  const totalsPending = summaryPhase === 'pending' || !currencyReady
+  // A snapshot that failed has no currency to give; the totals then read in the default one.
+  const totalsPending = summaryPhase === 'pending' || snapshotPhase === 'pending'
   const payablesPending = snapshotPhase === 'pending'
   // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
+  const snapshotFailed = snapshotPhase === 'error'
+  // The currency control stays while another tag's snapshot loads.
+  const currenciesRef = useRef<CurrencyCode[]>()
+  if (snapshot) currenciesRef.current = snapshot.currencies
+  const currencies = snapshot?.currencies ?? currenciesRef.current
 
   // The currency every total below is read in: the default one, or the first the user holds.
-  const [currency, setCurrency] = useSelectedCurrency(snapshot?.currencies, defaultCurrency)
+  const [currency, setCurrency] = useSelectedCurrency(currencies, defaultCurrency)
   const format = (amount: number) => formatSigned(amount, currency)
   // Budget envelopes are always in the default currency.
   const formatDefault = (amount: number) => formatSigned(amount, defaultCurrency)
@@ -287,63 +298,16 @@ export function Dashboard() {
 
   if (!isAuthenticated) return null
 
-  if (snapshotError) console.error('Snapshot error:', snapshotError)
-  if (summaryError) console.error('Summary error:', summaryError)
-  if (allocationsError) console.error('Allocations error:', allocationsError)
-
-  // Refetch only the queries that failed; the rest keep their figures and the page keeps its state.
-  const retryFailed = () => {
-    if (snapshotQuery.isError) void snapshotQuery.refetch()
-    if (summaryQuery.isError) void summaryQuery.refetch()
-    if (allocationsQuery.isError) void allocationsQuery.refetch()
-  }
-
-  const getErrorDetail = (error: unknown): string | undefined => {
-    if (!error || typeof error !== 'object') return undefined
-    const withData = error as { data?: unknown }
-    if (withData.data && typeof withData.data === 'object') {
-      const maybeDetail = (withData.data as { detail?: unknown }).detail
-      if (typeof maybeDetail === 'string') return maybeDetail
-    }
-    if ('message' in error && typeof (error as { message?: unknown }).message === 'string') {
-      return (error as { message: string }).message
-    }
-    return undefined
-  }
-
-  if ([snapshotPhase, summaryPhase, allocationsPhase].includes('error')) {
-    return (
-      <div className="flex items-center justify-center min-h-96">
-        <div className="text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-danger">
-            <Icon name="warning" />
-          </div>
-          <h3 className="text-lg font-semibold text-ink mb-2">Error loading data</h3>
-          <p className="text-body mb-4">There was an issue loading your financial data.</p>
-          <div className="text-sm text-muted space-y-1">
-            {snapshotQuery.isError && <p>Balances and projection: {getErrorDetail(snapshotError) ?? 'Failed to load'}</p>}
-            {summaryQuery.isError && <p>Period totals: {getErrorDetail(summaryError) ?? 'Failed to load'}</p>}
-            {allocationsQuery.isError && <p>Budgets: {getErrorDetail(allocationsError) ?? 'Failed to load'}</p>}
-          </div>
-          <Button
-            variant="secondary"
-            data-testid="dashboard-retry"
-            onClick={retryFailed}
-            className="mt-4 min-h-10 px-4 py-1.5 text-base"
-          >
-            Retry
-          </Button>
-        </div>
-      </div>
-    )
-  }
+  const snapshotFailure = (testId: string, className?: string) => (
+    <LoadFailed message="Balances and projection could not be loaded." onRetry={snapshotView.retry} retrying={snapshotView.retrying} testId={testId} className={className} />
+  )
 
   return (
     <div className="page">
       {/* The title, then its filters grouped on the right; on a phone the filters take the next row. */}
       <PageHeader title="Dashboard" stackOnPhone>
         <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-0 flex-1 sm:flex-none" compact />
-        <CurrencyControl currencies={snapshot?.currencies} value={currency} onChange={setCurrency} segmentClassName="px-1.5 py-1.5 text-sm sm:px-4" compactOnPhone />
+        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-1.5 py-1.5 text-sm sm:px-4" compactOnPhone />
         <SegmentedControl
           className="flex shrink-0 bg-sunken p-1 sm:space-x-1"
           aria-label="Period for actual totals"
@@ -354,6 +318,8 @@ export function Dashboard() {
         />
       </PageHeader>
 
+      <RefreshNotice of={[snapshotView, summaryView, allocationsView]} />
+
       {/* The leading figure: available cash, then the period's money in, out and net on ruled lines under it. */}
       <section className="rounded-md border border-line bg-surface p-6" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4" aria-busy={snapshotPhase === 'pending'}>
@@ -363,6 +329,8 @@ export function Dashboard() {
               <span role="status" className="sr-only">Loading available cash</span>
               <Skeleton className="h-10 w-48" />
             </div>
+          ) : snapshotFailed ? (
+            snapshotFailure('leading-figure-failed')
           ) : (
             <p className={`tnum text-3xl font-semibold ${balanceClass(balanceRow?.available_cash ?? 0)}`} data-testid="leading-figure-amount">{format(balanceRow?.available_cash ?? 0)}</p>
           )}
@@ -370,6 +338,9 @@ export function Dashboard() {
         <h3 className="label mt-4 leading-5">{periodHeadingLabel}</h3>
         <div className="mt-2 border-t border-line" aria-busy={totalsPending}>
           {totalsPending && <span role="status" className="sr-only">Loading actual totals</span>}
+          {summaryPhase === 'error' ? (
+            <LoadFailed message="Period totals could not be loaded." onRetry={summaryView.retry} retrying={summaryView.retrying} testId="totals-failed" className="py-3" />
+          ) : (
           <dl className="divide-y divide-line" data-testid="actual-totals">
             {[
               { id: 'income', label: 'In', value: format(periodIncome), color: 'text-ok' },
@@ -386,6 +357,7 @@ export function Dashboard() {
               </div>
             ))}
           </dl>
+          )}
         </div>
       </section>
 
@@ -395,7 +367,7 @@ export function Dashboard() {
       <FxNotice fx={snapshot?.fx} />
 
       {/* Cash-Flow Timeline (pre-due-date solvency) */}
-      <CashflowTimelineCard tag={selectedTag} currency={currencyReady ? currency : null} />
+      <CashflowTimelineCard tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
       {/* Financial Snapshot */}
       <div className="bg-surface border border-line" data-onboarding="financial-snapshot">
@@ -407,6 +379,7 @@ export function Dashboard() {
             </div>
           </div>
         </div>
+        {snapshotFailed ? snapshotFailure('financial-snapshot-failed', 'p-4 sm:p-6') : (
         <div className="p-4 sm:p-6 grid gap-6 lg:grid-cols-2">
           <div className="space-y-4">
             <div className="border-t border-line pt-3" aria-busy={snapshotPhase === 'pending'}>
@@ -491,6 +464,7 @@ export function Dashboard() {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Two column grid */}
@@ -505,7 +479,7 @@ export function Dashboard() {
               </div>
               {envelopesPending ? (
                 <Skeleton className="h-6 w-8" />
-              ) : (
+              ) : allocationsPhase === 'error' ? null : (
                 <span className="badge badge-info">{budgetEnvelopeSummaries.length}</span>
               )}
             </div>
@@ -516,6 +490,8 @@ export function Dashboard() {
                 <span role="status" className="sr-only">Loading budget envelopes</span>
                 <SkeletonRows rows={3} />
               </div>
+            ) : allocationsPhase === 'error' ? (
+              <LoadFailed message="Budgets could not be loaded." onRetry={allocationsView.retry} retrying={allocationsView.retrying} testId="envelopes-failed" />
             ) : budgetEnvelopeSummaries.length === 0 ? (
               <p className="text-sm text-muted">No active budget envelopes yet.</p>
             ) : (
@@ -550,7 +526,7 @@ export function Dashboard() {
               </div>
               {payablesPending ? (
                 <Skeleton className="h-6 w-8" />
-              ) : (
+              ) : snapshotFailed ? null : (
                 <span className="badge badge-info" data-testid="payables-count">{payableRows.length}</span>
               )}
             </div>
@@ -582,6 +558,8 @@ export function Dashboard() {
               <span role="status" className="sr-only">Loading upcoming payables</span>
               <SkeletonRows rows={3} />
             </div>
+          ) : snapshotFailed ? (
+            snapshotFailure('payables-failed', 'p-4 sm:p-6')
           ) : payableRows.length === 0 ? (
             <div className="p-4 sm:p-6 text-sm text-muted">No upcoming payables in the next 30 days.</div>
           ) : (

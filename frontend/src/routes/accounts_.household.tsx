@@ -1,8 +1,10 @@
-import { LoadingLine, Skeleton } from '../components/Loading'
+import { Skeleton } from '../components/Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { PageHeader } from '../components/PageHeader'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { queryPhase } from '@tally-trace/shared'
 import { useAuth } from '../contexts/AuthContext'
 import { useGetHouseholdViewsQuery } from '../store/api'
 import { apiErrorMessage } from '../utils/apiError'
@@ -44,10 +46,12 @@ function HouseholdPage() {
     if (!authLoading && !isAuthenticated) navigate({ to: '/login', search: { message: undefined } })
   }, [authLoading, isAuthenticated, navigate])
 
-  const viewsQuery = useGetHouseholdViewsQuery(undefined, { skip: !isAuthenticated })
-  const { data: views, isLoading, error } = viewsQuery
+  const viewsQuery = useGetHouseholdViewsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const viewsView = useKept(viewKey('household/views'), viewsQuery)
+  const { data: views } = viewsView
+  const { error } = viewsQuery
   // The title names the sharer, so it waits for the views instead of flipping from "Household".
-  const viewsPhase = queryPhase(views, viewsQuery, !isAuthenticated)
+  const viewsPhase = viewsView.phase
 
   if (!isAuthenticated) return null
 
@@ -95,12 +99,15 @@ function HouseholdPage() {
         The accounts and records tagged Household, read-only.
       </p>
 
-      {isLoading && <LoadingLine>Loading...</LoadingLine>}
-      {error && (
-        <p className="text-sm text-danger" role="alert">
-          {apiErrorMessage(error) || 'Could not load your Households.'}
-        </p>
+      {viewsPhase === 'pending' && <Outline label="Loading your Households" />}
+      {viewsPhase === 'error' && (
+        <LoadFailed
+          message={apiErrorMessage(error) || 'Could not load your Households.'}
+          onRetry={viewsView.retry}
+          retrying={viewsView.retrying}
+        />
       )}
+      <RefreshNotice of={[viewsView]} />
 
       {current && (
         <>

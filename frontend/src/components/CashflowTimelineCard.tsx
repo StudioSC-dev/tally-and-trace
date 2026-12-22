@@ -1,4 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
+import { LoadFailed, RefreshNotice } from './Kept'
 import { useGetForecastTimelineQuery } from '../store/api'
 import { formatSigned } from '../utils/amount'
 import type { CurrencyCode } from '../utils/currency'
@@ -11,7 +14,9 @@ import { Icon } from './Icon'
 export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency: CurrencyCode | null }) {
   // Only called where `currency` is known; the pending branch renders no figure.
   const format = (amount: number) => formatSigned(amount, currency ?? 'PHP')
-  const { data, isLoading, error } = useGetForecastTimelineQuery({ days: 60, ...(tag !== undefined ? { tag } : {}) })
+  const args = { days: 60, ...(tag !== undefined ? { tag } : {}) }
+  const view = useKept(viewKey('forecast/timeline', args), useGetForecastTimelineQuery(args, { refetchOnMountOrArgChange: true }))
+  const data = view.data
 
   const row = currency === null ? undefined : data?.by_currency.find((r) => r.currency === currency)
   // Funding shortfalls in every currency, like the solvency banner.
@@ -32,7 +37,8 @@ export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency
       </div>
 
       <div className="p-4 sm:p-6 space-y-4">
-        {currency === null || isLoading ? (
+        <RefreshNotice of={[view]} />
+        {currency === null || view.phase === 'pending' ? (
           <div className="space-y-4" aria-busy="true" data-testid="timeline-pending">
             <span role="status" className="sr-only">Loading the cash-flow timeline</span>
             <Skeleton className="h-36 w-full" />
@@ -44,8 +50,8 @@ export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency
               ))}
             </div>
           </div>
-        ) : error || !data ? (
-          <p className="text-sm text-muted">Could not load the cash-flow timeline.</p>
+        ) : !data ? (
+          <LoadFailed message="Could not load the cash-flow timeline." onRetry={view.retry} retrying={view.retrying} testId="timeline-failed" />
         ) : !row ? (
           <>
             <ShortfallBanner rows={data.by_currency} selected={currency} compact />
