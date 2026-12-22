@@ -34,6 +34,7 @@ import {
   useGetTransactionsQuery,
 } from '../store/api'
 import type { CurrencyCode, Transaction } from '../store/api'
+import { lastChoices } from '../store/places'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
@@ -254,11 +255,11 @@ function AccountDetailPage() {
   useEffect(() => {
     if (total === undefined || total <= 0 || offset < total) return
     const last = pageWindow(total, page, PAGE_SIZE).pages
-    navigate({ search: { page: last <= 1 ? undefined : last }, replace: true })
+    navigate({ search: { page: last <= 1 ? undefined : last }, state: true, replace: true })
   }, [total, offset, page, navigate])
 
   const onPage = (next: number) => {
-    navigate({ search: { page: next <= 1 ? undefined : next } })
+    navigate({ search: { page: next <= 1 ? undefined : next }, state: true })
     headingRef.current?.scrollIntoView?.({ block: 'start' })
   }
 
@@ -317,7 +318,7 @@ function AccountDetailPage() {
         {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
         <div className="flex min-w-0 items-center gap-3" data-account-name-line>
           <AccountMark account={account} />
-          <h1 className="min-w-0 break-words text-2xl font-bold text-ink" data-testid="account-detail-title">{account.name}</h1>
+          <h1 tabIndex={-1} className="min-w-0 break-words text-2xl font-bold text-ink focus:outline-none" data-testid="account-detail-title">{account.name}</h1>
           <AccountNetworkMark account={account} className="ml-auto shrink-0" />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
@@ -439,9 +440,10 @@ function AccountDetailPage() {
   )
 }
 
+/** Returns to the Accounts page as it was last left, so an account opened from its row closes back into it. */
 function BackLink() {
   return (
-    <Link to="/accounts" className="text-sm text-muted hover:text-ink focus-ring" data-testid="account-detail-back">
+    <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true, viaRow: true }} className="text-sm text-muted hover:text-ink focus-ring" data-testid="account-detail-back">
       &larr; Accounts
     </Link>
   )

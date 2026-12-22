@@ -1,0 +1,580 @@
+// STU-972: tabs slide the way you went, an account opens out of its row and closes back into it, and focus follows.
+// Lengths and directions are read from the browser's own animations. The API is faked in the browser.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
+import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
+
+const READY_MS = 15_000
+const SLIDE_MS = 200
+const GROW_MS = 260
+const TAG = household.tags[0] as Tag
+const ACCOUNT_ID = 13
+const ACCOUNT = household.accounts.find((a) => a.id === ACCOUNT_ID) as Account
+const CLOSED = acct({ id: 18, name: 'Old passbook', account_type: 'savings', balance: 0, is_active: false })
+const ACCOUNT_PATH = `/accounts/${ACCOUNT_ID}`
+const DATA: HouseholdData = { ...household, accounts: [...household.accounts, CLOSED] }
+
+interface Rect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+interface Move {
+  on: 'page' | 'box' | 'other'
+  duration: number
+  /** The first and last keyframes' transforms and opacities. */
+  from: { transform?: string; opacity?: string }
+  to: { transform?: string; opacity?: string }
+  /** The box's own size and place, before any transform. */
+  box: Rect
+  scrollY: number
+}
+interface Recorder {
+  moves: Move[]
+  /** Addresses whose new page was first drawn with no move running. */
+  still: string[]
+}
+type WithRecorder = Window & { __pages: Recorder }
+
+/** Runs in the page before its own scripts: records each script animation once, on the first frame it is drawn. */
+function record(): void {
+  const recorder: Recorder = { moves: [], still: [] }
+  ;(window as unknown as WithRecorder).__pages = recorder
+  const seen = new WeakSet<Animation>()
+  let shown: Element | null | undefined
+  let path = ''
+  const tick = (): void => {
+    const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition))
+    for (const animation of running) {
+      if (seen.has(animation)) continue
+      seen.add(animation)
+      const effect = animation.effect as KeyframeEffect
+      const target = effect.target as HTMLElement
+      const frames = effect.getKeyframes()
+      const pick = (frame: ComputedKeyframe) => ({ transform: frame.transform as string | undefined, opacity: frame.opacity as string | undefined })
+      recorder.moves.push({
+        on: target.matches('[data-page-box]') ? 'box' : target.matches('[data-route-root]') ? 'page' : 'other',
+        duration: Number(effect.getComputedTiming().duration),
+        from: pick(frames[0]),
+        to: pick(frames[frames.length - 1]),
+        box: { left: target.offsetLeft, top: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight },
+        scrollY: Math.round(window.scrollY),
+      })
+    }
+    const page = document.querySelector('[data-route-root] > *')
+    if (page !== shown && location.pathname !== path) {
+      if (running.length === 0) recorder.still.push(location.pathname)
+      path = location.pathname
+    }
+    shown = page
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+/** The moves recorded since the last call. */
+const moves = (page: Page): Promise<Recorder> =>
+  page.evaluate(() => {
+    const recorder = (window as unknown as WithRecorder).__pages
+    return { moves: recorder.moves.splice(0), still: recorder.still.splice(0) }
+  })
+
+async function settled(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
+}
+
+async function open(page: Page, path: string): Promise<void> {
+  await page.addInitScript(record)
+  await mockHousehold(page, DATA)
+  await addRoutes(page, [
+    ...allAccountDetailRoutes(DATA),
+    ...householdViewRoutes(DATA),
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({
+      items: household.transactions.slice(0, 25),
+      total: 60,
+      has_more: true,
+      skip: 0,
+      limit: 25,
+    })),
+  ])
+  await page.goto(path)
+  await settled(page)
+  expect((await moves(page)).moves, 'a load moves nothing').toEqual([])
+}
+
+/** Nothing of a move is left: one page, no box, no transform on it or around it, and no clipping. */
+const expectSettled = (page: Page): Promise<void> =>
+  expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.querySelector('main [data-route-root]')
+        const styled: string[] = []
+        for (let el: Element | null = root?.firstElementChild ?? null; el; el = el.parentElement) {
+          const s = getComputedStyle(el)
+          if (s.transform !== 'none' || s.willChange !== 'auto' || s.opacity !== '1' || s.overflowX === 'clip') styled.push(el.tagName)
+        }
+        return {
+          pages: document.querySelectorAll('main > [data-route-root]').length,
+          inMain: document.querySelector('main')?.children.length,
+          contents: root?.children.length,
+          headings: document.querySelectorAll('h1').length,
+          boxes: document.querySelectorAll('[data-page-box]').length,
+          running: document.getAnimations().filter((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation)).length,
+          styled,
+        }
+      }),
+    )
+    .toEqual({ pages: 1, inMain: 1, contents: 1, headings: 1, boxes: 0, running: 0, styled: [] })
+
+/** Waits for the navigation just asked for to have moved something. */
+const started = (page: Page): Promise<void> =>
+  expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.moves.length), 'a move ran').toBeGreaterThan(0)
+
+/** One slide ran, the way asked, within its time, from the first frame of the new page. */
+async function expectSlide(page: Page, from: 'left' | 'right', top?: number): Promise<void> {
+  await started(page)
+  await expectSettled(page)
+  const { moves: ran, still } = await moves(page)
+  expect(ran, 'one move').toHaveLength(1)
+  const [slide] = ran
+  expect(slide.on).toBe('page')
+  expect(slide.duration).toBeGreaterThan(1)
+  expect(slide.duration).toBeLessThanOrEqual(SLIDE_MS)
+  const start = Number(/^translateX\((-?[\d.]+)px\)$/.exec(slide.from.transform ?? '')?.[1])
+  if (from === 'right') expect(start).toBeGreaterThan(0)
+  else expect(start).toBeLessThan(0)
+  expect(slide.to.transform).toBe('none')
+  expect(still, 'the page is never drawn before it moves').toEqual([])
+  if (top !== undefined) expect(slide.scrollY, 'in its place before it moves').toBe(top)
+}
+
+/** Nothing moved: within a page, or once the page at `path` was drawn. */
+async function expectNoMove(page: Page, path?: string): Promise<void> {
+  if (path) await expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.still)).toEqual([path])
+  await settled(page)
+  await expectSettled(page)
+  expect((await moves(page)).moves).toEqual([])
+}
+
+/** What the box covers at a keyframe. */
+function covered(move: Move, transform: string | undefined): Rect {
+  if (transform === 'none') return move.box
+  const [x, y, sx, sy] = /^translate\((.+?)px, (.+?)px\) scale\((.+?), (.+?)\)$/.exec(transform ?? '')?.slice(1).map(Number) ?? []
+  return { left: move.box.left + x, top: move.box.top + y, width: move.box.width * sx, height: move.box.height * sy }
+}
+
+const near = (a: Rect, b: Rect): void => {
+  for (const side of ['left', 'top', 'width', 'height'] as const) expect(Math.abs(a[side] - b[side]), side).toBeLessThan(1.5)
+}
+
+async function expectBox(page: Page, direction: 'grows' | 'shrinks', row: Rect): Promise<void> {
+  await started(page)
+  await expectSettled(page)
+  const { moves: ran, still } = await moves(page)
+  const boxes = ran.filter((m) => m.on === 'box')
+  expect(boxes, 'one box').toHaveLength(1)
+  expect(ran.filter((m) => m.on !== 'box' && (m.from.transform ?? m.to.transform)), 'the page itself does not slide').toEqual([])
+  for (const move of ran) {
+    expect(move.duration).toBeGreaterThan(1)
+    expect(move.duration).toBeLessThanOrEqual(GROW_MS)
+  }
+  const [box] = boxes
+  const [small, large] = direction === 'grows' ? [box.from, box.to] : [box.to, box.from]
+  expect(large.transform).toBe('none')
+  near(covered(box, small.transform), row)
+  expect(box.box.height, 'as tall as the window').toBe(page.viewportSize()?.height)
+  expect(still, 'the page is never drawn before it moves').toEqual([])
+}
+
+const navTab = (page: Page, name: string): Locator =>
+  page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+const heading = (page: Page): Locator => page.getByRole('heading', { level: 1 })
+const row = (page: Page, id = ACCOUNT_ID): Locator => page.locator(`[data-testid="account-card"][data-account-id="${id}"]`)
+const rowLink = (page: Page, id = ACCOUNT_ID): Locator => page.getByTestId(`account-detail-link-${id}`)
+const rowRect = (page: Page, id = ACCOUNT_ID): Promise<Rect> =>
+  row(page, id).evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return { left, top, width, height }
+  })
+const back = (page: Page): Locator => page.getByTestId('account-detail-back')
+/** An in-app move, by address. */
+const go = (page: Page, path: string): Promise<void> => page.evaluate((to) => window.history.pushState({}, '', to), path)
+const scrollY = (page: Page): Promise<number> => page.evaluate(() => Math.round(window.scrollY))
+const scrollTo = (page: Page, top: number): Promise<void> => page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top)
+
+async function openFromRow(page: Page): Promise<Rect> {
+  await rowLink(page).scrollIntoViewIfNeeded()
+  const rect = await rowRect(page)
+  await rowLink(page).click()
+  await expect(page.getByTestId('account-detail-title')).toHaveText(ACCOUNT.name)
+  return rect
+}
+
+// ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('tabs slide by order', async ({ page }, info) => {
+  const order = info.project.name === 'phone' ? ['Dashboard', 'Accounts', 'Transactions', 'Allocations'] : ['Dashboard', 'Forecast', 'Accounts', 'Transactions', 'Allocations']
+  await open(page, '/')
+  // On a slow device too, the page must not be drawn once at rest before it moves.
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  for (const name of order.slice(1)) {
+    await navTab(page, name).click()
+    await expectSlide(page, 'right')
+  }
+  for (const name of order.slice(0, -1).reverse()) {
+    await navTab(page, name).click()
+    await expectSlide(page, 'left')
+  }
+  // Not only neighbours.
+  await navTab(page, 'Allocations').click()
+  await expectSlide(page, 'right')
+  await navTab(page, 'Accounts').click()
+  await expectSlide(page, 'left')
+})
+
+test('links, back and forward slide too', async ({ page }) => {
+  await open(page, '/')
+  await page.locator('main a[href="/forecast"]').first().click()
+  await expectSlide(page, 'right')
+  await page.goBack()
+  await expectSlide(page, 'left')
+  await page.goForward()
+  await expectSlide(page, 'right')
+
+  // A page is back in its place before it moves, and stays there.
+  await navTab(page, 'Transactions').click()
+  await expectSlide(page, 'right', 0)
+  await settled(page)
+  await scrollTo(page, 150)
+  await navTab(page, 'Allocations').click()
+  await expectSlide(page, 'right', 0)
+  await page.goBack()
+  await expectSlide(page, 'left', 150)
+  expect(await scrollY(page)).toBe(150)
+  await navTab(page, 'Dashboard').click()
+  await expectSlide(page, 'left')
+  await navTab(page, 'Transactions').click()
+  await expectSlide(page, 'right', 150)
+  expect(await scrollY(page)).toBe(150)
+})
+
+test('same tab moves nothing', async ({ page }) => {
+  await open(page, '/accounts')
+  await navTab(page, 'Accounts').click()
+  await expectNoMove(page)
+  // Nor does a filter, or another section of the page.
+  await page.getByTestId('tag-filter').selectOption(String(TAG.id))
+  await expectNoMove(page)
+  await go(page, '/allocations?tab=budget')
+  await expectSlide(page, 'right')
+  await page.locator('main').getByRole('button', { name: 'Savings', exact: true }).click()
+  await expectNoMove(page)
+})
+
+test('other pages just appear', async ({ page }) => {
+  await open(page, '/')
+  for (const path of ['/settings', '/accounts', '/accounts/household', '/transactions']) {
+    await go(page, path)
+    await expectNoMove(page, path)
+  }
+  await page.goBack()
+  await expectNoMove(page, '/accounts/household')
+})
+
+// ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('account grows from its row', async ({ page }) => {
+  await open(page, '/accounts')
+  await expectBox(page, 'grows', await openFromRow(page))
+
+  // From the row's own dialog too, and while the account is still loading.
+  await navTab(page, 'Accounts').click()
+  await expectNoMove(page, '/accounts')
+  let answer = (): void => undefined
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/v1/accounts/12', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await row(page, 12).getByRole('button').first().click()
+  const rect = await rowRect(page, 12)
+  await page.getByTestId('view-account-transactions').click()
+  await expect(page.getByTestId('account-loading')).toBeVisible()
+  await expectNothingLeft(page)
+  answer()
+  await expect(page.getByTestId('account-detail-title')).toBeVisible()
+  await expectBox(page, 'grows', rect)
+})
+
+/** The loading account has no heading yet, so only the move's own traces are checked. */
+const expectNothingLeft = async (page: Page): Promise<void> => {
+  await expect(page.locator('[data-page-box]')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0)
+}
+
+test('back link and browser back shrink it', async ({ page }) => {
+  await open(page, '/accounts')
+  await scrollTo(page, 200)
+  for (const leave of [() => back(page).click(), () => page.goBack()]) {
+    const before = await openFromRow(page)
+    await expectBox(page, 'grows', before)
+    const top = await page.evaluate(() => window.scrollY)
+    expect(top, 'the account opens at its top').toBe(0)
+    await leave()
+    await expect(row(page)).toBeVisible()
+    // The list is in its place again, so the box lands where it came from.
+    await expectBox(page, 'shrinks', before)
+    near(await rowRect(page), before)
+  }
+
+  // Another page of the account's transactions is still the same visit to it.
+  const before = await openFromRow(page)
+  await expectBox(page, 'grows', before)
+  await page.getByTestId('account-transactions-pager').getByRole('button', { name: '2', exact: true }).click()
+  await expect(page).toHaveURL(/page=2/)
+  await expectNoMove(page)
+  await back(page).click()
+  await expectBox(page, 'shrinks', before)
+
+  // By the tab it just appears.
+  await expectBox(page, 'grows', await openFromRow(page))
+  await navTab(page, 'Accounts').click()
+  await expectNoMove(page, '/accounts')
+
+  // So does a list that no longer shows the row: the closed accounts are folded away again.
+  await page.getByTestId('accounts-inactive-toggle').click()
+  await rowLink(page, CLOSED.id).scrollIntoViewIfNeeded()
+  const folded = await rowRect(page, CLOSED.id)
+  await rowLink(page, CLOSED.id).click()
+  await expectBox(page, 'grows', folded)
+  await page.goBack()
+  await expectNoMove(page, '/accounts')
+})
+
+test('direct link just appears', async ({ page }) => {
+  await open(page, ACCOUNT_PATH)
+  await back(page).click()
+  await expectNoMove(page, '/accounts')
+  // From the Accounts page but not from its row, and from another page.
+  await go(page, ACCOUNT_PATH)
+  await expectNoMove(page, ACCOUNT_PATH)
+  await page.goBack()
+  await expectNoMove(page, '/accounts')
+  await navTab(page, 'Transactions').click()
+  await expectSlide(page, 'right')
+  await go(page, ACCOUNT_PATH)
+  await expectNoMove(page, ACCOUNT_PATH)
+  await back(page).click()
+  await expectNoMove(page, '/accounts')
+  // A reload moves nothing, even of an account that was opened from its row.
+  await expectBox(page, 'grows', await openFromRow(page))
+  await page.reload()
+  await expectNoMove(page, ACCOUNT_PATH)
+})
+
+// ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open(page, '/')
+  await navTab(page, 'Transactions').click()
+  await expectNoMove(page, '/transactions')
+  await expect(heading(page)).toHaveText('Transactions')
+  await navTab(page, 'Accounts').click()
+  await expectNoMove(page, '/accounts')
+  await expect(heading(page)).toHaveText('Accounts')
+  await openFromRow(page)
+  await expectNoMove(page, ACCOUNT_PATH)
+  await back(page).click()
+  await expectNoMove(page, '/accounts')
+  await expect(heading(page)).toHaveText('Accounts')
+  await expect(rowLink(page)).toBeFocused()
+})
+
+// ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('fast taps settle', async ({ page }) => {
+  await open(page, '/')
+  const tap = (hrefs: string[], gap: number): Promise<void> =>
+    page.evaluate(
+      async ({ hrefs, gap }) => {
+        for (const href of hrefs) {
+          const link = [...document.querySelectorAll<HTMLElement>(`a[href="${href}"]`)].find((a) => a.getClientRects().length > 0)
+          if (!link) throw new Error(`no link to ${href}`)
+          link.click()
+          await new Promise((resolve) => setTimeout(resolve, gap))
+        }
+      },
+      { hrefs, gap },
+    )
+  for (const gap of [0, 40, 90]) {
+    await tap(['/accounts', '/transactions', '/', '/allocations', '/transactions'], gap)
+    await expect(heading(page)).toHaveText('Transactions')
+    expect(new URL(page.url()).pathname).toBe('/transactions')
+    await expectSettled(page)
+  }
+  const ran = await moves(page)
+  expect(ran.moves.length, 'moves were cut short, not skipped').toBeGreaterThan(5)
+
+  // A box is cleared away too, growing or shrinking.
+  await navTab(page, 'Accounts').click()
+  await settled(page)
+  await tap([ACCOUNT_PATH, '/transactions'], 60)
+  await expect(heading(page)).toHaveText('Transactions')
+  await expectSettled(page)
+  await navTab(page, 'Accounts').click()
+  await openFromRow(page)
+  await settled(page)
+  await back(page).click()
+  await navTab(page, 'Dashboard').click()
+  await expect(heading(page)).toHaveText('Dashboard')
+  await expectSettled(page)
+})
+
+test('dialog after a move', async ({ page }) => {
+  await open(page, '/')
+  /** The dialog fills the window and nothing of the page, the fixed bars included, is above it. */
+  const onTop = (): Promise<{ rect: number[]; above: string[]; moving: number }> =>
+    page.evaluate(() => {
+      const overlay = document.querySelector('main .fixed.inset-0')
+      if (!overlay) throw new Error('no dialog')
+      const { left, top, width } = overlay.getBoundingClientRect()
+      const above: string[] = []
+      for (const y of [4, 40, window.innerHeight / 2, window.innerHeight - 40, window.innerHeight - 4]) {
+        for (const x of [20, window.innerWidth / 2, window.innerWidth - 30]) {
+          const hit = document.elementFromPoint(x, y)
+          if (!hit || !overlay.contains(hit)) above.push(`${x},${y} ${hit?.tagName ?? ''}`)
+        }
+      }
+      return { rect: [left, top, width], above, moving: document.querySelectorAll('[data-page-box]').length }
+    })
+  const width = page.viewportSize()?.width ?? 0
+  await navTab(page, 'Accounts').click()
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  await expect(page.locator('main .fixed.inset-0')).toBeVisible()
+  await expectSlide(page, 'right')
+  expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
+  await page.locator('main .fixed.inset-0').getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // Opened while the page is still moving: the move gives way before the dialog is drawn.
+  await navTab(page, 'Dashboard').click()
+  await settled(page)
+  await expectSettled(page)
+  const drawn = await page.evaluate(async () => {
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const sliding = () => document.getAnimations().some((a) => (a.effect as KeyframeEffect).target instanceof Element && ((a.effect as KeyframeEffect).target as Element).matches('[data-route-root]'))
+    ;[...document.querySelectorAll<HTMLElement>('nav a[href="/accounts"]')].find((a) => a.getClientRects().length > 0)?.click()
+    while (!sliding()) await frame()
+    ;[...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent?.trim() === 'Add account')?.click()
+    while (!document.querySelector('main .fixed.inset-0')) await frame()
+    return { sliding: sliding(), left: document.querySelector('main .fixed.inset-0')?.getBoundingClientRect().left }
+  })
+  expect(drawn).toEqual({ sliding: false, left: 0 })
+  expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
+})
+
+// ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('focus follows', async ({ page }, info) => {
+  await open(page, '/')
+  await expect(heading(page), 'a load leaves focus alone').not.toBeFocused()
+  const tabs = ['Accounts', 'Transactions', 'Allocations', 'Dashboard', ...(info.project.name === 'phone' ? [] : ['Forecast'])]
+  for (const name of tabs) {
+    await navTab(page, name).click()
+    await expect(heading(page)).toHaveText(name === 'Forecast' ? 'Cash-flow timeline' : name)
+    await expect(heading(page)).toBeFocused()
+    expect(await heading(page).evaluate((el) => getComputedStyle(el).outlineColor), 'a heading shows no ring').toBe('rgba(0, 0, 0, 0)')
+  }
+
+  // Focus does not scroll a page away from its place.
+  await navTab(page, 'Transactions').click()
+  await settled(page)
+  await scrollTo(page, 300)
+  await navTab(page, 'Allocations').click()
+  await settled(page)
+  await page.goBack()
+  await expect(heading(page)).toBeFocused()
+  expect(await scrollY(page)).toBe(300)
+
+  // The account's heading takes it once the account has loaded, and its row on the way back, by either way.
+  await navTab(page, 'Accounts').click()
+  await settled(page)
+  await scrollTo(page, 200)
+  for (const leave of [() => back(page).click(), () => page.goBack()]) {
+    await rowLink(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('account-detail-title')).toBeFocused()
+    expect(await scrollY(page)).toBe(0)
+    await leave()
+    await expect(rowLink(page)).toBeFocused()
+    await settled(page)
+    await expect(rowLink(page)).toBeFocused()
+  }
+
+  // A filter leaves focus where it was.
+  await page.getByTestId('tag-filter').focus()
+  await page.getByTestId('tag-filter').selectOption(String(TAG.id))
+  await settled(page)
+  await expect(page.getByTestId('tag-filter')).toBeFocused()
+  await page.getByTestId('tag-filter').selectOption('')
+  await settled(page)
+
+  // A row that is folded away again: the heading.
+  await page.getByTestId('accounts-inactive-toggle').click()
+  await rowLink(page, CLOSED.id).click()
+  await settled(page)
+  await page.goBack()
+  await expect(heading(page)).toHaveText('Accounts')
+  await expect(heading(page)).toBeFocused()
+
+  // A row the refreshed list no longer has: first the row, then the heading.
+  await openFromRow(page)
+  await settled(page)
+  const items = DATA.accounts.filter((a) => a.id !== ACCOUNT_ID)
+  await addRoutes(page, [apiRoute<PaginatedResponse<Account>>('GET', '/accounts/', { items, total: items.length, has_more: false })])
+  await page.goBack()
+  await expect(row(page)).toHaveCount(0)
+  await expect(heading(page)).toBeFocused()
+
+  // After a reload the list has to load first, and the row still gets it.
+  await rowLink(page, 12).click()
+  await settled(page)
+  await page.reload()
+  await settled(page)
+  await page.goBack()
+  await expect(rowLink(page, 12)).toBeFocused()
+})
+
+test('focus waits for the account, unless the reader acts first', async ({ page }) => {
+  await open(page, '/accounts')
+  const cases: { id: number; acts?: () => Promise<void>; focused: Locator | null }[] = [
+    { id: 11, focused: heading(page) },
+    { id: 12, acts: () => page.keyboard.press('Shift'), focused: null },
+    { id: 14, acts: () => navTab(page, 'Transactions').focus(), focused: navTab(page, 'Transactions') },
+  ]
+  for (const { id, acts, focused } of cases) {
+    let answer = (): void => undefined
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**/api/v1/accounts/${id}`, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await rowLink(page, id).click()
+    await expect(page.getByTestId('account-loading')).toBeVisible()
+    await acts?.()
+    answer()
+    await expect(page.getByTestId('account-detail-title')).toBeVisible()
+    await settled(page)
+    if (focused) await expect(focused).toBeFocused()
+    else expect(await page.evaluate(() => document.activeElement?.tagName), 'the heading left alone').toBe('BODY')
+    await navTab(page, 'Accounts').click()
+    await expect(heading(page)).toHaveText('Accounts')
+    await settled(page)
+  }
+})

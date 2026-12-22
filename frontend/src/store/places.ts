@@ -9,9 +9,10 @@ import { recall, remember, viewKey } from './visitCache'
 
 /** How long a saved position is waited for while the page is still shorter than it. */
 const SETTLE_MS = 10_000
-const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-/** The pages a navigation tab leads to. */
-const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
+/** What counts as the reader acting. */
+export const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+/** The pages a navigation tab leads to, in the bar's order: pages slide by it (STU-972). */
+export const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -151,7 +152,9 @@ export function keepPlaces(router: AnyRouter): void {
     }
   })
 
-  router.subscribe('onResolved', () => {
+  // `onLoad` comes as the new page is put on screen; on a slow device `onResolved` can be a frame later, which would show
+  // the page out of its place first.
+  router.subscribe('onLoad', () => {
     if (target === undefined) return
     cancel = scrollWhenRendered(target)
     target = undefined

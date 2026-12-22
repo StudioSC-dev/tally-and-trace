@@ -44,7 +44,7 @@ export function Layout() {
                 in standalone mode swallows. pb-20 sm:pb-8 clears the fixed bottom tab bar; --toast-room
                  (Toast.tsx, STU-629) lifts the bottom padding over the toast stack. */}
             <main id="main-content" tabIndex={-1} className="below-nav pb-[max(5rem,var(--toast-room,0px))] sm:pb-[max(2rem,var(--toast-room,0px))]">
-              {/* No entrance animation (no .fade-in): motion answers an action, and a page load is not one. */}
+              {/* No entrance animation (no .fade-in): a page load moves nothing. Going to another page may (store/pageMoves.ts). */}
               <div data-route-root>
                 <Outlet />
               </div>
