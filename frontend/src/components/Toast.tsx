@@ -148,13 +148,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Already on the form's page, its search and filters stay (STU-971); the row is in the To date list, and the
-  // highlight or the form decides what is in view.
-  const toForm = (to: string) => ({
-    to,
-    state: { keepScroll: true },
-    search: router.state.location.pathname === to ? ({ ...router.state.location.search, view: undefined } as never) : undefined,
-  })
+  // Already on the form's page, its search, filters and scroll stay (STU-971): the row is in the To date list, and the
+  // highlight or the form decides what is in view. From another page, the form's page is opened like any other.
+  const toForm = (to: string) => {
+    if (router.state.location.pathname !== to) return { to, search: undefined }
+    return { to, state: { keepScroll: true }, search: { ...router.state.location.search, view: undefined } as never }
+  }
 
   const items: Item[] = []
   if (info) {
