@@ -48,10 +48,11 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta
-from typing import Any, Literal, Mapping, Optional, Sequence
+from typing import Annotated, Any, Literal, Mapping, Optional, Sequence
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, WithJsonSchema
+from pydantic_core.core_schema import union_schema
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -99,7 +100,19 @@ class ChangeOutcome(BaseModel):
     when it was never edited)."""
     outcome: Literal["saved", "deleted"]
     id: int
-    updated_at: Optional[datetime]
+    # Apple's Swift generator drops a property written ``anyOf: [X, null]``, Pydantic's form.
+    updated_at: Annotated[Optional[datetime], WithJsonSchema(
+        {"type": ["string", "null"], "format": "date-time", "title": "Updated At"})]
+
+
+class OrOutcome:
+    """``Annotated[Reply, OrOutcome()]``: the route's own reply, shown in OpenAPI as that or
+    a ``ChangeOutcome``. Only the description: it validates and serialises as ``Reply``."""
+
+    def __get_pydantic_json_schema__(self, core_schema, handler):
+        # As a union's member it is named in the components; given alone it is written inline.
+        outcome = handler(union_schema([TypeAdapter(ChangeOutcome).core_schema]))
+        return {"oneOf": [handler(core_schema), outcome]}
 
 
 class IdempotentReplay(Exception):

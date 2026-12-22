@@ -9,8 +9,8 @@ from app.core import locking
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
 from app.core.idempotency import (
-    ChangeOutcome, Idempotency, finish, finish_change, idempotency_change, idempotency_deferred,
-    require_version,
+    ChangeOutcome, Idempotency, OrOutcome, finish, finish_change, idempotency_change,
+    idempotency_deferred, require_version,
 )
 from app.core.access import (
     VIEW_ROLES,
@@ -35,6 +35,7 @@ from app.core.tags import (
 from app.models.transaction import Transaction, TransactionType, pending_face, transfer_sides
 from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
+    TransactionDeleted,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
 from app.core.stale_copy import next_version, refuse_stale_copy
@@ -1571,7 +1572,7 @@ def _locked_for_edit(db: Session, current_user: User, transaction_id: int) -> Tr
     return db_transaction
 
 
-@router.put("/{transaction_id}", response_model=TransactionOut)
+@router.put("/{transaction_id}", response_model=Annotated[TransactionOut, OrOutcome()])
 def update_transaction(
     transaction_id: int,
     transaction_update: TransactionUpdate,
@@ -1964,7 +1965,8 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
         replace_own_tags(db, Transaction, db_transaction.id, current_user, tag_ids)
     return db_transaction
 
-@router.delete("/{transaction_id}")
+@router.delete("/{transaction_id}",
+               responses={200: {"model": Annotated[TransactionDeleted, OrOutcome()]}})
 def delete_transaction(
     transaction_id: int,
     expected_updated_at: Annotated[Optional[Union[Literal["null"], datetime]], Query(

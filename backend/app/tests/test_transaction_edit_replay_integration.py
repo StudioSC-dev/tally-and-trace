@@ -476,3 +476,39 @@ def test_failed_mutation_leaves_key_reusable(world, sw, monkeypatch, uploads, me
     version = r.json()["updated_at"] if method == "edit" else current
     _short(send(current), "saved" if method == "edit" else "deleted", txn, version)
     assert world.state() == after
+
+
+# --- the API description ----------------------------------------------------------------------
+
+def test_openapi_describes_both_replies():
+    """Each route's 200 is its own first reply or the short answer, told apart."""
+    from app.main import app
+
+    spec = app.openapi()
+    models, item = spec["components"]["schemas"], spec["paths"][API + "/transactions/{transaction_id}"]
+
+    def ref(name):
+        return {"$ref": f"#/components/schemas/{name}"}
+
+    def success(method):
+        schema = dict(item[method]["responses"]["200"]["content"]["application/json"]["schema"])
+        schema.pop("title", None)
+        return schema
+
+    first = success("get")  # the entry in whichever view the caller has, as GET describes it
+    assert first["oneOf"] == [ref("TransactionResponse"), ref("SharedFullTransaction"),
+                              ref("LimitedTransaction")]
+    assert success("put") == {"oneOf": [first, ref("ChangeOutcome")]}
+    assert success("delete") == {"oneOf": [ref("TransactionDeleted"), ref("ChangeOutcome")]}
+
+    deleted, outcome = models["TransactionDeleted"], models["ChangeOutcome"]
+    assert set(deleted["properties"]) == set(deleted["required"]) == {"message"}
+    assert deleted["properties"]["message"]["type"] == "string"
+    fields = outcome["properties"]
+    assert set(fields) == set(outcome["required"]) == {"outcome", "id", "updated_at"}
+    assert fields["outcome"]["enum"] == ["saved", "deleted"]
+    assert fields["id"]["type"] == "integer"
+    # Not ``anyOf: [X, null]``, which Apple's Swift generator drops.
+    assert (fields["updated_at"]["type"], fields["updated_at"]["format"]) == (
+        ["string", "null"], "date-time")
+    assert "anyOf" not in fields["updated_at"]
