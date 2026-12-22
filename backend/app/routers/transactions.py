@@ -34,7 +34,7 @@ from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
-from app.core.stale_copy import refuse_stale_copy
+from app.core.stale_copy import next_version, refuse_stale_copy
 from app.core.redaction import (
     FULL, Redactor, displayed_description_criterion, full_view_criterion,
     serialize_entry, serialize_transaction, serialize_transactions,
@@ -1865,7 +1865,7 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
         db_transaction.transfer_from_account_id = None
         db_transaction.transfer_to_account_id = None
     
-    db_transaction.updated_at = utc_now()
+    db_transaction.updated_at = next_version(db_transaction.updated_at)
     db_transaction.transfer_fee = db_transaction.transfer_fee or 0.0
     
     primary_account: Optional[Account] = None

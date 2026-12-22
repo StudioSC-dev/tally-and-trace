@@ -583,12 +583,13 @@ def test_reply_has_its_own_version(world, sw, monkeypatch, after):
     txn = _debit(world, a, sw["joint"])
     version = _touch(world, a, txn)
     real = Session.commit
-    later = []
+    later, saved = [], []
 
     def commit(self):
         real(self)
         if not later:
             later.append(None)
+            saved.append(world.stored(txn)["updated_at"])  # before the other request runs
             later[0] = (world.edit(b, txn, amount=300) if after == "edit"
                         else world.delete(b, txn))
 
@@ -598,6 +599,7 @@ def test_reply_has_its_own_version(world, sw, monkeypatch, after):
     assert later[0].status_code == 200, later[0].text
     assert first.status_code == 200, first.text
     assert first.json()["amount"] == 100
+    assert _utc(first.json()["updated_at"]) == saved[0]
     if after == "delete":
         assert world.stored(txn) is None
         return
@@ -606,6 +608,75 @@ def test_reply_has_its_own_version(world, sw, monkeypatch, after):
     # So the first caller's copy is stale, and says so.
     _stale(world.edit(a, txn, first.json()["updated_at"], amount=120))
     assert world.edit(a, txn, later[0].json()["updated_at"], amount=120).status_code == 200
+
+
+def _clock(m, when):
+    """Fix the clock an edit takes its version from (not the database's own)."""
+    for module in ("app.routers.transactions", "app.core.stale_copy"):
+        m.setattr(f"{module}.utc_now", lambda: when, raising=False)
+
+
+@pytest.fixture
+def ahead(world, sw):
+    """A row whose version is later than the server's clock and the database's."""
+    txn = _debit(world, sw["a"], sw["joint"])
+    _touch(world, sw["a"], txn)
+    world.sql("UPDATE transactions SET updated_at = now() + interval '1 hour' WHERE id = :t",
+              t=txn)
+    return txn, world.stored(txn)["updated_at"]
+
+
+@pytest.mark.parametrize("behind", [timedelta(0), timedelta(microseconds=1), timedelta(hours=1)],
+                         ids=["at the stored time", "just behind", "an hour behind"])
+def test_an_edit_always_moves_the_version_forward(world, sw, monkeypatch, ahead, behind):
+    a, b = sw["a"], sw["b"]
+    txn, stored = ahead
+    version = stored.isoformat()
+    with monkeypatch.context() as m:
+        _clock(m, stored - behind)
+        first = world.edit(a, txn, version, amount=100)
+        assert first.status_code == 200, first.text
+        _stale(world.edit(b, txn, version, amount=300))
+        assert _utc(first.json()["updated_at"]) == stored + timedelta(microseconds=1)
+        # Nor does a later edit come back to a version already handed out.
+        _clock(m, stored)
+        second = world.edit(a, txn, first.json()["updated_at"], amount=200)
+        assert second.status_code == 200, second.text
+        for action in ("edit", "delete", "repeat"):
+            for old in (version, first.json()["updated_at"]):
+                _stale(world.send(action, a, txn, old))
+    row = world.stored(txn)
+    assert (row["amount"], row["updated_at"]) == (
+        Decimal("200.00"), stored + timedelta(microseconds=2))
+
+
+def test_an_old_version_never_becomes_current_again(world, sw, monkeypatch, ahead):
+    """A clock that steps back and then recovers: the first copy stays stale."""
+    a, b = sw["a"], sw["b"]
+    txn, stored = ahead
+    with monkeypatch.context() as m:
+        _clock(m, stored - timedelta(hours=1))
+        assert world.edit(a, txn, stored.isoformat(), amount=100).status_code == 200
+        _clock(m, stored)
+        assert world.edit(a, txn, amount=200).status_code == 200
+        _stale(world.edit(b, txn, stored.isoformat(), amount=300))
+    assert world.stored(txn)["amount"] == Decimal("200.00")
+
+
+@pytest.mark.parametrize("behind", [timedelta(0), timedelta(hours=1)])
+def test_make_repeat_moves_the_version_forward(world, sw, monkeypatch, ahead, behind):
+    """Its link is a second write to the row, which must not put an older time back."""
+    a = sw["a"]
+    txn, stored = ahead
+    with monkeypatch.context() as m:
+        _clock(m, stored - behind)
+        r = world.repeat(a, txn, stored.isoformat(), amount=90)
+        assert r.status_code == 201, r.text
+        saved = _utc(r.json()["transaction"]["updated_at"])
+        assert saved == world.stored(txn)["updated_at"] and saved > stored
+        _stale(world.repeat(a, txn, stored.isoformat(), amount=95))
+        _stale(world.edit(a, txn, stored.isoformat(), amount=95))
+        assert world.edit(a, txn, saved.isoformat(), amount=95).status_code == 200
 
 
 # --- AC7: Make repeat -------------------------------------------------------------------------

@@ -25,7 +25,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core import locking
-from app.core.stale_copy import refuse_stale_copy
+from app.core.stale_copy import next_version, refuse_stale_copy
 from app.core.time import manila_today
 from app.models.account import Account
 from app.models.budget_entry import BudgetEntry, BudgetEntryType
@@ -295,6 +295,9 @@ def make_repeat(db: Session, actor: User, txn: Transaction, edits: RepeatEdits,
     account = db.get(Account, txn.account_id)
     entry = add_budget_entry(db, actor, _entry_in(_source_from_row(db, txn, actor), repeat))
     _link_first_occurrence(db, entry, txn, account)
+    # A second write to the row: left to the column's default, it would save the
+    # database transaction's start time, which can be older than the version just set.
+    txn.updated_at = next_version(txn.updated_at)
     # The links and the schedule are read by query; the session does not autoflush.
     db.flush()
     if repeat.settlement == "autopay":

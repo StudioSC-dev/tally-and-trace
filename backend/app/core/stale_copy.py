@@ -8,10 +8,12 @@ empty. Anything else is a 409 whose ``detail`` is ``{"code": "stale_copy", "mess
 Check the row once it is locked, and after the caller's permission checks: someone who
 may not make the change learns nothing about the row's version.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException
+
+from app.core.time import utc_now
 
 STALE_COPY = "stale_copy"
 STALE_COPY_MESSAGE = "This transaction changed since you opened it; reload it and try again"
@@ -20,6 +22,13 @@ STALE_COPY_MESSAGE = "This transaction changed since you opened it; reload it an
 def _aware(value: Optional[datetime]) -> Optional[datetime]:
     """A naive time read as UTC. Never converted: a time near year 1 or 9999 would overflow."""
     return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+
+
+def next_version(stored: Optional[datetime]) -> datetime:
+    """The ``updated_at`` a write to the locked row saves: now, or a microsecond past the
+    ``stored`` one when the clock is not later, so no version is ever handed out twice."""
+    now = utc_now()
+    return now if stored is None else max(now, _aware(stored) + timedelta(microseconds=1))
 
 
 def refuse_stale_copy(expected: Optional[datetime], stored: Optional[datetime]) -> None:
