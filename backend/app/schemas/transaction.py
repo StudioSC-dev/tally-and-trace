@@ -279,6 +279,11 @@ TransactionOut = Annotated[
 ]
 
 
+class TransactionDeleted(BaseModel):
+    """What a delete replies (documentation only: the route returns the dict itself)."""
+    message: str
+
+
 class TransactionListResponse(BaseModel):
     items: List[TransactionOut]
     total: int
