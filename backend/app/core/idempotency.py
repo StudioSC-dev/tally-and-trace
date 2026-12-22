@@ -33,15 +33,25 @@ How it works (one dependency, ``idempotency``, and one call, ``finish``):
 
 ``OUTBOX_ENDPOINTS`` lists every route the frontend's save outbox (PERF-10) sends
 with a key; a test fails when one of them lacks the ``idempotency`` dependency.
+
+Edits and deletes (STU-965, ``KEYED_CHANGES``) take a key too, by the same row and the
+same rules, with these differences:
+
+- A key must come with ``expected_updated_at`` (``require_version``), so once the key is
+  gone the version check (core/stale_copy.py) still refuses the repeat.
+- ``idempotency_change`` also matches the version in the address, where a delete sends it.
+- The first reply is the route's own. ``finish_change`` stores only a ``ChangeOutcome``,
+  which is what a repeat gets: no amount, name or account, so nothing stored can show a
+  caller more than they may see by then.
 """
 import hashlib
 import json
 import uuid
-from datetime import timedelta
-from typing import Any, Mapping, Optional
+from datetime import datetime, timedelta
+from typing import Any, Literal, Mapping, Optional, Sequence
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -59,7 +69,7 @@ REPLAY_FORMAT = 1
 LEGACY_KEY_MESSAGE = "Request key format is no longer supported; resend with a new key"
 
 # (method, route path under /api/v1, as declared). The outbox's create paths and the Due card's
-# record action; PUT updates are idempotent by body and DELETE by outcome, so they are not here.
+# record action. It sends its edits and deletes without a key, so they are not here.
 OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/transactions/"),
     ("POST", "/transactions/repeating"),
@@ -73,6 +83,23 @@ OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/budget-entries/{entry_id}/materialize"),
     ("POST", "/budget-entries/{entry_id}/materialize-due"),
 )
+# The edits and deletes that take a key (STU-965): a repeat gets a ``ChangeOutcome``.
+KEYED_CHANGES: tuple[tuple[str, str], ...] = (
+    ("PUT", "/transactions/{transaction_id}"),
+    ("DELETE", "/transactions/{transaction_id}"),
+)
+VERSION_FIELD = "expected_updated_at"
+VERSION_NEEDED_MESSAGE = f"An Idempotency-Key on an edit or delete needs {VERSION_FIELD}"
+
+
+class ChangeOutcome(BaseModel):
+    """What a repeated edit or delete is told (STU-965), and all that is stored of it.
+
+    ``updated_at`` is the version the edit saved, or the deleted row's last one (null
+    when it was never edited)."""
+    outcome: Literal["saved", "deleted"]
+    id: int
+    updated_at: Optional[datetime]
 
 
 class IdempotentReplay(Exception):
@@ -132,8 +159,13 @@ def _canonical(body: bytes) -> str:
         return body.decode("utf-8", "replace")
 
 
-def request_hash(body: bytes) -> str:
-    return hashlib.sha256(_canonical(body).encode()).hexdigest()
+def request_hash(body: bytes, versions: Sequence[str] = ()) -> str:
+    """The request's content: its body, and the versions its address names, if any (as
+    sent). Without one it is the body's hash alone, as every stored create has it."""
+    content = _canonical(body)
+    if versions:
+        content = json.dumps([content, list(versions)])
+    return hashlib.sha256(content.encode()).hexdigest()
 
 
 def _encode(payload: Any) -> bytes:
@@ -152,8 +184,9 @@ async def _raw_body(request: Request) -> bytes:
 
 
 def _take(request: Request, body: bytes, db: Session, current_user: User,
-          idempotency_key: Optional[str]) -> Idempotency | _Stored:
-    """The held key (or none), or the stored answer the key already has."""
+          idempotency_key: Optional[str], versions: Sequence[str] = ()) -> Idempotency | _Stored:
+    """The held key (or none), or the stored answer the key already has. ``versions`` are
+    those in the request's address, part of what a repeat must match."""
     if idempotency_key is None:
         return Idempotency()
     try:
@@ -161,7 +194,7 @@ def _take(request: Request, body: bytes, db: Session, current_user: User,
     except ValueError:
         raise HTTPException(status_code=422, detail="Idempotency-Key must be a UUID")
     route = f"{request.method} {request.url.path}"
-    digest = request_hash(body)
+    digest = request_hash(body, versions)
     taken = db.execute(
         pg_insert(IdempotencyKey)
         .values(user_id=current_user.id, key=key, route=route, request_hash=digest)
@@ -178,7 +211,7 @@ def _take(request: Request, body: bytes, db: Session, current_user: User,
         .where(IdempotencyKey.user_id == current_user.id, IdempotencyKey.key == key)
     ).first()
     if row is None:  # purged between the two statements: take it as new
-        return _take(request, body, db, current_user, idempotency_key)
+        return _take(request, body, db, current_user, idempotency_key, versions)
     if row.route != route or row.request_hash != digest:
         raise HTTPException(
             status_code=422,
@@ -216,11 +249,38 @@ def idempotency_deferred(
     """``idempotency``, but a stored answer is handed over as ``replay`` (no key held)
     for the handler to return after its access check (STU-829), with its stored body
     and replay metadata (STU-832)."""
-    taken = _take(request, body, db, current_user, idempotency_key)
+    return _deferred(_take(request, body, db, current_user, idempotency_key))
+
+
+def idempotency_change(
+    request: Request,
+    body: bytes = Depends(_raw_body),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idempotency_key: Optional[str] = Header(
+        None, alias="Idempotency-Key",
+        description="A UUID the client makes once per edit or delete and repeats on every "
+                    "retry. Needs expected_updated_at (422 without it). A repeat changes "
+                    "nothing and gets only outcome (saved or deleted), id and updated_at."),
+) -> Idempotency:
+    """``idempotency_deferred`` for an edit or delete (STU-965): the version in the
+    address is matched with the body. The handler calls ``require_version`` first."""
+    return _deferred(_take(request, body, db, current_user, idempotency_key,
+                           request.query_params.getlist(VERSION_FIELD)))
+
+
+def _deferred(taken: Idempotency | _Stored) -> Idempotency:
     if isinstance(taken, _Stored):
         return Idempotency(replay=taken.response(), stored=taken.payload,
                            replay_meta=taken.meta)
     return taken
+
+
+def require_version(idem: Any, sent: bool) -> None:
+    """422 when an edit or delete holds a key but ``sent`` no version (null is one).
+    Call it before reading the row, so the refusal says nothing about it."""
+    if isinstance(idem, Idempotency) and idem.active and not sent:
+        raise HTTPException(status_code=422, detail=VERSION_NEEDED_MESSAGE)
 
 
 def finish(
@@ -253,6 +313,24 @@ def finish(
     adapter = TypeAdapter(model)
     stored = adapter.dump_python(adapter.validate_python(payload), mode="json", by_alias=True)
     stored = json.loads(_encode(stored))  # what the column will hold, so both answers match
+    _commit_answer(idem, db, stored, status_code=status_code, headers=headers, meta=meta)
+    return _response(status_code, stored, headers)
+
+
+def finish_change(idem: Any, db: Session, outcome: ChangeOutcome) -> None:
+    """Commit an edit or delete (STU-965), storing only ``outcome`` when the request holds
+    a key. Call it where the handler used to ``db.commit()``; the handler then sends its
+    own reply, the same with a key as without one."""
+    if not isinstance(idem, Idempotency) or not idem.active:
+        db.commit()
+        return
+    _commit_answer(idem, db, outcome.model_dump(mode="json"))
+
+
+def _commit_answer(idem: Idempotency, db: Session, stored: Any, *, status_code: int = 200,
+                   headers: Optional[Mapping[str, str]] = None,
+                   meta: Optional[Mapping[str, Any]] = None) -> None:
+    """Store the answer on the key's row and commit it with the change it answers for."""
     result = db.execute(
         update(IdempotencyKey)
         .where(IdempotencyKey.user_id == idem.user_id, IdempotencyKey.key == idem.key,
@@ -262,11 +340,10 @@ def finish(
                 replay_meta={"format": REPLAY_FORMAT, **(meta or {})})
     )
     if result.rowcount != 1:
-        # The handler rolled the key's row away: committing would leave an unguarded create.
+        # The handler rolled the key's row away: committing would leave an unguarded change.
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not store the idempotency key")
     db.commit()
-    return _response(status_code, stored, headers)
 
 
 def purge_expired(db: Session, now_cutoff=None) -> int:

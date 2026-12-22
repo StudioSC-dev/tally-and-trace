@@ -8,7 +8,10 @@ from app.core.conditional import conditional_get
 from app.core import locking
 from app.core.database import get_db
 from app.core.auth import get_current_active_user
-from app.core.idempotency import Idempotency, finish, idempotency_deferred
+from app.core.idempotency import (
+    ChangeOutcome, Idempotency, finish, finish_change, idempotency_change, idempotency_deferred,
+    require_version,
+)
 from app.core.access import (
     VIEW_ROLES,
     RecordAccess,
@@ -1569,7 +1572,13 @@ def _locked_for_edit(db: Session, current_user: User, transaction_id: int) -> Tr
 
 
 @router.put("/{transaction_id}", response_model=TransactionOut)
-def update_transaction(transaction_id: int, transaction_update: TransactionUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)):
+def update_transaction(
+    transaction_id: int,
+    transaction_update: TransactionUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency_change),
+):
     """Update an existing transaction and recalculate account balance.
 
     The write rule: the caller and the row's creator both keep an edit role on
@@ -1601,7 +1610,16 @@ def update_transaction(transaction_id: int, transaction_update: TransactionUpdat
     ``stale_copy`` and changes nothing (``core/stale_copy.py``). The reply is
     built before the commit, so its ``updated_at`` is the version this edit
     saved, whatever another request saves next.
+
+    With an ``Idempotency-Key``, which needs ``expected_updated_at``, the same request
+    again changes nothing and returns only ``{outcome: "saved", id, updated_at}``, the
+    version this edit saved (``core/idempotency.py``, STU-965), while the caller can
+    still read the row (404 otherwise).
     """
+    require_version(idem, "expected_updated_at" in transaction_update.model_fields_set)
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        get_record_or_404(db, Transaction, transaction_id, current_user, "Transaction not found")
+        return idem.replay
     db_transaction = _locked_for_edit(db, current_user, transaction_id)
     old_receipt = db_transaction.receipt_url
     db_transaction = apply_transaction_update(db, current_user, db_transaction,
@@ -1610,7 +1628,8 @@ def update_transaction(transaction_id: int, transaction_update: TransactionUpdat
     db.refresh(db_transaction)
     new_receipt = db_transaction.receipt_url
     reply = serialize_transaction(db, current_user, db_transaction)
-    db.commit()
+    finish_change(idem, db, ChangeOutcome(outcome="saved", id=transaction_id,
+                                          updated_at=db_transaction.updated_at))
     # Only once the edit is committed: a rolled-back edit keeps its file.
     if new_receipt != old_receipt:
         remove_stored_receipt(transaction_id, old_receipt)
@@ -1954,6 +1973,7 @@ def delete_transaction(
                     "changed since is a 409 stale_copy. Left out, nothing is checked")] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency_change),
 ):
     """Delete a transaction and update account balance.
 
@@ -1962,7 +1982,15 @@ def delete_transaction(
     balance). Anything else is reported as not found. With
     ``expected_updated_at``, a delete made from an old copy is a 409
     ``stale_copy`` and changes nothing (``core/stale_copy.py``).
+
+    With an ``Idempotency-Key``, which needs ``expected_updated_at``, the same request
+    again returns only ``{outcome: "deleted", id, updated_at}``, the row's last version
+    (``core/idempotency.py``, STU-965). The row is gone, so there is no access left to
+    check: the answer says nothing the caller did not send or read before.
     """
+    require_version(idem, expected_updated_at is not None)
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        return idem.replay
     db_transaction = get_record_or_404(db, Transaction, transaction_id, current_user,
                                        "Transaction not found")
     # The owner's budget lock first, then the row (FOR UPDATE, as the DELETE needs),
@@ -2015,11 +2043,13 @@ def delete_transaction(
         account_id=db_transaction.account_id)
     old_transaction_date = db_transaction.transaction_date
     old_receipt = db_transaction.receipt_url
+    outcome = ChangeOutcome(outcome="deleted", id=transaction_id,
+                            updated_at=db_transaction.updated_at)
     db.delete(db_transaction)
     db.flush()
     for allocation in _lock_allocations(db, counted):
         _recompute_budget_total(db, allocation, [old_transaction_date])
-    db.commit()
+    finish_change(idem, db, outcome)
     # Only once the row is gone for good: a rolled-back delete keeps its file.
     remove_stored_receipt(transaction_id, old_receipt)
     return {"message": "Transaction deleted successfully"}
