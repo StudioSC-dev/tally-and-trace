@@ -37,16 +37,23 @@ interface Recorder {
   moves: Move[]
   /** Addresses whose new page was first drawn with no move running. */
   still: string[]
+  /** Addresses for which the page being left was scrolled, while it was still the one on screen. */
+  jumped: string[]
 }
 type WithRecorder = Window & { __pages: Recorder }
 
 /** Runs in the page before its own scripts: records each script animation once, on the first frame it is drawn. */
 function record(): void {
-  const recorder: Recorder = { moves: [], still: [] }
+  const recorder: Recorder = { moves: [], still: [], jumped: [] }
   ;(window as unknown as WithRecorder).__pages = recorder
   const seen = new WeakSet<Animation>()
   let shown: Element | null | undefined
   let path = ''
+  const scroll = window.scrollTo.bind(window)
+  window.scrollTo = (...args: unknown[]) => {
+    if (path && location.pathname !== path && document.querySelector('[data-route-root] > *') === shown) recorder.jumped.push(location.pathname)
+    ;(scroll as (...given: unknown[]) => void)(...args)
+  }
   const tick = (): void => {
     const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition))
     for (const animation of running) {
@@ -80,7 +87,7 @@ function record(): void {
 const moves = (page: Page): Promise<Recorder> =>
   page.evaluate(() => {
     const recorder = (window as unknown as WithRecorder).__pages
-    return { moves: recorder.moves.splice(0), still: recorder.still.splice(0) }
+    return { moves: recorder.moves.splice(0), still: recorder.still.splice(0), jumped: recorder.jumped.splice(0) }
   })
 
 async function settled(page: Page): Promise<void> {
@@ -140,7 +147,7 @@ const started = (page: Page): Promise<void> =>
 async function expectSlide(page: Page, from: 'left' | 'right', top?: number): Promise<void> {
   await started(page)
   await expectSettled(page)
-  const { moves: ran, still } = await moves(page)
+  const { moves: ran, still, jumped } = await moves(page)
   expect(ran, 'one move').toHaveLength(1)
   const [slide] = ran
   expect(slide.on).toBe('page')
@@ -151,6 +158,7 @@ async function expectSlide(page: Page, from: 'left' | 'right', top?: number): Pr
   else expect(start).toBeLessThan(0)
   expect(slide.to.transform).toBe('none')
   expect(still, 'the page is never drawn before it moves').toEqual([])
+  expect(jumped, 'the page being left stays where it was').toEqual([])
   if (top !== undefined) expect(slide.scrollY, 'in its place before it moves').toBe(top)
 }
 
@@ -176,7 +184,7 @@ const near = (a: Rect, b: Rect): void => {
 async function expectBox(page: Page, direction: 'grows' | 'shrinks', row: Rect): Promise<void> {
   await started(page)
   await expectSettled(page)
-  const { moves: ran, still } = await moves(page)
+  const { moves: ran, still, jumped } = await moves(page)
   const boxes = ran.filter((m) => m.on === 'box')
   expect(boxes, 'one box').toHaveLength(1)
   expect(ran.filter((m) => m.on !== 'box' && (m.from.transform ?? m.to.transform)), 'the page itself does not slide').toEqual([])
@@ -190,6 +198,7 @@ async function expectBox(page: Page, direction: 'grows' | 'shrinks', row: Rect):
   near(covered(box, small.transform), row)
   expect(box.box.height, 'as tall as the window').toBe(page.viewportSize()?.height)
   expect(still, 'the page is never drawn before it moves').toEqual([])
+  expect(jumped, 'the page being left stays where it was').toEqual([])
 }
 
 const navTab = (page: Page, name: string): Locator =>
@@ -376,6 +385,17 @@ test('direct link just appears', async ({ page }) => {
   await expectBox(page, 'grows', await openFromRow(page))
   await page.reload()
   await expectNoMove(page, ACCOUNT_PATH)
+})
+
+test('from a scrolled list it grows from where the row was', async ({ page }) => {
+  await open(page, '/accounts')
+  const link = rowLink(page)
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  expect(await scrollY(page)).toBeGreaterThan(100)
+  const before = await rowRect(page)
+  await link.click()
+  await expectBox(page, 'grows', before)
+  expect(await scrollY(page), 'the account opens at its top').toBe(0)
 })
 
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
