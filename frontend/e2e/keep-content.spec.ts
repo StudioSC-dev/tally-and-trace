@@ -510,11 +510,51 @@ test.describe('switching resources keeps the previous figures out', () => {
 
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Refuses or fails every call to `path` with `status` until a retry button is pressed (`pressRetry`). The app also
+ * reads again by itself (a section mounting on a failed read, a focus), and none of those reads may end the failure.
+ */
+async function failUntilPressed(page: Page, path: string, status: number): Promise<void> {
+  await page.route(onPath(path), async (route: Route) => {
+    if (await page.evaluate(() => document.documentElement.dataset.retryPressed === 'true')) return route.fallback()
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ detail: 'Made-up refusal' }) })
+  })
+}
+
+/** Presses a retry button, noting the press in the page before the app's own handler runs. */
+async function pressRetry(button: Locator, options?: { timeout: number }): Promise<void> {
+  const page = button.page()
+  // Lets the page's own reads finish first. It has no effect on a page that has already been quiet once.
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() =>
+    document.addEventListener(
+      'click',
+      (event) => {
+        const pressed = event.target instanceof Element ? event.target.closest('button') : null
+        if (/^(Try again|Retry)$/.test(pressed?.textContent?.trim() ?? '')) document.documentElement.dataset.retryPressed = 'true'
+      },
+      { capture: true },
+    ),
+  )
+  await button.click(options)
+}
+
+/**
+ * Changes the store without touching any read, so every query is rendered a second time while a retry is out.
+ * RTK Query's flags differ between a refetch's first render and the next one. The render is done on return.
+ */
+async function renderAgain(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+  })
+}
+
 /** Presses every Try again on the page until none is left. */
 async function tryAgain(page: Page): Promise<void> {
   await expect
     .poll(async () => {
-      if ((await retryButtons(page).count()) > 0) await retryButtons(page).first().click({ timeout: 1000 }).catch(() => undefined)
+      if ((await retryButtons(page).count()) > 0) await pressRetry(retryButtons(page).first(), { timeout: 1000 }).catch(() => undefined)
       return retryButtons(page).count()
     })
     .toBe(0)
@@ -545,7 +585,8 @@ test.describe('failed refresh keeps figures', () => {
     test(covered.name, async ({ page }) => {
       await open(page)
       await visitAndLeave(page, covered)
-      const failing = await fail(page, covered.feed, 500)
+      const held = await hold(page, covered.feed)
+      await failUntilPressed(page, covered.feed, 500)
       await go(page, covered.path)
       const retry = retryButtons(page).first()
       await expect(retry).toBeVisible()
@@ -553,15 +594,17 @@ test.describe('failed refresh keeps figures', () => {
 
       const value = NEW_VALUES[covered.name]!
       const replaced = page.getByText(value.shows ?? value.to).filter({ visible: true }).first()
-      failing.mend()
-      const held = await hold(page, covered.feed)
       await addRoutes(page, [changed(covered.feed, value.from, value.to)])
       // Two sections can share the feed (Transactions' list and its Due rows), each with its own button.
       await page.waitForLoadState('networkidle')
       const buttons = await retryButtons(page).count()
-      for (let i = 0; i < buttons; i++) await retryButtons(page).nth(i).click()
+      expect(held.calls(), 'nothing gets past the failure before the press').toHaveLength(0)
+      for (let i = 0; i < buttons; i++) await pressRetry(retryButtons(page).nth(i))
       await expect.poll(() => held.calls().length, 'Try again asks the server').toBeGreaterThan(0)
-      // Still on screen with the notice while the reply is out.
+      // Still on screen with the notice while the reply is out, however often the page renders meanwhile.
+      // Try again shows busy while its read is out. The lists' own Retry alerts have no busy state.
+      for (const button of await page.getByRole('button', { name: 'Try again', exact: true }).all()) await expect(button).toBeDisabled()
+      await renderAgain(page)
       await expect(retryButtons(page)).toHaveCount(buttons)
       await expect(covered.figures(page)).toBeVisible()
       await expect(replaced).toHaveCount(0)
@@ -706,14 +749,13 @@ test.describe('failed first load says so', () => {
   for (const covered of PAGES) {
     test(covered.name, async ({ page }) => {
       await open(page)
-      const failing = await fail(page, covered.feed, 500)
+      await failUntilPressed(page, covered.feed, 500)
       await page.goto(covered.path)
       await expect(retryButtons(page).first()).toBeVisible({ timeout: READY_MS })
       await expect(covered.figures(page)).toHaveCount(0)
       // The rest of the page shows.
       await expect(page.locator('nav').first()).toBeVisible()
       if (covered.path === '/') await expect(page.getByTestId('period-income')).toBeVisible()
-      failing.mend()
       await tryAgain(page)
       await expect(covered.figures(page)).toBeVisible()
     })
@@ -722,28 +764,45 @@ test.describe('failed first load says so', () => {
 
 test('the Due section whose first load fails offers its own retry', async ({ page }) => {
   await open(page)
-  const failing = await fail(page, '/dashboard/due', 500)
+  await failUntilPressed(page, '/dashboard/due', 500)
   await page.goto('/transactions')
   await expect(page.locator('[data-transaction-id]').first()).toBeVisible({ timeout: READY_MS })
   const failed = page.getByTestId('due-load-failed')
   await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible()
   await page.getByTestId('due-section-toggle').click()
   await expect(failed).toContainText('Could not load what is due.')
-  failing.mend()
-  await failed.getByRole('button', { name: 'Try again' }).click()
+  await pressRetry(failed.getByRole('button', { name: 'Try again' }))
   await expect(failed).toHaveCount(0)
   await expect(page.getByTestId('due-subscriptions-count')).not.toHaveText('…')
 })
 
+test('the Due section keeps its notice until a retry works', async ({ page }) => {
+  await open(page)
+  const due = PAGES.find((p) => p.name === 'Transactions')!
+  await visitAndLeave(page, due)
+  const held = await hold(page, '/dashboard/due')
+  await failUntilPressed(page, '/dashboard/due', 500)
+  await go(page, due.path)
+  const notice = page.getByTestId('refresh-notice')
+  const retry = notice.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeEnabled()
+  await pressRetry(retry)
+  await expect.poll(() => held.calls().length).toBeGreaterThan(0)
+  await expect(retry).toBeDisabled()
+  await renderAgain(page)
+  await expect(notice).toBeVisible()
+  held.release()
+  await expect(notice).toHaveCount(0)
+})
+
 test('Household views that fail on Accounts offer their own retry', async ({ page }) => {
   await open(page)
-  const failing = await fail(page, '/household/', 500)
+  await failUntilPressed(page, '/household/', 500)
   await page.goto('/accounts')
   await expect(page.getByTestId('account-card').first()).toBeVisible({ timeout: READY_MS })
   const failed = page.getByTestId('household-views-failed')
   await expect(failed).toContainText('Could not load your Households.')
-  failing.mend()
-  await failed.getByRole('button', { name: 'Try again' }).click()
+  await pressRetry(failed.getByRole('button', { name: 'Try again' }))
   await expect(page.getByTestId('household-links')).toBeVisible()
   await expect(failed).toHaveCount(0)
   await expect(page.getByTestId('account-card').first()).toBeVisible()

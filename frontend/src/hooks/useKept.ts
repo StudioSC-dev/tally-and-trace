@@ -66,8 +66,9 @@ export function useKept<T>(key: string, query: KeptSource<T>, { refusals = REFUS
     void refetch()
   }, [stale, requestId, refetch])
 
-  // RTK keeps `error` while a retry is in flight, so a notice stays up until a read works.
-  const errored = query.error !== undefined && !query.isSuccess
+  // RTK drops `error` only when a read works, so a notice stays up through a retry. Not `isSuccess` or `isError`:
+  // with data cached, `isSuccess` turns true partway through a retry, and `isError` is false as soon as one starts.
+  const errored = query.error !== undefined
   return {
     data,
     phase: data !== undefined ? 'ready' : errored && !query.isFetching ? 'error' : 'pending',

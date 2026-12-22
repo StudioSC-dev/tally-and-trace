@@ -1741,7 +1741,7 @@ export function DueAndOverdueSection({
       <RefreshNotice
         className="mx-3 my-2"
         of={[
-          { data: snapshot, failed: sourceIsError, retrying: sourceFetching, retry: refetchSource },
+          { data: snapshot, failed: sourceError !== undefined, retrying: sourceFetching, retry: refetchSource },
           upcomingTxnView,
           plansView,
         ]}
