@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { accountPickerGroups, centavosToAmount, pageWindow, queryPhase, trySplitInstallment } from '@tally-trace/shared'
+import { accountPickerGroups, centavosToAmount, pageWindow, trySplitInstallment } from '@tally-trace/shared'
 import type {
   WishlistCheckStatus,
   WishlistFreeFlowRow,
@@ -20,6 +20,10 @@ import {
   useUpdateWishlistItemMutation,
   useDeleteWishlistItemMutation,
 } from '../store/api'
+import { LoadFailed, Outline, RefreshNotice } from './Kept'
+import { useKept } from '../hooks/useKept'
+import { PageReads, useFirstRead } from '../hooks/useFirstRead'
+import { viewKey } from '../store/visitCache'
 import type { WishlistItem, WishlistItemPriority } from '../store/api'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { Button } from './Button'
@@ -151,6 +155,7 @@ export interface WishlistPanelProps {
 
 export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreateAllocationFromItem }: WishlistPanelProps) {
   const { user, isAuthenticated } = useAuth()
+  const [pageReads] = useState(() => new Set<string>())
   const defaultCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   const currencyOptions = useMemo(() => Object.keys(CURRENCY_CONFIGS) as CurrencyCode[], [])
 
@@ -159,18 +164,20 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
   const emptyForm: FormState = { name: '', estimated_cost: 0, currency: defaultCurrency, priority: 'medium', url: '', notes: '', target_date: '', account_id: 0, payment_plan: 'full', installment_months: '' }
   const [form, setForm] = useState<FormState>(emptyForm)
 
-  const wishlistQuery = useGetWishlistQuery(
-    showPurchased ? undefined : { is_purchased: false },
-    { skip: !isAuthenticated }
-  )
-  const items = wishlistQuery.data
-  const wishlistPhase = queryPhase(items, wishlistQuery, !isAuthenticated)
-  const { data: plan } = useGetWishlistPlanQuery(undefined, { skip: !isAuthenticated })
+  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
+  const wishlistArgs = showPurchased ? undefined : { is_purchased: false }
+  const wishlistView = useKept(viewKey('wishlist', wishlistArgs), useGetWishlistQuery(wishlistArgs, revalidate))
+  const items = wishlistView.data
+  const wishlistPhase = wishlistView.phase
+  const planView = useKept(viewKey('wishlist/plan'), useGetWishlistPlanQuery(undefined, revalidate))
+  const plan = planView.data
   const flowRows = plan?.net_flow ?? []
   // A critical item is an urgent need; anything else (or an answer with no priority) is a want, queued in the API's order.
   const urgentItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority === 'critical'), [plan])
   const wantItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority !== 'critical'), [plan])
-  const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 100 }, { skip: !isAuthenticated })
+  const payArgs = { is_active: true, limit: 100 }
+  const accountsView = useKept(viewKey('accounts', payArgs), useGetAccountsQuery(payArgs, revalidate))
+  const accountsPage = accountsView.data
   // The API takes any account the caller can add records to (owner, admin or editor; `can_add_transactions`, as the
   // recurring form's writable accounts), never a loan; an installment is paid from a card.
   const payAccounts = useMemo(
@@ -309,6 +316,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
   const paymentLocked = editing?.installment_entry_id != null
 
   return (
+    <PageReads.Provider value={pageReads}>
     <div className="space-y-6">
       <div className="space-y-1">
         <SectionIntro
@@ -393,15 +401,17 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
       )}
 
       {/* List */}
+      <RefreshNotice of={[wishlistView, planView, accountsView]} />
+      {planView.phase === 'error' && <LoadFailed message="Could not load the wishlist plan." onRetry={planView.retry} />}
       {wishlistPhase === 'error' ? (
         <div className="card p-6 text-center space-y-3" role="alert" data-testid="wishlist-error">
           <p className="text-sm text-danger">Could not load your wishlist.</p>
-          <Button variant="secondary" onClick={() => void wishlistQuery.refetch()} data-testid="wishlist-retry">
+          <Button variant="secondary" onClick={wishlistView.retry} data-testid="wishlist-retry">
             Retry
           </Button>
         </div>
       ) : wishlistPhase !== 'ready' || !items ? (
-        <div className="flex items-center justify-center min-h-48"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-ink" /></div>
+        <Outline label="Loading your wishlist" />
       ) : items.length === 0 ? (
         <EmptyState message="Nothing on your wishlist yet." action={{ label: 'Add your first item', onClick: onCreateOpen }} />
       ) : (
@@ -571,6 +581,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
         </div>
       )}
     </div>
+    </PageReads.Provider>
   )
 }
 
@@ -594,7 +605,11 @@ function WishlistCard({ item, accountName, error, onCreateAllocationFromItem, on
   const [showOutlook, setShowOutlook] = useState(false)
   // Asked for only where it is shown: an unpurchased item's badges and line, or the detail the user opened. A purchased
   // item makes no request until its detail is opened.
-  const { data: outlook } = useGetWishlistOutlookQuery(item.id, { skip: item.is_purchased && !showOutlook })
+  const firstRead = useFirstRead(`wishlist/outlook:${item.id}`)
+  const { data: outlook } = useKept(
+    viewKey('wishlist/outlook', item.id),
+    useGetWishlistOutlookQuery(item.id, { skip: item.is_purchased && !showOutlook, refetchOnMountOrArgChange: firstRead }),
+  )
   const isInstallment = item.payment_plan === 'installment'
   const currency = item.currency as CurrencyCode
   // The outlook's own figure when it is loaded, else the same split worked out here: no request for it.

@@ -9,6 +9,9 @@ import type { RootState } from '../store'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatSigned } from '../utils/amount'
 import { Skeleton } from './Loading'
+import { RefreshNotice } from './Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
@@ -272,18 +275,19 @@ const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
 /** The dashboard's quick balances: one tile per account, each a link to its page. Own query, so a failure stays in here. */
 export function QuickBalances() {
   const { currencyCode } = useCurrency()
-  const { data, isLoading, isError, refetch, isSuccess, isFetching, requestId, fulfilledTimeStamp } = useGetQuickBalancesQuery(undefined, {
+  const tilesQuery = useGetQuickBalancesQuery(undefined, {
+    refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
   })
+  const { isError, isSuccess, isFetching, requestId, fulfilledTimeStamp } = tilesQuery
+  const view = useKept(viewKey('quick-balances'), tilesQuery)
+  const data = view.data
   const [editing, setEditing] = useState(false)
   const store = useStore<RootState>()
   // Refetched on focus with the tiles, so a listed tile's bank and network follow an edit made elsewhere.
-  const {
-    data: accountsPage,
-    isFetching: accountsFetching,
-    requestId: accountsRequestId,
-    refetch: refetchAccounts,
-  } = useGetAccountsQuery(ACTIVE_ACCOUNTS, { refetchOnFocus: true })
+  const accountsQuery = useGetAccountsQuery(ACTIVE_ACCOUNTS, { refetchOnMountOrArgChange: true, refetchOnFocus: true })
+  const { isFetching: accountsFetching, requestId: accountsRequestId, refetch: refetchAccounts } = accountsQuery
+  const accountsPage = useKept(viewKey('accounts', ACTIVE_ACCOUNTS), accountsQuery).data
   // A focus that finds the list's read still out is skipped by the API cache, and that read may predate an edit made
   // elsewhere (STU-816): so the list is read once more when it settles. Heard in the capture phase, before the cache's
   // own focus listener, so a read in flight here is one from before this focus, never one the focus started.
@@ -352,17 +356,18 @@ export function QuickBalances() {
         )}
       </div>
       <div className="p-4 sm:p-6">
-        {isLoading ? (
+        <RefreshNotice of={[view]} className="mb-3" />
+        {view.phase === 'pending' ? (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3" aria-busy="true" data-testid="quick-balances-pending">
             <span role="status" className="sr-only">Loading balances</span>
             <Skeleton tone="strong" className="h-20" />
             <Skeleton tone="strong" className="h-20" />
             <Skeleton tone="strong" className="h-28 col-span-2 lg:col-span-1" />
           </div>
-        ) : isError || data === undefined ? (
+        ) : data === undefined ? (
           <div className="flex flex-wrap items-center gap-3" role="alert" data-testid="quick-balances-error">
             <p className="text-sm text-body">Couldn&apos;t load balances</p>
-            <Button variant="secondary" data-testid="quick-balances-retry" onClick={() => void refetch()} className={ACTION}>
+            <Button variant="secondary" data-testid="quick-balances-retry" onClick={view.retry} className={ACTION}>
               Retry
             </Button>
           </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   dayEndWire,
   dayStartWire,
@@ -7,6 +7,9 @@ import {
 } from '@tally-trace/shared'
 import type { ScheduledQuery, ScheduledRange, Transaction } from '@tally-trace/shared'
 import { useGetScheduledQuery } from '../../store/api'
+import { Outline, RefreshNotice } from '../Kept'
+import { useKept } from '../../hooks/useKept'
+import { viewKey } from '../../store/visitCache'
 import type { CurrencyCode } from '../../utils/currency'
 import { UpcomingOccurrenceRow } from './UpcomingOccurrenceRow'
 import { UpcomingTransactionRow } from './UpcomingTransactionRow'
@@ -79,8 +82,9 @@ export function ScheduledView({
     [filters, range.start, range.end, pageSize, cursor],
   )
   const result = useGetScheduledQuery(args, { refetchOnMountOrArgChange: true })
-  // The previous page's rows stay up while the next loads; an error replaces them.
-  const data = result.isError ? undefined : result.data
+  // This view's rows, kept across refreshes and returns (STU-970). Another page or range shows the outline.
+  const view = useKept(viewKey('scheduled', args), result)
+  const data = view.data
   const busy = result.isFetching
 
   // A page emptied by a post or a move (it was the last row of a later page): go back one page.
@@ -97,19 +101,25 @@ export function ScheduledView({
 
   const note = scheduledThroughNote(range)
   const pageText = data ? scheduledPageText(cursors.length, pageSize, data.items.length, data.total) : null
+  // The pager stays while another page loads: the count belongs to the range and filters.
+  const knownTotal = useRef<{ key: string; total: number }>()
+  if (data) knownTotal.current = { key: resetKey, total: data.total }
+  const total = data?.total ?? (knownTotal.current?.key === resetKey ? knownTotal.current.total : 0)
 
   return (
     <div className="space-y-4" data-testid="scheduled-view" aria-busy={busy}>
       {note !== null && (
         <p className="text-xs text-muted" data-testid="scheduled-through-note">{note}</p>
       )}
-      {result.isError && (
+      <RefreshNotice of={[view]} />
+      {view.phase === 'pending' && <Outline label="Loading scheduled transactions" />}
+      {(view.phase === 'error' || view.refused) && (
         <div className="card p-4 space-y-3" role="alert" data-testid="scheduled-error">
           <p className="text-sm text-danger">Could not load the scheduled list.</p>
           <Button
             variant="secondary"
             className={TOUCH}
-            onClick={() => void result.refetch()}
+            onClick={view.retry}
             data-testid="scheduled-retry"
           >
             Retry
@@ -163,7 +173,7 @@ export function ScheduledView({
           )}
         </ul>
       )}
-      {data !== undefined && data.total > 0 && (
+      {total > 0 && (
         <nav
           className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between"
           aria-label="Scheduled pages"

@@ -1,4 +1,5 @@
-import { LoadingLine } from '../Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../Kept'
+import { useHouseholdKept } from './useHouseholdKept'
 import { useGetHouseholdDashboardQuery } from '../../store/api'
 import { apiErrorMessage } from '../../utils/apiError'
 import { AccountRoleBadge } from '../AccountRoleBadge'
@@ -9,19 +10,25 @@ import { formatMonth, money } from './format'
 
 /** The Household's accounts with their balances, this month's lines per currency, and what is due next. */
 export function HouseholdDashboardTab({ sharerId }: { sharerId: number }) {
-  const { data, isLoading, error } = useGetHouseholdDashboardQuery(sharerId)
+  const query = useGetHouseholdDashboardQuery(sharerId, { refetchOnMountOrArgChange: true })
+  const view = useHouseholdKept(sharerId, 'household/dashboard', sharerId, query)
+  const { data } = view
 
-  if (isLoading) return <LoadingLine>Loading...</LoadingLine>
-  if (error || !data) {
-    return (
-      <p className="text-sm text-danger" role="alert">
-        {apiErrorMessage(error) || 'Could not load this Household.'}
-      </p>
+  if (!data) {
+    return view.phase === 'pending' ? (
+      <Outline label="Loading this Household" rows={5} />
+    ) : (
+      <LoadFailed
+        message={apiErrorMessage(query.error) || 'Could not load this Household.'}
+        onRetry={view.retry}
+        retrying={view.retrying}
+      />
     )
   }
 
   return (
     <div className="space-y-6" data-testid="household-dashboard">
+      <RefreshNotice of={[view]} />
       <section className="card p-4 sm:p-5 space-y-3">
         <h2 className="text-lg font-semibold text-ink">Accounts</h2>
         {data.accounts.length === 0 ? (

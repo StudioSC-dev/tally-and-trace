@@ -1,4 +1,5 @@
-import { LoadingLine } from '../Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../Kept'
+import { useHouseholdKept } from './useHouseholdKept'
 import { isLimitedEvent, upcomingItemAmount } from '@tally-trace/shared'
 import { useGetHouseholdUpcomingQuery } from '../../store/api'
 import type { UpcomingItemOrEvent } from '../../store/api'
@@ -59,17 +60,24 @@ export function UpcomingList({ items }: { items: UpcomingItemOrEvent[] }) {
 }
 
 export function HouseholdUpcomingTab({ sharerId }: { sharerId: number }) {
-  const { data, isLoading, error } = useGetHouseholdUpcomingQuery({ sharerId, days: 30 })
-  if (isLoading) return <LoadingLine>Loading...</LoadingLine>
-  if (error || !data) {
-    return (
-      <p className="text-sm text-danger" role="alert">
-        {apiErrorMessage(error) || 'Could not load what is due.'}
-      </p>
+  const args = { sharerId, days: 30 }
+  const query = useGetHouseholdUpcomingQuery(args, { refetchOnMountOrArgChange: true })
+  const view = useHouseholdKept(sharerId, 'household/upcoming', args, query)
+  const { data } = view
+  if (!data) {
+    return view.phase === 'pending' ? (
+      <Outline label="Loading what is due" />
+    ) : (
+      <LoadFailed
+        message={apiErrorMessage(query.error) || 'Could not load what is due.'}
+        onRetry={view.retry}
+        retrying={view.retrying}
+      />
     )
   }
   return (
     <section className="card p-4 sm:p-5 space-y-3" data-testid="household-upcoming-tab">
+      <RefreshNotice of={[view]} />
       <h2 className="text-lg font-semibold text-ink">Next {data.days} days</h2>
       <UpcomingList items={data.items} />
     </section>

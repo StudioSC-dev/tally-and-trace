@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useGetTagsQuery } from '../store/api'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { splitArchivedTags } from '@tally-trace/shared'
 import { parseTagFilter } from '../utils/tags'
 
@@ -16,7 +18,9 @@ export function TagFilter({
   /** On a phone the word "Tag" is for screen readers only; the select's "All tags" still names the filter. */
   compact?: boolean
 }) {
-  const { data: tags = [], isSuccess } = useGetTagsQuery()
+  const view = useKept(viewKey('tags'), useGetTagsQuery())
+  const tags = view.data ?? []
+  const isSuccess = view.data !== undefined
   // A tag deleted since it was chosen must not leave the list filtered by an id that no
   // longer shows in the selector.
   const { active, archived } = splitArchivedTags(tags)

@@ -1,9 +1,13 @@
-import { Spinner } from '../components/Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatCurrency } from '../utils/currency'
+import type { CurrencyCode } from '../utils/currency'
+import { apiErrorStatus } from '../utils/apiError'
 import { amountSign, formatAmount, formatSigned } from '../utils/amount'
 import { estimateText, estimateTitle } from '../utils/fx'
 import { CurrencyControl } from '../components/CurrencyControl'
@@ -35,10 +39,8 @@ const timelineEventId = (e: CashflowTimelineEvent | LimitedTimelineEvent) => (e.
 const DAY_OPTIONS = [30, 60, 90] as const
 
 // A pinned request the API refuses (the account is no longer usable) falls back to pooled.
-const isPinRefusal = (error: unknown) => {
-  const status = (error as { status?: unknown } | undefined)?.status
-  return status === 400 || status === 404
-}
+const PIN_REFUSALS: readonly number[] = [400, 404]
+const isPinRefusal = (error: unknown) => PIN_REFUSALS.includes(apiErrorStatus(error) ?? 0)
 
 function ForecastPage() {
   const { isAuthenticated, isLoading: authLoading, user, refreshUser } = useAuth()
@@ -60,13 +62,23 @@ function ForecastPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const { currentData, error } = useGetForecastTimelineQuery({
+  const args = {
     days,
     ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
     ...(accountId !== undefined ? { account_id: accountId } : {}),
-  }, { skip: !isAuthenticated })
+  }
+  const query = useGetForecastTimelineQuery(args, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const { error } = query
+  // A pinned account's views share a prefix, so a refusal drops every range and tag of it.
+  const pinPrefix = accountId !== undefined ? `forecast/pinned:${accountId}:` : undefined
+  const view = useKept(
+    pinPrefix !== undefined ? `${pinPrefix}${viewKey('timeline', args)}` : viewKey('forecast/timeline', args),
+    query,
+    pinPrefix !== undefined ? { refusals: PIN_REFUSALS, dropPrefix: pinPrefix } : {},
+  )
+  const kept = view.data
   // Only a response for the scope on screen: never a stale pooled or pinned one.
-  const data = currentData && (currentData.account?.account_id ?? undefined) === accountId ? currentData : undefined
+  const data = kept && (kept.account?.account_id ?? undefined) === accountId ? kept : undefined
   const refused = accountId !== undefined && isPinRefusal(error)
   const scopeName = data?.account?.account_name ?? null
 
@@ -80,7 +92,11 @@ function ForecastPage() {
     if (scopeName) setMainName(scopeName)
   }, [scopeName])
 
-  const [currency, setCurrency] = useSelectedCurrency(data?.currencies, defaultCurrency)
+  // The currency control stays while another range or tag loads.
+  const currenciesRef = useRef<CurrencyCode[]>()
+  if (data) currenciesRef.current = data.currencies
+  const currencies = data?.currencies ?? currenciesRef.current
+  const [currency, setCurrency] = useSelectedCurrency(currencies, defaultCurrency)
   const format = (amount: number) => formatSigned(amount, currency)
   const row = data?.by_currency.find((r) => r.currency === currency)
   // Funding shortfalls in every currency, whichever one is selected.
@@ -129,7 +145,7 @@ function ForecastPage() {
             Pin a main account in Settings
           </Link>
         )}
-        <CurrencyControl currencies={data?.currencies} value={currency} onChange={setCurrency} />
+        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} />
         <SegmentedControl
           className="flex space-x-1 bg-sunken p-1"
           aria-label="Days ahead"
@@ -149,14 +165,17 @@ function ForecastPage() {
         </p>
       )}
 
-      {!data && (!error || refused) ? (
-        <div className="flex items-center justify-center h-64">
-          <Spinner size="md" />
-        </div>
-      ) : error || !data ? (
-        <div className="bg-surface border border-line p-6 text-sm text-muted">
-          Could not load the cash-flow timeline.
-        </div>
+      <RefreshNotice of={[{ ...view, data }]} />
+
+      {!data && (view.phase !== 'error' || refused) ? (
+        <Outline label="Loading the cash-flow timeline" rows={5} testId="forecast-outline" />
+      ) : !data ? (
+        <LoadFailed
+          message="Could not load the cash-flow timeline."
+          onRetry={view.retry}
+          retrying={view.retrying}
+          className="bg-surface border border-line p-6"
+        />
       ) : !row ? (
         <>
           <ShortfallBanner rows={data.by_currency} selected={currency} days={days} accountName={data.account ? scopeName : undefined} />

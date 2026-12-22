@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
-import { BANKS, groupAccounts, manilaToday, ordinalDay, hasCreditLimit, joinNames, queryPhase, sharedLimitTargets } from '@tally-trace/shared'
+import { BANKS, groupAccounts, manilaToday, ordinalDay, hasCreditLimit, joinNames, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
@@ -12,7 +12,7 @@ import { useManilaDay } from '../hooks/useManilaDay'
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
-import { LoanActions, LoanDueDates, LoanFigures, LoanSettlement, LoanSummary } from '../components/LoanPanel'
+import { LoanActions, LoanDueDates, LoanFailure, LoanFigures, LoanSettlement, LoanSummary } from '../components/LoanPanel'
 import { TagChips } from '../components/TagChips'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
@@ -21,6 +21,11 @@ import { TagPicker } from '../components/TagPicker'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
 import { ShareDialog } from '../components/ShareDialog'
 import { SharedWithMe } from '../components/SharedWithMe'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { PageReads } from '../hooks/useFirstRead'
+import { currentSessionGeneration } from '../store/baseQuery'
+import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { HouseholdLinks } from '../components/household/HouseholdLinks'
 import { StatementsPanel } from '../components/StatementsPanel'
 import { CreditCells, StatCell, StatSection } from '../components/AccountStatCells'
@@ -28,7 +33,7 @@ import { statementLine } from '../utils/statementLine'
 import { limitEntries } from '../utils/sharedLimitGroups'
 import type { CreditFallback } from '../components/AccountStatCells'
 import { StatusText } from '../components/StatusText'
-import { apiErrorMessage } from '../utils/apiError'
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { closeDayChanged } from '../utils/closeDaySummary'
 import { CloseDayDialog } from '../components/CloseDayDialog'
 import { useToast } from '../hooks/useToast'
@@ -238,6 +243,7 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
           )}
         </div>
       </OpenArea>
+      {account.account_type === 'loan' && <LoanFailure account={account} />}
       <TransactionsLink account={account} />
     </article>
   )
@@ -289,19 +295,17 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
  * the holder's id. When the API serves no figures for the group (the caller cannot manage every card in it), the header
  * says "Credit details unavailable". Either way it keeps the holder's limit when the account list shows it.
  */
-function SharedLimitGroup({ holder, members, credit, creditPhase, refreshing, onOpen }: {
+function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
   holder: Account
   members: Account[]
   credit?: CardCredit
   creditPhase: QueryPhase
-  /** The credit is being fetched again: the group waits for the new figures rather than show the cached ones. */
-  refreshing: boolean
   onOpen: (account: Account) => void
 }) {
   const fallback: CreditFallback =
     creditPhase === 'error'
       ? 'error'
-      : creditPhase === 'pending' || refreshing
+      : creditPhase === 'pending'
         ? 'pending'
         : credit
           ? null
@@ -530,6 +534,14 @@ const LOAN_FIELDS = [
   'loan_payments_made_offset',
 ] as const
 
+/** One view of the account list, as it was answered. */
+interface AccountList {
+  key: string
+  items: Account[]
+  total: number
+  at: number
+}
+
 export function AccountsPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
@@ -570,9 +582,12 @@ export function AccountsPage() {
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
 
-  const cardCreditsQuery = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated })
-  const cardCredits = cardCreditsQuery.data
-  const creditPhase = queryPhase(cardCredits, cardCreditsQuery, !isAuthenticated)
+  // Each read refreshes on every return, with this visit's last figures on screen meanwhile (STU-970).
+  const cardCreditsQuery = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const [pageReads] = useState(() => new Set<string>())
+  const creditsView = useKept(viewKey('cards/credit'), cardCreditsQuery)
+  const cardCredits = creditsView.data
+  const creditPhase = creditsView.phase
   const creditById = useMemo(() => new Map((cardCredits?.items ?? []).map((c) => [c.account_id, c])), [cardCredits])
   const { data: presets } = useGetMinimumDuePresetsQuery(undefined, {
     skip: !isAuthenticated || !isCreateModalOpen || formData.account_type !== 'credit',
@@ -587,25 +602,32 @@ export function AccountsPage() {
   // All accounts in one request (the API maximum): sections and groups are built from the
   // whole list, so pages arriving later would reshuffle them.
   const limit = 1000
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [totalAccounts, setTotalAccounts] = useState(0)
-  // When the list above last arrived, to tell which of it and the whole list (below) is newer.
-  const [accountsAt, setAccountsAt] = useState(0)
-  // The first load shows the page loader; later loads keep the list on screen until the
-  // new response replaces it.
-  const [hasLoaded, setHasLoaded] = useState(false)
-  const [isReloading, setIsReloading] = useState(false)
-  // Set by the current load's failure and cleared by its success: a failed load keeps the
-  // rows it had (none on a first load) and shows an alert with Retry.
-  const [loadError, setLoadError] = useState(false)
   const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  // The list is tied to the Manila day too (a tag archives itself at midnight), so a new day is a new view.
+  const today = useManilaDay(() => {
+    void loadAccountsRef.current(true)
+  })
+  const listKey = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day: today })
+  // The last list loaded here, under the key it was asked for; a view not loaded yet reads this visit's memory.
+  const [loaded, setLoaded] = useState<AccountList | null>(null)
+  const list = loaded?.key === listKey ? loaded : recall<AccountList>(listKey)
+  const accounts = useMemo(() => list?.items ?? [], [list])
+  const totalAccounts = list?.total ?? 0
+  // When the list above last arrived, to tell which of it and the whole list (below) is newer.
+  const accountsAt = list?.at ?? 0
+  const [isReloading, setIsReloading] = useState(false)
+  // The view whose last load failed, cleared by its success: it keeps the rows it had (none on a first load) and
+  // shows an alert with Retry.
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const loadError = failedKey === listKey
   // The list above is narrowed by the tag filter, but payment routing can pick any account.
   const householdViewsQuery = useGetHouseholdViewsQuery(undefined, { skip: !isAuthenticated })
-  const householdViews = householdViewsQuery.data
+  const householdViewsView = useKept(viewKey('household/views'), householdViewsQuery)
+  const householdViews = householdViewsView.data
   // The first paint waits for the views, so the Shared section arrives with the list. Only
   // the first settle counts: after a failure, `HouseholdLinks` mounting refetches the
   // errored query, and a loader that came back would unmount it and loop.
-  const householdPhase = queryPhase(householdViews, householdViewsQuery, !isAuthenticated)
+  const householdPhase = householdViewsView.phase
   const [householdSettled, setHouseholdSettled] = useState(false)
   if (!householdSettled && householdPhase !== 'pending') setHouseholdSettled(true)
   const hasHouseholdViews = (householdViews?.length ?? 0) > 0
@@ -613,9 +635,9 @@ export function AccountsPage() {
   // whatever the tag filter hides.
   const allAccountsQuery = useGetAccountsQuery(
     { limit },
-    { skip: !isAuthenticated || selectedTag === undefined },
+    { skip: !isAuthenticated || selectedTag === undefined, refetchOnMountOrArgChange: true },
   )
-  const allAccountsData = allAccountsQuery.data
+  const allAccountsData = useKept(viewKey('accounts', { limit }), allAccountsQuery).data
   // Every account either list holds. Where both hold one, the newer response's record wins, so a permission change it
   // has seen is not undone by the other's cached copy.
   const routingAccounts = (() => {
@@ -731,34 +753,35 @@ export function AccountsPage() {
       }
 
       const isCurrent = beginAccountsRequest(true)
+      const day = manilaToday()
+      const key = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day })
+      const startedIn = currentSessionGeneration()
       try {
         setIsReloading(true)
 
         const result = await triggerAccounts(params).unwrap()
         if (!isCurrent()) return
-        setAccounts(result.items)
-        setTotalAccounts(result.total)
-        setAccountsAt(Date.now())
-        setLoadError(false)
+        const next: AccountList = { key, items: result.items, total: result.total, at: Date.now() }
+        remember(key, next, startedIn)
+        setLoaded(next)
+        setFailedKey(null)
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading accounts:', error)
-        setLoadError(true)
-      } finally {
-        if (isCurrent()) {
-          setIsReloading(false)
-          setHasLoaded(true)
+        // Refused figures are dropped; any other failure keeps them.
+        const status = apiErrorStatus(error)
+        if (status === 403 || status === 404) {
+          refuse(key)
+          setLoaded(null)
         }
+        setFailedKey(key)
+      } finally {
+        if (isCurrent()) setIsReloading(false)
       }
     },
     [triggerAccounts, beginAccountsRequest, isAuthenticated, selectedTag]
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
-  // A tag with an end date archives itself at Manila midnight and the list is held in state, so it reloads itself.
-  useManilaDay(() => {
-    void loadAccountsRef.current(true)
-  })
-
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return
@@ -811,21 +834,6 @@ export function AccountsPage() {
     const opener = document.querySelector<HTMLElement>(`[data-testid="account-card"][data-account-id="${id}"] [role="button"]`)
     ;(opener ?? document.querySelector<HTMLElement>('[data-testid="accounts-inactive-toggle"]'))?.focus()
   }, [isActionModalOpen, accounts])
-
-  if (!hasLoaded || !householdSettled) {
-    return (
-        <div className="flex items-center justify-center min-h-96">
-        <div className="text-center">
-          <div className="loading-spinner mx-auto mb-4"></div>
-          <p className="text-body font-medium">Loading accounts...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (!isAuthenticated) {
-    return null // Will redirect
-  }
 
   // The rule is sent on an edit only when it changed. Only a card holds one, so changing
   // the type away from credit clears a stored rule in the same save.
@@ -1025,7 +1033,13 @@ export function AccountsPage() {
       const nextIsActive = !isAccountActive(account)
       await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAccount: Account = { ...account, is_active: nextIsActive }
-      setAccounts((prev) => prev.map((item) => (item.id === account.id ? updatedAccount : item)))
+      setLoaded((prev) => {
+        const held = prev ?? list
+        if (!held) return prev
+        const next = { ...held, items: held.items.map((item) => (item.id === account.id ? updatedAccount : item)) }
+        remember(next.key, next)
+        return next
+      })
       if (actionAccountRef.current?.id === account.id) {
         statusMoved.current = account.id
         setActionAccount(updatedAccount)
@@ -1077,7 +1091,6 @@ export function AccountsPage() {
                 members={entry.members}
                 credit={usableCredit(entry.holder, entry.members)}
                 creditPhase={creditPhase}
-                refreshing={cardCreditsQuery.isFetching}
                 onOpen={openActionModal}
               />
             ) : (
@@ -1097,6 +1110,10 @@ export function AccountsPage() {
 
   const showSharedSection = sharedSection !== undefined || (hasHouseholdViews && (activeAccounts.length > 0 || inactiveAccounts.length === 0))
 
+  // Nothing to show yet: the first load of this view, held for the Household views so the Shared section arrives
+  // with the list.
+  const listPending = !householdSettled || (!list && !loadError)
+
   const renderSection = (section: NonNullable<typeof individualSection>) => (
     <section className="space-y-4" data-testid={`accounts-section-${section.section}`}>
       <h2 className="text-lg font-semibold text-ink">
@@ -1107,6 +1124,7 @@ export function AccountsPage() {
   )
 
   return (
+    <PageReads.Provider value={pageReads}>
     <div className="page">
       <PageHeader title="Accounts">
         <Button
@@ -1121,7 +1139,15 @@ export function AccountsPage() {
       <TagFilter value={selectedTag} onChange={setSelectedTag} />
 
       {/* Accounts List: stays mounted while a reload runs. */}
-      <div className="space-y-6" data-testid="accounts-region" aria-busy={isReloading}>
+      <div className="space-y-6" data-testid="accounts-region" aria-busy={isReloading || listPending}>
+      {listPending ? (
+        <Outline label="Loading accounts" rows={5} testId="accounts-outline" />
+      ) : (
+      <>
+      <RefreshNotice of={[creditsView, householdViewsView]} />
+      {creditPhase === 'error' && (
+        <LoadFailed message="Could not load card credit." onRetry={creditsView.retry} retrying={creditsView.retrying} />
+      )}
       {loadError && (
         <div className="card p-4 space-y-3" role="alert" data-testid="accounts-load-error">
           <p className="text-sm text-danger">Could not load accounts.</p>
@@ -1203,6 +1229,8 @@ export function AccountsPage() {
             Showing {orderedAccounts.length} of {totalAccounts} accounts
           </p>
         </div>
+      )}
+      </>
       )}
       </div>
 
@@ -1959,5 +1987,6 @@ export function AccountsPage() {
         />
       )}
     </div>
+    </PageReads.Provider>
   )
 }

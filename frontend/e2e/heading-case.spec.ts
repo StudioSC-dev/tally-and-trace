@@ -1171,12 +1171,13 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: ['Toggle theme', 'MS', 'Week', 'Month', 'Year', 'Edit'],
     },
   },
+  // STU-970: the header and controls stay while the list loads.
   'transactions, loading': {
-    headings: [],
+    headings: ['Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos'],
+    buttons: ['Toggle theme', 'MS Mara Santos', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
     phone: {
-      buttons: ['Toggle theme', 'MS'],
+      buttons: ['Toggle theme', 'MS', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Month', 'Year', 'Spending breakdown', 'View previous month', 'View next month', 'Filters'],
     },
   },
   'account, loading': {
@@ -1187,12 +1188,13 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: ['Toggle theme', 'MS'],
     },
   },
+  // STU-970: only the section whose request failed says so, and the rest of the page shows.
   'dashboard, error': {
-    headings: ['Error loading data'],
+    headings: ['Dashboard', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Retry'],
+    buttons: ['Toggle theme', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Retry'],
+      buttons: ['Toggle theme', 'MS', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     },
   },
   'transactions, error': {

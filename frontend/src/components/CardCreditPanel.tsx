@@ -19,6 +19,8 @@ import {
   useSetStatementDueMutation,
   useSetStatementMinimumMutation,
 } from '../store/api'
+import { useKept } from '../hooks/useKept'
+import { RefreshNotice } from './Kept'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
@@ -62,7 +64,10 @@ const ASSUMPTION_TEXT: Record<Exclude<MinimumDueAssumption, 'fees_not_itemised'>
  * removes the block, until the card changes or the next post starts.
  */
 export function CardCreditPanel({ account }: { account: Account }) {
-  const { currentData: detail, error, refetch } = useGetCardCreditQuery(account.id)
+  const query = useGetCardCreditQuery(account.id, { refetchOnMountOrArgChange: true })
+  const { error, refetch } = query
+  const view = useKept(`account:${account.id}:credit`, query, { dropPrefix: `account:${account.id}:` })
+  const detail = view.data
   const today = useManilaDay(() => {
     void refetch()
   })
@@ -74,7 +79,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
   if (postOutcome !== null && postOutcome.cardId !== account.id) setPostOutcome(null)
 
   if (apiErrorStatus(error) === 404) return null
-  if (error) {
+  if (error && !detail) {
     return (
       <section className="card p-4 sm:p-5 space-y-3" role="alert" data-testid="card-credit-panel-error">
         <p className="text-sm text-danger">{apiErrorMessage(error) || "Could not load this card's credit."}</p>
@@ -90,6 +95,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
     // current cycle take.
     return (
       <section className="card p-4 sm:p-5 space-y-4" data-testid="card-credit-panel-loading" aria-busy="true">
+        <span role="status" className="sr-only">Loading card credit</span>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <Skeleton className="h-7 w-52" />
           <Skeleton className="h-10 w-14" />
@@ -135,6 +141,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
 
   return (
     <section className="card p-4 sm:p-5 space-y-4" data-testid="card-credit-panel">
+      <RefreshNotice of={[view]} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="text-lg font-semibold text-ink">Credit and statements</h2>
         <div className="flex flex-col items-end gap-1">

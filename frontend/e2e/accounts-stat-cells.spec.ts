@@ -663,7 +663,7 @@ test.describe('Shared-limit groups', () => {
     expect(mock.count('GET', '/cards/credit'), 'the figures it hides are the cached ones').toBe(1)
   })
 
-  test('Shared-limit group waits for refreshed credit after a save', async ({ page }) => {
+  test('Shared-limit group keeps its credit while it refreshes after a save', async ({ page }) => {
     const amore = acct({ id: 41, name: 'BPI Amore', account_type: 'credit', balance: -3000, credit_limit: 50000, ...junAdmin })
     const rewards = acct({ id: 42, name: 'BPI Rewards', account_type: 'credit', balance: -700, shares_limit_with_account_id: amore.id, ...junAdmin })
     const savedRewards: Account = { ...rewards, description: 'Online shopping' }
@@ -686,16 +686,20 @@ test.describe('Shared-limit groups', () => {
     })
     const group = page.getByTestId(`shared-limit-group-${amore.id}`)
     await expect(figure(group.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
-    // The save asks for the credit again; that request is held, so the group waits instead of showing the old figures.
-    await page.route('**/api/v1/cards/credit', () => undefined)
+    // STU-970: the save asks for the credit again; while that request is held, the group keeps the figures it showed.
+    let asked = false
+    await page.route('**/api/v1/cards/credit', () => {
+      asked = true
+    })
     await cardOf(group, 'BPI Rewards').getByTestId('account-name').click()
     await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
     const form = page.locator('form')
     await form.getByPlaceholder('Add a description for this account').fill('Online shopping')
     await form.getByRole('button', { name: 'Update account' }).click()
     await expect(cardOf(group, 'BPI Rewards').getByTestId('account-description')).toHaveText('Online shopping')
-    await expect(group.getByTestId(`account-credit-pending-${amore.id}`)).toBeVisible()
-    await expect(group.locator('[data-cell="available"], [data-cell="used"]')).toHaveCount(0)
+    await expect.poll(() => asked).toBe(true)
+    await expect(group.getByTestId(`account-credit-pending-${amore.id}`)).toHaveCount(0)
+    await expect(figure(group.getByTestId(`account-credit-${amore.id}`), 'used')).toHaveText('20%')
     await expect(figure(group.getByTestId('credit-section'), 'limit')).toHaveText('₱50,000.00')
   })
 

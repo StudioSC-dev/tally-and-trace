@@ -265,10 +265,37 @@ test('reduced motion stops motion: button, dialog panel and selection rule', asy
   await viewportShot(page, 'reduced-motion-dialog')
 })
 
-/** A real loading state, held open by keeping its request unanswered: the Spinner component and the bare loading ring. */
+/**
+ * A real loading state, held open by keeping its request unanswered: the Spinner component and the bare loading ring.
+ * STU-970 replaced the page spinners with still outlines, so these are the ones a covered page can still show: the
+ * spending breakdown's Spinner, and the Transactions list's "Updating..." ring while a return refreshes its rows.
+ */
 const SPINNERS = [
-  { name: 'Spinner on the cash-flow timeline', url: '/forecast', path: '/api/v1/forecast/timeline', find: (p: Page) => p.getByTestId('spinner') },
-  { name: 'loading ring on Accounts', url: '/accounts', path: '/api/v1/accounts/', find: (p: Page) => p.locator('.loading-spinner') },
+  {
+    name: 'Spinner in the spending breakdown',
+    path: '/api/v1/transactions/summary/period',
+    find: (p: Page) => p.getByTestId('spinner'),
+    open: async (p: Page, hold: () => Promise<unknown>) => {
+      await p.goto('/transactions')
+      await expect(p.locator('[data-transaction-id]').first()).toBeVisible({ timeout: 15_000 })
+      await hold()
+      await p.getByRole('button', { name: 'Spending breakdown' }).click()
+    },
+  },
+  {
+    name: 'loading ring on Transactions',
+    path: '/api/v1/transactions/',
+    find: (p: Page) => p.locator('.loading-spinner'),
+    open: async (p: Page, hold: () => Promise<unknown>) => {
+      await p.goto('/transactions')
+      await expect(p.locator('[data-transaction-id]').first()).toBeVisible({ timeout: 15_000 })
+      await p.waitForLoadState('networkidle')
+      await p.evaluate(() => window.history.pushState({}, '', '/settings'))
+      await expect(p.locator('[data-transaction-id]')).toHaveCount(0)
+      await hold()
+      await p.evaluate(() => window.history.pushState({}, '', '/transactions'))
+    },
+  },
 ] as const
 
 for (const sp of SPINNERS) {
@@ -276,17 +303,18 @@ for (const sp of SPINNERS) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await mockHousehold(page)
     await addRoutes(page, householdWishlistRoutes())
-    // Routes added later answer first: this request waits until the end of the test, then the mock answers it.
     let release = () => {}
     const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route(
-      (url) => url.pathname.endsWith(sp.path),
-      async (route) => {
-        if (route.request().method() === 'GET') await held
-        await route.fallback()
-      },
-    )
-    await page.goto(sp.url)
+    // Routes added later answer first: from here this request waits until the end of the test, then the mock answers it.
+    const hold = () =>
+      page.route(
+        (url) => url.pathname.endsWith(sp.path),
+        async (route) => {
+          if (route.request().method() === 'GET') await held
+          await route.fallback()
+        },
+      )
+    await sp.open(page, hold)
     const spinner = sp.find(page).first()
     await expect(spinner).toBeVisible({ timeout: 15_000 })
     const animation = () => spinner.evaluate((e) => getComputedStyle(e).animationName)

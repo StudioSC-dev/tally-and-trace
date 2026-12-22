@@ -10,6 +10,9 @@ import type { ReceivedHouseholdShare, ReceivedShare, ShareRole } from '../store/
 import { apiErrorMessage } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { Button, buttonClass } from './Button'
+import { LoadFailed, RefreshNotice } from './Kept'
+import { useKept } from '../hooks/useKept'
+import { viewKey } from '../store/visitCache'
 
 const ROLE_LABELS: Record<ShareRole, string> = { viewer: 'Viewer', editor: 'Editor', admin: 'Admin' }
 
@@ -18,14 +21,20 @@ const ROLE_LABELS: Record<ShareRole, string> = { viewer: 'Viewer', editor: 'Edit
  * Leave control. Renders nothing when there are none.
  */
 export function SharedWithMe({ onLeft }: { onLeft?: () => void }) {
-  const { data: shares = [] } = useGetReceivedSharesQuery()
-  const { data: householdShares = [] } = useGetReceivedHouseholdSharesQuery()
+  const sharesView = useKept(viewKey('shares/received'), useGetReceivedSharesQuery(undefined, { refetchOnMountOrArgChange: true }))
+  const householdView = useKept(
+    viewKey('shares/received/household'),
+    useGetReceivedHouseholdSharesQuery(undefined, { refetchOnMountOrArgChange: true }),
+  )
+  const shares = sharesView.data ?? []
+  const householdShares = householdView.data ?? []
+  const failedFirst = [sharesView, householdView].filter((view) => view.phase === 'error')
   const [leaveShare] = useLeaveShareMutation()
   const [leaveHouseholdShare] = useLeaveHouseholdShareMutation()
   const [error, setError] = useState<string | null>(null)
   const askConfirm = useConfirm()
 
-  if (shares.length === 0 && householdShares.length === 0 && !error) return null
+  if (shares.length === 0 && householdShares.length === 0 && !error && failedFirst.length === 0) return null
 
   const handleLeave = async (share: ReceivedShare) => {
     const owner = share.owner_name ?? 'the owner'
@@ -67,6 +76,10 @@ export function SharedWithMe({ onLeft }: { onLeft?: () => void }) {
         <h2 className="text-lg font-semibold text-ink">Shared with me</h2>
         <p className="text-sm text-muted">Accounts and Households other people have shared with you.</p>
       </div>
+      <RefreshNotice of={[sharesView, householdView]} />
+      {failedFirst.length > 0 && (
+        <LoadFailed message="Could not load what is shared with you." onRetry={() => failedFirst.forEach((view) => view.retry())} />
+      )}
       <ul className="divide-y divide-line border border-line">
         {shares.map((share) => (
           <li

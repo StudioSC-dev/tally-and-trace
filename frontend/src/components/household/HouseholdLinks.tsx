@@ -1,12 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { useGetHouseholdViewsQuery } from '../../store/api'
+import { useKept } from '../../hooks/useKept'
+import { viewKey } from '../../store/visitCache'
 
 /**
  * Links to the read-only Household views (your own is always one, then each one shared
  * with you) and to the Household sharing settings. Renders nothing until there is a view.
  */
 export function HouseholdLinks() {
-  const { data: views } = useGetHouseholdViewsQuery()
+  const { data: views } = useKept(viewKey('household/views'), useGetHouseholdViewsQuery())
   if (!views || views.length === 0) return null
 
   return (

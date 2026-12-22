@@ -688,15 +688,21 @@ test('focus stays in the form after the account reloads', async ({ page }) => {
   await expect(editForm(page)).toHaveCount(1)
   await expectFocusKept(page, editForm(page))
 
-  // The save lands and the account is read again, but that read fails: the page shows its error in place of the form.
+  // The save lands and the account is read again, but that read fails: since STU-970 the page keeps its figures and the
+  // form, and says the read failed.
   ledger.failAccount(PAYROLL, 500)
   ledger.release()
-  await expect(page.getByTestId('account-error')).toBeVisible()
-  await expect(editForm(page)).toHaveCount(0)
+  const notice = page.getByTestId('refresh-notice')
+  await expect(notice).toBeVisible()
+  await expect(page.getByTestId('account-error')).toHaveCount(0)
+  await expect(editForm(page)).toHaveCount(1)
+  await expectFocusKept(page, editForm(page))
 
-  // Retry reads it again: the form, still open, is back, and focus is in it, with Tab kept inside.
+  // Try again reads it: the notice clears, and the form and its focus are as they were.
   ledger.failAccount(PAYROLL, null)
-  await page.getByTestId('account-error').getByRole('button', { name: 'Retry' }).click()
+  // Pressed without leaving the dialog: the page behind it is inert to a pointer.
+  await notice.getByRole('button', { name: 'Try again' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(notice).toHaveCount(0)
   await expect(editForm(page)).toHaveCount(1)
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('2310')
   await expectFocusKept(page, editForm(page))

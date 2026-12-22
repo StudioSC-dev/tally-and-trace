@@ -1,6 +1,7 @@
-import { LoadingLine, SkeletonRows } from '../Loading'
+import { LoadFailed, Outline, RefreshNotice } from '../Kept'
+import { useHouseholdKept } from './useHouseholdKept'
 import { useEffect, useState } from 'react'
-import { queryPhase, rowAmount, transactionDate, transactionDescription, transactionStatus } from '@tally-trace/shared'
+import { rowAmount, transactionDate, transactionDescription, transactionStatus } from '@tally-trace/shared'
 import { useGetHouseholdDashboardQuery, useGetHouseholdTransactionsQuery } from '../../store/api'
 import type { Transaction } from '../../store/api'
 import { apiErrorMessage } from '../../utils/apiError'
@@ -95,39 +96,41 @@ export function HouseholdTransactionsTab({ sharerId }: { sharerId: number }) {
   const today = useToday()
   const [page, setPage] = useState(0)
   useEffect(() => setPage(0), [sharerId])
-  const { data, isLoading, isFetching, error } = useGetHouseholdTransactionsQuery({
-    sharerId,
-    limit: PAGE_SIZE,
-    offset: page * PAGE_SIZE,
-  })
+  const args = { sharerId, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
+  const query = useGetHouseholdTransactionsQuery(args, { refetchOnMountOrArgChange: true })
+  const view = useHouseholdKept(sharerId, 'household/transactions', args, query)
+  const { data } = view
+  const { isFetching } = query
   // The view's accounts name a full record's account (a limited record names its own).
-  const dashboardQuery = useGetHouseholdDashboardQuery(sharerId)
-  const { data: dashboard } = dashboardQuery
+  const dashboardQuery = useGetHouseholdDashboardQuery(sharerId, { refetchOnMountOrArgChange: true })
+  const namesView = useHouseholdKept(sharerId, 'household/dashboard', sharerId, dashboardQuery)
+  const dashboard = namesView.data
   // A full record's account name comes from the dashboard, so the rows wait for it (or its failure).
-  const namesPhase = queryPhase(dashboard, dashboardQuery)
+  const namesPhase = namesView.phase
   const accountNames = new Map((dashboard?.accounts ?? []).map((account) => [account.id, account.name]))
   const accountCurrencies = new Map((dashboard?.accounts ?? []).map((account) => [account.id, account.currency as CurrencyCode]))
 
-  if (isLoading) return <LoadingLine>Loading...</LoadingLine>
-  if (error || !data) {
+  // A refusal of either read hides the section.
+  if (view.phase === 'error' || namesView.refused) {
     return (
-      <p className="text-sm text-danger" role="alert">
-        {apiErrorMessage(error) || 'Could not load transactions.'}
-      </p>
+      <LoadFailed
+        message={apiErrorMessage(query.error ?? dashboardQuery.error) || 'Could not load transactions.'}
+        onRetry={view.retry}
+        retrying={view.retrying}
+      />
     )
   }
+  // Another page's rows never show while this one loads; the pager stays.
 
   return (
     <section className="card p-4 sm:p-5 space-y-3" data-testid="household-transactions">
       <h2 className="text-lg font-semibold text-ink">Transactions</h2>
+      <RefreshNotice of={[view, namesView]} />
       {namesPhase === 'error' && (
         <p className="text-xs text-muted" data-testid="household-names-error">Account names could not be loaded.</p>
       )}
-      {namesPhase === 'pending' ? (
-        <div data-testid="household-transactions-loading" aria-busy="true">
-          <span role="status" className="sr-only">Loading transactions</span>
-          <SkeletonRows rows={3} />
-        </div>
+      {!data || namesPhase === 'pending' ? (
+        <Outline label="Loading transactions" testId="household-transactions-loading" />
       ) : data.items.length === 0 ? (
         <p className="text-sm text-muted" data-testid="household-transactions-empty">
           No Household transactions yet.
@@ -141,7 +144,7 @@ export function HouseholdTransactionsTab({ sharerId }: { sharerId: number }) {
       )}
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="text-muted" data-testid="household-transactions-count">
-          {data.total === 0
+          {!data || data.total === 0
             ? ''
             : `${page * PAGE_SIZE + 1}-${page * PAGE_SIZE + data.items.length} of ${data.total}`}
         </span>
@@ -158,7 +161,7 @@ export function HouseholdTransactionsTab({ sharerId }: { sharerId: number }) {
           <Button
             variant="secondary"
             className="text-sm"
-            disabled={!data.has_more || isFetching}
+            disabled={!data?.has_more || isFetching}
             onClick={() => setPage((current) => current + 1)}
             data-testid="household-transactions-next"
           >

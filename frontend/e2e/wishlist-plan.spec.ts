@@ -483,18 +483,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await chooseAccount(form, 'account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => api.count('POST', '/allocations/')).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -508,18 +509,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await dialog.getByPlaceholder('Enter account name').fill(newAccountInput.name)
     await dialog.getByRole('button', { name: 'Create account', exact: true }).click()
     await expect.poll(() => api.count('POST', '/accounts/')).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -535,18 +537,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await dialog.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
     await dialog.getByRole('button', { name: 'Add transaction', exact: true }).click()
     await expect.poll(() => api.count('POST', '/transactions/')).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -562,18 +565,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await page.getByRole('button', { name: `Move ${last.name} up`, exact: true }).click()
     await expect.poll(() => api.bodies('PUT', '/allocations/ranked').length).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -586,18 +590,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await form.getByPlaceholder('0.00').first().fill('9000')
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     await expect.poll(() => api.bodies('POST', '/wishlist/').length).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -607,18 +612,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await cardOf(page, IDS.desk).getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Delete item', exact: true }).click()
     await expect.poll(() => api.count('DELETE', `/wishlist/${IDS.desk}`)).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -630,18 +636,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await form.getByPlaceholder('What are you saving for?').fill('Standing desk, oak')
     await form.getByRole('button', { name: 'Update', exact: true }).click()
     await expect.poll(() => api.bodies('PUT', `/wishlist/${IDS.desk}`).length).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
@@ -650,18 +657,19 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const api = await openEverything(page)
     await cardOf(page, IDS.desk).getByRole('button', { name: 'Mark as purchased', exact: true }).click()
     await expect.poll(() => api.bodies('PUT', `/wishlist/${IDS.desk}`).length).toBe(1)
-    // Every read the page can have cached is read a second time, and its new answer is on screen. The web has no
+    // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
+    // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
     await goTo(page, 'nav-home', 'Dashboard')
-    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
-    await expect.poll(() => api.count('GET', PLAN_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBe(2)
+    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
-    await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(2)
+    await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })

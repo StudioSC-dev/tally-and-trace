@@ -90,11 +90,15 @@ import { SectionIntro } from '../components/SectionIntro'
 import { EmptyState } from '../components/EmptyState'
 import { Row } from '../components/Row'
 import { TagFilter } from '../components/TagFilter'
+import { Outline, RefreshNotice } from '../components/Kept'
+import { useKept } from '../hooks/useKept'
+import { currentSessionGeneration } from '../store/baseQuery'
+import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { MarkPaidDialog } from '../components/MarkPaidDialog'
 import { InstallmentReviewDialog } from '../components/InstallmentReviewDialog'
 import { useToast } from '../hooks/useToast'
 import { RankedGoals } from '../components/RankedGoals'
-import { apiErrorMessage } from '../utils/apiError'
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { SkeletonRows } from '../components/Loading'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { Pager } from '../components/Pager'
@@ -387,6 +391,16 @@ export const Route = createFileRoute('/allocations')({
   component: AllocationsPage,
 })
 
+/** The first page of the envelope list, as it was answered. */
+interface AllocationPage {
+  items: Allocation[]
+  total: number
+  hasMore: boolean
+}
+const ALLOCATIONS_KEY = viewKey('allocations/page')
+const recurringViewKey = (tag: number | undefined, day: string): string => viewKey('allocations/recurring', { tag: tag ?? null, day })
+const isRefusal = (error: unknown): boolean => [403, 404].includes(apiErrorStatus(error) ?? 0)
+
 export function AllocationsPage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth()
   const recentAccounts = useRecentPicks('account')
@@ -493,33 +507,38 @@ export function AllocationsPage() {
   const showToast = useToast()
   const beginBudgetEntriesRequest = useRequestGeneration()
   const beginAllocationsRequest = useRequestGeneration()
-  const {
-    data: accountsData,
-    isSuccess: accountsLoaded,
-    isError: accountsFailed,
-  } = useGetAccountsQuery(
-    { is_active: true, limit: 100 },
-    { skip: !isAuthenticated }
+  // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
+  const accountsArgs = { is_active: true, limit: 100 }
+  const accountsView = useKept(
+    viewKey('accounts', accountsArgs),
+    useGetAccountsQuery(accountsArgs, { skip: !isAuthenticated, refetchOnMountOrArgChange: true }),
   )
+  const accountsData = accountsView.data
+  const accountsLoaded = accountsData !== undefined
+  const accountsFailed = accountsView.phase === 'error' || accountsView.refused
   // Every mount fetches: Accounts holds this cache entry too, and its copy can predate Manila midnight.
-  const {
-    currentData: creditData,
-    error: creditError,
-    refetch: refetchCredit,
-  } = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const creditsQuery = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const { error: creditError, refetch: refetchCredit } = creditsQuery
+  const creditsView = useKept(viewKey('cards/credit'), creditsQuery)
+  const creditData = creditsView.data
   // The checks' window starts at Manila midnight, so refetch when the day turns.
-  useManilaDay(() => {
+  const today = useManilaDay(() => {
     if (isAuthenticated) void refetchCredit()
     // The recurring list is held in state, and its tags are archived by the day, so it reloads itself.
     void loadBudgetEntriesRef.current(true)
   })
-  const { data: categoriesData } = useGetCategoriesQuery(
-    { is_active: true },
-    { skip: !isAuthenticated }
+  const categoriesArgs = { is_active: true }
+  const categoriesView = useKept(
+    viewKey('categories', categoriesArgs),
+    useGetCategoriesQuery(categoriesArgs, { skip: !isAuthenticated, refetchOnMountOrArgChange: true }),
   )
+  const categoriesData = categoriesView.data
   
   // The ranked section reads the same list; here it only decides what the lower Savings list says when it is empty.
-  const { data: rankedData } = useGetRankedAllocationsQuery(undefined, { skip: !isAuthenticated || activeTab !== 'savings' })
+  const { data: rankedData } = useKept(
+    viewKey('allocations/ranked'),
+    useGetRankedAllocationsQuery(undefined, { skip: !isAuthenticated || activeTab !== 'savings' }),
+  )
   const hasRankedGoals = (rankedData?.items.length ?? 0) > 0
   const [createAllocation] = useCreateAllocationMutation()
   const [updateAllocation] = useUpdateAllocationMutation()
@@ -614,29 +633,39 @@ export function AllocationsPage() {
         .filter((category): category is Category => Boolean(category))
     : []
   const limit = 10
-  const [allocationItems, setAllocationItems] = useState<Allocation[]>([])
-  const [totalAllocations, setTotalAllocations] = useState(0)
-  const [hasMoreAllocations, setHasMoreAllocations] = useState(true)
+  // The first page this visit last showed, on screen while the reload below is out.
+  const [keptPage] = useState(() => recall<AllocationPage>(ALLOCATIONS_KEY))
+  const [allocationItems, setAllocationItems] = useState<Allocation[]>(() => keptPage?.items ?? [])
+  const [totalAllocations, setTotalAllocations] = useState(() => keptPage?.total ?? 0)
+  const [hasMoreAllocations, setHasMoreAllocations] = useState(() => keptPage?.hasMore ?? true)
   const offsetRef = useRef(0)
   const loadMoreObserver = useRef<IntersectionObserver | null>(null)
   // The first load has settled; later resets keep the rows on screen until they land.
-  const [hasLoaded, setHasLoaded] = useState(false)
-  const [isResetting, setIsResetting] = useState(false)
+  const [hasLoaded, setHasLoaded] = useState(keptPage !== undefined)
+  // A kept page is being reloaded from the start, so no load-more runs off it.
+  const [isResetting, setIsResetting] = useState(keptPage !== undefined)
   const [isFetchingMore, setIsFetchingMore] = useState(false)
   // The last reset failed: an alert with Retry shows, above any rows still on screen.
   const [loadError, setLoadError] = useState(false)
   // The last load-more failed: the sentinel stops asking until Retry, or a reset, clears it.
   const [loadMoreError, setLoadMoreError] = useState(false)
-  // The first recurring load has settled; later reloads keep the sections on screen.
-  const [recurringLoaded, setRecurringLoaded] = useState(false)
-  const [recurringError, setRecurringError] = useState(false)
-  // Every recurring entry the last complete load returned; a load that fails part way leaves it as it was.
-  const [recurringEntries, setRecurringEntries] = useState<BudgetEntry[]>([])
   const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  // The recurring list is one view per tag and Manila day: the last complete load, under the view it was asked for.
+  const recurringKey = recurringViewKey(selectedTag, today)
+  const [loadedRecurring, setLoadedRecurring] = useState<{ key: string; entries: BudgetEntry[] } | null>(null)
+  // The view whose last load failed; a load that succeeds clears it.
+  const [failedRecurring, setFailedRecurring] = useState<string | null>(null)
+  const recurringError = failedRecurring === recurringKey
+  // Every recurring entry the last complete load returned; a load that fails part way leaves it as it was.
+  const shownRecurring = loadedRecurring?.key === recurringKey ? loadedRecurring.entries : recall<BudgetEntry[]>(recurringKey)
+  const recurringEntries = useMemo(() => shownRecurring ?? [], [shownRecurring])
+  const recurringLoaded = shownRecurring !== undefined || recurringError
   // Each section's sort, filter and page, by kind; a section not here has the defaults.
   const [sectionStates, setSectionStates] = useState<Partial<Record<KindGroupKey, SectionState>>>({})
   // Sections left standing, with their header, after Clear filters; a search or tag change lets them go.
-  const [knownSections, setKnownSections] = useState<ReadonlySet<KindGroupKey>>(() => new Set())
+  const [knownSections, setKnownSections] = useState<ReadonlySet<KindGroupKey>>(
+    () => new Set(groupByKind(shownRecurring ?? []).map((group) => group.key)),
+  )
   const [heldSections, setHeldSections] = useState<ReadonlySet<KindGroupKey>>(() => new Set())
   const patchSection = useCallback((key: KindGroupKey, patch: Partial<SectionState>) => {
     setSectionStates((prev) => ({ ...prev, [key]: { ...(prev[key] ?? DEFAULT_SECTION_STATE), ...patch } }))
@@ -685,6 +714,7 @@ export function AllocationsPage() {
         offset: nextOffset,
       }
 
+      const startedIn = currentSessionGeneration()
       try {
         if (reset) {
           offsetRef.current = 0
@@ -702,6 +732,7 @@ export function AllocationsPage() {
         setTotalAllocations(result.total)
         setHasMoreAllocations(result.has_more)
         if (reset) {
+          remember<AllocationPage>(ALLOCATIONS_KEY, { items: result.items, total: result.total, hasMore: result.has_more }, startedIn)
           setLoadError(false)
         }
       } catch (error) {
@@ -711,6 +742,12 @@ export function AllocationsPage() {
           // The rows already on screen stay; no load-more runs until a Retry lands.
           setHasMoreAllocations(false)
           setLoadError(true)
+          // Refused figures are dropped; any other failure keeps them.
+          if (isRefusal(error)) {
+            refuse(ALLOCATIONS_KEY)
+            setAllocationItems([])
+            setTotalAllocations(0)
+          }
         } else {
           setLoadMoreError(true)
         }
@@ -756,6 +793,8 @@ export function AllocationsPage() {
       return
     }
     const isCurrent = beginBudgetEntriesRequest(true)
+    const key = recurringViewKey(selectedTag, manilaToday())
+    const startedIn = currentSessionGeneration()
     try {
       const tagParam = selectedTag !== undefined ? { tag: selectedTag } : {}
       const loaded: BudgetEntry[] = []
@@ -773,19 +812,20 @@ export function AllocationsPage() {
         if (!page.has_more || !last) break
         afterId = last.id
       }
-      setRecurringEntries(loaded)
+      remember(key, loaded, startedIn)
+      setLoadedRecurring({ key, entries: loaded })
       // A tag narrows the list, so the sections seen before it stay known (their filters and Clear filters stay).
       const keys = groupByKind(loaded).map((group) => group.key)
       setKnownSections((prev) => (selectedTag === undefined ? new Set(keys) : new Set([...prev, ...keys])))
-      setRecurringError(false)
+      setFailedRecurring(null)
     } catch (error) {
       if (!isCurrent()) return
       console.error('Error loading budget entries:', error)
-      setRecurringError(true)
-    } finally {
-      if (isCurrent()) {
-        setRecurringLoaded(true)
+      if (isRefusal(error)) {
+        refuse(key)
+        setLoadedRecurring(null)
       }
+      setFailedRecurring(key)
     }
   }, [isAuthenticated, triggerBudgetEntries, beginBudgetEntriesRequest, selectedTag])
   const loadBudgetEntriesRef = useLatestRef(loadBudgetEntries)
@@ -1968,7 +2008,9 @@ export function AllocationsPage() {
           </Button>
         </div>
       )}
-      {allocations.length === 0 ? (
+      {!hasLoaded ? (
+        <Outline label="Loading allocations" testId="allocations-outline" />
+      ) : allocations.length === 0 ? (
         loadError || !accountsSettled ? null : (
           <EmptyState
             message={emptyMessage}
@@ -2310,15 +2352,6 @@ export function AllocationsPage() {
     return null
   }
 
-  // Only the envelope tabs wait for the first allocations load.
-  if (!hasLoaded && (activeTab === 'budgets' || activeTab === 'savings')) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-xl">Loading...</div>
-      </div>
-    )
-  }
-
   return (
     <div className="page">
       <PageHeader title="Allocations">
@@ -2374,6 +2407,8 @@ export function AllocationsPage() {
         </div>
       )}
 
+      <RefreshNotice of={[accountsView, categoriesView]} />
+
       {activeTab === 'subscriptions' && renderRecurringKindSections()}
 
       {activeTab === 'budgets' &&
@@ -2426,11 +2461,13 @@ export function AllocationsPage() {
           {!loadError && hasLoaded && !hasMoreAllocations && totalAllocations > 0 && (
             <p className="text-center text-xs text-muted pb-2">End of envelope list</p>
           )}
-          <div className="flex justify-end px-4">
-            <p className="text-xs text-muted">
-              Showing {allocationItems.length} of {totalAllocations} envelopes
-            </p>
-          </div>
+          {hasLoaded && (
+            <div className="flex justify-end px-4">
+              <p className="text-xs text-muted">
+                Showing {allocationItems.length} of {totalAllocations} envelopes
+              </p>
+            </div>
+          )}
         </>
       )}
 
