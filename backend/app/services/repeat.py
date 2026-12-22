@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core import locking
+from app.core.stale_copy import next_version, refuse_stale_copy
 from app.core.time import manila_today
 from app.models.account import Account
 from app.models.budget_entry import BudgetEntry, BudgetEntryType
@@ -268,8 +269,9 @@ def make_repeat(db: Session, actor: User, txn: Transaction, edits: RepeatEdits,
     The caller holds the row as ``_locked_for_edit`` leaves it: the owner's
     budget lock, then the row. Checked in this order, so a refused caller learns
     nothing it could not already read: the edit right (404, as ``PUT``), the
-    creator (400: the entry is the caller's), an existing link (409), a
-    transfer stored or edited to (400). The edits then go through ``PUT``'s own
+    creator (400: the entry is the caller's), the version the edits name, when they
+    name one (409 ``stale_copy``), an existing link (409), a transfer stored or
+    edited to (400). The edits then go through ``PUT``'s own
     code, the entry is built from the edited row, and the row is linked as
     ``create_repeating`` links a new one. Any refusal is raised before the
     caller commits, so the caller's rollback leaves the row as it was."""
@@ -281,6 +283,9 @@ def make_repeat(db: Session, actor: User, txn: Transaction, edits: RepeatEdits,
         raise HTTPException(status_code=404, detail="Transaction not found")
     if txn.user_id != actor.id:
         raise HTTPException(status_code=400, detail=NOT_CREATOR_MESSAGE)
+    # Before the link check: a row another request has linked since is a stale copy.
+    if "expected_updated_at" in edits.model_fields_set:
+        refuse_stale_copy(edits.expected_updated_at, txn.updated_at)
     if txn.budget_entry_id is not None:
         raise HTTPException(status_code=409, detail=ALREADY_LINKED_MESSAGE)
     if TransactionType.TRANSFER in (txn.transaction_type, edits.transaction_type):
@@ -290,6 +295,9 @@ def make_repeat(db: Session, actor: User, txn: Transaction, edits: RepeatEdits,
     account = db.get(Account, txn.account_id)
     entry = add_budget_entry(db, actor, _entry_in(_source_from_row(db, txn, actor), repeat))
     _link_first_occurrence(db, entry, txn, account)
+    # A second write to the row: left to the column's default, it would save the
+    # database transaction's start time, which can be older than the version just set.
+    txn.updated_at = next_version(txn.updated_at)
     # The links and the schedule are read by query; the session does not autoflush.
     db.flush()
     if repeat.settlement == "autopay":
