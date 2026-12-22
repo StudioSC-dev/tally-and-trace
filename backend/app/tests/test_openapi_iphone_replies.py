@@ -15,6 +15,7 @@ import difflib
 import json
 import os
 import re
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -474,6 +475,27 @@ def test_iphone_replies_fit_for_every_role(replies):
     row = copy.deepcopy(statements["viewer card"])
     row["statements"][0]["lines"][0]["date"] = "2026-09-20T00:00:00"
     assert not checkers["statements"].is_valid(row)
+
+
+@needs_db
+def test_a_repeated_delete_fits_too(sw, sw_client):
+    """The short answer a repeated delete gets (STU-965), closed like the other replies."""
+    who = sw["a"]
+    account = sw_post(sw_client, who, "/accounts/",
+                      {"name": "Repeat bank", "account_type": "checking", "balance": 500})
+    row = sw_post(sw_client, who, "/transactions/", {
+        "account_id": account["id"], "amount": 25, "transaction_type": "debit",
+        "transaction_date": "2026-11-02T00:00:00", "description": "Sent twice"})
+    url = f"{API}/transactions/{row['id']}?expected_updated_at=null"
+    headers = {**who["headers"], "Idempotency-Key": str(uuid.uuid4())}
+    first, again = [sw_client.delete(url, headers=headers) for _ in range(2)]
+    assert (first.status_code, again.status_code) == (200, 200), (first.text, again.text)
+    assert again.json() == {"outcome": "deleted", "id": row["id"], "updated_at": None}
+
+    checker = _checker(replies_spec._openapi(), "delete")
+    for body in (first.json(), again.json()):
+        assert list(checker.iter_errors(body)) == []
+        assert not checker.is_valid({**body, "extra": 1})
 
 
 # --- AC4: "may be null", in a form the generator reads -------------------------------------------
