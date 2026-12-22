@@ -116,6 +116,7 @@
     {
      "available_cash": 150000.0,
      "currency": "PHP",
+     "liquidity": 150000.0,
      "total": 150000.0
     }
    ],
