@@ -466,8 +466,10 @@ Both the backend and the web frontend are deployed on **Render** via the `render
 Render deploys a commit on `main` only after every CI check on that commit has passed
 (`autoDeployTrigger: checksPass` in `render.yaml`). A passing CI run on `main` makes the commit
 eligible; Render then builds and deploys it, so a merge goes live some minutes after CI finishes,
-not at merge time. A commit with a failed check is not deployed: re-run the failed job or fix
-forward. CI does not call a deploy hook.
+not at merge time. A commit with a failed check is not deployed: re-run the failed job only while
+that commit is still the newest on `main`, because re-running an older one cancels the newest
+commit's run; otherwise fix forward. CI does not call a deploy hook. A newer push to `main` cancels
+the older CI run, and Render deploys the newer commit after its checks pass.
 
 ### Deploying
 
