@@ -410,6 +410,37 @@ def test_iphone_replies_are_described():
         assert (method.upper(), path) not in replies_spec.UNDESCRIBED
 
 
+def test_no_reply_is_closed():
+    """An app built from the file must still read a reply that later gains a field, so no
+    success reply forbids one. A request keeps its refusal of unknown fields."""
+    spec = replies_spec._openapi()
+    schemas = spec["components"]["schemas"]
+    closed: set = set()
+
+    def walk(node, at, seen):
+        if isinstance(node, list):
+            for value in node:
+                walk(value, at, seen)
+        if not isinstance(node, dict):
+            return
+        if node.get("additionalProperties") is False:
+            closed.add(at)
+        if "$ref" in node:
+            name = node["$ref"].rsplit("/", 1)[1]
+            if name not in seen:
+                seen.add(name)
+                walk(schemas[name], f"{at} {name}", seen)
+        for value in node.values():
+            walk(value, at, seen)
+
+    for method, path, operation in replies_spec._operations(spec):
+        for code, response in operation["responses"].items():
+            if code.startswith("2"):
+                walk(response.get("content", {}), f"{method.upper()} {path}", set())
+    assert sorted(closed) == []
+    assert schemas["MinimumDueRule-Input"]["additionalProperties"] is False
+
+
 # --- AC2: real replies fit -----------------------------------------------------------------------
 
 def _checker(spec, endpoint):
