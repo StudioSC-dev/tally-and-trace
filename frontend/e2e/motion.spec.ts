@@ -39,12 +39,14 @@ interface Recorder {
   still: string[]
   /** Addresses for which the page being left was scrolled, while it was still the one on screen. */
   jumped: string[]
+  /** Every effect begun on the page or the box, by a script or by CSS, however short. */
+  begun: string[]
 }
 type WithRecorder = Window & { __pages: Recorder }
 
 /** Runs in the page before its own scripts: records each script animation once, on the first frame it is drawn. */
 function record(): void {
-  const recorder: Recorder = { moves: [], still: [], jumped: [] }
+  const recorder: Recorder = { moves: [], still: [], jumped: [], begun: [] }
   ;(window as unknown as WithRecorder).__pages = recorder
   const seen = new WeakSet<Animation>()
   let shown: Element | null | undefined
@@ -53,6 +55,17 @@ function record(): void {
   window.scrollTo = (...args: unknown[]) => {
     if (path && location.pathname !== path && document.querySelector('[data-route-root] > *') === shown) recorder.jumped.push(location.pathname)
     ;(scroll as (...given: unknown[]) => void)(...args)
+  }
+  // Told as it begins, since an effect of 1ms can be over between two frames.
+  const begin = (kind: string, target: EventTarget | null): void => {
+    if (target instanceof Element && target.matches('[data-route-root], [data-route-root] > *, [data-page-box]')) recorder.begun.push(`${kind} on ${target.tagName}`)
+  }
+  document.addEventListener('animationstart', (event) => begin(event.animationName, event.target), true)
+  document.addEventListener('transitionrun', (event) => begin(event.propertyName, event.target), true)
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (...args) {
+    begin('script', this)
+    return animate.apply(this, args)
   }
   const tick = (): void => {
     const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition))
@@ -87,7 +100,7 @@ function record(): void {
 const moves = (page: Page): Promise<Recorder> =>
   page.evaluate(() => {
     const recorder = (window as unknown as WithRecorder).__pages
-    return { moves: recorder.moves.splice(0), still: recorder.still.splice(0), jumped: recorder.jumped.splice(0) }
+    return { moves: recorder.moves.splice(0), still: recorder.still.splice(0), jumped: recorder.jumped.splice(0), begun: recorder.begun.splice(0) }
   })
 
 async function settled(page: Page): Promise<void> {
@@ -167,7 +180,9 @@ async function expectNoMove(page: Page, path?: string): Promise<void> {
   if (path) await expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.still)).toEqual([path])
   await settled(page)
   await expectSettled(page)
-  expect((await moves(page)).moves).toEqual([])
+  const { moves: ran, begun } = await moves(page)
+  expect(ran).toEqual([])
+  expect(begun, 'nothing began on the page or a box').toEqual([])
 }
 
 /** What the box covers at a keyframe. */
