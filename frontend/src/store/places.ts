@@ -144,7 +144,10 @@ export function keepPlaces(router: AnyRouter): void {
       // A push within a section (the account pager) leaves the scroll to the control that made it.
       target = switched ? (recall<number>(view) ?? 0) : undefined
     } else {
-      target = 0
+      // Another page starts at the top at once: the top needs no content, and a later scroll would undo the page's own
+      // (the row a save message's View highlights).
+      target = undefined
+      window.scrollTo({ top: 0, behavior: 'instant' })
     }
   })
 
