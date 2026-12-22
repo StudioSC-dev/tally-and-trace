@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
-import { useLazyGetTransactionsQuery, useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useGetTransactionQuery } from '../store/api'
+import { useLazyGetTransactionsQuery, useGetTagsQuery, useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useGetTransactionQuery } from '../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import type {
@@ -33,6 +33,8 @@ import { SlowReload, Spinner } from '../components/Loading'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
+import { useAddress } from '../hooks/useAddress'
+import { dayParam, listParam, monthParam, oneOf, positiveId, textParam } from '../utils/search'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
@@ -83,6 +85,10 @@ const ROW_STATUS_TONES: Record<TransactionStatus, StatusTone> = { posted: 'ok', 
 const MARKED_LINE = 'max-sm:basis-full'
 
 const PAGE_SIZES = [25, 50, 100] as const
+// Stable empties, so an unfiltered list's query arguments keep their identity between renders.
+const NO_IDS: number[] = []
+const NO_NAMES: string[] = []
+const NO_TYPES: Transaction['transaction_type'][] = []
 type PageSize = (typeof PAGE_SIZES)[number]
 const PAGE_SIZE_STORAGE_KEY = 'transactions.pageSize'
 const SEARCH_DEBOUNCE_MS = 450
@@ -150,18 +156,80 @@ const parseDateInput = (value: string) => {
   return new Date(year, (month || 1) - 1, day || 1)
 }
 
+type EnteredBy = 'everyone' | 'me'
+
+const TRANSACTION_TYPES: readonly Transaction['transaction_type'][] = ['credit', 'debit', 'transfer']
+
+/** What the Transactions address carries: the list view, period and dates, search and filters (STU-971). */
+interface TransactionsSearch {
+  edit?: number
+  from?: 'dashboard'
+  view?: 'scheduled'
+  period?: 'year'
+  /** The month the period is anchored on, YYYY-MM; absent for the current one. */
+  month?: string
+  /** `custom`: the To date view lists `start` to `end`, an absent end being open. */
+  range?: 'custom'
+  start?: string
+  end?: string
+  /** The Scheduled view's own range; absent for today's defaults. */
+  first?: string
+  through?: string
+  q?: string
+  accounts?: number[]
+  categories?: string[]
+  uncategorized?: true
+  by?: 'me'
+  types?: Transaction['transaction_type'][]
+  tag?: number
+}
+
+// `?edit=<id>` opens that transaction; `from=dashboard` goes back there when it closes.
+// `?view=scheduled` lists what is coming after today instead of the month, so a reload or a link keeps it.
+function readTransactions(raw: Record<string, unknown>): TransactionsSearch {
+  const custom = raw.range === 'custom'
+  return {
+    edit: positiveId(raw.edit),
+    from: oneOf(raw.from, ['dashboard'] as const),
+    view: oneOf(raw.view, ['scheduled'] as const),
+    period: oneOf(raw.period, ['year'] as const),
+    month: monthParam(raw.month),
+    range: custom ? 'custom' : undefined,
+    start: custom ? dayParam(raw.start) : undefined,
+    end: custom ? dayParam(raw.end) : undefined,
+    first: dayParam(raw.first),
+    through: dayParam(raw.through),
+    q: textParam(raw.q),
+    accounts: listParam(raw.accounts, positiveId),
+    categories: listParam(raw.categories, textParam)?.slice(0, MAX_CATEGORY_NAMES),
+    uncategorized: raw.uncategorized === true ? true : undefined,
+    by: oneOf(raw.by, ['me'] as const),
+    types: listParam(raw.types, (item) => oneOf(item, TRANSACTION_TYPES)),
+    tag: positiveId(raw.tag),
+  }
+}
+
+/** Every filter at its default: what Reset filters writes. The list view stays. */
+const NO_FILTERS: Partial<TransactionsSearch> = {
+  period: undefined,
+  month: undefined,
+  range: undefined,
+  start: undefined,
+  end: undefined,
+  first: undefined,
+  through: undefined,
+  q: undefined,
+  accounts: undefined,
+  categories: undefined,
+  uncategorized: undefined,
+  by: undefined,
+  types: undefined,
+  tag: undefined,
+}
+
 export const Route = createFileRoute('/transactions')({
   component: TransactionsPage,
-  // `?edit=<id>` opens that transaction; `from=dashboard` goes back there when it closes.
-  // `?view=scheduled` lists what is coming after today instead of the month, so a reload or a link keeps it.
-  validateSearch: (search: Record<string, unknown>): { edit?: number; from?: 'dashboard'; view?: 'scheduled' } => {
-    const edit = Number(search.edit)
-    return {
-      edit: Number.isInteger(edit) && edit > 0 ? edit : undefined,
-      from: search.from === 'dashboard' ? 'dashboard' : undefined,
-      view: search.view === 'scheduled' ? 'scheduled' : undefined,
-    }
-  },
+  validateSearch: readTransactions,
 })
 
 /** A display-only "Saving…" row in the main list: built from what was typed, it feeds no total. */
@@ -237,32 +305,65 @@ export function TransactionsPage() {
 
   const showToast = useToast()
   const dispatch = useDispatch<AppDispatch>()
-  const [searchTerm, setSearchTerm] = useState('')
+  // Every choice is read from the address, so a reload, a link and Back show it again (STU-971).
+  const [choices, choose] = useAddress('/transactions', readTransactions)
+  const searchTerm = choices.q ?? ''
+  const setSearchTerm = (q: string) => choose({ q: q === '' ? undefined : q })
   const [showFilters, setShowFilters] = useState(false)
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false)
-  const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([])
-  const [selectedCategoryNames, setSelectedCategoryNames] = useState<string[]>([])
-  const [filterUncategorized, setFilterUncategorized] = useState(false)
-  const [enteredBy, setEnteredBy] = useState<'everyone' | 'me'>('everyone')
-  const [selectedTypes, setSelectedTypes] = useState<Transaction['transaction_type'][]>([])
-  const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  const selectedCategoryNames = choices.categories ?? NO_NAMES
+  const setSelectedCategoryNames = (names: string[]) => choose({ categories: names.length > 0 ? names : undefined })
+  const filterUncategorized = choices.uncategorized === true
+  const setFilterUncategorized = (on: boolean) => choose({ uncategorized: on ? true : undefined })
+  const enteredBy: EnteredBy = choices.by ?? 'everyone'
+  const setEnteredBy = (by: EnteredBy) => choose({ by: by === 'me' ? by : undefined })
+  const selectedTypes = choices.types ?? NO_TYPES
+  const setSelectedTypes = (types: Transaction['transaction_type'][]) => choose({ types: types.length > 0 ? types : undefined })
+  // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
+  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
+  // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
+  const accountsArgs = { is_active: true, limit: 100, forSelector: true }
+  const accountsView = useKept(viewKey('accounts', accountsArgs), useGetAccountsQuery(accountsArgs, revalidate))
+  const accountsData = accountsView.data
+  const selectedAccountIds = useMemo(() => {
+    const ids = choices.accounts ?? NO_IDS
+    // A list cut short of the total can't say an account is unknown.
+    if (accountsData === undefined || accountsData.total > accountsData.items.length) return ids
+    const offered = ids.filter((id) => accountsData.items.some((account) => account.id === id))
+    return offered.length === ids.length ? ids : offered
+  }, [choices.accounts, accountsData])
+  const setSelectedAccountIds = (ids: number[]) => choose({ accounts: ids.length > 0 ? ids : undefined })
+  // A tag the address names that does not exist is not a filter; the Filters panel, which holds the control, may be shut.
+  const tagsView = useKept(viewKey('tags'), useGetTagsQuery())
+  const unknownTag = tagsView.data !== undefined && !tagsView.data.some((tag) => tag.id === choices.tag)
+  const selectedTag = unknownTag ? undefined : choices.tag
+  const setSelectedTag = (tag: number | undefined) => choose({ tag })
   // The Scheduled view's own range: empty means the default (tomorrow, through a year ahead).
-  const { view } = Route.useSearch()
+  const { view } = choices
   // The day every list membership is decided on: Manila's, the server's day. The main list
   // ends on it, the Due card keeps it and earlier and its Upcoming tab starts after it, so an
   // item is in one section whatever the viewer's time zone. A new Manila day refetches.
   const partitionDay = useManilaDay()
   const isScheduled = view === 'scheduled'
-  const [scheduledFrom, setScheduledFrom] = useState('')
-  const [scheduledThrough, setScheduledThrough] = useState('')
+  const scheduledFrom = choices.first ?? ''
+  const setScheduledFrom = (day: string) => choose({ first: day === '' ? undefined : day })
+  const scheduledThrough = choices.through ?? ''
+  const setScheduledThrough = (day: string) => choose({ through: day === '' ? undefined : day })
   const defaultMonthStartRef = useRef(getMonthStart(new Date()))
   const defaultMonthEndRef = useRef(getMonthEnd(defaultMonthStartRef.current))
-  const [currentMonth, setCurrentMonth] = useState<Date>(defaultMonthStartRef.current)
-  // Month or Year (STU-825): Month on every load and after Reset filters. `currentMonth` anchors either.
-  const [period, setPeriod] = useState<Period>('month')
-  const [startDate, setStartDate] = useState<string>(() => formatDateInput(defaultMonthStartRef.current))
-  const [endDate, setEndDate] = useState<string>(() => formatDateInput(defaultMonthEndRef.current))
-  const [isCustomRange, setIsCustomRange] = useState(false)
+  const todayMonthStart = useMemo(() => getMonthStart(new Date()), [])
+  // Month or Year (STU-825): Month until chosen and after Reset filters. `currentMonth` anchors either.
+  const period: Period = choices.period ?? 'month'
+  const anchorMonth = choices.month
+  const defaultAnchor = defaultMonthStartRef.current
+  const currentMonth = useMemo(
+    () => (anchorMonth === undefined ? defaultAnchor : parseDateInput(`${anchorMonth}-01`)),
+    [anchorMonth, defaultAnchor],
+  )
+  const isCustomRange = choices.range === 'custom'
+  const automatic = periodRange(period, currentMonth, todayMonthStart)
+  const startDate = isCustomRange ? (choices.start ?? '') : formatDateInput(automatic.start)
+  const endDate = isCustomRange ? (choices.end ?? '') : formatDateInput(automatic.end)
   const transactionTypeOptions = useMemo(
     () => [
       { value: 'credit' as Transaction['transaction_type'], label: 'Income' },
@@ -273,24 +374,11 @@ export function TransactionsPage() {
   )
   const resetFilters = useCallback(() => {
     const freshStart = getMonthStart(new Date())
-    const freshEnd = getMonthEnd(freshStart)
     defaultMonthStartRef.current = freshStart
-    defaultMonthEndRef.current = freshEnd
-    setSearchTerm('')
-    setSelectedAccountIds((prev) => (prev.length ? [] : prev))
-    setSelectedCategoryNames((prev) => (prev.length ? [] : prev))
-    setFilterUncategorized(false)
-    setEnteredBy('everyone')
-    setSelectedTypes((prev) => (prev.length ? [] : prev))
-    setSelectedTag(undefined)
-    setScheduledFrom('')
-    setScheduledThrough('')
-    setPeriod('month')
-    setCurrentMonth(freshStart)
-    setStartDate(formatDateInput(freshStart))
-    setEndDate(formatDateInput(freshEnd))
-    setIsCustomRange(false)
-  }, [])
+    defaultMonthEndRef.current = getMonthEnd(freshStart)
+    // Clearing filters also goes back to the Month, but it is not a move to that section.
+    choose(NO_FILTERS, { keepScroll: true })
+  }, [choose])
 
   const defaultMonthStartString = formatDateInput(defaultMonthStartRef.current)
   const defaultMonthEndString = formatDateInput(defaultMonthEndRef.current)
@@ -363,7 +451,6 @@ export function TransactionsPage() {
     return `${startLabel} to ${endLabel}`
   }, [startDate, endDate])
 
-  const todayMonthStart = useMemo(() => getMonthStart(new Date()), [])
   const currentPeriodLabel = useMemo(
     () => (period === 'year' ? String(shownYear(currentMonth, todayMonthStart)) : formatMonthYear(currentMonth)),
     [period, currentMonth, todayMonthStart]
@@ -373,13 +460,19 @@ export function TransactionsPage() {
     [period, currentMonth, todayMonthStart]
   )
 
-  const handlePeriodStep = useCallback(
-    (direction: 'prev' | 'next') => {
-      setIsCustomRange(false)
-      setCurrentMonth((prev) => stepPeriod(period, prev, direction, todayMonthStart))
-    },
-    [period, todayMonthStart]
-  )
+  /** A step or a switch: back to whole months or years, anchored on `anchor`. */
+  const showPeriod = (next: Period, anchor: Date) => {
+    const month = formatDateInput(anchor).slice(0, 7)
+    choose({
+      period: next === 'year' ? next : undefined,
+      month: month === formatDateInput(defaultMonthStartRef.current).slice(0, 7) ? undefined : month,
+      range: undefined,
+      start: undefined,
+      end: undefined,
+    })
+  }
+
+  const handlePeriodStep = (direction: 'prev' | 'next') => showPeriod(period, stepPeriod(period, currentMonth, direction, todayMonthStart))
 
   // One switch, placed by width (D9): in the top row below `sm`, where the toolbar has no room for it, and between the
   // search and the stepper from `sm` up.
@@ -387,17 +480,11 @@ export function TransactionsPage() {
 
   // Switching snaps back to the automatic range, as a step does: Year keeps the year shown, Month goes to the current
   // month in the current year and to January in an earlier one.
-  const handlePeriodSwitch = useCallback(
-    (next: Period) => {
-      if (next === period) {
-        return
-      }
-      setIsCustomRange(false)
-      setPeriod(next)
-      setCurrentMonth((prev) => switchPeriod(next, prev, todayMonthStart))
-    },
-    [period, todayMonthStart]
-  )
+  const handlePeriodSwitch = (next: Period) => {
+    if (next !== period) {
+      showPeriod(next, switchPeriod(next, currentMonth, todayMonthStart))
+    }
+  }
 
   const periodSwitch = (
     <SegmentedControl
@@ -415,51 +502,32 @@ export function TransactionsPage() {
     />
   )
 
-  const toggleCategoryFilter = useCallback((name: string) => {
-    setSelectedCategoryNames((prev) => {
-      if (prev.includes(name)) return prev.filter((value) => value !== name)
-      return prev.length >= MAX_CATEGORY_NAMES ? prev : [...prev, name]
-    })
-  }, [])
+  const toggleCategoryFilter = (name: string) => {
+    if (selectedCategoryNames.includes(name)) {
+      setSelectedCategoryNames(selectedCategoryNames.filter((value) => value !== name))
+    } else if (selectedCategoryNames.length < MAX_CATEGORY_NAMES) {
+      setSelectedCategoryNames([...selectedCategoryNames, name])
+    }
+  }
 
-  const toggleTypeFilter = useCallback((value: Transaction['transaction_type']) => {
-    setSelectedTypes((prev) =>
-      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
+  const toggleTypeFilter = (value: Transaction['transaction_type']) => {
+    setSelectedTypes(
+      selectedTypes.includes(value) ? selectedTypes.filter((item) => item !== value) : [...selectedTypes, value]
     )
-  }, [])
+  }
 
-  const handleCustomStartDateChange = useCallback((value: string) => {
-    setIsCustomRange(true)
-    setStartDate(value)
-    if (value) {
-      setCurrentMonth(getMonthStart(parseDateInput(value)))
-    }
-  }, [])
+  // A date typed here makes the range custom, keeping the other end as shown.
+  const handleCustomStartDateChange = (value: string) => {
+    const month = value ? value.slice(0, value.lastIndexOf('-')) : formatDateInput(currentMonth).slice(0, 7)
+    choose({ range: 'custom', start: value || undefined, end: endDate || undefined, month })
+  }
 
-  const handleCustomEndDateChange = useCallback((value: string) => {
-    setIsCustomRange(true)
-    setEndDate(value)
-  }, [])
-
-  useEffect(() => {
-    if (isCustomRange) {
-      return
-    }
-    const range = periodRange(period, currentMonth, todayMonthStart)
-    const nextStart = formatDateInput(range.start)
-    const nextEnd = formatDateInput(range.end)
-    setStartDate((prev) => (prev === nextStart ? prev : nextStart))
-    setEndDate((prev) => (prev === nextEnd ? prev : nextEnd))
-  }, [currentMonth, isCustomRange, period, todayMonthStart])
+  const handleCustomEndDateChange = (value: string) => {
+    choose({ range: 'custom', start: startDate || undefined, end: value || undefined })
+  }
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
-  // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
-  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
-  // Read to pick accounts, not to show balances: a save does not refetch it (see `getAccounts`).
-  const accountsArgs = { is_active: true, limit: 100, forSelector: true }
-  const accountsView = useKept(viewKey('accounts', accountsArgs), useGetAccountsQuery(accountsArgs, revalidate))
-  const accountsData = accountsView.data
   const categoriesArgs = { is_active: true }
   const categoriesView = useKept(viewKey('categories', categoriesArgs), useGetCategoriesQuery(categoriesArgs, revalidate))
   const categoriesData = categoriesView.data
@@ -626,17 +694,18 @@ export function TransactionsPage() {
   )
   const listCardRef = useRef<HTMLDivElement>(null)
   const showView = useCallback(
-    (next: 'to_date' | 'scheduled') => {
+    (next: 'to_date' | 'scheduled', state?: { keepScroll: true }) => {
       void navigate({
         to: '/transactions',
-        search: (prev) => ({ ...prev, view: next === 'scheduled' ? 'scheduled' : undefined }),
+        search: { ...choices, view: next === 'scheduled' ? 'scheduled' : undefined },
+        state,
       })
     },
-    [navigate]
+    [navigate, choices]
   )
   // "See everything scheduled" on the Due card: switch the list and bring it into view.
   const seeScheduled = useCallback(() => {
-    showView('scheduled')
+    showView('scheduled', { keepScroll: true })
     requestAnimationFrame(() => listCardRef.current?.scrollIntoView({ block: 'start' }))
   }, [showView])
 
@@ -827,7 +896,7 @@ export function TransactionsPage() {
       if (linkedFrom === 'dashboard') {
         goBackToDashboard()
       } else {
-        navigate({ to: '/transactions', search: (prev) => ({ view: prev.view }), replace: true })
+        choose({ edit: undefined, from: undefined })
       }
       return
     }
@@ -838,9 +907,10 @@ export function TransactionsPage() {
     returnToDashboard.current = linkedFrom === 'dashboard'
     linkedSeenOpen.current = false
     openTransactionRef.current(linkedTransaction)
-    navigate({ to: '/transactions', search: (prev) => ({ view: prev.view }), replace: true })
+    choose({ edit: undefined, from: undefined })
   }, [
     accountsData,
+    choose,
     goBackToDashboard,
     linkedError,
     linkedFrom,
@@ -1523,7 +1593,7 @@ export function TransactionsPage() {
                       key: 'none',
                       label: 'No category',
                       selected: filterUncategorized,
-                      onClick: () => setFilterUncategorized((prev) => !prev),
+                      onClick: () => setFilterUncategorized(!filterUncategorized),
                       italic: true,
                     },
                   ]}

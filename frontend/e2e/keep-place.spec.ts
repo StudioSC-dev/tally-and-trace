@@ -1,0 +1,798 @@
+// STU-971: going back returns you to where you were. The address holds each page's choices, and positions and last
+// views are remembered for the signed-in visit. The API is faked in the browser with the shared household fixture.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { BudgetEntry, CashflowTimeline, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
+import {
+  HOUSEHOLD_NOW,
+  household,
+  householdRoutes,
+  householdViewRoutes,
+  householdWishlist,
+  householdWishlistRoutes,
+  mockHousehold,
+  withMainAccount,
+} from './support/fixtures/household'
+import { addRoutes, apiRoute, errorRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
+import type { ApiRoute } from './support/mockApi'
+import { expandDue, openTransactionFilters } from './support/transactions'
+
+const READY_MS = 15_000
+const SHARER = household.user.id
+const OTHER_SHARER = 99
+const TAG = household.tags[0] as Tag
+const ACCOUNT_ID = 11
+const EDITABLE: FullTransaction['permissions'] = { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true }
+
+const twoHouseholds = (): ApiRoute[] => {
+  const views: HouseholdView[] = [
+    { sharer_id: SHARER, sharer_name: 'Mara S.', is_self: true },
+    { sharer_id: OTHER_SHARER, sharer_name: 'Jun R.', is_self: false },
+  ]
+  const own = householdViewRoutes(household)
+  const theirs = own
+    .filter((route) => route.path.startsWith(`/household/${SHARER}/`))
+    .map((route) => ({ ...route, path: route.path.replace(`/household/${SHARER}/`, `/household/${OTHER_SHARER}/`) }))
+  return [...own, apiRoute<HouseholdView[]>('GET', '/household/', views), ...theirs]
+}
+
+// The shared fakes refuse queries they do not model; these pages send search and filter ones, checked on the request.
+const listRoutes = (): ApiRoute[] => [
+  queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({
+    items: household.transactions,
+    total: household.transactions.length,
+    has_more: false,
+    skip: 0,
+    limit: 100,
+  })),
+  queryRoute<ScheduledList>('GET', '/transactions/scheduled', () => ({ items: [], has_more: false, next_cursor: null }) as unknown as ScheduledList),
+  queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', () => ({
+    items: household.entries,
+    total: household.entries.length,
+    has_more: false,
+    skip: 0,
+    limit: 200,
+  })),
+]
+
+const extraRoutes = (): ApiRoute[] => [...twoHouseholds(), ...householdWishlistRoutes(), ...listRoutes()]
+
+async function open(page: Page, path: string, extra: ApiRoute[] = []): Promise<void> {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...extraRoutes(), ...extra])
+  await page.goto(path)
+  await settled(page)
+}
+
+async function settled(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
+}
+
+/** A navigation tab, in the top bar or the phone's bottom bar. */
+const navTab = (page: Page, name: string): Locator =>
+  page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+
+async function goTab(page: Page, name: string): Promise<void> {
+  await navTab(page, name).click()
+  await settled(page)
+}
+
+const scrollY = (page: Page): Promise<number> => page.evaluate(() => Math.round(window.scrollY))
+const scrollTo = async (page: Page, top: number): Promise<void> => {
+  // Asked again until it takes: a section just chosen may not be tall enough yet.
+  await expect
+    .poll(() =>
+      page.evaluate((y) => {
+        window.scrollTo({ top: y, behavior: 'instant' })
+        return Math.round(window.scrollY)
+      }, top),
+    )
+    .toBe(top)
+}
+const expectTop = (page: Page, top: number): Promise<void> => expect.poll(() => scrollY(page), `scrolled to ${top}`).toBe(top)
+const maxScroll = (page: Page): Promise<number> =>
+  page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
+
+const query = (page: Page): URLSearchParams => new URL(page.url()).searchParams
+const path = (page: Page): string => new URL(page.url()).pathname
+
+/** A short window, so every page under test can scroll. */
+const shortWindow = async (page: Page): Promise<void> => {
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: size?.width ?? 390, height: 420 })
+}
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole('button', { name, exact: true })
+const pressed = (locator: Locator): Promise<void> => expect(locator).toHaveAttribute('aria-pressed', 'true')
+const tagFilter = (page: Page): Locator => page.getByTestId('tag-filter')
+const periodToggle = (page: Page, name: string): Locator =>
+  page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name, exact: true })
+const transactionsPeriod = (page: Page, name: string): Locator =>
+  page.getByRole('group', { name: 'Period' }).getByRole('button', { name, exact: true })
+const periodLabel = (page: Page): Locator => page.getByTestId('transactions-month').locator('span')
+const search = (page: Page): Locator => page.getByTestId('transactions-search')
+
+/** Reloads, then checks the page reads and shows what it did before. */
+async function survivesReload(page: Page, controls: () => Promise<void>): Promise<void> {
+  await settled(page)
+  await controls()
+  // Forecast learns the main account's name from its own figures, so under "All cash accounts" a fresh load has none.
+  const shown = async () => (await page.locator('main').innerText()).replace(/^Main: .*$/m, '')
+  const before = await shown()
+  const url = page.url()
+  await page.reload()
+  await settled(page)
+  await controls()
+  await expect(page).toHaveURL(url)
+  await expect.poll(shown).toBe(before)
+}
+
+// ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('back restores the previous entry', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/')
+  await scrollTo(page, 300)
+  await goTab(page, 'Transactions')
+  await expectTop(page, 0)
+  await scrollTo(page, 150)
+  await goTab(page, 'Allocations')
+  await scrollTo(page, 80)
+  await page.goBack()
+  await settled(page)
+  await expectTop(page, 150)
+  await page.goBack()
+  await settled(page)
+  await expectTop(page, 300)
+  await page.goForward()
+  await settled(page)
+  await expectTop(page, 150)
+})
+
+test('returning to a navigation tab restores its last view', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  await search(page).fill('a')
+  await transactionsPeriod(page, 'Year').click()
+  await settled(page)
+  await scrollTo(page, 200)
+  await goTab(page, 'Allocations')
+  await button(page.locator('main'), 'Budgets').click()
+  await pressed(button(page.locator('main'), 'Budgets'))
+  await settled(page)
+  await scrollTo(page, 60)
+  await goTab(page, 'Transactions')
+  await expect(search(page)).toHaveValue('a')
+  await pressed(transactionsPeriod(page, 'Year'))
+  await expectTop(page, 200)
+  await goTab(page, 'Allocations')
+  await pressed(button(page.locator('main'), 'Budgets'))
+  await expectTop(page, 60)
+  // The Accounts tab returns to the Accounts list and its tag, not to the account that was opened from it.
+  await goTab(page, 'Accounts')
+  await tagFilter(page).selectOption(String(TAG.id))
+  await addRoutes(page, [apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID))])
+  await page.evaluate((to) => window.history.pushState({}, '', to), `/accounts/${ACCOUNT_ID}`)
+  await expect(page.getByTestId('account-detail-title')).toBeVisible()
+  await goTab(page, 'Accounts')
+  expect(path(page)).toBe('/accounts')
+  await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+})
+
+test('new and shorter views use the available position', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  await scrollTo(page, await maxScroll(page))
+  const bottom = await scrollY(page)
+  expect(bottom).toBeGreaterThan(200)
+  // A view with no saved position starts at the top.
+  await goTab(page, 'Dashboard')
+  await expectTop(page, 0)
+  // The list is shorter on the way back: the nearest position once it has rendered.
+  await page.route('**/api/v1/transactions/?*', (route) =>
+    route.fulfill({
+      json: { items: household.transactions.slice(0, 8), total: 8, has_more: false, skip: 0, limit: 100 },
+    }),
+  )
+  await page.goBack()
+  await settled(page)
+  await expect.poll(() => maxScroll(page), 'the content is shorter than it was').toBeLessThan(bottom)
+  await expect.poll(async () => (await maxScroll(page)) - (await scrollY(page)), 'at the nearest position').toBe(0)
+})
+
+test('existing actions still scroll to their targets', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  await expandDue(page)
+  await page.getByTestId('due-tabs').getByRole('tab', { name: /Upcoming/ }).or(page.getByTestId('due-tabs').getByRole('button', { name: /Upcoming/ })).click()
+  await page.getByTestId('see-scheduled-link').click()
+  await expect(page).toHaveURL(/view=scheduled/)
+  await settled(page)
+  await expect(page.getByTestId('transactions-search')).toBeInViewport()
+  expect(await scrollY(page)).toBeGreaterThan(0)
+
+  // The account pager still brings the account's Transactions heading into view.
+  const rows = household.transactions.slice(0, 25)
+  await addRoutes(page, [
+    apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID)),
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({ items: rows, total: 60, has_more: true, skip: 0, limit: 25 })),
+  ])
+  await page.goto(`/accounts/${ACCOUNT_ID}`)
+  await settled(page)
+  const pager = page.getByTestId('account-transactions-pager')
+  await pager.scrollIntoViewIfNeeded()
+  const before = await scrollY(page)
+  await pager.getByRole('button', { name: '2', exact: true }).click()
+  await expect.poll(() => query(page).get('page')).toBe('2')
+  await expect(page.getByTestId('account-transactions').getByRole('heading', { level: 2 })).toBeInViewport()
+  expect(await scrollY(page)).toBeLessThan(before)
+})
+
+// ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
+
+test.describe('address keeps search, filters and section', () => {
+  test('Home', async ({ page }) => {
+    await open(page, '/')
+    await periodToggle(page, 'year').click()
+    await tagFilter(page).selectOption(String(TAG.id))
+    await survivesReload(page, async () => {
+      await pressed(periodToggle(page, 'year'))
+      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+    })
+    await periodToggle(page, 'month').click()
+    await tagFilter(page).selectOption('')
+    await page.reload()
+    await pressed(periodToggle(page, 'month'))
+    await expect(tagFilter(page)).toHaveValue('')
+    expect([...query(page).keys()]).toEqual([])
+  })
+
+  test('Accounts', async ({ page }) => {
+    await open(page, '/accounts')
+    await tagFilter(page).selectOption(String(TAG.id))
+    await survivesReload(page, () => expect(tagFilter(page)).toHaveValue(String(TAG.id)))
+    await tagFilter(page).selectOption('')
+    await page.reload()
+    await expect(tagFilter(page)).toHaveValue('')
+  })
+
+  test('Household', async ({ page }) => {
+    await open(page, '/accounts/household')
+    await page.getByTestId('household-switcher').selectOption(String(OTHER_SHARER))
+    await page.getByTestId('household-tab-monthly').click()
+    await page.getByTestId('household-monthly-from').fill('2025-11')
+    await page.getByTestId('household-monthly-to').fill('2026-02')
+    await survivesReload(page, async () => {
+      await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+      await expect(page.getByTestId('household-monthly-from')).toHaveValue('2025-11')
+      await expect(page.getByTestId('household-monthly-to')).toHaveValue('2026-02')
+    })
+    // A cleared month goes back to its default on reload.
+    await page.getByTestId('household-monthly-from').fill('')
+    await expect(page.getByTestId('household-monthly-from')).toHaveValue('')
+    await page.reload()
+    await expect(page.getByTestId('household-monthly-from')).toHaveValue('2026-01')
+    await expect(page.getByTestId('household-monthly-to')).toHaveValue('2026-02')
+  })
+
+  test('Transactions', async ({ page }) => {
+    await open(page, '/transactions')
+    await search(page).fill('a')
+    await openTransactionFilters(page)
+    const panel = page.getByTestId('transactions-filters')
+    await chooseAccount(page.locator('main'), 'filter_accounts', 'BPI Payroll')
+    const types = page.getByRole('group', { name: 'Transaction types' })
+    await types.getByRole('button', { name: 'Expense', exact: true }).click()
+    await button(page.getByRole('group', { name: 'Entered by' }), 'Only mine').click()
+    await panel.getByTestId('tag-filter').selectOption(String(TAG.id))
+    await survivesReload(page, async () => {
+      await openTransactionFilters(page)
+      await expect(search(page)).toHaveValue('a')
+      await expect(accountTrigger(page.locator('main'), 'filter_accounts')).toContainText('1 account')
+      expect(query(page).get('accounts')).toBe(`[${ACCOUNT_ID}]`)
+      await pressed(types.getByRole('button', { name: 'Expense', exact: true }))
+      await pressed(button(page.getByRole('group', { name: 'Entered by' }), 'Only mine'))
+      await expect(panel.getByTestId('tag-filter')).toHaveValue(String(TAG.id))
+    })
+    await search(page).fill('')
+    await types.getByRole('button', { name: 'All types' }).click()
+    await button(page.getByRole('group', { name: 'Entered by' }), 'Everyone').click()
+    await panel.getByTestId('tag-filter').selectOption('')
+    await page.reload()
+    await openTransactionFilters(page)
+    await expect(search(page)).toHaveValue('')
+    await pressed(types.getByRole('button', { name: 'All types' }))
+    await pressed(button(page.getByRole('group', { name: 'Entered by' }), 'Everyone'))
+    await expect(panel.getByTestId('tag-filter')).toHaveValue('')
+  })
+
+  test('Transactions categories', async ({ page }) => {
+    await open(page, '/transactions?categories=%5B%22Subscriptions%22%5D&uncategorized=true')
+    await openTransactionFilters(page)
+    await survivesReload(page, async () => {
+      await openTransactionFilters(page)
+      await expect(page.getByTestId('transactions-filters')).toContainText('Subscriptions')
+      expect(query(page).get('uncategorized')).toBe('true')
+    })
+  })
+
+  test('Allocations', async ({ page }) => {
+    await open(page, '/allocations')
+    const box = page.getByTestId('recurring-search')
+    await box.fill('a')
+    await tagFilter(page).selectOption(String(TAG.id))
+    await tagFilter(page).selectOption('')
+    const status = page.getByTestId('cash-status')
+    await button(status, 'Active').click()
+    await chooseAccount(page.locator('main'), 'cash-account', 'BPI Payroll')
+    await survivesReload(page, async () => {
+      await expect(box).toHaveValue('a')
+      await pressed(button(status, 'Active'))
+      await expect(accountTrigger(page.locator('main'), 'cash-account')).toContainText('BPI Payroll')
+    })
+    await box.fill('')
+    await button(status, 'All').click()
+    await tagFilter(page).selectOption(String(TAG.id))
+    await survivesReload(page, () => expect(tagFilter(page)).toHaveValue(String(TAG.id)))
+    expect(query(page).has('q')).toBe(false)
+
+    await button(page.locator('main'), 'Wishlist').click()
+    const purchased = page.getByRole('checkbox', { name: 'Show purchased' })
+    await purchased.check()
+    await survivesReload(page, async () => {
+      await pressed(button(page.locator('main'), 'Wishlist'))
+      await expect(purchased).toBeChecked()
+    })
+    await purchased.uncheck()
+    await page.reload()
+    await expect(purchased).not.toBeChecked()
+  })
+
+  test('Forecast', async ({ page }) => {
+    const pinned = withMainAccount(household)
+    await mockHousehold(page, pinned)
+    await addRoutes(page, [
+      queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
+        q.has('account_id')
+          ? { ...household.timeline, account: { account_id: ACCOUNT_ID, account_name: 'BPI Payroll' } as CashflowTimeline['account'] }
+          : household.timeline,
+      ),
+    ])
+    await page.goto('/forecast')
+    await settled(page)
+    const days = page.getByRole('group', { name: 'Days ahead' })
+    const scope = page.getByTestId('timeline-scope')
+    await button(days, '90 days').click()
+    await button(scope, 'All cash accounts').click()
+    await tagFilter(page).selectOption(String(TAG.id))
+    await survivesReload(page, async () => {
+      await pressed(button(days, '90 days'))
+      await pressed(button(scope, 'All cash accounts'))
+      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+    })
+  })
+})
+
+test('transaction date ranges survive a round trip', async ({ page }) => {
+  await open(page, '/transactions')
+  await page.getByRole('button', { name: 'View previous month' }).click()
+  await survivesReload(page, () => expect(periodLabel(page)).toContainText('February 2026'))
+
+  await openTransactionFilters(page)
+  const start = page.getByLabel('Custom start date')
+  const end = page.getByLabel('Custom end date')
+  await end.fill('')
+  const openEnd = async () => {
+    await openTransactionFilters(page)
+    await expect(start).toHaveValue('2026-02-01')
+    await expect(end).toHaveValue('')
+  }
+  await survivesReload(page, openEnd)
+  await start.fill('')
+  await survivesReload(page, async () => {
+    await openTransactionFilters(page)
+    await expect(start).toHaveValue('')
+    await expect(end).toHaveValue('')
+  })
+
+  await button(page.locator('main'), 'Scheduled').click()
+  await openTransactionFilters(page)
+  const from = page.getByTestId('scheduled-from')
+  const through = page.getByTestId('scheduled-through')
+  const defaultThrough = await through.inputValue()
+  await from.fill('2026-03-20')
+  await through.fill('2026-05-01')
+  await survivesReload(page, async () => {
+    await openTransactionFilters(page)
+    await expect(from).toHaveValue('2026-03-20')
+    await expect(through).toHaveValue('2026-05-01')
+  })
+  await through.fill('')
+  await page.reload()
+  await openTransactionFilters(page)
+  await expect(through).toHaveValue(defaultThrough)
+
+  // Reset filters in the To date view goes back to the current month.
+  await page.goto('/transactions?month=2025-12&range=custom&start=2025-12-03')
+  await openTransactionFilters(page)
+  await page.getByRole('button', { name: /Reset/ }).first().click()
+  await expect(periodLabel(page)).toContainText('March 2026')
+  await expect(start).toHaveValue('2026-03-01')
+  expect([...query(page).keys()]).toEqual([])
+  // A bare address is the current month.
+  await page.goto('/transactions')
+  await expect(periodLabel(page)).toContainText('March 2026')
+})
+
+// ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('wishlist opens its section', async ({ page }) => {
+  await open(page, '/wishlist')
+  await expect(page).toHaveURL(/\/allocations\?tab=wishlist$/)
+  await pressed(button(page.locator('main'), 'Wishlist'))
+  await expect(page.getByText(householdWishlist[0]?.name ?? '').first()).toBeVisible()
+})
+
+test.describe('legacy links still open their views', () => {
+  for (const tab of ['recurring', 'subscriptions']) {
+    test(`Allocations tab ${tab}`, async ({ page }) => {
+      await open(page, `/allocations?tab=${tab}`)
+      await pressed(button(page.locator('main'), 'Recurring'))
+    })
+  }
+  for (const link of [`/household?sharer=${OTHER_SHARER}`, `/accounts/household?sharer=${OTHER_SHARER}`]) {
+    test(link, async ({ page }) => {
+      await open(page, link)
+      expect(path(page)).toBe('/accounts/household')
+      await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+    })
+  }
+  test('an account page number', async ({ page }) => {
+    await mockHousehold(page, household)
+    await addRoutes(page, [apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID))])
+    await page.goto(`/accounts/${ACCOUNT_ID}?page=1`)
+    await expect(page.getByTestId('account-detail-title')).toBeVisible({ timeout: READY_MS })
+  })
+  test('the Scheduled view', async ({ page }) => {
+    await open(page, '/transactions?view=scheduled')
+    await openTransactionFilters(page)
+    await expect(page.getByTestId('scheduled-from')).toBeVisible()
+  })
+  const row = editable()
+  for (const suffix of ['', '&view=scheduled', '&from=dashboard']) {
+    test(`edit link${suffix}`, async ({ page }) => {
+      await open(page, `/transactions?edit=${row.id}${suffix}&q=a`, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
+      await expect(editForm(page)).toHaveCount(1, { timeout: READY_MS })
+      await expect.poll(() => query(page).has('edit')).toBe(false)
+      expect(query(page).has('from')).toBe(false)
+      expect(query(page).get('q')).toBe('a')
+      expect(query(page).get('view')).toBe(suffix === '&view=scheduled' ? 'scheduled' : null)
+      await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
+      await expect(editForm(page)).toHaveCount(0)
+      if (suffix === '&from=dashboard') await expect.poll(() => path(page)).not.toBe('/transactions?edit')
+      else await expect(search(page)).toHaveValue('a')
+    })
+  }
+})
+
+function editable(): FullTransaction {
+  const found = household.transactions.find((t): t is FullTransaction => t.view === 'full' && t.transaction_type === 'debit')
+  if (!found) throw new Error('no debit in the household fixture')
+  return { ...found, permissions: EDITABLE }
+}
+
+const editForm = (page: Page): Locator =>
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+
+test('unavailable edit links keep their existing fallback', async ({ page }) => {
+  await open(page, '/', [errorRoute('GET', '/transactions/999999', 404, 'Transaction not found')])
+  await page.goto('/transactions?edit=999999&q=a&view=scheduled')
+  await expect(page.getByText('This transaction is no longer available.').first()).toBeVisible({ timeout: READY_MS })
+  await expect(editForm(page)).toHaveCount(0)
+  await expect.poll(() => query(page).has('edit')).toBe(false)
+  expect(query(page).get('q')).toBe('a')
+  expect(query(page).get('view')).toBe('scheduled')
+  await goTab(page, 'Dashboard')
+  await page.goto('/transactions?edit=999999&from=dashboard')
+  await expect(editForm(page)).toHaveCount(0)
+  await expect.poll(() => path(page)).toBe('/')
+})
+
+test('unknown value falls back', async ({ page }) => {
+  await open(page, `/?period=decade&tag=${TAG.id}`)
+  await pressed(periodToggle(page, 'month'))
+  await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+  await page.goto('/forecast?days=45&scope=nope&tag=9999')
+  await settled(page)
+  await pressed(button(page.getByRole('group', { name: 'Days ahead' }), '60 days'))
+  await expect(tagFilter(page)).toHaveValue('')
+  // The default view is someone else's Household.
+  await page.goto('/accounts/household?sharer=abc&tab=nope&from=2026-99')
+  await settled(page)
+  await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+  await expect(page.getByTestId('household-dashboard')).toBeVisible()
+  await page.goto('/transactions?period=week&month=soon&types=%5B%22gift%22%5D&accounts=%5B424242%5D&q=a')
+  await openTransactionFilters(page)
+  await pressed(transactionsPeriod(page, 'Month'))
+  await expect(periodLabel(page)).toContainText('March 2026')
+  await expect(search(page)).toHaveValue('a')
+  await pressed(button(page.getByRole('group', { name: 'Transaction types' }), 'All types'))
+  await expect(accountTrigger(page.locator('main'), 'filter_accounts')).toContainText('All accounts')
+  await page.goto('/allocations?tab=nope&tag=9999&q=a')
+  await settled(page)
+  await pressed(button(page.locator('main'), 'Recurring'))
+  await expect(page.getByTestId('recurring-search')).toHaveValue('a')
+  await expect(tagFilter(page)).toHaveValue('')
+})
+
+// ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Signed in once: a reload after signing out stays signed out. */
+async function session(page: Page): Promise<void> {
+  await page.clock.setFixedTime(HOUSEHOLD_NOW)
+  await page.addInitScript((saved) => {
+    if (window.sessionStorage.getItem('seeded')) return
+    window.sessionStorage.setItem('seeded', '1')
+    window.localStorage.setItem('access_token', 'e2e-access-token')
+    window.localStorage.setItem('user', saved)
+  }, JSON.stringify(household.user))
+  await mockApi(page, [
+    ...householdRoutes(household),
+    ...extraRoutes(),
+    meRoute(household.user),
+    apiRoute('POST', '/auth/logout', {}),
+    apiRoute('POST', '/auth/login', { access_token: 'e2e-second-token', token_type: 'bearer' }),
+  ])
+}
+
+/** A chosen view and a scrolled position on two tabs. */
+async function leavePlaces(page: Page): Promise<void> {
+  await shortWindow(page)
+  await page.goto('/transactions')
+  await settled(page)
+  await transactionsPeriod(page, 'Year').click()
+  await search(page).fill('a')
+  await settled(page)
+  await scrollTo(page, 120)
+  await goTab(page, 'Allocations')
+  await button(page.locator('main'), 'Budgets').click()
+  await settled(page)
+  await goTab(page, 'Dashboard')
+  await scrollTo(page, 200)
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+}
+
+async function signIn(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/login/, { timeout: READY_MS })
+  await page.locator('input[type="email"]').fill('jun@example.com')
+  await page.locator('input[type="password"]').fill('made-up-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(page.getByTestId('leading-figure')).toBeVisible({ timeout: READY_MS })
+  await settled(page)
+}
+
+async function expectDefaults(page: Page): Promise<void> {
+  await expectTop(page, 0)
+  await goTab(page, 'Transactions')
+  await expectTop(page, 0)
+  await expect(search(page)).toHaveValue('')
+  await pressed(transactionsPeriod(page, 'Month'))
+  await goTab(page, 'Allocations')
+  await pressed(button(page.locator('main'), 'Recurring'))
+}
+
+test.describe('sign-out clears places', () => {
+  for (const [who, id] of [['the same person', SHARER], ['another person', 2]] as const) {
+    test(who, async ({ page }) => {
+      await session(page)
+      await leavePlaces(page)
+      await signOut(page)
+      await addRoutes(page, [meRoute({ ...household.user, id })])
+      await signIn(page)
+      await expectDefaults(page)
+    })
+  }
+})
+
+test('session expiry clears places', async ({ page }) => {
+  await session(page)
+  await leavePlaces(page)
+  const expired = { status: 401, json: { detail: 'Session ended' } }
+  await page.route('**/api/v1/dashboard/quick-balances', (route) =>
+    route.request().headers()['authorization'] === 'Bearer e2e-second-token' ? route.fallback() : route.fulfill(expired),
+  )
+  await page.route('**/api/v1/auth/refresh', (route) => route.fulfill(expired))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await signIn(page)
+  await expectDefaults(page)
+})
+
+test('an explicit link still works after sign-out', async ({ page }) => {
+  await session(page)
+  await leavePlaces(page)
+  await signOut(page)
+  await signIn(page)
+  await page.goto('/transactions?q=a&period=year')
+  await settled(page)
+  await expect(search(page)).toHaveValue('a')
+  await pressed(transactionsPeriod(page, 'Year'))
+  await expectTop(page, 0)
+})
+
+test('a browser that limits address changes keeps typing and catches up', async ({ page }) => {
+  // Safari throws once a page has changed its address too often; `__allowed` is how many changes are left.
+  await page.addInitScript(() => {
+    const replace = window.history.replaceState.bind(window.history)
+    const held = window as unknown as { __allowed?: number }
+    window.history.replaceState = (...args: Parameters<History['replaceState']>) => {
+      if (held.__allowed !== undefined && held.__allowed-- <= 0) throw new DOMException('Too many calls', 'SecurityError')
+      replace(...args)
+    }
+  })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const searched: (string | null)[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/v1/transactions/') searched.push(url.searchParams.get('search'))
+  })
+  await open(page, '/transactions')
+  const allow = (count: number | undefined) =>
+    page.evaluate((left) => void ((window as unknown as { __allowed?: number }).__allowed = left), count)
+  await allow(5)
+  const typed = 'weekly groceries for the whole house'
+  await search(page).pressSequentially(typed)
+  await expect(search(page)).toHaveValue(typed)
+  await expect.poll(() => searched[searched.length - 1]).toBe(typed)
+  // Allowed again, the next change writes the whole address.
+  await allow(undefined)
+  await search(page).pressSequentially('!')
+  await expect.poll(() => query(page).get('q')).toBe(`${typed}!`)
+  expect(errors).toEqual([])
+})
+
+// ─── AC1: each section keeps its own position ───────────────────────────────────────────────────
+
+/** A section control's click that does not first scroll the control into view, so the position left is the one set. */
+const choose = async (page: Page, control: Locator): Promise<void> => {
+  await control.dispatchEvent('click')
+  await settled(page)
+}
+
+test('Allocations sections keep their own positions', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/allocations')
+  const tab = (name: string) => button(page.locator('main'), name)
+  await scrollTo(page, 250)
+  // A section not yet opened in this visit starts at the top.
+  await choose(page, tab('Wishlist'))
+  await expectTop(page, 0)
+  await scrollTo(page, 120)
+  await choose(page, tab('Recurring'))
+  await expectTop(page, 250)
+  await choose(page, tab('Wishlist'))
+  await expectTop(page, 120)
+  // The navigation tab and Back land on the last section at its position.
+  await goTab(page, 'Dashboard')
+  await goTab(page, 'Allocations')
+  await pressed(tab('Wishlist'))
+  await expectTop(page, 120)
+  await page.goBack()
+  await settled(page)
+  await page.goBack()
+  await settled(page)
+  await pressed(tab('Wishlist'))
+  await expectTop(page, 120)
+})
+
+test('Household tabs and sharers keep their own positions', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/accounts/household')
+  const tab = (id: string) => page.getByTestId(`household-tab-${id}`)
+  const sharer = async (id: number) => {
+    await page.getByTestId('household-switcher').evaluate((select: HTMLSelectElement, value) => {
+      // What a choice in the list does, without scrolling the list into view first.
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }, String(id))
+    await settled(page)
+  }
+  await scrollTo(page, 200)
+  await choose(page, tab('upcoming'))
+  await expectTop(page, 0)
+  await scrollTo(page, 40)
+  await choose(page, tab('dashboard'))
+  await expectTop(page, 200)
+  await choose(page, tab('upcoming'))
+  await expectTop(page, 40)
+  await choose(page, tab('dashboard'))
+  // Another sharer is another view, and naming the one shown by default is not.
+  await sharer(SHARER)
+  await expectTop(page, 0)
+  await scrollTo(page, 60)
+  await sharer(OTHER_SHARER)
+  await expectTop(page, 200)
+  await sharer(SHARER)
+  await expectTop(page, 60)
+})
+
+test('Transactions list views keep their own positions', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  const view = (name: string) => button(page.locator('main'), name)
+  await scrollTo(page, 220)
+  await choose(page, transactionsPeriod(page, 'Year'))
+  await expectTop(page, 0)
+  await scrollTo(page, 140)
+  await choose(page, transactionsPeriod(page, 'Month'))
+  await expectTop(page, 220)
+  await choose(page, view('Scheduled'))
+  await expectTop(page, 0)
+  await scrollTo(page, 30)
+  await choose(page, view('To date'))
+  await expectTop(page, 220)
+  await choose(page, view('Scheduled'))
+  await expectTop(page, 30)
+})
+
+test('a filter or search change leaves the scroll where it is', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/allocations')
+  await scrollTo(page, 100)
+  await search(page).or(page.getByTestId('recurring-search')).evaluate((input: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'a')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await expect.poll(() => query(page).get('q')).toBe('a')
+  await settled(page)
+  await expectTop(page, 100)
+})
+
+// ─── Messages ───────────────────────────────────────────────────────────────────────────────────
+
+/** Saves a change to the first listed transaction, answered with `status`, while Transactions has filters set. */
+async function saveFromFiltered(page: Page, status: number): Promise<void> {
+  const row = editable()
+  await open(page, '/transactions?q=a&period=year')
+  await page.route('**/api/v1/transactions/*', (route) =>
+    route.request().method() === 'PUT'
+      ? route.fulfill({ status, json: status === 200 ? row : { detail: 'Made-up refusal' } })
+      : route.request().method() === 'GET' && /\/transactions\/\d+$/.test(new URL(route.request().url()).pathname)
+        ? route.fulfill({ json: row })
+        : route.fallback(),
+  )
+  await page.goto(`/transactions?q=a&period=year&edit=${row.id}`)
+  await expect(editForm(page)).toHaveCount(1, { timeout: READY_MS })
+  await editForm(page).locator('#transaction-amount').fill('1000')
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+}
+
+async function expectFiltersKept(page: Page): Promise<void> {
+  await expect(search(page)).toHaveValue('a')
+  await pressed(transactionsPeriod(page, 'Year'))
+  expect(query(page).get('q')).toBe('a')
+  expect(query(page).get('period')).toBe('year')
+}
+
+test.describe('a message about a save keeps the Transactions filters', () => {
+  test('Edit', async ({ page }) => {
+    await saveFromFiltered(page, 422)
+    await page.getByTestId('save-toast-edit').click()
+    await expect(editForm(page)).toHaveCount(1)
+    await expectFiltersKept(page)
+  })
+
+  test('View', async ({ page }) => {
+    await saveFromFiltered(page, 200)
+    await page.getByTestId('save-toast-view').click()
+    await expectFiltersKept(page)
+  })
+})

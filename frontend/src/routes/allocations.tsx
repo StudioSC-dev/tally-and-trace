@@ -1,4 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useAddress } from '../hooks/useAddress'
+import { oneOf, positiveId, textParam } from '../utils/search'
 import {
   useLazyGetAllocationsQuery,
   useLazyGetAllocationQuery,
@@ -384,11 +386,40 @@ const INTRO = {
   savings: 'Long-term goals and rainy-day funds.',
 }
 
+/** The choices the Allocations address carries (STU-971). Each section's filters are keyed by its kind. */
+interface AllocationsSearch {
+  tab?: AllocationsTab | 'recurring'
+  q?: string
+  tag?: number
+  status?: Partial<Record<KindGroupKey, Exclude<RecurringStatusFilter, 'all'>>>
+  account?: Partial<Record<KindGroupKey, number>>
+  purchased?: true
+}
+
+/** The per-section values `read` accepts, or undefined for none. */
+function bySection<T>(value: unknown, read: (item: unknown) => T | undefined): Partial<Record<KindGroupKey, T>> | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const found: Partial<Record<KindGroupKey, T>> = {}
+  for (const key of KIND_ORDER) {
+    const item = read(raw[key])
+    if (item !== undefined) found[key] = item
+  }
+  return Object.keys(found).length > 0 ? found : undefined
+}
+
+const readAllocations = (raw: Record<string, unknown>): AllocationsSearch => ({
+  // `recurring` stays as written in the URL; the page maps it to the internal `subscriptions` tab.
+  tab: raw.tab === 'recurring' ? 'recurring' : parseAllocationsTab(raw.tab),
+  q: textParam(raw.q),
+  tag: positiveId(raw.tag),
+  status: bySection(raw.status, (item) => oneOf(item, ['active', 'paused'] as const)),
+  account: bySection(raw.account, positiveId),
+  purchased: raw.purchased === true ? true : undefined,
+})
+
 export const Route = createFileRoute('/allocations')({
-  validateSearch: (search: Record<string, unknown>): { tab?: AllocationsTab | 'recurring' } => ({
-    // `recurring` stays as written in the URL; the page maps it to the internal `subscriptions` tab.
-    tab: search.tab === 'recurring' ? 'recurring' : parseAllocationsTab(search.tab),
-  }),
+  validateSearch: readAllocations,
   component: AllocationsPage,
 })
 
@@ -432,13 +463,10 @@ export function AllocationsPage() {
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
   const [actionAllocation, setActionAllocation] = useState<Allocation | null>(null)
   // `?tab=recurring` (or the older `subscriptions`) opens the recurring tab; its internal id stays `subscriptions`.
-  const { tab: tabParam } = Route.useSearch()
-  const tabFromUrl = parseAllocationsTab(tabParam)
-  const [activeTab, setActiveTab] = useState<AllocationsTab>(tabFromUrl ?? 'subscriptions')
-  useEffect(() => {
-    if (tabFromUrl) setActiveTab(tabFromUrl)
-  }, [tabFromUrl])
-  const [recurringSearch, setRecurringSearch] = useState('')
+  const [choices, choose] = useAddress('/allocations', readAllocations)
+  const activeTab: AllocationsTab = parseAllocationsTab(choices.tab) ?? 'subscriptions'
+  const setActiveTab = useCallback((tab: AllocationsTab) => choose({ tab: tab === 'subscriptions' ? undefined : tab }), [choose])
+  const recurringSearch = choices.q ?? ''
   // The Wishlist create form: the page owns it so the header button and the panel's empty state open the same form.
   const [wishlistCreateOpen, setWishlistCreateOpen] = useState(false)
   // The panel unmounts off the Wishlist tab and its draft goes with it, so the flag must not outlive the tab.
@@ -651,7 +679,7 @@ export function AllocationsPage() {
   const [loadError, setLoadError] = useState(false)
   // The last load-more failed: the sentinel stops asking until Retry, or a reset, clears it.
   const [loadMoreError, setLoadMoreError] = useState(false)
-  const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  const selectedTag = choices.tag
   // The recurring list is one view per tag and Manila day: the last complete load, under the view it was asked for.
   const recurringKey = recurringViewKey(selectedTag, today)
   const [loadedRecurring, setLoadedRecurring] = useState<{ key: string; entries: BudgetEntry[] } | null>(null)
@@ -662,16 +690,37 @@ export function AllocationsPage() {
   const shownRecurring = loadedRecurring?.key === recurringKey ? loadedRecurring.entries : recall<BudgetEntry[]>(recurringKey)
   const recurringEntries = useMemo(() => shownRecurring ?? [], [shownRecurring])
   const recurringLoaded = shownRecurring !== undefined || recurringError
-  // Each section's sort, filter and page, by kind; a section not here has the defaults.
-  const [sectionStates, setSectionStates] = useState<Partial<Record<KindGroupKey, SectionState>>>({})
+  // Each section's sort and page, by kind; a section not here has the defaults. Its filters come from the address.
+  const [heldStates, setSectionStates] = useState<Partial<Record<KindGroupKey, SectionState>>>({})
+  const sectionStates = useMemo(() => {
+    const states: Partial<Record<KindGroupKey, SectionState>> = {}
+    for (const key of KIND_ORDER) {
+      states[key] = {
+        ...(heldStates[key] ?? DEFAULT_SECTION_STATE),
+        // Shared entries carry no status, so that section has no status filter.
+        status: (key === 'shared' ? undefined : choices.status?.[key]) ?? 'all',
+        accountId: choices.account?.[key] ?? null,
+      }
+    }
+    return states
+  }, [heldStates, choices.status, choices.account])
   // Sections left standing, with their header, after Clear filters; a search or tag change lets them go.
   const [knownSections, setKnownSections] = useState<ReadonlySet<KindGroupKey>>(
     () => new Set(groupByKind(shownRecurring ?? []).map((group) => group.key)),
   )
   const [heldSections, setHeldSections] = useState<ReadonlySet<KindGroupKey>>(() => new Set())
-  const patchSection = useCallback((key: KindGroupKey, patch: Partial<SectionState>) => {
-    setSectionStates((prev) => ({ ...prev, [key]: { ...(prev[key] ?? DEFAULT_SECTION_STATE), ...patch } }))
-  }, [])
+  const patchSection = useCallback(
+    (key: KindGroupKey, patch: Partial<SectionState>) => {
+      setSectionStates((prev) => ({ ...prev, [key]: { ...(prev[key] ?? DEFAULT_SECTION_STATE), ...patch } }))
+      const filters: Partial<AllocationsSearch> = {}
+      if (patch.status !== undefined) {
+        filters.status = { ...choices.status, [key]: patch.status === 'all' ? undefined : patch.status }
+      }
+      if (patch.accountId !== undefined) filters.account = { ...choices.account, [key]: patch.accountId ?? undefined }
+      if (Object.keys(filters).length > 0) choose(filters)
+    },
+    [choose, choices.status, choices.account],
+  )
   // A new search or tag is a new list: every section starts again at its first page.
   const resetSectionPages = useCallback(() => {
     setSectionStates((prev) => {
@@ -686,17 +735,17 @@ export function AllocationsPage() {
   }, [])
   const changeRecurringSearch = useCallback(
     (value: string) => {
-      setRecurringSearch(value)
+      choose({ q: value === '' ? undefined : value })
       resetSectionPages()
     },
-    [resetSectionPages]
+    [choose, resetSectionPages]
   )
   const changeSelectedTag = useCallback(
     (tag: number | undefined) => {
-      setSelectedTag(tag)
+      choose({ tag })
       resetSectionPages()
     },
-    [resetSectionPages]
+    [choose, resetSectionPages]
   )
 
   const loadAllocations = useCallback(
@@ -949,7 +998,7 @@ export function AllocationsPage() {
     setActiveTab('subscriptions')
     setEditingAllocation(null)
     setRecurringModal({ entry: entry ?? null })
-  }, [])
+  }, [setActiveTab])
 
   const closeModal = useCallback(() => {
     setFieldErrors({})
@@ -2089,7 +2138,12 @@ export function AllocationsPage() {
     const groups = new Map(groupByKind(matching).map((group) => [group.key, group]))
     const accountNames = new Map([...accountsById].map(([id, account]) => [id, account.name]))
     return KIND_ORDER.flatMap((key) => {
-      const state = sectionStates[key] ?? DEFAULT_SECTION_STATE
+      let state = sectionStates[key] ?? DEFAULT_SECTION_STATE
+      // An account the address names that neither the page's accounts nor the section's entries hold is not a filter.
+      if (state.accountId !== null && accountsLoaded && !accountsById.has(state.accountId)) {
+        const held = recurringAccountOptions(groupByKind(recurringEntries).find((g) => g.key === key)?.entries ?? [])
+        if (!held.some((option) => option.id === state.accountId)) state = { ...state, accountId: null }
+      }
       const group: KindGroup = groups.get(key) ?? { key, label: KIND_LABELS[key], entries: [] }
       // A section with a filter on, or one Clear filters left, stays with its header though the search leaves it nothing.
       const stays = knownSections.has(key) && (hasRecurringFilter(state) || heldSections.has(key))
@@ -2130,7 +2184,7 @@ export function AllocationsPage() {
         },
       ]
     })
-  }, [recurringEntries, recurringSearch, sectionStates, heldSections, knownSections, accountsById, categoriesById])
+  }, [recurringEntries, recurringSearch, sectionStates, heldSections, knownSections, accountsById, accountsLoaded, categoriesById])
 
   // After a reload that leaves fewer pages (a delete, a pause), the page held moves to the last one that exists.
   useEffect(() => {
@@ -2438,6 +2492,8 @@ export function AllocationsPage() {
       {activeTab === 'wishlist' && (
         <PageReads.Provider value={pageReads}>
           <WishlistPanel
+            showPurchased={choices.purchased === true}
+            onShowPurchased={(show) => choose({ purchased: show ? true : undefined })}
             createOpen={wishlistCreateOpen}
             onCreateOpen={() => setWishlistCreateOpen(true)}
             onCreateClose={() => setWishlistCreateOpen(false)}

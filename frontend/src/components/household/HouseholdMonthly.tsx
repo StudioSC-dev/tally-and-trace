@@ -15,10 +15,25 @@ const monthSpan = (from: string, to: string): number => {
   return ((ty ?? 0) - (fy ?? 0)) * 12 + ((tm ?? 0) - (fm ?? 0)) + 1
 }
 
+interface MonthlyProps {
+  sharerId: number
+  /** The chosen range, held in the page's address (STU-971); undefined for the default. */
+  from?: string
+  to?: string
+  onRange: (range: { from?: string; to?: string }) => void
+}
+
 /** Monthly totals per currency over a range of months (the default: last 2 months and the next 3). */
-export function HouseholdMonthlyTab({ sharerId }: { sharerId: number }) {
-  const [from, setFrom] = useState(() => shiftMonth(thisMonth(), -2))
-  const [to, setTo] = useState(() => shiftMonth(thisMonth(), 3))
+export function HouseholdMonthlyTab({ sharerId, from: chosenFrom, to: chosenTo, onRange }: MonthlyProps) {
+  // A cleared input stays blank while it is on screen; the address drops it, so a reload shows the default.
+  const [cleared, setCleared] = useState({ from: false, to: false })
+  const defaults = { from: shiftMonth(thisMonth(), -2), to: shiftMonth(thisMonth(), 3) }
+  const from = cleared.from ? '' : (chosenFrom ?? defaults.from)
+  const to = cleared.to ? '' : (chosenTo ?? defaults.to)
+  const change = (end: 'from' | 'to', value: string) => {
+    setCleared((prev) => ({ ...prev, [end]: value === '' }))
+    onRange({ [end]: value === '' || value === defaults[end] ? undefined : value })
+  }
   const span = monthSpan(from, to)
   const rangeError =
     !from || !to
@@ -42,7 +57,7 @@ export function HouseholdMonthlyTab({ sharerId }: { sharerId: number }) {
             id="household-from"
             type="month"
             value={from}
-            onChange={(event) => setFrom(event.target.value)}
+            onChange={(event) => change('from', event.target.value)}
             className="input-field focus-ring"
             data-testid="household-monthly-from"
           />
@@ -53,7 +68,7 @@ export function HouseholdMonthlyTab({ sharerId }: { sharerId: number }) {
             id="household-to"
             type="month"
             value={to}
-            onChange={(event) => setTo(event.target.value)}
+            onChange={(event) => change('to', event.target.value)}
             className="input-field focus-ring"
             data-testid="household-monthly-to"
           />

@@ -1,4 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useAddress } from '../hooks/useAddress'
+import { oneOf, positiveId } from '../utils/search'
 import { useGetAllocationsQuery, useGetDashboardSnapshotQuery, useGetTransactionSummaryQuery } from '../store/api'
 import type { Allocation } from '../store/api'
 import { useState, useEffect, useMemo, useRef } from 'react'
@@ -36,8 +38,17 @@ import { Icon } from '../components/Icon'
 const MAX_PAYABLES_SHOWN = 6
 const MAX_OTHER_UPCOMING_SHOWN = 4
 
+type HomePeriod = 'week' | 'month' | 'year'
+
+/** The choices Home's address carries; month is the default period (STU-971). */
+const readHome = (raw: Record<string, unknown>): { period?: 'week' | 'year'; tag?: number } => ({
+  period: oneOf(raw.period, ['week', 'year'] as const),
+  tag: positiveId(raw.tag),
+})
+
 export const Route = createFileRoute('/')({
   component: Dashboard,
+  validateSearch: readHome,
 })
 
 
@@ -135,8 +146,11 @@ export function Dashboard() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const [selectedPeriod, setSelectedPeriod] = useState<'week' | 'month' | 'year'>('month')
-  const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  const [choices, choose] = useAddress('/', readHome)
+  const selectedPeriod: HomePeriod = choices.period ?? 'month'
+  const selectedTag = choices.tag
+  const setSelectedPeriod = (period: HomePeriod) => choose({ period: period === 'month' ? undefined : period })
+  const setSelectedTag = (tag: number | undefined) => choose({ tag })
   const tagParam = useMemo(() => (selectedTag !== undefined ? { tag: selectedTag } : {}), [selectedTag])
   // The payable open in the read-only detail dialog.
   const [detailRow, setDetailRow] = useState<PayableRow | null>(null)

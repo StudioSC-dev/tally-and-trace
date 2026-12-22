@@ -145,6 +145,9 @@ export interface WishlistPanelProps {
   onCreateOpen: () => void
   /** Called when the add form closes, after a cancel or a successful save. */
   onCreateClose: () => void
+  /** The page holds this choice in its address (STU-971). */
+  showPurchased: boolean
+  onShowPurchased: (show: boolean) => void
   /**
    * When provided, each item gets quick actions to spin up an allocation from it
    * (a budget envelope or a savings target). Used by the Allocations page tab;
@@ -153,12 +156,11 @@ export interface WishlistPanelProps {
   onCreateAllocationFromItem?: (item: WishlistItem, kind: 'budget' | 'savings') => void
 }
 
-export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreateAllocationFromItem }: WishlistPanelProps) {
+export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPurchased, onShowPurchased, onCreateAllocationFromItem }: WishlistPanelProps) {
   const { user, isAuthenticated } = useAuth()
   const defaultCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   const currencyOptions = useMemo(() => Object.keys(CURRENCY_CONFIGS) as CurrencyCode[], [])
 
-  const [showPurchased, setShowPurchased] = useState(false)
   const [editing, setEditing] = useState<WishlistItem | null>(null)
   const emptyForm: FormState = { name: '', estimated_cost: 0, currency: defaultCurrency, priority: 'medium', url: '', notes: '', target_date: '', account_id: 0, payment_plan: 'full', installment_months: '' }
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -331,7 +333,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
       {/* Filter */}
       <div className="flex items-center justify-end">
         <label className="inline-flex items-center gap-2 text-sm text-body">
-          <input type="checkbox" checked={showPurchased} onChange={(e) => setShowPurchased(e.target.checked)} className="border-line" />
+          <input type="checkbox" checked={showPurchased} onChange={(e) => onShowPurchased(e.target.checked)} className="border-line" />
           Show purchased
         </label>
       </div>

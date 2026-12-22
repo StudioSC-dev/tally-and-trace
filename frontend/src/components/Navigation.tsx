@@ -7,6 +7,7 @@ import { useConfirm } from '../hooks/useConfirm'
 import type { RootState } from '../store'
 import { getCurrencyLogoSymbol } from '../utils/currency'
 import { Icon } from './Icon'
+import { lastChoices } from '../store/places'
 
 export function Navigation() {
   const { user, logout: signOut } = useAuth()
@@ -53,7 +54,7 @@ export function Navigation() {
           {/* Logo + Desktop Nav Links */}
           <div className="flex items-center min-w-0">
             <div className="flex-shrink-0 flex items-center">
-              <Link to="/" className="tap-target flex items-center gap-2.5 text-ink transition-colors hover:text-body">
+              <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex items-center gap-2.5 text-ink transition-colors hover:text-body">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-line font-mono text-xs">
                   {symbol}
                 </span>
@@ -61,23 +62,23 @@ export function Navigation() {
               </Link>
             </div>
             <div className="hidden sm:ml-6 sm:flex sm:space-x-0.5 min-w-0 overflow-x-auto">
-              <Link to="/" data-onboarding="nav-home" activeOptions={{ exact: true }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+              <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} data-onboarding="nav-home" activeOptions={{ exact: true, includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
                 <Icon name="home" />
                 Dashboard
               </Link>
-              <Link to="/forecast" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+              <Link to="/forecast" search={() => lastChoices('/forecast')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
                 <Icon name="forecast" />
                 Forecast
               </Link>
-              <Link to="/accounts" data-onboarding="nav-accounts" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+              <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-accounts" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
                 <Icon name="accounts" />
                 Accounts
               </Link>
-              <Link to="/transactions" data-onboarding="nav-transactions" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+              <Link to="/transactions" search={() => lastChoices('/transactions')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-transactions" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
                 <Icon name="transactions" />
                 Transactions
               </Link>
-              <Link to="/allocations" data-onboarding="nav-allocations" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+              <Link to="/allocations" search={() => lastChoices('/allocations')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-allocations" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
                 <Icon name="allocations" />
                 Allocations
               </Link>

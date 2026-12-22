@@ -2,6 +2,8 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useAddress } from '../hooks/useAddress'
+import { oneOf, positiveId } from '../utils/search'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
@@ -22,8 +24,16 @@ import { SegmentedControl } from '../components/SegmentedControl'
 
 import { overflowPullsFrom, timelineEventAccountLabel, timelineEventAmount, timelineEventName } from '@tally-trace/shared'
 import type { CashflowTimelineEvent, LimitedTimelineEvent } from '@tally-trace/shared'
+/** The choices the Forecast address carries; 60 days and the main account are the defaults (STU-971). */
+const readForecast = (raw: Record<string, unknown>): { tag?: number; scope?: 'all'; days?: 30 | 90 } => ({
+  tag: positiveId(raw.tag),
+  scope: oneOf(raw.scope, ['all'] as const),
+  days: oneOf(raw.days, [30, 90] as const),
+})
+
 export const Route = createFileRoute('/forecast')({
   component: ForecastPage,
+  validateSearch: readForecast,
 })
 
 const longDate = (iso: string | null) => {
@@ -46,10 +56,14 @@ function ForecastPage() {
   const { isAuthenticated, isLoading: authLoading, user, refreshUser } = useAuth()
   const navigate = useNavigate()
   const { currencyCode: defaultCurrency } = useCurrency()
-  const [days, setDays] = useState<(typeof DAY_OPTIONS)[number]>(60)
-  const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
-  // The main account opens by default; "All cash accounts" lasts for this visit only.
-  const [scope, setScope] = useState<'main' | 'all'>('main')
+  const [choices, choose] = useAddress('/forecast', readForecast)
+  const days: (typeof DAY_OPTIONS)[number] = choices.days ?? 60
+  const selectedTag = choices.tag
+  // The main account opens by default.
+  const scope: 'main' | 'all' = choices.scope ?? 'main'
+  const setDays = (next: (typeof DAY_OPTIONS)[number]) => choose({ days: next === 60 ? undefined : next })
+  const setSelectedTag = (tag: number | undefined) => choose({ tag })
+  const setScope = (next: 'main' | 'all') => choose({ scope: next === 'all' ? next : undefined })
   const [refusedPin, setRefusedPin] = useState<number | null>(null)
   const [mainName, setMainName] = useState<string | null>(null)
   const pinnedId = user?.main_account_id ?? null
