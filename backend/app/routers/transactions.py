@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy import and_, case, func, or_, tuple_
 from sqlalchemy.orm import Session
-from typing import Annotated, List, Literal, Mapping, Optional, Set
+from typing import Annotated, List, Literal, Mapping, Optional, Set, Union
 from pydantic import Field
 from app.core.conditional import conditional_get
 from app.core import locking
@@ -34,6 +34,7 @@ from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
+from app.core.stale_copy import refuse_stale_copy
 from app.core.redaction import (
     FULL, Redactor, displayed_description_criterion, full_view_criterion,
     serialize_entry, serialize_transaction, serialize_transactions,
@@ -1595,17 +1596,25 @@ def update_transaction(transaction_id: int, transaction_update: TransactionUpdat
     posting a cross-currency transfer needs a ``received_amount``, sent or
     stored (``_received_amount_for_update``). Reverting leaves ``amount`` as
     posted.
+
+    With ``expected_updated_at``, an edit made from an old copy is a 409
+    ``stale_copy`` and changes nothing (``core/stale_copy.py``). The reply is
+    built before the commit, so its ``updated_at`` is the version this edit
+    saved, whatever another request saves next.
     """
     db_transaction = _locked_for_edit(db, current_user, transaction_id)
     old_receipt = db_transaction.receipt_url
     db_transaction = apply_transaction_update(db, current_user, db_transaction,
                                               transaction_update)
-    db.commit()
+    db.flush()
     db.refresh(db_transaction)
+    new_receipt = db_transaction.receipt_url
+    reply = serialize_transaction(db, current_user, db_transaction)
+    db.commit()
     # Only once the edit is committed: a rolled-back edit keeps its file.
-    if db_transaction.receipt_url != old_receipt:
+    if new_receipt != old_receipt:
         remove_stored_receipt(transaction_id, old_receipt)
-    return serialize_transaction(db, current_user, db_transaction)
+    return reply
 
 
 @router.post("/{transaction_id}/repeat", response_model=RepeatingCreated, status_code=201)
@@ -1627,6 +1636,8 @@ def make_transaction_repeat(
     else); a row already linked to an entry is a 409 and a transfer a 400. The
     edits, the entry, its tags, the link, the advance and the autopay flag
     commit together: any refusal leaves the row as it was (services/repeat.py).
+    ``transaction.expected_updated_at`` is ``PUT``'s: a row that changed since is a
+    409 ``stale_copy``, one another request has linked since included.
 
     A keyed replay (STU-832) returns the first answer only while the row still exists
     and the caller may edit every account it touches now (404 "Transaction not found"
@@ -1682,6 +1693,9 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
 
     # Validate before any balance reversal or write.
     requested = transaction_update.dict(exclude_unset=True)
+    # The version is not an edit: apart from the fields that decide which rule applies.
+    versioned = "expected_updated_at" in requested
+    expected_updated_at = requested.pop("expected_updated_at", None)
     permissions = RecordAccess(db, current_user).permissions(db_transaction)
     if not permissions["can_edit"]:
         resolving = _owner_exemption_allows(db, db_transaction, requested) and (
@@ -1704,6 +1718,8 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
                 status_code=400,
                 detail="Only the transaction's creator can change its category, "
                        "allocation or recurring entry")
+    if versioned:
+        refuse_stale_copy(expected_updated_at, db_transaction.updated_at)
     # Tags: the caller's own only, on a row they may edit (checked above).
     tag_ids = requested.pop("tag_ids", None)
     if tag_ids is not None:
@@ -1809,6 +1825,7 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
     
     # Update transaction
     update_data = transaction_update.dict(exclude_unset=True)
+    update_data.pop("expected_updated_at", None)
     if "budget_entry_id" in update_data:
         new_budget_entry_id = update_data.get("budget_entry_id")
         budget_entry = None
@@ -1929,12 +1946,22 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
     return db_transaction
 
 @router.delete("/{transaction_id}")
-def delete_transaction(transaction_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)):
+def delete_transaction(
+    transaction_id: int,
+    expected_updated_at: Annotated[Optional[Union[Literal["null"], datetime]], Query(
+        description="The updated_at of the copy the delete was made from (its + encoded as "
+                    "%2B), or the word null when that copy was never edited; a row that "
+                    "changed since is a 409 stale_copy. Left out, nothing is checked")] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     """Delete a transaction and update account balance.
 
     Under the write rule or the account owner exemption; an unposted row also
     by its creator and by an owner of any account it touches (it moves no
-    balance). Anything else is reported as not found.
+    balance). Anything else is reported as not found. With
+    ``expected_updated_at``, a delete made from an old copy is a 409
+    ``stale_copy`` and changes nothing (``core/stale_copy.py``).
     """
     db_transaction = get_record_or_404(db, Transaction, transaction_id, current_user,
                                        "Transaction not found")
@@ -1946,6 +1973,9 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db), curre
         raise HTTPException(status_code=404, detail="Transaction not found")
     if not RecordAccess(db, current_user).permissions(db_transaction)["can_delete"]:
         raise HTTPException(status_code=404, detail="Transaction not found")
+    if expected_updated_at is not None:
+        refuse_stale_copy(None if expected_updated_at == "null" else expected_updated_at,
+                          db_transaction.updated_at)
     locking.lock_accounts(db, [db_transaction.account_id,
                                db_transaction.transfer_from_account_id,
                                db_transaction.transfer_to_account_id])

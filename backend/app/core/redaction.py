@@ -279,8 +279,16 @@ class Redactor:
             # No interest shown: the whole payment, no split.
             amount, fee = (amount or 0) + (fee or 0), None
         transfer = txn.transaction_type == TransactionType.TRANSFER
+        common = self._common(txn, LIMITED)
+        allowed = common["permissions"]
+        # The version a delete, post or revert sends back (core/stale_copy.py), for a
+        # caller who may do one of them; anyone else is given none.
+        version = ({"updated_at": txn.updated_at}
+                   if allowed["can_delete"] or allowed["can_post"] or allowed["can_revert"]
+                   else {})
         return {
-            **self._common(txn, LIMITED),
+            **common,
+            **version,
             "id": txn.id,
             "date": txn.transaction_date,
             "display_description": self.display_description(txn, facts),
