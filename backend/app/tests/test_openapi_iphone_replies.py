@@ -4,11 +4,9 @@ value in the OpenAPI file is written so that Apple's Swift generator reads it (S
 The world is its own and small: one owner with a card of each kind, two loans, a few
 allocations, a Household tag, and a caller for each role.
 
-The saved replies in ``data/openapi_iphone`` and the baseline OpenAPI file beside them were
-captured from the code before this change. ``REPLIES_UPDATE=1`` rewrites the replies, on
-purpose only. ``baseline-openapi.json`` is ``app.openapi()`` of that earlier code, written
-with ``json.dumps(..., sort_keys=True, separators=(",", ":"))``; replace it only from a
-commit that does not have ``core/openapi_nulls.py``.
+The saved replies in ``data/openapi_iphone`` were captured from the code before this change.
+``REPLIES_UPDATE=1`` rewrites them, on purpose only. The OpenAPI file is compared with the
+one FastAPI writes from the same code, before ``core/openapi_nulls.py`` rewrites it.
 """
 import copy
 import difflib
@@ -29,7 +27,6 @@ from app.tests.fixtures.realistic import API, PASSWORD, REF, Caller, Realistic, 
 needs_db = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
 UPDATE = os.environ.get("REPLIES_UPDATE") == "1"
 SAVED = Path(__file__).resolve().parent / "data" / "openapi_iphone"
-BASELINE = SAVED / "baseline-openapi.json"
 
 CALLERS = ("owner", "admin", "editor", "viewer", "household", "stranger")
 MISSING = 999_999_999
@@ -519,13 +516,26 @@ def _unreadable(node, at="", out=None) -> list:
     return out
 
 
+def _before_the_rewrite() -> dict:
+    """The app's OpenAPI document as FastAPI writes it, without ``readable_nulls``."""
+    from fastapi import FastAPI
+
+    from app.main import app
+
+    published, app.openapi_schema = app.openapi_schema, None
+    try:
+        return FastAPI.openapi(app)
+    finally:
+        app.openapi_schema = published
+
+
 def test_nullable_values_use_the_readable_form(sw_client):
     from app.main import app
 
     spec = app.openapi()
     assert _unreadable(spec) == []
-    # It does find them: the file from before had hundreds.
-    assert len(_unreadable(json.loads(BASELINE.read_text(encoding="utf-8")))) > 500
+    # It does find them: before the rewrite there are hundreds.
+    assert len(_unreadable(_before_the_rewrite())) > 500
     # What is served, and /docs, use the same document.
     assert sw_client.get(f"{API}/openapi.json").json() == spec
     assert sw_client.get("/docs").status_code == 200
@@ -598,7 +608,6 @@ def _places(doc, schema, at, out, seen=frozenset()) -> None:
 
 def _every_place(doc: dict) -> dict:
     """Every parameter, request body, reply and header of ``doc``, inwards."""
-    new = {ROUTES[endpoint] for endpoint in ROUTES}
     out: dict = {}
     for method, path, operation in replies_spec._operations(doc):
         here = f"{method.upper()} {path}"
@@ -612,8 +621,7 @@ def _every_place(doc: dict) -> dict:
             for media, content in body["content"].items():
                 _places(doc, content["schema"], f"{here} body {media}", out)
         for code, response in operation["responses"].items():
-            if code == "200" and (method, path) in new:
-                continue
+            out[f"{here} {code}"] = sorted(response.get("content", {}))
             for media, content in response.get("content", {}).items():
                 _places(doc, content.get("schema", {}), f"{here} {code} {media}", out)
             for name, header in response.get("headers", {}).items():
@@ -622,19 +630,21 @@ def _every_place(doc: dict) -> dict:
 
 
 def _changed(before: dict, after: dict) -> list:
-    """The places of ``before`` that are gone or say something else in ``after``."""
-    return [f"{at}: {want} -> {after.get(at, 'gone')}"
-            for at, want in before.items() if at not in after or after[at] != want]
+    """The places that are gone, new, or say something else in ``after``."""
+    return [f"{at}: {before.get(at, 'not there')} -> {after.get(at, 'gone')}"
+            for at in sorted(before.keys() | after.keys())
+            if at not in before or at not in after or before[at] != after[at]]
 
 
 def test_nullable_and_required_are_kept():
-    before = _every_place(json.loads(BASELINE.read_text(encoding="utf-8")))
+    before = _every_place(_before_the_rewrite())
     spec = replies_spec._openapi()
     after = _every_place(spec)
     assert len(before) > 3000
     assert _changed(before, after)[:10] == []
 
-    # The comparison does notice a lost null, limit, default, format, choice and requirement.
+    # It does notice a lost null, limit, default, format, choice or requirement, and a
+    # property that is gone or new.
     def broken(change) -> list:
         document = copy.deepcopy(spec)
         change(document["components"]["schemas"])
@@ -651,7 +661,8 @@ def test_nullable_and_required_are_kept():
         lambda s: create(s)["bank"]["enum"].remove("bdo"),  # choice
         lambda s: create(s)["bank"]["enum"].remove(None),  # null of a choice
         lambda s: s["AccountCreate"]["required"].remove("name"),  # requirement
-        lambda s: create(s).pop("description"),  # name
+        lambda s: create(s).pop("description"),  # a property gone
+        lambda s: create(s).update(extra={"type": "string"}),  # a property added
         lambda s: s["CurrencyTypeOrNull"].update(type="string"),  # null of a shared shape
     ):
         assert broken(change) != []
