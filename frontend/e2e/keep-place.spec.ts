@@ -614,6 +614,36 @@ test('session expiry clears places', async ({ page }) => {
   await expectDefaults(page)
 })
 
+test('a sign-out in another tab clears places', async ({ context, page }) => {
+  // Two tabs of one browser, seeded once: the storage they share is what tells this one the visit is over.
+  await context.addInitScript((saved) => {
+    if (window.localStorage.getItem('seeded')) return
+    window.localStorage.setItem('seeded', '1')
+    window.localStorage.setItem('access_token', 'e2e-access-token')
+    window.localStorage.setItem('user', saved)
+  }, JSON.stringify(household.user))
+  const other = await context.newPage()
+  for (const tab of [page, other]) {
+    await tab.clock.setFixedTime(HOUSEHOLD_NOW)
+    await mockApi(tab, [
+      ...householdRoutes(household),
+      ...extraRoutes(),
+      meRoute(household.user),
+      apiRoute('POST', '/auth/logout', {}),
+      apiRoute('POST', '/auth/login', { access_token: 'e2e-second-token', token_type: 'bearer' }),
+    ])
+  }
+  await leavePlaces(page)
+  await other.goto('/')
+  await settled(other)
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }))
+  await signOut(other)
+  await signIn(page)
+  // This tab was never reloaded, so what it remembered had to be dropped.
+  expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true)
+  await expectDefaults(page)
+})
+
 test('an explicit link still works after sign-out', async ({ page }) => {
   await session(page)
   await leavePlaces(page)
