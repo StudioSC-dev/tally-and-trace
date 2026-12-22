@@ -11,6 +11,200 @@
   },
   "status": 401
  },
+ "both of owner": {
+  "body": {
+   "days": 30,
+   "items": [
+    {
+     "amount": 2100.0,
+     "currency": "PHP",
+     "due_date": "2026-11-13",
+     "entry_type": "expense",
+     "name": "Shared card statement",
+     "original_date": "2026-11-03",
+     "overdue": true,
+     "source": "statement",
+     "source_id": "accounts#3"
+    },
+    {
+     "amount": 700.0,
+     "currency": "PHP",
+     "due_date": "2026-11-18",
+     "entry_type": "expense",
+     "name": "Upcoming bill",
+     "occurrence_date": "2026-11-18",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#2"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -696.0,
+     "currency": "USD",
+     "date": "2026-11-19",
+     "display_name": "Dollar plan",
+     "face_amount": 12.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e1",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -10000.0,
+     "currency": "PHP",
+     "date": "2026-11-20",
+     "display_name": "Car loan payment",
+     "face_amount": 10000.0,
+     "kind": "loan_payment",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e3",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -500.0,
+     "currency": "PHP",
+     "date": "2026-11-20",
+     "display_name": "Planned card payment",
+     "face_amount": 500.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e2",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": null,
+      "name": "Other account"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-11-21",
+     "display_name": "Family dinner",
+     "face_amount": 350.0,
+     "kind": "household",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e4",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -600.0,
+     "currency": "PHP",
+     "date": "2026-11-22",
+     "display_name": "Power",
+     "face_amount": 600.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e5",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": 450.0,
+     "currency": "PHP",
+     "date": "2026-11-23",
+     "display_name": "Recurring transfer",
+     "face_amount": 450.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e6",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#3",
+      "name": "Shared card"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-11-25",
+     "display_name": "Transfer",
+     "face_amount": 300.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e7",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -1500.0,
+     "currency": "PHP",
+     "date": "2026-12-01",
+     "display_name": "Old rent",
+     "face_amount": 1500.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e8",
+     "view": "limited"
+    },
+    {
+     "amount": 3300.0,
+     "currency": "PHP",
+     "due_date": "2026-12-03",
+     "entry_type": "expense",
+     "name": "Shared card statement",
+     "overdue": false,
+     "source": "statement",
+     "source_id": "accounts#3"
+    },
+    {
+     "amount": 500.0,
+     "currency": "PHP",
+     "due_date": "2026-12-03",
+     "entry_type": "expense",
+     "name": "Streaming",
+     "occurrence_date": "2026-12-03",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#1"
+    },
+    {
+     "amount": 900.0,
+     "currency": "PHP",
+     "due_date": "2026-12-12",
+     "entry_type": "expense",
+     "name": "Phone plan",
+     "occurrence_date": "2026-12-12",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#3"
+    }
+   ],
+   "sharer": {
+    "id": "users#1",
+    "name": "Owner P."
+   }
+  },
+  "status": 200
+ },
  "editor of owner": {
   "body": {
    "detail": "Household not found"
@@ -22,6 +216,17 @@
    "detail": "Household not found"
   },
   "status": 404
+ },
+ "empty of self": {
+  "body": {
+   "days": 30,
+   "items": [],
+   "sharer": {
+    "id": "users#8",
+    "name": "Empty P."
+   }
+  },
+  "status": 200
  },
  "household of owner": {
   "body": {

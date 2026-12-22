@@ -29,6 +29,9 @@ UPDATE = os.environ.get("REPLIES_UPDATE") == "1"
 SAVED = Path(__file__).resolve().parent / "data" / "openapi_iphone"
 
 CALLERS = ("owner", "admin", "editor", "viewer", "household", "stranger")
+# For the Household replies alone: one holding direct shares and the owner's Household grant,
+# and one whose own Household tag is on nothing.
+HOUSEHOLD_CALLERS = ("both", "empty")
 MISSING = 999_999_999
 
 # The reply each case answers, as the OpenAPI file keys it.
@@ -60,7 +63,7 @@ def _build(client, db, tag: str):
 
     password = get_password_hash(PASSWORD)
     callers = {}
-    for key in CALLERS:
+    for key in (*CALLERS, *HOUSEHOLD_CALLERS):
         user = User(email=f"{tag}-{key}@example.com", password_hash=password,
                     first_name=key.capitalize(), last_name="Phone", is_verified=True)
         db.add(user)
@@ -109,7 +112,12 @@ def _build(client, db, tag: str):
     ):
         db.add(AccountShare(account_id=ids[name], user_id=callers[user].id, role=role,
                             created_by=owner.id))
-    db.add(TagShare(tag_id=household, user_id=callers["household"].id))
+    for name, role in (("card", "admin"), ("bank", "viewer")):
+        db.add(AccountShare(account_id=ids[name], user_id=callers["both"].id, role=role,
+                            created_by=owner.id))
+    for user in ("household", "both"):
+        db.add(TagShare(tag_id=household, user_id=callers[user].id))
+    ensure_household_tag(db, callers["empty"].id)
     db.commit()
 
     def txn(on, amount, kind, when, description, who=owner, **extra):
@@ -229,6 +237,10 @@ def _reads(ids, callers):
             f"/accounts/{ids['unsized_loan']}/loan-schedule")
     for name in ("savings", "budget", "open_goal"):
         add("progress", name, "owner", f"/allocations/{ids[name]}/progress")
+    for endpoint, view in (("household-dashboard", "dashboard"),
+                           ("household-upcoming", "upcoming")):
+        add(endpoint, "of owner", "both", f"/household/{owner}/{view}")
+        add(endpoint, "of self", "empty", f"/household/{callers['empty'].id}/{view}")
     for caller in ("stranger", "editor"):
         add("household-dashboard", "of self", caller, f"/household/{callers[caller].id}/dashboard")
         add("household-upcoming", "of self", caller, f"/household/{callers[caller].id}/upcoming")
@@ -494,6 +506,14 @@ def test_iphone_replies_fit_for_every_role(replies):
     shared = fitted["household-dashboard"]["household of owner"]
     assert {a["my_role"] for a in shared["accounts"]} == {"tag_viewer"} and shared["upcoming"]
     assert fitted["household-upcoming"]["household of owner"]["items"]
+    # Direct shares and the Household grant at once: both account shapes in one list.
+    combined = fitted["household-dashboard"]["both of owner"]
+    assert {a["my_role"] for a in combined["accounts"]} == {"admin", "viewer", "tag_viewer"}
+    assert any(a.get("minimum_due_rule") for a in combined["accounts"])
+    assert fitted["household-upcoming"]["both of owner"]["items"]
+    empty = fitted["household-dashboard"]["empty of self"]
+    assert empty["accounts"] == [] and empty["upcoming"] == []
+    assert fitted["household-upcoming"]["empty of self"]["items"] == []
 
     # A Limited statement or schedule does not pass with a full one's fields added.
     for endpoint, case, extra in (("statements", "viewer card", {"account_id": 1}),
