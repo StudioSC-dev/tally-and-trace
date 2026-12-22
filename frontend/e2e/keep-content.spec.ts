@@ -539,6 +539,17 @@ async function pressRetry(button: Locator, options?: { timeout: number }): Promi
   await button.click(options)
 }
 
+/**
+ * Changes the store without touching any read, so every query is rendered a second time while a retry is out.
+ * RTK Query's flags differ between a refetch's first render and the next one. The render is done on return.
+ */
+async function renderAgain(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+  })
+}
+
 /** Presses every Try again on the page until none is left. */
 async function tryAgain(page: Page): Promise<void> {
   await expect
@@ -590,7 +601,10 @@ test.describe('failed refresh keeps figures', () => {
       expect(held.calls(), 'nothing gets past the failure before the press').toHaveLength(0)
       for (let i = 0; i < buttons; i++) await pressRetry(retryButtons(page).nth(i))
       await expect.poll(() => held.calls().length, 'Try again asks the server').toBeGreaterThan(0)
-      // Still on screen with the notice while the reply is out.
+      // Still on screen with the notice while the reply is out, however often the page renders meanwhile.
+      // Try again shows busy while its read is out. The lists' own Retry alerts have no busy state.
+      for (const button of await page.getByRole('button', { name: 'Try again', exact: true }).all()) await expect(button).toBeDisabled()
+      await renderAgain(page)
       await expect(retryButtons(page)).toHaveCount(buttons)
       await expect(covered.figures(page)).toBeVisible()
       await expect(replaced).toHaveCount(0)
@@ -760,6 +774,25 @@ test('the Due section whose first load fails offers its own retry', async ({ pag
   await pressRetry(failed.getByRole('button', { name: 'Try again' }))
   await expect(failed).toHaveCount(0)
   await expect(page.getByTestId('due-subscriptions-count')).not.toHaveText('…')
+})
+
+test('the Due section keeps its notice until a retry works', async ({ page }) => {
+  await open(page)
+  const due = PAGES.find((p) => p.name === 'Transactions')!
+  await visitAndLeave(page, due)
+  const held = await hold(page, '/dashboard/due')
+  await failUntilPressed(page, '/dashboard/due', 500)
+  await go(page, due.path)
+  const notice = page.getByTestId('refresh-notice')
+  const retry = notice.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeEnabled()
+  await pressRetry(retry)
+  await expect.poll(() => held.calls().length).toBeGreaterThan(0)
+  await expect(retry).toBeDisabled()
+  await renderAgain(page)
+  await expect(notice).toBeVisible()
+  held.release()
+  await expect(notice).toHaveCount(0)
 })
 
 test('Household views that fail on Accounts offer their own retry', async ({ page }) => {
