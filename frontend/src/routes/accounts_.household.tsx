@@ -3,11 +3,11 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { PageHeader } from '../components/PageHeader'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useAddress } from '../hooks/useAddress'
 import { noteDefaultSharer } from '../store/places'
-import { monthParam, oneOf, positiveId } from '../utils/search'
+import { monthParam, oneOf, positiveId, withoutYearsOutside } from '../utils/search'
 import { useAuth } from '../contexts/AuthContext'
 import { useGetHouseholdViewsQuery } from '../store/api'
 import { apiErrorMessage } from '../utils/apiError'
@@ -30,6 +30,12 @@ function readHousehold(raw: Record<string, unknown>): { sharer?: number; tab?: E
 export const Route = createFileRoute('/accounts_/household')({
   component: HouseholdPage,
   validateSearch: readHousehold,
+  // Months the server refuses (backend `routers/household.py`) fall back to the default when the address is arrived at.
+  beforeLoad: ({ search, cause }) => {
+    if (cause !== 'enter') return
+    const kept = withoutYearsOutside(search, ['from', 'to'], 1900, 2999)
+    if (kept) throw redirect({ to: '/accounts/household', search: kept, replace: true })
+  },
 })
 
 type Tab = 'dashboard' | 'transactions' | 'upcoming' | 'monthly'

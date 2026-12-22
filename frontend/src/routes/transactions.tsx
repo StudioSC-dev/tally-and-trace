@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useCanGoBack, useNavigate, useRouter, redirect } from '@tanstack/react-router'
 import { useLazyGetTransactionsQuery, useGetTagsQuery, useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useGetTransactionQuery } from '../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
@@ -34,7 +34,7 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { useAddress } from '../hooks/useAddress'
-import { dayParam, listParam, monthParam, oneOf, positiveId, textParam } from '../utils/search'
+import { dayParam, listParam, monthParam, oneOf, positiveId, textParam, withoutYearsOutside } from '../utils/search'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
@@ -230,6 +230,14 @@ const NO_FILTERS: Partial<TransactionsSearch> = {
 export const Route = createFileRoute('/transactions')({
   component: TransactionsPage,
   validateSearch: readTransactions,
+  // A day or month the server cannot read (a year outside 0001 to 9999) is dropped when the address is arrived at; a
+  // dropped end of a custom range is left open, as a blank one is.
+  beforeLoad: ({ search, cause }) => {
+    if (cause !== 'enter') return
+    const kept = withoutYearsOutside(search, ['month', 'start', 'end', 'first', 'through'], 1, 9999)
+    if (!kept) return
+    throw redirect({ to: '/transactions', search: kept, replace: true })
+  },
 })
 
 /** A display-only "Saving…" row in the main list: built from what was typed, it feeds no total. */

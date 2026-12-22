@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_serializer,
+)
 from typing import Annotated, Dict, Literal, Optional, List, Union
 from datetime import datetime
 from decimal import Decimal
@@ -139,6 +141,10 @@ class TransactionUpdate(BaseModel):
     is_recurring: Optional[bool] = None
     recurrence_frequency: Optional[RecurrenceFrequency] = None
     tag_ids: Optional[TagIds] = tag_ids_update_field()
+    # The ``updated_at`` of the copy the edit was made from, sent back unchanged; null when
+    # that copy was never edited. When sent (null included) it must equal the stored value,
+    # or the edit is a 409 (core/stale_copy.py). Omitted, nothing is checked. Never stored.
+    expected_updated_at: Optional[datetime] = None
 
     @field_validator("tag_ids")
     @classmethod
@@ -155,7 +161,8 @@ class RepeatEdits(TransactionUpdate):
     makes repeat, applied as ``PUT`` applies them. The entry is created by the
     request, so ``budget_entry_id`` may not be sent at all (null included: on
     ``PUT`` that unlinks); ``is_recurring`` and ``recurrence_frequency`` are
-    ignored, as on ``PUT``."""
+    ignored, as on ``PUT``. ``expected_updated_at`` is ``PUT``'s too: the version of
+    the row being made to repeat."""
     model_config = ConfigDict(extra="forbid")
 
     # Runs only when the field is sent (defaults are not validated): a presence check.
@@ -235,6 +242,10 @@ class LimitedTransaction(BaseModel):
     A payment into a loan or card the caller can't view has ``transfer_fee`` null
     and ``amount`` the whole payment; a transfer drawn from one has ``transfer_fee``
     null and ``amount`` what the other side received.
+
+    ``updated_at`` is the version to send back as ``expected_updated_at``: there (null
+    when the row was never edited) only when the caller may delete, post or revert the
+    row, and left out of the body otherwise.
     """
     view: Literal["limited"]
     id: int
@@ -251,12 +262,26 @@ class LimitedTransaction(BaseModel):
     account: Optional[AccountRef] = None
     counterpart: Optional[AccountRef] = None
     tags: TagSummaries = tags_response_field()
+    updated_at: Optional[datetime] = None
+
+    # No return annotation: with one, the API schema would lose the model's fields.
+    @model_serializer(mode="wrap")
+    def _omit_unset_version(self, handler):
+        data = handler(self)
+        if "updated_at" not in self.model_fields_set:
+            data.pop("updated_at", None)
+        return data
 
 
 TransactionOut = Annotated[
     Union[TransactionResponse, SharedFullTransaction, LimitedTransaction],
     Field(discriminator="view"),
 ]
+
+
+class TransactionDeleted(BaseModel):
+    """What a delete replies (documentation only: the route returns the dict itself)."""
+    message: str
 
 
 class TransactionListResponse(BaseModel):

@@ -7,7 +7,7 @@ import { parseAllocationsTab } from '@tally-trace/shared'
 import { currentSessionGeneration } from './baseQuery'
 import { recall, remember, viewKey } from './visitCache'
 
-/** How long a saved position is waited for while the page is still shorter than it. */
+/** How long a saved position is waited for once nothing is loading and the page is still shorter than it. */
 const SETTLE_MS = 10_000
 /** What counts as the reader acting. */
 export const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
@@ -51,10 +51,14 @@ export function lastChoices<T>(pathname: string): T {
   return (recall<Record<string, unknown>>(tabKey(pathname)) ?? {}) as T
 }
 
-/** Scrolls to `top`, or as near as the page allows, again each time the content changes size until it has settled. */
+/**
+ * Scrolls to `top`, or as near as the page allows, again each time the content changes size until it has settled. A page
+ * still loading is waited for however long it takes (a cold server is slow); the reader acting or leaving ends it.
+ */
 function scrollWhenRendered(top: number): () => void {
   // Where this left the page last, to notice anything else moving it.
   let left: number | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
     observer.disconnect()
     mutations.disconnect()
@@ -67,10 +71,12 @@ function scrollWhenRendered(top: number): () => void {
     if (left !== undefined && left <= limit && Math.abs(window.scrollY - left) >= 1) return stop()
     window.scrollTo({ top, behavior: 'instant' })
     left = window.scrollY
-    if (Math.abs(left - top) < 1 && !document.querySelector('[aria-busy="true"]')) stop()
+    const busy = document.querySelector('[aria-busy="true"]') !== null
+    if (Math.abs(left - top) < 1 && !busy) return stop()
+    clearTimeout(timer)
+    if (!busy) timer = setTimeout(stop, SETTLE_MS)
   }
   const observer = new ResizeObserver(apply)
-  const timer = setTimeout(stop, SETTLE_MS)
   for (const type of USER_INPUT) window.addEventListener(type, stop, true)
   // A finished load need not change the size.
   const mutations = new MutationObserver(apply)

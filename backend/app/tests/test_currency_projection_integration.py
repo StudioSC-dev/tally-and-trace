@@ -308,8 +308,9 @@ def test_snapshot_totals_and_closings_per_currency(sw_client, cx, frozen):
     assert body["currencies"] == ["PHP", "USD"]
     assert body["balances"]["total"] == 60_000.0
     assert body["balances"]["by_currency"] == [
-        {"currency": "PHP", "total": 60_000.0, "available_cash": 60_000.0},
-        {"currency": "USD", "total": 700.0, "available_cash": 1_000.0}]
+        {"currency": "PHP", "total": 60_000.0, "available_cash": 60_000.0,
+         "liquidity": 60_000.0},
+        {"currency": "USD", "total": 700.0, "available_cash": 1_000.0, "liquidity": 1_000.0}]
     assert body["available_cash"] == 60_000.0
     names = _names(cx)
     closings = {c["period_start"][:7]: c for c in body["account_closings"]}
@@ -641,7 +642,7 @@ def test_a_php_default_user_holding_only_usd(sw_client, sw_db, sw_people, frozen
     snapshot = _get(sw_client, a, "/dashboard/snapshot")
     assert snapshot["currencies"] == ["USD"]
     assert snapshot["balances"]["by_currency"][0] == {
-        "currency": "PHP", "total": 0.0, "available_cash": 0.0}
+        "currency": "PHP", "total": 0.0, "available_cash": 0.0, "liquidity": 0.0}
 
 
 def test_a_null_default_with_php_and_usd(sw_client, sw_db, sw_people, frozen, monkeypatch):

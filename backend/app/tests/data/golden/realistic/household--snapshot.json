@@ -66,6 +66,7 @@
     {
      "available_cash": 0.0,
      "currency": "PHP",
+     "liquidity": 0.0,
      "total": 0.0
     }
    ],

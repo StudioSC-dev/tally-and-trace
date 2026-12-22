@@ -22,7 +22,8 @@ that save. The routes that honour it are listed in `OUTBOX_ENDPOINTS` (`core/ide
 | `POST /budget-entries/{id}/materialize-due` | Post N due |
 
 The Due card's Post of a pending row is `PUT /transactions/{id}` with `{"is_posted": true}`; it is idempotent by
-body (a repeat leaves the one posted row) and takes no key. A retried `DELETE` that gets 404 is a success.
+body (a repeat leaves the one posted row) and the web app sends it no key. A retried `DELETE` that gets 404 is a
+success.
 
 | Request | Answer |
 |---|---|
@@ -39,12 +40,28 @@ The body is compared as canonical JSON (parsed, keys sorted), so key order and s
 replay also returns the `X-Occurrence-*` headers. Keys live 7 days (the daily `post-due-installments` job deletes
 older rows).
 
+### Edits and deletes of a transaction (STU-965)
+
+`PUT` and `DELETE /transactions/{id}` honour a key too (`KEYED_CHANGES`). The table above holds, except:
+
+- A key needs `expected_updated_at` (null counts; `null` in a delete's address), else 422.
+- The first reply is the route's normal one. The same request again changes nothing and gets only
+  `{"outcome": "saved" | "deleted", "id": ..., "updated_at": ...}`: the version the edit saved, or the deleted row's
+  last one (null if it was never edited). Nothing else of the reply is stored; read the row again for the rest.
+- A repeated edit is answered only while the caller can still read the row, else 404. A repeated delete is always
+  answered.
+- The version in a delete's address is matched as well as the body. It is compared as text, so repeat the request
+  exactly: the same instant written another way is a 422.
+- Once the key is gone, the version decides: a repeated edit is a 409 `stale_copy` (404 if the row is gone or out of
+  reach), a repeated delete a 404.
+
 ## For a route author
 
 Add `idem: Idempotency = Depends(idempotency)` and replace the final `db.commit()` with `finish(idem, db, payload,
 model=<response model>, status_code=...)`, building `payload` after `db.flush()`. Add the route to
 `OUTBOX_ENDPOINTS`; `test_idempotent_creates_integration.py` fails if a listed route lacks the dependency or an
-unlisted one has it.
+unlisted one has it. An edit or delete takes `idempotency_change`, calls `require_version` first, commits with
+`finish_change`, returns `idem.replay` after its access check, and is listed in `KEYED_CHANGES`.
 
 ## Notes
 

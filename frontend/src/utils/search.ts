@@ -33,3 +33,20 @@ export const dayParam = (value: unknown): string | undefined => {
 
 export const monthParam = (value: unknown): string | undefined =>
   typeof value === 'string' && /^\d{4,6}-(0[1-9]|1[0-2])$/.test(value) ? value : undefined
+
+/**
+ * The search without the days or months (`keys`) whose year is not four digits within `first` to `last`, each dropped on
+ * its own, or undefined when all are. For an address being arrived at: a year still being typed may not be one yet.
+ */
+export function withoutYearsOutside<S extends object>(search: S, keys: readonly (keyof S)[], first: number, last: number): S | undefined {
+  const outside = keys.filter((key) => {
+    const value: unknown = search[key]
+    if (typeof value !== 'string') return false
+    const year = value.split('-')[0] ?? ''
+    return year.length !== 4 || Number(year) < first || Number(year) > last
+  })
+  if (outside.length === 0) return undefined
+  const kept = { ...search }
+  for (const key of outside) delete kept[key]
+  return kept
+}

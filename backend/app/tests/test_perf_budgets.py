@@ -40,6 +40,10 @@ CPU_FLOOR_MS = 100
 SUGGESTIONS = "description-suggestions"
 SUGGESTIONS_PATH = "/transactions/description-suggestions?q=T"
 
+# Home's comparison with the past (STU-966): kept out of ``perf.hot_paths`` the same way.
+COMPARISON = "comparison"
+COMPARISON_PATH = "/dashboard/comparison"
+
 
 class Budget(NamedTuple):
     statements: int
@@ -112,38 +116,49 @@ class Budget(NamedTuple):
 # ceilings of the four responses carrying a tag rose by exactly those bytes (owner
 # budget-entries 15,939 to 15,956, owner accounts 11,044 to 11,061, household accounts 415
 # to 432, Household dashboard 7,860 to 7,877).
+# STU-966 added ``liquidity`` to each ``balances.by_currency`` row of the snapshot (computed
+# from the accounts already loaded: no statement, no instance): the snapshot byte ceilings
+# rose by exactly its bytes (21 for ``,"liquidity":667500.0``, 16 for the household
+# member's ``0.0``). ``/dashboard/comparison`` is budgeted at its measured statements and
+# instances, and its measured bytes plus 10%. Three of its nine statements read data
+# (``test_comparison_read_count_is_constant``); the rest are two UTC pins, the isolation
+# level, the caller twice and their access map. A member with no counted account runs seven.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
-    ("owner", "snapshot"): Budget(66, 111_157, 328, 1, 929),
+    ("owner", "snapshot"): Budget(66, 111_178, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_956, 0, 0, 29),
     ("owner", "accounts"): Budget(12, 11_061, 0, 0, 16),
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
+    ("owner", COMPARISON): Budget(9, 407, 0, 0, 1),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
     ("owner", "card-credit"): Budget(29, 11_618, 431, 0, 543),
-    ("editor", "snapshot"): Budget(64, 36_062, 54, 1, 197),
+    ("editor", "snapshot"): Budget(64, 36_083, 54, 1, 197),
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),
     ("editor", "budget-entries"): Budget(16, 4_637, 0, 0, 10),
     ("editor", "accounts"): Budget(10, 1_859, 0, 0, 5),
     ("editor", "transactions"): Budget(14, 8_878, 0, 0, 27),
+    ("editor", COMPARISON): Budget(9, 402, 0, 0, 1),
     ("editor", SUGGESTIONS): Budget(4, 1_492, 0, 0, 1),
     ("editor", "statements"): Budget(14, 47_875, 431, 0, 436),
-    ("viewer", "snapshot"): Budget(60, 31_604, 54, 1, 183),
+    ("viewer", "snapshot"): Budget(60, 31_625, 54, 1, 183),
     ("viewer", "due"): Budget(56, 30_039, 45, 1, 182),
     ("viewer", "installment-plans"): Budget(9, 61, 0, 0, 5),
     ("viewer", "budget-entries"): Budget(9, 39, 0, 0, 1),
     ("viewer", "accounts"): Budget(10, 1_861, 0, 0, 5),
     ("viewer", "transactions"): Budget(14, 3_824, 0, 0, 21),
+    ("viewer", COMPARISON): Budget(9, 402, 0, 0, 1),
     ("viewer", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("viewer", "statements"): Budget(14, 36_670, 427, 0, 434),
-    ("household", "snapshot"): Budget(51, 10_653, 44, 1, 84),
+    ("household", "snapshot"): Budget(51, 10_669, 44, 1, 84),
     ("household", "due"): Budget(47, 8_525, 37, 1, 82),
     ("household", "installment-plans"): Budget(13, 61, 0, 0, 5),
     ("household", "budget-entries"): Budget(11, 39, 0, 0, 1),
     ("household", "accounts"): Budget(14, 432, 0, 0, 5),
     ("household", "transactions"): Budget(18, 4_601, 0, 0, 21),
+    ("household", COMPARISON): Budget(7, 191, 0, 0, 1),
     ("household", SUGGESTIONS): Budget(4, 13, 0, 0, 1),
     ("household", "household-upcoming"): Budget(39, 7_416, 38, 1, 73),
     ("household", "household-monthly"): Budget(63, 138, 38, 1, 82),
@@ -167,6 +182,7 @@ def measured(realistic, sw_client):
     for caller in CALLERS:
         paths = dict(perf.hot_paths(realistic, caller))
         paths[SUGGESTIONS] = SUGGESTIONS_PATH
+        paths[COMPARISON] = COMPARISON_PATH
         for name, path in paths.items():
             samples[(caller, name)] = perf.measure(
                 sw_client, realistic.callers[caller].headers, path, runs=5)
@@ -249,13 +265,14 @@ PROJECTING = {"snapshot", "due", "household-upcoming", "household-monthly",
               "household-dashboard"}
 # The reads that legitimately do not run it:
 NOT_PROJECTING = {"installment-plans", "budget-entries", "accounts", "transactions",
-                  "statements", "card-credit", SUGGESTIONS}
+                  "statements", "card-credit", SUGGESTIONS, COMPARISON}
 # The reads with no ``RequestContext``: the accounts list reads the caller's access map
 # once and builds no ``RecordAccess`` or ``Redactor``.
 NO_CONTEXT = {"accounts"}
 # The reads whose context reads the caller's access map and builds no ``RecordAccess``
-# or ``Redactor``: the description suggestions (STU-626) serialize no record.
-ACCESS_MAP_ONLY = {SUGGESTIONS}
+# or ``Redactor``: the description suggestions (STU-626) and the comparison (STU-966)
+# serialize no record.
+ACCESS_MAP_ONLY = {SUGGESTIONS, COMPARISON}
 
 
 def _expected_once(endpoint: str) -> Dict[str, int]:
@@ -341,8 +358,9 @@ def test_owner_cpu_is_not_a_catastrophe(measured, endpoint):
 
 # --- STU-789 (AC15): the snapshot with a populated wishlist and goals -------------------------
 
-# The measured figures for the populated fixture, set by owner ruling on 2026-11-26.
-WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=111_935)
+# The measured figures for the populated fixture, set by owner ruling on 2026-11-26; the
+# bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966).
+WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=111_956)
 
 
 @needs_db
@@ -502,7 +520,8 @@ def test_fixture_access_relationships(realistic, sw_client, sw_people):
 HISTORY_SLACK = 5
 
 
-def _snapshot_with_history(client, db, today, years: int) -> perf.Sample:
+def _with_history(client, db, today, years: int, read):
+    """``read(world)`` on a realistic world with ``years`` of history, removed after."""
     from app.tests.fixtures import realistic as fixture
 
     patch = pytest.MonkeyPatch()
@@ -511,12 +530,16 @@ def _snapshot_with_history(client, db, today, years: int) -> perf.Sample:
     world = None
     try:
         world = fixture.build_realistic(client, db, today, tag=f"h{years}y")
-        return perf.measure(client, world.callers["owner"].headers, "/dashboard/snapshot",
-                            runs=1)
+        return read(world)
     finally:
         patch.undo()
         if world is not None:
             world.remove(db)
+
+
+def _snapshot_with_history(client, db, today, years: int) -> perf.Sample:
+    return _with_history(client, db, today, years, lambda world: perf.measure(
+        client, world.callers["owner"].headers, "/dashboard/snapshot", runs=1))
 
 
 @needs_db
@@ -537,6 +560,47 @@ def test_the_snapshot_does_not_grow_with_history(realistic, sw_client):
     assert abs(four.statements - one.statements) <= HISTORY_SLACK, (one.statements,
                                                                     four.statements)
     assert four.statement_day <= 2_000, four.statement_day
+
+
+# --- STU-966: the comparison reads the same however long the history ---------------------------
+
+# What ``/dashboard/comparison`` may read besides its caller and what they can access.
+COMPARISON_READS = 4
+
+
+@needs_db
+def test_comparison_read_count_is_constant(realistic, sw_client):
+    """AC12: apart from looking up the caller and one read of what they can access, the
+    comparison runs at most ``COMPARISON_READS`` data-reading statements, the same ones over
+    one year of entries as over five."""
+    from app.core.database import SessionLocal, engine
+
+    def read(world):
+        seen, stop = _capture(engine)
+        try:
+            r = sw_client.get(f"{API}{COMPARISON_PATH}", headers=world.callers["owner"].headers)
+        finally:
+            stop()
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["status"] == "compared" and body["by_currency"][0]["net_worth"]["change"]
+        return [s for s, _ in seen if not s.startswith("SET ")], world.transaction_count
+
+    db = SessionLocal()
+    try:
+        one, few = _with_history(sw_client, db, realistic.today, 1, read)
+        five, many = _with_history(sw_client, db, realistic.today, 5, read)
+    finally:
+        db.close()
+    assert many > 4 * few
+    caller = [s for s in five if "FROM users" in s]
+    access = [s for s in five if "account_shares" in s]
+    reads = [s for s in five if s not in caller and s not in access]
+    print(f"\nSTU-966 comparison: {len(five)} statements over {few:,} and {many:,} entries: "
+          f"{len(caller)} caller, {len(access)} access, {len(reads)} data")
+    assert len(access) == 1
+    assert 0 < len(reads) <= COMPARISON_READS, [s[:120] for s in reads]
+    assert five == one
 
 
 # --- STU-795: budget envelopes' spent statement and window rolls ------------------------------

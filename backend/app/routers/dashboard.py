@@ -9,7 +9,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.core.conditional import conditional_get
@@ -22,8 +22,9 @@ from app.core.tags import TAG_FILTER_HELP, filter_tag_id
 from app.models.allocation import Allocation, AllocationType
 from app.models.user import User
 from app.models.wishlist_item import WishlistItem
-from app.schemas.dashboard import DashboardDue
+from app.schemas.dashboard import DashboardComparison, DashboardDue
 from app.routers.wishlist import price_of
+from app.services import balance_comparison as comparison_svc
 from app.services import card_charges as card_charges_svc
 from app.services import card_credit as card_credit_svc
 from app.services import forecast as forecast_svc
@@ -99,6 +100,8 @@ def get_snapshot(
     - Goal progress
     - Top 3 wishlist items with readiness advisory
     - Available cash (projection-cash accounts only; card balances are owed)
+    - Liquidity, in each ``balances.by_currency`` row: every account but cards and
+      loans, spending wallets included
     - Per-account month-end closings over the forecast window
     - Payables (cash outflows) due in the next 30 days
     - Upcoming charges by card (``card_charges``, services/card_charges.py), each
@@ -157,6 +160,8 @@ def get_snapshot(
             "total": round(sum(a.balance for a in accounts if a.currency.value == c), 2),
             "available_cash": round(float(forecast_svc.get_available_cash(
                 [a for a in accounts if a.currency.value == c], plain_ids)), 2),
+            "liquidity": round(float(comparison_svc.liquidity(
+                a for a in accounts if a.currency.value == c)), 2),
         }
         for c in forecast_svc.ordered_currencies({a.currency.value for a in accounts}, default)
     ]
@@ -422,6 +427,19 @@ def get_due(
             "has_more": offset + len(page) < total,
         },
     }
+
+
+@router.get("/comparison", response_model=DashboardComparison)
+def get_comparison(ctx: RequestContext = Depends(request_context)):
+    """Liquidity and net worth by currency, today and on one past day, over the same
+    accounts on both dates (services/balance_comparison.py).
+
+    Everything after signing in is read from one database snapshot, the reply's
+    ``headline`` included."""
+    db = ctx.db
+    db.commit()  # ends the transaction the sign-in ran in; the context forgets what it read
+    db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+    return comparison_svc.comparison(ctx)
 
 
 @router.get("/quick-balances")

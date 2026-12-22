@@ -1,7 +1,8 @@
 """Response models of the dashboard routes (routers/dashboard.py)."""
-from typing import Any, Dict, List
+from datetime import date
+from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.budget_entry import UpcomingOccurrences
 from app.schemas.transaction import TransactionOut
@@ -59,3 +60,59 @@ class DashboardDue(BaseModel):
     upcoming_occurrences: UpcomingOccurrences
     subscription_occurrences: UpcomingOccurrences
     unposted: UnpostedPage
+
+
+class ComparedFigure(BaseModel):
+    """One figure of one currency at the end of today and of the compared day, over the
+    same accounts. All three amounts are null when ``blocked_by`` names a reason."""
+    now: Optional[float] = Field(description="Today's figure")
+    then: Optional[float] = Field(description="The figure at the end of the compared day")
+    change: Optional[float] = Field(description="``now`` less ``then``")
+    blocked_by: List[Literal["closed_with_balance", "currency_changed"]] = Field(description=(
+        "Why the figure cannot be compared; empty when it can. ``closed_with_balance``: an "
+        "account closed with money or debt left in it has entries since the compared day. "
+        "``currency_changed``: an account whose currency was changed has entries since then"))
+
+
+class ComparisonCurrency(BaseModel):
+    """One currency's figures, in that currency; never converted or added to another's."""
+    currency: str = Field(description="The currency code")
+    liquidity: ComparedFigure = Field(description=(
+        "Every counted account except cards and loans, spending wallets included"))
+    net_worth: ComparedFigure = Field(description="Every counted account, cards and loans too")
+
+
+class HeadlineCurrency(BaseModel):
+    """One currency's figures today as the snapshot's ``balances.by_currency`` gives them:
+    every active account the caller sees, those seen only through a Household tag too."""
+    currency: str = Field(description="The currency code")
+    total: float = Field(description="The snapshot's ``total``: every account")
+    liquidity: float = Field(description="The snapshot's ``liquidity``: all but cards and loans")
+
+
+class DashboardComparison(BaseModel):
+    """``GET /dashboard/comparison``: liquidity and net worth, today and on one past day.
+
+    Both dates cover the same accounts, the counted ones: each the caller holds a direct
+    role on (owner, admin, editor or viewer) that is open, or closed with a balance of zero.
+    The past figure is today's less every posted entry dated after the compared day and up
+    to today (services/balance_comparison.py), so an opening balance, a balance edited by
+    hand or a new share is on both dates and is not growth."""
+    today: date = Field(description="The Manila day the reply was worked out for")
+    compared_day: Optional[date] = Field(description=(
+        "The Manila day compared with: the later of the last day of the first month with a "
+        "posted entry and today's date last year. Null when nothing is compared"))
+    status: Literal["compared", "no_history", "first_month"] = Field(description=(
+        "``no_history``: no counted account has a posted entry up to today. ``first_month``: "
+        "today is in the month of the first one. Both leave ``by_currency`` empty"))
+    by_currency: List[ComparisonCurrency] = Field(description=(
+        "One row per currency, the caller's default first"))
+    opened_later: Optional[int] = Field(description=(
+        "How many counted accounts were opened after the compared day; they are in both "
+        "figures. Null when nothing is compared"))
+    left_out: int = Field(description=(
+        "How many active accounts the caller sees only through a Household tag: in "
+        "``headline``, in neither date of the comparison"))
+    headline: List[HeadlineCurrency] = Field(description=(
+        "Today's figures as the snapshot shows them, read at the same moment as the "
+        "comparison, so a client can tell whether the snapshot it holds is as old"))
