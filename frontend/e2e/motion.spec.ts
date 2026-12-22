@@ -434,6 +434,32 @@ test('reduced motion', async ({ page }) => {
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
+/** Taps a link that moves a box, then another while the box runs: whether it ran, and the boxes on the last page's first frame. */
+const cutShort = (page: Page, first: string, next: string): Promise<{ ran: boolean; boxes: number }> =>
+  page.evaluate(
+    async ({ first, next }) => {
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const tap = (href: string, within: string): void => {
+        const link = [...document.querySelectorAll<HTMLElement>(`${within} a[href="${href}"]`)].find((a) => a.getClientRects().length > 0)
+        if (!link) throw new Error(`no link to ${href}`)
+        link.click()
+      }
+      const content = () => document.querySelector('[data-route-root] > *')
+      const running = () => document.querySelector('[data-page-box]')?.getAnimations().find((a) => a.playState === 'running' && Number(a.currentTime) > 0)
+      tap(first, 'main')
+      while (!running()) await frame()
+      // Slowed down, so that it cannot be over by itself before the next page is drawn.
+      const move = running()
+      if (move) move.playbackRate = 0.01
+      const left = content()
+      const ran = running() !== undefined
+      tap(next, 'nav')
+      while (content() === left || location.pathname !== next) await frame()
+      return { ran, boxes: document.querySelectorAll('[data-page-box]').length }
+    },
+    { first, next },
+  )
+
 test('fast taps settle', async ({ page }) => {
   await open(page, '/')
   const tap = (hrefs: string[], gap: number): Promise<void> =>
@@ -457,17 +483,17 @@ test('fast taps settle', async ({ page }) => {
   const ran = await moves(page)
   expect(ran.moves.length, 'moves were cut short, not skipped').toBeGreaterThan(5)
 
-  // A box is cleared away too, growing or shrinking.
+  // A box is cleared away too, growing or shrinking, before the next page is first drawn.
   await navTab(page, 'Accounts').click()
   await settled(page)
-  await tap([ACCOUNT_PATH, '/transactions'], 60)
+  expect(await cutShort(page, ACCOUNT_PATH, '/transactions')).toEqual({ ran: true, boxes: 0 })
   await expect(heading(page)).toHaveText('Transactions')
   await expectSettled(page)
   await navTab(page, 'Accounts').click()
   await openFromRow(page)
   await settled(page)
-  await back(page).click()
-  await navTab(page, 'Dashboard').click()
+  await expectSettled(page)
+  expect(await cutShort(page, '/accounts', '/')).toEqual({ ran: true, boxes: 0 })
   await expect(heading(page)).toHaveText('Dashboard')
   await expectSettled(page)
 })
