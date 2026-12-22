@@ -278,7 +278,7 @@ function AccountDetailPage() {
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
         <div className="card p-6" data-testid="account-not-found">
-          <p className="text-base font-semibold text-ink">This account doesn&apos;t exist or isn&apos;t shared with you.</p>
+          <h1 tabIndex={-1} className="text-base font-semibold text-ink focus:outline-none">This account doesn&apos;t exist or isn&apos;t shared with you.</h1>
         </div>
       </div>
     )
@@ -289,7 +289,7 @@ function AccountDetailPage() {
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
         <div className="card p-6 space-y-3" role="alert" data-testid="account-error">
-          <p className="text-sm text-danger">{apiErrorMessage(accountError) || 'Could not load this account.'}</p>
+          <h1 tabIndex={-1} className="text-sm text-danger focus:outline-none">{apiErrorMessage(accountError) || 'Could not load this account.'}</h1>
           <Button variant="secondary" onClick={() => refetchAccount()}>
             Retry
           </Button>

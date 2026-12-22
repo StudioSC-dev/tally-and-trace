@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
 import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 
 const READY_MS = 15_000
 const SLIDE_MS = 200
@@ -598,3 +598,19 @@ test('focus waits for the account, unless the reader acts first', async ({ page 
     await settled(page)
   }
 })
+
+for (const { name, status, detail, text } of [
+  { name: 'an account that was unshared', status: 403, detail: 'Made-up refusal', text: "This account doesn't exist or isn't shared with you." },
+  { name: 'an account that is gone', status: 404, detail: 'Account not found', text: "This account doesn't exist or isn't shared with you." },
+  { name: 'an account that failed to load', status: 500, detail: 'Made-up failure', text: 'Made-up failure' },
+]) {
+  test(`focus lands on the message of ${name}`, async ({ page }) => {
+    await open(page, '/accounts')
+    await addRoutes(page, [errorRoute('GET', ACCOUNT_PATH, status, detail)])
+    await rowLink(page).click()
+    await expect(page.locator('main').getByText(text, { exact: true })).toBeVisible()
+    await expect(heading(page)).toHaveText(text)
+    await expect(heading(page)).toBeFocused()
+    expect(await heading(page).evaluate((el) => getComputedStyle(el).outlineColor), 'the message shows no ring').toBe('rgba(0, 0, 0, 0)')
+  })
+}
