@@ -6,6 +6,7 @@ version the first one produced) and changes nothing. A key must come with
 ``expected_updated_at``. Every figure is made up. Skips without a database.
 """
 import uuid
+from datetime import timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -287,6 +288,63 @@ def test_delete_key_with_other_version(world, sw):
             assert (r.status_code, r.json()["detail"]) == (422, KEY_REUSED), r.text
             assert world.state() == before
         _short(world.delete(_with(a, key), txn, version), "deleted", txn, version)
+
+
+@METHODS
+def test_key_with_the_same_instant_written_otherwise(world, sw, method):
+    """Versions are matched as written: the same time at another offset is another request."""
+    a, key = sw["a"], _key()
+    txn = _debit(world, a, sw["joint"])
+    version = _touch(world, a, txn)
+    elsewhere = _utc(version).astimezone(timezone(timedelta(hours=8))).isoformat()
+    assert _utc(elsewhere) == _utc(version) and elsewhere != version
+    first = _send(world, method, _with(a, key), txn, version)
+    assert first.status_code == 200, first.text
+    before = world.state()
+    r = _send(world, method, _with(a, key), txn, elsewhere)
+    assert (r.status_code, r.json()["detail"]) == (422, KEY_REUSED), r.text
+    assert world.state() == before
+
+
+def test_delete_key_with_other_body(world, sw):
+    """A delete's body is unused, but it is part of the request a repeat must match."""
+    a, key = sw["a"], _key()
+    txn = _debit(world, a, sw["joint"])
+
+    def delete(**kwargs):
+        return world.client.request(
+            "DELETE", f"{API}/transactions/{txn}?expected_updated_at=null",
+            headers=_with(a, key)["headers"], **kwargs)
+
+    first = delete(json={"note": "one"})
+    assert (first.status_code, first.json()) == (200, DELETED), first.text
+    before = world.state()
+    for other in ({"json": {"note": "two"}}, {}):
+        r = delete(**other)
+        assert (r.status_code, r.json()["detail"]) == (422, KEY_REUSED), r.text
+        assert world.state() == before
+    _short(delete(json={"note": "one"}), "deleted", txn, None)
+
+
+def test_edit_replay_ignores_the_address_query(world, sw):
+    """An edit's version is in its body: the same name in the address is unused, so adding,
+    changing or dropping it is still the same request."""
+    a = sw["a"]
+    queries = ("", "?expected_updated_at=null", "?expected_updated_at=2026-01-02")
+    for sent in queries:
+        txn, key = _debit(world, a, sw["joint"]), _key()
+
+        def edit(query):
+            return world.client.put(f"{API}/transactions/{txn}{query}",
+                                    headers=_with(a, key)["headers"],
+                                    json={"amount": 70, "expected_updated_at": None})
+
+        first = edit(sent)
+        assert first.status_code == 200, first.text
+        before = world.state()
+        for query in queries:
+            _short(edit(query), "saved", txn, first.json()["updated_at"])
+            assert world.state() == before
 
 
 # --- AC5: a key needs a version, and what is left without one ---------------------------------

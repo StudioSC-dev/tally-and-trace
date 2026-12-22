@@ -39,7 +39,7 @@ same rules, with these differences:
 
 - A key must come with ``expected_updated_at`` (``require_version``), so once the key is
   gone the version check (core/stale_copy.py) still refuses the repeat.
-- ``idempotency_change`` also matches the version in the address, where a delete sends it.
+- ``idempotency_change`` also matches a delete's version, which is in its address.
 - The first reply is the route's own. ``finish_change`` stores only a ``ChangeOutcome``,
   which is what a repeat gets: no amount, name or account, so nothing stored can show a
   caller more than they may see by then.
@@ -263,10 +263,11 @@ def idempotency_change(
                     "retry. Needs expected_updated_at (422 without it). A repeat changes "
                     "nothing and gets only outcome (saved or deleted), id and updated_at."),
 ) -> Idempotency:
-    """``idempotency_deferred`` for an edit or delete (STU-965): the version in the
-    address is matched with the body. The handler calls ``require_version`` first."""
-    return _deferred(_take(request, body, db, current_user, idempotency_key,
-                           request.query_params.getlist(VERSION_FIELD)))
+    """``idempotency_deferred`` for an edit or delete (STU-965): a delete's version, which
+    is in its address, is matched with the body (an edit's is in the body already). The
+    handler calls ``require_version`` first."""
+    versions = request.query_params.getlist(VERSION_FIELD) if request.method == "DELETE" else ()
+    return _deferred(_take(request, body, db, current_user, idempotency_key, versions))
 
 
 def _deferred(taken: Idempotency | _Stored) -> Idempotency:
