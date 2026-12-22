@@ -30,6 +30,7 @@ from app.core.tags import (
     replace_own_tags,
 )
 from app.models.transaction import Transaction, TransactionType, pending_face, transfer_sides
+from app.schemas.iphone import MessageReply
 from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
     PeriodSummary,
@@ -1929,7 +1930,7 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
         replace_own_tags(db, Transaction, db_transaction.id, current_user, tag_ids)
     return db_transaction
 
-@router.delete("/{transaction_id}")
+@router.delete("/{transaction_id}", responses={200: {"model": MessageReply}})
 def delete_transaction(transaction_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user)):
     """Delete a transaction and update account balance.
 

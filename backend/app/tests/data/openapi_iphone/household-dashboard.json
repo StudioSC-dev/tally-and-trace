@@ -1,0 +1,802 @@
+{
+ "admin of owner": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "anonymous of owner": {
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "editor of owner": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "editor of self": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "household of owner": {
+  "body": {
+   "accounts": [
+    {
+     "account_type": "loan",
+     "balance": -91000.0,
+     "bank": null,
+     "card_network": null,
+     "currency": "PHP",
+     "id": "accounts#7",
+     "my_role": "tag_viewer",
+     "name": "Car loan",
+     "owner_name": "Owner P.",
+     "permissions": {
+      "can_add_transactions": false,
+      "can_delete": false,
+      "can_edit_settings": false,
+      "can_manage_shares": false,
+      "can_view_details": false
+     },
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ]
+    },
+    {
+     "account_type": "checking",
+     "balance": 88925.0,
+     "bank": null,
+     "card_network": null,
+     "currency": "PHP",
+     "id": "accounts#1",
+     "my_role": "tag_viewer",
+     "name": "Joint bank",
+     "owner_name": "Owner P.",
+     "permissions": {
+      "can_add_transactions": false,
+      "can_delete": false,
+      "can_edit_settings": false,
+      "can_manage_shares": false,
+      "can_view_details": false
+     },
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ]
+    },
+    {
+     "account_type": "credit",
+     "balance": -3900.0,
+     "bank": null,
+     "card_network": null,
+     "currency": "PHP",
+     "id": "accounts#3",
+     "my_role": "tag_viewer",
+     "name": "Shared card",
+     "owner_name": "Owner P.",
+     "permissions": {
+      "can_add_transactions": false,
+      "can_delete": false,
+      "can_edit_settings": false,
+      "can_manage_shares": false,
+      "can_view_details": false
+     },
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ]
+    },
+    {
+     "account_type": "loan",
+     "balance": -3000.0,
+     "bank": null,
+     "card_network": null,
+     "currency": "PHP",
+     "id": "accounts#9",
+     "my_role": "tag_viewer",
+     "name": "Uncle loan",
+     "owner_name": "Owner P.",
+     "permissions": {
+      "can_add_transactions": false,
+      "can_delete": false,
+      "can_edit_settings": false,
+      "can_manage_shares": false,
+      "can_view_details": false
+     },
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ]
+    }
+   ],
+   "month": {
+    "currencies": [
+     {
+      "currency": "PHP",
+      "expense": 13896.0,
+      "fees": 0.0,
+      "income": 0.0,
+      "moved_in": 450.0,
+      "moved_out": 0.0,
+      "paid_from_other_accounts": 350.0
+     }
+    ],
+    "kind": "current",
+    "month": "2026-11"
+   },
+   "sharer": {
+    "id": "users#1",
+    "name": "Owner P."
+   },
+   "upcoming": [
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -2100.0,
+     "currency": "PHP",
+     "date": "2026-11-13",
+     "display_name": "Shared card statement",
+     "face_amount": 2100.0,
+     "kind": "card_payment",
+     "original_date": "2026-11-03",
+     "overdue": true,
+     "public_id": "e1",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#3",
+      "name": "Shared card"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-11-18",
+     "display_name": "Upcoming bill",
+     "face_amount": 700.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e2",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -696.0,
+     "currency": "USD",
+     "date": "2026-11-19",
+     "display_name": "Dollar plan",
+     "face_amount": 12.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e3",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -10000.0,
+     "currency": "PHP",
+     "date": "2026-11-20",
+     "display_name": "Car loan payment",
+     "face_amount": 10000.0,
+     "kind": "loan_payment",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e5",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -500.0,
+     "currency": "PHP",
+     "date": "2026-11-20",
+     "display_name": "Planned card payment",
+     "face_amount": 500.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e4",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": null,
+      "name": "Other account"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-11-21",
+     "display_name": "Family dinner",
+     "face_amount": 350.0,
+     "kind": "household",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e6",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -600.0,
+     "currency": "PHP",
+     "date": "2026-11-22",
+     "display_name": "Power",
+     "face_amount": 600.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e7",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": 450.0,
+     "currency": "PHP",
+     "date": "2026-11-23",
+     "display_name": "Recurring transfer",
+     "face_amount": 450.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e8",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#3",
+      "name": "Shared card"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-11-25",
+     "display_name": "Transfer",
+     "face_amount": 300.0,
+     "kind": "transfer",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e9",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -1500.0,
+     "currency": "PHP",
+     "date": "2026-12-01",
+     "display_name": "Old rent",
+     "face_amount": 1500.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e10",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#1",
+      "name": "Joint bank"
+     },
+     "cash_delta": -3300.0,
+     "currency": "PHP",
+     "date": "2026-12-03",
+     "display_name": "Shared card statement",
+     "face_amount": 3300.0,
+     "kind": "card_payment",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e11",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#3",
+      "name": "Shared card"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-12-03",
+     "display_name": "Streaming",
+     "face_amount": 500.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e12",
+     "view": "limited"
+    },
+    {
+     "account": {
+      "id": "accounts#3",
+      "name": "Shared card"
+     },
+     "cash_delta": 0.0,
+     "currency": "PHP",
+     "date": "2026-12-12",
+     "display_name": "Phone plan",
+     "face_amount": 900.0,
+     "kind": "expense",
+     "original_date": null,
+     "overdue": false,
+     "public_id": "e13",
+     "view": "limited"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "owner invalid id": {
+  "body": {
+   "detail": [
+    {
+     "input": "abc",
+     "loc": [
+      "path",
+      "sharer_id"
+     ],
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ]
+  },
+  "status": 422
+ },
+ "owner missing": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "owner of owner": {
+  "body": {
+   "accounts": [
+    {
+     "account_type": "checking",
+     "auto_post_enabled": false,
+     "balance": 88925.0,
+     "bank": null,
+     "billing_cycle_start": null,
+     "card_network": null,
+     "created_at": "<stamped>",
+     "credit_limit": null,
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "description": null,
+     "due_date": null,
+     "id": "accounts#1",
+     "is_active": true,
+     "is_shared": true,
+     "is_spending_wallet": false,
+     "loan_amortization": null,
+     "loan_annual_rate": null,
+     "loan_first_payment_date": null,
+     "loan_kind": null,
+     "loan_payment_amount": null,
+     "loan_payments_made_offset": null,
+     "loan_term_months": null,
+     "minimum_due_rule": null,
+     "my_role": "owner",
+     "name": "Joint bank",
+     "owner_id": "users#1",
+     "owner_name": "Owner P.",
+     "payment_account_id": null,
+     "payment_overflow_account_id": null,
+     "permissions": {
+      "can_add_transactions": true,
+      "can_delete": true,
+      "can_edit_settings": true,
+      "can_manage_shares": true,
+      "can_view_details": true
+     },
+     "shares_limit_with_account_id": null,
+     "statement_closes": null,
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ],
+     "updated_at": "<stamped>"
+    },
+    {
+     "account_type": "credit",
+     "auto_post_enabled": false,
+     "balance": -3900.0,
+     "bank": null,
+     "billing_cycle_start": 12,
+     "card_network": null,
+     "created_at": "<stamped>",
+     "credit_limit": 50000.0,
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "description": null,
+     "due_date": null,
+     "id": "accounts#3",
+     "is_active": true,
+     "is_shared": true,
+     "is_spending_wallet": false,
+     "loan_amortization": null,
+     "loan_annual_rate": null,
+     "loan_first_payment_date": null,
+     "loan_kind": null,
+     "loan_payment_amount": null,
+     "loan_payments_made_offset": null,
+     "loan_term_months": null,
+     "minimum_due_rule": {
+      "added_terms": [],
+      "annual_fee": null,
+      "base_excludes": [],
+      "base_percent": 5,
+      "floor": {
+       "PHP": 500
+      },
+      "floored_terms": [],
+      "installment_percent": null,
+      "preset": "custom",
+      "rounding": "half_up",
+      "version": 1
+     },
+     "my_role": "owner",
+     "name": "Shared card",
+     "owner_id": "users#1",
+     "owner_name": "Owner P.",
+     "payment_account_id": "accounts#1",
+     "payment_overflow_account_id": null,
+     "permissions": {
+      "can_add_transactions": true,
+      "can_delete": true,
+      "can_edit_settings": true,
+      "can_manage_shares": true,
+      "can_view_details": true
+     },
+     "shares_limit_with_account_id": null,
+     "statement_closes": [],
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ],
+     "updated_at": "<stamped>"
+    },
+    {
+     "account_type": "loan",
+     "auto_post_enabled": false,
+     "balance": -3000.0,
+     "bank": null,
+     "billing_cycle_start": null,
+     "card_network": null,
+     "created_at": "<stamped>",
+     "credit_limit": null,
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "description": null,
+     "due_date": null,
+     "id": "accounts#9",
+     "is_active": true,
+     "is_shared": true,
+     "is_spending_wallet": false,
+     "loan_amortization": "fixed",
+     "loan_annual_rate": null,
+     "loan_first_payment_date": "2026-12-01",
+     "loan_kind": "personal",
+     "loan_payment_amount": null,
+     "loan_payments_made_offset": null,
+     "loan_term_months": 2,
+     "minimum_due_rule": null,
+     "my_role": "owner",
+     "name": "Uncle loan",
+     "owner_id": "users#1",
+     "owner_name": "Owner P.",
+     "payment_account_id": null,
+     "payment_overflow_account_id": null,
+     "permissions": {
+      "can_add_transactions": true,
+      "can_delete": true,
+      "can_edit_settings": true,
+      "can_manage_shares": true,
+      "can_view_details": true
+     },
+     "shares_limit_with_account_id": null,
+     "statement_closes": null,
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ],
+     "updated_at": null
+    },
+    {
+     "account_type": "loan",
+     "auto_post_enabled": false,
+     "balance": -91000.0,
+     "bank": null,
+     "billing_cycle_start": null,
+     "card_network": null,
+     "created_at": "<stamped>",
+     "credit_limit": null,
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "description": null,
+     "due_date": null,
+     "id": "accounts#7",
+     "is_active": true,
+     "is_shared": true,
+     "is_spending_wallet": false,
+     "loan_amortization": "fixed",
+     "loan_annual_rate": 12.0,
+     "loan_first_payment_date": "2026-10-20",
+     "loan_kind": "auto",
+     "loan_payment_amount": 10000.0,
+     "loan_payments_made_offset": null,
+     "loan_term_months": 12,
+     "minimum_due_rule": null,
+     "my_role": "owner",
+     "name": "Car loan",
+     "owner_id": "users#1",
+     "owner_name": "Owner P.",
+     "payment_account_id": "accounts#1",
+     "payment_overflow_account_id": null,
+     "permissions": {
+      "can_add_transactions": true,
+      "can_delete": true,
+      "can_edit_settings": true,
+      "can_manage_shares": true,
+      "can_view_details": true
+     },
+     "shares_limit_with_account_id": null,
+     "statement_closes": null,
+     "tags": [
+      {
+       "archived": false,
+       "color": null,
+       "id": "tags#1",
+       "is_system": true,
+       "name": "Household"
+      }
+     ],
+     "updated_at": "<stamped>"
+    }
+   ],
+   "month": {
+    "currencies": [
+     {
+      "currency": "PHP",
+      "expense": 13971.0,
+      "fees": 0.0,
+      "income": 0.0,
+      "moved_in": 450.0,
+      "moved_out": 0.0,
+      "paid_from_other_accounts": 350.0
+     }
+    ],
+    "kind": "current",
+    "month": "2026-11"
+   },
+   "sharer": {
+    "id": "users#1",
+    "name": "Owner P."
+   },
+   "upcoming": [
+    {
+     "amount": 2100.0,
+     "currency": "PHP",
+     "due_date": "2026-11-13",
+     "entry_type": "expense",
+     "name": "Shared card statement",
+     "original_date": "2026-11-03",
+     "overdue": true,
+     "source": "statement",
+     "source_id": "accounts#3"
+    },
+    {
+     "amount": 700.0,
+     "currency": "PHP",
+     "due_date": "2026-11-18",
+     "entry_type": "expense",
+     "name": "Upcoming bill",
+     "occurrence_date": "2026-11-18",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#2"
+    },
+    {
+     "amount": 696.0,
+     "currency": "PHP",
+     "due_date": "2026-11-19",
+     "entry_type": "expense",
+     "estimated": true,
+     "name": "Dollar plan",
+     "occurrence_date": "2026-11-19",
+     "original_amount": 12.0,
+     "original_currency": "USD",
+     "overdue": false,
+     "rate": 58.0,
+     "rate_as_of": "2026-11-01",
+     "rate_stale": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#6"
+    },
+    {
+     "amount": 10000.0,
+     "currency": "PHP",
+     "due_date": "2026-11-20",
+     "entry_type": "expense",
+     "loan_due_date": "2026-11-20",
+     "name": "Car loan payment",
+     "overdue": false,
+     "source": "loan",
+     "source_id": "accounts#7"
+    },
+    {
+     "amount": 500.0,
+     "currency": "PHP",
+     "due_date": "2026-11-20",
+     "entry_type": "transfer",
+     "name": "Planned card payment",
+     "overdue": false,
+     "source": "transaction",
+     "source_id": "transactions#8"
+    },
+    {
+     "amount": 350.0,
+     "currency": "PHP",
+     "due_date": "2026-11-21",
+     "entry_type": "expense",
+     "household_occurrence": true,
+     "name": "Family dinner",
+     "occurrence_date": "2026-11-21",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#7"
+    },
+    {
+     "amount": 600.0,
+     "currency": "PHP",
+     "due_date": "2026-11-22",
+     "entry_type": "expense",
+     "name": "Power",
+     "occurrence_date": "2026-11-22",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#4"
+    },
+    {
+     "amount": 450.0,
+     "currency": "PHP",
+     "due_date": "2026-11-23",
+     "entry_type": "transfer",
+     "name": "Private to shared",
+     "occurrence_date": "2026-11-23",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#8"
+    },
+    {
+     "amount": 300.0,
+     "currency": "PHP",
+     "due_date": "2026-11-25",
+     "entry_type": "transfer",
+     "name": "From a private bank",
+     "overdue": false,
+     "source": "transaction",
+     "source_id": "transactions#12"
+    },
+    {
+     "amount": 1500.0,
+     "currency": "PHP",
+     "due_date": "2026-12-01",
+     "entry_type": "expense",
+     "name": "Old rent",
+     "occurrence_date": "2026-12-01",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#5"
+    },
+    {
+     "amount": 3300.0,
+     "currency": "PHP",
+     "due_date": "2026-12-03",
+     "entry_type": "expense",
+     "name": "Shared card statement",
+     "overdue": false,
+     "source": "statement",
+     "source_id": "accounts#3"
+    },
+    {
+     "amount": 500.0,
+     "currency": "PHP",
+     "due_date": "2026-12-03",
+     "entry_type": "expense",
+     "name": "Streaming",
+     "occurrence_date": "2026-12-03",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#1"
+    },
+    {
+     "amount": 900.0,
+     "currency": "PHP",
+     "due_date": "2026-12-12",
+     "entry_type": "expense",
+     "name": "Phone plan",
+     "occurrence_date": "2026-12-12",
+     "overdue": false,
+     "source": "budget_entry",
+     "source_id": "budget_entries#3"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "stranger of owner": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "stranger of self": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ },
+ "viewer of owner": {
+  "body": {
+   "detail": "Household not found"
+  },
+  "status": 404
+ }
+}

@@ -12,6 +12,7 @@ from app.core.access import (
 )
 from app.models.category import Category
 from app.models.allocation import Allocation, AllocationType, BudgetPeriodFrequency
+from app.schemas.iphone import AllocationProgress, GoalsSummary
 from app.schemas.allocation import (
     MULTI_ACCOUNT, TRANSACTION_TOTAL, AllocationCreate, AllocationResponse, AllocationUpdate, AllocationListResponse,
     AllocationRankedResponse, AllocationRankOrder, BudgetPeriodResponse, account_rule_error, goal_mode,
@@ -426,7 +427,7 @@ def delete_allocation(
     db.commit()
     return {"message": "Allocation deleted successfully"}
 
-@router.get("/{allocation_id}/progress")
+@router.get("/{allocation_id}/progress", responses={200: {"model": AllocationProgress}})
 def get_allocation_progress(
     allocation_id: int,
     db: Session = Depends(get_db),
@@ -573,7 +574,7 @@ def get_budget_transactions(
     }
 
 
-@router.get("/summary/goals")
+@router.get("/summary/goals", responses={200: {"model": GoalsSummary}})
 def get_goals_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),

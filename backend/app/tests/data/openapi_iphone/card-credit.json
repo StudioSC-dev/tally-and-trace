@@ -1,0 +1,625 @@
+{
+ "admin card": {
+  "body": {
+   "account_id": "accounts#3",
+   "credit": {
+    "account_id": "accounts#3",
+    "as_of": "2026-11-13",
+    "available_now": 38105.2,
+    "available_with_planned": 38605.2,
+    "checks": [
+     {
+      "amount": 700.0,
+      "available_after": 37405.2,
+      "available_after_without_planned": 37405.2,
+      "date": "2026-11-18",
+      "kind": "subscription",
+      "occurrence_date": "2026-11-18",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#2",
+      "status": "incomplete"
+     },
+     {
+      "amount": 500.0,
+      "available_after": 37405.2,
+      "available_after_without_planned": 36905.2,
+      "date": "2026-12-03",
+      "kind": "subscription",
+      "occurrence_date": "2026-12-03",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#1",
+      "status": "incomplete"
+     },
+     {
+      "amount": 900.0,
+      "available_after": 37405.2,
+      "available_after_without_planned": 36905.2,
+      "date": "2026-12-12",
+      "kind": "installment",
+      "occurrence_date": "2026-12-12",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#3",
+      "status": "installment"
+     }
+    ],
+    "complete": false,
+    "currency": "PHP",
+    "fx": [
+     {
+      "as_of": "2026-11-01",
+      "base": "USD",
+      "buffered_rate": 59.74,
+      "quote": "PHP",
+      "rate": 58.0,
+      "stale": false
+     }
+    ],
+    "fx_buffer_pct": 3,
+    "limit": 50000.0,
+    "missed": [
+     {
+      "count": 2,
+      "entry_id": "budget_entries#1",
+      "kind": "subscription",
+      "name": "Streaming",
+      "total": 1000.0
+     }
+    ],
+    "opening": {
+     "balance_owed": 4300.0,
+     "installment_hold": 5400.0,
+     "missed_total": 1000.0,
+     "pending_total": 1194.8
+    },
+    "planned_by": "2026-11-20",
+    "planned_charges_total": 0.0,
+    "planned_payments": [
+     {
+      "amount": 500.0,
+      "counted": true,
+      "date": "2026-11-20",
+      "reason": null
+     }
+    ],
+    "shared_with": [
+     {
+      "account_id": "accounts#4",
+      "name": "Second card"
+     }
+    ],
+    "uncounted_shared": 0,
+    "unknown_count": 1
+   },
+   "currency": "PHP",
+   "name": "Shared card",
+   "open_cycle": {
+    "close_date": "2026-12-12",
+    "close_overridden": false,
+    "computed_due_date": "2027-01-04",
+    "due_date": "2027-01-04",
+    "due_overridden": false,
+    "period_start": "2026-11-13",
+    "start_overridden": false,
+    "usual_close": "2026-12-12",
+    "usual_start": "2026-11-13"
+   },
+   "rule": {
+    "added_terms": [],
+    "annual_fee": null,
+    "base_excludes": [],
+    "base_percent": "5",
+    "floor": {
+     "PHP": "500"
+    },
+    "floored_terms": [],
+    "installment_percent": null,
+    "preset": "custom",
+    "rounding": "half_up",
+    "version": 1
+   },
+   "statements": [
+    {
+     "clear_through": 1200.0,
+     "close_date": "2026-10-12",
+     "close_overridden": false,
+     "computed_due_date": "2026-11-03",
+     "due_date": "2026-11-03",
+     "due_overridden": false,
+     "incomplete": false,
+     "minimum_due": {
+      "amount": 750.0,
+      "assumptions": [],
+      "complete": true,
+      "inputs": null,
+      "reason": null,
+      "remaining": 0.0,
+      "source": "statement"
+     },
+     "outstanding": 3000.0,
+     "owed": 1200.0,
+     "period_start": "2026-09-13",
+     "start_overridden": false,
+     "status": "overdue",
+     "unposted_installments": 1,
+     "unposted_postable": 0,
+     "usual_close": "2026-10-12",
+     "usual_start": "2026-09-13"
+    },
+    {
+     "clear_through": 3100.0,
+     "close_date": "2026-11-12",
+     "close_overridden": false,
+     "computed_due_date": "2026-12-03",
+     "due_date": "2026-12-03",
+     "due_overridden": false,
+     "incomplete": false,
+     "minimum_due": {
+      "amount": 500.0,
+      "assumptions": [
+       "fees_not_itemised"
+      ],
+      "complete": true,
+      "inputs": {
+       "installments": 0.0,
+       "new_transactions": 2000.0,
+       "outstanding": 3900.0,
+       "overdue": 0.0,
+       "overlimit": 0.0
+      },
+      "reason": null,
+      "remaining": 0.0,
+      "source": "estimate"
+     },
+     "outstanding": 3900.0,
+     "owed": 1900.0,
+     "period_start": "2026-10-13",
+     "start_overridden": false,
+     "status": "open",
+     "unposted_installments": 2,
+     "unposted_postable": 0,
+     "usual_close": "2026-11-12",
+     "usual_start": "2026-10-13"
+    }
+   ],
+   "unposted": {
+    "count": 2,
+    "oldest_close": "2026-10-12",
+    "oldest_due": "2026-11-03",
+    "postable": 0
+   }
+  },
+  "status": 200
+ },
+ "anonymous card": {
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "editor card": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "household card": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "owner bare": {
+  "body": {
+   "account_id": "accounts#5",
+   "credit": null,
+   "currency": "PHP",
+   "name": "Bare card",
+   "open_cycle": null,
+   "rule": null,
+   "statements": [],
+   "unposted": null
+  },
+  "status": 200
+ },
+ "owner card": {
+  "body": {
+   "account_id": "accounts#3",
+   "credit": {
+    "account_id": "accounts#3",
+    "as_of": "2026-11-13",
+    "available_now": 38105.2,
+    "available_with_planned": 38905.2,
+    "checks": [
+     {
+      "amount": 700.0,
+      "available_after": 37405.2,
+      "available_after_without_planned": 37405.2,
+      "date": "2026-11-18",
+      "kind": "subscription",
+      "occurrence_date": "2026-11-18",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#2",
+      "status": "incomplete"
+     },
+     {
+      "amount": 500.0,
+      "available_after": 37705.2,
+      "available_after_without_planned": 36905.2,
+      "date": "2026-12-03",
+      "kind": "subscription",
+      "occurrence_date": "2026-12-03",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#1",
+      "status": "incomplete"
+     },
+     {
+      "amount": 900.0,
+      "available_after": 37705.2,
+      "available_after_without_planned": 36905.2,
+      "date": "2026-12-12",
+      "kind": "installment",
+      "occurrence_date": "2026-12-12",
+      "relies_on_planned": null,
+      "source": "budget_entry",
+      "source_id": "budget_entries#3",
+      "status": "installment"
+     }
+    ],
+    "complete": false,
+    "currency": "PHP",
+    "fx": [
+     {
+      "as_of": "2026-11-01",
+      "base": "USD",
+      "buffered_rate": 59.74,
+      "quote": "PHP",
+      "rate": 58.0,
+      "stale": false
+     }
+    ],
+    "fx_buffer_pct": 3,
+    "limit": 50000.0,
+    "missed": [
+     {
+      "count": 2,
+      "entry_id": "budget_entries#1",
+      "kind": "subscription",
+      "name": "Streaming",
+      "total": 1000.0
+     }
+    ],
+    "opening": {
+     "balance_owed": 4300.0,
+     "installment_hold": 5400.0,
+     "missed_total": 1000.0,
+     "pending_total": 1194.8
+    },
+    "planned_by": "2026-11-25",
+    "planned_charges_total": 0.0,
+    "planned_payments": [
+     {
+      "amount": 500.0,
+      "counted": true,
+      "date": "2026-11-20",
+      "reason": null
+     },
+     {
+      "amount": 300.0,
+      "counted": true,
+      "date": "2026-11-25",
+      "reason": null
+     }
+    ],
+    "shared_with": [
+     {
+      "account_id": "accounts#4",
+      "name": "Second card"
+     }
+    ],
+    "uncounted_shared": 0,
+    "unknown_count": 1
+   },
+   "currency": "PHP",
+   "name": "Shared card",
+   "open_cycle": {
+    "close_date": "2026-12-12",
+    "close_overridden": false,
+    "computed_due_date": "2027-01-04",
+    "due_date": "2027-01-04",
+    "due_overridden": false,
+    "period_start": "2026-11-13",
+    "start_overridden": false,
+    "usual_close": "2026-12-12",
+    "usual_start": "2026-11-13"
+   },
+   "rule": {
+    "added_terms": [],
+    "annual_fee": null,
+    "base_excludes": [],
+    "base_percent": "5",
+    "floor": {
+     "PHP": "500"
+    },
+    "floored_terms": [],
+    "installment_percent": null,
+    "preset": "custom",
+    "rounding": "half_up",
+    "version": 1
+   },
+   "statements": [
+    {
+     "clear_through": 1200.0,
+     "close_date": "2026-10-12",
+     "close_overridden": false,
+     "computed_due_date": "2026-11-03",
+     "due_date": "2026-11-03",
+     "due_overridden": false,
+     "incomplete": false,
+     "minimum_due": {
+      "amount": 750.0,
+      "assumptions": [],
+      "complete": true,
+      "inputs": null,
+      "reason": null,
+      "remaining": 0.0,
+      "source": "statement"
+     },
+     "outstanding": 3000.0,
+     "owed": 1200.0,
+     "period_start": "2026-09-13",
+     "start_overridden": false,
+     "status": "overdue",
+     "unposted_installments": 1,
+     "unposted_postable": 0,
+     "usual_close": "2026-10-12",
+     "usual_start": "2026-09-13"
+    },
+    {
+     "clear_through": 3100.0,
+     "close_date": "2026-11-12",
+     "close_overridden": false,
+     "computed_due_date": "2026-12-03",
+     "due_date": "2026-12-03",
+     "due_overridden": false,
+     "incomplete": false,
+     "minimum_due": {
+      "amount": 500.0,
+      "assumptions": [
+       "fees_not_itemised"
+      ],
+      "complete": true,
+      "inputs": {
+       "installments": 0.0,
+       "new_transactions": 2000.0,
+       "outstanding": 3900.0,
+       "overdue": 0.0,
+       "overlimit": 0.0
+      },
+      "reason": null,
+      "remaining": 0.0,
+      "source": "estimate"
+     },
+     "outstanding": 3900.0,
+     "owed": 1900.0,
+     "period_start": "2026-10-13",
+     "start_overridden": false,
+     "status": "open",
+     "unposted_installments": 2,
+     "unposted_postable": 0,
+     "usual_close": "2026-11-12",
+     "usual_start": "2026-10-13"
+    }
+   ],
+   "unposted": {
+    "count": 2,
+    "oldest_close": "2026-10-12",
+    "oldest_due": "2026-11-03",
+    "postable": 0
+   }
+  },
+  "status": 200
+ },
+ "owner invalid id": {
+  "body": {
+   "detail": [
+    {
+     "input": "abc",
+     "loc": [
+      "path",
+      "account_id"
+     ],
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ]
+  },
+  "status": 422
+ },
+ "owner linked": {
+  "body": {
+   "account_id": "accounts#4",
+   "credit": {
+    "account_id": "accounts#4",
+    "as_of": "2026-11-13",
+    "available_now": 38105.2,
+    "available_with_planned": 38905.2,
+    "checks": [],
+    "complete": false,
+    "currency": "PHP",
+    "fx": [
+     {
+      "as_of": "2026-11-01",
+      "base": "USD",
+      "buffered_rate": 59.74,
+      "quote": "PHP",
+      "rate": 58.0,
+      "stale": false
+     }
+    ],
+    "fx_buffer_pct": 3,
+    "limit": 50000.0,
+    "missed": [
+     {
+      "count": 2,
+      "entry_id": "budget_entries#1",
+      "kind": "subscription",
+      "name": "Streaming",
+      "total": 1000.0
+     }
+    ],
+    "opening": {
+     "balance_owed": 4300.0,
+     "installment_hold": 5400.0,
+     "missed_total": 1000.0,
+     "pending_total": 1194.8
+    },
+    "planned_by": "2026-11-25",
+    "planned_charges_total": 0.0,
+    "planned_payments": [
+     {
+      "amount": 500.0,
+      "counted": true,
+      "date": "2026-11-20",
+      "reason": null
+     },
+     {
+      "amount": 300.0,
+      "counted": true,
+      "date": "2026-11-25",
+      "reason": null
+     }
+    ],
+    "shared_with": [
+     {
+      "account_id": "accounts#3",
+      "name": "Shared card"
+     }
+    ],
+    "uncounted_shared": 0,
+    "unknown_count": 1
+   },
+   "currency": "PHP",
+   "name": "Second card",
+   "open_cycle": {
+    "close_date": "2026-11-20",
+    "close_overridden": false,
+    "computed_due_date": "2026-12-11",
+    "due_date": "2026-12-11",
+    "due_overridden": false,
+    "period_start": "2026-10-21",
+    "start_overridden": false,
+    "usual_close": "2026-11-20",
+    "usual_start": "2026-10-21"
+   },
+   "rule": null,
+   "statements": [],
+   "unposted": null
+  },
+  "status": 200
+ },
+ "owner missing": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "owner moved": {
+  "body": {
+   "account_id": "accounts#6",
+   "credit": {
+    "account_id": "accounts#6",
+    "as_of": "2026-11-13",
+    "available_now": 1000.0,
+    "available_with_planned": 1000.0,
+    "checks": [],
+    "complete": true,
+    "currency": "PHP",
+    "fx": [],
+    "fx_buffer_pct": 3,
+    "limit": 1000.0,
+    "missed": [],
+    "opening": {
+     "balance_owed": 0.0,
+     "installment_hold": 0.0,
+     "missed_total": 0.0,
+     "pending_total": 0.0
+    },
+    "planned_by": null,
+    "planned_charges_total": 0.0,
+    "planned_payments": [],
+    "shared_with": [],
+    "uncounted_shared": 0,
+    "unknown_count": 0
+   },
+   "currency": "PHP",
+   "name": "Moved card",
+   "open_cycle": {
+    "close_date": "2026-11-15",
+    "close_overridden": false,
+    "computed_due_date": "2026-12-07",
+    "due_date": "2026-12-07",
+    "due_overridden": false,
+    "period_start": "2026-10-17",
+    "start_overridden": true,
+    "usual_close": "2026-11-15",
+    "usual_start": "2026-10-16"
+   },
+   "rule": null,
+   "statements": [
+    {
+     "clear_through": 0.0,
+     "close_date": "2026-10-16",
+     "close_overridden": true,
+     "computed_due_date": "2026-11-06",
+     "dates_only": true,
+     "due_date": "2026-11-06",
+     "due_overridden": false,
+     "incomplete": false,
+     "minimum_due": {
+      "amount": null,
+      "assumptions": [],
+      "complete": false,
+      "inputs": null,
+      "reason": null,
+      "remaining": null,
+      "source": "unavailable"
+     },
+     "outstanding": 0.0,
+     "owed": 0.0,
+     "period_start": "2026-09-16",
+     "start_overridden": false,
+     "status": "paid",
+     "unposted_installments": 0,
+     "unposted_postable": 0,
+     "usual_close": "2026-10-15",
+     "usual_start": "2026-09-16"
+    }
+   ],
+   "unposted": null
+  },
+  "status": 200
+ },
+ "owner not a card": {
+  "body": {
+   "detail": "Only a credit card has available credit"
+  },
+  "status": 400
+ },
+ "stranger card": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "viewer card": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ }
+}

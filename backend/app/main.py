@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
-from app.core import conditional, idempotency
+from app.core import conditional, idempotency, openapi_nulls
 from app.core.config import settings
 from app.core.forwarded_proto import ForwardedProtoMiddleware
 from app.core.database import SessionLocal
@@ -129,6 +129,8 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 idempotency.install(app)
 conditional.install(app)
 mcp_server.install(app, mcp_gateway)
+# What /openapi.json and /docs publish; validation and replies are untouched (STU-968).
+openapi_nulls.install(app)
 
 # The scheme from X-Forwarded-Proto when Uvicorn runs with --no-proxy-headers
 # (app/core/forwarded_proto.py). Added last so it is the outermost middleware and

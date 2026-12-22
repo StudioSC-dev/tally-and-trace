@@ -32,6 +32,7 @@ from app.models.card_statement_due_override import CardStatementDueOverride
 from app.models.card_statement_minimum import CardStatementMinimum
 from app.models.transaction import TransactionType
 from app.models.user import User
+from app.schemas.iphone import CardCreditDetail, CardCreditList
 from app.schemas.card import (
     CardPaymentCreate, CardStatementDetailOut, CardStatementListOut, StatementDueSet,
     StatementMinimumSet,
@@ -222,7 +223,7 @@ def card_statements(db: Session, user: User, card: Account, fx: Optional[FxRates
     return out
 
 
-@router.get("/credit")
+@router.get("/credit", responses={200: {"model": CardCreditList}})
 def list_card_credit(ctx: RequestContext = Depends(request_context)):
     """``{items: CardCredit[]}``: every active credit card the caller manages
     (owner or admin) that has a limit, by name."""
@@ -231,7 +232,7 @@ def list_card_credit(ctx: RequestContext = Depends(request_context)):
     return {"items": [credit[i] for i in ids if i in credit]}
 
 
-@router.get("/{account_id}/credit")
+@router.get("/{account_id}/credit", responses={200: {"model": CardCreditDetail}})
 def get_card_credit(
     account_id: int,
     ctx: RequestContext = Depends(request_context),
