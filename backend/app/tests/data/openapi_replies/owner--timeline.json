@@ -912,20 +912,6 @@
     "opening_balance": 150000.0
    },
    {
-    "account_id": "accounts#15",
-    "account_name": "Empty bank",
-    "closing_balance": -29900.0,
-    "currency": "PHP",
-    "opening_balance": 100.0
-   },
-   {
-    "account_id": "accounts#17",
-    "account_name": "Thin bank",
-    "closing_balance": -3500.0,
-    "currency": "PHP",
-    "opening_balance": 500.0
-   },
-   {
     "account_id": "accounts#2",
     "account_name": "Salary bank",
     "closing_balance": -807386.0,
@@ -959,6 +945,20 @@
     "closing_balance": -35.0,
     "currency": "PHP",
     "opening_balance": 5000.0
+   },
+   {
+    "account_id": "accounts#15",
+    "account_name": "Empty bank",
+    "closing_balance": -29900.0,
+    "currency": "PHP",
+    "opening_balance": 100.0
+   },
+   {
+    "account_id": "accounts#17",
+    "account_name": "Thin bank",
+    "closing_balance": -3500.0,
+    "currency": "PHP",
+    "opening_balance": 500.0
    }
   ],
   "by_currency": [
@@ -1874,20 +1874,6 @@
       "opening_balance": 150000.0
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -29900.0,
-      "currency": "PHP",
-      "opening_balance": 100.0
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -3500.0,
-      "currency": "PHP",
-      "opening_balance": 500.0
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -807386.0,
@@ -1921,6 +1907,20 @@
       "closing_balance": -35.0,
       "currency": "PHP",
       "opening_balance": 5000.0
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -29900.0,
+      "currency": "PHP",
+      "opening_balance": 100.0
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -3500.0,
+      "currency": "PHP",
+      "opening_balance": 500.0
      }
     ],
     "closing_balance": -1491628.0,

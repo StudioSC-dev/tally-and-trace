@@ -343,7 +343,8 @@ class HouseholdPrivateSpend(BaseModel):
 
 
 class PeriodSummary(BaseModel):
-    """``summary`` and ``category_breakdown`` are the first currency's."""
+    """``summary``'s money totals and ``category_breakdown`` are the first currency's;
+    ``summary.transaction_count`` counts every matched transaction."""
     period: PeriodBounds
     summary: PeriodTotals
     category_breakdown: Dict[str, CategoryFigures]

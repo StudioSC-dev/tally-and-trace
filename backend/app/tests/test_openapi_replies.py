@@ -162,14 +162,10 @@ def _requests(world, caller: str):
 
 
 def _settle(node):
-    """Blank the per-build bindings and order the lists built with no ORDER BY.
-    Every other list, timeline events included, keeps the server's order."""
+    """Blank the per-build bindings. Every list keeps the server's order."""
     if isinstance(node, dict):
-        out = {k: (golden.STAMPED if k in STAMPED and v is not None else _settle(v))
-               for k, v in node.items()}
-        if isinstance(out.get("by_account"), list):
-            out["by_account"].sort(key=lambda v: json.dumps(v, sort_keys=True))
-        return out
+        return {k: (golden.STAMPED if k in STAMPED and v is not None else _settle(v))
+                for k, v in node.items()}
     if isinstance(node, list):
         return [_settle(v) for v in node]
     return node
@@ -197,7 +193,7 @@ def replies(sw_client):
                 for name, method, path, body in _requests(world, key):
                     r = sw_client.request(method, f"{API}{path}", json=body,
                                           headers=callers[key].headers)
-                    text = golden.canonical(r.status_code, r.content, ids, ties=False)
+                    text = golden.canonical(r.status_code, r.content, ids, as_sent=True)
                     text = json.dumps(_settle(json.loads(text)), indent=1, sort_keys=True,
                                       ensure_ascii=False) + "\n"
                     out[(key, name)] = (r.status_code, r.json(), text)
@@ -246,7 +242,7 @@ def test_a_swapped_pair_of_same_day_events_is_a_change(replies):
         swapped[first:first + 2] = [events[first + 1], events[first]]
 
         def text(rows):
-            return golden.canonical(status, json.dumps(rows).encode(), ids, ties=False)
+            return golden.canonical(status, json.dumps(rows).encode(), ids, as_sent=True)
 
         assert text(events) != text(swapped)
 
@@ -444,6 +440,23 @@ def _views(node, out: set) -> set:
     return out
 
 
+def test_each_view_has_its_own_shape():
+    models = _openapi()["components"]["schemas"]
+    charges = {"full": "CardCharge", "shared_full": "SharedFullCardCharge",
+               "limited": "LimitedCharge"}
+    missed = {"full": "MissedEntry", "shared_full": "SharedFullMissedEntry"}
+    for model, field, shapes in (("CardCharges", "charges", charges),
+                                 ("DashboardSnapshot", "missed", missed),
+                                 ("DashboardDue", "missed", missed)):
+        items = models[model]["properties"][field]["items"]
+        refs = {view: f"#/components/schemas/{name}" for view, name in shapes.items()}
+        assert items["discriminator"] == {"propertyName": "view", "mapping": refs}, model
+        assert sorted(o["$ref"] for o in items["oneOf"]) == sorted(refs.values()), model
+        for view, name in shapes.items():
+            accepts = models[name]["properties"]["view"]
+            assert accepts.get("const") == view and accepts.get("enum", [view]) == [view], name
+
+
 @needs_db
 def test_real_replies_fit_for_every_role(replies):
     spec = _openapi()
@@ -502,7 +515,13 @@ def _says_nothing(spec: dict, schema: dict, seen: tuple = ()) -> bool:
         if key in schema:  # one empty alternative takes anything; allOf narrows
             return any_of_them(_says_nothing(spec, child, seen)
                                for child in schema[key] if child.get("type") != "null")
-    return _free_form(schema)
+    if _free_form(schema):
+        return True
+    # An array says what its items say; a map what its values say.
+    inner = schema.get("items")
+    if inner is None and not schema.get("properties"):
+        inner = schema.get("additionalProperties")
+    return isinstance(inner, dict) and _says_nothing(spec, inner, seen)
 
 
 def _undescribed(spec: dict) -> set:
@@ -541,7 +560,9 @@ def test_no_new_undescribed_reply():
                              "paths": {**spec["paths"], path: item}}) - found
 
     for schema in ({}, {"type": "object", "additionalProperties": True, "title": "Response"},
-                   {"$ref": "#/components/schemas/Empty"}, {"anyOf": [{}]}):
+                   {"$ref": "#/components/schemas/Empty"}, {"anyOf": [{}]},
+                   {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                   {"type": "object", "additionalProperties": {}}):
         assert with_post({"200": {"content": {"application/json": {"schema": schema}}},
                           "422": invalid}) == {("POST", path)}
     assert with_post({"422": invalid}) == {("POST", path)}

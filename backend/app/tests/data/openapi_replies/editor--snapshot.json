@@ -98,18 +98,18 @@
   "balances": {
    "by_account": [
     {
-     "balance": 0.0,
-     "currency": "PHP",
-     "id": "accounts#8",
-     "is_spending_wallet": false,
-     "name": "Card A"
-    },
-    {
      "balance": 150000.0,
      "currency": "PHP",
      "id": "accounts#1",
      "is_spending_wallet": false,
      "name": "Joint bank"
+    },
+    {
+     "balance": 0.0,
+     "currency": "PHP",
+     "id": "accounts#8",
+     "is_spending_wallet": false,
+     "name": "Card A"
     }
    ],
    "by_currency": [

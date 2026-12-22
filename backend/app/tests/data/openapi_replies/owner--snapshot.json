@@ -10,18 +10,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -9900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -1500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -911301.0,
@@ -50,6 +38,18 @@
       "account_name": "Cash",
       "closing_balance": 667.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -9900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -1500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -59,18 +59,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -891435.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -9900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -1500.0,
         "currency": "PHP"
        },
        {
@@ -101,6 +89,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": 667.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -9900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -1500.0,
         "currency": "PHP"
        }
       ],
@@ -159,18 +159,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -19900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -3500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -846424.0,
@@ -199,6 +187,18 @@
       "account_name": "Cash",
       "closing_balance": -35.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -19900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -3500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -208,18 +208,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -999811.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -19900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -3500.0,
         "currency": "PHP"
        },
        {
@@ -250,6 +238,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": -35.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -19900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -3500.0,
         "currency": "PHP"
        }
       ],
@@ -308,18 +308,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -29900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -5500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -777484.0,
@@ -348,6 +336,18 @@
       "account_name": "Cash",
       "closing_balance": -35.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -29900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -5500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -357,18 +357,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -1068849.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -29900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -5500.0,
         "currency": "PHP"
        },
        {
@@ -399,6 +387,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": -35.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -29900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -5500.0,
         "currency": "PHP"
        }
       ],
@@ -499,46 +499,53 @@
   "balances": {
    "by_account": [
     {
-     "balance": -100000.0,
+     "balance": 150000.0,
      "currency": "PHP",
-     "id": "accounts#14",
+     "id": "accounts#1",
      "is_spending_wallet": false,
-     "name": "Held loan"
+     "name": "Joint bank"
     },
     {
-     "balance": -100000.0,
+     "balance": 89679.0,
      "currency": "PHP",
-     "id": "accounts#16",
+     "id": "accounts#2",
      "is_spending_wallet": false,
-     "name": "Short loan"
+     "name": "Salary bank"
     },
     {
-     "balance": -420000.0,
+     "balance": 40000.0,
      "currency": "PHP",
-     "id": "accounts#12",
+     "id": "accounts#3",
      "is_spending_wallet": false,
-     "name": "Car loan"
+     "name": "Bills bank"
     },
     {
-     "balance": 0.0,
+     "balance": 300000.0,
      "currency": "PHP",
-     "id": "accounts#10",
+     "id": "accounts#4",
      "is_spending_wallet": false,
-     "name": "Card C"
+     "name": "Emergency fund"
     },
     {
-     "balance": 0.0,
+     "balance": 80000.0,
      "currency": "PHP",
-     "id": "accounts#11",
+     "id": "accounts#5",
      "is_spending_wallet": false,
-     "name": "Card D"
+     "name": "Travel fund"
     },
     {
-     "balance": 0.0,
+     "balance": 5000.0,
      "currency": "PHP",
-     "id": "accounts#18",
+     "id": "accounts#6",
      "is_spending_wallet": false,
-     "name": "Card E"
+     "name": "Cash"
+    },
+    {
+     "balance": 2500.0,
+     "currency": "PHP",
+     "id": "accounts#7",
+     "is_spending_wallet": true,
+     "name": "E-wallet"
     },
     {
      "balance": 0.0,
@@ -555,18 +562,25 @@
      "name": "Card B"
     },
     {
-     "balance": 100.0,
+     "balance": 0.0,
      "currency": "PHP",
-     "id": "accounts#15",
+     "id": "accounts#10",
      "is_spending_wallet": false,
-     "name": "Empty bank"
+     "name": "Card C"
     },
     {
-     "balance": 150000.0,
+     "balance": 0.0,
      "currency": "PHP",
-     "id": "accounts#1",
+     "id": "accounts#11",
      "is_spending_wallet": false,
-     "name": "Joint bank"
+     "name": "Card D"
+    },
+    {
+     "balance": -420000.0,
+     "currency": "PHP",
+     "id": "accounts#12",
+     "is_spending_wallet": false,
+     "name": "Car loan"
     },
     {
      "balance": 2000.0,
@@ -576,25 +590,25 @@
      "name": "Dollar bank"
     },
     {
-     "balance": 2500.0,
+     "balance": -100000.0,
      "currency": "PHP",
-     "id": "accounts#7",
-     "is_spending_wallet": true,
-     "name": "E-wallet"
+     "id": "accounts#14",
+     "is_spending_wallet": false,
+     "name": "Held loan"
     },
     {
-     "balance": 300000.0,
+     "balance": 100.0,
      "currency": "PHP",
-     "id": "accounts#4",
+     "id": "accounts#15",
      "is_spending_wallet": false,
-     "name": "Emergency fund"
+     "name": "Empty bank"
     },
     {
-     "balance": 40000.0,
+     "balance": -100000.0,
      "currency": "PHP",
-     "id": "accounts#3",
+     "id": "accounts#16",
      "is_spending_wallet": false,
-     "name": "Bills bank"
+     "name": "Short loan"
     },
     {
      "balance": 500.0,
@@ -604,25 +618,11 @@
      "name": "Thin bank"
     },
     {
-     "balance": 5000.0,
+     "balance": 0.0,
      "currency": "PHP",
-     "id": "accounts#6",
+     "id": "accounts#18",
      "is_spending_wallet": false,
-     "name": "Cash"
-    },
-    {
-     "balance": 80000.0,
-     "currency": "PHP",
-     "id": "accounts#5",
-     "is_spending_wallet": false,
-     "name": "Travel fund"
-    },
-    {
-     "balance": 89679.0,
-     "currency": "PHP",
-     "id": "accounts#2",
-     "is_spending_wallet": false,
-     "name": "Salary bank"
+     "name": "Card E"
     }
    ],
    "by_currency": [
@@ -2702,18 +2702,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -9900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -1500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -911301.0,
@@ -2742,6 +2730,18 @@
       "account_name": "Cash",
       "closing_balance": 667.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -9900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -1500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -2751,18 +2751,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -891435.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -9900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -1500.0,
         "currency": "PHP"
        },
        {
@@ -2793,6 +2781,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": 667.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -9900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -1500.0,
         "currency": "PHP"
        }
       ],
@@ -2878,18 +2878,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -19900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -3500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -846424.0,
@@ -2918,6 +2906,18 @@
       "account_name": "Cash",
       "closing_balance": -35.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -19900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -3500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -2927,18 +2927,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -999811.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -19900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -3500.0,
         "currency": "PHP"
        },
        {
@@ -2969,6 +2957,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": -35.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -19900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -3500.0,
         "currency": "PHP"
        }
       ],
@@ -3054,18 +3054,6 @@
       "currency": "PHP"
      },
      {
-      "account_id": "accounts#15",
-      "account_name": "Empty bank",
-      "closing_balance": -29900.0,
-      "currency": "PHP"
-     },
-     {
-      "account_id": "accounts#17",
-      "account_name": "Thin bank",
-      "closing_balance": -5500.0,
-      "currency": "PHP"
-     },
-     {
       "account_id": "accounts#2",
       "account_name": "Salary bank",
       "closing_balance": -777484.0,
@@ -3094,6 +3082,18 @@
       "account_name": "Cash",
       "closing_balance": -35.0,
       "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#15",
+      "account_name": "Empty bank",
+      "closing_balance": -29900.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#17",
+      "account_name": "Thin bank",
+      "closing_balance": -5500.0,
+      "currency": "PHP"
      }
     ],
     "by_currency": [
@@ -3103,18 +3103,6 @@
         "account_id": "accounts#1",
         "account_name": "Joint bank",
         "closing_balance": -1068849.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#15",
-        "account_name": "Empty bank",
-        "closing_balance": -29900.0,
-        "currency": "PHP"
-       },
-       {
-        "account_id": "accounts#17",
-        "account_name": "Thin bank",
-        "closing_balance": -5500.0,
         "currency": "PHP"
        },
        {
@@ -3145,6 +3133,18 @@
         "account_id": "accounts#6",
         "account_name": "Cash",
         "closing_balance": -35.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#15",
+        "account_name": "Empty bank",
+        "closing_balance": -29900.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#17",
+        "account_name": "Thin bank",
+        "closing_balance": -5500.0,
         "currency": "PHP"
        }
       ],
