@@ -2,7 +2,7 @@
 // views are remembered for the signed-in visit. The API is faked in the browser with the shared household fixture.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { BudgetEntry, CashflowTimeline, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction } from '@tally-trace/shared'
+import type { BudgetEntry, CashflowTimeline, FullBudgetEntry, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import {
   HOUSEHOLD_NOW,
@@ -57,6 +57,40 @@ const listRoutes = (): ApiRoute[] => [
 ]
 
 const extraRoutes = (): ApiRoute[] => [...twoHouseholds(), ...householdWishlistRoutes(), ...listRoutes()]
+
+/** Recurring entries that differ by search text, account, status and tag, so each filter leaves its own set of rows. */
+function filteredRecurring(): { entries: BudgetEntry[]; route: ApiRoute } {
+  const named = (name: string) => household.entries.find((e) => e.view === 'full' && e.name === name) as FullBudgetEntry
+  const rent = named('Rent')
+  const stream = named('Netflix Standard')
+  const joint = named('Palengke run')
+  const entries = [
+    { ...rent, id: 9201, name: 'Studio rent' },
+    { ...rent, id: 9202, name: 'Garage rent', tags: [] },
+    { ...rent, id: 9203, name: 'Storage rent', is_active: false },
+    { ...rent, id: 9204, name: 'Parking rent', account_id: joint.account_id },
+    { ...rent, id: 9205, name: 'Water bill' },
+    { ...stream, id: 9206, name: 'Music plan', is_active: false },
+    { ...stream, id: 9207, name: 'Video plan' },
+    { ...stream, id: 9208, name: 'News plan', is_active: false, account_id: rent.account_id },
+  ] as BudgetEntry[]
+  const route = queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => {
+    const tag = q.get('tag')
+    const items = entries.filter((e) => tag === null || (e.tags ?? []).some((t) => String(t.id) === tag))
+    return { items, total: items.length, has_more: false, skip: 0, limit: 200 }
+  })
+  return { entries, route }
+}
+
+const EVERY_CASH = ['Studio rent', 'Garage rent', 'Storage rent', 'Parking rent', 'Water bill']
+const EVERY_SUBSCRIPTION = ['Music plan', 'Video plan', 'News plan']
+
+/** The section lists exactly these entries; none means no section. */
+async function showsRows(page: Page, section: 'cash' | 'subscription', names: string[]): Promise<void> {
+  const rows = page.getByTestId(`kind-section-${section}`).locator('article')
+  await expect(rows).toHaveCount(names.length)
+  for (const name of names) await expect(rows.filter({ has: page.getByText(name, { exact: true }) })).toHaveCount(1)
+}
 
 /** A household with a main account, whose Forecast is that account's when asked for. */
 async function withPinnedForecast(page: Page): Promise<void> {
@@ -412,39 +446,55 @@ test.describe('address keeps search, filters and section', () => {
   })
 
   test('Allocations', async ({ page }) => {
-    await open(page, '/allocations')
+    const laptop = householdWishlist[0] as WishlistItem
+    const bought: WishlistItem = { ...laptop, id: 804, name: 'Standing desk', is_purchased: true }
+    await open(page, '/allocations', [filteredRecurring().route, ...householdWishlistRoutes([...householdWishlist, bought])])
     const box = page.getByTestId('recurring-search')
-    await box.fill('a')
+    await box.fill('rent')
     await tagFilter(page).selectOption(String(TAG.id))
     await tagFilter(page).selectOption('')
     const status = page.getByTestId('cash-status')
     await button(status, 'Active').click()
     await chooseAccount(page.locator('main'), 'cash-account', 'BPI Payroll')
     await survivesReload(page, async () => {
-      await expect(box).toHaveValue('a')
+      await expect(box).toHaveValue('rent')
       await pressed(button(status, 'Active'))
       await expect(accountTrigger(page.locator('main'), 'cash-account')).toContainText('BPI Payroll')
+      await showsRows(page, 'cash', ['Studio rent', 'Garage rent'])
+      await showsRows(page, 'subscription', [])
     })
     await box.fill('')
     await button(status, 'All').click()
+    await chooseAccount(page.locator('main'), 'cash-account', 'All accounts')
     await tagFilter(page).selectOption(String(TAG.id))
-    await survivesReload(page, () => expect(tagFilter(page)).toHaveValue(String(TAG.id)))
+    await survivesReload(page, async () => {
+      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+      await showsRows(page, 'cash', EVERY_CASH.filter((name) => name !== 'Garage rent'))
+    })
     expect(query(page).has('q')).toBe(false)
+    await tagFilter(page).selectOption('')
+    await page.reload()
+    await showsRows(page, 'cash', EVERY_CASH)
+    await showsRows(page, 'subscription', EVERY_SUBSCRIPTION)
 
     await button(page.locator('main'), 'Wishlist').click()
     const purchased = page.getByRole('checkbox', { name: 'Show purchased' })
     await purchased.check()
+    const desk = page.getByText(bought.name, { exact: true })
     await survivesReload(page, async () => {
       await pressed(button(page.locator('main'), 'Wishlist'))
       await expect(purchased).toBeChecked()
+      await expect(desk.first()).toBeVisible()
     })
     await purchased.uncheck()
     await page.reload()
     await expect(purchased).not.toBeChecked()
+    await expect(page.getByText(laptop.name, { exact: true }).first()).toBeVisible()
+    await expect(desk).toHaveCount(0)
   })
 
   test('Allocations filters in two sections', async ({ page }) => {
-    await open(page, '/allocations')
+    await open(page, '/allocations', [filteredRecurring().route])
     const cash = page.getByTestId('cash-status')
     const subscriptions = page.getByTestId('subscription-status')
     const main = page.locator('main')
@@ -457,6 +507,8 @@ test.describe('address keeps search, filters and section', () => {
       await expect(accountTrigger(main, 'cash-account')).toContainText('BPI Payroll')
       await pressed(button(subscriptions, 'Paused'))
       await expect(accountTrigger(main, 'subscription-account')).toContainText('HSBC Red Mastercard')
+      await showsRows(page, 'cash', ['Studio rent', 'Garage rent', 'Water bill'])
+      await showsRows(page, 'subscription', ['Music plan'])
     }
     await survivesReload(page, kept)
     await goTab(page, 'Dashboard')
@@ -471,6 +523,9 @@ test.describe('address keeps search, filters and section', () => {
     await button(subscriptions, 'All').click()
     await chooseAccount(main, 'subscription-account', 'All accounts')
     await expect.poll(() => [...query(page).keys()]).toEqual([])
+    await page.reload()
+    await showsRows(page, 'cash', EVERY_CASH)
+    await showsRows(page, 'subscription', EVERY_SUBSCRIPTION)
   })
 
   test('a filtered section the tag leaves empty stays after a reload', async ({ page }) => {
