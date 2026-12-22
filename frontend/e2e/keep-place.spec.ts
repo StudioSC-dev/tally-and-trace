@@ -381,6 +381,22 @@ test.describe('address keeps search, filters and section', () => {
     await expect.poll(() => [...query(page).keys()]).toEqual([])
   })
 
+  test('a filtered section the tag leaves empty stays after a reload', async ({ page }) => {
+    // Under the tag, no entry is a cash expense.
+    await open(page, `/allocations?tag=${TAG.id}&status=%7B%22cash%22%3A%22active%22%7D`, [
+      queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => {
+        const items = q.has('tag') ? [] : household.entries
+        return { items, total: items.length, has_more: false, skip: 0, limit: 200 }
+      }),
+    ])
+    const status = page.getByTestId('cash-status')
+    await pressed(button(status, 'Active'))
+    await expect(page.getByTestId('cash-empty')).toBeVisible()
+    await page.getByTestId('cash-clear-filters').click()
+    await expect.poll(() => query(page).has('status')).toBe(false)
+    await pressed(button(status, 'All'))
+  })
+
   test('Forecast', async ({ page }) => {
     const pinned = withMainAccount(household)
     await mockHousehold(page, pinned)

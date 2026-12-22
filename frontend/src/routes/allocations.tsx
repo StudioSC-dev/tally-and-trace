@@ -2145,8 +2145,9 @@ export function AllocationsPage() {
         if (!held.some((option) => option.id === state.accountId)) state = { ...state, accountId: null }
       }
       const group: KindGroup = groups.get(key) ?? { key, label: KIND_LABELS[key], entries: [] }
-      // A section with a filter on, or one Clear filters left, stays with its header though the search leaves it nothing.
-      const stays = knownSections.has(key) && (hasRecurringFilter(state) || heldSections.has(key))
+      // A section with a filter on stays with its header and Clear filters though the search or tag leaves it nothing, after
+      // a reload too; one Clear filters left stays while this page has seen it.
+      const stays = hasRecurringFilter(state) || (knownSections.has(key) && heldSections.has(key))
       if (group.entries.length === 0 && !stays) return []
       // The archive is split out after the search and tag filter, then both lists take the section's sort and filters.
       const { live, archived } = splitArchived(group.entries)
@@ -2338,6 +2339,8 @@ export function AllocationsPage() {
                       onClick={() => {
                         patchSection(key, { status: 'all', accountId: null, page: 1, archivedPage: 1 })
                         setHeldSections((prev) => new Set(prev).add(key))
+                        // It may not have been seen with entries yet: after a reload under a tag that leaves it none.
+                        setKnownSections((prev) => new Set(prev).add(key))
                       }}
                     >
                       Clear filters
