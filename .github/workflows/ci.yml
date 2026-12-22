@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push cancels the older run for the same ref, on pull requests and on
+# main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ---------------------------------------------------------------------------
   # Backend – lint & test
