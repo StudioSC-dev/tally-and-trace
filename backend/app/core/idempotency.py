@@ -48,10 +48,10 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal, Mapping, Optional, Sequence
+from typing import Any, Literal, Mapping, Optional, Sequence
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from pydantic import BaseModel, TypeAdapter, WithJsonSchema
+from pydantic import BaseModel, TypeAdapter
 from pydantic_core.core_schema import union_schema
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -100,9 +100,7 @@ class ChangeOutcome(BaseModel):
     when it was never edited)."""
     outcome: Literal["saved", "deleted"]
     id: int
-    # Apple's Swift generator drops a property written ``anyOf: [X, null]``, Pydantic's form.
-    updated_at: Annotated[Optional[datetime], WithJsonSchema(
-        {"type": ["string", "null"], "format": "date-time", "title": "Updated At"})]
+    updated_at: Optional[datetime]
 
 
 class OrOutcome:
