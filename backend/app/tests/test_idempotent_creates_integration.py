@@ -433,7 +433,7 @@ def _keyed_operations():
 
 
 def test_every_outbox_endpoint_has_the_idempotency_dependency():
-    from app.core.idempotency import OUTBOX_ENDPOINTS
+    from app.core.idempotency import KEYED_CHANGES, OUTBOX_ENDPOINTS
 
     assert set(OUTBOX_ENDPOINTS) >= {
         ("POST", "/transactions/"), ("POST", "/transactions/repeating"),
@@ -444,7 +444,10 @@ def test_every_outbox_endpoint_has_the_idempotency_dependency():
     lacking = [e for e in OUTBOX_ENDPOINTS if e not in keyed]
     assert not lacking, f"outbox endpoints without the Idempotency-Key dependency: {lacking}"
     # And the reverse: nothing carries the dependency without being listed.
-    assert keyed == set(OUTBOX_ENDPOINTS)
+    # The keyed edit and delete (STU-965) are listed apart: the outbox sends them no key.
+    assert keyed == set(OUTBOX_ENDPOINTS) | set(KEYED_CHANGES)
+    assert set(KEYED_CHANGES) == {("PUT", "/transactions/{transaction_id}"),
+                                  ("DELETE", "/transactions/{transaction_id}")}
 
 
 def test_the_header_is_in_the_openapi_spec():

@@ -180,7 +180,7 @@ def test_demo_rebalanced_projection_story(demo):
     snapshot = demo("/dashboard/snapshot")
     assert snapshot["balances"]["total"] == 21_200.0
     assert snapshot["balances"]["by_currency"][1] == {
-        "currency": "USD", "total": 150.0, "available_cash": 150.0}
+        "currency": "USD", "total": 150.0, "available_cash": 150.0, "liquidity": 150.0}
 
     # The same events on the same dates.
     assert sorted((e["date"], e["name"]) for e in timeline["events"]) == [
@@ -224,8 +224,9 @@ def test_snapshot(demo):
     assert body["balances"]["total"] == v8("snapshot balances.total (PHP)")
     assert body["available_cash"] == v8("snapshot available_cash (PHP)")
     assert body["balances"]["by_currency"] == [
-        {"currency": "PHP", "total": 21_200.0, "available_cash": 21_700.0},
-        {"currency": "USD", "total": 150.0, "available_cash": 150.0}]
+        {"currency": "PHP", "total": 21_200.0, "available_cash": 21_700.0,
+         "liquidity": 21_700.0},
+        {"currency": "USD", "total": 150.0, "available_cash": 150.0, "liquidity": 150.0}]
     summary = body["monthly_summary"]
     assert (summary["monthly_income"], summary["monthly_expenses"],
             summary["monthly_disposable"]) == (

@@ -117,7 +117,14 @@ def check_shapes(bodies):
             if ".statements[" in where:
                 assert set(obj) in (LIMITED_STATEMENT_KEYS, LIMITED_STATEMENT_KEYS | {"incomplete"}), where
             else:
-                assert set(obj) in LIMITED_SHAPES, (where, sorted(obj))
+                keys = set(obj)
+                if keys - {"updated_at"} == LIMITED_TRANSACTION_KEYS:
+                    # The version, exactly when the caller may act on the row (STU-964).
+                    may_act = any(obj["permissions"][p]
+                                  for p in ("can_delete", "can_post", "can_revert"))
+                    assert ("updated_at" in keys) is may_act, (where, obj)
+                    keys -= {"updated_at"}
+                assert keys in LIMITED_SHAPES, (where, sorted(obj))
             assert not G2_FIELDS & set(keys_within(obj)), (where, obj)
     return seen
 

@@ -508,7 +508,7 @@ SNAPSHOT_KEYS = {
     "installment_auto_post", "autopay_due", "auto_post_scheduled", "today", "currencies", "fx"}
 BALANCES_KEYS = {"total", "by_account", "by_currency"}
 BY_ACCOUNT_KEYS = {"id", "name", "balance", "currency", "is_spending_wallet"}
-BY_CURRENCY_KEYS = {"currency", "total", "available_cash"}
+BY_CURRENCY_KEYS = {"currency", "total", "available_cash", "liquidity"}
 STATEMENT_DUE_KEYS = {"account_id", "name", "currency", "close_date", "due_date",
                       "clear_through", "statement_count", "oldest_due", "overdue", "incomplete",
                       "unposted_installments", "unposted_postable"}
