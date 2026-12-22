@@ -501,6 +501,69 @@ test('transaction date ranges survive a round trip', async ({ page }) => {
   await expect(periodLabel(page)).toContainText('March 2026')
 })
 
+/** The query of every request made to one path, in order. */
+function requestsTo(page: Page, pathname: string): string[] {
+  const sent: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    // The Due card asks the same path for what is unposted; that is not the list.
+    if (url.pathname !== pathname || url.searchParams.has('is_posted')) return
+    url.searchParams.sort()
+    sent.push(url.searchParams.toString())
+  })
+  return sent
+}
+
+test.describe('a date in the address the server would refuse falls back to its default, each on its own', () => {
+  test('Household Monthly', async ({ page }) => {
+    const sent = requestsTo(page, `/api/v1/household/${OTHER_SHARER}/monthly`)
+    const at = `/accounts/household?sharer=${OTHER_SHARER}&tab=monthly`
+    const from = page.getByTestId('household-monthly-from')
+    const to = page.getByTestId('household-monthly-to')
+    await open(page, `${at}&from=1899-11&to=2026-02`)
+    await expect(from).toHaveValue('2026-01')
+    await expect(to).toHaveValue('2026-02')
+    expect(query(page).has('from')).toBe(false)
+    expect(sent.filter((q) => q.includes('1899'))).toEqual([])
+    await page.goto(`${at}&from=2025-11&to=3000-01`)
+    await settled(page)
+    await expect(from).toHaveValue('2025-11')
+    expect(query(page).has('to')).toBe(false)
+    expect(sent.filter((q) => q.includes('3000'))).toEqual([])
+    await page.goto(`${at}&from=1899-11&to=1899-12`)
+    await settled(page)
+    await expect(from).toHaveValue('2026-01')
+    expect(sent.filter((q) => q.includes('1899'))).toEqual([])
+    // A year still being typed stays in its box.
+    await from.fill('0202-03')
+    await expect(from).toHaveValue('0202-03')
+  })
+
+  test('Transactions', async ({ page }) => {
+    const listed = requestsTo(page, '/api/v1/transactions/')
+    const scheduled = requestsTo(page, '/api/v1/transactions/scheduled')
+    await open(page, '/transactions?month=10000-01&range=custom&start=10000-01-01&end=2026-03-10')
+    expect(query(page).has('month')).toBe(false)
+    expect(query(page).has('start')).toBe(false)
+    expect(query(page).get('end')).toBe('2026-03-10')
+    await page.goto('/transactions?range=custom&start=0000-01-01&end=10000-01-01')
+    await settled(page)
+    await expect(periodLabel(page)).toContainText('March 2026')
+    expect([...query(page).keys()]).toEqual([])
+    await page.goto('/transactions?view=scheduled&first=2026-03-20&through=10000-01-01')
+    await openTransactionFilters(page)
+    await expect(page.getByTestId('scheduled-from')).toHaveValue('2026-03-20')
+    expect(query(page).has('through')).toBe(false)
+    expect([...listed, ...scheduled].filter((q) => q.includes('10000') || q.includes('0000-01'))).toEqual([])
+    // A year still being typed stays in its box.
+    await page.goto('/transactions')
+    await openTransactionFilters(page)
+    const start = page.getByLabel('Custom start date')
+    await start.fill('0002-05-01')
+    await expect(start).toHaveValue('0002-05-01')
+  })
+})
+
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
 
 test('wishlist opens its section', async ({ page }) => {
