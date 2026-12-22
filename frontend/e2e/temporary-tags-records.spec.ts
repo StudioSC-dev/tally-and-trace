@@ -187,7 +187,7 @@ test.describe('Archived tags on records', () => {
     await transactionsReady(page)
     // Prime the caches: the filter, the row chip and a create picker, all showing an active tag.
     await expect(chipOf(txRow(page, 'Taiwan lunch'), 'Taiwan Trip')).not.toHaveAttribute('data-archived', 'true')
-    expect((await filterOptions(page)).active).toContain('Taiwan Trip')
+    await expect.poll(async () => (await filterOptions(page)).active, 'the filter has its tags').toContain('Taiwan Trip')
     let form = await openAddTransaction(page)
     await expect(option(form, 'Taiwan Trip')).toBeVisible()
     await closeForm(form)
@@ -321,6 +321,8 @@ test.describe('Archived tags on records', () => {
     archiveHere(world, TAIWAN)
     await page.reload()
     await transactionsReady(page)
+    // The tags arrive after the rows.
+    await expect.poll(async () => (await filterOptions(page)).archived, 'the filter has its tags').toEqual(['Taiwan Trip'])
     const options = await filterOptions(page)
     expect(options.active, 'active options come first').toEqual(['All tags', 'Household', 'Japan trip', 'Cebu weekend', 'Old trip'])
     expect(options.archived).toEqual(['Taiwan Trip'])
