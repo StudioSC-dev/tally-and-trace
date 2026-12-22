@@ -149,6 +149,26 @@ def test_past_figure_matches_a_hand_worked_ledger(w):
     assert reply["by_currency"][0]["net_worth"]["change"] == 158.15
 
 
+def test_old_transfer_without_a_stored_source_leaves_its_account(w):
+    """An old transfer names its source in ``account_id`` alone."""
+    bank, savings = w.account("checking", 1_000), w.account("savings", 200)
+    card = w.account("credit", -500)
+    old = [w.move(bank, savings, 50, "2026-01-10"),          # the first entry of all
+           w.move(bank, savings, 100, "2026-04-01", fee=15),
+           w.move(bank, card, 300, "2026-05-01")]
+    w.db.execute(text("UPDATE transactions SET transfer_from_account_id = NULL "
+                      "WHERE id = ANY(:ids)"), {"ids": old})
+    w.db.commit()
+    # On 31 Jan: bank 950, savings 250, card -500. Now: bank 950 - 115 - 300 = 535,
+    # savings 350, card -200. Liquidity 1,200 to 885; net worth 700 to 685, the fee.
+    assert w.reply()["compared_day"] == JAN_31
+    assert w.rows() == {"PHP": (figure(885.0, 1_200.0), figure(685.0, 700.0))}
+    # Such a row shows its source's changed currency too. Savings: 350 now, 250 then.
+    w.edit(bank, currency="USD")
+    assert w.rows() == {"PHP": (figure(350.0, 250.0), figure(150.0, -250.0)),
+                        "USD": (blocked(CHANGED), blocked(CHANGED))}
+
+
 # --- AC3: what is not growth ------------------------------------------------------------------
 
 def test_later_account_with_opening_is_not_growth(w):
@@ -412,6 +432,34 @@ def test_currency_changed_after_spending(w, day, stops):
     usd = blocked(CHANGED) if stops else figure(469.0, 469.0)
     assert w.rows() == {"PHP": (figure(1_100.0, 1_100.0), figure(1_100.0, 1_100.0)),
                         "USD": (usd, usd)}
+
+
+@pytest.mark.parametrize("kind", ["credit", "checking"])
+def test_closed_with_leftover_and_a_changed_currency(w, kind):
+    """Both reasons are named, and a changed card stops liquidity as an open one does."""
+    php, usd = w.account("checking", 1_000), w.account("checking", 80, "USD")
+    old = w.account(kind, 500)
+    w.entry(old, "debit", 5, "2025-12-10")     # not counted: it doesn't set the first month
+    w.entry(php, "credit", 100, "2026-01-10")
+    w.entry(old, "debit", 40, "2026-06-01")
+    w.edit(old, currency="USD")
+    w.close(old)
+    w.entry(usd, "debit", 5, "2026-06-01")
+    liquidity = blocked(CHANGED) if kind == "credit" else blocked(CLOSED, CHANGED)
+    assert w.reply()["compared_day"] == JAN_31
+    assert w.rows() == {"PHP": (figure(1_100.0, 1_100.0), figure(1_100.0, 1_100.0)),
+                        "USD": (liquidity, blocked(CLOSED, CHANGED))}
+
+
+def test_closed_with_leftover_and_a_changed_currency_before_the_compared_day(w):
+    php, old = w.account("checking", 1_000), w.account("credit", -500)
+    usd = w.account("checking", 80, "USD")
+    w.entry(php, "credit", 100, "2026-01-10")
+    w.entry(old, "debit", 40, "2026-01-31")
+    w.edit(old, currency="USD")
+    w.close(old)
+    w.entry(usd, "debit", 5, "2026-06-01")
+    assert w.rows()["USD"] == (figure(75.0, 80.0), figure(75.0, 80.0))
 
 
 @pytest.mark.parametrize("side", ["received", "sent"])

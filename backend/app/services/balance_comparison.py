@@ -20,8 +20,9 @@ side after the compared day and up to today:
   moved through it would look like growth. A card or loan stops net worth, any other
   account both figures, in the account's currency.
 - ``CHANGED``: an account whose currency was changed keeps its entries as they were, so its
-  sides mix two currencies. It stops both figures of its present currency. ``_changed``
-  reads the row and the account it is a side of, never another account.
+  sides mix two currencies. It stops both figures of its present currency, a card or loan
+  and an account closed with a leftover included. ``_changed`` reads the row and the
+  account it is a side of, never another account.
 
 An account that received only from other currencies, and was then changed to a currency
 none of them was sent in, cannot be told apart.
@@ -112,11 +113,13 @@ def _day_after(day: date) -> datetime:
 def _sides(ids: List[int], before: datetime, *, since: Optional[datetime] = None):
     """Every posted side on the accounts ``ids`` dated in ``[since, before)``: an income
     or a spending on its account, a transfer once on its source (``kind`` "out") and once
-    on its destination ("in"). A subquery."""
+    on its destination ("in"). An old transfer with no ``transfer_from_account_id`` left
+    its ``account_id``. A subquery."""
     dated = [Transaction.is_posted.is_(True), Transaction.transaction_date < before]
     if since is not None:
         dated.append(Transaction.transaction_date >= since)
     transfer = Transaction.transaction_type == TransactionType.TRANSFER
+    source = func.coalesce(Transaction.transfer_from_account_id, Transaction.account_id)
 
     def side(kind, account, *where):
         return select(
@@ -131,7 +134,7 @@ def _sides(ids: List[int], before: datetime, *, since: Optional[datetime] = None
              Transaction.transaction_type == TransactionType.CREDIT),
         side("debit", Transaction.account_id,
              Transaction.transaction_type == TransactionType.DEBIT),
-        side("out", Transaction.transfer_from_account_id, transfer),
+        side("out", source, transfer),
         side("in", Transaction.transfer_to_account_id, transfer),
     ).subquery("sides")
 
@@ -217,10 +220,11 @@ def comparison(ctx: RequestContext) -> dict:
         "headline": headline([a for a in accounts if a.is_active is True], default),
     }
 
-    history = _history(db, [a.id for a in counted], today)
-    if not history:
+    history = _history(db, [a.id for a in held], today)
+    firsts = [history[a.id].first for a in counted if a.id in history]
+    if not firsts:
         return reply
-    day = compared_day(min(h.first for h in history.values()), today)
+    day = compared_day(min(firsts), today)
     if day is None:
         return {**reply, "status": FIRST_MONTH}
 
@@ -233,7 +237,7 @@ def comparison(ctx: RequestContext) -> dict:
             no_net_worth[a.currency.value].add(CLOSED)
             if is_liquid(a):
                 no_liquidity[a.currency.value].add(CLOSED)
-    for a in counted:
+    for a in held:
         if a.id in effects and history[a.id].changed:
             no_net_worth[a.currency.value].add(CHANGED)
             no_liquidity[a.currency.value].add(CHANGED)
