@@ -351,6 +351,36 @@ test.describe('address keeps search, filters and section', () => {
     await expect(purchased).not.toBeChecked()
   })
 
+  test('Allocations filters in two sections', async ({ page }) => {
+    await open(page, '/allocations')
+    const cash = page.getByTestId('cash-status')
+    const subscriptions = page.getByTestId('subscription-status')
+    const main = page.locator('main')
+    await button(cash, 'Active').click()
+    await chooseAccount(main, 'cash-account', 'BPI Payroll')
+    await button(subscriptions, 'Paused').click()
+    await chooseAccount(main, 'subscription-account', 'HSBC Red Mastercard')
+    const kept = async () => {
+      await pressed(button(cash, 'Active'))
+      await expect(accountTrigger(main, 'cash-account')).toContainText('BPI Payroll')
+      await pressed(button(subscriptions, 'Paused'))
+      await expect(accountTrigger(main, 'subscription-account')).toContainText('HSBC Red Mastercard')
+    }
+    await survivesReload(page, kept)
+    await goTab(page, 'Dashboard')
+    await goTab(page, 'Allocations')
+    await kept()
+
+    // Clearing one section leaves the other's, and clearing the last leaves nothing behind in the address.
+    await button(cash, 'All').click()
+    await chooseAccount(main, 'cash-account', 'All accounts')
+    await expect.poll(() => Object.keys(JSON.parse(query(page).get('status') ?? '{}') as object)).toEqual(['subscription'])
+    await expect.poll(() => Object.keys(JSON.parse(query(page).get('account') ?? '{}') as object)).toEqual(['subscription'])
+    await button(subscriptions, 'All').click()
+    await chooseAccount(main, 'subscription-account', 'All accounts')
+    await expect.poll(() => [...query(page).keys()]).toEqual([])
+  })
+
   test('Forecast', async ({ page }) => {
     const pinned = withMainAccount(household)
     await mockHousehold(page, pinned)
@@ -467,13 +497,18 @@ test.describe('legacy links still open their views', () => {
       await open(page, `/transactions?edit=${row.id}${suffix}&q=a`, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
       await expect(editForm(page)).toHaveCount(1, { timeout: READY_MS })
       await expect.poll(() => query(page).has('edit')).toBe(false)
-      expect(query(page).has('from')).toBe(false)
+      if (suffix === '&from=dashboard') expect(query(page).has('from')).toBe(false)
       expect(query(page).get('q')).toBe('a')
       expect(query(page).get('view')).toBe(suffix === '&view=scheduled' ? 'scheduled' : null)
       await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
       await expect(editForm(page)).toHaveCount(0)
-      if (suffix === '&from=dashboard') await expect.poll(() => path(page)).not.toBe('/transactions?edit')
-      else await expect(search(page)).toHaveValue('a')
+      // Opened from the Dashboard, closing goes back there; otherwise the list stays, as the address had it.
+      if (suffix === '&from=dashboard') {
+        await expect.poll(() => path(page)).toBe('/')
+      } else {
+        await expect(search(page)).toHaveValue('a')
+        expect(path(page)).toBe('/transactions')
+      }
     })
   }
 })
@@ -579,13 +614,14 @@ async function signIn(page: Page): Promise<void> {
 }
 
 async function expectDefaults(page: Page): Promise<void> {
-  await expectTop(page, 0)
   await goTab(page, 'Transactions')
   await expectTop(page, 0)
   await expect(search(page)).toHaveValue('')
   await pressed(transactionsPeriod(page, 'Month'))
   await goTab(page, 'Allocations')
   await pressed(button(page.locator('main'), 'Recurring'))
+  await goTab(page, 'Dashboard')
+  await expectTop(page, 0)
 }
 
 test.describe('sign-out clears places', () => {
@@ -653,7 +689,6 @@ test('an explicit link still works after sign-out', async ({ page }) => {
   await settled(page)
   await expect(search(page)).toHaveValue('a')
   await pressed(transactionsPeriod(page, 'Year'))
-  await expectTop(page, 0)
 })
 
 test('a browser that limits address changes keeps typing and catches up', async ({ page }) => {
@@ -811,6 +846,60 @@ async function expectFiltersKept(page: Page): Promise<void> {
   expect(query(page).get('q')).toBe('a')
   expect(query(page).get('period')).toBe('year')
 }
+
+test.describe('a message pressed on the Dashboard opens its page from the top', () => {
+  /** Saves a change and answers it only once the reader is on a scrolled Dashboard. */
+  async function saveThenScrollTheDashboard(page: Page, status: number): Promise<FullTransaction> {
+    const row = editable()
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await shortWindow(page)
+    await open(page, '/transactions', [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
+    await page.route(`**/api/v1/transactions/${row.id}`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      await held
+      await route.fulfill({ status, json: status === 200 ? row : { detail: 'Made-up refusal' } })
+    })
+    await page.goto(`/transactions?edit=${row.id}`)
+    await settled(page)
+    await editForm(page).locator('#transaction-amount').fill('1000')
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(editForm(page)).toHaveCount(0)
+    await goTab(page, 'Dashboard')
+    await scrollTo(page, 300)
+    answer()
+    return row
+  }
+
+  test('Edit', async ({ page }) => {
+    await saveThenScrollTheDashboard(page, 422)
+    await page.getByTestId('save-toast-edit').click()
+    await expect(editForm(page)).toHaveCount(1)
+    await settled(page)
+    expect(path(page)).toBe('/transactions')
+    await expectTop(page, 0)
+  })
+
+  test('View', async ({ page }) => {
+    const row = await saveThenScrollTheDashboard(page, 200)
+    await page.getByTestId('save-toast-view').click()
+    await expect(page).toHaveURL(/\/transactions$/)
+    await settled(page)
+    await expect(page.locator(`[data-transaction-id="${row.id}"]`).first()).toBeInViewport()
+  })
+
+  test('View of a row the list does not hold', async ({ page }) => {
+    const row = await saveThenScrollTheDashboard(page, 200)
+    const others = household.transactions.filter((t) => t.id !== row.id)
+    await page.route('**/api/v1/transactions/?*', (route) =>
+      route.fulfill({ json: { items: others, total: others.length, has_more: false, skip: 0, limit: 100 } }),
+    )
+    await page.getByTestId('save-toast-view').click()
+    await expect(page).toHaveURL(/\/transactions$/)
+    await settled(page)
+    await expectTop(page, 0)
+  })
+})
 
 test.describe('a message about a save keeps the Transactions filters', () => {
   test('Edit', async ({ page }) => {
