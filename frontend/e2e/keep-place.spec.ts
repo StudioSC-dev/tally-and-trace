@@ -672,6 +672,27 @@ test.describe('a date in the address the server would refuse falls back to its d
     expect(sent.get('end_date')).toContain('2026-03-12')
   })
 
+  test('a year of other than four digits', async ({ page }) => {
+    const monthly = requestsTo(page, `/api/v1/household/${OTHER_SHARER}/monthly`)
+    const listed = requestsTo(page, '/api/v1/transactions/')
+    await open(page, `/accounts/household?sharer=${OTHER_SHARER}&tab=monthly&from=02026-03&to=2026-04`)
+    await expect(page.getByTestId('household-monthly-from')).toHaveValue('2026-01')
+    await expect(page.getByTestId('household-monthly-to')).toHaveValue('2026-04')
+    expect(query(page).has('from')).toBe(false)
+    expect(monthly.length).toBeGreaterThan(0)
+    expect(monthly.filter((q) => q.includes('02026'))).toEqual([])
+    await page.goto('/transactions?range=custom&start=02026-03-01&end=2026-03-10')
+    await openTransactionFilters(page)
+    await expect(page.getByLabel('Custom start date')).toHaveValue('')
+    await expect(page.getByLabel('Custom end date')).toHaveValue('2026-03-10')
+    expect(query(page).has('start')).toBe(false)
+    await settled(page)
+    const sent = new URLSearchParams(listed[listed.length - 1])
+    expect(sent.has('start_date')).toBe(false)
+    expect(sent.get('end_date')).toContain('2026-03-10')
+    expect(listed.filter((q) => q.includes('02026'))).toEqual([])
+  })
+
   test('Transactions', async ({ page }) => {
     const listed = requestsTo(page, '/api/v1/transactions/')
     const scheduled = requestsTo(page, '/api/v1/transactions/scheduled')
