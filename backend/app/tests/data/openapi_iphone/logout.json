@@ -1,0 +1,59 @@
+{
+ "invalid body": {
+  "after": {
+   "set-cookie": ""
+  },
+  "body": {
+   "detail": [
+    {
+     "input": 5,
+     "loc": [
+      "body",
+      "refresh_token"
+     ],
+     "msg": "Input should be a valid string",
+     "type": "string_type"
+    }
+   ]
+  },
+  "status": 422
+ },
+ "no token": {
+  "after": {
+   "set-cookie": "tt_refresh=\"\"; expires=<now>; Max-Age=0; Path=/api/v1/auth; SameSite=lax"
+  },
+  "body": {
+   "message": "Successfully logged out"
+  },
+  "status": 200
+ },
+ "token in the body": {
+  "after": {
+   "refresh afterwards": 401,
+   "set-cookie": "tt_refresh=\"\"; expires=<now>; Max-Age=0; Path=/api/v1/auth; SameSite=lax"
+  },
+  "body": {
+   "message": "Successfully logged out"
+  },
+  "status": 200
+ },
+ "token in the cookie": {
+  "after": {
+   "refresh afterwards": 401,
+   "set-cookie": "tt_refresh=\"\"; expires=<now>; Max-Age=0; Path=/api/v1/auth; SameSite=lax"
+  },
+  "body": {
+   "message": "Successfully logged out"
+  },
+  "status": 200
+ },
+ "unknown token": {
+  "after": {
+   "set-cookie": "tt_refresh=\"\"; expires=<now>; Max-Age=0; Path=/api/v1/auth; SameSite=lax"
+  },
+  "body": {
+   "message": "Successfully logged out"
+  },
+  "status": 200
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {},
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": 0,
+    "total_expenses": 0,
+    "total_income": 0,
+    "transaction_count": 0
+   }
+  ],
+  "category_breakdown": {},
+  "household_private": [],
+  "period": {
+   "end_date": "1999-01-01T00:00:00",
+   "start_date": null
+  },
+  "summary": {
+   "net_flow": 0,
+   "total_expenses": 0,
+   "total_income": 0,
+   "transaction_count": 0
+  }
+ },
+ "status": 200
+}

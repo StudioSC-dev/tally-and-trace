@@ -1,0 +1,95 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {
+     "Dining": {
+      "expenses": 7103.0,
+      "income": 0
+     },
+     "Groceries": {
+      "expenses": 20860.0,
+      "income": 0
+     },
+     "Health": {
+      "expenses": 15969.0,
+      "income": 0
+     },
+     "Shopping": {
+      "expenses": 6925.0,
+      "income": 0
+     },
+     "Subscriptions": {
+      "expenses": 9977.0,
+      "income": 0
+     },
+     "Transport": {
+      "expenses": 7587.0,
+      "income": 0
+     },
+     "Travel": {
+      "expenses": 14013.0,
+      "income": 0
+     },
+     "Utilities": {
+      "expenses": 16196.0,
+      "income": 0
+     }
+    },
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": -98630.0,
+    "total_expenses": 98630.0,
+    "total_income": 0,
+    "transaction_count": 48
+   }
+  ],
+  "category_breakdown": {
+   "Dining": {
+    "expenses": 7103.0,
+    "income": 0
+   },
+   "Groceries": {
+    "expenses": 20860.0,
+    "income": 0
+   },
+   "Health": {
+    "expenses": 15969.0,
+    "income": 0
+   },
+   "Shopping": {
+    "expenses": 6925.0,
+    "income": 0
+   },
+   "Subscriptions": {
+    "expenses": 9977.0,
+    "income": 0
+   },
+   "Transport": {
+    "expenses": 7587.0,
+    "income": 0
+   },
+   "Travel": {
+    "expenses": 14013.0,
+    "income": 0
+   },
+   "Utilities": {
+    "expenses": 16196.0,
+    "income": 0
+   }
+  },
+  "household_private": [],
+  "period": {
+   "end_date": "2026-11-30T23:59:59",
+   "start_date": "2026-10-01T00:00:00"
+  },
+  "summary": {
+   "net_flow": -98630.0,
+   "total_expenses": 98630.0,
+   "total_income": 0,
+   "transaction_count": 50
+  }
+ },
+ "status": 200
+}

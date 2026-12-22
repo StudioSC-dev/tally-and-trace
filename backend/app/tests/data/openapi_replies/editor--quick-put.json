@@ -1,0 +1,25 @@
+{
+ "body": {
+  "max_tiles": 6,
+  "pinned": true,
+  "tiles": [
+   {
+    "account_id": "accounts#8",
+    "account_type": "credit",
+    "balance": 0.0,
+    "currency": "PHP",
+    "name": "Card A",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#1",
+    "account_type": "checking",
+    "balance": 150000.0,
+    "currency": "PHP",
+    "name": "Joint bank",
+    "slot": null
+   }
+  ]
+ },
+ "status": 200
+}

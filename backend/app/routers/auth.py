@@ -32,6 +32,7 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.models.email_token import EmailToken, EmailTokenType
 from app.models.user import User
+from app.schemas.iphone import MessageReply
 from app.schemas.user import (
     EmailVerificationRequest,
     PasswordResetConfirm,
@@ -482,7 +483,7 @@ def deactivate_current_user(
     return {"message": "Account deactivated"}
 
 
-@router.post("/logout")
+@router.post("/logout", responses={200: {"model": MessageReply}})
 def logout(
     response: Response,
     payload: RefreshRequest = RefreshRequest(),

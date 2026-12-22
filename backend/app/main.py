@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
-from app.core import conditional, idempotency
+from app.core import conditional, idempotency, openapi_nulls
 from app.core.config import settings
 from app.core.forwarded_proto import ForwardedProtoMiddleware
 from app.core.database import SessionLocal
@@ -129,6 +129,8 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 idempotency.install(app)
 conditional.install(app)
 mcp_server.install(app, mcp_gateway)
+# What /openapi.json and /docs publish; validation and replies are untouched (STU-968).
+openapi_nulls.install(app)
 
 # The scheme from X-Forwarded-Proto when Uvicorn runs with --no-proxy-headers
 # (app/core/forwarded_proto.py). Added last so it is the outermost middleware and
@@ -157,7 +159,12 @@ async def root():
 # The session is opened inline rather than via `Depends(get_db)` because a
 # dependency that cannot connect raises before the handler runs, which would
 # surface as an opaque 500 instead of the explicit signal below.
-@app.api_route("/health", methods=["GET", "HEAD"])
+# One handler for both methods. FastAPI gives a route one operation id for all its
+# methods, so the two stacked decorators describe GET and HEAD each with its own id
+# (STU-967) and are never reached: the route below them is matched first.
+@app.get("/health", operation_id="health_check_health_get")
+@app.head("/health", operation_id="health_check_health_head")
+@app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 def health_check(response: Response):
     try:
         db = SessionLocal()

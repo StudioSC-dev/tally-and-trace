@@ -31,6 +31,7 @@ from app.core.tags import (
 from app.models.account import Account, AccountType
 from app.models.transaction import Transaction, TransactionType
 from app.models.user import User
+from app.schemas.iphone import AccountStatements, LoanSchedule
 from app.schemas.account import AccountCreate, AccountResponse, AccountUpdate, AccountListResponse
 from app.schemas.budget_entry import AutoPostPreview, AutoPostToggle, ForcedDateSet
 from app.schemas.loan import LoanPaymentCreate, LoanPrepaymentCreate
@@ -972,7 +973,8 @@ def get_account_balance(account_id: int, db: Session = Depends(get_db), current_
     }
 
 
-@router.get("/{account_id}/statements", dependencies=[Depends(request_context)])
+@router.get("/{account_id}/statements", dependencies=[Depends(request_context)],
+            responses={200: {"model": AccountStatements}})
 def get_card_statements(
     account_id: int,
     db: Session = Depends(get_db),
@@ -1426,7 +1428,7 @@ def _readable_payments(db: Session, current_user: User, payments: list) -> list:
     return [p for p in payments if p["transaction_id"] in readable]
 
 
-@router.get("/{account_id}/loan-schedule")
+@router.get("/{account_id}/loan-schedule", responses={200: {"model": LoanSchedule}})
 def get_loan_schedule(
     account_id: int,
     db: Session = Depends(get_db),

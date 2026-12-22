@@ -1,0 +1,112 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {
+     "Dining": {
+      "expenses": 105430.0,
+      "income": 9452.0
+     },
+     "Groceries": {
+      "expenses": 106384.0,
+      "income": 9084.0
+     },
+     "Health": {
+      "expenses": 113370.0,
+      "income": 4281.0
+     },
+     "Shopping": {
+      "expenses": 106750.0,
+      "income": 15321.0
+     },
+     "Subscriptions": {
+      "expenses": 100909.0,
+      "income": 21589.0
+     },
+     "Transfer fees": {
+      "expenses": 300.0,
+      "income": 0
+     },
+     "Transport": {
+      "expenses": 102461.0,
+      "income": 29147.0
+     },
+     "Travel": {
+      "expenses": 124079.0,
+      "income": 19323.0
+     },
+     "Utilities": {
+      "expenses": 67059.0,
+      "income": 13977.0
+     }
+    },
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": -704568.0,
+    "total_expenses": 826742.0,
+    "total_income": 122174.0,
+    "transaction_count": 394
+   }
+  ],
+  "category_breakdown": {
+   "Dining": {
+    "expenses": 105430.0,
+    "income": 9452.0
+   },
+   "Groceries": {
+    "expenses": 106384.0,
+    "income": 9084.0
+   },
+   "Health": {
+    "expenses": 113370.0,
+    "income": 4281.0
+   },
+   "Shopping": {
+    "expenses": 106750.0,
+    "income": 15321.0
+   },
+   "Subscriptions": {
+    "expenses": 100909.0,
+    "income": 21589.0
+   },
+   "Transfer fees": {
+    "expenses": 300.0,
+    "income": 0
+   },
+   "Transport": {
+    "expenses": 102461.0,
+    "income": 29147.0
+   },
+   "Travel": {
+    "expenses": 124079.0,
+    "income": 19323.0
+   },
+   "Utilities": {
+    "expenses": 67059.0,
+    "income": 13977.0
+   }
+  },
+  "household_private": [
+   {
+    "category_breakdown": {
+     "Uncategorized": 321.0
+    },
+    "currency": "PHP",
+    "total_expenses": 321.0,
+    "transaction_count": 1
+   }
+  ],
+  "period": {
+   "end_date": null,
+   "start_date": null
+  },
+  "summary": {
+   "net_flow": -704568.0,
+   "total_expenses": 826742.0,
+   "total_income": 122174.0,
+   "transaction_count": 417
+  }
+ },
+ "status": 200
+}

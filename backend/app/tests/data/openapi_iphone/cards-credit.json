@@ -1,0 +1,373 @@
+{
+ "admin list": {
+  "body": {
+   "items": [
+    {
+     "account_id": "accounts#4",
+     "as_of": "2026-11-13",
+     "available_now": 38105.2,
+     "available_with_planned": 38605.2,
+     "checks": [],
+     "complete": false,
+     "currency": "PHP",
+     "fx": [
+      {
+       "as_of": "2026-11-01",
+       "base": "USD",
+       "buffered_rate": 59.74,
+       "quote": "PHP",
+       "rate": 58.0,
+       "stale": false
+      }
+     ],
+     "fx_buffer_pct": 3,
+     "limit": 50000.0,
+     "missed": [
+      {
+       "count": 2,
+       "entry_id": "budget_entries#1",
+       "kind": "subscription",
+       "name": "Streaming",
+       "total": 1000.0
+      }
+     ],
+     "opening": {
+      "balance_owed": 4300.0,
+      "installment_hold": 5400.0,
+      "missed_total": 1000.0,
+      "pending_total": 1194.8
+     },
+     "planned_by": "2026-11-20",
+     "planned_charges_total": 0.0,
+     "planned_payments": [
+      {
+       "amount": 500.0,
+       "counted": true,
+       "date": "2026-11-20",
+       "reason": null
+      }
+     ],
+     "shared_with": [
+      {
+       "account_id": "accounts#3",
+       "name": "Shared card"
+      }
+     ],
+     "uncounted_shared": 0,
+     "unknown_count": 1
+    },
+    {
+     "account_id": "accounts#3",
+     "as_of": "2026-11-13",
+     "available_now": 38105.2,
+     "available_with_planned": 38605.2,
+     "checks": [
+      {
+       "amount": 700.0,
+       "available_after": 37405.2,
+       "available_after_without_planned": 37405.2,
+       "date": "2026-11-18",
+       "kind": "subscription",
+       "occurrence_date": "2026-11-18",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#2",
+       "status": "incomplete"
+      },
+      {
+       "amount": 500.0,
+       "available_after": 37405.2,
+       "available_after_without_planned": 36905.2,
+       "date": "2026-12-03",
+       "kind": "subscription",
+       "occurrence_date": "2026-12-03",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#1",
+       "status": "incomplete"
+      },
+      {
+       "amount": 900.0,
+       "available_after": 37405.2,
+       "available_after_without_planned": 36905.2,
+       "date": "2026-12-12",
+       "kind": "installment",
+       "occurrence_date": "2026-12-12",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#3",
+       "status": "installment"
+      }
+     ],
+     "complete": false,
+     "currency": "PHP",
+     "fx": [
+      {
+       "as_of": "2026-11-01",
+       "base": "USD",
+       "buffered_rate": 59.74,
+       "quote": "PHP",
+       "rate": 58.0,
+       "stale": false
+      }
+     ],
+     "fx_buffer_pct": 3,
+     "limit": 50000.0,
+     "missed": [
+      {
+       "count": 2,
+       "entry_id": "budget_entries#1",
+       "kind": "subscription",
+       "name": "Streaming",
+       "total": 1000.0
+      }
+     ],
+     "opening": {
+      "balance_owed": 4300.0,
+      "installment_hold": 5400.0,
+      "missed_total": 1000.0,
+      "pending_total": 1194.8
+     },
+     "planned_by": "2026-11-20",
+     "planned_charges_total": 0.0,
+     "planned_payments": [
+      {
+       "amount": 500.0,
+       "counted": true,
+       "date": "2026-11-20",
+       "reason": null
+      }
+     ],
+     "shared_with": [
+      {
+       "account_id": "accounts#4",
+       "name": "Second card"
+      }
+     ],
+     "uncounted_shared": 0,
+     "unknown_count": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "anonymous list": {
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "editor list": {
+  "body": {
+   "items": []
+  },
+  "status": 200
+ },
+ "household list": {
+  "body": {
+   "items": []
+  },
+  "status": 200
+ },
+ "owner list": {
+  "body": {
+   "items": [
+    {
+     "account_id": "accounts#6",
+     "as_of": "2026-11-13",
+     "available_now": 1000.0,
+     "available_with_planned": 1000.0,
+     "checks": [],
+     "complete": true,
+     "currency": "PHP",
+     "fx": [],
+     "fx_buffer_pct": 3,
+     "limit": 1000.0,
+     "missed": [],
+     "opening": {
+      "balance_owed": 0.0,
+      "installment_hold": 0.0,
+      "missed_total": 0.0,
+      "pending_total": 0.0
+     },
+     "planned_by": null,
+     "planned_charges_total": 0.0,
+     "planned_payments": [],
+     "shared_with": [],
+     "uncounted_shared": 0,
+     "unknown_count": 0
+    },
+    {
+     "account_id": "accounts#4",
+     "as_of": "2026-11-13",
+     "available_now": 38105.2,
+     "available_with_planned": 38905.2,
+     "checks": [],
+     "complete": false,
+     "currency": "PHP",
+     "fx": [
+      {
+       "as_of": "2026-11-01",
+       "base": "USD",
+       "buffered_rate": 59.74,
+       "quote": "PHP",
+       "rate": 58.0,
+       "stale": false
+      }
+     ],
+     "fx_buffer_pct": 3,
+     "limit": 50000.0,
+     "missed": [
+      {
+       "count": 2,
+       "entry_id": "budget_entries#1",
+       "kind": "subscription",
+       "name": "Streaming",
+       "total": 1000.0
+      }
+     ],
+     "opening": {
+      "balance_owed": 4300.0,
+      "installment_hold": 5400.0,
+      "missed_total": 1000.0,
+      "pending_total": 1194.8
+     },
+     "planned_by": "2026-11-25",
+     "planned_charges_total": 0.0,
+     "planned_payments": [
+      {
+       "amount": 500.0,
+       "counted": true,
+       "date": "2026-11-20",
+       "reason": null
+      },
+      {
+       "amount": 300.0,
+       "counted": true,
+       "date": "2026-11-25",
+       "reason": null
+      }
+     ],
+     "shared_with": [
+      {
+       "account_id": "accounts#3",
+       "name": "Shared card"
+      }
+     ],
+     "uncounted_shared": 0,
+     "unknown_count": 1
+    },
+    {
+     "account_id": "accounts#3",
+     "as_of": "2026-11-13",
+     "available_now": 38105.2,
+     "available_with_planned": 38905.2,
+     "checks": [
+      {
+       "amount": 700.0,
+       "available_after": 37405.2,
+       "available_after_without_planned": 37405.2,
+       "date": "2026-11-18",
+       "kind": "subscription",
+       "occurrence_date": "2026-11-18",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#2",
+       "status": "incomplete"
+      },
+      {
+       "amount": 500.0,
+       "available_after": 37705.2,
+       "available_after_without_planned": 36905.2,
+       "date": "2026-12-03",
+       "kind": "subscription",
+       "occurrence_date": "2026-12-03",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#1",
+       "status": "incomplete"
+      },
+      {
+       "amount": 900.0,
+       "available_after": 37705.2,
+       "available_after_without_planned": 36905.2,
+       "date": "2026-12-12",
+       "kind": "installment",
+       "occurrence_date": "2026-12-12",
+       "relies_on_planned": null,
+       "source": "budget_entry",
+       "source_id": "budget_entries#3",
+       "status": "installment"
+      }
+     ],
+     "complete": false,
+     "currency": "PHP",
+     "fx": [
+      {
+       "as_of": "2026-11-01",
+       "base": "USD",
+       "buffered_rate": 59.74,
+       "quote": "PHP",
+       "rate": 58.0,
+       "stale": false
+      }
+     ],
+     "fx_buffer_pct": 3,
+     "limit": 50000.0,
+     "missed": [
+      {
+       "count": 2,
+       "entry_id": "budget_entries#1",
+       "kind": "subscription",
+       "name": "Streaming",
+       "total": 1000.0
+      }
+     ],
+     "opening": {
+      "balance_owed": 4300.0,
+      "installment_hold": 5400.0,
+      "missed_total": 1000.0,
+      "pending_total": 1194.8
+     },
+     "planned_by": "2026-11-25",
+     "planned_charges_total": 0.0,
+     "planned_payments": [
+      {
+       "amount": 500.0,
+       "counted": true,
+       "date": "2026-11-20",
+       "reason": null
+      },
+      {
+       "amount": 300.0,
+       "counted": true,
+       "date": "2026-11-25",
+       "reason": null
+      }
+     ],
+     "shared_with": [
+      {
+       "account_id": "accounts#4",
+       "name": "Second card"
+      }
+     ],
+     "uncounted_shared": 0,
+     "unknown_count": 1
+    }
+   ]
+  },
+  "status": 200
+ },
+ "stranger list": {
+  "body": {
+   "items": []
+  },
+  "status": 200
+ },
+ "viewer list": {
+  "body": {
+   "items": []
+  },
+  "status": 200
+ }
+}

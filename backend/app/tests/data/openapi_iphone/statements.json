@@ -1,0 +1,492 @@
+{
+ "admin card": {
+  "body": {
+   "account_id": "accounts#3",
+   "currency": "PHP",
+   "name": "Shared card",
+   "statements": [
+    {
+     "amount_due": 1200.0,
+     "close_date": "2026-10-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-11-03T00:00:00",
+     "lines": [
+      {
+       "amount": 3000.0,
+       "date": "2026-09-20T00:00:00+00:00",
+       "display_description": "Old charge",
+       "transaction_id": "transactions#1"
+      }
+     ],
+     "statement_balance": 3000.0,
+     "status": "overdue",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1900.0,
+     "close_date": "2026-11-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-03T00:00:00",
+     "lines": [
+      {
+       "amount": 1200.0,
+       "date": "2026-10-11T00:00:00+00:00",
+       "display_description": "Posted late",
+       "posted_date": "2026-10-14",
+       "transaction_id": "transactions#2"
+      },
+      {
+       "amount": 800.0,
+       "date": "2026-10-25T00:00:00+00:00",
+       "display_description": null,
+       "transaction_id": "transactions#3"
+      },
+      {
+       "amount": -100.0,
+       "date": "2026-11-02T00:00:00+00:00",
+       "display_description": "Refund",
+       "transaction_id": "transactions#4"
+      }
+     ],
+     "statement_balance": 1900.0,
+     "status": "open",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1160.0,
+     "close_date": "2026-12-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2027-01-04T00:00:00",
+     "incomplete": true,
+     "lines": [
+      {
+       "amount": 1160.0,
+       "date": "2026-11-05T00:00:00+00:00",
+       "display_description": "Dollar charge",
+       "estimated": true,
+       "original_amount": 20.0,
+       "original_currency": "USD",
+       "rate": 58.0,
+       "rate_as_of": "2026-11-01",
+       "rate_stale": false,
+       "transaction_id": "transactions#5"
+      }
+     ],
+     "statement_balance": 1160.0,
+     "status": "open",
+     "unconverted_lines": [
+      {
+       "amount": null,
+       "date": "2026-11-06T00:00:00+00:00",
+       "display_description": "Euro charge",
+       "original_amount": 9.0,
+       "original_currency": "EUR",
+       "transaction_id": "transactions#6",
+       "unconverted": true
+      }
+     ]
+    }
+   ],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "anonymous card": {
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "editor card": {
+  "body": {
+   "account_id": "accounts#3",
+   "currency": "PHP",
+   "name": "Shared card",
+   "statements": [
+    {
+     "amount_due": 1200.0,
+     "close_date": "2026-10-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-11-03T00:00:00",
+     "lines": [
+      {
+       "amount": 3000.0,
+       "date": "2026-09-20T00:00:00+00:00",
+       "display_description": "Old charge",
+       "transaction_id": "transactions#1"
+      }
+     ],
+     "statement_balance": 3000.0,
+     "status": "overdue",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1900.0,
+     "close_date": "2026-11-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-03T00:00:00",
+     "lines": [
+      {
+       "amount": 1200.0,
+       "date": "2026-10-11T00:00:00+00:00",
+       "display_description": "Posted late",
+       "posted_date": "2026-10-14",
+       "transaction_id": "transactions#2"
+      },
+      {
+       "amount": 800.0,
+       "date": "2026-10-25T00:00:00+00:00",
+       "display_description": null,
+       "transaction_id": "transactions#3"
+      },
+      {
+       "amount": -100.0,
+       "date": "2026-11-02T00:00:00+00:00",
+       "display_description": "Refund",
+       "transaction_id": "transactions#4"
+      }
+     ],
+     "statement_balance": 1900.0,
+     "status": "open",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1160.0,
+     "close_date": "2026-12-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2027-01-04T00:00:00",
+     "incomplete": true,
+     "lines": [
+      {
+       "amount": 1160.0,
+       "date": "2026-11-05T00:00:00+00:00",
+       "display_description": "Dollar charge",
+       "estimated": true,
+       "original_amount": 20.0,
+       "original_currency": "USD",
+       "rate": 58.0,
+       "rate_as_of": "2026-11-01",
+       "rate_stale": false,
+       "transaction_id": "transactions#5"
+      }
+     ],
+     "statement_balance": 1160.0,
+     "status": "open",
+     "unconverted_lines": [
+      {
+       "amount": null,
+       "date": "2026-11-06T00:00:00+00:00",
+       "display_description": "Euro charge",
+       "original_amount": 9.0,
+       "original_currency": "EUR",
+       "transaction_id": "transactions#6",
+       "unconverted": true
+      }
+     ]
+    }
+   ],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "household card": {
+  "body": {
+   "currency": "PHP",
+   "name": "Shared card",
+   "statements": [
+    {
+     "amount_due": 1200.0,
+     "close_date": "2026-10-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-11-03T00:00:00",
+     "lines": [
+      {
+       "amount": 3000.0,
+       "date": "2026-09-20T00:00:00+00:00",
+       "display_description": "Old charge"
+      }
+     ],
+     "status": "overdue"
+    },
+    {
+     "amount_due": 1900.0,
+     "close_date": "2026-11-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-03T00:00:00",
+     "lines": [
+      {
+       "amount": 1200.0,
+       "date": "2026-10-11T00:00:00+00:00",
+       "display_description": "Posted late"
+      },
+      {
+       "amount": 800.0,
+       "date": "2026-10-25T00:00:00+00:00",
+       "display_description": null
+      },
+      {
+       "amount": -100.0,
+       "date": "2026-11-02T00:00:00+00:00",
+       "display_description": "Refund"
+      }
+     ],
+     "status": "open"
+    },
+    {
+     "amount_due": 1160.0,
+     "close_date": "2026-12-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2027-01-04T00:00:00",
+     "incomplete": true,
+     "lines": [
+      {
+       "amount": 1160.0,
+       "date": "2026-11-05T00:00:00+00:00",
+       "display_description": "Dollar charge"
+      }
+     ],
+     "status": "open"
+    }
+   ],
+   "view": "limited"
+  },
+  "status": 200
+ },
+ "owner bare": {
+  "body": {
+   "account_id": "accounts#5",
+   "currency": "PHP",
+   "name": "Bare card",
+   "statements": [],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "owner card": {
+  "body": {
+   "account_id": "accounts#3",
+   "currency": "PHP",
+   "name": "Shared card",
+   "statements": [
+    {
+     "amount_due": 1200.0,
+     "close_date": "2026-10-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-11-03T00:00:00",
+     "lines": [
+      {
+       "amount": 3000.0,
+       "date": "2026-09-20T00:00:00+00:00",
+       "display_description": "Old charge",
+       "transaction_id": "transactions#1"
+      }
+     ],
+     "statement_balance": 3000.0,
+     "status": "overdue",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1900.0,
+     "close_date": "2026-11-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-03T00:00:00",
+     "lines": [
+      {
+       "amount": 1200.0,
+       "date": "2026-10-11T00:00:00+00:00",
+       "display_description": "Posted late",
+       "posted_date": "2026-10-14",
+       "transaction_id": "transactions#2"
+      },
+      {
+       "amount": 800.0,
+       "date": "2026-10-25T00:00:00+00:00",
+       "display_description": null,
+       "transaction_id": "transactions#3"
+      },
+      {
+       "amount": -100.0,
+       "date": "2026-11-02T00:00:00+00:00",
+       "display_description": "Refund",
+       "transaction_id": "transactions#4"
+      }
+     ],
+     "statement_balance": 1900.0,
+     "status": "open",
+     "unconverted_lines": []
+    },
+    {
+     "amount_due": 1160.0,
+     "close_date": "2026-12-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2027-01-04T00:00:00",
+     "incomplete": true,
+     "lines": [
+      {
+       "amount": 1160.0,
+       "date": "2026-11-05T00:00:00+00:00",
+       "display_description": "Dollar charge",
+       "estimated": true,
+       "original_amount": 20.0,
+       "original_currency": "USD",
+       "rate": 58.0,
+       "rate_as_of": "2026-11-01",
+       "rate_stale": false,
+       "transaction_id": "transactions#5"
+      }
+     ],
+     "statement_balance": 1160.0,
+     "status": "open",
+     "unconverted_lines": [
+      {
+       "amount": null,
+       "date": "2026-11-06T00:00:00+00:00",
+       "display_description": "Euro charge",
+       "original_amount": 9.0,
+       "original_currency": "EUR",
+       "transaction_id": "transactions#6",
+       "unconverted": true
+      }
+     ]
+    }
+   ],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "owner invalid id": {
+  "body": {
+   "detail": [
+    {
+     "input": "abc",
+     "loc": [
+      "path",
+      "account_id"
+     ],
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ]
+  },
+  "status": 422
+ },
+ "owner linked": {
+  "body": {
+   "account_id": "accounts#4",
+   "currency": "PHP",
+   "name": "Second card",
+   "statements": [
+    {
+     "amount_due": 400.0,
+     "close_date": "2026-11-20T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-11T00:00:00",
+     "lines": [
+      {
+       "amount": 400.0,
+       "date": "2026-11-01T00:00:00+00:00",
+       "display_description": "Second card charge",
+       "transaction_id": "transactions#9"
+      }
+     ],
+     "statement_balance": 400.0,
+     "status": "open",
+     "unconverted_lines": []
+    }
+   ],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "owner missing": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "owner moved": {
+  "body": {
+   "account_id": "accounts#6",
+   "currency": "PHP",
+   "name": "Moved card",
+   "statements": [],
+   "view": "full"
+  },
+  "status": 200
+ },
+ "owner not a card": {
+  "body": {
+   "detail": "Account is not a credit card"
+  },
+  "status": 400
+ },
+ "stranger card": {
+  "body": {
+   "detail": "Account not found"
+  },
+  "status": 404
+ },
+ "viewer card": {
+  "body": {
+   "currency": "PHP",
+   "name": "Shared card",
+   "statements": [
+    {
+     "amount_due": 1200.0,
+     "close_date": "2026-10-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-11-03T00:00:00",
+     "lines": [
+      {
+       "amount": 3000.0,
+       "date": "2026-09-20T00:00:00+00:00",
+       "display_description": "Old charge"
+      }
+     ],
+     "status": "overdue"
+    },
+    {
+     "amount_due": 1900.0,
+     "close_date": "2026-11-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2026-12-03T00:00:00",
+     "lines": [
+      {
+       "amount": 1200.0,
+       "date": "2026-10-11T00:00:00+00:00",
+       "display_description": "Posted late"
+      },
+      {
+       "amount": 800.0,
+       "date": "2026-10-25T00:00:00+00:00",
+       "display_description": null
+      },
+      {
+       "amount": -100.0,
+       "date": "2026-11-02T00:00:00+00:00",
+       "display_description": "Refund"
+      }
+     ],
+     "status": "open"
+    },
+    {
+     "amount_due": 1160.0,
+     "close_date": "2026-12-12T00:00:00",
+     "currency": "PHP",
+     "due_date": "2027-01-04T00:00:00",
+     "incomplete": true,
+     "lines": [
+      {
+       "amount": 1160.0,
+       "date": "2026-11-05T00:00:00+00:00",
+       "display_description": "Dollar charge"
+      }
+     ],
+     "status": "open"
+    }
+   ],
+   "view": "limited"
+  },
+  "status": 200
+ }
+}

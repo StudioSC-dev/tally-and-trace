@@ -22,7 +22,12 @@ from app.core.tags import TAG_FILTER_HELP, filter_tag_id
 from app.models.allocation import Allocation, AllocationType
 from app.models.user import User
 from app.models.wishlist_item import WishlistItem
-from app.schemas.dashboard import DashboardComparison, DashboardDue
+from app.schemas.dashboard import (
+    DashboardComparison,
+    DashboardDue,
+    DashboardSnapshot,
+    QuickBalances,
+)
 from app.routers.wishlist import price_of
 from app.services import balance_comparison as comparison_svc
 from app.services import card_charges as card_charges_svc
@@ -86,7 +91,8 @@ def _due_lists(ctx: RequestContext, upcoming: list, *, tag_id: Optional[int],
     }
 
 
-@router.get("/snapshot", dependencies=[Depends(conditional_get)])
+@router.get("/snapshot", dependencies=[Depends(conditional_get)],
+            responses={200: {"model": DashboardSnapshot}})
 def get_snapshot(
     ctx: RequestContext = Depends(request_context),
     tag: Optional[int] = Query(None, description=TAG_FILTER_HELP),
@@ -442,7 +448,7 @@ def get_comparison(ctx: RequestContext = Depends(request_context)):
     return comparison_svc.comparison(ctx)
 
 
-@router.get("/quick-balances")
+@router.get("/quick-balances", responses={200: {"model": QuickBalances}})
 def get_quick_balances(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -463,7 +469,7 @@ def get_quick_balances(
     return quick_balances_svc.quick_balances(db, current_user, fx)
 
 
-@router.put("/quick-balances")
+@router.put("/quick-balances", responses={200: {"model": QuickBalances}})
 def put_quick_balances(
     body: QuickBalancePins,
     db: Session = Depends(get_db),

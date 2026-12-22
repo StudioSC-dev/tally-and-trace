@@ -55,6 +55,15 @@ class MinimumDueRule(BaseModel):
     annual_fee: Optional[NonNegative] = None
     rounding: Rounding
 
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        """A request refuses unknown fields; a reply's description stays open to new ones
+        (STU-968), or a client built from it would reject a reply that gains one."""
+        schema = handler(core_schema)
+        if handler.mode == "serialization":
+            handler.resolve_ref_schema(schema).pop("additionalProperties", None)
+        return schema
+
     @field_validator("base_excludes")
     @classmethod
     def _unique_excludes(cls, v):

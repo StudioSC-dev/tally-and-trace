@@ -1,0 +1,4629 @@
+{
+ "body": {
+  "account": {
+   "account_id": "accounts#1",
+   "account_name": "Joint bank",
+   "currency": "PHP"
+  },
+  "account_shortfalls": [
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 13157.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 35751.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 70519.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 118264.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 150500.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 199452.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 234046.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 253992.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 311010.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 360261.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 388899.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 435672.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 463967.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 480703.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 511113.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 524543.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 542012.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 550939.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 606349.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 641985.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 683519.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 712516.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 737251.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 768438.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 803996.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Held loan payment",
+    "overflow_used": 0.0,
+    "short_amount": 809996.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-17",
+    "name": "Dollar subscription",
+    "overflow_used": 0.0,
+    "short_amount": 807838.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-18",
+    "name": "Txn 353",
+    "overflow_used": 0.0,
+    "short_amount": 808147.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-19",
+    "name": "Planned card payment",
+    "overflow_used": 0.0,
+    "short_amount": 809147.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-20",
+    "name": "Buy dollars",
+    "overflow_used": 0.0,
+    "short_amount": 814947.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-21",
+    "name": "Monthly saving",
+    "overflow_used": 0.0,
+    "short_amount": 815947.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-23",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 874141.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-26",
+    "name": "Bill 7",
+    "overflow_used": 0.0,
+    "short_amount": 876191.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-28",
+    "name": "Txn 1506",
+    "overflow_used": 0.0,
+    "short_amount": 879435.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-11-30",
+    "name": "Car loan payment",
+    "overflow_used": 0.0,
+    "short_amount": 891435.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-04",
+    "name": "Water",
+    "overflow_used": 0.0,
+    "short_amount": 892135.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-05",
+    "name": "Bill 0",
+    "overflow_used": 0.0,
+    "short_amount": 893135.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-06",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 920678.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-08",
+    "name": "Held loan payment",
+    "overflow_used": 0.0,
+    "short_amount": 930678.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-10",
+    "name": "Txn 2480",
+    "overflow_used": 0.0,
+    "short_amount": 934797.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-12",
+    "name": "Txn 1073",
+    "overflow_used": 0.0,
+    "short_amount": 937810.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-17",
+    "name": "Dollar subscription",
+    "overflow_used": 0.0,
+    "short_amount": 938680.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "name": "Monthly saving",
+    "overflow_used": 0.0,
+    "short_amount": 939680.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 985761.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-26",
+    "name": "Bill 7",
+    "overflow_used": 0.0,
+    "short_amount": 987811.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-30",
+    "name": "Car loan payment",
+    "overflow_used": 0.0,
+    "short_amount": 999811.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "name": "Water",
+    "overflow_used": 0.0,
+    "short_amount": 1000511.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "name": "Card A statement",
+    "overflow_used": 0.0,
+    "short_amount": 1036329.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2027-01-05",
+    "name": "Bill 0",
+    "overflow_used": 0.0,
+    "short_amount": 1037329.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2027-01-08",
+    "name": "Held loan payment",
+    "overflow_used": 0.0,
+    "short_amount": 1047329.0
+   }
+  ],
+  "by_account": [
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "closing_balance": -1047329.0,
+    "currency": "PHP",
+    "opening_balance": 150000.0
+   }
+  ],
+  "by_currency": [
+   {
+    "account_shortfalls": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 13157.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 35751.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 70519.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 118264.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 150500.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 199452.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 234046.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 253992.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 311010.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 360261.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 388899.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 435672.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 463967.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 480703.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 511113.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 524543.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 542012.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 550939.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 606349.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 641985.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 683519.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 712516.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 737251.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 768438.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 803996.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Held loan payment",
+      "overflow_used": 0.0,
+      "short_amount": 809996.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-17",
+      "name": "Dollar subscription",
+      "overflow_used": 0.0,
+      "short_amount": 807838.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-18",
+      "name": "Txn 353",
+      "overflow_used": 0.0,
+      "short_amount": 808147.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-19",
+      "name": "Planned card payment",
+      "overflow_used": 0.0,
+      "short_amount": 809147.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-20",
+      "name": "Buy dollars",
+      "overflow_used": 0.0,
+      "short_amount": 814947.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-21",
+      "name": "Monthly saving",
+      "overflow_used": 0.0,
+      "short_amount": 815947.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-23",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 874141.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-26",
+      "name": "Bill 7",
+      "overflow_used": 0.0,
+      "short_amount": 876191.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-28",
+      "name": "Txn 1506",
+      "overflow_used": 0.0,
+      "short_amount": 879435.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-11-30",
+      "name": "Car loan payment",
+      "overflow_used": 0.0,
+      "short_amount": 891435.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-04",
+      "name": "Water",
+      "overflow_used": 0.0,
+      "short_amount": 892135.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-05",
+      "name": "Bill 0",
+      "overflow_used": 0.0,
+      "short_amount": 893135.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-06",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 920678.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-08",
+      "name": "Held loan payment",
+      "overflow_used": 0.0,
+      "short_amount": 930678.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-10",
+      "name": "Txn 2480",
+      "overflow_used": 0.0,
+      "short_amount": 934797.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-12",
+      "name": "Txn 1073",
+      "overflow_used": 0.0,
+      "short_amount": 937810.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-17",
+      "name": "Dollar subscription",
+      "overflow_used": 0.0,
+      "short_amount": 938680.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "name": "Monthly saving",
+      "overflow_used": 0.0,
+      "short_amount": 939680.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 985761.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-26",
+      "name": "Bill 7",
+      "overflow_used": 0.0,
+      "short_amount": 987811.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-30",
+      "name": "Car loan payment",
+      "overflow_used": 0.0,
+      "short_amount": 999811.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "name": "Water",
+      "overflow_used": 0.0,
+      "short_amount": 1000511.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "name": "Card A statement",
+      "overflow_used": 0.0,
+      "short_amount": 1036329.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2027-01-05",
+      "name": "Bill 0",
+      "overflow_used": 0.0,
+      "short_amount": 1037329.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2027-01-08",
+      "name": "Held loan payment",
+      "overflow_used": 0.0,
+      "short_amount": 1047329.0
+     }
+    ],
+    "by_account": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "closing_balance": -1047329.0,
+      "currency": "PHP",
+      "opening_balance": 150000.0
+     }
+    ],
+    "closing_balance": -1047329.0,
+    "currency": "PHP",
+    "events": [
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -250.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -250.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e1",
+      "name": "Overdue card payment",
+      "running_balance": 149750.0,
+      "source": "transaction",
+      "source_id": "transactions#2944",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "transfer"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -2725.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -2725.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e2",
+      "name": "Txn 627",
+      "running_balance": 147025.0,
+      "source": "transaction",
+      "source_id": "transactions#628",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -4526.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -4526.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e3",
+      "name": "Txn 1005",
+      "running_balance": 142499.0,
+      "source": "transaction",
+      "source_id": "transactions#1006",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -4798.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -4798.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e4",
+      "name": "Txn 1060",
+      "running_balance": 137701.0,
+      "source": "transaction",
+      "source_id": "transactions#1061",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -799.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -799.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e5",
+      "name": "Txn 2311",
+      "running_balance": 136902.0,
+      "source": "transaction",
+      "source_id": "transactions#2312",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -731.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -731.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e6",
+      "name": "Txn 2329",
+      "running_balance": 136171.0,
+      "source": "transaction",
+      "source_id": "transactions#2330",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -300.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -300.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e7",
+      "name": "Txn 2617",
+      "running_balance": 135871.0,
+      "source": "transaction",
+      "source_id": "transactions#2618",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -2519.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -2519.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e8",
+      "name": "Txn 2769",
+      "running_balance": 133352.0,
+      "source": "transaction",
+      "source_id": "transactions#2770",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -500.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -500.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e9",
+      "name": "Pending linked charge",
+      "running_balance": 132852.0,
+      "source": "transaction",
+      "source_id": "transactions#2943",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -75.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -75.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e10",
+      "name": "Unposted transaction",
+      "running_balance": 132777.0,
+      "source": "transaction",
+      "source_id": "transactions#2946",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -14938.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -14938.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e11",
+      "name": "Card A statement",
+      "running_balance": 117839.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -32851.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -32851.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e12",
+      "name": "Card A statement",
+      "running_balance": 84988.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -23586.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -23586.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e13",
+      "name": "Card A statement",
+      "running_balance": 61402.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -17571.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -17571.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e14",
+      "name": "Card A statement",
+      "running_balance": 43831.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -30083.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -30083.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e15",
+      "name": "Card A statement",
+      "running_balance": 13748.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -26905.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -26905.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e16",
+      "name": "Card A statement",
+      "running_balance": -13157.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -22594.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -22594.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e17",
+      "name": "Card A statement",
+      "running_balance": -35751.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -34768.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -34768.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e18",
+      "name": "Card A statement",
+      "running_balance": -70519.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -47745.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -47745.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e19",
+      "name": "Card A statement",
+      "running_balance": -118264.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -32236.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -32236.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e20",
+      "name": "Card A statement",
+      "running_balance": -150500.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -48952.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -48952.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e21",
+      "name": "Card A statement",
+      "running_balance": -199452.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -34594.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -34594.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e22",
+      "name": "Card A statement",
+      "running_balance": -234046.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -19946.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -19946.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e23",
+      "name": "Card A statement",
+      "running_balance": -253992.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -57018.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -57018.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e24",
+      "name": "Card A statement",
+      "running_balance": -311010.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -49251.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -49251.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e25",
+      "name": "Card A statement",
+      "running_balance": -360261.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -28638.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -28638.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e26",
+      "name": "Card D statement",
+      "running_balance": -388899.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -46773.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -46773.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e27",
+      "name": "Card D statement",
+      "running_balance": -435672.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -28295.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -28295.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e28",
+      "name": "Card D statement",
+      "running_balance": -463967.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -16736.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -16736.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e29",
+      "name": "Card D statement",
+      "running_balance": -480703.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -30410.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -30410.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e30",
+      "name": "Card D statement",
+      "running_balance": -511113.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -13430.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -13430.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e31",
+      "name": "Card D statement",
+      "running_balance": -524543.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -17469.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -17469.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e32",
+      "name": "Card D statement",
+      "running_balance": -542012.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -8927.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -8927.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e33",
+      "name": "Card D statement",
+      "running_balance": -550939.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -55410.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -55410.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e34",
+      "name": "Card D statement",
+      "running_balance": -606349.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -35636.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -35636.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e35",
+      "name": "Card D statement",
+      "running_balance": -641985.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -41534.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -41534.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e36",
+      "name": "Card D statement",
+      "running_balance": -683519.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -28997.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -28997.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e37",
+      "name": "Card D statement",
+      "running_balance": -712516.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -24735.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -24735.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e38",
+      "name": "Card D statement",
+      "running_balance": -737251.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -31187.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -31187.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e39",
+      "name": "Card D statement",
+      "running_balance": -768438.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -35558.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -35558.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e40",
+      "name": "Card D statement",
+      "running_balance": -803996.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -6000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -6000.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e41",
+      "name": "Held loan payment",
+      "running_balance": -809996.0,
+      "source": "loan",
+      "source_id": "accounts#14",
+      "to_account": {
+       "account_id": "accounts#14",
+       "account_name": "Held loan",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": 3028.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": 3028.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e42",
+      "name": "Txn 1852",
+      "running_balance": -806968.0,
+      "source": "transaction",
+      "source_id": "transactions#1853",
+      "to_account": null,
+      "type": "credit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -870.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -870.0,
+      "currency": "PHP",
+      "date": "2026-11-17",
+      "estimated": true,
+      "event_id": "e43",
+      "name": "Dollar subscription",
+      "original_amount": 15.0,
+      "original_currency": "USD",
+      "rate": 58.0,
+      "rate_as_of": "2026-11-01",
+      "rate_stale": false,
+      "running_balance": -807838.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#18",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -309.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -309.0,
+      "currency": "PHP",
+      "date": "2026-11-18",
+      "event_id": "e44",
+      "name": "Txn 353",
+      "running_balance": -808147.0,
+      "source": "transaction",
+      "source_id": "transactions#354",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -1000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -1000.0,
+      "currency": "PHP",
+      "date": "2026-11-19",
+      "event_id": "e45",
+      "name": "Planned card payment",
+      "running_balance": -809147.0,
+      "source": "transaction",
+      "source_id": "transactions#2941",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "transfer"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -5800.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#13",
+        "account_name": "Dollar bank",
+        "amount": 100.0,
+        "currency": "USD"
+       }
+      ],
+      "amount": -5800.0,
+      "currency": "PHP",
+      "date": "2026-11-20",
+      "event_id": "e46",
+      "name": "Buy dollars",
+      "running_balance": -814947.0,
+      "source": "transaction",
+      "source_id": "transactions#2939",
+      "to_account": null,
+      "type": "transfer"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -1000.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#5",
+        "account_name": "Travel fund",
+        "amount": 1000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -1000.0,
+      "currency": "PHP",
+      "date": "2026-11-21",
+      "event_id": "e47",
+      "name": "Monthly saving",
+      "running_balance": -815947.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#24",
+      "to_account": null,
+      "type": "transfer"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -58194.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -58194.0,
+      "currency": "PHP",
+      "date": "2026-11-23",
+      "event_id": "e48",
+      "name": "Card D statement",
+      "running_balance": -874141.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -2050.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -2050.0,
+      "currency": "PHP",
+      "date": "2026-11-26",
+      "event_id": "e49",
+      "name": "Bill 7",
+      "running_balance": -876191.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#8",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -3244.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -3244.0,
+      "currency": "PHP",
+      "date": "2026-11-28",
+      "event_id": "e50",
+      "name": "Txn 1506",
+      "running_balance": -879435.0,
+      "source": "transaction",
+      "source_id": "transactions#1507",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -12000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -12000.0,
+      "currency": "PHP",
+      "date": "2026-11-30",
+      "event_id": "e51",
+      "name": "Car loan payment",
+      "running_balance": -891435.0,
+      "source": "loan",
+      "source_id": "accounts#12",
+      "to_account": {
+       "account_id": "accounts#12",
+       "account_name": "Car loan",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -700.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -700.0,
+      "currency": "PHP",
+      "date": "2026-12-04",
+      "event_id": "e52",
+      "name": "Water",
+      "running_balance": -892135.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#23",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -1000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -1000.0,
+      "currency": "PHP",
+      "date": "2026-12-05",
+      "event_id": "e53",
+      "name": "Bill 0",
+      "running_balance": -893135.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#1",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -27543.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -27543.0,
+      "currency": "PHP",
+      "date": "2026-12-06",
+      "event_id": "e54",
+      "name": "Card A statement",
+      "running_balance": -920678.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -10000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -10000.0,
+      "currency": "PHP",
+      "date": "2026-12-08",
+      "event_id": "e55",
+      "name": "Held loan payment",
+      "running_balance": -930678.0,
+      "source": "loan",
+      "source_id": "accounts#14",
+      "to_account": {
+       "account_id": "accounts#14",
+       "account_name": "Held loan",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -4119.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -4119.0,
+      "currency": "PHP",
+      "date": "2026-12-10",
+      "event_id": "e56",
+      "name": "Txn 2480",
+      "running_balance": -934797.0,
+      "source": "transaction",
+      "source_id": "transactions#2481",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -3013.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -3013.0,
+      "currency": "PHP",
+      "date": "2026-12-12",
+      "event_id": "e57",
+      "name": "Txn 1073",
+      "running_balance": -937810.0,
+      "source": "transaction",
+      "source_id": "transactions#1074",
+      "to_account": null,
+      "type": "debit"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -870.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -870.0,
+      "currency": "PHP",
+      "date": "2026-12-17",
+      "estimated": true,
+      "event_id": "e58",
+      "name": "Dollar subscription",
+      "original_amount": 15.0,
+      "original_currency": "USD",
+      "rate": 58.0,
+      "rate_as_of": "2026-11-01",
+      "rate_stale": false,
+      "running_balance": -938680.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#18",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -1000.0,
+        "currency": "PHP"
+       },
+       {
+        "account_id": "accounts#5",
+        "account_name": "Travel fund",
+        "amount": 1000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -1000.0,
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "event_id": "e59",
+      "name": "Monthly saving",
+      "running_balance": -939680.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#24",
+      "to_account": null,
+      "type": "transfer"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -46081.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -46081.0,
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "event_id": "e60",
+      "name": "Card D statement",
+      "running_balance": -985761.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -2050.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -2050.0,
+      "currency": "PHP",
+      "date": "2026-12-26",
+      "event_id": "e61",
+      "name": "Bill 7",
+      "running_balance": -987811.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#8",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -12000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -12000.0,
+      "currency": "PHP",
+      "date": "2026-12-30",
+      "event_id": "e62",
+      "name": "Car loan payment",
+      "running_balance": -999811.0,
+      "source": "loan",
+      "source_id": "accounts#12",
+      "to_account": {
+       "account_id": "accounts#12",
+       "account_name": "Car loan",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -700.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -700.0,
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "event_id": "e63",
+      "name": "Water",
+      "running_balance": -1000511.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#23",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -35818.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -35818.0,
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "estimated": true,
+      "event_id": "e64",
+      "name": "Card A statement",
+      "original_amount": 20.0,
+      "original_currency": "USD",
+      "rate": 58.0,
+      "rate_as_of": "2026-11-01",
+      "rate_stale": false,
+      "running_balance": -1036329.0,
+      "source": "statement",
+      "source_id": "accounts#8",
+      "to_account": {
+       "account_id": "accounts#8",
+       "account_name": "Card A",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -1000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -1000.0,
+      "currency": "PHP",
+      "date": "2027-01-05",
+      "event_id": "e65",
+      "name": "Bill 0",
+      "running_balance": -1037329.0,
+      "source": "budget_entry",
+      "source_id": "budget_entries#1",
+      "to_account": null,
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -10000.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -10000.0,
+      "currency": "PHP",
+      "date": "2027-01-08",
+      "event_id": "e66",
+      "name": "Held loan payment",
+      "running_balance": -1047329.0,
+      "source": "loan",
+      "source_id": "accounts#14",
+      "to_account": {
+       "account_id": "accounts#14",
+       "account_name": "Held loan",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     }
+    ],
+    "lowest_balance": -1047329.0,
+    "opening_balance": 150000.0,
+    "overflow_moves": [],
+    "shortfall": true,
+    "shortfalls": [
+     {
+      "balance_after": -13157.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -35751.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -70519.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -118264.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -150500.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -199452.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -234046.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -253992.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -311010.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -360261.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -388899.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -435672.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -463967.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -480703.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -511113.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -524543.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -542012.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -550939.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -606349.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -641985.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -683519.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -712516.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -737251.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -768438.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -803996.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -809996.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Held loan payment"
+     },
+     {
+      "balance_after": -806968.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Txn 1852"
+     },
+     {
+      "balance_after": -807838.0,
+      "currency": "PHP",
+      "date": "2026-11-17",
+      "name": "Dollar subscription"
+     },
+     {
+      "balance_after": -808147.0,
+      "currency": "PHP",
+      "date": "2026-11-18",
+      "name": "Txn 353"
+     },
+     {
+      "balance_after": -809147.0,
+      "currency": "PHP",
+      "date": "2026-11-19",
+      "name": "Planned card payment"
+     },
+     {
+      "balance_after": -814947.0,
+      "currency": "PHP",
+      "date": "2026-11-20",
+      "name": "Buy dollars"
+     },
+     {
+      "balance_after": -815947.0,
+      "currency": "PHP",
+      "date": "2026-11-21",
+      "name": "Monthly saving"
+     },
+     {
+      "balance_after": -874141.0,
+      "currency": "PHP",
+      "date": "2026-11-23",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -876191.0,
+      "currency": "PHP",
+      "date": "2026-11-26",
+      "name": "Bill 7"
+     },
+     {
+      "balance_after": -879435.0,
+      "currency": "PHP",
+      "date": "2026-11-28",
+      "name": "Txn 1506"
+     },
+     {
+      "balance_after": -891435.0,
+      "currency": "PHP",
+      "date": "2026-11-30",
+      "name": "Car loan payment"
+     },
+     {
+      "balance_after": -892135.0,
+      "currency": "PHP",
+      "date": "2026-12-04",
+      "name": "Water"
+     },
+     {
+      "balance_after": -893135.0,
+      "currency": "PHP",
+      "date": "2026-12-05",
+      "name": "Bill 0"
+     },
+     {
+      "balance_after": -920678.0,
+      "currency": "PHP",
+      "date": "2026-12-06",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -930678.0,
+      "currency": "PHP",
+      "date": "2026-12-08",
+      "name": "Held loan payment"
+     },
+     {
+      "balance_after": -934797.0,
+      "currency": "PHP",
+      "date": "2026-12-10",
+      "name": "Txn 2480"
+     },
+     {
+      "balance_after": -937810.0,
+      "currency": "PHP",
+      "date": "2026-12-12",
+      "name": "Txn 1073"
+     },
+     {
+      "balance_after": -938680.0,
+      "currency": "PHP",
+      "date": "2026-12-17",
+      "name": "Dollar subscription"
+     },
+     {
+      "balance_after": -939680.0,
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "name": "Monthly saving"
+     },
+     {
+      "balance_after": -985761.0,
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "name": "Card D statement"
+     },
+     {
+      "balance_after": -987811.0,
+      "currency": "PHP",
+      "date": "2026-12-26",
+      "name": "Bill 7"
+     },
+     {
+      "balance_after": -999811.0,
+      "currency": "PHP",
+      "date": "2026-12-30",
+      "name": "Car loan payment"
+     },
+     {
+      "balance_after": -1000511.0,
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "name": "Water"
+     },
+     {
+      "balance_after": -1036329.0,
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "name": "Card A statement"
+     },
+     {
+      "balance_after": -1037329.0,
+      "currency": "PHP",
+      "date": "2027-01-05",
+      "name": "Bill 0"
+     },
+     {
+      "balance_after": -1047329.0,
+      "currency": "PHP",
+      "date": "2027-01-08",
+      "name": "Held loan payment"
+     }
+    ],
+    "trough_date": "2027-01-08",
+    "unassigned_closing": 0.0
+   }
+  ],
+  "closing_balance": -1047329.0,
+  "currencies": [
+   "PHP"
+  ],
+  "events": [
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -250.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -250.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e1",
+    "name": "Overdue card payment",
+    "running_balance": 149750.0,
+    "source": "transaction",
+    "source_id": "transactions#2944",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "transfer"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -2725.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -2725.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e2",
+    "name": "Txn 627",
+    "running_balance": 147025.0,
+    "source": "transaction",
+    "source_id": "transactions#628",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -4526.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -4526.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e3",
+    "name": "Txn 1005",
+    "running_balance": 142499.0,
+    "source": "transaction",
+    "source_id": "transactions#1006",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -4798.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -4798.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e4",
+    "name": "Txn 1060",
+    "running_balance": 137701.0,
+    "source": "transaction",
+    "source_id": "transactions#1061",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -799.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -799.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e5",
+    "name": "Txn 2311",
+    "running_balance": 136902.0,
+    "source": "transaction",
+    "source_id": "transactions#2312",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -731.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -731.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e6",
+    "name": "Txn 2329",
+    "running_balance": 136171.0,
+    "source": "transaction",
+    "source_id": "transactions#2330",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -300.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -300.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e7",
+    "name": "Txn 2617",
+    "running_balance": 135871.0,
+    "source": "transaction",
+    "source_id": "transactions#2618",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -2519.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -2519.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e8",
+    "name": "Txn 2769",
+    "running_balance": 133352.0,
+    "source": "transaction",
+    "source_id": "transactions#2770",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -500.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -500.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e9",
+    "name": "Pending linked charge",
+    "running_balance": 132852.0,
+    "source": "transaction",
+    "source_id": "transactions#2943",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -75.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -75.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e10",
+    "name": "Unposted transaction",
+    "running_balance": 132777.0,
+    "source": "transaction",
+    "source_id": "transactions#2946",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -14938.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -14938.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e11",
+    "name": "Card A statement",
+    "running_balance": 117839.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -32851.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -32851.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e12",
+    "name": "Card A statement",
+    "running_balance": 84988.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -23586.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -23586.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e13",
+    "name": "Card A statement",
+    "running_balance": 61402.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -17571.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -17571.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e14",
+    "name": "Card A statement",
+    "running_balance": 43831.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -30083.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -30083.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e15",
+    "name": "Card A statement",
+    "running_balance": 13748.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -26905.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -26905.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e16",
+    "name": "Card A statement",
+    "running_balance": -13157.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -22594.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -22594.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e17",
+    "name": "Card A statement",
+    "running_balance": -35751.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -34768.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -34768.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e18",
+    "name": "Card A statement",
+    "running_balance": -70519.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -47745.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -47745.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e19",
+    "name": "Card A statement",
+    "running_balance": -118264.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -32236.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -32236.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e20",
+    "name": "Card A statement",
+    "running_balance": -150500.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -48952.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -48952.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e21",
+    "name": "Card A statement",
+    "running_balance": -199452.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -34594.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -34594.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e22",
+    "name": "Card A statement",
+    "running_balance": -234046.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -19946.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -19946.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e23",
+    "name": "Card A statement",
+    "running_balance": -253992.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -57018.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -57018.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e24",
+    "name": "Card A statement",
+    "running_balance": -311010.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -49251.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -49251.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e25",
+    "name": "Card A statement",
+    "running_balance": -360261.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -28638.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -28638.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e26",
+    "name": "Card D statement",
+    "running_balance": -388899.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -46773.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -46773.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e27",
+    "name": "Card D statement",
+    "running_balance": -435672.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -28295.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -28295.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e28",
+    "name": "Card D statement",
+    "running_balance": -463967.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -16736.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -16736.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e29",
+    "name": "Card D statement",
+    "running_balance": -480703.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -30410.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -30410.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e30",
+    "name": "Card D statement",
+    "running_balance": -511113.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -13430.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -13430.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e31",
+    "name": "Card D statement",
+    "running_balance": -524543.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -17469.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -17469.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e32",
+    "name": "Card D statement",
+    "running_balance": -542012.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -8927.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -8927.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e33",
+    "name": "Card D statement",
+    "running_balance": -550939.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -55410.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -55410.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e34",
+    "name": "Card D statement",
+    "running_balance": -606349.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -35636.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -35636.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e35",
+    "name": "Card D statement",
+    "running_balance": -641985.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -41534.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -41534.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e36",
+    "name": "Card D statement",
+    "running_balance": -683519.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -28997.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -28997.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e37",
+    "name": "Card D statement",
+    "running_balance": -712516.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -24735.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -24735.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e38",
+    "name": "Card D statement",
+    "running_balance": -737251.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -31187.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -31187.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e39",
+    "name": "Card D statement",
+    "running_balance": -768438.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -35558.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -35558.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e40",
+    "name": "Card D statement",
+    "running_balance": -803996.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -6000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -6000.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e41",
+    "name": "Held loan payment",
+    "running_balance": -809996.0,
+    "source": "loan",
+    "source_id": "accounts#14",
+    "to_account": {
+     "account_id": "accounts#14",
+     "account_name": "Held loan",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": 3028.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": 3028.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e42",
+    "name": "Txn 1852",
+    "running_balance": -806968.0,
+    "source": "transaction",
+    "source_id": "transactions#1853",
+    "to_account": null,
+    "type": "credit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -870.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -870.0,
+    "currency": "PHP",
+    "date": "2026-11-17",
+    "estimated": true,
+    "event_id": "e43",
+    "name": "Dollar subscription",
+    "original_amount": 15.0,
+    "original_currency": "USD",
+    "rate": 58.0,
+    "rate_as_of": "2026-11-01",
+    "rate_stale": false,
+    "running_balance": -807838.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#18",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -309.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -309.0,
+    "currency": "PHP",
+    "date": "2026-11-18",
+    "event_id": "e44",
+    "name": "Txn 353",
+    "running_balance": -808147.0,
+    "source": "transaction",
+    "source_id": "transactions#354",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -1000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -1000.0,
+    "currency": "PHP",
+    "date": "2026-11-19",
+    "event_id": "e45",
+    "name": "Planned card payment",
+    "running_balance": -809147.0,
+    "source": "transaction",
+    "source_id": "transactions#2941",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "transfer"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -5800.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#13",
+      "account_name": "Dollar bank",
+      "amount": 100.0,
+      "currency": "USD"
+     }
+    ],
+    "amount": -5800.0,
+    "currency": "PHP",
+    "date": "2026-11-20",
+    "event_id": "e46",
+    "name": "Buy dollars",
+    "running_balance": -814947.0,
+    "source": "transaction",
+    "source_id": "transactions#2939",
+    "to_account": null,
+    "type": "transfer"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -1000.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#5",
+      "account_name": "Travel fund",
+      "amount": 1000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -1000.0,
+    "currency": "PHP",
+    "date": "2026-11-21",
+    "event_id": "e47",
+    "name": "Monthly saving",
+    "running_balance": -815947.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#24",
+    "to_account": null,
+    "type": "transfer"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -58194.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -58194.0,
+    "currency": "PHP",
+    "date": "2026-11-23",
+    "event_id": "e48",
+    "name": "Card D statement",
+    "running_balance": -874141.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -2050.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -2050.0,
+    "currency": "PHP",
+    "date": "2026-11-26",
+    "event_id": "e49",
+    "name": "Bill 7",
+    "running_balance": -876191.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#8",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -3244.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -3244.0,
+    "currency": "PHP",
+    "date": "2026-11-28",
+    "event_id": "e50",
+    "name": "Txn 1506",
+    "running_balance": -879435.0,
+    "source": "transaction",
+    "source_id": "transactions#1507",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -12000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -12000.0,
+    "currency": "PHP",
+    "date": "2026-11-30",
+    "event_id": "e51",
+    "name": "Car loan payment",
+    "running_balance": -891435.0,
+    "source": "loan",
+    "source_id": "accounts#12",
+    "to_account": {
+     "account_id": "accounts#12",
+     "account_name": "Car loan",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -700.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -700.0,
+    "currency": "PHP",
+    "date": "2026-12-04",
+    "event_id": "e52",
+    "name": "Water",
+    "running_balance": -892135.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#23",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -1000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -1000.0,
+    "currency": "PHP",
+    "date": "2026-12-05",
+    "event_id": "e53",
+    "name": "Bill 0",
+    "running_balance": -893135.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#1",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -27543.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -27543.0,
+    "currency": "PHP",
+    "date": "2026-12-06",
+    "event_id": "e54",
+    "name": "Card A statement",
+    "running_balance": -920678.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -10000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -10000.0,
+    "currency": "PHP",
+    "date": "2026-12-08",
+    "event_id": "e55",
+    "name": "Held loan payment",
+    "running_balance": -930678.0,
+    "source": "loan",
+    "source_id": "accounts#14",
+    "to_account": {
+     "account_id": "accounts#14",
+     "account_name": "Held loan",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -4119.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -4119.0,
+    "currency": "PHP",
+    "date": "2026-12-10",
+    "event_id": "e56",
+    "name": "Txn 2480",
+    "running_balance": -934797.0,
+    "source": "transaction",
+    "source_id": "transactions#2481",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -3013.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -3013.0,
+    "currency": "PHP",
+    "date": "2026-12-12",
+    "event_id": "e57",
+    "name": "Txn 1073",
+    "running_balance": -937810.0,
+    "source": "transaction",
+    "source_id": "transactions#1074",
+    "to_account": null,
+    "type": "debit"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -870.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -870.0,
+    "currency": "PHP",
+    "date": "2026-12-17",
+    "estimated": true,
+    "event_id": "e58",
+    "name": "Dollar subscription",
+    "original_amount": 15.0,
+    "original_currency": "USD",
+    "rate": 58.0,
+    "rate_as_of": "2026-11-01",
+    "rate_stale": false,
+    "running_balance": -938680.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#18",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -1000.0,
+      "currency": "PHP"
+     },
+     {
+      "account_id": "accounts#5",
+      "account_name": "Travel fund",
+      "amount": 1000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -1000.0,
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "event_id": "e59",
+    "name": "Monthly saving",
+    "running_balance": -939680.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#24",
+    "to_account": null,
+    "type": "transfer"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -46081.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -46081.0,
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "event_id": "e60",
+    "name": "Card D statement",
+    "running_balance": -985761.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -2050.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -2050.0,
+    "currency": "PHP",
+    "date": "2026-12-26",
+    "event_id": "e61",
+    "name": "Bill 7",
+    "running_balance": -987811.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#8",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -12000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -12000.0,
+    "currency": "PHP",
+    "date": "2026-12-30",
+    "event_id": "e62",
+    "name": "Car loan payment",
+    "running_balance": -999811.0,
+    "source": "loan",
+    "source_id": "accounts#12",
+    "to_account": {
+     "account_id": "accounts#12",
+     "account_name": "Car loan",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -700.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -700.0,
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "event_id": "e63",
+    "name": "Water",
+    "running_balance": -1000511.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#23",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -35818.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -35818.0,
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "estimated": true,
+    "event_id": "e64",
+    "name": "Card A statement",
+    "original_amount": 20.0,
+    "original_currency": "USD",
+    "rate": 58.0,
+    "rate_as_of": "2026-11-01",
+    "rate_stale": false,
+    "running_balance": -1036329.0,
+    "source": "statement",
+    "source_id": "accounts#8",
+    "to_account": {
+     "account_id": "accounts#8",
+     "account_name": "Card A",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -1000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -1000.0,
+    "currency": "PHP",
+    "date": "2027-01-05",
+    "event_id": "e65",
+    "name": "Bill 0",
+    "running_balance": -1037329.0,
+    "source": "budget_entry",
+    "source_id": "budget_entries#1",
+    "to_account": null,
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -10000.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -10000.0,
+    "currency": "PHP",
+    "date": "2027-01-08",
+    "event_id": "e66",
+    "name": "Held loan payment",
+    "running_balance": -1047329.0,
+    "source": "loan",
+    "source_id": "accounts#14",
+    "to_account": {
+     "account_id": "accounts#14",
+     "account_name": "Held loan",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   }
+  ],
+  "fx": {
+   "rates": [
+    {
+     "as_of": "2026-11-01",
+     "base": "USD",
+     "quote": "PHP",
+     "rate": 58.0,
+     "source": "test",
+     "stale": false
+    }
+   ],
+   "unconverted_count": 2
+  },
+  "lowest_balance": -1047329.0,
+  "opening_balance": 150000.0,
+  "overflow_moves": [],
+  "shortfall": true,
+  "shortfalls": [
+   {
+    "balance_after": -13157.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -35751.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -70519.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -118264.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -150500.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -199452.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -234046.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -253992.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -311010.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -360261.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -388899.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -435672.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -463967.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -480703.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -511113.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -524543.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -542012.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -550939.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -606349.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -641985.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -683519.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -712516.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -737251.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -768438.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -803996.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -809996.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Held loan payment"
+   },
+   {
+    "balance_after": -806968.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Txn 1852"
+   },
+   {
+    "balance_after": -807838.0,
+    "currency": "PHP",
+    "date": "2026-11-17",
+    "name": "Dollar subscription"
+   },
+   {
+    "balance_after": -808147.0,
+    "currency": "PHP",
+    "date": "2026-11-18",
+    "name": "Txn 353"
+   },
+   {
+    "balance_after": -809147.0,
+    "currency": "PHP",
+    "date": "2026-11-19",
+    "name": "Planned card payment"
+   },
+   {
+    "balance_after": -814947.0,
+    "currency": "PHP",
+    "date": "2026-11-20",
+    "name": "Buy dollars"
+   },
+   {
+    "balance_after": -815947.0,
+    "currency": "PHP",
+    "date": "2026-11-21",
+    "name": "Monthly saving"
+   },
+   {
+    "balance_after": -874141.0,
+    "currency": "PHP",
+    "date": "2026-11-23",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -876191.0,
+    "currency": "PHP",
+    "date": "2026-11-26",
+    "name": "Bill 7"
+   },
+   {
+    "balance_after": -879435.0,
+    "currency": "PHP",
+    "date": "2026-11-28",
+    "name": "Txn 1506"
+   },
+   {
+    "balance_after": -891435.0,
+    "currency": "PHP",
+    "date": "2026-11-30",
+    "name": "Car loan payment"
+   },
+   {
+    "balance_after": -892135.0,
+    "currency": "PHP",
+    "date": "2026-12-04",
+    "name": "Water"
+   },
+   {
+    "balance_after": -893135.0,
+    "currency": "PHP",
+    "date": "2026-12-05",
+    "name": "Bill 0"
+   },
+   {
+    "balance_after": -920678.0,
+    "currency": "PHP",
+    "date": "2026-12-06",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -930678.0,
+    "currency": "PHP",
+    "date": "2026-12-08",
+    "name": "Held loan payment"
+   },
+   {
+    "balance_after": -934797.0,
+    "currency": "PHP",
+    "date": "2026-12-10",
+    "name": "Txn 2480"
+   },
+   {
+    "balance_after": -937810.0,
+    "currency": "PHP",
+    "date": "2026-12-12",
+    "name": "Txn 1073"
+   },
+   {
+    "balance_after": -938680.0,
+    "currency": "PHP",
+    "date": "2026-12-17",
+    "name": "Dollar subscription"
+   },
+   {
+    "balance_after": -939680.0,
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "name": "Monthly saving"
+   },
+   {
+    "balance_after": -985761.0,
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "name": "Card D statement"
+   },
+   {
+    "balance_after": -987811.0,
+    "currency": "PHP",
+    "date": "2026-12-26",
+    "name": "Bill 7"
+   },
+   {
+    "balance_after": -999811.0,
+    "currency": "PHP",
+    "date": "2026-12-30",
+    "name": "Car loan payment"
+   },
+   {
+    "balance_after": -1000511.0,
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "name": "Water"
+   },
+   {
+    "balance_after": -1036329.0,
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "name": "Card A statement"
+   },
+   {
+    "balance_after": -1037329.0,
+    "currency": "PHP",
+    "date": "2027-01-05",
+    "name": "Bill 0"
+   },
+   {
+    "balance_after": -1047329.0,
+    "currency": "PHP",
+    "date": "2027-01-08",
+    "name": "Held loan payment"
+   }
+  ],
+  "trough_date": "2027-01-08",
+  "unassigned_closing": 0.0,
+  "window_end": "2027-01-12",
+  "window_start": "2026-11-13"
+ },
+ "status": 200
+}

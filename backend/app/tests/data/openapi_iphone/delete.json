@@ -1,0 +1,132 @@
+{
+ "anonymous refused": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "editor editor on the owner's row": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ },
+ "editor own row": {
+  "after": {
+   "bank": 89000.0,
+   "editors": 404,
+   "mine": 404,
+   "private": 50000.0
+  },
+  "body": {
+   "message": "Transaction deleted successfully"
+  },
+  "status": 200
+ },
+ "household refused": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ },
+ "owner already gone": {
+  "after": {
+   "bank": 89000.0,
+   "editors": 404,
+   "mine": 404,
+   "private": 50000.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ },
+ "owner invalid id": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": [
+    {
+     "input": "abc",
+     "loc": [
+      "path",
+      "transaction_id"
+     ],
+     "msg": "Input should be a valid integer, unable to parse string as an integer",
+     "type": "int_parsing"
+    }
+   ]
+  },
+  "status": 422
+ },
+ "owner missing": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ },
+ "owner own row": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 404,
+   "private": 50000.0
+  },
+  "body": {
+   "message": "Transaction deleted successfully"
+  },
+  "status": 200
+ },
+ "stranger refused": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ },
+ "viewer refused": {
+  "after": {
+   "bank": 88925.0,
+   "editors": 200,
+   "mine": 200,
+   "private": 49750.0
+  },
+  "body": {
+   "detail": "Transaction not found"
+  },
+  "status": 404
+ }
+}

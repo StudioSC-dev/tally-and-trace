@@ -1,0 +1,127 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {
+     "Dining": {
+      "expenses": 15439.0,
+      "income": 74116.0
+     },
+     "Groceries": {
+      "expenses": 53167.0,
+      "income": 5600.0
+     },
+     "Health": {
+      "expenses": 50496.0,
+      "income": 9078.0
+     },
+     "Interest: Car loan": {
+      "expenses": 2200.0,
+      "income": 0
+     },
+     "Shopping": {
+      "expenses": 35712.0,
+      "income": 10104.0
+     },
+     "Subscriptions": {
+      "expenses": 46877.0,
+      "income": 4734.0
+     },
+     "Transfer fees": {
+      "expenses": 300.0,
+      "income": 0
+     },
+     "Transport": {
+      "expenses": 28014.0,
+      "income": 0
+     },
+     "Travel": {
+      "expenses": 55016.0,
+      "income": 14519.0
+     },
+     "Unallocated wallet spend": {
+      "expenses": -7392.0,
+      "income": 0
+     },
+     "Uncategorized": {
+      "expenses": 3321.0,
+      "income": 0
+     },
+     "Utilities": {
+      "expenses": 51210.0,
+      "income": 78553.0
+     }
+    },
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": -137656.0,
+    "total_expenses": 334360.0,
+    "total_income": 196704.0,
+    "transaction_count": 183
+   }
+  ],
+  "category_breakdown": {
+   "Dining": {
+    "expenses": 15439.0,
+    "income": 74116.0
+   },
+   "Groceries": {
+    "expenses": 53167.0,
+    "income": 5600.0
+   },
+   "Health": {
+    "expenses": 50496.0,
+    "income": 9078.0
+   },
+   "Interest: Car loan": {
+    "expenses": 2200.0,
+    "income": 0
+   },
+   "Shopping": {
+    "expenses": 35712.0,
+    "income": 10104.0
+   },
+   "Subscriptions": {
+    "expenses": 46877.0,
+    "income": 4734.0
+   },
+   "Transfer fees": {
+    "expenses": 300.0,
+    "income": 0
+   },
+   "Transport": {
+    "expenses": 28014.0,
+    "income": 0
+   },
+   "Travel": {
+    "expenses": 55016.0,
+    "income": 14519.0
+   },
+   "Unallocated wallet spend": {
+    "expenses": -7392.0,
+    "income": 0
+   },
+   "Uncategorized": {
+    "expenses": 3321.0,
+    "income": 0
+   },
+   "Utilities": {
+    "expenses": 51210.0,
+    "income": 78553.0
+   }
+  },
+  "household_private": [],
+  "period": {
+   "end_date": "2026-11-30T23:59:59",
+   "start_date": "2026-10-01T00:00:00"
+  },
+  "summary": {
+   "net_flow": -137656.0,
+   "total_expenses": 334360.0,
+   "total_income": 196704.0,
+   "transaction_count": 183
+  }
+ },
+ "status": 200
+}

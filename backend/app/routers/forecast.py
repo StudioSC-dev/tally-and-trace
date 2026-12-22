@@ -24,6 +24,7 @@ from app.core.context import RequestContext, request_context
 from app.core.database import get_db
 from app.core.tags import TAG_FILTER_HELP, filter_tag_id
 from app.models.user import User
+from app.schemas.forecast import ForecastTimeline
 from app.services import forecast as forecast_svc
 from app.services.fx import FxRates, get_fx
 
@@ -68,7 +69,7 @@ def get_upcoming(
             "fx": result["fx"]}
 
 
-@router.get("/timeline")
+@router.get("/timeline", responses={200: {"model": ForecastTimeline}})
 def get_timeline(
     days: int = Query(60, ge=1, le=365, description="Look-ahead window in days"),
     db: Session = Depends(get_db),

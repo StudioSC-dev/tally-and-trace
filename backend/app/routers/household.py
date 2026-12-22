@@ -35,6 +35,7 @@ from app.core.redaction import display_name, serialize_accounts, serialize_trans
 from app.core.time import manila_wall_now
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.schemas.iphone import HouseholdDashboard, HouseholdUpcoming
 from app.schemas.household import HouseholdMonthlyResponse, HouseholdViewOut
 from app.schemas.transaction import TransactionListResponse
 from app.services import household as household_svc
@@ -110,7 +111,8 @@ def household_transactions(
             "has_more": offset + len(rows) < total}
 
 
-@router.get("/{sharer_id}/upcoming", dependencies=[Depends(request_context)])
+@router.get("/{sharer_id}/upcoming", dependencies=[Depends(request_context)],
+            responses={200: {"model": HouseholdUpcoming}})
 def household_upcoming(
     sharer_id: int,
     days: int = Query(30, ge=1, le=365),
@@ -148,7 +150,7 @@ def household_monthly(
     return {"sharer": _sharer(db, sharer_id), "from": from_, "to": to, "months": months}
 
 
-@router.get("/{sharer_id}/dashboard")
+@router.get("/{sharer_id}/dashboard", responses={200: {"model": HouseholdDashboard}})
 def household_dashboard(
     sharer_id: int,
     ctx: RequestContext = Depends(request_context),

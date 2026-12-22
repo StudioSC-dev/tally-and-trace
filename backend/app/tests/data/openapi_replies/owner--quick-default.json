@@ -1,0 +1,38 @@
+{
+ "body": {
+  "max_tiles": 6,
+  "pinned": false,
+  "tiles": [
+   {
+    "account_id": "accounts#1",
+    "account_type": "checking",
+    "balance": 150000.0,
+    "currency": "PHP",
+    "name": "Joint bank",
+    "slot": "debit"
+   },
+   {
+    "account_id": "accounts#9",
+    "account_type": "credit",
+    "balance": 0.0,
+    "card": {
+     "amount_due": 566154.0,
+     "due_date": "2026-11-16",
+     "incomplete": false,
+     "overdue": true,
+     "unbilled": 28832.0
+    },
+    "credit": {
+     "available_now": -13406.8,
+     "complete": true,
+     "limit": 100000.0,
+     "shared_with": []
+    },
+    "currency": "PHP",
+    "name": "Card B",
+    "slot": "credit"
+   }
+  ]
+ },
+ "status": 200
+}

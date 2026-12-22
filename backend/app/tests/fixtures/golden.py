@@ -186,16 +186,18 @@ def _sort_at(node, path: Tuple[str, ...]):
         _sort_at(node[head], rest)
 
 
-def canonical(status: int, content: bytes, ids: IdBands) -> str:
-    """The text a golden file holds for one response."""
+def canonical(status: int, content: bytes, ids: IdBands, as_sent: bool = False) -> str:
+    """The text a golden file holds for one response. ``as_sent=True`` keeps every list
+    in the order the server sent it."""
     try:
         body = json.loads(content)
     except ValueError:
         body = {"<non-json>": content.decode("utf-8", "replace")}
     body = _blank_stamps(ids.relabel(body))
-    for path in UNORDERED:
-        _sort_at(body, path)
-    _sort_ties(body)
+    if not as_sent:
+        for path in UNORDERED:
+            _sort_at(body, path)
+        _sort_ties(body)
     return json.dumps({"status": status, "body": body}, indent=1, sort_keys=True,
                       ensure_ascii=False) + "\n"
 

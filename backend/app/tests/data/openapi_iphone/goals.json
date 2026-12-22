@@ -1,0 +1,45 @@
+{
+ "anonymous summary": {
+  "body": {
+   "detail": "Not authenticated"
+  },
+  "status": 401
+ },
+ "owner summary": {
+  "body": {
+   "goals": [
+    {
+     "current_amount": 10000.0,
+     "id": "allocations#3",
+     "name": "Holiday",
+     "progress_percentage": 11.11,
+     "target_amount": 90000.0,
+     "target_date": "2027-03-01T00:00:00"
+    },
+    {
+     "current_amount": 0.0,
+     "id": "allocations#4",
+     "name": "Someday",
+     "progress_percentage": 0,
+     "target_amount": null,
+     "target_date": null
+    }
+   ],
+   "total_current_amount": 10000.0,
+   "total_goals": 2,
+   "total_progress_percentage": 11.11,
+   "total_target_amount": 90000.0
+  },
+  "status": 200
+ },
+ "stranger summary": {
+  "body": {
+   "goals": [],
+   "total_current_amount": 0,
+   "total_goals": 0,
+   "total_progress_percentage": 0,
+   "total_target_amount": 0
+  },
+  "status": 200
+ }
+}

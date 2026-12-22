@@ -1,0 +1,135 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {
+     "Dining": {
+      "expenses": 632385.0,
+      "income": 174127.0
+     },
+     "Groceries": {
+      "expenses": 722814.0,
+      "income": 65192.0
+     },
+     "Health": {
+      "expenses": 674376.0,
+      "income": 124959.0
+     },
+     "Interest: Car loan": {
+      "expenses": 50600.0,
+      "income": 0
+     },
+     "Returned from wallets": {
+      "expenses": -52414.0,
+      "income": 0
+     },
+     "Shopping": {
+      "expenses": 605367.0,
+      "income": 107756.0
+     },
+     "Subscriptions": {
+      "expenses": 722599.0,
+      "income": 102307.0
+     },
+     "Transfer fees": {
+      "expenses": 300.0,
+      "income": 0
+     },
+     "Transport": {
+      "expenses": 671084.0,
+      "income": 101057.0
+     },
+     "Travel": {
+      "expenses": 677693.0,
+      "income": 96495.0
+     },
+     "Unallocated wallet spend": {
+      "expenses": -252121.0,
+      "income": 0
+     },
+     "Uncategorized": {
+      "expenses": 3321.0,
+      "income": 0
+     },
+     "Utilities": {
+      "expenses": 710945.0,
+      "income": 179745.0
+     }
+    },
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": -4215311.0,
+    "total_expenses": 5166949.0,
+    "total_income": 951638.0,
+    "transaction_count": 2809
+   }
+  ],
+  "category_breakdown": {
+   "Dining": {
+    "expenses": 632385.0,
+    "income": 174127.0
+   },
+   "Groceries": {
+    "expenses": 722814.0,
+    "income": 65192.0
+   },
+   "Health": {
+    "expenses": 674376.0,
+    "income": 124959.0
+   },
+   "Interest: Car loan": {
+    "expenses": 50600.0,
+    "income": 0
+   },
+   "Returned from wallets": {
+    "expenses": -52414.0,
+    "income": 0
+   },
+   "Shopping": {
+    "expenses": 605367.0,
+    "income": 107756.0
+   },
+   "Subscriptions": {
+    "expenses": 722599.0,
+    "income": 102307.0
+   },
+   "Transfer fees": {
+    "expenses": 300.0,
+    "income": 0
+   },
+   "Transport": {
+    "expenses": 671084.0,
+    "income": 101057.0
+   },
+   "Travel": {
+    "expenses": 677693.0,
+    "income": 96495.0
+   },
+   "Unallocated wallet spend": {
+    "expenses": -252121.0,
+    "income": 0
+   },
+   "Uncategorized": {
+    "expenses": 3321.0,
+    "income": 0
+   },
+   "Utilities": {
+    "expenses": 710945.0,
+    "income": 179745.0
+   }
+  },
+  "household_private": [],
+  "period": {
+   "end_date": null,
+   "start_date": null
+  },
+  "summary": {
+   "net_flow": -4215311.0,
+   "total_expenses": 5166949.0,
+   "total_income": 951638.0,
+   "transaction_count": 2809
+  }
+ },
+ "status": 200
+}
