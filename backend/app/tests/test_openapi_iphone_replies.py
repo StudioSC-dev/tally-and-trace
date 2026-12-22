@@ -393,7 +393,8 @@ DESCRIBED = {
     "statements": "AccountStatements", "loan-schedule": "LoanSchedule",
     "progress": "AllocationProgress", "goals": "GoalsSummary",
     "household-dashboard": "HouseholdDashboard", "household-upcoming": "HouseholdUpcoming",
-    "delete": "MessageReply", "logout": "MessageReply",
+    # The delete's is STU-965's: its own reply, or a repeat's short answer.
+    "delete": "TransactionDeleted|ChangeOutcome", "logout": "MessageReply",
 }
 
 
@@ -402,8 +403,11 @@ def test_iphone_replies_are_described():
     assert DESCRIBED.keys() == ROUTES.keys()
     for endpoint, name in DESCRIBED.items():
         method, path = ROUTES[endpoint]
-        schema = replies_spec._success_schema(spec, method, path)
-        assert schema == {"$ref": f"#/components/schemas/{name}"}, (method, path, schema)
+        schema = dict(replies_spec._success_schema(spec, method, path))
+        schema.pop("title", None)
+        refs = [{"$ref": f"#/components/schemas/{n}"} for n in name.split("|")]
+        expected = refs[0] if len(refs) == 1 else {"oneOf": refs}
+        assert schema == expected, (method, path, schema)
         assert replies_spec._loose_parts(spec, schema, name, set()) == [], (method, path)
         assert (method.upper(), path) not in replies_spec.UNDESCRIBED
 
