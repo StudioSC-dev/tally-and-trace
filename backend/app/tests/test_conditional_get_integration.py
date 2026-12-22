@@ -72,21 +72,22 @@ def test_the_opted_in_routes():
 
 def test_a_repeat_is_a_304_with_no_body(sw_client, sw):
     a = sw["a"]
-    first = get(sw_client, a, "/accounts/?is_active=true&limit=100")
-    assert first.status_code == 200
-    etag = first.headers["etag"]
-    assert etag.startswith('W/"')
-    assert first.headers["cache-control"] == "private, no-cache"
-    assert "Authorization" in first.headers["vary"]
-    again = get(sw_client, a, "/accounts/?is_active=true&limit=100", etag)
-    assert again.status_code == 304
-    assert again.content == b""
-    assert again.headers["etag"] == etag
-    # A proxy may weaken or strip the W/ prefix, or send a list.
-    for sent in (etag[2:], f'"other", {etag}'):
-        assert get(sw_client, a, "/accounts/?is_active=true&limit=100", sent).status_code == 304
-    assert get(sw_client, a, "/accounts/?is_active=true&limit=100", '"other"').status_code == 200
-    assert get(sw_client, a, "/accounts/?is_active=true&limit=100", "*").status_code == 200
+    for path in ("/accounts/?is_active=true&limit=100", "/dashboard/snapshot", "/dashboard/due"):
+        first = get(sw_client, a, path)
+        assert first.status_code == 200, path
+        etag = first.headers["etag"]
+        assert etag.startswith('W/"'), path
+        assert first.headers["cache-control"] == "private, no-cache", path
+        assert "Authorization" in first.headers["vary"], path
+        again = get(sw_client, a, path, etag)
+        assert again.status_code == 304, path
+        assert again.content == b"", path
+        assert again.headers["etag"] == etag, path
+        # A proxy may weaken or strip the W/ prefix, or send a list.
+        for sent in (etag[2:], f'"other", {etag}'):
+            assert get(sw_client, a, path, sent).status_code == 304, path
+        assert get(sw_client, a, path, '"other"').status_code == 200, path
+        assert get(sw_client, a, path, "*").status_code == 200, path
 
 
 def test_errors_carry_no_etag(sw_client, sw):

@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from app.core.record_dates import check_record_date
 from app.schemas.access import AccountRef, RecordPermissions
+from app.schemas.described import Nullable
 from app.models.transaction import TransactionType, RecurrenceFrequency
 from app.models.user import CurrencyType
 from app.schemas.tag import (
@@ -303,3 +304,48 @@ class DescriptionSuggestion(BaseModel):
 
 class DescriptionSuggestions(BaseModel):
     items: List[DescriptionSuggestion]
+
+
+# --- GET /transactions/summary/period (documentation only, schemas/described.py) ---------------
+
+
+class CategoryFigures(BaseModel):
+    income: float
+    expenses: float
+
+
+class PeriodBounds(BaseModel):
+    """The request's own bounds, echoed; a time has an offset only if the request's did."""
+    start_date: Nullable[str]
+    end_date: Nullable[str]
+
+
+class PeriodTotals(BaseModel):
+    total_income: float
+    total_expenses: float
+    net_flow: float
+    transaction_count: int
+
+
+class PeriodCurrency(PeriodTotals):
+    currency: str
+    moved_in: float
+    moved_out: float
+    category_breakdown: Dict[str, CategoryFigures]  # by category name
+
+
+class HouseholdPrivateSpend(BaseModel):
+    """Household debits paid from accounts outside the caller's scope."""
+    currency: str
+    total_expenses: float
+    transaction_count: int
+    category_breakdown: Dict[str, float]  # amount by category name
+
+
+class PeriodSummary(BaseModel):
+    """``summary`` and ``category_breakdown`` are the first currency's."""
+    period: PeriodBounds
+    summary: PeriodTotals
+    category_breakdown: Dict[str, CategoryFigures]
+    by_currency: List[PeriodCurrency]
+    household_private: List[HouseholdPrivateSpend]

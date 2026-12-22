@@ -1,17 +1,310 @@
 """Response models of the dashboard routes (routers/dashboard.py)."""
-from datetime import date
-from typing import Any, Dict, List, Literal, Optional
+from datetime import date as Day
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-from app.schemas.budget_entry import UpcomingOccurrences
+from app.schemas.account import AccountType
+from app.schemas.budget_entry import (
+    EntryKind,
+    InstallmentAutoPostState,
+    InstallmentBlockReason,
+    PlanKind,
+    Settlement,
+    UpcomingOccurrences,
+)
+from app.schemas.described import Described, Nullable, absent
+from app.schemas.forecast import EstimateLabels, FxBlock, LimitedEvent, OverflowMove
 from app.schemas.transaction import TransactionOut
 
-# A row of a list ``/dashboard/due`` shares with ``/dashboard/snapshot``: built by
-# the same services, in the same shape, and documented where they are built
-# (services/forecast.py, card_charges.py, card_credit.py, missed.py). Passed through
-# as the snapshot passes them.
-SnapshotRow = Dict[str, Any]
+# The rows ``/dashboard/snapshot`` and ``/dashboard/due`` share, built by the
+# services (forecast.py, card_charges.py, card_credit.py, missed.py). Both pass the
+# services' dicts through; these models only describe them (schemas/described.py).
+RowView = Literal["full", "shared_full"]
+
+
+class UpcomingItem(EstimateLabels):
+    """A full item of ``upcoming_this_month``. ``amount`` is unsigned, in
+    ``currency``; null when there is no rate for it."""
+    name: str
+    amount: Nullable[float]
+    due_date: Day
+    entry_type: str
+    source: str
+    source_id: Nullable[int]
+    household_occurrence: bool = absent()
+    currency: Nullable[str]
+    overdue: bool
+    original_date: Day = absent()
+    occurrence_date: Day = absent()  # a budget entry's scheduled day
+    loan_due_date: Day = absent()
+    # A budget entry's row only (``settlement`` a loan's too).
+    kind: Nullable[EntryKind] = None
+    plan_kind: Nullable[PlanKind] = None
+    settlement: Nullable[Settlement] = None
+    can_mark_paid: bool = absent()
+
+
+class Payable(EstimateLabels):
+    """A full cash outflow due, with the account it draws on."""
+    due_date: Day
+    name: str
+    amount: float
+    source: str
+    source_id: Nullable[int]
+    account_id: Nullable[int]
+    account_name: Nullable[str]
+    overflow_account_id: Nullable[int]
+    overflow_account_name: Nullable[str]
+    currency: str
+    overdue: bool
+    original_date: Day = absent()
+    occurrence_date: Day = absent()
+    loan_due_date: Day = absent()
+    statement_close: Day = absent()  # a card statement's row only
+    kind: Nullable[EntryKind] = None
+    plan_kind: Nullable[PlanKind] = None
+    settlement: Nullable[Settlement] = None
+    can_mark_paid: bool = absent()
+
+
+UpcomingRow = Union[UpcomingItem, LimitedEvent]
+PayableRow = Union[Payable, LimitedEvent]
+
+
+class CardCharge(EstimateLabels):
+    """A full upcoming charge on a card."""
+    view: RowView
+    date: Day
+    original_date: Nullable[Day]
+    overdue: bool
+    occurrence_date: Nullable[Day]
+    name: str
+    kind: str
+    plan_kind: Nullable[PlanKind]
+    source: str
+    source_id: int
+    recurring: bool
+    amount: Nullable[float]
+    currency: Nullable[str]
+    can_mark_paid: bool
+
+
+class LimitedCharge(BaseModel):
+    """A charge the caller sees Limited: no amount, kind or record id."""
+    view: Literal["limited"]
+    public_id: str
+    date: Day
+    original_date: Nullable[Day]
+    overdue: bool
+    display_name: str
+
+
+CardChargeRow = Annotated[Union[CardCharge, LimitedCharge], Field(discriminator="view")]
+
+
+class CardMissed(BaseModel):
+    """A card's subscription or bill with occurrences no posted row records."""
+    entry_id: int
+    name: str
+    kind: EntryKind
+    plan_kind: Nullable[PlanKind]
+    count: int
+    due_count: int
+    oldest: Day
+    unlinked_count: int
+    oldest_unlinked: Nullable[Day]
+    pending_transaction_ids: List[int]
+    oldest_effective: Nullable[Day]
+    can_mark_paid: bool
+
+
+class CreditOpening(BaseModel):
+    balance_owed: float
+    pending_total: float
+    installment_hold: float
+    missed_total: float
+
+
+class CreditMissed(BaseModel):
+    entry_id: int
+    name: str
+    kind: str
+    count: int
+    total: Nullable[float]
+
+
+class PlannedPayment(BaseModel):
+    date: Day
+    amount: float
+    counted: bool
+    reason: Nullable[Literal["before_today", "after_window"]]
+
+
+class CreditCheck(BaseModel):
+    """The available credit after one upcoming charge."""
+    source: str
+    source_id: int
+    date: Day
+    occurrence_date: Nullable[Day]
+    kind: str
+    amount: Nullable[float]
+    available_after: Nullable[float]
+    available_after_without_planned: Nullable[float]
+    status: Literal["installment", "unchecked", "at_risk", "ok_with_planned", "ok",
+                    "incomplete"]
+    relies_on_planned: Nullable[Day]
+
+
+class CreditRate(BaseModel):
+    base: str
+    quote: str
+    rate: float
+    buffered_rate: float
+    as_of: Day
+    stale: bool
+
+
+class SharedLimitCard(BaseModel):
+    account_id: int
+    name: str
+
+
+class CardCredit(BaseModel):
+    """Available credit on a card the caller manages."""
+    account_id: int
+    currency: str
+    limit: float
+    as_of: Day
+    available_now: float
+    available_with_planned: float
+    planned_charges_total: float
+    planned_by: Nullable[Day]
+    complete: bool
+    uncounted_shared: int
+    unknown_count: int
+    opening: CreditOpening
+    missed: List[CreditMissed]
+    planned_payments: List[PlannedPayment]
+    checks: List[CreditCheck]
+    fx: List[CreditRate]
+    fx_buffer_pct: int
+    shared_with: List[SharedLimitCard]
+
+
+class CardCharges(BaseModel):
+    """One card's upcoming charges and missed entries."""
+    account_id: int
+    account_name: str
+    currency: str
+    statement_cycle: bool
+    missed: List[CardMissed]
+    charges: List[CardChargeRow]
+    credit: CardCredit = absent()  # only for a card the caller manages with a limit
+
+
+class CardStatementDue(BaseModel):
+    account_id: int
+    name: str
+    currency: str
+    close_date: Day
+    due_date: Day
+    clear_through: float
+    statement_count: int
+    oldest_due: Day
+    overdue: bool
+    incomplete: bool
+    unposted_installments: int
+    unposted_postable: int
+
+
+class MissedEntry(BaseModel):
+    """A recurring entry outside the cards' lists with missed occurrences."""
+    view: RowView
+    entry_id: int
+    name: str
+    entry_type: str
+    kind: Nullable[EntryKind]
+    plan_kind: Nullable[PlanKind]
+    is_transfer: bool
+    capped: bool
+    account_name: Nullable[str]
+    count: int
+    oldest: Day
+    oldest_effective: Day
+    unlinked_count: int
+    oldest_unlinked: Nullable[Day]
+    pending_transaction_ids: List[int]
+    can_mark_paid: bool
+    # A card installment's row only.
+    auto_post: InstallmentAutoPostState = absent()
+    block_reason: Nullable[InstallmentBlockReason] = None
+    can_review: bool = absent()
+
+
+class CleanReview(BaseModel):
+    """What a batch review sends back; ``entry_version`` verbatim."""
+    entry_version: Nullable[str]
+    review_token: str
+
+
+class InstallmentToReview(BaseModel):
+    entry_id: int
+    name: str
+    account_name: Nullable[str]
+    missed_count: int
+    clean_review: Nullable[CleanReview]
+
+
+class InstallmentDue(BaseModel):
+    """A reviewed card installment with months due."""
+    entry_id: int
+    name: str
+    account_name: Nullable[str]
+    due_count: int
+    postable_count: int
+    due_today_count: int
+    oldest: Day
+    state: InstallmentAutoPostState
+    block_reason: Nullable[InstallmentBlockReason]
+    can_post: bool
+    can_review: bool
+
+
+class AutopayDueFields(BaseModel):
+    source_id: int
+    name: str
+    account_name: Nullable[str]
+    due_count: int
+    postable_count: int
+    oldest: Day
+    state: InstallmentAutoPostState
+    block_reason: Nullable[str]
+
+
+class AutopayDueEntry(AutopayDueFields):
+    """A cash entry on autopay."""
+    source: Literal["budget_entry"]
+
+
+class BlockingPayment(BaseModel):
+    """The planned payment holding a loan's autopay back."""
+    id: int
+    description: str
+    amount: float
+    currency: Nullable[str]
+    date: Day
+    source_account_name: str
+    others: int
+
+
+class AutopayDueLoan(AutopayDueFields):
+    source: Literal["loan"]
+    blocking_payment: Nullable[BlockingPayment]
+
+
+AutopayDueRow = Annotated[
+    Union[AutopayDueEntry, AutopayDueLoan], Field(discriminator="source")]
 
 
 class UnpostedPage(BaseModel):
@@ -47,14 +340,14 @@ class DashboardDue(BaseModel):
     request's.
     """
     today: str
-    payables: List[SnapshotRow]
-    upcoming_this_month: List[SnapshotRow]
-    card_charges: List[SnapshotRow]
-    missed: List[SnapshotRow]
-    card_statements_due: List[SnapshotRow]
-    installment_review: List[SnapshotRow]
-    installment_auto_post: List[SnapshotRow]
-    autopay_due: List[SnapshotRow]
+    payables: List[Annotated[Dict[str, Any], Described(PayableRow)]]
+    upcoming_this_month: List[Annotated[Dict[str, Any], Described(UpcomingRow)]]
+    card_charges: List[Annotated[Dict[str, Any], Described(CardCharges)]]
+    missed: List[Annotated[Dict[str, Any], Described(MissedEntry)]]
+    card_statements_due: List[Annotated[Dict[str, Any], Described(CardStatementDue)]]
+    installment_review: List[Annotated[Dict[str, Any], Described(InstallmentToReview)]]
+    installment_auto_post: List[Annotated[Dict[str, Any], Described(InstallmentDue)]]
+    autopay_due: List[Annotated[Dict[str, Any], Described(AutopayDueRow)]]
     auto_post_scheduled: bool
     linked_pending: List[TransactionOut]
     upcoming_occurrences: UpcomingOccurrences
@@ -98,8 +391,8 @@ class DashboardComparison(BaseModel):
     The past figure is today's less every posted entry dated after the compared day and up
     to today (services/balance_comparison.py), so an opening balance, a balance edited by
     hand or a new share is on both dates and is not growth."""
-    today: date = Field(description="The Manila day the reply was worked out for")
-    compared_day: Optional[date] = Field(description=(
+    today: Day = Field(description="The Manila day the reply was worked out for")
+    compared_day: Optional[Day] = Field(description=(
         "The Manila day compared with: the later of the last day of the first month with a "
         "posted entry and today's date last year. Null when nothing is compared"))
     status: Literal["compared", "no_history", "first_month"] = Field(description=(
@@ -116,3 +409,171 @@ class DashboardComparison(BaseModel):
     headline: List[HeadlineCurrency] = Field(description=(
         "Today's figures as the snapshot shows them, read at the same moment as the "
         "comparison, so a client can tell whether the snapshot it holds is as old"))
+
+
+# --- GET /dashboard/snapshot -------------------------------------------------------------------
+
+
+class BalanceAccount(BaseModel):
+    id: int
+    name: str
+    balance: float
+    currency: str
+    # Absent for an account seen only through a Household tag.
+    is_spending_wallet: bool = absent()
+
+
+class BalanceCurrency(BaseModel):
+    currency: str
+    total: float
+    available_cash: float
+    liquidity: float
+
+
+class Balances(BaseModel):
+    total: float
+    by_account: List[BalanceAccount]
+    by_currency: List[BalanceCurrency]
+
+
+class MonthlyCurrency(BaseModel):
+    currency: str
+    monthly_income: float
+    monthly_expenses: float
+    moved_in: float
+    moved_out: float
+    monthly_disposable: float
+
+
+class MonthlySummary(BaseModel):
+    monthly_income: float
+    monthly_expenses: float
+    monthly_disposable: float
+    by_currency: List[MonthlyCurrency]
+
+
+class ClosingAccount(BaseModel):
+    account_id: int
+    account_name: Nullable[str]
+    closing_balance: float
+    currency: str
+
+
+class Closings(BaseModel):
+    by_account: List[ClosingAccount]
+    unassigned_closing: float
+    overflow_moves: List[OverflowMove]
+
+
+class CurrencyClosings(Closings):
+    currency: str
+
+
+class AccountClosings(Closings):
+    """One month's closing balances; ``period_start`` and ``period_end`` have no offset."""
+    period_label: str
+    period_start: str
+    period_end: str
+    by_currency: List[CurrencyClosings]
+
+
+class PeriodFigures(Closings):
+    opening_balance: float
+    income: float
+    expenses: float
+    unposted_expenses: float
+    statement_payables: float
+    net: float
+    closing_balance: float
+
+
+class CashflowCurrency(PeriodFigures):
+    currency: str
+    moved_in: float
+    moved_out: float
+    loan_payables: float
+
+
+class CashflowPeriod(PeriodFigures):
+    period_label: str
+    period_start: str
+    period_end: str
+    by_currency: List[CashflowCurrency]
+
+
+class GoalProgress(BaseModel):
+    id: int
+    name: str
+    target_amount: Nullable[float]
+    current_amount: float
+    progress_pct: float
+    remaining: float
+
+
+class WishlistNextUp(BaseModel):
+    id: int
+    name: str
+    cost: float
+    priority: str
+    affordable_by: Nullable[Day]
+    note: Nullable[str]
+    projection_status: str
+    projection_note: Nullable[str]
+
+
+class DashboardSnapshot(BaseModel):
+    """``GET /dashboard/snapshot``; the route's own docstring says what each list holds."""
+    balances: Balances
+    upcoming_this_month: List[UpcomingRow]
+    monthly_summary: MonthlySummary
+    forecast_next_3_months: List[CashflowPeriod]
+    goals_progress: List[GoalProgress]
+    wishlist_next_up: List[WishlistNextUp]
+    available_cash: float
+    account_closings: List[AccountClosings]
+    payables: List[PayableRow]
+    card_charges: List[CardCharges]
+    card_statements_due: List[CardStatementDue]
+    missed: List[MissedEntry]
+    installment_review: List[InstallmentToReview]
+    installment_auto_post: List[InstallmentDue]
+    autopay_due: List[AutopayDueRow]
+    auto_post_scheduled: bool
+    today: Day
+    currencies: List[str]
+    fx: FxBlock
+
+
+# --- GET and PUT /dashboard/quick-balances -----------------------------------------------------
+
+
+class TileCard(BaseModel):
+    amount_due: float
+    due_date: Nullable[Day]
+    overdue: bool
+    incomplete: bool
+    unbilled: Nullable[float]
+
+
+class TileCredit(BaseModel):
+    limit: float
+    available_now: float
+    complete: bool
+    shared_with: List[SharedLimitCard]
+
+
+class QuickTile(BaseModel):
+    account_id: int
+    name: str
+    account_type: AccountType
+    currency: str
+    balance: float
+    slot: Nullable[Literal["debit", "credit", "e_wallet"]]  # null for a pinned tile
+    card: TileCard = absent()  # a credit card the caller manages
+    credit: TileCredit = absent()  # ... that has a limit
+
+
+class QuickBalances(BaseModel):
+    pinned: bool
+    max_tiles: int
+    tiles: List[QuickTile]

@@ -1,0 +1,40 @@
+{
+ "body": {
+  "account": null,
+  "account_shortfalls": [],
+  "by_account": [],
+  "by_currency": [
+   {
+    "account_shortfalls": [],
+    "by_account": [],
+    "closing_balance": 0.0,
+    "currency": "PHP",
+    "events": [],
+    "lowest_balance": 0.0,
+    "opening_balance": 0.0,
+    "overflow_moves": [],
+    "shortfall": false,
+    "shortfalls": [],
+    "trough_date": null,
+    "unassigned_closing": 0.0
+   }
+  ],
+  "closing_balance": 0.0,
+  "currencies": [],
+  "events": [],
+  "fx": {
+   "rates": [],
+   "unconverted_count": 0
+  },
+  "lowest_balance": 0.0,
+  "opening_balance": 0.0,
+  "overflow_moves": [],
+  "shortfall": false,
+  "shortfalls": [],
+  "trough_date": null,
+  "unassigned_closing": 0.0,
+  "window_end": "2027-01-12",
+  "window_start": "2026-11-13"
+ },
+ "status": 200
+}

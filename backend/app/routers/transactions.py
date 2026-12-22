@@ -32,6 +32,7 @@ from app.core.tags import (
 from app.models.transaction import Transaction, TransactionType, pending_face, transfer_sides
 from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
+    PeriodSummary,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
 from app.core.redaction import (
@@ -2305,7 +2306,7 @@ def summarize_household_private(transactions, category_names: dict, category_own
             for currency in ordered_currencies(parts, default, keep_default=False)]
 
 
-@router.get("/summary/period")
+@router.get("/summary/period", responses={200: {"model": PeriodSummary}})
 def get_transaction_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),

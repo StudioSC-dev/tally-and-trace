@@ -157,7 +157,12 @@ async def root():
 # The session is opened inline rather than via `Depends(get_db)` because a
 # dependency that cannot connect raises before the handler runs, which would
 # surface as an opaque 500 instead of the explicit signal below.
-@app.api_route("/health", methods=["GET", "HEAD"])
+# One handler for both methods. FastAPI gives a route one operation id for all its
+# methods, so the two stacked decorators describe GET and HEAD each with its own id
+# (STU-967) and are never reached: the route below them is matched first.
+@app.get("/health", operation_id="health_check_health_get")
+@app.head("/health", operation_id="health_check_health_head")
+@app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 def health_check(response: Response):
     try:
         db = SessionLocal()

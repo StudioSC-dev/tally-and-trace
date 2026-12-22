@@ -1,0 +1,112 @@
+{
+ "body": {
+  "by_currency": [
+   {
+    "category_breakdown": {
+     "Dining": {
+      "expenses": 4859.0,
+      "income": 0
+     },
+     "Groceries": {
+      "expenses": 11643.0,
+      "income": 0
+     },
+     "Health": {
+      "expenses": 9384.0,
+      "income": 0
+     },
+     "Shopping": {
+      "expenses": 9415.0,
+      "income": 86.0
+     },
+     "Subscriptions": {
+      "expenses": 9968.0,
+      "income": 0
+     },
+     "Transfer fees": {
+      "expenses": 300.0,
+      "income": 0
+     },
+     "Transport": {
+      "expenses": 793.0,
+      "income": 0
+     },
+     "Travel": {
+      "expenses": 285.0,
+      "income": 3977.0
+     },
+     "Utilities": {
+      "expenses": 9572.0,
+      "income": 0
+     }
+    },
+    "currency": "PHP",
+    "moved_in": 0,
+    "moved_out": 0,
+    "net_flow": -52156.0,
+    "total_expenses": 56219.0,
+    "total_income": 4063.0,
+    "transaction_count": 28
+   }
+  ],
+  "category_breakdown": {
+   "Dining": {
+    "expenses": 4859.0,
+    "income": 0
+   },
+   "Groceries": {
+    "expenses": 11643.0,
+    "income": 0
+   },
+   "Health": {
+    "expenses": 9384.0,
+    "income": 0
+   },
+   "Shopping": {
+    "expenses": 9415.0,
+    "income": 86.0
+   },
+   "Subscriptions": {
+    "expenses": 9968.0,
+    "income": 0
+   },
+   "Transfer fees": {
+    "expenses": 300.0,
+    "income": 0
+   },
+   "Transport": {
+    "expenses": 793.0,
+    "income": 0
+   },
+   "Travel": {
+    "expenses": 285.0,
+    "income": 3977.0
+   },
+   "Utilities": {
+    "expenses": 9572.0,
+    "income": 0
+   }
+  },
+  "household_private": [
+   {
+    "category_breakdown": {
+     "Uncategorized": 321.0
+    },
+    "currency": "PHP",
+    "total_expenses": 321.0,
+    "transaction_count": 1
+   }
+  ],
+  "period": {
+   "end_date": "2026-11-30T23:59:59",
+   "start_date": "2026-10-01T00:00:00"
+  },
+  "summary": {
+   "net_flow": -52156.0,
+   "total_expenses": 56219.0,
+   "total_income": 4063.0,
+   "transaction_count": 29
+  }
+ },
+ "status": 200
+}

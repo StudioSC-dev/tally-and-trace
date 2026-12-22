@@ -1,0 +1,88 @@
+{
+ "body": {
+  "max_tiles": 6,
+  "pinned": true,
+  "tiles": [
+   {
+    "account_id": "accounts#12",
+    "account_type": "loan",
+    "balance": -420000.0,
+    "currency": "PHP",
+    "name": "Car loan",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#1",
+    "account_type": "checking",
+    "balance": 150000.0,
+    "currency": "PHP",
+    "name": "Joint bank",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#8",
+    "account_type": "credit",
+    "balance": 0.0,
+    "card": {
+     "amount_due": 518081.0,
+     "due_date": "2026-12-06",
+     "incomplete": false,
+     "overdue": true,
+     "unbilled": 1465.0
+    },
+    "credit": {
+     "available_now": 51635.0,
+     "complete": true,
+     "limit": 150000.0,
+     "shared_with": [
+      {
+       "account_id": "accounts#18",
+       "name": "Card E"
+      }
+     ]
+    },
+    "currency": "PHP",
+    "name": "Card A",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#9",
+    "account_type": "credit",
+    "balance": 0.0,
+    "card": {
+     "amount_due": 566154.0,
+     "due_date": "2026-11-16",
+     "incomplete": false,
+     "overdue": true,
+     "unbilled": 28832.0
+    },
+    "credit": {
+     "available_now": -13406.8,
+     "complete": true,
+     "limit": 100000.0,
+     "shared_with": []
+    },
+    "currency": "PHP",
+    "name": "Card B",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#7",
+    "account_type": "checking",
+    "balance": 2500.0,
+    "currency": "PHP",
+    "name": "E-wallet",
+    "slot": null
+   },
+   {
+    "account_id": "accounts#4",
+    "account_type": "savings",
+    "balance": 300000.0,
+    "currency": "PHP",
+    "name": "Emergency fund",
+    "slot": null
+   }
+  ]
+ },
+ "status": 200
+}
