@@ -182,6 +182,34 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await expect(tagFilter(page)).toHaveValue(String(TAG.id))
 })
 
+test('a position is waited for however long the page takes to load', async ({ page }) => {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await shortWindow(page)
+  await mockHousehold(page, household)
+  // After `mockHousehold`, which pins the date: this clock has to run.
+  await addRoutes(page, extraRoutes())
+  await page.goto('/transactions')
+  await settled(page)
+  const bottom = await maxScroll(page)
+  await scrollTo(page, bottom)
+  await goTab(page, 'Dashboard')
+  // The next day the list is another request, so Back has to load it, and it is slow to answer.
+  await page.clock.setSystemTime(new Date(HOUSEHOLD_NOW.getTime() + 24 * 60 * 60 * 1000))
+  let answer: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/v1/transactions/?*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goBack()
+  await expect(page.locator('main [aria-busy="true"]').first()).toBeVisible()
+  expect(await maxScroll(page), 'too short to restore yet').toBeLessThan(bottom)
+  await page.clock.fastForward(60_000)
+  answer()
+  await settled(page)
+  await expectTop(page, bottom)
+})
+
 test('new and shorter views use the available position', async ({ page }) => {
   await shortWindow(page)
   await open(page, '/transactions')
