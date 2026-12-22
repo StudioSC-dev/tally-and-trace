@@ -230,13 +230,12 @@ const NO_FILTERS: Partial<TransactionsSearch> = {
 export const Route = createFileRoute('/transactions')({
   component: TransactionsPage,
   validateSearch: readTransactions,
-  // A day or month the server cannot read (a year outside 1 to 9999) is dropped when the address is arrived at.
+  // A day or month the server cannot read (a year outside 0001 to 9999) is dropped when the address is arrived at; a
+  // dropped end of a custom range is left open, as a blank one is.
   beforeLoad: ({ search, cause }) => {
     if (cause !== 'enter') return
     const kept = withoutYearsOutside(search, ['month', 'start', 'end', 'first', 'through'], 1, 9999)
     if (!kept) return
-    // With neither end of the custom range left, the list is back to its period.
-    if (kept.start === undefined && kept.end === undefined && (search.start ?? search.end) !== undefined) delete kept.range
     throw redirect({ to: '/transactions', search: kept, replace: true })
   },
 })

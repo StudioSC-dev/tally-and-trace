@@ -659,6 +659,19 @@ test.describe('a date in the address the server would refuse falls back to its d
     await expect(from).toHaveValue('0202-03')
   })
 
+  test('a custom range keeps its blank ends', async ({ page }) => {
+    const listed = requestsTo(page, '/api/v1/transactions/')
+    await open(page, '/transactions?range=custom&start=10000-01-01&end=10000-01-01')
+    await openTransactionFilters(page)
+    await expect(page.getByLabel('Custom start date')).toHaveValue('')
+    await expect(page.getByLabel('Custom end date')).toHaveValue('')
+    expect([...query(page).keys()]).toEqual(['range'])
+    const sent = new URLSearchParams(listed[listed.length - 1])
+    expect(sent.has('start_date')).toBe(false)
+    // The To date view still ends today.
+    expect(sent.get('end_date')).toContain('2026-03-12')
+  })
+
   test('Transactions', async ({ page }) => {
     const listed = requestsTo(page, '/api/v1/transactions/')
     const scheduled = requestsTo(page, '/api/v1/transactions/scheduled')
@@ -668,8 +681,7 @@ test.describe('a date in the address the server would refuse falls back to its d
     expect(query(page).get('end')).toBe('2026-03-10')
     await page.goto('/transactions?range=custom&start=0000-01-01&end=10000-01-01')
     await settled(page)
-    await expect(periodLabel(page)).toContainText('March 2026')
-    expect([...query(page).keys()]).toEqual([])
+    expect([...query(page).keys()]).toEqual(['range'])
     await page.goto('/transactions?view=scheduled&first=2026-03-20&through=10000-01-01')
     await openTransactionFilters(page)
     await expect(page.getByTestId('scheduled-from')).toHaveValue('2026-03-20')
