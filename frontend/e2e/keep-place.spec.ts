@@ -182,6 +182,58 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await expect(tagFilter(page)).toHaveValue(String(TAG.id))
 })
 
+test('two visits to one view each keep their own position', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  await scrollTo(page, 150)
+  await goTab(page, 'Dashboard')
+  await goTab(page, 'Transactions')
+  await expectTop(page, 150)
+  await scrollTo(page, 300)
+  await goTab(page, 'Dashboard')
+  await page.goBack()
+  await settled(page)
+  await expectTop(page, 300)
+  await page.goBack()
+  await settled(page)
+  await page.goBack()
+  await settled(page)
+  expect(path(page)).toBe('/transactions')
+  await expectTop(page, 150)
+})
+
+test('two accounts each keep their own position', async ({ page }) => {
+  await shortWindow(page)
+  const rows = household.transactions.slice(0, 25)
+  await open(page, '/accounts', [
+    accountRoute(11),
+    accountRoute(12),
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({ items: rows, total: 25, has_more: false, skip: 0, limit: 25 })),
+  ])
+  const openAccount = async (id: number) => {
+    await page.getByTestId(`account-detail-link-${id}`).click()
+    await expect(page.getByTestId('account-detail-title')).toBeVisible()
+    await settled(page)
+  }
+  await openAccount(11)
+  await scrollTo(page, 150)
+  await goTab(page, 'Accounts')
+  await openAccount(12)
+  await expectTop(page, 0)
+  await scrollTo(page, 250)
+  await goTab(page, 'Accounts')
+  await page.goBack()
+  await settled(page)
+  expect(path(page)).toBe('/accounts/12')
+  await expectTop(page, 250)
+  await page.goBack()
+  await settled(page)
+  await page.goBack()
+  await settled(page)
+  expect(path(page)).toBe('/accounts/11')
+  await expectTop(page, 150)
+})
+
 test('a position is waited for however long the page takes to load', async ({ page }) => {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await shortWindow(page)
@@ -501,6 +553,8 @@ test('transaction date ranges survive a round trip', async ({ page }) => {
   await expect(periodLabel(page)).toContainText('March 2026')
 })
 
+// Restored choices drive the results, not only the controls: the request made after a reload is the chosen one.
+
 /** The query of every request made to one path, in order. */
 function requestsTo(page: Page, pathname: string): string[] {
   const sent: string[] = []
@@ -513,6 +567,72 @@ function requestsTo(page: Page, pathname: string): string[] {
   })
   return sent
 }
+
+/** The last query sent once a reload has settled. */
+async function sentOnReload(page: Page, sent: string[]): Promise<URLSearchParams> {
+  sent.length = 0
+  await page.reload()
+  await settled(page)
+  await expect.poll(() => sent.length).toBeGreaterThan(0)
+  return new URLSearchParams(sent[sent.length - 1])
+}
+
+test.describe('restored choices drive the requests', () => {
+  test('Transactions', async ({ page }) => {
+    const sent = requestsTo(page, '/api/v1/transactions/')
+    await open(page, '/transactions')
+    const plain = String(await sentOnReload(page, sent))
+    await search(page).fill('a')
+    await openTransactionFilters(page)
+    await chooseAccount(page.locator('main'), 'filter_accounts', 'BPI Payroll')
+    await page.getByRole('group', { name: 'Transaction types' }).getByRole('button', { name: 'Expense', exact: true }).click()
+    await page.getByTestId('transactions-filters').getByTestId('tag-filter').selectOption(String(TAG.id))
+    await settled(page)
+    const chosen = await sentOnReload(page, sent)
+    expect(chosen.get('search')).toBe('a')
+    expect(chosen.getAll('account_ids')).toEqual([String(ACCOUNT_ID)])
+    expect(chosen.getAll('transaction_types')).toEqual(['debit'])
+    expect(chosen.get('tag')).toBe(String(TAG.id))
+    await search(page).fill('')
+    await openTransactionFilters(page)
+    await page.getByRole('button', { name: /Reset/ }).first().click()
+    await settled(page)
+    expect(String(await sentOnReload(page, sent))).toBe(plain)
+  })
+
+  test('Scheduled', async ({ page }) => {
+    const sent = requestsTo(page, '/api/v1/transactions/scheduled')
+    await open(page, '/transactions?view=scheduled')
+    const plain = String(await sentOnReload(page, sent))
+    await openTransactionFilters(page)
+    await page.getByTestId('scheduled-from').fill('2026-03-20')
+    await page.getByTestId('scheduled-through').fill('2026-05-01')
+    await settled(page)
+    const chosen = await sentOnReload(page, sent)
+    expect(chosen.get('start_date')).toContain('2026-03-20')
+    expect(chosen.get('end_date')).toContain('2026-05-01')
+    await openTransactionFilters(page)
+    await page.getByTestId('scheduled-from').fill('')
+    await page.getByTestId('scheduled-through').fill('')
+    await settled(page)
+    expect(String(await sentOnReload(page, sent))).toBe(plain)
+  })
+
+  test('Household Monthly', async ({ page }) => {
+    const sent = requestsTo(page, `/api/v1/household/${OTHER_SHARER}/monthly`)
+    await open(page, `/accounts/household?sharer=${OTHER_SHARER}&tab=monthly`)
+    const plain = String(await sentOnReload(page, sent))
+    await page.getByTestId('household-monthly-from').fill('2025-11')
+    await page.getByTestId('household-monthly-to').fill('2026-02')
+    await settled(page)
+    const chosen = await sentOnReload(page, sent)
+    expect([chosen.get('from'), chosen.get('to')]).toEqual(['2025-11', '2026-02'])
+    await page.getByTestId('household-monthly-from').fill('2026-01')
+    await page.getByTestId('household-monthly-to').fill(new URLSearchParams(plain).get('to') ?? '')
+    await settled(page)
+    expect(String(await sentOnReload(page, sent))).toBe(plain)
+  })
+})
 
 test.describe('a date in the address the server would refuse falls back to its default, each on its own', () => {
   test('Household Monthly', async ({ page }) => {
@@ -589,9 +709,22 @@ test.describe('legacy links still open their views', () => {
   }
   test('an account page number', async ({ page }) => {
     await mockHousehold(page, household)
-    await addRoutes(page, [apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID))])
-    await page.goto(`/accounts/${ACCOUNT_ID}?page=1`)
+    const sample = household.transactions[0] as Transaction
+    const rows = Array.from({ length: 30 }, (_, i) => ({ ...sample, id: 9000 + i }))
+    await addRoutes(page, [
+      accountRoute(ACCOUNT_ID),
+      queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => {
+        const offset = Number(q.get('offset') ?? 0)
+        const limit = Number(q.get('limit') ?? 25)
+        return { items: rows.slice(offset, offset + limit), total: rows.length, has_more: offset + limit < rows.length, skip: offset, limit }
+      }),
+    ])
+    await page.goto(`/accounts/${ACCOUNT_ID}?page=2`)
     await expect(page.getByTestId('account-detail-title')).toBeVisible({ timeout: READY_MS })
+    const list = page.getByTestId('account-transactions')
+    await expect(list.locator('[data-transaction-id="9025"]')).toBeVisible()
+    await expect(list.locator('[data-transaction-id="9000"]')).toHaveCount(0)
+    expect(query(page).get('page')).toBe('2')
   })
   test('the Scheduled view', async ({ page }) => {
     await open(page, '/transactions?view=scheduled')
@@ -620,6 +753,8 @@ test.describe('legacy links still open their views', () => {
   }
 })
 
+const accountRoute = (id: number): ApiRoute => apiRoute('GET', `/accounts/${id}`, household.accounts.find((a) => a.id === id))
+
 function editable(): FullTransaction {
   const found = household.transactions.find((t): t is FullTransaction => t.view === 'full' && t.transaction_type === 'debit')
   if (!found) throw new Error('no debit in the household fixture')
@@ -639,8 +774,9 @@ test('unavailable edit links keep their existing fallback', async ({ page }) => 
   expect(query(page).get('view')).toBe('scheduled')
   await goTab(page, 'Dashboard')
   await page.goto('/transactions?edit=999999&from=dashboard')
-  await expect(editForm(page)).toHaveCount(0)
   await expect.poll(() => path(page)).toBe('/')
+  await expect(page.getByText('This transaction is no longer available.').first()).toBeVisible({ timeout: READY_MS })
+  await expect(editForm(page)).toHaveCount(0)
 })
 
 test('unknown value falls back', async ({ page }) => {
@@ -742,6 +878,28 @@ test.describe('sign-out clears places', () => {
       await expectDefaults(page)
     })
   }
+})
+
+test('an old history entry gives its choices but not its position after signing in again', async ({ page }) => {
+  await session(page)
+  await shortWindow(page)
+  await page.goto('/transactions?q=a&period=year')
+  await settled(page)
+  await scrollTo(page, 120)
+  const index = () => page.evaluate(() => (window.history.state as { __TSR_index: number }).__TSR_index)
+  const old = await index()
+  await goTab(page, 'Dashboard')
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }))
+  await signOut(page)
+  await signIn(page)
+  await scrollTo(page, 200)
+  await page.evaluate((delta) => window.history.go(delta), old - (await index()))
+  await expect.poll(() => path(page)).toBe('/transactions')
+  await settled(page)
+  expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true)
+  await expect(search(page)).toHaveValue('a')
+  await pressed(transactionsPeriod(page, 'Year'))
+  await expectTop(page, 0)
 })
 
 test('session expiry clears places', async ({ page }) => {
