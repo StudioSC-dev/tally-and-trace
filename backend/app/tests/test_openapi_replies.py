@@ -111,6 +111,12 @@ def _extend(client, db, world) -> None:
         "account_id": acc["bank1"], "amount": 321, "transaction_type": "debit",
         "transaction_date": _day(-1), "description": "Household groceries",
         "tag_ids": [household]})
+    # A pending debit with nothing written on it, on a bank and on a card the viewer
+    # sees Limited: their rows name it null.
+    for on in (acc["bank0"], acc["card_d"]):
+        post("/transactions/", {
+            "account_id": on, "amount": 75, "transaction_type": "debit",
+            "transaction_date": _day(-4), "is_posted": False})
     unreviewed = entry("Unreviewed installment", 800, _day(-40), acc["card_b"],
                        end_mode="after_occurrences", max_occurrences=6)
     db.expire_all()
@@ -156,7 +162,8 @@ def _requests(world, caller: str):
 
 
 def _settle(node):
-    """Blank the per-build bindings and order the lists built with no ORDER BY."""
+    """Blank the per-build bindings and order the lists built with no ORDER BY.
+    Every other list, timeline events included, keeps the server's order."""
     if isinstance(node, dict):
         out = {k: (golden.STAMPED if k in STAMPED and v is not None else _settle(v))
                for k, v in node.items()}
@@ -190,7 +197,7 @@ def replies(sw_client):
                 for name, method, path, body in _requests(world, key):
                     r = sw_client.request(method, f"{API}{path}", json=body,
                                           headers=callers[key].headers)
-                    text = golden.canonical(r.status_code, r.content, ids)
+                    text = golden.canonical(r.status_code, r.content, ids, ties=False)
                     text = json.dumps(_settle(json.loads(text)), indent=1, sort_keys=True,
                                       ensure_ascii=False) + "\n"
                     out[(key, name)] = (r.status_code, r.json(), text)
@@ -226,6 +233,22 @@ def test_main_replies_unchanged(replies):
         assert "blocking_payment" not in rows["Autopay rent"]
         assert rows["Short loan"]["blocking_payment"] is None
         assert rows["Held loan"]["blocking_payment"]["description"] == "Planned loan payment"
+
+
+@needs_db
+def test_a_swapped_pair_of_same_day_events_is_a_change(replies):
+    status, body, _ = replies[("owner", "timeline")]
+    ids = golden.IdBands([], {})  # the replies' ids are below every band: kept as sent
+    for events in (body["events"], body["by_currency"][0]["events"]):
+        first = next(i for i in range(len(events) - 1)
+                     if events[i]["date"] == events[i + 1]["date"])
+        swapped = list(events)
+        swapped[first:first + 2] = [events[first + 1], events[first]]
+
+        def text(rows):
+            return golden.canonical(status, json.dumps(rows).encode(), ids, ties=False)
+
+        assert text(events) != text(swapped)
 
 
 # --- the OpenAPI file ----------------------------------------------------------------------------
@@ -439,6 +462,17 @@ def test_real_replies_fit_for_every_role(replies):
     assert "shared_full" in seen["editor"]
     assert "limited" in seen["viewer"] and "limited" in seen["household"]
 
+    # A row nothing was written on: the Limited shapes carry the key, with null.
+    viewer = replies[("viewer", "snapshot")][1]
+    charges = [row for card in viewer["card_charges"] for row in card["charges"]]
+    for rows in (viewer["upcoming_this_month"], viewer["payables"], charges,
+                 replies[("viewer", "timeline")][1]["events"]):
+        undescribed = [row for row in rows
+                       if row.get("view") == "limited" and row.get("display_name", "-") is None]
+        assert undescribed, rows
+    for name in ("LimitedEvent", "LimitedTimelineEvent", "LimitedCharge"):
+        assert "display_name" in spec["components"]["schemas"][name]["required"]
+
     # A Limited shape names exactly what a Limited view shows; a new field there
     # would be new disclosure.
     models = spec["components"]["schemas"]
@@ -458,6 +492,19 @@ def test_real_replies_fit_for_every_role(replies):
 
 # --- AC3 and AC4 ---------------------------------------------------------------------------------
 
+def _says_nothing(spec: dict, schema: dict, seen: tuple = ()) -> bool:
+    """``_free_form``, looking through local references and composed schemas."""
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[1]
+        return name not in seen and _says_nothing(
+            spec, spec["components"]["schemas"][name], seen + (name,))
+    for key, any_of_them in (("anyOf", any), ("oneOf", any), ("allOf", all)):
+        if key in schema:  # one empty alternative takes anything; allOf narrows
+            return any_of_them(_says_nothing(spec, child, seen)
+                               for child in schema[key] if child.get("type") != "null")
+    return _free_form(schema)
+
+
 def _undescribed(spec: dict) -> set:
     """``{(METHOD, path)}`` whose success reply has no described body. A 204 (or 205)
     is described by having none; the generated 422 is not a success reply."""
@@ -470,7 +517,7 @@ def _undescribed(spec: dict) -> set:
                 continue
             content = response.get("content")
             described = described and bool(content) and not any(
-                _free_form(media.get("schema", {})) for media in content.values())
+                _says_nothing(spec, media.get("schema", {})) for media in content.values())
         if not described:
             out.add((method.upper(), path))
     return out
@@ -486,11 +533,15 @@ def test_no_new_undescribed_reply():
     path = f"{V1}/dashboard/snapshot"
     invalid = {"content": {"application/json": {"schema": {"$ref": "#/x"}}}}
 
+    schemas = {**spec["components"]["schemas"], "Empty": {}}
+
     def with_post(responses):
         item = {**spec["paths"][path], "post": {"responses": responses}}
-        return _undescribed({**spec, "paths": {**spec["paths"], path: item}}) - found
+        return _undescribed({**spec, "components": {**spec["components"], "schemas": schemas},
+                             "paths": {**spec["paths"], path: item}}) - found
 
-    for schema in ({}, {"type": "object", "additionalProperties": True, "title": "Response"}):
+    for schema in ({}, {"type": "object", "additionalProperties": True, "title": "Response"},
+                   {"$ref": "#/components/schemas/Empty"}, {"anyOf": [{}]}):
         assert with_post({"200": {"content": {"application/json": {"schema": schema}}},
                           "422": invalid}) == {("POST", path)}
     assert with_post({"422": invalid}) == {("POST", path)}

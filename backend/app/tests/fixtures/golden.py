@@ -186,8 +186,9 @@ def _sort_at(node, path: Tuple[str, ...]):
         _sort_at(node[head], rest)
 
 
-def canonical(status: int, content: bytes, ids: IdBands) -> str:
-    """The text a golden file holds for one response."""
+def canonical(status: int, content: bytes, ids: IdBands, ties: bool = True) -> str:
+    """The text a golden file holds for one response. ``ties=False`` compares rows on
+    the same date in the order the server sent them."""
     try:
         body = json.loads(content)
     except ValueError:
@@ -195,7 +196,8 @@ def canonical(status: int, content: bytes, ids: IdBands) -> str:
     body = _blank_stamps(ids.relabel(body))
     for path in UNORDERED:
         _sort_at(body, path)
-    _sort_ties(body)
+    if ties:
+        _sort_ties(body)
     return json.dumps({"status": status, "body": body}, indent=1, sort_keys=True,
                       ensure_ascii=False) + "\n"
 

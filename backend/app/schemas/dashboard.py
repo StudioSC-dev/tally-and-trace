@@ -20,8 +20,6 @@ from app.schemas.transaction import TransactionOut
 # The rows ``/dashboard/snapshot`` and ``/dashboard/due`` share, built by the
 # services (forecast.py, card_charges.py, card_credit.py, missed.py). Both pass the
 # services' dicts through; these models only describe them (schemas/described.py).
-RowView = Literal["full", "shared_full"]
-
 
 class UpcomingItem(EstimateLabels):
     """A full item of ``upcoming_this_month``. ``amount`` is unsigned, in
@@ -72,9 +70,7 @@ UpcomingRow = Union[UpcomingItem, LimitedEvent]
 PayableRow = Union[Payable, LimitedEvent]
 
 
-class CardCharge(EstimateLabels):
-    """A full upcoming charge on a card."""
-    view: RowView
+class CardChargeFields(EstimateLabels):
     date: Day
     original_date: Nullable[Day]
     overdue: bool
@@ -90,6 +86,16 @@ class CardCharge(EstimateLabels):
     can_mark_paid: bool
 
 
+class CardCharge(CardChargeFields):
+    """An upcoming charge on a card the caller reads in full."""
+    view: Literal["full"]
+
+
+class SharedFullCardCharge(CardChargeFields):
+    """An upcoming charge on a card the caller reads as shared_full."""
+    view: Literal["shared_full"]
+
+
 class LimitedCharge(BaseModel):
     """A charge the caller sees Limited: no amount, kind or record id."""
     view: Literal["limited"]
@@ -97,10 +103,11 @@ class LimitedCharge(BaseModel):
     date: Day
     original_date: Nullable[Day]
     overdue: bool
-    display_name: str
+    display_name: Nullable[str]  # null: nothing was written on the record
 
 
-CardChargeRow = Annotated[Union[CardCharge, LimitedCharge], Field(discriminator="view")]
+CardChargeRow = Annotated[
+    Union[CardCharge, SharedFullCardCharge, LimitedCharge], Field(discriminator="view")]
 
 
 class CardMissed(BaseModel):
@@ -218,9 +225,7 @@ class CardStatementDue(BaseModel):
     unposted_postable: int
 
 
-class MissedEntry(BaseModel):
-    """A recurring entry outside the cards' lists with missed occurrences."""
-    view: RowView
+class MissedFields(BaseModel):
     entry_id: int
     name: str
     entry_type: str
@@ -240,6 +245,21 @@ class MissedEntry(BaseModel):
     auto_post: InstallmentAutoPostState = absent()
     block_reason: Nullable[InstallmentBlockReason] = None
     can_review: bool = absent()
+
+
+class MissedEntry(MissedFields):
+    """A recurring entry outside the cards' lists with missed occurrences, on an
+    account the caller reads in full."""
+    view: Literal["full"]
+
+
+class SharedFullMissedEntry(MissedFields):
+    """The same, read as shared_full."""
+    view: Literal["shared_full"]
+
+
+MissedRow = Annotated[
+    Union[MissedEntry, SharedFullMissedEntry], Field(discriminator="view")]
 
 
 class CleanReview(BaseModel):
@@ -343,7 +363,7 @@ class DashboardDue(BaseModel):
     payables: List[Annotated[Dict[str, Any], Described(PayableRow)]]
     upcoming_this_month: List[Annotated[Dict[str, Any], Described(UpcomingRow)]]
     card_charges: List[Annotated[Dict[str, Any], Described(CardCharges)]]
-    missed: List[Annotated[Dict[str, Any], Described(MissedEntry)]]
+    missed: List[Annotated[Dict[str, Any], Described(MissedRow)]]
     card_statements_due: List[Annotated[Dict[str, Any], Described(CardStatementDue)]]
     installment_review: List[Annotated[Dict[str, Any], Described(InstallmentToReview)]]
     installment_auto_post: List[Annotated[Dict[str, Any], Described(InstallmentDue)]]
@@ -534,7 +554,7 @@ class DashboardSnapshot(BaseModel):
     payables: List[PayableRow]
     card_charges: List[CardCharges]
     card_statements_due: List[CardStatementDue]
-    missed: List[MissedEntry]
+    missed: List[MissedRow]
     installment_review: List[InstallmentToReview]
     installment_auto_post: List[InstallmentDue]
     autopay_due: List[AutopayDueRow]

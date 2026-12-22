@@ -9,7 +9,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 113236.0
+    "short_amount": 18075.0
    },
    {
     "account_id": "accounts#1",
@@ -18,7 +18,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 148872.0
+    "short_amount": 31505.0
    },
    {
     "account_id": "accounts#1",
@@ -27,7 +27,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 18000.0
+    "short_amount": 48974.0
    },
    {
     "account_id": "accounts#1",
@@ -36,7 +36,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 190406.0
+    "short_amount": 57901.0
    },
    {
     "account_id": "accounts#1",
@@ -45,7 +45,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 219403.0
+    "short_amount": 113311.0
    },
    {
     "account_id": "accounts#1",
@@ -54,7 +54,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 244138.0
+    "short_amount": 148947.0
    },
    {
     "account_id": "accounts#1",
@@ -63,7 +63,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 275325.0
+    "short_amount": 190481.0
    },
    {
     "account_id": "accounts#1",
@@ -72,7 +72,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 310883.0
+    "short_amount": 219478.0
    },
    {
     "account_id": "accounts#1",
@@ -81,7 +81,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 31430.0
+    "short_amount": 244213.0
    },
    {
     "account_id": "accounts#1",
@@ -90,7 +90,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 48899.0
+    "short_amount": 275400.0
    },
    {
     "account_id": "accounts#1",
@@ -99,7 +99,7 @@
     "date": "2026-11-13",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 57826.0
+    "short_amount": 310958.0
    },
    {
     "account_id": "accounts#1",
@@ -108,7 +108,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 325821.0
+    "short_amount": 325896.0
    },
    {
     "account_id": "accounts#1",
@@ -117,7 +117,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 358672.0
+    "short_amount": 358747.0
    },
    {
     "account_id": "accounts#1",
@@ -126,7 +126,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 382258.0
+    "short_amount": 382333.0
    },
    {
     "account_id": "accounts#1",
@@ -135,7 +135,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 399829.0
+    "short_amount": 399904.0
    },
    {
     "account_id": "accounts#1",
@@ -144,7 +144,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 429912.0
+    "short_amount": 429987.0
    },
    {
     "account_id": "accounts#1",
@@ -153,7 +153,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 456817.0
+    "short_amount": 456892.0
    },
    {
     "account_id": "accounts#1",
@@ -162,7 +162,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 479411.0
+    "short_amount": 479486.0
    },
    {
     "account_id": "accounts#1",
@@ -171,7 +171,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 514179.0
+    "short_amount": 514254.0
    },
    {
     "account_id": "accounts#1",
@@ -180,7 +180,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 561924.0
+    "short_amount": 561999.0
    },
    {
     "account_id": "accounts#1",
@@ -189,7 +189,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 594160.0
+    "short_amount": 594235.0
    },
    {
     "account_id": "accounts#1",
@@ -198,7 +198,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 643112.0
+    "short_amount": 643187.0
    },
    {
     "account_id": "accounts#1",
@@ -207,7 +207,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 677706.0
+    "short_amount": 677781.0
    },
    {
     "account_id": "accounts#1",
@@ -216,7 +216,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 697652.0
+    "short_amount": 697727.0
    },
    {
     "account_id": "accounts#1",
@@ -225,7 +225,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 754670.0
+    "short_amount": 754745.0
    },
    {
     "account_id": "accounts#1",
@@ -234,7 +234,7 @@
     "date": "2026-11-13",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 803921.0
+    "short_amount": 803996.0
    },
    {
     "account_id": "accounts#1",
@@ -243,7 +243,7 @@
     "date": "2026-11-13",
     "name": "Loan payment",
     "overflow_used": 0.0,
-    "short_amount": 809921.0
+    "short_amount": 809996.0
    },
    {
     "account_id": "accounts#1",
@@ -252,7 +252,7 @@
     "date": "2026-11-17",
     "name": "Dollar subscription",
     "overflow_used": 0.0,
-    "short_amount": 807763.0
+    "short_amount": 807838.0
    },
    {
     "account_id": "accounts#1",
@@ -261,7 +261,7 @@
     "date": "2026-11-18",
     "name": "Txn 353",
     "overflow_used": 0.0,
-    "short_amount": 808072.0
+    "short_amount": 808147.0
    },
    {
     "account_id": "accounts#1",
@@ -270,7 +270,7 @@
     "date": "2026-11-19",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 809072.0
+    "short_amount": 809147.0
    },
    {
     "account_id": "accounts#1",
@@ -279,7 +279,7 @@
     "date": "2026-11-20",
     "name": "Transfer",
     "overflow_used": 0.0,
-    "short_amount": 814872.0
+    "short_amount": 814947.0
    },
    {
     "account_id": "accounts#1",
@@ -288,7 +288,7 @@
     "date": "2026-11-21",
     "name": "Recurring transfer",
     "overflow_used": 0.0,
-    "short_amount": 815872.0
+    "short_amount": 815947.0
    },
    {
     "account_id": "accounts#1",
@@ -297,7 +297,7 @@
     "date": "2026-11-23",
     "name": "Card D statement",
     "overflow_used": 0.0,
-    "short_amount": 874066.0
+    "short_amount": 874141.0
    },
    {
     "account_id": "accounts#1",
@@ -306,7 +306,7 @@
     "date": "2026-11-26",
     "name": "Bill 7",
     "overflow_used": 0.0,
-    "short_amount": 876116.0
+    "short_amount": 876191.0
    },
    {
     "account_id": "accounts#1",
@@ -315,7 +315,7 @@
     "date": "2026-11-28",
     "name": "Txn 1506",
     "overflow_used": 0.0,
-    "short_amount": 879360.0
+    "short_amount": 879435.0
    },
    {
     "account_id": "accounts#1",
@@ -324,7 +324,7 @@
     "date": "2026-11-30",
     "name": "Loan payment",
     "overflow_used": 0.0,
-    "short_amount": 891360.0
+    "short_amount": 891435.0
    },
    {
     "account_id": "accounts#1",
@@ -333,7 +333,7 @@
     "date": "2026-12-04",
     "name": "Water",
     "overflow_used": 0.0,
-    "short_amount": 892060.0
+    "short_amount": 892135.0
    },
    {
     "account_id": "accounts#1",
@@ -342,7 +342,7 @@
     "date": "2026-12-05",
     "name": "Bill 0",
     "overflow_used": 0.0,
-    "short_amount": 893060.0
+    "short_amount": 893135.0
    },
    {
     "account_id": "accounts#1",
@@ -351,7 +351,7 @@
     "date": "2026-12-06",
     "name": "Card payment",
     "overflow_used": 0.0,
-    "short_amount": 920603.0
+    "short_amount": 920678.0
    },
    {
     "account_id": "accounts#1",
@@ -360,7 +360,7 @@
     "date": "2026-12-08",
     "name": "Loan payment",
     "overflow_used": 0.0,
-    "short_amount": 930603.0
+    "short_amount": 930678.0
    },
    {
     "account_id": "accounts#1",
@@ -369,7 +369,7 @@
     "date": "2026-12-10",
     "name": "Txn 2480",
     "overflow_used": 0.0,
-    "short_amount": 934722.0
+    "short_amount": 934797.0
    },
    {
     "account_id": "accounts#1",
@@ -378,7 +378,7 @@
     "date": "2026-12-12",
     "name": "Txn 1073",
     "overflow_used": 0.0,
-    "short_amount": 937735.0
+    "short_amount": 937810.0
    },
    {
     "account_id": "accounts#1",
@@ -387,16 +387,7 @@
     "date": "2026-12-17",
     "name": "Dollar subscription",
     "overflow_used": 0.0,
-    "short_amount": 938605.0
-   },
-   {
-    "account_id": "accounts#1",
-    "account_name": "Joint bank",
-    "currency": "PHP",
-    "date": "2026-12-21",
-    "name": "Card D statement",
-    "overflow_used": 0.0,
-    "short_amount": 985611.0
+    "short_amount": 938680.0
    },
    {
     "account_id": "accounts#1",
@@ -405,7 +396,16 @@
     "date": "2026-12-21",
     "name": "Recurring transfer",
     "overflow_used": 0.0,
-    "short_amount": 939605.0
+    "short_amount": 939680.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2026-12-21",
+    "name": "Card D statement",
+    "overflow_used": 0.0,
+    "short_amount": 985761.0
    },
    {
     "account_id": "accounts#1",
@@ -414,7 +414,7 @@
     "date": "2026-12-26",
     "name": "Bill 7",
     "overflow_used": 0.0,
-    "short_amount": 987661.0
+    "short_amount": 987811.0
    },
    {
     "account_id": "accounts#1",
@@ -423,16 +423,7 @@
     "date": "2026-12-30",
     "name": "Loan payment",
     "overflow_used": 0.0,
-    "short_amount": 999661.0
-   },
-   {
-    "account_id": "accounts#1",
-    "account_name": "Joint bank",
-    "currency": "PHP",
-    "date": "2027-01-04",
-    "name": "Card payment",
-    "overflow_used": 0.0,
-    "short_amount": 1036179.0
+    "short_amount": 999811.0
    },
    {
     "account_id": "accounts#1",
@@ -441,7 +432,16 @@
     "date": "2027-01-04",
     "name": "Water",
     "overflow_used": 0.0,
-    "short_amount": 1000361.0
+    "short_amount": 1000511.0
+   },
+   {
+    "account_id": "accounts#1",
+    "account_name": "Joint bank",
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "name": "Card payment",
+    "overflow_used": 0.0,
+    "short_amount": 1036329.0
    },
    {
     "account_id": "accounts#1",
@@ -450,7 +450,7 @@
     "date": "2027-01-05",
     "name": "Bill 0",
     "overflow_used": 0.0,
-    "short_amount": 1037179.0
+    "short_amount": 1037329.0
    },
    {
     "account_id": "accounts#1",
@@ -459,14 +459,14 @@
     "date": "2027-01-08",
     "name": "Loan payment",
     "overflow_used": 0.0,
-    "short_amount": 1047179.0
+    "short_amount": 1047329.0
    }
   ],
   "by_account": [
    {
     "account_id": "accounts#1",
     "account_name": "Joint bank",
-    "closing_balance": -1047179.0,
+    "closing_balance": -1047329.0,
     "currency": "PHP",
     "opening_balance": 150000.0
    }
@@ -481,7 +481,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 113236.0
+      "short_amount": 18075.0
      },
      {
       "account_id": "accounts#1",
@@ -490,7 +490,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 148872.0
+      "short_amount": 31505.0
      },
      {
       "account_id": "accounts#1",
@@ -499,7 +499,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 18000.0
+      "short_amount": 48974.0
      },
      {
       "account_id": "accounts#1",
@@ -508,7 +508,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 190406.0
+      "short_amount": 57901.0
      },
      {
       "account_id": "accounts#1",
@@ -517,7 +517,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 219403.0
+      "short_amount": 113311.0
      },
      {
       "account_id": "accounts#1",
@@ -526,7 +526,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 244138.0
+      "short_amount": 148947.0
      },
      {
       "account_id": "accounts#1",
@@ -535,7 +535,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 275325.0
+      "short_amount": 190481.0
      },
      {
       "account_id": "accounts#1",
@@ -544,7 +544,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 310883.0
+      "short_amount": 219478.0
      },
      {
       "account_id": "accounts#1",
@@ -553,7 +553,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 31430.0
+      "short_amount": 244213.0
      },
      {
       "account_id": "accounts#1",
@@ -562,7 +562,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 48899.0
+      "short_amount": 275400.0
      },
      {
       "account_id": "accounts#1",
@@ -571,7 +571,7 @@
       "date": "2026-11-13",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 57826.0
+      "short_amount": 310958.0
      },
      {
       "account_id": "accounts#1",
@@ -580,7 +580,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 325821.0
+      "short_amount": 325896.0
      },
      {
       "account_id": "accounts#1",
@@ -589,7 +589,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 358672.0
+      "short_amount": 358747.0
      },
      {
       "account_id": "accounts#1",
@@ -598,7 +598,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 382258.0
+      "short_amount": 382333.0
      },
      {
       "account_id": "accounts#1",
@@ -607,7 +607,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 399829.0
+      "short_amount": 399904.0
      },
      {
       "account_id": "accounts#1",
@@ -616,7 +616,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 429912.0
+      "short_amount": 429987.0
      },
      {
       "account_id": "accounts#1",
@@ -625,7 +625,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 456817.0
+      "short_amount": 456892.0
      },
      {
       "account_id": "accounts#1",
@@ -634,7 +634,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 479411.0
+      "short_amount": 479486.0
      },
      {
       "account_id": "accounts#1",
@@ -643,7 +643,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 514179.0
+      "short_amount": 514254.0
      },
      {
       "account_id": "accounts#1",
@@ -652,7 +652,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 561924.0
+      "short_amount": 561999.0
      },
      {
       "account_id": "accounts#1",
@@ -661,7 +661,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 594160.0
+      "short_amount": 594235.0
      },
      {
       "account_id": "accounts#1",
@@ -670,7 +670,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 643112.0
+      "short_amount": 643187.0
      },
      {
       "account_id": "accounts#1",
@@ -679,7 +679,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 677706.0
+      "short_amount": 677781.0
      },
      {
       "account_id": "accounts#1",
@@ -688,7 +688,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 697652.0
+      "short_amount": 697727.0
      },
      {
       "account_id": "accounts#1",
@@ -697,7 +697,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 754670.0
+      "short_amount": 754745.0
      },
      {
       "account_id": "accounts#1",
@@ -706,7 +706,7 @@
       "date": "2026-11-13",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 803921.0
+      "short_amount": 803996.0
      },
      {
       "account_id": "accounts#1",
@@ -715,7 +715,7 @@
       "date": "2026-11-13",
       "name": "Loan payment",
       "overflow_used": 0.0,
-      "short_amount": 809921.0
+      "short_amount": 809996.0
      },
      {
       "account_id": "accounts#1",
@@ -724,7 +724,7 @@
       "date": "2026-11-17",
       "name": "Dollar subscription",
       "overflow_used": 0.0,
-      "short_amount": 807763.0
+      "short_amount": 807838.0
      },
      {
       "account_id": "accounts#1",
@@ -733,7 +733,7 @@
       "date": "2026-11-18",
       "name": "Txn 353",
       "overflow_used": 0.0,
-      "short_amount": 808072.0
+      "short_amount": 808147.0
      },
      {
       "account_id": "accounts#1",
@@ -742,7 +742,7 @@
       "date": "2026-11-19",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 809072.0
+      "short_amount": 809147.0
      },
      {
       "account_id": "accounts#1",
@@ -751,7 +751,7 @@
       "date": "2026-11-20",
       "name": "Transfer",
       "overflow_used": 0.0,
-      "short_amount": 814872.0
+      "short_amount": 814947.0
      },
      {
       "account_id": "accounts#1",
@@ -760,7 +760,7 @@
       "date": "2026-11-21",
       "name": "Recurring transfer",
       "overflow_used": 0.0,
-      "short_amount": 815872.0
+      "short_amount": 815947.0
      },
      {
       "account_id": "accounts#1",
@@ -769,7 +769,7 @@
       "date": "2026-11-23",
       "name": "Card D statement",
       "overflow_used": 0.0,
-      "short_amount": 874066.0
+      "short_amount": 874141.0
      },
      {
       "account_id": "accounts#1",
@@ -778,7 +778,7 @@
       "date": "2026-11-26",
       "name": "Bill 7",
       "overflow_used": 0.0,
-      "short_amount": 876116.0
+      "short_amount": 876191.0
      },
      {
       "account_id": "accounts#1",
@@ -787,7 +787,7 @@
       "date": "2026-11-28",
       "name": "Txn 1506",
       "overflow_used": 0.0,
-      "short_amount": 879360.0
+      "short_amount": 879435.0
      },
      {
       "account_id": "accounts#1",
@@ -796,7 +796,7 @@
       "date": "2026-11-30",
       "name": "Loan payment",
       "overflow_used": 0.0,
-      "short_amount": 891360.0
+      "short_amount": 891435.0
      },
      {
       "account_id": "accounts#1",
@@ -805,7 +805,7 @@
       "date": "2026-12-04",
       "name": "Water",
       "overflow_used": 0.0,
-      "short_amount": 892060.0
+      "short_amount": 892135.0
      },
      {
       "account_id": "accounts#1",
@@ -814,7 +814,7 @@
       "date": "2026-12-05",
       "name": "Bill 0",
       "overflow_used": 0.0,
-      "short_amount": 893060.0
+      "short_amount": 893135.0
      },
      {
       "account_id": "accounts#1",
@@ -823,7 +823,7 @@
       "date": "2026-12-06",
       "name": "Card payment",
       "overflow_used": 0.0,
-      "short_amount": 920603.0
+      "short_amount": 920678.0
      },
      {
       "account_id": "accounts#1",
@@ -832,7 +832,7 @@
       "date": "2026-12-08",
       "name": "Loan payment",
       "overflow_used": 0.0,
-      "short_amount": 930603.0
+      "short_amount": 930678.0
      },
      {
       "account_id": "accounts#1",
@@ -841,7 +841,7 @@
       "date": "2026-12-10",
       "name": "Txn 2480",
       "overflow_used": 0.0,
-      "short_amount": 934722.0
+      "short_amount": 934797.0
      },
      {
       "account_id": "accounts#1",
@@ -850,7 +850,7 @@
       "date": "2026-12-12",
       "name": "Txn 1073",
       "overflow_used": 0.0,
-      "short_amount": 937735.0
+      "short_amount": 937810.0
      },
      {
       "account_id": "accounts#1",
@@ -859,16 +859,7 @@
       "date": "2026-12-17",
       "name": "Dollar subscription",
       "overflow_used": 0.0,
-      "short_amount": 938605.0
-     },
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "currency": "PHP",
-      "date": "2026-12-21",
-      "name": "Card D statement",
-      "overflow_used": 0.0,
-      "short_amount": 985611.0
+      "short_amount": 938680.0
      },
      {
       "account_id": "accounts#1",
@@ -877,7 +868,16 @@
       "date": "2026-12-21",
       "name": "Recurring transfer",
       "overflow_used": 0.0,
-      "short_amount": 939605.0
+      "short_amount": 939680.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2026-12-21",
+      "name": "Card D statement",
+      "overflow_used": 0.0,
+      "short_amount": 985761.0
      },
      {
       "account_id": "accounts#1",
@@ -886,7 +886,7 @@
       "date": "2026-12-26",
       "name": "Bill 7",
       "overflow_used": 0.0,
-      "short_amount": 987661.0
+      "short_amount": 987811.0
      },
      {
       "account_id": "accounts#1",
@@ -895,16 +895,7 @@
       "date": "2026-12-30",
       "name": "Loan payment",
       "overflow_used": 0.0,
-      "short_amount": 999661.0
-     },
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "currency": "PHP",
-      "date": "2027-01-04",
-      "name": "Card payment",
-      "overflow_used": 0.0,
-      "short_amount": 1036179.0
+      "short_amount": 999811.0
      },
      {
       "account_id": "accounts#1",
@@ -913,7 +904,16 @@
       "date": "2027-01-04",
       "name": "Water",
       "overflow_used": 0.0,
-      "short_amount": 1000361.0
+      "short_amount": 1000511.0
+     },
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "name": "Card payment",
+      "overflow_used": 0.0,
+      "short_amount": 1036329.0
      },
      {
       "account_id": "accounts#1",
@@ -922,7 +922,7 @@
       "date": "2027-01-05",
       "name": "Bill 0",
       "overflow_used": 0.0,
-      "short_amount": 1037179.0
+      "short_amount": 1037329.0
      },
      {
       "account_id": "accounts#1",
@@ -931,106 +931,21 @@
       "date": "2027-01-08",
       "name": "Loan payment",
       "overflow_used": 0.0,
-      "short_amount": 1047179.0
+      "short_amount": 1047329.0
      }
     ],
     "by_account": [
      {
       "account_id": "accounts#1",
       "account_name": "Joint bank",
-      "closing_balance": -1047179.0,
+      "closing_balance": -1047329.0,
       "currency": "PHP",
       "opening_balance": 150000.0
      }
     ],
-    "closing_balance": -1047179.0,
+    "closing_balance": -1047329.0,
     "currency": "PHP",
     "events": [
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -14938.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 14938.0,
-      "kind": "card_payment",
-      "original_date": "2025-09-02",
-      "overdue": true,
-      "public_id": "e25",
-      "running_balance": -325821.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -17571.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 17571.0,
-      "kind": "card_payment",
-      "original_date": "2025-12-03",
-      "overdue": true,
-      "public_id": "e28",
-      "running_balance": -399829.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -19946.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 19946.0,
-      "kind": "card_payment",
-      "original_date": "2026-09-02",
-      "overdue": true,
-      "public_id": "e37",
-      "running_balance": -697652.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -22594.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 22594.0,
-      "kind": "card_payment",
-      "original_date": "2026-03-05",
-      "overdue": true,
-      "public_id": "e31",
-      "running_balance": -479411.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -23586.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 23586.0,
-      "kind": "card_payment",
-      "original_date": "2025-11-03",
-      "overdue": true,
-      "public_id": "e27",
-      "running_balance": -382258.0,
-      "view": "limited"
-     },
      {
       "account": {
        "id": "accounts#1",
@@ -1046,40 +961,6 @@
       "overdue": true,
       "public_id": "e1",
       "running_balance": 149750.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -2519.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Txn 2769",
-      "face_amount": 2519.0,
-      "kind": "expense",
-      "original_date": "2025-08-12",
-      "overdue": true,
-      "public_id": "e8",
-      "running_balance": 133352.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -26905.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 26905.0,
-      "kind": "card_payment",
-      "original_date": "2026-02-02",
-      "overdue": true,
-      "public_id": "e30",
-      "running_balance": -456817.0,
       "view": "limited"
      },
      {
@@ -1104,108 +985,6 @@
        "id": "accounts#1",
        "name": "Joint bank"
       },
-      "cash_delta": -300.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Txn 2617",
-      "face_amount": 300.0,
-      "kind": "expense",
-      "original_date": "2025-06-28",
-      "overdue": true,
-      "public_id": "e7",
-      "running_balance": 135871.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -30083.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 30083.0,
-      "kind": "card_payment",
-      "original_date": "2026-01-02",
-      "overdue": true,
-      "public_id": "e29",
-      "running_balance": -429912.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -32236.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 32236.0,
-      "kind": "card_payment",
-      "original_date": "2026-06-02",
-      "overdue": true,
-      "public_id": "e34",
-      "running_balance": -594160.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -32851.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 32851.0,
-      "kind": "card_payment",
-      "original_date": "2025-10-03",
-      "overdue": true,
-      "public_id": "e26",
-      "running_balance": -358672.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -34594.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 34594.0,
-      "kind": "card_payment",
-      "original_date": "2026-08-03",
-      "overdue": true,
-      "public_id": "e36",
-      "running_balance": -677706.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -34768.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 34768.0,
-      "kind": "card_payment",
-      "original_date": "2026-04-06",
-      "overdue": true,
-      "public_id": "e32",
-      "running_balance": -514179.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
       "cash_delta": -4526.0,
       "currency": "PHP",
       "date": "2026-11-13",
@@ -1216,23 +995,6 @@
       "overdue": true,
       "public_id": "e3",
       "running_balance": 142499.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -47745.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 47745.0,
-      "kind": "card_payment",
-      "original_date": "2026-05-04",
-      "overdue": true,
-      "public_id": "e33",
-      "running_balance": -561924.0,
       "view": "limited"
      },
      {
@@ -1257,84 +1019,16 @@
        "id": "accounts#1",
        "name": "Joint bank"
       },
-      "cash_delta": -48952.0,
+      "cash_delta": -799.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 48952.0,
-      "kind": "card_payment",
-      "original_date": "2026-07-03",
-      "overdue": true,
-      "public_id": "e35",
-      "running_balance": -643112.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -49251.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 49251.0,
-      "kind": "card_payment",
-      "original_date": "2026-11-05",
-      "overdue": true,
-      "public_id": "e39",
-      "running_balance": -803921.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -500.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Pending linked charge",
-      "face_amount": 500.0,
+      "display_name": "Txn 2311",
+      "face_amount": 799.0,
       "kind": "expense",
-      "original_date": "2026-11-04",
+      "original_date": "2026-06-01",
       "overdue": true,
-      "public_id": "e9",
-      "running_balance": 132852.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -57018.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Card payment",
-      "face_amount": 57018.0,
-      "kind": "card_payment",
-      "original_date": "2026-10-05",
-      "overdue": true,
-      "public_id": "e38",
-      "running_balance": -754670.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -6000.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "display_name": "Loan payment",
-      "face_amount": 6000.0,
-      "kind": "loan_payment",
-      "original_date": "2026-11-08",
-      "overdue": true,
-      "public_id": "e40",
-      "running_balance": -809921.0,
+      "public_id": "e5",
+      "running_balance": 136902.0,
       "view": "limited"
      },
      {
@@ -1359,16 +1053,16 @@
        "id": "accounts#1",
        "name": "Joint bank"
       },
-      "cash_delta": -799.0,
+      "cash_delta": -300.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "display_name": "Txn 2311",
-      "face_amount": 799.0,
+      "display_name": "Txn 2617",
+      "face_amount": 300.0,
       "kind": "expense",
-      "original_date": "2026-06-01",
+      "original_date": "2025-06-28",
       "overdue": true,
-      "public_id": "e5",
-      "running_balance": 136902.0,
+      "public_id": "e7",
+      "running_balance": 135871.0,
       "view": "limited"
      },
      {
@@ -1376,137 +1070,51 @@
        "id": "accounts#1",
        "name": "Joint bank"
       },
-      "cash_delta": 3028.0,
+      "cash_delta": -2519.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "display_name": "Txn 1852",
-      "face_amount": 3028.0,
-      "kind": "income",
-      "original_date": "2026-08-01",
+      "display_name": "Txn 2769",
+      "face_amount": 2519.0,
+      "kind": "expense",
+      "original_date": "2025-08-12",
       "overdue": true,
-      "public_id": "e41",
-      "running_balance": -806893.0,
+      "public_id": "e8",
+      "running_balance": 133352.0,
       "view": "limited"
      },
      {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -13430.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -13430.0,
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -500.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e15",
-      "name": "Card D statement",
-      "running_balance": -31430.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
+      "display_name": "Pending linked charge",
+      "face_amount": 500.0,
+      "kind": "expense",
+      "original_date": "2026-11-04",
+      "overdue": true,
+      "public_id": "e9",
+      "running_balance": 132852.0,
+      "view": "limited"
      },
      {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -16736.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -16736.0,
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -75.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e13",
-      "name": "Card D statement",
-      "running_balance": 12410.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -17469.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -17469.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e16",
-      "name": "Card D statement",
-      "running_balance": -48899.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -24735.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -24735.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e22",
-      "name": "Card D statement",
-      "running_balance": -244138.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -28295.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -28295.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e12",
-      "name": "Card D statement",
-      "running_balance": 29146.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
+      "display_name": null,
+      "face_amount": 75.0,
+      "kind": "expense",
+      "original_date": "2026-11-09",
+      "overdue": true,
+      "public_id": "e10",
+      "running_balance": 132777.0,
+      "view": "limited"
      },
      {
       "accounts": [
@@ -1520,153 +1128,9 @@
       "amount": -28638.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e10",
+      "event_id": "e11",
       "name": "Card D statement",
-      "running_balance": 104214.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -28997.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -28997.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e21",
-      "name": "Card D statement",
-      "running_balance": -219403.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -30410.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -30410.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e14",
-      "name": "Card D statement",
-      "running_balance": -18000.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -31187.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -31187.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e23",
-      "name": "Card D statement",
-      "running_balance": -275325.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -35558.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -35558.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e24",
-      "name": "Card D statement",
-      "running_balance": -310883.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -35636.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -35636.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e19",
-      "name": "Card D statement",
-      "running_balance": -148872.0,
-      "source": "statement",
-      "source_id": "accounts#11",
-      "to_account": {
-       "account_id": "accounts#11",
-       "account_name": "Card D",
-       "currency": "PHP"
-      },
-      "type": "expense"
-     },
-     {
-      "accounts": [
-       {
-        "account_id": "accounts#1",
-        "account_name": "Joint bank",
-        "amount": -41534.0,
-        "currency": "PHP"
-       }
-      ],
-      "amount": -41534.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "event_id": "e20",
-      "name": "Card D statement",
-      "running_balance": -190406.0,
+      "running_balance": 104139.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -1688,9 +1152,9 @@
       "amount": -46773.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e11",
+      "event_id": "e12",
       "name": "Card D statement",
-      "running_balance": 57441.0,
+      "running_balance": 57366.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -1705,16 +1169,112 @@
        {
         "account_id": "accounts#1",
         "account_name": "Joint bank",
-        "amount": -55410.0,
+        "amount": -28295.0,
         "currency": "PHP"
        }
       ],
-      "amount": -55410.0,
+      "amount": -28295.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e18",
+      "event_id": "e13",
       "name": "Card D statement",
-      "running_balance": -113236.0,
+      "running_balance": 29071.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -16736.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -16736.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e14",
+      "name": "Card D statement",
+      "running_balance": 12335.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -30410.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -30410.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e15",
+      "name": "Card D statement",
+      "running_balance": -18075.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -13430.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -13430.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e16",
+      "name": "Card D statement",
+      "running_balance": -31505.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -17469.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -17469.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e17",
+      "name": "Card D statement",
+      "running_balance": -48974.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -1736,9 +1296,177 @@
       "amount": -8927.0,
       "currency": "PHP",
       "date": "2026-11-13",
-      "event_id": "e17",
+      "event_id": "e18",
       "name": "Card D statement",
-      "running_balance": -57826.0,
+      "running_balance": -57901.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -55410.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -55410.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e19",
+      "name": "Card D statement",
+      "running_balance": -113311.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -35636.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -35636.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e20",
+      "name": "Card D statement",
+      "running_balance": -148947.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -41534.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -41534.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e21",
+      "name": "Card D statement",
+      "running_balance": -190481.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -28997.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -28997.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e22",
+      "name": "Card D statement",
+      "running_balance": -219478.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -24735.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -24735.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e23",
+      "name": "Card D statement",
+      "running_balance": -244213.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -31187.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -31187.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e24",
+      "name": "Card D statement",
+      "running_balance": -275400.0,
+      "source": "statement",
+      "source_id": "accounts#11",
+      "to_account": {
+       "account_id": "accounts#11",
+       "account_name": "Card D",
+       "currency": "PHP"
+      },
+      "type": "expense"
+     },
+     {
+      "accounts": [
+       {
+        "account_id": "accounts#1",
+        "account_name": "Joint bank",
+        "amount": -35558.0,
+        "currency": "PHP"
+       }
+      ],
+      "amount": -35558.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "event_id": "e25",
+      "name": "Card D statement",
+      "running_balance": -310958.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -1753,6 +1481,295 @@
        "id": "accounts#1",
        "name": "Joint bank"
       },
+      "cash_delta": -14938.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 14938.0,
+      "kind": "card_payment",
+      "original_date": "2025-09-02",
+      "overdue": true,
+      "public_id": "e26",
+      "running_balance": -325896.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -32851.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 32851.0,
+      "kind": "card_payment",
+      "original_date": "2025-10-03",
+      "overdue": true,
+      "public_id": "e27",
+      "running_balance": -358747.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -23586.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 23586.0,
+      "kind": "card_payment",
+      "original_date": "2025-11-03",
+      "overdue": true,
+      "public_id": "e28",
+      "running_balance": -382333.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -17571.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 17571.0,
+      "kind": "card_payment",
+      "original_date": "2025-12-03",
+      "overdue": true,
+      "public_id": "e29",
+      "running_balance": -399904.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -30083.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 30083.0,
+      "kind": "card_payment",
+      "original_date": "2026-01-02",
+      "overdue": true,
+      "public_id": "e30",
+      "running_balance": -429987.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -26905.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 26905.0,
+      "kind": "card_payment",
+      "original_date": "2026-02-02",
+      "overdue": true,
+      "public_id": "e31",
+      "running_balance": -456892.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -22594.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 22594.0,
+      "kind": "card_payment",
+      "original_date": "2026-03-05",
+      "overdue": true,
+      "public_id": "e32",
+      "running_balance": -479486.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -34768.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 34768.0,
+      "kind": "card_payment",
+      "original_date": "2026-04-06",
+      "overdue": true,
+      "public_id": "e33",
+      "running_balance": -514254.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -47745.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 47745.0,
+      "kind": "card_payment",
+      "original_date": "2026-05-04",
+      "overdue": true,
+      "public_id": "e34",
+      "running_balance": -561999.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -32236.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 32236.0,
+      "kind": "card_payment",
+      "original_date": "2026-06-02",
+      "overdue": true,
+      "public_id": "e35",
+      "running_balance": -594235.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -48952.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 48952.0,
+      "kind": "card_payment",
+      "original_date": "2026-07-03",
+      "overdue": true,
+      "public_id": "e36",
+      "running_balance": -643187.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -34594.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 34594.0,
+      "kind": "card_payment",
+      "original_date": "2026-08-03",
+      "overdue": true,
+      "public_id": "e37",
+      "running_balance": -677781.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -19946.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 19946.0,
+      "kind": "card_payment",
+      "original_date": "2026-09-02",
+      "overdue": true,
+      "public_id": "e38",
+      "running_balance": -697727.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -57018.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 57018.0,
+      "kind": "card_payment",
+      "original_date": "2026-10-05",
+      "overdue": true,
+      "public_id": "e39",
+      "running_balance": -754745.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -49251.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Card payment",
+      "face_amount": 49251.0,
+      "kind": "card_payment",
+      "original_date": "2026-11-05",
+      "overdue": true,
+      "public_id": "e40",
+      "running_balance": -803996.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -6000.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Loan payment",
+      "face_amount": 6000.0,
+      "kind": "loan_payment",
+      "original_date": "2026-11-08",
+      "overdue": true,
+      "public_id": "e41",
+      "running_balance": -809996.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": 3028.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "display_name": "Txn 1852",
+      "face_amount": 3028.0,
+      "kind": "income",
+      "original_date": "2026-08-01",
+      "overdue": true,
+      "public_id": "e42",
+      "running_balance": -806968.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
       "cash_delta": -870.0,
       "currency": "USD",
       "date": "2026-11-17",
@@ -1761,8 +1778,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e42",
-      "running_balance": -807763.0,
+      "public_id": "e43",
+      "running_balance": -807838.0,
       "view": "limited"
      },
      {
@@ -1778,8 +1795,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e43",
-      "running_balance": -808072.0,
+      "public_id": "e44",
+      "running_balance": -808147.0,
       "view": "limited"
      },
      {
@@ -1795,8 +1812,8 @@
       "kind": "card_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e44",
-      "running_balance": -809072.0,
+      "public_id": "e45",
+      "running_balance": -809147.0,
       "view": "limited"
      },
      {
@@ -1812,8 +1829,8 @@
       "kind": "transfer",
       "original_date": null,
       "overdue": false,
-      "public_id": "e45",
-      "running_balance": -814872.0,
+      "public_id": "e46",
+      "running_balance": -814947.0,
       "view": "limited"
      },
      {
@@ -1829,8 +1846,8 @@
       "kind": "transfer",
       "original_date": null,
       "overdue": false,
-      "public_id": "e46",
-      "running_balance": -815872.0,
+      "public_id": "e47",
+      "running_balance": -815947.0,
       "view": "limited"
      },
      {
@@ -1845,9 +1862,9 @@
       "amount": -58194.0,
       "currency": "PHP",
       "date": "2026-11-23",
-      "event_id": "e47",
+      "event_id": "e48",
       "name": "Card D statement",
-      "running_balance": -874066.0,
+      "running_balance": -874141.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -1870,8 +1887,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e48",
-      "running_balance": -876116.0,
+      "public_id": "e49",
+      "running_balance": -876191.0,
       "view": "limited"
      },
      {
@@ -1887,8 +1904,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e49",
-      "running_balance": -879360.0,
+      "public_id": "e50",
+      "running_balance": -879435.0,
       "view": "limited"
      },
      {
@@ -1904,8 +1921,8 @@
       "kind": "loan_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e50",
-      "running_balance": -891360.0,
+      "public_id": "e51",
+      "running_balance": -891435.0,
       "view": "limited"
      },
      {
@@ -1921,8 +1938,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e51",
-      "running_balance": -892060.0,
+      "public_id": "e52",
+      "running_balance": -892135.0,
       "view": "limited"
      },
      {
@@ -1938,8 +1955,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e52",
-      "running_balance": -893060.0,
+      "public_id": "e53",
+      "running_balance": -893135.0,
       "view": "limited"
      },
      {
@@ -1955,8 +1972,8 @@
       "kind": "card_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e53",
-      "running_balance": -920603.0,
+      "public_id": "e54",
+      "running_balance": -920678.0,
       "view": "limited"
      },
      {
@@ -1972,8 +1989,8 @@
       "kind": "loan_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e54",
-      "running_balance": -930603.0,
+      "public_id": "e55",
+      "running_balance": -930678.0,
       "view": "limited"
      },
      {
@@ -1989,8 +2006,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e55",
-      "running_balance": -934722.0,
+      "public_id": "e56",
+      "running_balance": -934797.0,
       "view": "limited"
      },
      {
@@ -2006,8 +2023,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e56",
-      "running_balance": -937735.0,
+      "public_id": "e57",
+      "running_balance": -937810.0,
       "view": "limited"
      },
      {
@@ -2023,8 +2040,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e57",
-      "running_balance": -938605.0,
+      "public_id": "e58",
+      "running_balance": -938680.0,
       "view": "limited"
      },
      {
@@ -2040,8 +2057,8 @@
       "kind": "transfer",
       "original_date": null,
       "overdue": false,
-      "public_id": "e58",
-      "running_balance": -939605.0,
+      "public_id": "e59",
+      "running_balance": -939680.0,
       "view": "limited"
      },
      {
@@ -2049,16 +2066,16 @@
        {
         "account_id": "accounts#1",
         "account_name": "Joint bank",
-        "amount": -46006.0,
+        "amount": -46081.0,
         "currency": "PHP"
        }
       ],
-      "amount": -46006.0,
+      "amount": -46081.0,
       "currency": "PHP",
       "date": "2026-12-21",
-      "event_id": "e59",
+      "event_id": "e60",
       "name": "Card D statement",
-      "running_balance": -985611.0,
+      "running_balance": -985761.0,
       "source": "statement",
       "source_id": "accounts#11",
       "to_account": {
@@ -2081,8 +2098,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e60",
-      "running_balance": -987661.0,
+      "public_id": "e61",
+      "running_balance": -987811.0,
       "view": "limited"
      },
      {
@@ -2098,25 +2115,8 @@
       "kind": "loan_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e61",
-      "running_balance": -999661.0,
-      "view": "limited"
-     },
-     {
-      "account": {
-       "id": "accounts#1",
-       "name": "Joint bank"
-      },
-      "cash_delta": -35818.0,
-      "currency": "PHP",
-      "date": "2027-01-04",
-      "display_name": "Card payment",
-      "face_amount": 35818.0,
-      "kind": "card_payment",
-      "original_date": null,
-      "overdue": false,
-      "public_id": "e63",
-      "running_balance": -1036179.0,
+      "public_id": "e62",
+      "running_balance": -999811.0,
       "view": "limited"
      },
      {
@@ -2132,8 +2132,25 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e62",
-      "running_balance": -1000361.0,
+      "public_id": "e63",
+      "running_balance": -1000511.0,
+      "view": "limited"
+     },
+     {
+      "account": {
+       "id": "accounts#1",
+       "name": "Joint bank"
+      },
+      "cash_delta": -35818.0,
+      "currency": "PHP",
+      "date": "2027-01-04",
+      "display_name": "Card payment",
+      "face_amount": 35818.0,
+      "kind": "card_payment",
+      "original_date": null,
+      "overdue": false,
+      "public_id": "e64",
+      "running_balance": -1036329.0,
       "view": "limited"
      },
      {
@@ -2149,8 +2166,8 @@
       "kind": "expense",
       "original_date": null,
       "overdue": false,
-      "public_id": "e64",
-      "running_balance": -1037179.0,
+      "public_id": "e65",
+      "running_balance": -1037329.0,
       "view": "limited"
      },
      {
@@ -2166,324 +2183,324 @@
       "kind": "loan_payment",
       "original_date": null,
       "overdue": false,
-      "public_id": "e65",
-      "running_balance": -1047179.0,
+      "public_id": "e66",
+      "running_balance": -1047329.0,
       "view": "limited"
      }
     ],
-    "lowest_balance": -1047179.0,
+    "lowest_balance": -1047329.0,
     "opening_balance": 150000.0,
     "overflow_moves": [],
     "shortfall": true,
     "shortfalls": [
      {
-      "balance_after": -113236.0,
+      "balance_after": -18075.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -148872.0,
+      "balance_after": -31505.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -18000.0,
+      "balance_after": -48974.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -190406.0,
+      "balance_after": -57901.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -219403.0,
+      "balance_after": -113311.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -244138.0,
+      "balance_after": -148947.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -275325.0,
+      "balance_after": -190481.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -310883.0,
+      "balance_after": -219478.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -31430.0,
+      "balance_after": -244213.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -325821.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -358672.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -382258.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -399829.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -429912.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -456817.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -479411.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -48899.0,
+      "balance_after": -275400.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -514179.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -561924.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Card payment"
-     },
-     {
-      "balance_after": -57826.0,
+      "balance_after": -310958.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card D statement"
      },
      {
-      "balance_after": -594160.0,
+      "balance_after": -325896.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -643112.0,
+      "balance_after": -358747.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -677706.0,
+      "balance_after": -382333.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -697652.0,
+      "balance_after": -399904.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -754670.0,
+      "balance_after": -429987.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -803921.0,
+      "balance_after": -456892.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Card payment"
      },
      {
-      "balance_after": -806893.0,
+      "balance_after": -479486.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -514254.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -561999.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -594235.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -643187.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -677781.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -697727.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -754745.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -803996.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Card payment"
+     },
+     {
+      "balance_after": -809996.0,
+      "currency": "PHP",
+      "date": "2026-11-13",
+      "name": "Loan payment"
+     },
+     {
+      "balance_after": -806968.0,
       "currency": "PHP",
       "date": "2026-11-13",
       "name": "Txn 1852"
      },
      {
-      "balance_after": -809921.0,
-      "currency": "PHP",
-      "date": "2026-11-13",
-      "name": "Loan payment"
-     },
-     {
-      "balance_after": -807763.0,
+      "balance_after": -807838.0,
       "currency": "PHP",
       "date": "2026-11-17",
       "name": "Dollar subscription"
      },
      {
-      "balance_after": -808072.0,
+      "balance_after": -808147.0,
       "currency": "PHP",
       "date": "2026-11-18",
       "name": "Txn 353"
      },
      {
-      "balance_after": -809072.0,
+      "balance_after": -809147.0,
       "currency": "PHP",
       "date": "2026-11-19",
       "name": "Card payment"
      },
      {
-      "balance_after": -814872.0,
+      "balance_after": -814947.0,
       "currency": "PHP",
       "date": "2026-11-20",
       "name": "Transfer"
      },
      {
-      "balance_after": -815872.0,
+      "balance_after": -815947.0,
       "currency": "PHP",
       "date": "2026-11-21",
       "name": "Recurring transfer"
      },
      {
-      "balance_after": -874066.0,
+      "balance_after": -874141.0,
       "currency": "PHP",
       "date": "2026-11-23",
       "name": "Card D statement"
      },
      {
-      "balance_after": -876116.0,
+      "balance_after": -876191.0,
       "currency": "PHP",
       "date": "2026-11-26",
       "name": "Bill 7"
      },
      {
-      "balance_after": -879360.0,
+      "balance_after": -879435.0,
       "currency": "PHP",
       "date": "2026-11-28",
       "name": "Txn 1506"
      },
      {
-      "balance_after": -891360.0,
+      "balance_after": -891435.0,
       "currency": "PHP",
       "date": "2026-11-30",
       "name": "Loan payment"
      },
      {
-      "balance_after": -892060.0,
+      "balance_after": -892135.0,
       "currency": "PHP",
       "date": "2026-12-04",
       "name": "Water"
      },
      {
-      "balance_after": -893060.0,
+      "balance_after": -893135.0,
       "currency": "PHP",
       "date": "2026-12-05",
       "name": "Bill 0"
      },
      {
-      "balance_after": -920603.0,
+      "balance_after": -920678.0,
       "currency": "PHP",
       "date": "2026-12-06",
       "name": "Card payment"
      },
      {
-      "balance_after": -930603.0,
+      "balance_after": -930678.0,
       "currency": "PHP",
       "date": "2026-12-08",
       "name": "Loan payment"
      },
      {
-      "balance_after": -934722.0,
+      "balance_after": -934797.0,
       "currency": "PHP",
       "date": "2026-12-10",
       "name": "Txn 2480"
      },
      {
-      "balance_after": -937735.0,
+      "balance_after": -937810.0,
       "currency": "PHP",
       "date": "2026-12-12",
       "name": "Txn 1073"
      },
      {
-      "balance_after": -938605.0,
+      "balance_after": -938680.0,
       "currency": "PHP",
       "date": "2026-12-17",
       "name": "Dollar subscription"
      },
      {
-      "balance_after": -939605.0,
+      "balance_after": -939680.0,
       "currency": "PHP",
       "date": "2026-12-21",
       "name": "Recurring transfer"
      },
      {
-      "balance_after": -985611.0,
+      "balance_after": -985761.0,
       "currency": "PHP",
       "date": "2026-12-21",
       "name": "Card D statement"
      },
      {
-      "balance_after": -987661.0,
+      "balance_after": -987811.0,
       "currency": "PHP",
       "date": "2026-12-26",
       "name": "Bill 7"
      },
      {
-      "balance_after": -999661.0,
+      "balance_after": -999811.0,
       "currency": "PHP",
       "date": "2026-12-30",
       "name": "Loan payment"
      },
      {
-      "balance_after": -1000361.0,
+      "balance_after": -1000511.0,
       "currency": "PHP",
       "date": "2027-01-04",
       "name": "Water"
      },
      {
-      "balance_after": -1036179.0,
+      "balance_after": -1036329.0,
       "currency": "PHP",
       "date": "2027-01-04",
       "name": "Card payment"
      },
      {
-      "balance_after": -1037179.0,
+      "balance_after": -1037329.0,
       "currency": "PHP",
       "date": "2027-01-05",
       "name": "Bill 0"
      },
      {
-      "balance_after": -1047179.0,
+      "balance_after": -1047329.0,
       "currency": "PHP",
       "date": "2027-01-08",
       "name": "Loan payment"
@@ -2493,96 +2510,11 @@
     "unassigned_closing": 0.0
    }
   ],
-  "closing_balance": -1047179.0,
+  "closing_balance": -1047329.0,
   "currencies": [
    "PHP"
   ],
   "events": [
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -14938.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 14938.0,
-    "kind": "card_payment",
-    "original_date": "2025-09-02",
-    "overdue": true,
-    "public_id": "e25",
-    "running_balance": -325821.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -17571.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 17571.0,
-    "kind": "card_payment",
-    "original_date": "2025-12-03",
-    "overdue": true,
-    "public_id": "e28",
-    "running_balance": -399829.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -19946.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 19946.0,
-    "kind": "card_payment",
-    "original_date": "2026-09-02",
-    "overdue": true,
-    "public_id": "e37",
-    "running_balance": -697652.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -22594.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 22594.0,
-    "kind": "card_payment",
-    "original_date": "2026-03-05",
-    "overdue": true,
-    "public_id": "e31",
-    "running_balance": -479411.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -23586.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 23586.0,
-    "kind": "card_payment",
-    "original_date": "2025-11-03",
-    "overdue": true,
-    "public_id": "e27",
-    "running_balance": -382258.0,
-    "view": "limited"
-   },
    {
     "account": {
      "id": "accounts#1",
@@ -2598,40 +2530,6 @@
     "overdue": true,
     "public_id": "e1",
     "running_balance": 149750.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -2519.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Txn 2769",
-    "face_amount": 2519.0,
-    "kind": "expense",
-    "original_date": "2025-08-12",
-    "overdue": true,
-    "public_id": "e8",
-    "running_balance": 133352.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -26905.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 26905.0,
-    "kind": "card_payment",
-    "original_date": "2026-02-02",
-    "overdue": true,
-    "public_id": "e30",
-    "running_balance": -456817.0,
     "view": "limited"
    },
    {
@@ -2656,108 +2554,6 @@
      "id": "accounts#1",
      "name": "Joint bank"
     },
-    "cash_delta": -300.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Txn 2617",
-    "face_amount": 300.0,
-    "kind": "expense",
-    "original_date": "2025-06-28",
-    "overdue": true,
-    "public_id": "e7",
-    "running_balance": 135871.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -30083.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 30083.0,
-    "kind": "card_payment",
-    "original_date": "2026-01-02",
-    "overdue": true,
-    "public_id": "e29",
-    "running_balance": -429912.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -32236.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 32236.0,
-    "kind": "card_payment",
-    "original_date": "2026-06-02",
-    "overdue": true,
-    "public_id": "e34",
-    "running_balance": -594160.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -32851.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 32851.0,
-    "kind": "card_payment",
-    "original_date": "2025-10-03",
-    "overdue": true,
-    "public_id": "e26",
-    "running_balance": -358672.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -34594.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 34594.0,
-    "kind": "card_payment",
-    "original_date": "2026-08-03",
-    "overdue": true,
-    "public_id": "e36",
-    "running_balance": -677706.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -34768.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 34768.0,
-    "kind": "card_payment",
-    "original_date": "2026-04-06",
-    "overdue": true,
-    "public_id": "e32",
-    "running_balance": -514179.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
     "cash_delta": -4526.0,
     "currency": "PHP",
     "date": "2026-11-13",
@@ -2768,23 +2564,6 @@
     "overdue": true,
     "public_id": "e3",
     "running_balance": 142499.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -47745.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 47745.0,
-    "kind": "card_payment",
-    "original_date": "2026-05-04",
-    "overdue": true,
-    "public_id": "e33",
-    "running_balance": -561924.0,
     "view": "limited"
    },
    {
@@ -2809,84 +2588,16 @@
      "id": "accounts#1",
      "name": "Joint bank"
     },
-    "cash_delta": -48952.0,
+    "cash_delta": -799.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 48952.0,
-    "kind": "card_payment",
-    "original_date": "2026-07-03",
-    "overdue": true,
-    "public_id": "e35",
-    "running_balance": -643112.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -49251.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 49251.0,
-    "kind": "card_payment",
-    "original_date": "2026-11-05",
-    "overdue": true,
-    "public_id": "e39",
-    "running_balance": -803921.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -500.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Pending linked charge",
-    "face_amount": 500.0,
+    "display_name": "Txn 2311",
+    "face_amount": 799.0,
     "kind": "expense",
-    "original_date": "2026-11-04",
+    "original_date": "2026-06-01",
     "overdue": true,
-    "public_id": "e9",
-    "running_balance": 132852.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -57018.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Card payment",
-    "face_amount": 57018.0,
-    "kind": "card_payment",
-    "original_date": "2026-10-05",
-    "overdue": true,
-    "public_id": "e38",
-    "running_balance": -754670.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -6000.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "display_name": "Loan payment",
-    "face_amount": 6000.0,
-    "kind": "loan_payment",
-    "original_date": "2026-11-08",
-    "overdue": true,
-    "public_id": "e40",
-    "running_balance": -809921.0,
+    "public_id": "e5",
+    "running_balance": 136902.0,
     "view": "limited"
    },
    {
@@ -2911,16 +2622,16 @@
      "id": "accounts#1",
      "name": "Joint bank"
     },
-    "cash_delta": -799.0,
+    "cash_delta": -300.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "display_name": "Txn 2311",
-    "face_amount": 799.0,
+    "display_name": "Txn 2617",
+    "face_amount": 300.0,
     "kind": "expense",
-    "original_date": "2026-06-01",
+    "original_date": "2025-06-28",
     "overdue": true,
-    "public_id": "e5",
-    "running_balance": 136902.0,
+    "public_id": "e7",
+    "running_balance": 135871.0,
     "view": "limited"
    },
    {
@@ -2928,137 +2639,51 @@
      "id": "accounts#1",
      "name": "Joint bank"
     },
-    "cash_delta": 3028.0,
+    "cash_delta": -2519.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "display_name": "Txn 1852",
-    "face_amount": 3028.0,
-    "kind": "income",
-    "original_date": "2026-08-01",
+    "display_name": "Txn 2769",
+    "face_amount": 2519.0,
+    "kind": "expense",
+    "original_date": "2025-08-12",
     "overdue": true,
-    "public_id": "e41",
-    "running_balance": -806893.0,
+    "public_id": "e8",
+    "running_balance": 133352.0,
     "view": "limited"
    },
    {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -13430.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -13430.0,
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -500.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e15",
-    "name": "Card D statement",
-    "running_balance": -31430.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
+    "display_name": "Pending linked charge",
+    "face_amount": 500.0,
+    "kind": "expense",
+    "original_date": "2026-11-04",
+    "overdue": true,
+    "public_id": "e9",
+    "running_balance": 132852.0,
+    "view": "limited"
    },
    {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -16736.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -16736.0,
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -75.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e13",
-    "name": "Card D statement",
-    "running_balance": 12410.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -17469.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -17469.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e16",
-    "name": "Card D statement",
-    "running_balance": -48899.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -24735.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -24735.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e22",
-    "name": "Card D statement",
-    "running_balance": -244138.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -28295.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -28295.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e12",
-    "name": "Card D statement",
-    "running_balance": 29146.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
+    "display_name": null,
+    "face_amount": 75.0,
+    "kind": "expense",
+    "original_date": "2026-11-09",
+    "overdue": true,
+    "public_id": "e10",
+    "running_balance": 132777.0,
+    "view": "limited"
    },
    {
     "accounts": [
@@ -3072,153 +2697,9 @@
     "amount": -28638.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e10",
+    "event_id": "e11",
     "name": "Card D statement",
-    "running_balance": 104214.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -28997.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -28997.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e21",
-    "name": "Card D statement",
-    "running_balance": -219403.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -30410.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -30410.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e14",
-    "name": "Card D statement",
-    "running_balance": -18000.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -31187.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -31187.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e23",
-    "name": "Card D statement",
-    "running_balance": -275325.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -35558.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -35558.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e24",
-    "name": "Card D statement",
-    "running_balance": -310883.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -35636.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -35636.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e19",
-    "name": "Card D statement",
-    "running_balance": -148872.0,
-    "source": "statement",
-    "source_id": "accounts#11",
-    "to_account": {
-     "account_id": "accounts#11",
-     "account_name": "Card D",
-     "currency": "PHP"
-    },
-    "type": "expense"
-   },
-   {
-    "accounts": [
-     {
-      "account_id": "accounts#1",
-      "account_name": "Joint bank",
-      "amount": -41534.0,
-      "currency": "PHP"
-     }
-    ],
-    "amount": -41534.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "event_id": "e20",
-    "name": "Card D statement",
-    "running_balance": -190406.0,
+    "running_balance": 104139.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3240,9 +2721,9 @@
     "amount": -46773.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e11",
+    "event_id": "e12",
     "name": "Card D statement",
-    "running_balance": 57441.0,
+    "running_balance": 57366.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3257,16 +2738,112 @@
      {
       "account_id": "accounts#1",
       "account_name": "Joint bank",
-      "amount": -55410.0,
+      "amount": -28295.0,
       "currency": "PHP"
      }
     ],
-    "amount": -55410.0,
+    "amount": -28295.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e18",
+    "event_id": "e13",
     "name": "Card D statement",
-    "running_balance": -113236.0,
+    "running_balance": 29071.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -16736.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -16736.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e14",
+    "name": "Card D statement",
+    "running_balance": 12335.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -30410.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -30410.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e15",
+    "name": "Card D statement",
+    "running_balance": -18075.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -13430.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -13430.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e16",
+    "name": "Card D statement",
+    "running_balance": -31505.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -17469.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -17469.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e17",
+    "name": "Card D statement",
+    "running_balance": -48974.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3288,9 +2865,177 @@
     "amount": -8927.0,
     "currency": "PHP",
     "date": "2026-11-13",
-    "event_id": "e17",
+    "event_id": "e18",
     "name": "Card D statement",
-    "running_balance": -57826.0,
+    "running_balance": -57901.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -55410.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -55410.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e19",
+    "name": "Card D statement",
+    "running_balance": -113311.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -35636.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -35636.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e20",
+    "name": "Card D statement",
+    "running_balance": -148947.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -41534.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -41534.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e21",
+    "name": "Card D statement",
+    "running_balance": -190481.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -28997.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -28997.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e22",
+    "name": "Card D statement",
+    "running_balance": -219478.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -24735.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -24735.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e23",
+    "name": "Card D statement",
+    "running_balance": -244213.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -31187.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -31187.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e24",
+    "name": "Card D statement",
+    "running_balance": -275400.0,
+    "source": "statement",
+    "source_id": "accounts#11",
+    "to_account": {
+     "account_id": "accounts#11",
+     "account_name": "Card D",
+     "currency": "PHP"
+    },
+    "type": "expense"
+   },
+   {
+    "accounts": [
+     {
+      "account_id": "accounts#1",
+      "account_name": "Joint bank",
+      "amount": -35558.0,
+      "currency": "PHP"
+     }
+    ],
+    "amount": -35558.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "event_id": "e25",
+    "name": "Card D statement",
+    "running_balance": -310958.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3305,6 +3050,295 @@
      "id": "accounts#1",
      "name": "Joint bank"
     },
+    "cash_delta": -14938.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 14938.0,
+    "kind": "card_payment",
+    "original_date": "2025-09-02",
+    "overdue": true,
+    "public_id": "e26",
+    "running_balance": -325896.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -32851.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 32851.0,
+    "kind": "card_payment",
+    "original_date": "2025-10-03",
+    "overdue": true,
+    "public_id": "e27",
+    "running_balance": -358747.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -23586.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 23586.0,
+    "kind": "card_payment",
+    "original_date": "2025-11-03",
+    "overdue": true,
+    "public_id": "e28",
+    "running_balance": -382333.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -17571.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 17571.0,
+    "kind": "card_payment",
+    "original_date": "2025-12-03",
+    "overdue": true,
+    "public_id": "e29",
+    "running_balance": -399904.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -30083.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 30083.0,
+    "kind": "card_payment",
+    "original_date": "2026-01-02",
+    "overdue": true,
+    "public_id": "e30",
+    "running_balance": -429987.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -26905.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 26905.0,
+    "kind": "card_payment",
+    "original_date": "2026-02-02",
+    "overdue": true,
+    "public_id": "e31",
+    "running_balance": -456892.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -22594.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 22594.0,
+    "kind": "card_payment",
+    "original_date": "2026-03-05",
+    "overdue": true,
+    "public_id": "e32",
+    "running_balance": -479486.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -34768.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 34768.0,
+    "kind": "card_payment",
+    "original_date": "2026-04-06",
+    "overdue": true,
+    "public_id": "e33",
+    "running_balance": -514254.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -47745.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 47745.0,
+    "kind": "card_payment",
+    "original_date": "2026-05-04",
+    "overdue": true,
+    "public_id": "e34",
+    "running_balance": -561999.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -32236.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 32236.0,
+    "kind": "card_payment",
+    "original_date": "2026-06-02",
+    "overdue": true,
+    "public_id": "e35",
+    "running_balance": -594235.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -48952.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 48952.0,
+    "kind": "card_payment",
+    "original_date": "2026-07-03",
+    "overdue": true,
+    "public_id": "e36",
+    "running_balance": -643187.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -34594.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 34594.0,
+    "kind": "card_payment",
+    "original_date": "2026-08-03",
+    "overdue": true,
+    "public_id": "e37",
+    "running_balance": -677781.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -19946.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 19946.0,
+    "kind": "card_payment",
+    "original_date": "2026-09-02",
+    "overdue": true,
+    "public_id": "e38",
+    "running_balance": -697727.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -57018.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 57018.0,
+    "kind": "card_payment",
+    "original_date": "2026-10-05",
+    "overdue": true,
+    "public_id": "e39",
+    "running_balance": -754745.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -49251.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Card payment",
+    "face_amount": 49251.0,
+    "kind": "card_payment",
+    "original_date": "2026-11-05",
+    "overdue": true,
+    "public_id": "e40",
+    "running_balance": -803996.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -6000.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Loan payment",
+    "face_amount": 6000.0,
+    "kind": "loan_payment",
+    "original_date": "2026-11-08",
+    "overdue": true,
+    "public_id": "e41",
+    "running_balance": -809996.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": 3028.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "display_name": "Txn 1852",
+    "face_amount": 3028.0,
+    "kind": "income",
+    "original_date": "2026-08-01",
+    "overdue": true,
+    "public_id": "e42",
+    "running_balance": -806968.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
     "cash_delta": -870.0,
     "currency": "USD",
     "date": "2026-11-17",
@@ -3313,8 +3347,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e42",
-    "running_balance": -807763.0,
+    "public_id": "e43",
+    "running_balance": -807838.0,
     "view": "limited"
    },
    {
@@ -3330,8 +3364,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e43",
-    "running_balance": -808072.0,
+    "public_id": "e44",
+    "running_balance": -808147.0,
     "view": "limited"
    },
    {
@@ -3347,8 +3381,8 @@
     "kind": "card_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e44",
-    "running_balance": -809072.0,
+    "public_id": "e45",
+    "running_balance": -809147.0,
     "view": "limited"
    },
    {
@@ -3364,8 +3398,8 @@
     "kind": "transfer",
     "original_date": null,
     "overdue": false,
-    "public_id": "e45",
-    "running_balance": -814872.0,
+    "public_id": "e46",
+    "running_balance": -814947.0,
     "view": "limited"
    },
    {
@@ -3381,8 +3415,8 @@
     "kind": "transfer",
     "original_date": null,
     "overdue": false,
-    "public_id": "e46",
-    "running_balance": -815872.0,
+    "public_id": "e47",
+    "running_balance": -815947.0,
     "view": "limited"
    },
    {
@@ -3397,9 +3431,9 @@
     "amount": -58194.0,
     "currency": "PHP",
     "date": "2026-11-23",
-    "event_id": "e47",
+    "event_id": "e48",
     "name": "Card D statement",
-    "running_balance": -874066.0,
+    "running_balance": -874141.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3422,8 +3456,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e48",
-    "running_balance": -876116.0,
+    "public_id": "e49",
+    "running_balance": -876191.0,
     "view": "limited"
    },
    {
@@ -3439,8 +3473,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e49",
-    "running_balance": -879360.0,
+    "public_id": "e50",
+    "running_balance": -879435.0,
     "view": "limited"
    },
    {
@@ -3456,8 +3490,8 @@
     "kind": "loan_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e50",
-    "running_balance": -891360.0,
+    "public_id": "e51",
+    "running_balance": -891435.0,
     "view": "limited"
    },
    {
@@ -3473,8 +3507,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e51",
-    "running_balance": -892060.0,
+    "public_id": "e52",
+    "running_balance": -892135.0,
     "view": "limited"
    },
    {
@@ -3490,8 +3524,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e52",
-    "running_balance": -893060.0,
+    "public_id": "e53",
+    "running_balance": -893135.0,
     "view": "limited"
    },
    {
@@ -3507,8 +3541,8 @@
     "kind": "card_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e53",
-    "running_balance": -920603.0,
+    "public_id": "e54",
+    "running_balance": -920678.0,
     "view": "limited"
    },
    {
@@ -3524,8 +3558,8 @@
     "kind": "loan_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e54",
-    "running_balance": -930603.0,
+    "public_id": "e55",
+    "running_balance": -930678.0,
     "view": "limited"
    },
    {
@@ -3541,8 +3575,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e55",
-    "running_balance": -934722.0,
+    "public_id": "e56",
+    "running_balance": -934797.0,
     "view": "limited"
    },
    {
@@ -3558,8 +3592,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e56",
-    "running_balance": -937735.0,
+    "public_id": "e57",
+    "running_balance": -937810.0,
     "view": "limited"
    },
    {
@@ -3575,8 +3609,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e57",
-    "running_balance": -938605.0,
+    "public_id": "e58",
+    "running_balance": -938680.0,
     "view": "limited"
    },
    {
@@ -3592,8 +3626,8 @@
     "kind": "transfer",
     "original_date": null,
     "overdue": false,
-    "public_id": "e58",
-    "running_balance": -939605.0,
+    "public_id": "e59",
+    "running_balance": -939680.0,
     "view": "limited"
    },
    {
@@ -3601,16 +3635,16 @@
      {
       "account_id": "accounts#1",
       "account_name": "Joint bank",
-      "amount": -46006.0,
+      "amount": -46081.0,
       "currency": "PHP"
      }
     ],
-    "amount": -46006.0,
+    "amount": -46081.0,
     "currency": "PHP",
     "date": "2026-12-21",
-    "event_id": "e59",
+    "event_id": "e60",
     "name": "Card D statement",
-    "running_balance": -985611.0,
+    "running_balance": -985761.0,
     "source": "statement",
     "source_id": "accounts#11",
     "to_account": {
@@ -3633,8 +3667,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e60",
-    "running_balance": -987661.0,
+    "public_id": "e61",
+    "running_balance": -987811.0,
     "view": "limited"
    },
    {
@@ -3650,25 +3684,8 @@
     "kind": "loan_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e61",
-    "running_balance": -999661.0,
-    "view": "limited"
-   },
-   {
-    "account": {
-     "id": "accounts#1",
-     "name": "Joint bank"
-    },
-    "cash_delta": -35818.0,
-    "currency": "PHP",
-    "date": "2027-01-04",
-    "display_name": "Card payment",
-    "face_amount": 35818.0,
-    "kind": "card_payment",
-    "original_date": null,
-    "overdue": false,
-    "public_id": "e63",
-    "running_balance": -1036179.0,
+    "public_id": "e62",
+    "running_balance": -999811.0,
     "view": "limited"
    },
    {
@@ -3684,8 +3701,25 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e62",
-    "running_balance": -1000361.0,
+    "public_id": "e63",
+    "running_balance": -1000511.0,
+    "view": "limited"
+   },
+   {
+    "account": {
+     "id": "accounts#1",
+     "name": "Joint bank"
+    },
+    "cash_delta": -35818.0,
+    "currency": "PHP",
+    "date": "2027-01-04",
+    "display_name": "Card payment",
+    "face_amount": 35818.0,
+    "kind": "card_payment",
+    "original_date": null,
+    "overdue": false,
+    "public_id": "e64",
+    "running_balance": -1036329.0,
     "view": "limited"
    },
    {
@@ -3701,8 +3735,8 @@
     "kind": "expense",
     "original_date": null,
     "overdue": false,
-    "public_id": "e64",
-    "running_balance": -1037179.0,
+    "public_id": "e65",
+    "running_balance": -1037329.0,
     "view": "limited"
    },
    {
@@ -3718,8 +3752,8 @@
     "kind": "loan_payment",
     "original_date": null,
     "overdue": false,
-    "public_id": "e65",
-    "running_balance": -1047179.0,
+    "public_id": "e66",
+    "running_balance": -1047329.0,
     "view": "limited"
    }
   ],
@@ -3727,319 +3761,319 @@
    "rates": [],
    "unconverted_count": 0
   },
-  "lowest_balance": -1047179.0,
+  "lowest_balance": -1047329.0,
   "opening_balance": 150000.0,
   "overflow_moves": [],
   "shortfall": true,
   "shortfalls": [
    {
-    "balance_after": -113236.0,
+    "balance_after": -18075.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -148872.0,
+    "balance_after": -31505.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -18000.0,
+    "balance_after": -48974.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -190406.0,
+    "balance_after": -57901.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -219403.0,
+    "balance_after": -113311.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -244138.0,
+    "balance_after": -148947.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -275325.0,
+    "balance_after": -190481.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -310883.0,
+    "balance_after": -219478.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -31430.0,
+    "balance_after": -244213.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -325821.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -358672.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -382258.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -399829.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -429912.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -456817.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -479411.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -48899.0,
+    "balance_after": -275400.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -514179.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -561924.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Card payment"
-   },
-   {
-    "balance_after": -57826.0,
+    "balance_after": -310958.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card D statement"
    },
    {
-    "balance_after": -594160.0,
+    "balance_after": -325896.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -643112.0,
+    "balance_after": -358747.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -677706.0,
+    "balance_after": -382333.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -697652.0,
+    "balance_after": -399904.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -754670.0,
+    "balance_after": -429987.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -803921.0,
+    "balance_after": -456892.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Card payment"
    },
    {
-    "balance_after": -806893.0,
+    "balance_after": -479486.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -514254.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -561999.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -594235.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -643187.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -677781.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -697727.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -754745.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -803996.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Card payment"
+   },
+   {
+    "balance_after": -809996.0,
+    "currency": "PHP",
+    "date": "2026-11-13",
+    "name": "Loan payment"
+   },
+   {
+    "balance_after": -806968.0,
     "currency": "PHP",
     "date": "2026-11-13",
     "name": "Txn 1852"
    },
    {
-    "balance_after": -809921.0,
-    "currency": "PHP",
-    "date": "2026-11-13",
-    "name": "Loan payment"
-   },
-   {
-    "balance_after": -807763.0,
+    "balance_after": -807838.0,
     "currency": "PHP",
     "date": "2026-11-17",
     "name": "Dollar subscription"
    },
    {
-    "balance_after": -808072.0,
+    "balance_after": -808147.0,
     "currency": "PHP",
     "date": "2026-11-18",
     "name": "Txn 353"
    },
    {
-    "balance_after": -809072.0,
+    "balance_after": -809147.0,
     "currency": "PHP",
     "date": "2026-11-19",
     "name": "Card payment"
    },
    {
-    "balance_after": -814872.0,
+    "balance_after": -814947.0,
     "currency": "PHP",
     "date": "2026-11-20",
     "name": "Transfer"
    },
    {
-    "balance_after": -815872.0,
+    "balance_after": -815947.0,
     "currency": "PHP",
     "date": "2026-11-21",
     "name": "Recurring transfer"
    },
    {
-    "balance_after": -874066.0,
+    "balance_after": -874141.0,
     "currency": "PHP",
     "date": "2026-11-23",
     "name": "Card D statement"
    },
    {
-    "balance_after": -876116.0,
+    "balance_after": -876191.0,
     "currency": "PHP",
     "date": "2026-11-26",
     "name": "Bill 7"
    },
    {
-    "balance_after": -879360.0,
+    "balance_after": -879435.0,
     "currency": "PHP",
     "date": "2026-11-28",
     "name": "Txn 1506"
    },
    {
-    "balance_after": -891360.0,
+    "balance_after": -891435.0,
     "currency": "PHP",
     "date": "2026-11-30",
     "name": "Loan payment"
    },
    {
-    "balance_after": -892060.0,
+    "balance_after": -892135.0,
     "currency": "PHP",
     "date": "2026-12-04",
     "name": "Water"
    },
    {
-    "balance_after": -893060.0,
+    "balance_after": -893135.0,
     "currency": "PHP",
     "date": "2026-12-05",
     "name": "Bill 0"
    },
    {
-    "balance_after": -920603.0,
+    "balance_after": -920678.0,
     "currency": "PHP",
     "date": "2026-12-06",
     "name": "Card payment"
    },
    {
-    "balance_after": -930603.0,
+    "balance_after": -930678.0,
     "currency": "PHP",
     "date": "2026-12-08",
     "name": "Loan payment"
    },
    {
-    "balance_after": -934722.0,
+    "balance_after": -934797.0,
     "currency": "PHP",
     "date": "2026-12-10",
     "name": "Txn 2480"
    },
    {
-    "balance_after": -937735.0,
+    "balance_after": -937810.0,
     "currency": "PHP",
     "date": "2026-12-12",
     "name": "Txn 1073"
    },
    {
-    "balance_after": -938605.0,
+    "balance_after": -938680.0,
     "currency": "PHP",
     "date": "2026-12-17",
     "name": "Dollar subscription"
    },
    {
-    "balance_after": -939605.0,
+    "balance_after": -939680.0,
     "currency": "PHP",
     "date": "2026-12-21",
     "name": "Recurring transfer"
    },
    {
-    "balance_after": -985611.0,
+    "balance_after": -985761.0,
     "currency": "PHP",
     "date": "2026-12-21",
     "name": "Card D statement"
    },
    {
-    "balance_after": -987661.0,
+    "balance_after": -987811.0,
     "currency": "PHP",
     "date": "2026-12-26",
     "name": "Bill 7"
    },
    {
-    "balance_after": -999661.0,
+    "balance_after": -999811.0,
     "currency": "PHP",
     "date": "2026-12-30",
     "name": "Loan payment"
    },
    {
-    "balance_after": -1000361.0,
+    "balance_after": -1000511.0,
     "currency": "PHP",
     "date": "2027-01-04",
     "name": "Water"
    },
    {
-    "balance_after": -1036179.0,
+    "balance_after": -1036329.0,
     "currency": "PHP",
     "date": "2027-01-04",
     "name": "Card payment"
    },
    {
-    "balance_after": -1037179.0,
+    "balance_after": -1037329.0,
     "currency": "PHP",
     "date": "2027-01-05",
     "name": "Bill 0"
    },
    {
-    "balance_after": -1047179.0,
+    "balance_after": -1047329.0,
     "currency": "PHP",
     "date": "2027-01-08",
     "name": "Loan payment"

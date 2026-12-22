@@ -45,7 +45,7 @@ class LimitedEvent(BaseModel):
     date: Day
     original_date: Nullable[Day]
     overdue: bool
-    display_name: str
+    display_name: Nullable[str]  # null: nothing was written on the record
     face_amount: float
     cash_delta: float
     currency: Nullable[str]
