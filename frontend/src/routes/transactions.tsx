@@ -334,7 +334,8 @@ export function TransactionsPage() {
   }, [choices.accounts, accountsData])
   const setSelectedAccountIds = (ids: number[]) => choose({ accounts: ids.length > 0 ? ids : undefined })
   // A tag the address names that does not exist is not a filter; the Filters panel, which holds the control, may be shut.
-  const tagsView = useKept(viewKey('tags'), useGetTagsQuery())
+  // Read only when the address names a tag: with none, the page asks for tags when a control needs them, as before.
+  const tagsView = useKept(viewKey('tags'), useGetTagsQuery(undefined, { skip: choices.tag === undefined }))
   const unknownTag = tagsView.data !== undefined && !tagsView.data.some((tag) => tag.id === choices.tag)
   const selectedTag = unknownTag ? undefined : choices.tag
   const setSelectedTag = (tag: number | undefined) => choose({ tag })
