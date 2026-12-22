@@ -58,6 +58,18 @@ const listRoutes = (): ApiRoute[] => [
 
 const extraRoutes = (): ApiRoute[] => [...twoHouseholds(), ...householdWishlistRoutes(), ...listRoutes()]
 
+/** A household with a main account, whose Forecast is that account's when asked for. */
+async function withPinnedForecast(page: Page): Promise<void> {
+  await mockHousehold(page, withMainAccount(household))
+  await addRoutes(page, [
+    queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
+      q.has('account_id')
+        ? { ...household.timeline, account: { account_id: ACCOUNT_ID, account_name: 'BPI Payroll' } as CashflowTimeline['account'] }
+        : household.timeline,
+    ),
+  ])
+}
+
 async function open(page: Page, path: string, extra: ApiRoute[] = []): Promise<void> {
   await mockHousehold(page, household)
   await addRoutes(page, [...extraRoutes(), ...extra])
@@ -478,15 +490,7 @@ test.describe('address keeps search, filters and section', () => {
   })
 
   test('Forecast', async ({ page }) => {
-    const pinned = withMainAccount(household)
-    await mockHousehold(page, pinned)
-    await addRoutes(page, [
-      queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
-        q.has('account_id')
-          ? { ...household.timeline, account: { account_id: ACCOUNT_ID, account_name: 'BPI Payroll' } as CashflowTimeline['account'] }
-          : household.timeline,
-      ),
-    ])
+    await withPinnedForecast(page)
     await page.goto('/forecast')
     await settled(page)
     const days = page.getByRole('group', { name: 'Days ahead' })
@@ -596,6 +600,96 @@ test.describe('restored choices drive the requests', () => {
     await search(page).fill('')
     await openTransactionFilters(page)
     await page.getByRole('button', { name: /Reset/ }).first().click()
+    await settled(page)
+    expect(String(await sentOnReload(page, sent))).toBe(plain)
+  })
+
+  test('Transactions categories, entries of mine and custom dates', async ({ page }) => {
+    const sent = requestsTo(page, '/api/v1/transactions/')
+    await open(page, '/transactions')
+    const plain = String(await sentOnReload(page, sent))
+    await page.goto('/transactions?categories=%5B%22Subscriptions%22%5D&uncategorized=true&by=me&range=custom&start=2026-02-03&end=2026-03-10')
+    await settled(page)
+    const chosen = await sentOnReload(page, sent)
+    expect(chosen.getAll('category_names')).toEqual(['Subscriptions'])
+    expect(chosen.get('uncategorized')).toBe('true')
+    expect(chosen.get('entered_by')).toBe('me')
+    expect(chosen.get('start_date')).toContain('2026-02-03')
+    expect(chosen.get('end_date')).toContain('2026-03-10')
+    await openTransactionFilters(page)
+    await page.getByLabel('Custom start date').fill('')
+    await settled(page)
+    const openEnded = await sentOnReload(page, sent)
+    expect(openEnded.has('start_date')).toBe(false)
+    expect(openEnded.get('end_date')).toContain('2026-03-10')
+    await openTransactionFilters(page)
+    await page.getByRole('button', { name: /Reset/ }).first().click()
+    await settled(page)
+    const cleared = await sentOnReload(page, sent)
+    for (const name of ['category_names', 'uncategorized', 'entered_by']) expect(cleared.has(name), name).toBe(false)
+    expect(String(cleared)).toBe(plain)
+  })
+
+  test('Home', async ({ page }) => {
+    const summary = requestsTo(page, '/api/v1/transactions/summary/period')
+    const snapshot = requestsTo(page, '/api/v1/dashboard/snapshot')
+    await open(page, '/')
+    await periodToggle(page, 'year').click()
+    await tagFilter(page).selectOption(String(TAG.id))
+    await settled(page)
+    snapshot.length = 0
+    const chosen = await sentOnReload(page, summary)
+    expect(chosen.get('start_date')).toContain('2026-01-01')
+    // Every period ends today.
+    expect(chosen.get('end_date')).toContain('2026-03-12')
+    expect(chosen.get('tag')).toBe(String(TAG.id))
+    expect(snapshot).toEqual([`tag=${TAG.id}`])
+    await periodToggle(page, 'month').click()
+    await tagFilter(page).selectOption('')
+    await settled(page)
+    snapshot.length = 0
+    const cleared = await sentOnReload(page, summary)
+    expect(cleared.get('start_date')).toContain('2026-03-01')
+    expect(cleared.get('end_date')).toContain('2026-03-12')
+    expect(cleared.has('tag')).toBe(false)
+    expect(snapshot).toEqual([''])
+  })
+
+  test('Accounts', async ({ page }) => {
+    const sent = requestsTo(page, '/api/v1/accounts/')
+    await open(page, '/accounts')
+    await tagFilter(page).selectOption(String(TAG.id))
+    await settled(page)
+    await sentOnReload(page, sent)
+    // Beside the tagged list, the page reads every account for the payment pickers.
+    expect(sent.map((q) => new URLSearchParams(q).get('tag'))).toContain(String(TAG.id))
+    await tagFilter(page).selectOption('')
+    await settled(page)
+    await sentOnReload(page, sent)
+    expect(sent.filter((q) => new URLSearchParams(q).has('tag'))).toEqual([])
+  })
+
+  test('Forecast', async ({ page }) => {
+    const sent = requestsTo(page, '/api/v1/forecast/timeline')
+    await withPinnedForecast(page)
+    await page.goto('/forecast')
+    await settled(page)
+    const plain = String(await sentOnReload(page, sent))
+    expect(new URLSearchParams(plain).get('account_id')).toBe(String(ACCOUNT_ID))
+    const days = page.getByRole('group', { name: 'Days ahead' })
+    const scope = page.getByTestId('timeline-scope')
+    await button(days, '90 days').click()
+    await button(scope, 'All cash accounts').click()
+    await tagFilter(page).selectOption(String(TAG.id))
+    await settled(page)
+    const chosen = await sentOnReload(page, sent)
+    expect(chosen.get('days')).toBe('90')
+    expect(chosen.get('tag')).toBe(String(TAG.id))
+    expect(chosen.has('account_id')).toBe(false)
+    await button(days, '60 days').click()
+    await tagFilter(page).selectOption('')
+    // The main account is the control's first option.
+    await scope.getByRole('button').first().click()
     await settled(page)
     expect(String(await sentOnReload(page, sent))).toBe(plain)
   })
