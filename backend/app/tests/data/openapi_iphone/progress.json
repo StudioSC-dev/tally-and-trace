@@ -41,7 +41,7 @@
   "body": {
    "allocation_id": "allocations#3",
    "current_amount": 10000.0,
-   "days_remaining": "<clock>",
+   "days_remaining": 107,
    "monthly_progress": 0,
    "monthly_target": 5000.0,
    "progress_percentage": 11.11,
@@ -94,7 +94,7 @@
    "current_amount_complete": true,
    "current_amount_missing": [],
    "current_amount_source": "Balance of Joint bank",
-   "days_remaining": "<clock>",
+   "days_remaining": 199,
    "monthly_progress": 0,
    "monthly_target": null,
    "progress_percentage": 44.46,

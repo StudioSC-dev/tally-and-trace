@@ -200,14 +200,13 @@ def _build(client, db, tag: str):
 
 # --- the requests --------------------------------------------------------------------------------
 
-def _settle(node):
-    """Blank what follows the real clock (``days_remaining`` counts from today)."""
-    if isinstance(node, dict):
-        return {k: ("<clock>" if k == "days_remaining" and v is not None else _settle(v))
-                for k, v in node.items()}
-    if isinstance(node, list):
-        return [_settle(v) for v in node]
-    return node
+class _RefDay(datetime):
+    """The allocation handler reads ``datetime.now()`` itself, which ``pin_clock`` does
+    not reach; with this in its module, ``days_remaining`` counts from ``REF``."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return REF
 
 
 def _reads(ids, callers):
@@ -332,6 +331,7 @@ def _logouts(client, callers, record):
 def replies(sw_client):
     """``{(endpoint, case): (status, raw JSON body, comparable record)}``, made once."""
     from app.core.database import SessionLocal
+    from app.routers import allocations
 
     out = {}
     db = SessionLocal()
@@ -340,6 +340,7 @@ def replies(sw_client):
     try:
         with golden.bands(db) as bands:
             pin_clock(patch, REF)
+            patch.setattr(allocations, "datetime", _RefDay)
             tag = f"phone-{os.getpid()}-{datetime.now().timestamp():.0f}"
             try:
                 callers, ids = _build(sw_client, db, tag)
@@ -352,7 +353,7 @@ def replies(sw_client):
                         body["accounts"].sort(key=lambda a: a["name"])
                         content = json.dumps(body).encode()
                     text = golden.canonical(r.status_code, content, bands)
-                    saved = _settle(json.loads(text))
+                    saved = json.loads(text)
                     if after is not None:
                         saved["after"] = after
                     assert (endpoint, case) not in out
@@ -503,6 +504,7 @@ def test_iphone_replies_fit_for_every_role(replies):
     assert fitted["goals"]["stranger summary"]["goals"] == []
     assert "current_amount_source" in fitted["progress"]["owner savings"]
     assert "current_amount_source" not in fitted["progress"]["owner goal"]
+    assert fitted["progress"]["owner goal"]["days_remaining"] > 0
     shared = fitted["household-dashboard"]["household of owner"]
     assert {a["my_role"] for a in shared["accounts"]} == {"tag_viewer"} and shared["upcoming"]
     assert fitted["household-upcoming"]["household of owner"]["items"]
