@@ -2,7 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSelector } from 'react-redux'
-import { isOwnerFull, joinNames, listBounds, pageWindow, parsePage, parsePositiveId, pendingTargets } from '@tally-trace/shared'
+import { isOwnerFull, joinNames, listBounds, manilaToday, pageWindow, parsePage, parsePositiveId, pendingTargets } from '@tally-trace/shared'
 import type { Account } from '@tally-trace/shared'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
 import { AccountTransactionList } from '../components/AccountTransactionList'
@@ -86,9 +86,11 @@ function AccountDetailPage() {
   const accountView = useKept(`${prefix}record`, accountQuery, { dropPrefix: prefix })
   const account = accountView.data
   const accountListArgs = { limit: 1000 }
+  // The list the Accounts page reads carries the Manila day, so this one does too and shares that answer.
+  const [openedOn] = useState(manilaToday)
   // The Accounts list may have just read this: ask again only on a return to it, not on the first showing.
   const accountListKey = viewKey('accounts', accountListArgs)
-  const accountListView = useKept(accountListKey, useGetAccountsQuery(accountListArgs, { ...revalidate, refetchOnMountOrArgChange: recall(accountListKey) !== undefined }))
+  const accountListView = useKept(accountListKey, useGetAccountsQuery({ ...accountListArgs, manilaDay: openedOn }, { ...revalidate, refetchOnMountOrArgChange: recall(accountListKey) !== undefined }))
   const accountList = accountListView.data
   const categoriesView = useKept(viewKey('categories', {}), useGetCategoriesQuery({}, revalidate))
   const categories = categoriesView.data
@@ -351,7 +353,7 @@ function AccountDetailPage() {
         {account.account_type === 'credit' && account.credit_limit != null && (
           <p className="text-sm text-body">Limit {formatCurrency(account.credit_limit, currency)}</p>
         )}
-        {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} />}
+        {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} manilaDay={manilaDay} />}
         {account.my_role === 'tag_viewer' && (
           <p className="border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
             {account.owner_name ?? 'Its owner'} shares this account through their Household. You can see its balance and
@@ -449,9 +451,11 @@ function BackLink() {
  * The shared-limit line under the balance: a linked card says whose limit it uses, and a card
  * whose limit others use names them. Reads the card's credit, which the panel below loads too.
  */
-function SharedLimitLine({ account }: { account: Account }) {
-  const { data: detail } = useKept(`account:${account.id}:credit`, useGetCardCreditQuery(account.id, { refetchOnMountOrArgChange: true }), {
+function SharedLimitLine({ account, manilaDay }: { account: Account; manilaDay: string }) {
+  const query = useGetCardCreditQuery({ accountId: account.id, manilaDay }, { refetchOnMountOrArgChange: true })
+  const { data: detail } = useKept(`account:${account.id}:credit:${manilaDay}`, query, {
     dropPrefix: `account:${account.id}:`,
+    repeats: false,
   })
   const names = (detail?.credit?.shared_with ?? []).map((c) => c.name)
   if (names.length === 0) return null

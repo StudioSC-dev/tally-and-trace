@@ -2,8 +2,8 @@
 // selection's figures) before them, and never carries figures from one signed-in visit into the next. The API is faked
 // in the browser with the shared household fixture; there is no backend. A held reply is an explicit gate.
 import { expect, test } from '@playwright/test'
-import type { Locator, Page, Request, Route } from '@playwright/test'
-import type { Account, CardCreditDetail, CashflowTimeline, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
+import type { BrowserContext, Locator, Page, Request, Route } from '@playwright/test'
+import type { Account, CardCredit, CardCreditDetail, CashflowTimeline, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
 import {
   HOUSEHOLD_NOW,
   accountDetailRoutes,
@@ -13,6 +13,7 @@ import {
   loanScheduleRoute,
   mockHousehold,
   periodSummaryRoute,
+  wishlistRoutes,
   withLoan,
   withMainAccount,
 } from './support/fixtures/household'
@@ -34,6 +35,8 @@ const OTHER = account((a) => a.id !== PAYROLL.id && a.account_type !== 'credit' 
 const CARD = account((a) => a.account_type === 'credit')
 const SHARER = household.user.id
 const OTHER_SHARER = 99
+/** A figure no first answer holds. */
+const SECOND_FIGURE = '₱111.11'
 const [TAG, OTHER_TAG] = household.tags as [Tag, Tag]
 
 const report = (tag: Tag): TagSummaryReport => ({
@@ -75,6 +78,57 @@ const extraRoutes = (): ApiRoute[] => [
   apiRoute<TagSummaryReport>('GET', `/tags/${OTHER_TAG.id}/summary`, report(OTHER_TAG)),
   periodSummaryRoute(household),
 ]
+
+const creditDetail: CardCreditDetail = {
+  account_id: CARD.id,
+  name: CARD.name,
+  currency: 'PHP',
+  credit: null,
+  rule: null,
+  statements: [
+    {
+      close_date: '2026-02-20',
+      due_date: '2026-03-13',
+      due_overridden: false,
+      computed_due_date: '2026-03-13',
+      period_start: '2026-01-21',
+      usual_start: '2026-01-21',
+      usual_close: '2026-02-20',
+      close_overridden: false,
+      start_overridden: false,
+      status: 'open',
+      owed: 5000,
+      clear_through: 5000,
+      outstanding: 5000,
+      incomplete: false,
+      minimum_due: { amount: 500, remaining: 500, source: 'statement', reason: null, complete: true, assumptions: [], inputs: null },
+      unposted_installments: 0,
+      unposted_postable: 0,
+    },
+  ],
+  open_cycle: null,
+  unposted: null,
+}
+
+const cardCredit: CardCredit = {
+  account_id: CARD.id,
+  currency: 'PHP',
+  limit: 120000,
+  as_of: '2026-03-12',
+  available_now: 98000,
+  available_with_planned: 96000,
+  planned_by: '2026-04-01',
+  complete: true,
+  uncounted_shared: 0,
+  unknown_count: 0,
+  opening: { balance_owed: 22000, pending_total: 0, installment_hold: 0, missed_total: 0 },
+  planned_charges_total: 0,
+  missed: [],
+  planned_payments: [],
+  checks: [],
+  fx: [],
+  fx_buffer_pct: 0,
+}
 
 async function open(page: Page, data: HouseholdData = household, extra: ApiRoute[] = []): Promise<void> {
   await page.clock.install({ time: HOUSEHOLD_NOW })
@@ -258,6 +312,91 @@ test.describe('Manila rollover keeps prior-day figures out of the new view', () 
   })
 })
 
+test('an Accounts read still out at Manila midnight is not the new day\'s list', async ({ page }) => {
+  await open(page)
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const reads: string[] = []
+  const stale = household.accounts.map((a) => (a.id === PAYROLL.id ? { ...a, name: 'Yesterday payroll' } : a))
+  await page.route(
+    (url) => url.pathname === '/api/v1/accounts/' && !url.searchParams.has('is_active'),
+    async (route) => {
+      reads.push(route.request().url())
+      if (reads.length > 1) return route.fallback()
+      await gate
+      await route.fulfill({ json: { items: stale, total: stale.length, limit: 1000, offset: 0 } })
+    },
+  )
+  await page.goto('/accounts')
+  await expect.poll(() => reads.length).toBe(1)
+  await go(page, '/forecast')
+  await page.clock.setFixedTime(new Date('2026-03-13T00:00:30+08:00'))
+  await go(page, '/accounts')
+  await expect.poll(() => reads.length, 'the new day asks for itself').toBe(2)
+  await expect(page.getByTestId('account-card').first()).toBeVisible()
+  release()
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('Yesterday payroll')).toHaveCount(0)
+  expect(reads.join(' ')).not.toContain('manilaDay')
+})
+
+test.describe('a new Manila day outlines the card credit', () => {
+  const nextDay = async (page: Page): Promise<void> => {
+    await page.clock.setFixedTime(new Date('2026-03-13T00:00:30+08:00'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  }
+  const creditList = apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [cardCredit] })
+
+  test("on a card's page, keeping an open payment", async ({ page }) => {
+    await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, creditDetail)])
+    await page.goto(`/accounts/${CARD.id}`)
+    const panel = page.getByTestId('card-credit-panel')
+    await expect(panel).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await page.getByTestId('card-pay-open').click()
+    const amount = page.getByTestId('card-pay-amount')
+    await amount.fill('123')
+    const held = await hold(page, `/cards/${CARD.id}/credit`)
+    await nextDay(page)
+    await expect(page.getByTestId('card-credit-panel-loading')).toBeVisible()
+    await expect(panel).toHaveCount(0)
+    await expect(page.getByTestId('account-detail-balance')).toBeVisible()
+    await expect(amount).toHaveValue('123')
+    held.release()
+    await expect(panel).toBeVisible()
+    await expect(amount).toHaveValue('123')
+  })
+
+  test('on Accounts', async ({ page }) => {
+    await open(page, household, [creditList])
+    await page.goto('/accounts')
+    const figures = page.getByTestId(`account-credit-${CARD.id}`)
+    await expect(figures).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    const held = await hold(page, '/cards/credit')
+    await nextDay(page)
+    await expect(page.getByTestId(`account-credit-pending-${CARD.id}`)).toBeVisible()
+    await expect(figures).toHaveCount(0)
+    held.release()
+    await expect(figures).toBeVisible()
+  })
+
+  test('on Allocations', async ({ page }) => {
+    await open(page, household, [creditList])
+    await page.goto('/allocations?tab=recurring')
+    const line = page.getByTestId('kind-credit-line').first()
+    await expect(line).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    const held = await hold(page, '/cards/credit')
+    await nextDay(page)
+    await expect(page.getByTestId('kind-credit-loading').first()).toBeVisible()
+    await expect(page.getByTestId('kind-credit-line')).toHaveCount(0)
+    await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
+    held.release()
+    await expect(line).toBeVisible()
+  })
+})
+
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('first visit shows an outline', () => {
@@ -381,6 +520,26 @@ async function tryAgain(page: Page): Promise<void> {
     .toBe(0)
 }
 
+/** The same answer with `from` renamed to `to`, so a reply that replaced the figures can be told apart. */
+function changed(route: string, from: string, to: string): ApiRoute {
+  const found = [...householdRoutes(household), ...extraRoutes()].filter((r) => r.method === 'GET' && r.path === route).pop()
+  if (!found) throw new Error(`no mock for ${route}`)
+  const rename = <T,>(body: T): T => JSON.parse(JSON.stringify(body).split(from).join(to)) as T
+  const { respond } = found
+  return { ...found, body: rename(found.body), ...(respond ? { respond: (query: URLSearchParams) => rename(respond(query)) } : {}) }
+}
+
+const NEW_VALUES: Record<string, { from: string; to: string; shows?: string }> = {
+  Home: { from: `"available_cash":${household.snapshot.balances.by_currency[0]?.available_cash}`, to: '"available_cash":111.11', shows: SECOND_FIGURE },
+  Accounts: { from: PAYROLL.name, to: 'Renamed payroll' },
+  "one account's page": { from: PAYROLL.name, to: 'Renamed payroll' },
+  Household: { from: PAYROLL.name, to: 'Renamed payroll' },
+  Transactions: { from: '"description":"', to: '"description":"Renamed record ', shows: 'Renamed record' },
+  Allocations: { from: 'Dining out', to: 'Renamed envelope' },
+  Forecast: { from: '"name":"', to: '"name":"Renamed event ', shows: 'Renamed event' },
+  "a tag's page": { from: TAG.name, to: 'Renamed tag' },
+}
+
 test.describe('failed refresh keeps figures', () => {
   for (const covered of PAGES) {
     test(covered.name, async ({ page }) => {
@@ -388,11 +547,27 @@ test.describe('failed refresh keeps figures', () => {
       await visitAndLeave(page, covered)
       const failing = await fail(page, covered.feed, 500)
       await go(page, covered.path)
-      await expect(retryButtons(page).first()).toBeVisible()
+      const retry = retryButtons(page).first()
+      await expect(retry).toBeVisible()
       await expect(covered.figures(page)).toBeVisible()
+
+      const value = NEW_VALUES[covered.name]!
+      const replaced = page.getByText(value.shows ?? value.to).filter({ visible: true }).first()
       failing.mend()
-      await tryAgain(page)
+      const held = await hold(page, covered.feed)
+      await addRoutes(page, [changed(covered.feed, value.from, value.to)])
+      // Two sections can share the feed (Transactions' list and its Due rows), each with its own button.
+      await page.waitForLoadState('networkidle')
+      const buttons = await retryButtons(page).count()
+      for (let i = 0; i < buttons; i++) await retryButtons(page).nth(i).click()
+      await expect.poll(() => held.calls().length, 'Try again asks the server').toBeGreaterThan(0)
+      // Still on screen with the notice while the reply is out.
+      await expect(retryButtons(page)).toHaveCount(buttons)
       await expect(covered.figures(page)).toBeVisible()
+      await expect(replaced).toHaveCount(0)
+      held.release()
+      await expect(replaced).toBeVisible()
+      await expect(retryButtons(page)).toHaveCount(0)
     })
   }
 })
@@ -466,20 +641,64 @@ test.describe('unavailable data clears old figures', () => {
     })
   }
 
-  test('a Household whose share was withdrawn', async ({ page }) => {
-    const covered = PAGES[3]
+  /** Another person's Household with its Dashboard, Upcoming and Monthly tabs read and still in RTK Query's cache. */
+  async function sharedHousehold(page: Page): Promise<(tab: 'dashboard' | 'upcoming' | 'monthly') => Promise<void>> {
     await open(page)
-    await visitAndLeave(page, covered)
-    await fail(page, covered.feed, 404)
-    await go(page, covered.path)
+    await page.goto(`/accounts/household?sharer=${OTHER_SHARER}`)
+    const show = (tab: string) => page.getByTestId(`household-tab-${tab}`).click()
+    await expect(page.getByTestId('household-dashboard')).toBeVisible({ timeout: READY_MS })
+    await show('upcoming')
+    await expect(page.getByTestId('household-upcoming-tab')).toBeVisible()
+    await show('monthly')
+    await expect(page.getByTestId('household-month').first()).toBeVisible()
+    await show('dashboard')
+    await page.waitForLoadState('networkidle')
+    return show
+  }
+
+  test('a Household whose share was withdrawn', async ({ page }) => {
+    const show = await sharedHousehold(page)
+    await fail(page, `/household/${OTHER_SHARER}/upcoming`, 404)
+    const dashboard = await hold(page, `/household/${OTHER_SHARER}/dashboard`)
+    const monthly = await hold(page, `/household/${OTHER_SHARER}/monthly`)
+    await show('upcoming')
     await expect(page.getByTestId('load-failed')).toContainText('Made-up refusal')
-    await expect(covered.figures(page)).toHaveCount(0)
-    await go(page, '/')
-    await page.clock.fastForward(CACHE_GONE_MS)
-    const held = await hold(page, covered.feed)
-    await go(page, covered.path)
-    await expect.poll(() => held.calls().length).toBeGreaterThan(0)
-    await expect(covered.figures(page)).toHaveCount(0)
+    await expect(page.getByTestId('household-upcoming-tab')).toHaveCount(0)
+
+    await show('dashboard')
+    await expect.poll(() => dashboard.calls().length).toBeGreaterThan(0)
+    await expect(page.getByRole('status').filter({ hasText: 'Loading this Household' })).toBeAttached()
+    await expect(page.getByTestId('household-dashboard')).toHaveCount(0)
+    await show('monthly')
+    await expect.poll(() => monthly.calls().length).toBeGreaterThan(0)
+    await expect(page.getByTestId('household-month')).toHaveCount(0)
+    // A fresh read that works unblocks its own section.
+    monthly.release()
+    await expect(page.getByTestId('household-month').first()).toBeVisible()
+    dashboard.release()
+    await show('dashboard')
+    await expect(page.getByTestId('household-dashboard')).toBeVisible()
+  })
+
+  test('a Household reply asked for before the share was withdrawn', async ({ page }) => {
+    const show = await sharedHousehold(page)
+    const gates: Array<() => void> = []
+    await page.route(onPath(`/household/${OTHER_SHARER}/monthly`), async (route) => {
+      await new Promise<void>((resolve) => gates.push(resolve))
+      await route.fallback()
+    })
+    await show('monthly')
+    await expect.poll(() => gates.length).toBe(1)
+    await fail(page, `/household/${OTHER_SHARER}/upcoming`, 404)
+    await show('upcoming')
+    await expect(page.getByTestId('load-failed')).toContainText('Made-up refusal')
+    await show('monthly')
+    await expect(page.getByTestId('household-month')).toHaveCount(0)
+    gates[0]!()
+    await expect.poll(() => gates.length, 'the late reply does not count, so it asks again').toBe(2)
+    await expect(page.getByTestId('household-month')).toHaveCount(0)
+    gates[1]!()
+    await expect(page.getByTestId('household-month').first()).toBeVisible()
   })
 })
 
@@ -501,10 +720,38 @@ test.describe('failed first load says so', () => {
   }
 })
 
+test('the Due section whose first load fails offers its own retry', async ({ page }) => {
+  await open(page)
+  const failing = await fail(page, '/dashboard/due', 500)
+  await page.goto('/transactions')
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible({ timeout: READY_MS })
+  const failed = page.getByTestId('due-load-failed')
+  await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await page.getByTestId('due-section-toggle').click()
+  await expect(failed).toContainText('Could not load what is due.')
+  failing.mend()
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(failed).toHaveCount(0)
+  await expect(page.getByTestId('due-subscriptions-count')).not.toHaveText('…')
+})
+
+test('Household views that fail on Accounts offer their own retry', async ({ page }) => {
+  await open(page)
+  const failing = await fail(page, '/household/', 500)
+  await page.goto('/accounts')
+  await expect(page.getByTestId('account-card').first()).toBeVisible({ timeout: READY_MS })
+  const failed = page.getByTestId('household-views-failed')
+  await expect(failed).toContainText('Could not load your Households.')
+  failing.mend()
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('household-links')).toBeVisible()
+  await expect(failed).toHaveCount(0)
+  await expect(page.getByTestId('account-card').first()).toBeVisible()
+})
+
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
 const SECOND_TOKEN = 'e2e-second-token'
-const SECOND_FIGURE = '₱111.11'
 const LATE_FIGURE = '₱999,999.00'
 
 const second: User = { ...household.user, id: household.user.id + 1, email: 'jun@example.com', first_name: 'Jun', last_name: 'Reyes' }
@@ -628,9 +875,139 @@ test.describe('another user sees nothing of the first', () => {
         : route.fulfill({ status: 401, json: { detail: 'Session ended' } }),
     )
     await page.route(onPath('/auth/refresh'), (route) => route.fulfill({ status: 401, json: { detail: 'Session ended' } }))
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    // A focus while the last read of the balances is still out joins it, so focus until the refused one goes.
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event('focus'))).catch(() => undefined)
+        return page.url()
+      })
+      .toMatch(/\/login/)
     await signInAgain(page)
     await expectOnlyTheSecond(page, sessions, mine)
+  })
+})
+
+test.describe('a session change in another tab ends this tab\'s visit', () => {
+  const MINE = PAYROLL.name
+  const THEIRS = 'Jun payroll'
+
+  /** Two tabs of one browser, sharing storage. Each answers by the token sent: Mara's figures, or Jun's. */
+  async function twoTabs(context: BrowserContext, page: Page, signedInMara: boolean) {
+    const other = await context.newPage()
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let holding = false
+    let held = 0
+    const theirs = household.accounts.map((a) => (a.id === PAYROLL.id ? { ...a, name: THEIRS } : a))
+    for (const tab of [page, other]) {
+      await tab.clock.install({ time: HOUSEHOLD_NOW })
+      await mockApi(tab, [...householdRoutes(household), ...extraRoutes(), meRoute(household.user), apiRoute('POST', '/auth/logout', {})])
+      const isJun = (request: Request) => request.headers()['authorization'] === `Bearer ${SECOND_TOKEN}`
+      await tab.route(onPath('/auth/login'), (route) => {
+        const jun = (route.request().postData() ?? '').includes('jun')
+        return route.fulfill({ json: { access_token: jun ? SECOND_TOKEN : 'e2e-access-token', token_type: 'bearer' } })
+      })
+      await tab.route(onPath('/auth/me'), (route) => (isJun(route.request()) ? route.fulfill({ json: second }) : route.fallback()))
+      await tab.route(onPath('/accounts/'), async (route) => {
+        if (isJun(route.request())) return route.fulfill({ json: { items: theirs, total: theirs.length, limit: 1000, offset: 0 } })
+        if (holding) {
+          held += 1
+          await gate
+        }
+        await route.fallback()
+      })
+    }
+    if (signedInMara) {
+      // Seeded once per browser, before either tab's app runs.
+      await context.addInitScript(
+        ({ token, saved }: { token: string; saved: string }) => {
+          if (window.localStorage.getItem('seeded')) return
+          window.localStorage.setItem('seeded', '1')
+          window.localStorage.setItem('access_token', token)
+          window.localStorage.setItem('user', saved)
+        },
+        { token: 'e2e-access-token', saved: JSON.stringify(household.user) },
+      )
+    }
+    return { other, holdMara: () => (holding = true), release, heldMara: () => held }
+  }
+
+  async function signIn(tab: Page, email: string): Promise<void> {
+    await tab.locator('input[type="email"]').fill(email)
+    await tab.locator('input[type="password"]').fill('made-up-password')
+    await tab.locator('button[type="submit"]').click()
+    await expect(tab.getByTestId('leading-figure')).toBeVisible({ timeout: READY_MS })
+  }
+
+  /** Mara's Accounts, then a return whose list read stays out. */
+  async function leaveMaraReadOut(tab: Page, holdMara: () => void, heldMara: () => number): Promise<void> {
+    await go(tab, '/accounts')
+    await expect(tab.getByText(MINE).first()).toBeVisible({ timeout: READY_MS })
+    await tab.waitForLoadState('networkidle')
+    await go(tab, '/forecast')
+    await tab.waitForLoadState('networkidle')
+    holdMara()
+    await go(tab, '/accounts')
+    await expect(tab.getByText(MINE).first()).toBeVisible()
+    await expect.poll(heldMara).toBeGreaterThan(0)
+  }
+
+  /** This tab has ended Mara's visit; signing in here again shows Jun's figures only. */
+  async function expectEnded(tab: Page, release: () => void): Promise<void> {
+    await expect(tab).toHaveURL(/\/login/)
+    await expect(tab.getByText(MINE)).toHaveCount(0)
+    release()
+    await tab.waitForTimeout(200)
+    await expect(tab.getByText(MINE)).toHaveCount(0)
+  }
+
+  test('after a sign-out and another sign-in there', async ({ context, page }) => {
+    const tabs = await twoTabs(context, page, true)
+    await page.goto('/')
+    await tabs.other.goto('/')
+    await leaveMaraReadOut(page, tabs.holdMara, tabs.heldMara)
+    await signOut(tabs.other)
+    await expect(page).toHaveURL(/\/login/)
+    await signIn(tabs.other, 'jun@example.com')
+    await expectEnded(page, tabs.release)
+    // The other tab's session is left alone.
+    expect(await tabs.other.evaluate(() => window.localStorage.getItem('access_token'))).toBe(SECOND_TOKEN)
+    await go(tabs.other, '/accounts')
+    await expect(tabs.other.getByText(THEIRS).first()).toBeVisible()
+    await page.reload()
+    await go(page, '/accounts')
+    await expect(page.getByText(THEIRS).first()).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByText(MINE)).toHaveCount(0)
+    await expect(tabs.other.getByText(THEIRS).first()).toBeVisible()
+  })
+
+  test('after someone else signs in over it', async ({ context, page }) => {
+    const tabs = await twoTabs(context, page, false)
+    // This tab waits at sign-in while Mara signs in on the first.
+    await tabs.other.goto('/login')
+    await page.goto('/login')
+    await signIn(page, household.user.email)
+    await expect(tabs.other.locator('input[type="email"]')).toBeVisible()
+    await leaveMaraReadOut(page, tabs.holdMara, tabs.heldMara)
+    await signIn(tabs.other, 'jun@example.com')
+    await expectEnded(page, tabs.release)
+    expect(await tabs.other.evaluate(() => window.localStorage.getItem('access_token'))).toBe(SECOND_TOKEN)
+    await go(tabs.other, '/accounts')
+    await expect(tabs.other.getByText(THEIRS).first()).toBeVisible()
+  })
+
+  test('a refreshed token for the same person does not', async ({ context, page }) => {
+    const tabs = await twoTabs(context, page, true)
+    await page.goto('/accounts')
+    await tabs.other.goto('/')
+    await expect(page.getByText(MINE).first()).toBeVisible({ timeout: READY_MS })
+    await tabs.other.evaluate(() => {
+      window.localStorage.setItem('access_token', 'e2e-refreshed-token')
+      window.localStorage.setItem('user', window.localStorage.getItem('user') ?? '')
+    })
+    await page.waitForTimeout(200)
+    await expect(page).toHaveURL(/\/accounts/)
+    await expect(page.getByText(MINE).first()).toBeVisible()
   })
 })
 
@@ -677,6 +1054,7 @@ test('pending saves stay visible during refresh', async ({ page }) => {
 test('existing refresh triggers keep their timing', async ({ page }) => {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   const api = await mockHousehold(page, household)
+  await addRoutes(page, wishlistRoutes(household))
   await page.goto('/')
   await expect(page.getByTestId('leading-figure-amount')).toBeVisible({ timeout: READY_MS })
   await expect(page.getByTestId('quick-balance-tile').first()).toBeVisible()
@@ -693,40 +1071,70 @@ test('existing refresh triggers keep their timing', async ({ page }) => {
   await expect.poll(() => api.count('GET', '/dashboard/quick-balances')).toBe(loaded[4] + 1)
   await page.waitForLoadState('networkidle')
   expect(counts().slice(0, 4)).toEqual(loaded.slice(0, 4))
+
+  // Switching tabs within Allocations reads nothing again; only a return to the page does.
+  const tabbed = ['/allocations/ranked', '/wishlist/free-flow', '/wishlist', '/wishlist/plan']
+  const reads = () => tabbed.map((path) => api.count('GET', path))
+  const open_ = async (name: string) => {
+    await page.getByRole('button', { name, exact: true }).click()
+    await page.waitForLoadState('networkidle')
+  }
+  await go(page, '/allocations?tab=savings')
+  await expect.poll(() => api.count('GET', '/allocations/ranked')).toBeGreaterThan(0)
+  await open_('Wishlist')
+  await open_('Savings')
+  const once = reads()
+  await open_('Budgets')
+  await open_('Savings')
+  await open_('Wishlist')
+  await open_('Savings')
+  expect(reads()).toEqual(once)
+  await go(page, '/')
+  await page.waitForLoadState('networkidle')
+  await go(page, '/allocations?tab=savings')
+  await expect.poll(() => api.count('GET', '/allocations/ranked')).toBe(once[0]! + 1)
+  await expect.poll(() => api.count('GET', '/wishlist/free-flow')).toBe(once[1]! + 1)
+})
+
+// The return read through the real route asks exactly as the first one did: address, cache mode and headers.
+test.describe('a return read is an ordinary read', () => {
+  for (const covered of PAGES) {
+    test(covered.name, async ({ page }) => {
+      await open(page)
+      await page.addInitScript(() => {
+        const send = window.fetch.bind(window)
+        const log: string[] = []
+        Object.assign(window, { sent: log })
+        window.fetch = (input, init) => {
+          const request = new Request(input, init)
+          log.push(JSON.stringify({ method: request.method, url: request.url, cache: request.cache, headers: [...request.headers].sort() }))
+          return send(input, init)
+        }
+      })
+      const sent = async (): Promise<string[]> => {
+        const all = await page.evaluate(() => (window as unknown as { sent: string[] }).sent)
+        const feed = new RegExp(`/api/v1${covered.feed}(\\?|")`)
+        return all.filter((line) => line.startsWith('{"method":"GET"') && feed.test(line))
+      }
+      await page.goto(covered.path)
+      await expect(covered.figures(page)).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      const first = await sent()
+      await go(page, covered.path === '/' ? '/forecast' : '/')
+      await page.waitForLoadState('networkidle')
+      await page.clock.fastForward(CACHE_GONE_MS)
+      const before = (await sent()).length
+      await go(page, covered.path)
+      await expect.poll(async () => (await sent()).length).toBeGreaterThan(before)
+      await page.waitForLoadState('networkidle')
+      const again = (await sent()).slice(before)
+      for (const line of again) expect(first).toContain(line)
+    })
+  }
 })
 
 test('the payment dialog waits for its fresh response', async ({ page }) => {
-  const credit: CardCreditDetail = {
-    account_id: CARD.id,
-    name: CARD.name,
-    currency: 'PHP',
-    credit: null,
-    rule: null,
-    statements: [
-      {
-        close_date: '2026-02-20',
-        due_date: '2026-03-13',
-        due_overridden: false,
-        computed_due_date: '2026-03-13',
-        period_start: '2026-01-21',
-        usual_start: '2026-01-21',
-        usual_close: '2026-02-20',
-        close_overridden: false,
-        start_overridden: false,
-        status: 'open',
-        owed: 5000,
-        clear_through: 5000,
-        outstanding: 5000,
-        incomplete: false,
-        minimum_due: { amount: 500, remaining: 500, source: 'statement', reason: null, complete: true, assumptions: [], inputs: null },
-        unposted_installments: 0,
-        unposted_postable: 0,
-      },
-    ],
-    open_cycle: null,
-    unposted: null,
-  }
-  await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, credit)])
+  await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, creditDetail)])
   const covered: Covered = { name: 'card', path: `/accounts/${CARD.id}`, feed: `/cards/${CARD.id}/credit`, figures: (p) => p.getByTestId('card-credit-panel'), outline: (p) => p.getByTestId('card-credit-panel-loading') }
   await visitAndLeave(page, covered)
   const held = await hold(page, covered.feed)

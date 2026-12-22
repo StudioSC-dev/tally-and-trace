@@ -582,10 +582,15 @@ export function AccountsPage() {
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
 
+  // The list is tied to the Manila day (a tag archives itself at midnight), and so are the cards' figures: a new day
+  // is a new view of both.
+  const today = useManilaDay(() => {
+    void loadAccountsRef.current()
+  })
   // Each read refreshes on every return, with this visit's last figures on screen meanwhile (STU-970).
-  const cardCreditsQuery = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const cardCreditsQuery = useGetCardCreditsQuery({ manilaDay: today }, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
   const [pageReads] = useState(() => new Set<string>())
-  const creditsView = useKept(viewKey('cards/credit'), cardCreditsQuery)
+  const creditsView = useKept(viewKey('cards/credit', today), cardCreditsQuery)
   const cardCredits = creditsView.data
   const creditPhase = creditsView.phase
   const creditById = useMemo(() => new Map((cardCredits?.items ?? []).map((c) => [c.account_id, c])), [cardCredits])
@@ -603,10 +608,6 @@ export function AccountsPage() {
   // whole list, so pages arriving later would reshuffle them.
   const limit = 1000
   const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
-  // The list is tied to the Manila day too (a tag archives itself at midnight), so a new day is a new view.
-  const today = useManilaDay(() => {
-    void loadAccountsRef.current(true)
-  })
   const listKey = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day: today })
   // The last list loaded here, under the key it was asked for; a view not loaded yet reads this visit's memory.
   const [loaded, setLoaded] = useState<AccountList | null>(null)
@@ -634,7 +635,7 @@ export function AccountsPage() {
   // The same coverage as the list itself (the API maximum), so a holder's name and a card's permissions are found
   // whatever the tag filter hides.
   const allAccountsQuery = useGetAccountsQuery(
-    { limit },
+    { limit, manilaDay: today },
     { skip: !isAuthenticated || selectedTag === undefined, refetchOnMountOrArgChange: true },
   )
   const allAccountsData = useKept(viewKey('accounts', { limit }), allAccountsQuery).data
@@ -739,21 +740,20 @@ export function AccountsPage() {
   })()
 
   const loadAccounts = useCallback(
-    // `dayChanged`: the reload after Manila midnight. It asks under its own cache key, so it cannot join a request that
-    // started the day before; every other load keeps the arguments it always had.
-    async (dayChanged = false) => {
+    async () => {
       if (!isAuthenticated) {
         return
       }
 
+      // The day is part of the cache key on every read (never sent), so a new day's read cannot join one from before.
+      const day = manilaToday()
       const params = {
         limit,
         ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
-        ...(dayChanged ? { manilaDay: manilaToday() } : {}),
+        manilaDay: day,
       }
 
       const isCurrent = beginAccountsRequest(true)
-      const day = manilaToday()
       const key = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day })
       const startedIn = currentSessionGeneration()
       try {
@@ -1145,6 +1145,14 @@ export function AccountsPage() {
       ) : (
       <>
       <RefreshNotice of={[creditsView, householdViewsView]} />
+      {householdViewsView.failed && householdViews === undefined && (
+        <LoadFailed
+          message="Could not load your Households."
+          onRetry={householdViewsView.retry}
+          retrying={householdViewsView.retrying}
+          testId="household-views-failed"
+        />
+      )}
       {creditPhase === 'error' && (
         <LoadFailed message="Could not load card credit." onRetry={creditsView.retry} retrying={creditsView.retrying} />
       )}

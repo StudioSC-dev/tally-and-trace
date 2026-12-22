@@ -1,16 +1,31 @@
 // What each page last showed, kept in memory for the current signed-in visit (STU-970). RTK Query drops an entry a
 // minute after its page closes, and at once when a save invalidates it, so a return reads from here while the request
 // for fresh figures is out. Nothing is stored in the browser: a reload starts empty.
+import { isAction } from '@reduxjs/toolkit'
+import type { Middleware } from '@reduxjs/toolkit'
 import { currentSessionGeneration } from './baseQuery'
 
 const shown = new Map<string, unknown>()
 /** Views the server refused (missing, or no access): nothing shows for them until a read succeeds again. */
 const refused = new Set<string>()
+// Requests and refusals are put in order by one count, not by the clock: two can share a millisecond.
+let order = 0
+const sentAt = new Map<string, number>()
+/** When each resource (one view, or every view of one item) was last refused, in that order. */
+const blocked = new Map<string, number>()
+/** The refusal each view has read past, with a request sent after it. */
+const cleared = new Map<string, number>()
+/** Errors already counted: a failed read keeps its error object across renders and returns. */
+let counted = new WeakSet<object>()
 let visit = currentSessionGeneration()
 
 function clear() {
   shown.clear()
   refused.clear()
+  sentAt.clear()
+  blocked.clear()
+  cleared.clear()
+  counted = new WeakSet()
 }
 
 /** Every read and write goes through here, so a login, logout or ended session starts the next visit empty. */
@@ -22,11 +37,13 @@ function startVisitIfChanged() {
   }
 }
 
-// A sign-out in another tab ends this tab's visit too: the next sign-in there may be someone else's.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === null || (event.key === 'access_token' && event.newValue === null)) clear()
-  })
+/** Notes the order each query request is sent in. */
+export const noteRequestOrder: Middleware = () => (next) => (action) => {
+  if (isAction(action) && action.type.endsWith('/executeQuery/pending')) {
+    startVisitIfChanged()
+    sentAt.set((action as unknown as { meta: { requestId: string } }).meta.requestId, ++order)
+  }
+  return next(action)
 }
 
 /** One view's key: the request and every argument that selects what it shows. */
@@ -44,18 +61,45 @@ export function remember<T>(key: string, value: T, startedIn: number = currentSe
   shown.set(key, value)
 }
 
-/** Drops for good the refused view `key` and every view under `prefix` (the same item's other sections). */
-export function refuse(key: string, prefix?: string): void {
+interface Refusal {
+  /** Every view of the same item starts with this: the refusal covers them all. */
+  prefix?: string
+  /** The failed read's error, so that one failure counts once. */
+  error?: unknown
+  /** `false`: this view being refused again, with no success in between, does not block the item's other views anew. */
+  repeats?: boolean
+}
+
+/** Drops for good the refused view `key` and every view under `prefix`, and blocks what was read for them until now. */
+export function refuse(key: string, { prefix, error, repeats = true }: Refusal = {}): void {
   startVisitIfChanged()
+  const again = refused.has(key)
   refused.add(key)
+  if (typeof error === 'object' && error !== null) {
+    if (counted.has(error)) return
+    counted.add(error)
+  }
   shown.delete(key)
-  if (prefix === undefined) return
-  for (const other of [...shown.keys()]) if (other.startsWith(prefix)) shown.delete(other)
+  if (prefix !== undefined) for (const other of [...shown.keys()]) if (other.startsWith(prefix)) shown.delete(other)
+  if (repeats || !again) blocked.set(prefix ?? key, ++order)
 }
 
 export function isRefused(key: string): boolean {
   startVisitIfChanged()
   return refused.has(key)
+}
+
+/**
+ * Whether what is cached for view `key` may still be from before its resource was refused. It stays so until a request
+ * sent after the refusal succeeds: `freshFrom` is the successful request on screen.
+ */
+export function isBlocked(key: string, resource: string, freshFrom: string | undefined): boolean {
+  startVisitIfChanged()
+  const since = blocked.get(resource)
+  if (since === undefined || cleared.get(key) === since) return false
+  if (freshFrom === undefined || (sentAt.get(freshFrom) ?? 0) < since) return true
+  cleared.set(key, since)
+  return false
 }
 
 export function allow(key: string): void {

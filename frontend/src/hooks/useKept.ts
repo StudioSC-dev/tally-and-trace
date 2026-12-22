@@ -1,4 +1,5 @@
-import { allow, isRefused, recall, refuse, remember } from '../store/visitCache'
+import { useEffect, useRef } from 'react'
+import { allow, isBlocked, isRefused, recall, refuse, remember } from '../store/visitCache'
 import { apiErrorStatus } from '../utils/apiError'
 
 /** What `useKept` reads from an RTK Query hook's result. */
@@ -7,6 +8,8 @@ export interface KeptSource<T> {
   error?: unknown
   isSuccess: boolean
   isFetching: boolean
+  /** The request the state above describes. */
+  requestId?: string
   refetch: () => unknown
 }
 
@@ -26,8 +29,10 @@ export interface Kept<T> {
 interface KeptOptions {
   /** The statuses that mean the figures may no longer be shown. */
   refusals?: readonly number[]
-  /** Other views of the same item, dropped with this one. */
+  /** Other views of the same item: refused, dropped and blocked with this one. */
   dropPrefix?: string
+  /** `false` for a read with narrower access than the item: refused again, it does not block the item anew. */
+  repeats?: boolean
 }
 
 const REFUSALS: readonly number[] = [403, 404]
@@ -36,17 +41,30 @@ const REFUSALS: readonly number[] = [403, 404]
  * A query's figures for one view (`key`, from `viewKey`), kept on screen across refreshes and returns (STU-970).
  * `currentData`, never `data`: another filter, page or account must not show under this one.
  */
-export function useKept<T>(key: string, query: KeptSource<T>, { refusals = REFUSALS, dropPrefix }: KeptOptions = {}): Kept<T> {
+export function useKept<T>(key: string, query: KeptSource<T>, { refusals = REFUSALS, dropPrefix, repeats }: KeptOptions = {}): Kept<T> {
   const status = apiErrorStatus(query.error)
   const refused = status !== undefined && refusals.includes(status)
-  if (refused) refuse(key, dropPrefix)
-  else if (query.isSuccess && !query.isFetching && query.currentData !== undefined) allow(key)
+  if (refused) refuse(key, { prefix: dropPrefix, error: query.error, repeats })
+  const fresh = !refused && query.isSuccess && !query.isFetching && query.currentData !== undefined
+  // RTK may still hold an answer from before the item was refused, or join a request sent before it: neither shows.
+  const blocked = !refused && isBlocked(key, dropPrefix ?? key, fresh ? query.requestId : undefined)
+  if (fresh && !blocked) allow(key)
 
   let data: T | undefined
-  if (!refused && !isRefused(key)) {
+  if (!refused && !blocked && !isRefused(key)) {
     if (query.currentData !== undefined) remember(key, query.currentData)
     data = query.currentData ?? recall<T>(key)
   }
+
+  // A blocked answer that settled would stay blocked: ask once more for each.
+  const stale = blocked && query.isSuccess && !query.isFetching
+  const { requestId, refetch } = query
+  const asked = useRef<string>()
+  useEffect(() => {
+    if (!stale || asked.current === requestId) return
+    asked.current = requestId
+    void refetch()
+  }, [stale, requestId, refetch])
 
   // RTK keeps `error` while a retry is in flight, so a notice stays up until a read works.
   const errored = query.error !== undefined && !query.isSuccess

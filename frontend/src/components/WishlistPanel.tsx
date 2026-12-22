@@ -22,7 +22,7 @@ import {
 } from '../store/api'
 import { LoadFailed, Outline, RefreshNotice } from './Kept'
 import { useKept } from '../hooks/useKept'
-import { PageReads, useFirstRead } from '../hooks/useFirstRead'
+import { useFirstRead } from '../hooks/useFirstRead'
 import { viewKey } from '../store/visitCache'
 import type { WishlistItem, WishlistItemPriority } from '../store/api'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../utils/currency'
@@ -155,7 +155,6 @@ export interface WishlistPanelProps {
 
 export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreateAllocationFromItem }: WishlistPanelProps) {
   const { user, isAuthenticated } = useAuth()
-  const [pageReads] = useState(() => new Set<string>())
   const defaultCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   const currencyOptions = useMemo(() => Object.keys(CURRENCY_CONFIGS) as CurrencyCode[], [])
 
@@ -164,19 +163,23 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
   const emptyForm: FormState = { name: '', estimated_cost: 0, currency: defaultCurrency, priority: 'medium', url: '', notes: '', target_date: '', account_id: 0, payment_plan: 'full', installment_months: '' }
   const [form, setForm] = useState<FormState>(emptyForm)
 
-  const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
   const wishlistArgs = showPurchased ? undefined : { is_purchased: false }
-  const wishlistView = useKept(viewKey('wishlist', wishlistArgs), useGetWishlistQuery(wishlistArgs, revalidate))
+  // Read again on a return to the page, not on a switch of tabs within it.
+  const skip = !isAuthenticated
+  const firstList = useFirstRead(viewKey('wishlist', wishlistArgs))
+  const firstPlan = useFirstRead('wishlist/plan')
+  const firstAccounts = useFirstRead('wishlist/accounts')
+  const wishlistView = useKept(viewKey('wishlist', wishlistArgs), useGetWishlistQuery(wishlistArgs, { skip, refetchOnMountOrArgChange: firstList }))
   const items = wishlistView.data
   const wishlistPhase = wishlistView.phase
-  const planView = useKept(viewKey('wishlist/plan'), useGetWishlistPlanQuery(undefined, revalidate))
+  const planView = useKept(viewKey('wishlist/plan'), useGetWishlistPlanQuery(undefined, { skip, refetchOnMountOrArgChange: firstPlan }))
   const plan = planView.data
   const flowRows = plan?.net_flow ?? []
   // A critical item is an urgent need; anything else (or an answer with no priority) is a want, queued in the API's order.
   const urgentItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority === 'critical'), [plan])
   const wantItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority !== 'critical'), [plan])
   const payArgs = { is_active: true, limit: 100 }
-  const accountsView = useKept(viewKey('accounts', payArgs), useGetAccountsQuery(payArgs, revalidate))
+  const accountsView = useKept(viewKey('accounts', payArgs), useGetAccountsQuery(payArgs, { skip, refetchOnMountOrArgChange: firstAccounts }))
   const accountsPage = accountsView.data
   // The API takes any account the caller can add records to (owner, admin or editor; `can_add_transactions`, as the
   // recurring form's writable accounts), never a loan; an installment is paid from a card.
@@ -316,7 +319,6 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
   const paymentLocked = editing?.installment_entry_id != null
 
   return (
-    <PageReads.Provider value={pageReads}>
     <div className="space-y-6">
       <div className="space-y-1">
         <SectionIntro
@@ -581,7 +583,6 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, onCreat
         </div>
       )}
     </div>
-    </PageReads.Provider>
   )
 }
 

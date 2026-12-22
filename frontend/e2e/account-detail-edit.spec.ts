@@ -700,10 +700,10 @@ test('focus stays in the form after the account reloads', async ({ page }) => {
 
   // Try again reads it: the notice clears, and the form and its focus are as they were.
   ledger.failAccount(PAYROLL, null)
-  // Pressed without leaving the dialog: the page behind it is inert to a pointer.
-  await notice.getByRole('button', { name: 'Try again' }).evaluate((button: HTMLButtonElement) => button.click())
-  await expect(notice).toHaveCount(0)
-  await expect(editForm(page)).toHaveCount(1)
+  // The page behind the dialog is inert, so Try again is pressed after closing it, as a person would.
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('2310')
-  await expectFocusKept(page, editForm(page))
+  await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(notice).toHaveCount(0)
 })

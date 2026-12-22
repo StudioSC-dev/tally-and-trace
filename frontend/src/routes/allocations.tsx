@@ -69,6 +69,7 @@ import { OverlayHostContext, useOverlayHostSurface } from '../components/Overlay
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
+import { PageReads } from '../hooks/useFirstRead'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { BudgetFigures } from '../components/BudgetFigures'
 import { budgetLimit } from '../utils/budgetFigures'
@@ -499,6 +500,8 @@ export function AllocationsPage() {
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
 
+  // Which reads this visit to the page has made, across its tabs.
+  const [pageReads] = useState(() => new Set<string>())
   const [triggerAllocations] = useLazyGetAllocationsQuery()
   const [triggerBudgetEntries] = useLazyGetBudgetEntriesQuery()
   const [setAutoPost] = useSetInstallmentAutoPostMutation()
@@ -516,17 +519,16 @@ export function AllocationsPage() {
   const accountsData = accountsView.data
   const accountsLoaded = accountsData !== undefined
   const accountsFailed = accountsView.phase === 'error' || accountsView.refused
-  // Every mount fetches: Accounts holds this cache entry too, and its copy can predate Manila midnight.
-  const creditsQuery = useGetCardCreditsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
-  const { error: creditError, refetch: refetchCredit } = creditsQuery
-  const creditsView = useKept(viewKey('cards/credit'), creditsQuery)
-  const creditData = creditsView.data
-  // The checks' window starts at Manila midnight, so refetch when the day turns.
+  // The checks' window starts at Manila midnight, so a new day is a new credit read and view.
   const today = useManilaDay(() => {
-    if (isAuthenticated) void refetchCredit()
     // The recurring list is held in state, and its tags are archived by the day, so it reloads itself.
     void loadBudgetEntriesRef.current(true)
   })
+  // Every mount fetches: Accounts holds this cache entry too.
+  const creditsQuery = useGetCardCreditsQuery({ manilaDay: today }, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const { error: creditError, refetch: refetchCredit } = creditsQuery
+  const creditsView = useKept(viewKey('cards/credit', today), creditsQuery)
+  const creditData = creditsView.data
   const categoriesArgs = { is_active: true }
   const categoriesView = useKept(
     viewKey('categories', categoriesArgs),
@@ -2418,7 +2420,11 @@ export function AllocationsPage() {
           'Create a budget envelope'
         )}
 
-      {activeTab === 'savings' && <RankedGoals renderCard={renderAllocationCard} />}
+      {activeTab === 'savings' && (
+        <PageReads.Provider value={pageReads}>
+          <RankedGoals renderCard={renderAllocationCard} />
+        </PageReads.Provider>
+      )}
 
       {activeTab === 'savings' &&
         renderAllocationSection(
@@ -2430,12 +2436,14 @@ export function AllocationsPage() {
         )}
 
       {activeTab === 'wishlist' && (
-        <WishlistPanel
-          createOpen={wishlistCreateOpen}
-          onCreateOpen={() => setWishlistCreateOpen(true)}
-          onCreateClose={() => setWishlistCreateOpen(false)}
-          onCreateAllocationFromItem={openAllocationFromWishlist}
-        />
+        <PageReads.Provider value={pageReads}>
+          <WishlistPanel
+            createOpen={wishlistCreateOpen}
+            onCreateOpen={() => setWishlistCreateOpen(true)}
+            onCreateClose={() => setWishlistCreateOpen(false)}
+            onCreateAllocationFromItem={openAllocationFromWishlist}
+          />
+        </PageReads.Provider>
       )}
 
       {activeTab !== 'subscriptions' && activeTab !== 'wishlist' && (

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { useDispatch } from 'react-redux'
-import { authApi, User } from '../store/authApi'
+import { authApi, endVisit, endsVisit, User } from '../store/authApi'
 import { accountingApi } from '../store/api'
 import { beginNewSession, currentSessionGeneration } from '../store/baseQuery'
 import type { AppDispatch } from '../store'
@@ -33,6 +33,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const dispatch = useDispatch<AppDispatch>()
+
+  // Signed out, or signed in as someone else, in another tab: this tab's visit is over too (STU-970). Nothing is
+  // written to storage, so the other tab's session is left as it is.
+  const userId = user?.id
+  useEffect(() => {
+    if (userId === undefined) return
+    const onStorage = (event: StorageEvent) => {
+      if (!endsVisit(event, userId)) return
+      endVisit(dispatch)
+      setUser(null)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [dispatch, userId])
 
   // Check for existing token on mount
   useEffect(() => {
@@ -116,8 +130,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }
 
   const updateUser = async (userData: Partial<User>) => {
+    const generation = currentSessionGeneration()
     try {
       const result = await dispatch(authApi.endpoints.updateUser.initiate(userData)).unwrap()
+      // The session ended while this saved: its answer belongs to nobody here.
+      if (generation !== currentSessionGeneration()) return
       setUser(result)
       localStorage.setItem('user', JSON.stringify(result))
     } catch (error) {

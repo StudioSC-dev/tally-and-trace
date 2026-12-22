@@ -96,7 +96,6 @@ import type { AppDispatch, RootState } from '../../store'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { apiErrorMessage } from '../../utils/apiError'
-import { RefreshNotice } from '../Kept'
 import { useKept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
 import { estimateText, estimateTitle } from '../../utils/fx'
@@ -115,6 +114,7 @@ import type { CardPayDraft } from '../../store/outboxForms'
 import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
+import { LoadFailed, RefreshNotice } from '../Kept'
 import { StatusText } from '../StatusText'
 import { RowAccountMark } from '../bankLogo/BankMark'
 import { hasRowMark } from '../bankLogo/banks'
@@ -1747,7 +1747,21 @@ export function DueAndOverdueSection({
         ]}
       />
       {open && snapshotError && (
-        <p className="border-t border-line px-4 py-3 text-sm text-danger" role="alert">Could not load what is due.</p>
+        <LoadFailed
+          message="Could not load what is due."
+          onRetry={refetchSource}
+          retrying={sourceFetching}
+          className="border-t border-line px-4 py-3"
+          testId="due-load-failed"
+        />
+      )}
+      {/* Closed, the banner line already says so. */}
+      {!open && snapshotError && (
+        <div className="border-t border-line px-4 py-3" data-testid="due-load-failed">
+          <Button variant="secondary" onClick={refetchSource} disabled={sourceFetching}>
+            Try again
+          </Button>
+        </div>
       )}
       {open && !snapshotError && (windowState.failed || linkedFailed) && (
         <p className="border-t border-line px-4 py-3 text-sm text-danger" role="alert" data-testid="due-pending-error">

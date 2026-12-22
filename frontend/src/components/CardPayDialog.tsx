@@ -17,7 +17,7 @@ import {
   unpostedNote,
 } from '@tally-trace/shared'
 import type { PayChoices } from '@tally-trace/shared'
-import { accountPickerGroups } from '@tally-trace/shared'
+import { accountPickerGroups, manilaToday } from '@tally-trace/shared'
 import { AccountSelect } from './AccountSelect'
 import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { useGetAccountsQuery, useGetCardCreditQuery, usePayCardMutation, usePostDueInstallmentsMutation } from '../store/api'
@@ -89,7 +89,9 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
-  const detailQuery = useGetCardCreditQuery(cardId, { refetchOnMountOrArgChange: true })
+  // The day it opened on, so it shares the card panel's read; a later day is picked up by the refetch below.
+  const [openedOn] = useState(manilaToday)
+  const detailQuery = useGetCardCreditQuery({ accountId: cardId, manilaDay: openedOn }, { refetchOnMountOrArgChange: true })
   const { refetch } = detailQuery
   const today = useManilaDay(() => {
     void refetch()

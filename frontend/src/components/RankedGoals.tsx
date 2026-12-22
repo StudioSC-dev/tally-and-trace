@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import type { Allocation, WishlistFreeFlow, WishlistFreeFlowGoal } from '@tally-trace/shared'
+import { useFirstRead } from '../hooks/useFirstRead'
 import { useGetRankedAllocationsQuery, useGetWishlistFreeFlowQuery, useReorderRankedAllocationsMutation } from '../store/api'
 import { Outline, RefreshNotice } from './Kept'
 import { useKept } from '../hooks/useKept'
@@ -100,12 +101,15 @@ function GoalFlow({ goal }: { goal: WishlistFreeFlowGoal }) {
  * puts the old order back and shows the reason in the toast.
  */
 export function RankedGoals({ renderCard }: { renderCard: (goal: Allocation) => ReactNode }) {
-  const view = useKept(viewKey('allocations/ranked'), useGetRankedAllocationsQuery(undefined, { refetchOnMountOrArgChange: true }))
+  // Read again on a return to the page, not on a switch of tabs within it (STU-970).
+  const firstRanked = useFirstRead('allocations/ranked')
+  const firstFlow = useFirstRead('wishlist/free-flow')
+  const view = useKept(viewKey('allocations/ranked'), useGetRankedAllocationsQuery(undefined, { refetchOnMountOrArgChange: firstRanked }))
   const { data } = view
   const [reorder, { isLoading: isSaving }] = useReorderRankedAllocationsMutation({ fixedCacheKey: REORDER_KEY })
   const showToast = useToast()
   const goals = data?.items
-  const flowView = useKept(viewKey('wishlist/free-flow'), useGetWishlistFreeFlowQuery(undefined, { refetchOnMountOrArgChange: true }))
+  const flowView = useKept(viewKey('wishlist/free-flow'), useGetWishlistFreeFlowQuery(undefined, { refetchOnMountOrArgChange: firstFlow }))
   const flow = flowView.data
   const flowByGoal = useMemo(() => new Map((flow?.goals ?? []).map((entry) => [entry.allocation_id, entry])), [flow])
   const flowNote = noteFor(flow)
