@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { pendingTargets } from '@tally-trace/shared'
 import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/shared'
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
@@ -10,7 +9,7 @@ import { newOutboxId, outboxActions } from '../store/outbox'
 import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId } from '../store/outboxForms'
 import type { OutboxEditTarget } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
-import { readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
+import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
@@ -85,6 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const completions = useSelector((state: RootState) => state.outbox.completions)
+  const lockedRows = useSelector((state: RootState) => state.outbox.lockedRows)
   const [info, setInfo] = useState<{ id: number; seq: number; message: string } | null>(null)
   const [expanded, setExpanded] = useState(false)
   // The stack element, once shown, so its height can be reported to the page (STU-629).
@@ -200,9 +200,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setReadingLatest((prev) => new Set([...prev].filter((id) => id !== clientId)))
     note('error' in read ? read.error : use(read.transaction))
   }
-  // Not over an open form, nor while a save of the same row is on its way: what was read would be outdated again.
+  // Not over an open form, nor while a change of the same row is on its way: what was read would be outdated again.
   const mustWait = (entry: OutboxEntry) =>
-    formIsOpen() || (entry.targetId !== undefined && pendingTargets(store.getState().outbox, entry.form).has(entry.targetId))
+    formIsOpen() || (entry.targetId !== undefined && ownChangePending(store.getState(), entry.targetId))
   const loadLatest = (entry: OutboxEntry, path: string) =>
     withLatest(entry, (id) => readLatestToOpen(dispatch, store, id), (transaction) => {
       // Discarded, superseded or sent again while the row was being read: there is nothing to open, here or elsewhere.
@@ -237,7 +237,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     goOn()
     return () => watcher.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers are read as they are
-  }, [heldLatest, entries])
+  }, [heldLatest, entries, lockedRows])
   const saveAnyway = (entry: OutboxEntry) =>
     withLatest(entry, (id) => readLatestTransaction(dispatch, id), (transaction) => {
       // The version is left out only of a row the reader may no longer change. A delete checks its own right too: the

@@ -607,6 +607,52 @@ test('load the latest reads again after an own save meanwhile', async ({ page })
   await expect(failedToast(page)).toHaveCount(0)
 })
 
+test('load the latest waits for a revert on its way', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  await comeBack(page)
+  server.holdNextRead()
+  const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Load the latest')
+  await asked
+  await openActions(page)
+  server.holdNextReply()
+  await revert(page)
+  await expect.poll(() => server.row()?.is_posted).toBe(false)
+  await page.getByRole('button', { name: 'Close actions modal' }).click()
+  await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+  // The read, from before the revert, answers first.
+  server.release()
+  await page.waitForTimeout(500)
+  server.release()
+  await expect(editForm(page).or(actionModal(page))).toBeVisible()
+  if (await actionModal(page).isVisible()) await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+  await editForm(page).locator('[data-field="description"]').fill('Groceries and rice')
+  await saveForm(page)
+  await expect.poll(() => (server.row() as FullTransaction).description).toBe('Groceries and rice')
+  expect(server.row()?.is_posted).toBe(false)
+})
+
+for (const when of ['finished', 'still on its way'] as const) {
+  test(`load the latest with an own delete ${when}`, async ({ page }) => {
+    const server = await makeStale(page, 'delete')
+    await comeBack(page)
+    server.holdNextRead()
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await press(page, 'Load the latest')
+    await asked
+    if (when === 'still on its way') server.holdNextReply()
+    await remove(page)
+    await expect.poll(() => server.row()).toBeUndefined()
+    if (when === 'finished') await expect(savedToast(page)).toBeVisible()
+    server.release()
+    await page.waitForTimeout(500)
+    server.release()
+    await expect(failedToast(page)).toContainText(UNAVAILABLE)
+    await expect(editForm(page)).toHaveCount(0)
+  })
+}
+
 test('discard while load the latest reads stays on the page', async ({ page }) => {
   const server = await makeStale(page, 'edit')
   await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()

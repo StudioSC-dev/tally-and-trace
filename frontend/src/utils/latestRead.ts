@@ -27,15 +27,19 @@ interface OutboxStore {
   subscribe: (listener: () => void) => () => void
 }
 
-/** Waits until no queued save of the row is on its way. */
-function ownSavesSettled(store: OutboxStore, id: number): Promise<void> {
-  const settled = () => !pendingTargets(store.getState().outbox, 'transaction').has(id)
-  if (settled()) return Promise.resolve()
+/** Whether a change of the row from this tab is on its way, in the queue or outside it (`lockedRows`). */
+export const ownChangePending = ({ outbox }: RootState, id: number): boolean =>
+  outbox.lockedRows.includes(id) || pendingTargets(outbox, 'transaction').has(id)
+
+/** Waits until no change of the row from this tab is on its way. Says whether it had to wait. */
+function ownSavesSettled(store: OutboxStore, id: number): Promise<boolean> {
+  const settled = () => !ownChangePending(store.getState(), id)
+  if (settled()) return Promise.resolve(false)
   return new Promise((resolve) => {
     const stop = store.subscribe(() => {
       if (!settled()) return
       stop()
-      resolve()
+      resolve(true)
     })
   })
 }
@@ -44,7 +48,8 @@ const MAX_READS = 5
 
 /**
  * Load the latest: the row to open. A save from this tab that lands while the row is being read makes what was read
- * outdated, and the next save from it would undo that one without a warning, so the row is read again.
+ * outdated, and the next save from it would undo that one without a warning, so the row is read again. A delete leaves
+ * no version to compare, so a finished one is looked for too.
  */
 export async function readLatestToOpen(
   dispatch: AppDispatch,
@@ -52,9 +57,12 @@ export async function readLatestToOpen(
   id: number,
 ): Promise<{ transaction: Transaction } | { error: string }> {
   for (let reads = 0; reads < MAX_READS; reads += 1) {
+    const before = new Set(store.getState().outbox.completions.map((c) => c.clientId))
     const read = await readLatestTransaction(dispatch, id)
     if ('error' in read) return read
-    await ownSavesSettled(store, id)
+    if (await ownSavesSettled(store, id)) continue
+    const { completions } = store.getState().outbox
+    if (completions.some((c) => c.kind === 'delete' && c.targetId === id && !before.has(c.clientId))) continue
     const version = read.transaction.updated_at
     if (latestOwnVersion(store.getState().outbox, 'transaction', id, version) === version) return read
   }
