@@ -376,7 +376,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 key={item.key}
                 role="alert"
                 data-testid="toast"
-                className="flex items-start gap-3 border border-line bg-surface p-4"
+                className="flex items-start gap-3 rounded border border-line bg-surface p-4"
               >
                 <p className="flex-1 text-sm text-body" data-testid="toast-message">
                   {item.message}
@@ -392,7 +392,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 data-testid="save-toast"
                 data-state={STATE_OF[item.variant]}
                 data-client-id={item.clientId}
-                className={`flex flex-col gap-2 border bg-surface p-3 ${VARIANT_CLASSES[item.variant]}`}
+                className={`flex flex-col gap-2 rounded border bg-surface p-3 ${VARIANT_CLASSES[item.variant]}`}
               >
                 <div className="flex items-start gap-2">
                   {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}

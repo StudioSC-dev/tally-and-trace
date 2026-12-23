@@ -340,7 +340,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
 
       {/* Purchase plan */}
       {plan && (plan.items.length > 0 || plan.installments.length > 0) && (
-        <div className="bg-surface border border-line" data-testid="purchase-plan">
+        <div className="bg-surface rounded border border-line" data-testid="purchase-plan">
           <div className="p-4 sm:p-6 border-b border-line space-y-3">
             <div className="flex items-baseline justify-between gap-4">
               <h3 className="text-base font-semibold text-ink">Purchase plan</h3>
@@ -469,14 +469,14 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                 </div>
                 <fieldset className="space-y-2" data-testid="wishlist-priority">
                   <legend className="label">Priority</legend>
-                  <label className={`flex items-start gap-3 border p-3 ${form.priority === 'critical' ? 'border-danger' : 'border-line'}`}>
+                  <label className={`flex items-start gap-3 rounded border p-3 ${form.priority === 'critical' ? 'border-danger' : 'border-line'}`}>
                     <input type="radio" name="wishlist-priority" checked={form.priority === 'critical'} onChange={() => setForm({ ...form, priority: 'critical' })} className="mt-1" />
                     <span className="flex flex-col gap-0.5">
                       <span className="text-sm font-semibold text-ink">Critical</span>
                       <span className="text-sm text-muted">An urgent need. It comes before your savings.</span>
                     </span>
                   </label>
-                  <div className={`border p-3 space-y-2 ${form.priority !== 'critical' ? 'border-ink' : 'border-line'}`}>
+                  <div className={`rounded border p-3 space-y-2 ${form.priority !== 'critical' ? 'border-ink' : 'border-line'}`}>
                     <label className="flex items-start gap-3">
                       <input
                         type="radio"
@@ -635,9 +635,9 @@ function WishlistCard({ item, accountName, error, onCreateAllocationFromItem, on
           </div>
           {item.notes && <p className="text-sm text-body mt-1">{item.notes}</p>}
           <div className="flex flex-wrap gap-2 mt-2 text-xs text-muted">
-            {item.target_date && <span className="inline-flex items-center rounded-full bg-sunken px-2 py-1">Target {longDate(item.target_date)}</span>}
-            {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ink hover:underline">Link <Icon name="external-link" /></a>}
-            {item.is_purchased && item.purchased_at && <span className="inline-flex items-center rounded-full px-2 py-1 text-ok">Bought {longDate(item.purchased_at)}</span>}
+            {item.target_date && <span className="inline-flex items-center rounded bg-sunken px-2 py-1">Target {longDate(item.target_date)}</span>}
+            {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-ink hover:underline">Link <Icon name="external-link" /></a>}
+            {item.is_purchased && item.purchased_at && <span className="inline-flex items-center rounded px-2 py-1 text-ok">Bought {longDate(item.purchased_at)}</span>}
           </div>
           {isInstallment && (
             <p className="text-sm text-body mt-2" data-testid="installment-line">
@@ -798,7 +798,7 @@ function FlowSummary({ row, showCurrency }: { row: WishlistFreeFlowRow; showCurr
     <div className="space-y-2" data-testid={`flow-${row.currency}`}>
       {showCurrency && <p className="text-xs font-semibold text-muted">{row.currency}</p>}
       {row.status === 'ok' ? (
-        <dl className="grid grid-cols-1 sm:grid-cols-3 border border-line divide-y sm:divide-y-0 sm:divide-x divide-line">
+        <dl className="grid grid-cols-1 sm:grid-cols-3 rounded border border-line divide-y sm:divide-y-0 sm:divide-x divide-line">
           <div className="px-4 py-3" data-testid="flow-net">
             <dt className="text-sm text-muted">Net flow</dt>
             <dd className="text-xl font-semibold text-ink">{money(row.net_flow)}</dd>
@@ -849,7 +849,7 @@ function UrgentRow({ item, row, defaultCurrency }: { item: WishlistPlanItem; row
   const currency = (item.currency ?? defaultCurrency) as CurrencyCode
   const before = row?.status === 'ok' ? row.net_flow : null
   return (
-    <li className="border border-line p-4 space-y-3" data-testid={`plan-item-${item.item_id}`}>
+    <li className="rounded border border-line p-4 space-y-3" data-testid={`plan-item-${item.item_id}`}>
       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <span className="font-medium text-ink">{item.name}</span>
         <PlanWhen item={item} defaultCurrency={defaultCurrency} />

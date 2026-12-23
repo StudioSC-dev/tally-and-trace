@@ -437,7 +437,7 @@ export function AccountMultiSelect({
             onKeyDown={onPopupKeyDown}
             data-account-select-popup=""
             data-account-multi=""
-            className="fixed z-10 flex flex-col rounded-lg border border-line bg-surface shadow-dialog"
+            className="fixed z-10 flex flex-col rounded border border-line bg-surface shadow-overlay"
             style={pos ?? { visibility: 'hidden', top: 0, left: 0 }}
           >
             {list}
@@ -489,7 +489,7 @@ export function AccountMultiSelect({
           {logos.length > 0 && (
             <span className="flex shrink-0 items-center" aria-hidden="true" data-account-multi-logos="">
               {logos.map((o, i) => (
-                <span key={String(o.id)} className={`flex rounded-sm ring-2 ring-surface ${i > 0 ? '-ml-2' : ''}`} data-account-id={String(o.id)}>
+                <span key={String(o.id)} className={`flex rounded-(--tile-radius) ring-2 ring-surface ${i > 0 ? '-ml-2' : ''}`} data-account-id={String(o.id)}>
                   <AccountMark account={markHolder(o)} size="meta" />
                 </span>
               ))}

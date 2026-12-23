@@ -20,7 +20,7 @@ const LINES = [
 export function MonthKindBadge({ kind }: { kind: HouseholdMonthRow['kind'] }) {
   return (
     <span
-      className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-xs text-body"
+      className="inline-flex items-center rounded border border-line px-2 py-0.5 text-xs text-body"
       data-testid="household-month-kind"
       data-kind={kind}
     >

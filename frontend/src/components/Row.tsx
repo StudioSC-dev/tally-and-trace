@@ -8,7 +8,7 @@ const TITLE_MIN_PX = 96
 /** `gap-1.5` between chips and `gap-2` between the title and what follows it, in px. */
 const CHIP_GAP_PX = 6
 const LINE_GAP_PX = 8
-const MORE_CLASS = 'inline-flex items-center rounded-full border border-line-strong px-2 py-0.5 text-xs font-semibold text-body'
+const MORE_CLASS = 'inline-flex items-center rounded border border-line-strong px-2 py-0.5 text-xs font-semibold text-body'
 /**
  * The "+N" button's box around its chip: the chip's own size on a fine pointer, 44px on a coarse one (`.tap-target`),
  * reaching above and below the title line (`.row-more`). The ruler measures the same box, so the fit holds on both.

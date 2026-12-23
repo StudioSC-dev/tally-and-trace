@@ -6,10 +6,11 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { LONG_TAG, household, mockHousehold, withDollars, withLongTag } from './support/fixtures/household'
+import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 
 const READY_MS = 15_000
 
@@ -247,3 +248,243 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
   expect(api.bodies('PUT', `/transactions/${id}`)[0], 'the same request as at the base').toEqual({ is_posted: false, amount: txn.projected_amount ?? txn.amount, currency: txn.currency })
   await viewportShot(page, 'unchanged-transactions')
 })
+
+// ─── STU-986: one radius, and shadows only where named (docs/design-system.md, "Radius" and "Elevation") ───────────
+
+/** The shadows and the two colours the checks below need, as the browser computes them. */
+const LOOK = {
+  light: { panel: 'rgba(12, 19, 15, 0.14) 0px 1px 2px 0px', overlay: 'rgba(12, 19, 15, 0.28) 0px 12px 40px 0px', accent: 'rgb(34, 72, 58)', surface: 'rgb(250, 252, 249)', sunken: 'rgb(217, 225, 214)' },
+  dark: { panel: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', overlay: 'rgba(0, 0, 0, 0.6) 0px 12px 40px 0px', accent: 'rgb(147, 205, 169)', surface: 'rgb(26, 38, 31)', sunken: 'rgb(36, 51, 42)' },
+} as const
+const SCHEMES = ['light', 'dark'] as const
+
+const lookData = withUnpostedRide(household)
+const cardId = household.accounts.find((a) => a.account_type === 'credit')?.id ?? 0
+const PAGES: { name: string; url: string; title: string | RegExp; act?: (page: Page) => Promise<unknown> }[] = [
+  { name: 'home', url: '/', title: 'Dashboard' },
+  { name: 'accounts', url: '/accounts', title: 'Accounts' },
+  { name: 'one account', url: `/accounts/${cardId}`, title: /HSBC Red/ },
+  { name: 'transactions', url: '/transactions', title: 'Transactions', act: expandDue },
+  { name: 'allocations', url: '/allocations', title: 'Allocations' },
+  { name: 'budgets', url: '/allocations?tab=budgets', title: 'Allocations' },
+  { name: 'forecast', url: '/forecast', title: 'Cash-flow timeline' },
+  { name: 'settings', url: '/settings', title: 'Settings' },
+]
+
+async function openLook(page: Page, p: (typeof PAGES)[number], scheme: Scheme = 'light'): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme })
+  await mockHousehold(page, lookData)
+  await addRoutes(page, [...householdViewRoutes(lookData), ...wishlistRoutes(lookData), ...accountDetailRoutes(lookData, cardId)])
+  await page.goto(p.url)
+  await expect(page.getByRole('heading', { level: 1, name: p.title })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('[data-testid$="-pending"]:visible, [data-testid$="-loading"]:visible')).toHaveCount(0)
+  await p.act?.(page)
+  await page.mouse.move(0, 0)
+}
+
+interface Corners {
+  /** How many boxes of each kind were looked at, so a check that finds nothing shows. */
+  seen: Record<string, number>
+  wrong: string[]
+}
+
+/** Every visible box, sorted into its kind, with the corners that kind must have. */
+const cornersOf = (page: Page): Promise<Corners> =>
+  page.evaluate(() => {
+    const seen: Record<string, number> = {}
+    const wrong: string[] = []
+    const CLEAR = 'rgba(0, 0, 0, 0)'
+    const check = (kind: string, el: Element, got: string, want: string) => {
+      seen[kind] = (seen[kind] ?? 0) + 1
+      if (got !== want) wrong.push(`${kind}: ${got} not ${want}: <${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`)
+    }
+    for (const el of Array.from(document.querySelectorAll('#root *'))) {
+      if (el.closest('svg')) continue
+      const box = el.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) continue
+      const s = getComputedStyle(el)
+      const got = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ')
+      const all = (r: string): string => `${r} ${r} ${r} ${r}`
+      const borders = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat)
+      const filled = s.backgroundColor !== CLEAR
+      const boxed = borders.every((w) => w > 0)
+      const is = (selector: string): boolean => el.matches(selector)
+
+      if (is('input[type="checkbox"], input[type="radio"], option, optgroup')) continue
+      if (is('[data-testid="row"]')) {
+        const sheet = el.parentElement
+        const [top, bottom] = [sheet?.firstElementChild === el ? '11px' : '0px', sheet?.lastElementChild === el ? '11px' : '0px']
+        check('row', el, got, `${top} ${top} ${bottom} ${bottom}`)
+      } else if (is('[role="switch"].seg, [role="switch"].seg > *, .swatch, .rounded-full')) {
+        check('round', el, got, all('9999px'))
+        // A circle, a thin bar, or a switch: nothing else is round.
+        const bar = box.height <= 12 && box.width > box.height
+        if (Math.abs(box.width - box.height) > 1 && !bar && !is('[role="switch"]')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
+      } else if (is('.account-mark')) check('tile', el, got, all('4px'))
+      else if (is('.seg')) check('selection rule', el, got, all('0px'))
+      else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
+      else if (is('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) check('panel', el, got, all('12px'))
+      else if (is('.button')) check('button', el, got, all('12px'))
+      else if (boxed) check('bordered box', el, got, all('12px'))
+      else if (is('.rounded')) check('box', el, got, all('12px'))
+      // A fill as wide as its parent is a band across it, not a box.
+      else if (filled && box.height > 16 && box.width < (el.parentElement?.clientWidth ?? 0) - 1 && s.position !== 'absolute') check('filled box', el, got, all('12px'))
+      // Anything else with a corner fills a bordered box to its edge, so it takes the border's width off the radius.
+      else if (got !== all('0px')) check('nested in a border', el, got.split(' ').every((r) => r === '11px' || r === '0px') ? 'nested' : got, 'nested')
+    }
+    return { seen, wrong }
+  })
+
+for (const p of PAGES) {
+  test(`one radius: ${p.name}`, async ({ page }) => {
+    await openLook(page, p)
+    const { seen, wrong } = await cornersOf(page)
+    test.info().annotations.push({ type: 'boxes', description: JSON.stringify(seen) })
+    if (p.name !== 'forecast') expect(seen.button ?? 0, 'the page has buttons to check').toBeGreaterThan(0)
+    expect((seen.panel ?? 0) + (seen['bordered box'] ?? 0), 'the page has panels to check').toBeGreaterThan(0)
+    if (['transactions', 'allocations'].includes(p.name)) expect(seen.row, 'the page has sheet rows to check').toBeGreaterThan(1)
+    if (['home', 'budgets', 'transactions'].includes(p.name)) expect(seen.round, 'the page has dots or bars to check').toBeGreaterThan(0)
+    expect(wrong).toEqual([])
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+    expect((await cornersOf(page)).wrong, 'dark').toEqual([])
+    await shot(page, `radius-${p.name.replace(' ', '-')}`)
+  })
+}
+
+/** Every visible shadow or glow on the page: what draws it, less the layers a Tailwind utility leaves empty. */
+const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('body *')).flatMap((el) => {
+      const box = el.getBoundingClientRect()
+      const s = getComputedStyle(el)
+      if (box.width === 0 || box.height === 0) return []
+      const what = el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')
+        ? 'panel'
+        : el.matches('.seg.is-selected')
+          ? 'selected'
+          : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
+      const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
+      const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
+      const drawn = shadow === 'none' || shadow === '' ? '' : shadow
+      return drawn || glow || what === 'panel' || what === 'selected' ? [{ what, shadow: `${drawn}${glow}` }] : []
+    }),
+  )
+
+for (const p of PAGES) {
+  test(`shadows only where named: ${p.name}`, async ({ page }) => {
+    await openLook(page, p)
+    for (const scheme of SCHEMES) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
+      const { panel, accent } = LOOK[scheme]
+      const found = await shadowsOf(page)
+      if (!['forecast', 'settings'].includes(p.name)) expect(found.some((f) => f.what === 'panel'), 'the page has panels').toBe(true)
+      const wanted: Record<string, string> = { panel, selected: `${accent} 0px -2px 0px 0px inset` }
+      // The rule moves under a choice at 100ms, and a theme change moves its colour the same way.
+      await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
+    }
+  })
+}
+
+for (const scheme of SCHEMES) {
+  test(`shadows only where named: dialog, account picker and menu, ${scheme}`, async ({ page }, testInfo) => {
+    const { overlay } = LOOK[scheme]
+    const drawn = async (el: Locator): Promise<{ shadow: string; radius: string }> =>
+      el.evaluate((e) => {
+        const s = getComputedStyle(e)
+        return { shadow: s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ') }
+      })
+    const onlyOverlays = async (count: number): Promise<void> => {
+      const others = (await shadowsOf(page)).filter((f) => f.what !== 'panel' && f.what !== 'selected')
+      expect(others.map((f) => f.shadow), 'the open overlays, and nothing else').toEqual(new Array<string>(count).fill(overlay))
+    }
+    await openLook(page, PAGES[1], scheme)
+    await page.getByRole('button', { name: 'Add account', exact: true }).click()
+    const dialog = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
+    await expect(dialog).toBeVisible()
+    expect(await drawn(dialog), 'the Add account dialog').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
+    await onlyOverlays(1)
+    await viewportShot(page, `overlay-dialog-${scheme}`)
+
+    await openLook(page, PAGES[3], scheme)
+    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await page.locator('[data-account-select-trigger][data-field="account_id"]').first().click()
+    const phone = testInfo.project.name === 'phone'
+    const picker = phone ? page.locator('[data-account-select-sheet] > [role="dialog"]') : page.locator('[data-account-select-popup]')
+    await expect(picker).toBeVisible()
+    expect(await drawn(picker), 'the open account picker').toEqual({ shadow: overlay, radius: phone ? '12px 12px 0px 0px' : '12px 12px 12px 12px' })
+    await onlyOverlays(2)
+    await viewportShot(page, `overlay-picker-${scheme}`)
+
+    await openLook(page, PAGES[0], scheme)
+    await page.getByRole('button', { name: /^MS/ }).click()
+    const menu = page.locator('nav .spine-leaf').filter({ hasText: 'Sign out' })
+    await expect(menu).toBeVisible()
+    expect(await drawn(menu), 'the user menu').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
+    await onlyOverlays(1)
+  })
+
+  test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
+    const { accent, surface } = LOOK[scheme]
+    await openLook(page, PAGES[4], scheme)
+    const tab = page.locator('main .seg.is-selected').filter({ hasText: 'Recurring' })
+    await expect(tab).toHaveCSS('box-shadow', `${accent} 0px -2px 0px 0px inset`)
+    await expect(tab).toHaveCSS('background-color', surface)
+    await expect(tab).toHaveCSS('font-weight', '600')
+    const add = page.getByRole('button', { name: 'Add recurring entry' })
+    // Reached with the keyboard, which is what shows the ring.
+    await tab.focus()
+    for (let i = 0; i < 40 && !(await add.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
+    await expect(add).toBeFocused()
+    await expect(add).toHaveCSS('outline', `2px solid ${accent}`)
+    await expect(add).toHaveCSS('outline-offset', '2px')
+    const theme = page.getByRole('button', { name: 'Toggle theme' })
+    for (let i = 0; i < 40 && !(await theme.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
+    await expect(theme).toBeFocused()
+    await expect(theme, 'the ring inside the outline on the top band').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
+  })
+}
+
+test('dark sunken states remain distinct', async ({ page }, testInfo) => {
+  const { surface, sunken } = LOOK.dark
+  const fillOf = (el: Locator): Promise<string> => el.evaluate((e) => getComputedStyle(e).backgroundColor)
+  await openLook(page, PAGES[3], 'dark')
+  const pending = rows(page).filter({ hasText: 'Grab to Makati' })
+  const posted = rows(page).filter({ hasText: 'Mercury Drug' })
+  await expect(pending).toContainText('Pending')
+  await expect(posted).toContainText('Posted')
+  expect(await fillOf(pending), 'an unposted row is sunken').toBe(sunken)
+  expect(await fillOf(posted), 'a posted row shows its sheet').toBe('rgba(0, 0, 0, 0)')
+  expect(await fillOf(page.getByTestId('list-sheet').first()), 'the sheet').toBe(surface)
+  await shot(page, 'sunken-row')
+
+  // The bar is the phone's; on a wide screen the row is the only one of the two to see.
+  if (testInfo.project.name !== 'phone') return
+  const bar = page.locator('nav.safe-area-bottom')
+  expect(await fillOf(bar), 'the bar').toBe(surface)
+  const item = bar.getByRole('link', { name: 'Accounts' })
+  expect(await fillOf(item), 'a resting item shows the bar').toBe('rgba(0, 0, 0, 0)')
+  const box = await boxOf(item)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await expect.poll(() => fillOf(item), { message: 'a pressed item is sunken' }).toBe(sunken)
+  await viewportShot(page, 'sunken-pressed')
+  await page.mouse.move(0, 300)
+  await page.mouse.up()
+})
+
+for (const p of PAGES) {
+  test(`existing pages fit at 360px: ${p.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await openLook(page, p)
+    const width = await page.evaluate(() => {
+      const before = window.scrollX
+      window.scrollTo(1000, window.scrollY)
+      const moved = window.scrollX
+      window.scrollTo(before, window.scrollY)
+      return { page: document.documentElement.scrollWidth, moved }
+    })
+    expect(width).toEqual({ page: 360, moved: 0 })
+    await shot(page, `narrow-${p.name.replace(' ', '-')}`)
+  })
+}

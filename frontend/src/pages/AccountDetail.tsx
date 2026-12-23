@@ -323,11 +323,11 @@ export function AccountDetailPage() {
           <span className="capitalize text-sm text-muted">{account.account_type.replace('_', ' ')}</span>
           <AccountRoleBadge account={account} />
           {account.is_active === false && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1 font-medium text-body">Inactive</span>
+            <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1 font-medium text-body">Inactive</span>
           )}
           {account.is_spending_wallet && (
             <span
-              className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-1 text-muted"
+              className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-muted"
               title="Spending wallet: shown, but not counted in available cash or projections"
             >
               Not counted
@@ -354,7 +354,7 @@ export function AccountDetailPage() {
         )}
         {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} manilaDay={manilaDay} />}
         {account.my_role === 'tag_viewer' && (
-          <p className="border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
+          <p className="rounded border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
             {account.owner_name ?? 'Its owner'} shares this account through their Household. You can see its balance and
             the Household-tagged records on it, read-only.
           </p>

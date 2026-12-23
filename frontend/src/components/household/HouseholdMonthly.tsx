@@ -89,7 +89,7 @@ export function HouseholdMonthlyTab({ sharerId, from: chosenFrom, to: chosenTo, 
       )}
       {!rangeError && <RefreshNotice of={[view]} />}
       {!rangeError && data && (
-        <div className="divide-y divide-line border border-line">
+        <div className="divide-y divide-line rounded border border-line">
           {data.months.map((row) => (
             <div key={row.month} className="space-y-2 px-3 py-3" data-testid="household-month" data-month={row.month}>
               <div className="flex items-center justify-between gap-3">

@@ -458,7 +458,7 @@ export function GroupedPicker(props: GroupedPickerProps) {
                   focusSearch.current = true
                 }
               }}
-              className="focus-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-line px-3 text-sm font-medium text-body hover:bg-sunken"
+              className="focus-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded border border-line px-3 text-sm font-medium text-body hover:bg-sunken"
             >
               {isOpen ? 'Close' : 'Change'}
             </button>
@@ -468,7 +468,7 @@ export function GroupedPicker(props: GroupedPickerProps) {
           <div
             id={panelId}
             data-picker-panel=""
-            className="flex w-full min-w-0 flex-col gap-2 rounded-xl border border-line p-2"
+            className="flex w-full min-w-0 flex-col gap-2 rounded border border-line p-2"
             onKeyDown={onCompactPanelKeyDown}
           >
             {options.length === 0 && leading.length === 0 && emptyText !== undefined && (
@@ -522,7 +522,7 @@ export function GroupedPicker(props: GroupedPickerProps) {
           aria-controls={panelId}
           aria-describedby={describedBy}
           onClick={() => (open ? collapse() : setExpanded(true))}
-          className={`${CHIP} gap-1 border border-line text-body hover:bg-sunken`}
+          className={`${CHIP} gap-1 rounded border border-line text-body hover:bg-sunken`}
         >
           {open ? 'Show fewer' : `All ${options.length} ${noun.many}`}
           <Icon name={open ? 'caret-up' : 'caret-down'} />

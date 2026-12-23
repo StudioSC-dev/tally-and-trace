@@ -455,12 +455,12 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   )
 
   return (
-    <SpotlightOverlay rect={targetRect} padding={HIGHLIGHT_PADDING} borderRadius={8}>
+    <SpotlightOverlay rect={targetRect} padding={HIGHLIGHT_PADDING}>
       {/* Always rendered, even before the target is found, so the tour can
           never strand the user behind the overlay without controls. */}
       <div
         ref={bubbleRef}
-        className="absolute z-[10000] flex flex-col bg-surface border border-line pointer-events-auto w-80 max-w-[calc(100vw-2rem)]"
+        className="absolute z-[10000] flex flex-col bg-surface rounded border border-line shadow-overlay pointer-events-auto w-80 max-w-[calc(100vw-2rem)]"
         style={{
           top: `${bubbleLayout.top}px`,
           left: `${bubbleLayout.left}px`,

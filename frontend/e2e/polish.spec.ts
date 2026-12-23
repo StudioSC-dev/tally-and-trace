@@ -29,7 +29,7 @@ const DANGER = 'rgb(174, 42, 32)'
 const WARN = 'rgb(135, 80, 0)'
 const OK = 'rgb(42, 100, 64)'
 const MUTED = 'rgb(74, 89, 80)'
-const SURFACE = 'rgb(242, 245, 240)'
+const SURFACE = 'rgb(250, 252, 249)'
 const LINE = 'rgb(188, 201, 184)'
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
@@ -855,7 +855,7 @@ test('recurring search no match unchanged', async ({ page }) => {
   const none = page.getByTestId('recurring-search-empty')
   await expect(none).toBeVisible()
   await expect(none).toHaveText('No recurring entries match')
-  // As at the PR base: a card with centred muted text.
+  // A card with centred muted text.
   await expect(none).toHaveAttribute('class', 'card p-6 text-center text-muted')
   const look = await none.evaluate((e) => {
     const s = getComputedStyle(e)
@@ -871,7 +871,7 @@ test('recurring search no match unchanged', async ({ page }) => {
   expect(look.background, 'background').toBe(SURFACE)
   expect(look.borders, 'border widths').toBe('1px 1px 1px 1px')
   expect(look.borderColor, 'border colour').toBe([LINE, LINE, LINE, LINE].join(' '))
-  expect(look.shadow, 'box-shadow').toBe('none')
+  expect(look.shadow, 'the panel shadow').toMatch(/rgba\(12, 19, 15, 0\.14\) 0px 1px 2px 0px$/)
   expect(look.align, 'text-align').toBe('center')
   expect(look.color, 'text colour').toBe(MUTED)
   expect(await none.locator('button, a, input, select, textarea, [role="button"]').count(), 'controls inside the no-match line').toBe(0)

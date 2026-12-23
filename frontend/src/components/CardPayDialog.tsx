@@ -452,7 +452,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
           )}
 
           {!loading && !loadError && !notFound && detail && (note !== null || posted !== null) && (
-            <div className="border border-line p-3 space-y-2 text-sm" data-testid="card-pay-unposted">
+            <div className="rounded border border-line p-3 space-y-2 text-sm" data-testid="card-pay-unposted">
               {note !== null && <p className="text-warn" data-testid="card-pay-unposted-note">{note.text}</p>}
               {note?.review && <p className="text-xs text-muted" data-testid="card-pay-unposted-review">{note.review}</p>}
               {unposted.postable > 0 && (

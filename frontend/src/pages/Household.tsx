@@ -114,7 +114,7 @@ export function HouseholdPage() {
 
       {current && (
         <>
-          <Tabs className="flex space-x-1 bg-sunken p-1">
+          <Tabs className="flex space-x-1 rounded bg-sunken p-1">
             {TABS.map(({ id, label }) => (
               <Tab
                 key={id}

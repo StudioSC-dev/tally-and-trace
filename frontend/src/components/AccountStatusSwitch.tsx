@@ -18,7 +18,7 @@ interface AccountStatusSwitchProps {
 export function AccountStatusSwitch({ active, onToggle, pending = false, 'data-testid': testId }: AccountStatusSwitchProps) {
   const helperId = useId()
   return (
-    <div className="flex items-center justify-between gap-4 border border-line bg-surface/50 px-4 py-3" data-testid={testId}>
+    <div className="flex items-center justify-between gap-4 rounded border border-line bg-surface/50 px-4 py-3" data-testid={testId}>
       <div className="min-w-0">
         <p className="text-sm font-medium text-body" data-testid="account-status-label">{active ? 'Active' : 'Inactive'}</p>
         <p className="text-xs text-muted" id={helperId} data-testid="account-status-helper">
@@ -37,11 +37,11 @@ export function AccountStatusSwitch({ active, onToggle, pending = false, 'data-t
           onClick={() => {
             if (!pending) onToggle()
           }}
-          className={withSelection(active, 'relative inline-flex h-6 w-11 shrink-0 items-center border border-line-strong')}
+          className={withSelection(active, 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full! border border-line-strong')}
           data-testid="account-active-switch"
         >
           <span
-            className={`inline-block h-4 w-4 transform transition-transform duration-fast ${active ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong'}`}
+            className={`inline-block h-4 w-4 rounded-full transform transition-transform duration-fast ${active ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong'}`}
           />
         </button>
       )}

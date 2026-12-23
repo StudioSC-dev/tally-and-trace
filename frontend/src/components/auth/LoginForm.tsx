@@ -186,7 +186,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
           </p>
         </header>
 
-        <div className="border border-line bg-surface p-8">
+        <div className="rounded border border-line bg-surface p-8">
           <form className="space-y-5" onSubmit={handleSubmit} noValidate>
             {/* Alerts are a coloured rule plus text, not a tinted fill panel —
                 the bg-*-500/10 blocks glowed and outweighed the form itself. */}

@@ -94,7 +94,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="border border-line p-4">
+          <div className="rounded border border-line p-4">
             <h3 className="text-sm font-semibold text-body">Dates</h3>
             <dl className="mt-3 space-y-2 text-sm text-body">
               <div className="flex justify-between gap-3">
@@ -118,7 +118,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
             </dl>
           </div>
 
-          <div className="border border-line p-4">
+          <div className="rounded border border-line p-4">
             <h3 className="text-sm font-semibold text-body">Details</h3>
             <dl className="mt-3 space-y-2 text-sm text-body">
               <div className="flex justify-between">
@@ -237,7 +237,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
               {receiptError && <p className="text-sm text-danger">{receiptError}</p>}
               {receipt && receipt.transactionId === actionTransaction.id && (
                 receipt.type.startsWith('image/') ? (
-                  <img src={receipt.url} alt="Receipt" data-testid="receipt-preview" className="max-h-80 border border-line" />
+                  <img src={receipt.url} alt="Receipt" data-testid="receipt-preview" className="max-h-80 rounded border border-line" />
                 ) : (
                   <a href={receipt.url} download={`receipt-${actionTransaction.id}`} data-testid="receipt-download" className="text-sm text-ink underline">
                     Download receipt
@@ -365,7 +365,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
             </Button>
           )}
           {!actionTransaction.is_posted && actionPermissions.can_post && postingFormState.visible && (
-            <div className="border border-ink p-4 space-y-3">
+            <div className="rounded border border-ink p-4 space-y-3">
               <p className="text-sm font-medium text-ink">
                 {postingFormState.projectedAmount
                   ? `Projected amount: ${formatCurrency(

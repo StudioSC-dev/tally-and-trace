@@ -19,7 +19,7 @@ export function UpcomingList({ items }: { items: UpcomingItemOrEvent[] }) {
     return <p className="text-sm text-muted" data-testid="household-upcoming-empty">Nothing due.</p>
   }
   return (
-    <ul className="divide-y divide-line border border-line" data-testid="household-upcoming">
+    <ul className="divide-y divide-line rounded border border-line" data-testid="household-upcoming">
       {items.map((item, index) => {
         const limited = isLimitedEvent(item)
         const name = limited ? item.display_name : item.name

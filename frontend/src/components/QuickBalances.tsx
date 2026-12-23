@@ -112,7 +112,7 @@ function AddGroups({ groups, onPick }: { groups: readonly PickerGroup[]; onPick:
                   data-testid="quick-balance-add-option"
                   data-account-id={String(o.id)}
                   onClick={() => onPick(Number(o.id))}
-                  className="inline-flex min-h-11 max-w-full items-center gap-2 px-3 py-1.5 text-left text-sm font-medium break-words border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
+                  className="inline-flex min-h-11 max-w-full items-center gap-2 px-3 py-1.5 text-left text-sm font-medium break-words rounded border border-line-strong text-body hover:border-ink transition-colors duration-200 focus-ring"
                 >
                   {/* The bank logo (or the cash mark) and the bank line (STU-819); an account with no bank shows neither mark. */}
                   <AccountMark account={optionMarkHolder(o)} size="meta" />
@@ -346,7 +346,7 @@ export function QuickBalances() {
   if (data !== undefined && data.tiles.length === 0) return null
 
   return (
-    <section className="bg-surface border border-line" aria-labelledby="quick-balances-heading" data-testid="quick-balances">
+    <section className="bg-surface rounded border border-line" aria-labelledby="quick-balances-heading" data-testid="quick-balances">
       <div className="p-4 sm:p-6 border-b border-line flex flex-wrap items-center justify-between gap-2">
         <h2 id="quick-balances-heading" className="text-lg font-semibold text-ink">Quick balances</h2>
         {data !== undefined && !isError && !editing && (

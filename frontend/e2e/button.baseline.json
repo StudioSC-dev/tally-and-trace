@@ -25,7 +25,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 9999px"
           },
           {
             "name": "Edit account",
@@ -86,7 +86,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 9999px"
           },
           {
             "name": "Create account",
@@ -139,7 +139,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px"
           },
           {
             "name": "Transactions",
@@ -380,7 +380,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -398,7 +398,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(116, 136, 112) | 0px",
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(116, 136, 112) | 9999px",
             "floored": true
           },
           {
@@ -484,7 +484,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px",
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px",
             "floored": false
           },
           {
@@ -520,7 +520,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -556,7 +556,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -574,7 +574,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -673,7 +673,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -691,7 +691,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -826,7 +826,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -853,7 +853,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -871,7 +871,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -975,7 +975,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px",
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px",
             "floored": false
           },
           {
@@ -1038,7 +1038,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -1142,7 +1142,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Dashboard",
@@ -1150,7 +1150,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px"
           },
           {
             "name": "Forecast",
@@ -1214,7 +1214,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -1460,7 +1460,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Dashboard",
@@ -1468,7 +1468,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px"
           },
           {
             "name": "Forecast",
@@ -1532,7 +1532,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -1705,7 +1705,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Dashboard",
@@ -1713,7 +1713,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px"
           },
           {
             "name": "Forecast",
@@ -1777,7 +1777,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -2017,7 +2017,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -2062,7 +2062,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3029,7 +3029,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3133,7 +3133,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3267,7 +3267,7 @@
             "icons": 1,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(228, 234, 226) | 0px",
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(232, 239, 232) | 0px",
             "floored": false
           },
           {
@@ -3321,7 +3321,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3411,7 +3411,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3438,7 +3438,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -3644,7 +3644,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12276,7 +12276,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 9999px"
           },
           {
             "name": "Edit account",
@@ -12337,7 +12337,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(116, 136, 112) | 9999px"
           },
           {
             "name": "Create account",
@@ -12623,7 +12623,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12641,7 +12641,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(116, 136, 112) | 0px",
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(116, 136, 112) | 9999px",
             "floored": true
           },
           {
@@ -12718,7 +12718,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12754,7 +12754,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12772,7 +12772,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12871,7 +12871,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -12889,7 +12889,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -13051,7 +13051,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -13078,7 +13078,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -13096,7 +13096,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -13254,7 +13254,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -13394,7 +13394,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Toggle theme",
@@ -13426,7 +13426,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -13704,7 +13704,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Toggle theme",
@@ -13736,7 +13736,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -13941,7 +13941,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(228, 234, 226) | 400 | none | rgb(229, 231, 235) | 0px"
+            "look": "rgba(0, 0, 0, 0) | rgb(232, 239, 232) | 400 | none | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "Toggle theme",
@@ -13973,7 +13973,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px"
           },
           {
             "name": "year",
@@ -14245,7 +14245,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -14290,7 +14290,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15249,7 +15249,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15353,7 +15353,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15496,7 +15496,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15586,7 +15586,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15604,7 +15604,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {
@@ -15819,7 +15819,7 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(242, 245, 240) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(34, 72, 58) 0px -2px 0px 0px inset | rgb(229, 231, 235) | 0px",
             "floored": true
           },
           {

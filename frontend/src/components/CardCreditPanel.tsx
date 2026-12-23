@@ -125,7 +125,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
           </div>
           <Skeleton className="h-4 w-full" />
         </div>
-        <div className="border border-line p-3 space-y-1 min-h-32">
+        <div className="rounded border border-line p-3 space-y-1 min-h-32">
           <Skeleton className="h-5 w-3/5" />
           <Skeleton className="h-4 w-2/5" />
           <Skeleton className="h-4 w-4/5" />
@@ -193,7 +193,7 @@ export function CardCreditPanel({ account }: { account: Account }) {
       )}
 
       {unposted && (
-        <div className="border border-line p-3 space-y-2 text-sm" data-testid="card-unposted">
+        <div className="rounded border border-line p-3 space-y-2 text-sm" data-testid="card-unposted">
           <p className="text-warn" data-testid="card-unposted-text">{unposted.text}</p>
           {unposted.action === 'post' ? (
             <Button
@@ -346,7 +346,7 @@ function StatementRow({
   }
 
   return (
-    <li className="border border-line p-3 space-y-1 text-sm" data-testid="card-statement" data-close={statement.close_date}>
+    <li className="rounded border border-line p-3 space-y-1 text-sm" data-testid="card-statement" data-close={statement.close_date}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-ink" data-testid="card-statement-period">
           {statementPeriodText({ period_start: statement.period_start, close_date: statement.close_date })} ·{' '}

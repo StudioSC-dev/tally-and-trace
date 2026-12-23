@@ -80,7 +80,7 @@ export function SharedWithMe({ onLeft }: { onLeft?: () => void }) {
       {failedFirst.length > 0 && (
         <LoadFailed message="Could not load what is shared with you." onRetry={() => failedFirst.forEach((view) => view.retry())} />
       )}
-      <ul className="divide-y divide-line border border-line">
+      <ul className="divide-y divide-line rounded border border-line">
         {shares.map((share) => (
           <li
             key={share.id}

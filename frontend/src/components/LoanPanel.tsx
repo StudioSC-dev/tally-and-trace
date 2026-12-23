@@ -179,7 +179,7 @@ export function LoanDueDates({ account }: { account: Account }) {
   return (
     <div data-testid="loan-due-dates">
       <h3 className="text-sm font-semibold text-ink">Next due dates</h3>
-      <ul className="mt-2 divide-y divide-line border border-line">
+      <ul className="mt-2 divide-y divide-line rounded border border-line">
         {rows.map((row) => (
           <li key={row.day} className="flex items-center justify-between gap-3 px-3 py-2 text-sm" data-testid="loan-due-date" data-day={row.day}>
             <div>
@@ -336,7 +336,7 @@ export function LoanActions({
   const proposed = schedule?.proposed_split
 
   return (
-    <div className="space-y-3 border border-line p-4">
+    <div className="space-y-3 rounded border border-line p-4">
       <div className="flex flex-wrap gap-3">
         <Button variant="primary" onClick={() => open('payment')}>
           Record payment

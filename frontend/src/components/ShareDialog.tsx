@@ -185,7 +185,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
             <>
               <div className="mt-5">
                 <h3 className="text-sm font-semibold text-body">People with access</h3>
-                <ul className="mt-2 divide-y divide-line border border-line" data-testid="share-list">
+                <ul className="mt-2 divide-y divide-line rounded border border-line" data-testid="share-list">
                   <li className="flex items-center justify-between gap-3 px-3 py-2" data-testid="share-owner-row">
                     <span className="text-sm text-ink">{data.owner.display_name ?? 'Owner'}</span>
                     <span className="text-xs font-semibold text-muted">Owner</span>
@@ -265,7 +265,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                   </p>
                 )}
                 {match && (
-                  <div className="space-y-3 border border-line p-3" data-testid="share-match">
+                  <div className="space-y-3 rounded border border-line p-3" data-testid="share-match">
                     <p className="text-sm text-ink">
                       Found <span className="font-semibold" data-testid="share-match-name">{match.display_name}</span>
                     </p>

@@ -1591,7 +1591,7 @@ export function AllocationsPage() {
                     {budgetCategories.map((category) => (
                       <span
                         key={category.id}
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-warn"
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-warn"
                       >
                         {categoryOptionLabel(category, categories)}
                       </span>
@@ -1601,25 +1601,25 @@ export function AllocationsPage() {
                 {isBudget && (
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-body">
                     {budgetCadenceLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Cadence: {budgetCadenceLabel}
                       </span>
                     )}
                     {budgetPeriodStartLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Starts {budgetPeriodStartLabel}
                       </span>
                     )}
                     {budgetPeriodEndLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Ends {budgetPeriodEndLabel}
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="card-accounts">
+                    <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="card-accounts">
                       Accounts: {budgetScope}
                     </span>
                     {allocation.carry_over_from != null && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="card-carry-chip">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="card-carry-chip">
                         Carry over on
                       </span>
                     )}
@@ -1627,7 +1627,7 @@ export function AllocationsPage() {
                 )}
                 {allocation.allocation_type === 'savings' && goalMode && (
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-ink">
-                    <span className="inline-flex items-center gap-1 rounded-full px-2 py-1">
+                    <span className="inline-flex items-center gap-1 rounded px-2 py-1">
                       Goal Mode: {goalMode === 'target_balance'
                         ? 'Target Balance'
                         : goalMode === 'multi_account'
@@ -1635,12 +1635,12 @@ export function AllocationsPage() {
                         : 'Savings Transactions'}
                     </span>
                     {goalMode === 'multi_account' && linkedAccounts.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
+                      <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink">
                         {linkedAccounts.join(', ')}
                       </span>
                     )}
                     {goalMode === 'transaction_total' && savingsCategoryName && (
-                      <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
+                      <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink">
                         Savings category: {savingsCategoryName}
                       </span>
                     )}
@@ -1648,7 +1648,7 @@ export function AllocationsPage() {
                 )}
               </div>
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' } md:hidden`}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' } md:hidden`}
               >
                 {allocation.is_active ? 'Active' : 'Paused'}
               </span>
@@ -1705,7 +1705,7 @@ export function AllocationsPage() {
                     
           <div className="flex flex-wrap justify-end gap-2">
             <span
-              className={`hidden md:inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
+              className={`hidden md:inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
             >
               {allocation.is_active ? 'Active' : 'Paused'}
             </span>
@@ -2189,7 +2189,7 @@ export function AllocationsPage() {
           </select>
         </label>
         <SegmentedControl
-          className="flex bg-sunken p-1"
+          className="flex rounded bg-sunken p-1"
           aria-label={`Sort order for ${label}`}
           data-testid={`${key}-direction`}
           options={DIRECTION_OPTIONS}
@@ -2199,7 +2199,7 @@ export function AllocationsPage() {
         />
         {key !== 'shared' && (
           <SegmentedControl
-            className="flex bg-sunken p-1"
+            className="flex rounded bg-sunken p-1"
             aria-label={`Status of ${label}`}
             data-testid={`${key}-status`}
             options={STATUS_OPTIONS}
@@ -2524,7 +2524,7 @@ export function AllocationsPage() {
                     {actionAllocationCategories.map((category) => (
                       <span
                         key={category.id}
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-warn"
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-warn"
                       >
                         {categoryOptionLabel(category, categories)}
                       </span>
@@ -2534,25 +2534,25 @@ export function AllocationsPage() {
                 {actionAllocationIsBudget && (
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-body">
                     {actionBudgetCadenceLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Cadence: {actionBudgetCadenceLabel}
                       </span>
                     )}
                     {actionBudgetPeriodStartLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Starts {actionBudgetPeriodStartLabel}
                       </span>
                     )}
                     {actionBudgetPeriodEndLabel && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
                         Ends {actionBudgetPeriodEndLabel}
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="snapshot-accounts">
+                    <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="snapshot-accounts">
                       Accounts: {budgetAccountLabel(actionAllocation)}
                     </span>
                     {actionAllocation.carry_over_from != null && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="snapshot-carry-chip">
+                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="snapshot-carry-chip">
                         Carry over on
                       </span>
                     )}
@@ -2569,7 +2569,7 @@ export function AllocationsPage() {
                 </div>
                 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="border border-line p-4">
+              <div className="rounded border border-line p-4">
                 <h3 className="text-sm font-semibold text-body">
                   {actionAllocationIsBudget ? 'Budget snapshot' : 'Current progress'}
                 </h3>
@@ -2617,7 +2617,7 @@ export function AllocationsPage() {
                 )}
               </div>
 
-              <div className="border border-line p-4">
+              <div className="rounded border border-line p-4">
                 <h3 className="text-sm font-semibold text-body">Details</h3>
                 {actionAllocation.monthly_target != null && !actionAllocationIsBudget && (
                   <p className="mt-2 text-sm text-muted">Monthly target {formatSigned(actionAllocation.monthly_target, actionAllocation.currency)}</p>
@@ -2626,7 +2626,7 @@ export function AllocationsPage() {
                   <p className="mt-1 text-sm text-muted">Target date {new Date(actionAllocation.target_date).toLocaleDateString()}</p>
                 )}
                 <p
-                  className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${ actionAllocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
+                  className={`mt-2 inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-medium ${ actionAllocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
                 >
                   {actionAllocation.is_active ? 'Active' : 'Paused'}
                 </p>
@@ -2744,7 +2744,7 @@ export function AllocationsPage() {
                                     goal_mode: option.value,
                                   }))
                                 }}
-                                className="border px-3 py-2 text-left text-sm transition"
+                                className="rounded border px-3 py-2 text-left text-sm transition"
                               >
                                 <span className="block font-semibold">{option.label}</span>
                                 <span className="block text-xs text-muted">{option.description}</span>
@@ -3065,7 +3065,7 @@ export function AllocationsPage() {
               </div>
 
                   {allocationForm.allocation_type === 'budget' && (
-                    <div className="flex items-center justify-between gap-4 border border-line px-4 py-3">
+                    <div className="flex items-center justify-between gap-4 rounded border border-line px-4 py-3">
                       <div>
                         <p className="text-sm font-medium text-body" id="allocation-carry-label">Carry over to next period</p>
                         <p className="text-xs text-muted" id="allocation-carry-help" data-testid="carry-help">
@@ -3080,11 +3080,11 @@ export function AllocationsPage() {
                         aria-describedby="allocation-carry-help"
                         disabled={!budgetHasLimit}
                         onClick={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
-                        className={withSelection(carrySwitchOn, 'relative inline-flex h-6 w-11 shrink-0 items-center border border-line-strong disabled:opacity-50')}
+                        className={withSelection(carrySwitchOn, 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full! border border-line-strong disabled:opacity-50')}
                         data-testid="carry-over-switch"
                       >
                         <span
-                          className={`inline-block h-4 w-4 transform transition-transform duration-fast ${ carrySwitchOn ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
+                          className={`inline-block h-4 w-4 rounded-full transform transition-transform duration-fast ${ carrySwitchOn ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
                         />
                       </button>
                     </div>
@@ -3145,7 +3145,7 @@ export function AllocationsPage() {
                     </div>
                   )}
               
-                  <div className="flex items-center justify-between border border-line px-4 py-3">
+                  <div className="flex items-center justify-between rounded border border-line px-4 py-3">
               <div>
                       <p className="text-sm font-medium text-body">Allocation status</p>
                       <p className="text-xs text-muted">
@@ -3160,7 +3160,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>

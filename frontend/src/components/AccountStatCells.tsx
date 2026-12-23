@@ -9,7 +9,7 @@ import { Skeleton } from './Loading'
 /** A lightly tinted, rounded section of an account card that holds its stat cells. */
 export function StatSection({ children, className = '', testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
-    <div className={`rounded-sm bg-sunken p-3 ${className}`} data-testid={testId}>
+    <div className={`rounded bg-sunken p-3 ${className}`} data-testid={testId}>
       {children}
     </div>
   )

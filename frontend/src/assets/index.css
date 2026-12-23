@@ -7,60 +7,17 @@
 @layer theme, base;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
+/* The colours, radius, spacing and shadows, with their utilities' names. Generated: see its first line to change one. */
+@import './tokens.css';
 
 /*
-  The utilities' names for the design tokens (docs/design-system.md); the values are the variables below, swapped by
-  `data-theme`. `inline reference`: a utility holds the variable itself, and nothing is written to :root here.
+  The utilities' names for the other design tokens (docs/design-system.md); the values are the variables below.
+  `inline reference`: a utility holds the variable itself, and nothing is written to :root here.
 
   There is deliberately no `dark:` variant: themes swap token *values*, not class names. Anything that names a palette
   step (slate-900, blue-500) is drift.
 */
 @theme inline reference {
-  /* Surfaces: surface is lighter than paper, sunken is darker */
-  --color-paper: rgb(var(--paper));
-  --color-surface: rgb(var(--surface));
-  --color-sunken: rgb(var(--sunken));
-
-  /* Hairlines */
-  --color-line: rgb(var(--line));
-  --color-line-strong: rgb(var(--line-strong));
-
-  /* Text */
-  --color-ink: rgb(var(--ink));
-  --color-body: rgb(var(--body));
-  --color-muted: rgb(var(--muted));
-
-  /* Actions and the band: the spine green */
-  --color-accent: rgb(var(--accent));
-  --color-on-accent: rgb(var(--on-accent));
-  --color-spine: rgb(var(--spine));
-  --color-on-spine: rgb(var(--on-spine));
-  --color-on-spine-muted: rgb(var(--on-spine-muted));
-
-  /* Status: small dots and text, never glowing fills */
-  --color-ok: rgb(var(--ok));
-  --color-warn: rgb(var(--warn));
-  --color-info: rgb(var(--info));
-  --color-danger: rgb(var(--danger));
-
-  /* The dialog backdrop, used with an alpha (`bg-scrim/60`) */
-  --color-scrim: rgb(var(--scrim));
-
-  /* Tag and category swatches (1..8) and spending-chart colours (1..5) */
-  --color-swatch-1: rgb(var(--swatch-1));
-  --color-swatch-2: rgb(var(--swatch-2));
-  --color-swatch-3: rgb(var(--swatch-3));
-  --color-swatch-4: rgb(var(--swatch-4));
-  --color-swatch-5: rgb(var(--swatch-5));
-  --color-swatch-6: rgb(var(--swatch-6));
-  --color-swatch-7: rgb(var(--swatch-7));
-  --color-swatch-8: rgb(var(--swatch-8));
-  --color-chart-1: rgb(var(--chart-1));
-  --color-chart-2: rgb(var(--chart-2));
-  --color-chart-3: rgb(var(--chart-3));
-  --color-chart-4: rgb(var(--chart-4));
-  --color-chart-5: rgb(var(--chart-5));
-
   /* In px, as the code's own `(min-width: 640px)` queries are: a reader's larger default font must not part the two. */
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
@@ -90,16 +47,6 @@
   --text-2xl--line-height: 2rem;
   --text-3xl: 2rem;
   --text-3xl--line-height: 2.5rem;
-
-  /* Radius encodes level: buttons and chips, panels, dialogs. Rows stay square. */
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-lg: var(--radius-lg);
-  /* Tailwind 3's full round; Tailwind 4 writes the largest number a browser can hold. */
-  --radius-full: 9999px;
-
-  /* Dialogs are the only raised layer. */
-  --shadow-dialog: var(--elev-dialog);
 
   --transition-duration-fast: var(--dur-fast);
   --transition-duration-base: var(--dur-base);
@@ -322,132 +269,15 @@
   --line …), never a palette step, so light and dark cannot drift apart.
 
   The theme is selected by `data-theme` on <html>, which the inline script in
-  index.html sets before first paint. Light is the default; the media query at
-  the bottom only covers the no-JS case, where no attribute is ever set.
+  index.html sets before first paint. Light is the default.
 
-  Hierarchy is carried by tone and rules, not shadow: rows are ruled (radius 0),
-  panels are a lighter leaf on the pad (radius-md, no shadow), and dialogs alone
-  get elevation (radius-lg, --elev-dialog).
+  The colours, radius, spacing and shadows are in tokens.css. What is here is the
+  rest: layout, motion and type.
 */
 
 :root {
-  /*
-    Dark palette held as constants, so switching themes below is pure aliasing
-    and no colour value is ever written twice.
-  */
-  --dark-paper: 17 25 21; /* #111915 */
-  --dark-surface: 23 33 27; /* #17211B */
-  --dark-sunken: 12 19 15; /* #0C130F */
-  --dark-line: 41 56 47; /* #29382F */
-  --dark-line-strong: 92 117 99; /* #5C7563 */
-  --dark-ink: 229 238 231; /* #E5EEE7 */
-  --dark-body: 196 209 199; /* #C4D1C7 */
-  --dark-muted: 147 165 152; /* #93A598 */
-  --dark-accent: 147 205 169; /* #93CDA9 */
-  --dark-on-accent: 17 25 21; /* #111915, the dark paper */
-  --dark-spine: 28 52 40; /* #1C3428 */
-  --dark-on-spine: 229 238 231; /* #E5EEE7, 11.3:1 on the dark spine */
-  --dark-on-spine-muted: 165 188 174; /* #A5BCAE */
-  --dark-ok: 140 198 160; /* #8CC6A0 */
-  --dark-warn: 228 176 98; /* #E4B062 */
-  --dark-info: 147 165 152; /* #93A598, as muted */
-  --dark-danger: 240 150 140; /* #F0968C */
-
-  /* Tag swatches and chart colours, dark set (see the light set below). */
-  --dark-swatch-1: 61 98 174; /* #3D62AE */
-  --dark-swatch-2: 106 75 174; /* #6A4BAE */
-  --dark-swatch-3: 37 105 61; /* #25693D */
-  --dark-swatch-4: 151 80 31; /* #97501F */
-  --dark-swatch-5: 168 64 122; /* #A8407A */
-  --dark-swatch-6: 33 104 121; /* #216879 */
-  --dark-swatch-7: 116 98 10; /* #74620A */
-  --dark-swatch-8: 168 58 54; /* #A83A36 */
-  --dark-chart-1: 111 181 150; /* #6FB596 */
-  --dark-chart-2: 224 146 90; /* #E0925A */
-  --dark-chart-3: 143 174 224; /* #8FAEE0 */
-  --dark-chart-4: 201 155 207; /* #C99BCF */
-  --dark-chart-5: 217 184 74; /* #D9B84A */
-
-  /*
-    Colour tokens are space-separated RGB channels, not colours, so Tailwind can
-    add an alpha (a `/NN` suffix on a utility): the theme above wraps them as
-    `rgb(var(--paper))`, and any direct use here or in a
-    component must wrap them too: `rgb(var(--paper))`.
-
-    Light theme (default): the accountant's green ledger pad. The page is a pale
-    ledger green-grey, panels are a lighter leaf on it, and the bottle-green
-    spine is the one bold colour. Red pencil means in the red only (overdue,
-    negative, failed). Contrast figures are on the colour the text sits on.
-  */
-
-  /* Surfaces — surface is lighter than paper, sunken is darker */
-  --paper: 228 234 226; /* pad #E4EAE2 */
-  --surface: 242 245 240; /* leaf #F2F5F0 */
-  --sunken: 214 222 211; /* gutter #D6DED3 */
-
-  /* Rules */
-  --line: 188 201 184; /* rule #BCC9B8, row rules */
-  --line-strong: 116 136 112; /* rule strong #748870, control borders, 3.5:1 on leaf */
-
-  /* Text */
-  --ink: 22 36 28; /* ledger ink #16241C, 14.7:1 on leaf */
-  --body: 45 59 51; /* #2D3B33, 10.7:1 */
-  --muted: 74 89 80; /* graphite #4A5950, 5.4:1 on gutter */
-
-  /* Actions and the band: the spine green */
-  --accent: 34 72 58; /* spine #22483A: primary button, selection rule */
-  --on-accent: 242 245 240; /* leaf #F2F5F0, 9.3:1 on spine */
-  --spine: 34 72 58; /* #22483A: the top band */
-  --on-spine: 228 234 226; /* #E4EAE2, 8.4:1 */
-  --on-spine-muted: 181 203 190; /* #B5CBBE, 6.0:1 */
-
-  /* Status — used as small dots and text, never as glowing fills */
-  --ok: 42 100 64; /* ledger green #2A6440, 5.1:1 on gutter */
-  --warn: 135 80 0; /* amber pencil #875000, 4.8:1 on gutter */
-  --info: 74 89 80; /* graphite #4A5950 */
-  --danger: 174 42 32; /* red pencil #AE2A20, 6.1:1 on leaf */
-
-  /* The dialog backdrop and shadow colour (#0C130F); the same in both themes. */
-  --scrim: 12 19 15;
-
-  /*
-    Account mark tiles (STU-815): a bank's logo sits on a white tile in both themes, so it reads in its owner's own
-    colours; the cash icon sits on the gutter tone, which follows the theme.
-  */
-  --logo-tile: 255 255 255; /* #FFFFFF, both themes */
-  --cash-tile: var(--sunken);
-
-  /*
-    Tag and category swatches, then chart colours. Components use these instead of a raw
-    hex. Each swatch carries `ink` text at 4.5:1 or more in its own theme (the tag chip),
-    so a swatch is a tint, light on the pad and deep in the dark. Swatches 1..8 are the old
-    picker's eight colours in the same order (src/utils/palette.ts maps a saved colour to
-    its swatch); charts 1..5 are the spending breakdown's slices.
-  */
-  --swatch-1: 123 159 232; /* #7B9FE8 */
-  --swatch-2: 169 140 230; /* #A98CE6 */
-  --swatch-3: 95 187 126; /* #5FBB7E */
-  --swatch-4: 232 145 79; /* #E8914F */
-  --swatch-5: 232 127 176; /* #E87FB0 */
-  --swatch-6: 79 185 207; /* #4FB9CF */
-  --swatch-7: 201 168 30; /* #C9A81E */
-  --swatch-8: 236 122 114; /* #EC7A72 */
-  --chart-1: 47 111 90; /* #2F6F5A */
-  --chart-2: 176 100 42; /* #B0642A */
-  --chart-3: 79 111 168; /* #4F6FA8 */
-  --chart-4: 138 90 143; /* #8A5A8F */
-  --chart-5: 154 123 18; /* #9A7B12 */
-
-  /* Shape: radius encodes level. Rows and the selection rule stay square (0). */
-  --radius-sm: 4px; /* buttons, chips */
-  --radius-md: 6px; /* panels, list sheets */
-  --radius-lg: 12px; /* dialogs */
-
   /* Layout: the page container's maximum width (.page). */
   --page-max: 80rem; /* 1280px */
-
-  /* Elevation: dialogs only. Panels separate by tone and one rule. */
-  --elev-dialog: 0 20px 40px -18px rgb(12 19 15 / .45);
 
   /* Motion: short, and only in answer to an action. */
   --dur-fast: 100ms; /* colour */
@@ -458,81 +288,6 @@
   --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: var(--font-sans);
   --font-mono: var(--font-sans);
-
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  --paper: var(--dark-paper);
-  --surface: var(--dark-surface);
-  --sunken: var(--dark-sunken);
-  --line: var(--dark-line);
-  --line-strong: var(--dark-line-strong);
-  --ink: var(--dark-ink);
-  --body: var(--dark-body);
-  --muted: var(--dark-muted);
-  --accent: var(--dark-accent);
-  --on-accent: var(--dark-on-accent);
-  --spine: var(--dark-spine);
-  --on-spine: var(--dark-on-spine);
-  --on-spine-muted: var(--dark-on-spine-muted);
-  --ok: var(--dark-ok);
-  --warn: var(--dark-warn);
-  --info: var(--dark-info);
-  --danger: var(--dark-danger);
-  --swatch-1: var(--dark-swatch-1);
-  --swatch-2: var(--dark-swatch-2);
-  --swatch-3: var(--dark-swatch-3);
-  --swatch-4: var(--dark-swatch-4);
-  --swatch-5: var(--dark-swatch-5);
-  --swatch-6: var(--dark-swatch-6);
-  --swatch-7: var(--dark-swatch-7);
-  --swatch-8: var(--dark-swatch-8);
-  --chart-1: var(--dark-chart-1);
-  --chart-2: var(--dark-chart-2);
-  --chart-3: var(--dark-chart-3);
-  --chart-4: var(--dark-chart-4);
-  --chart-5: var(--dark-chart-5);
-
-  color-scheme: dark;
-}
-
-/* No-JS fallback only: with scripting on, data-theme is always present. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --paper: var(--dark-paper);
-    --surface: var(--dark-surface);
-    --sunken: var(--dark-sunken);
-    --line: var(--dark-line);
-    --line-strong: var(--dark-line-strong);
-    --ink: var(--dark-ink);
-    --body: var(--dark-body);
-    --muted: var(--dark-muted);
-    --accent: var(--dark-accent);
-    --on-accent: var(--dark-on-accent);
-    --spine: var(--dark-spine);
-    --on-spine: var(--dark-on-spine);
-    --on-spine-muted: var(--dark-on-spine-muted);
-    --ok: var(--dark-ok);
-    --warn: var(--dark-warn);
-    --info: var(--dark-info);
-    --danger: var(--dark-danger);
-    --swatch-1: var(--dark-swatch-1);
-    --swatch-2: var(--dark-swatch-2);
-    --swatch-3: var(--dark-swatch-3);
-    --swatch-4: var(--dark-swatch-4);
-    --swatch-5: var(--dark-swatch-5);
-    --swatch-6: var(--dark-swatch-6);
-    --swatch-7: var(--dark-swatch-7);
-    --swatch-8: var(--dark-swatch-8);
-    --chart-1: var(--dark-chart-1);
-    --chart-2: var(--dark-chart-2);
-    --chart-3: var(--dark-chart-3);
-    --chart-4: var(--dark-chart-4);
-    --chart-5: var(--dark-chart-5);
-
-    color-scheme: dark;
-  }
 }
 
 * {
@@ -626,13 +381,13 @@ body {
 /*
   The Button component (docs/design-system.md, "Button"). `Button` and
   `buttonClass` in components/Button.tsx are the only places that set these
-  classes. `.button` is the shared footprint: radius-sm, a 1px border (clear
+  classes. `.button` is the shared footprint: the radius, a 1px border (clear
   unless the variant colours it, so every variant keeps the same height), the
   text size and padding. Callers set layout with utilities, which win over
   this layer. Each variant sets only colour and weight.
 */
 .button {
-  @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent bg-transparent px-4 py-2 text-sm;
+  @apply inline-flex items-center justify-center gap-2 rounded border border-transparent bg-transparent px-4 py-2 text-sm;
   transition-property: color, background-color, border-color, opacity;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease);
@@ -712,16 +467,16 @@ body {
 }
 
 /*
-  Panels separate by tone and hairline, not by shadow: --surface is lighter
-  than --paper, so a border is enough. radius-md and no shadow. A panel does
-  not move or change on hover: motion answers an action.
+  Panels: --surface is lighter than --paper, with a border, the radius and the
+  panel shadow. A panel does not move or change on hover: motion answers an
+  action.
 */
 .card {
-  @apply rounded-md border border-line bg-surface;
+  @apply rounded border border-line bg-surface shadow-panel;
 }
 
 .stat-card {
-  @apply rounded-md border border-line bg-surface p-4 sm:p-6;
+  @apply rounded border border-line bg-surface p-4 shadow-panel sm:p-6;
 }
 
 .stat-value {
@@ -915,7 +670,7 @@ select.select-field {
 
 .row-tip:focus-visible::after {
   content: attr(title);
-  @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
+  @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal rounded bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
 }
 
 /*
@@ -986,7 +741,7 @@ select.select-field {
   align-items: center;
   justify-content: center;
   border: 1px solid rgb(var(--line));
-  border-radius: var(--radius-sm);
+  border-radius: var(--tile-radius);
   vertical-align: top;
 }
 
@@ -1281,11 +1036,11 @@ select.select-field {
 }
 
 /*
-  Dialog panels: the one raised layer. Every dialog is the shared overlay, then a
-  `min-h-full` centring box, then the panel, so the panel takes radius-lg and
-  --elev-dialog here (the confirm dialog included).
+  Dialog panels. Every dialog is the shared overlay, then a `min-h-full` centring
+  box, then the panel, so the panel takes the radius and the overlay shadow here
+  (the confirm dialog included).
 */
 .fixed.inset-0.overflow-y-auto.bg-scrim\/60 > .min-h-full > * {
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-dialog);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-overlay);
 }

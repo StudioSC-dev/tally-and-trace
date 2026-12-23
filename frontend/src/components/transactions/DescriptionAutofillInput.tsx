@@ -151,7 +151,7 @@ export function DescriptionAutofillInput({ value, onValueChange, enabled, onAuto
           role="listbox"
           aria-label="Descriptions used before"
           data-testid="description-suggestions"
-          className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto border border-line bg-surface shadow-lg"
+          className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded border border-line bg-surface shadow-overlay"
         >
           {items.map((suggestion, index) => (
             <li

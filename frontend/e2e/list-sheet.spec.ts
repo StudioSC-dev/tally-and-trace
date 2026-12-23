@@ -19,10 +19,12 @@ const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 const read = (rel: string): string => fs.readFileSync(path.join(FRONTEND, rel), 'utf8')
 
 // Design-system tokens (docs/design-system.md, light theme) as getComputedStyle reports them.
-const SURFACE = 'rgb(242, 245, 240)'
-const SUNKEN = 'rgb(214, 222, 211)'
+const SURFACE = 'rgb(250, 252, 249)'
+const SUNKEN = 'rgb(217, 225, 214)'
 const LINE = 'rgb(188, 201, 184)'
-const RADIUS_MD = '6px'
+const RADIUS = '12px'
+/** The panel shadow, as Tailwind's utility draws it: after layers that draw nothing. */
+const PANEL_SHADOW = /rgba\(12, 19, 15, 0\.14\) 0px 1px 2px 0px$/
 /** A row with one meta line, between rules: 56px on desktop and 64px on a phone. */
 const PITCH: Record<string, number> = { desktop: 56, phone: 64 }
 /**
@@ -121,7 +123,7 @@ const NO_RULE = /^0px /
  * A row is square but for the corners it shares with the sheet (STU-692): the sheet clips nothing, so a focused row's
  * ring shows in full, and the first and last rows round their outer corners to the sheet's inner radius instead.
  */
-const INNER = '5px'
+const INNER = '11px'
 const cornersOf = (i: number, n: number): string[] => [
   i === 0 ? INNER : '0px',
   i === 0 ? INNER : '0px',
@@ -143,8 +145,8 @@ test('transactions are one sheet', async ({ page }) => {
   const style = await sheetStyle(sheet)
   expect(style.background, 'the sheet is leaf (surface)').toBe(SURFACE)
   expect(style.borders, 'one 1px line border on every side').toEqual(new Array<string>(4).fill(`1px solid ${LINE}`))
-  expect(style.radius, 'radius-md on every corner').toEqual(new Array<string>(4).fill(RADIUS_MD))
-  expect(style.shadow, 'no shadow').toBe('none')
+  expect(style.radius, 'the radius on every corner').toEqual(new Array<string>(4).fill(RADIUS))
+  expect(style.shadow, 'the panel shadow').toMatch(PANEL_SHADOW)
   expect(await sheet.getByTestId('row').count(), "the sheet's rows match the fixture's rows for the month").toBe(monthRows.length)
   expect(await main.locator('article[data-transaction-id]').count(), 'every transaction row on the page').toBe(monthRows.length)
   expect(await sheet.locator('article[data-transaction-id]').count(), 'every transaction row sits on the sheet').toBe(monthRows.length)
@@ -489,8 +491,8 @@ test('recurring entries are one sheet', async ({ page }) => {
     const style = await sheetStyle(sheets.first())
     expect.soft(style.background, `${key}: the sheet is leaf (surface)`).toBe(SURFACE)
     expect.soft(style.borders, `${key}: one 1px line border`).toEqual(new Array<string>(4).fill(`1px solid ${LINE}`))
-    expect.soft(style.radius, `${key}: radius-md`).toEqual(new Array<string>(4).fill(RADIUS_MD))
-    expect.soft(style.shadow, `${key}: no shadow`).toBe('none')
+    expect.soft(style.radius, `${key}: the radius`).toEqual(new Array<string>(4).fill(RADIUS))
+    expect.soft(style.shadow, `${key}: the panel shadow`).toMatch(PANEL_SHADOW)
     const rules = await rowRules(sheets.first().getByTestId('row'))
     // STU-799: a section lists 5 entries a page; its header counts them all.
     const entries = Number(await section.locator('header span').first().innerText())
@@ -815,7 +817,7 @@ for (const p of PANELS) {
       expect(await page.locator('main').getByTestId('list-sheet').count(), `${p.tab} has no list sheet`).toBe(0)
       const style = await sheetStyle(cards.first())
       expect(style.background, 'the panel is leaf').toBe(SURFACE)
-      expect(style.radius, 'the panel keeps radius-md').toEqual(new Array<string>(4).fill(RADIUS_MD))
+      expect(style.radius, 'the panel keeps the radius').toEqual(new Array<string>(4).fill(RADIUS))
       for (const name of p.names) {
         const card = cards.filter({ has: page.getByText(name, { exact: true }) })
         expect.soft(await card.count(), `${name} is one panel`).toBe(1)

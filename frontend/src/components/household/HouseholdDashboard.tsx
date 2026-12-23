@@ -36,7 +36,7 @@ export function HouseholdDashboardTab({ sharerId }: { sharerId: number }) {
             No account is tagged Household yet.
           </p>
         ) : (
-          <ul className="divide-y divide-line border border-line" data-testid="household-accounts">
+          <ul className="divide-y divide-line rounded border border-line" data-testid="household-accounts">
             {data.accounts.map((account) => (
               <li
                 key={account.id}

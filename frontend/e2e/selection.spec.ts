@@ -34,8 +34,10 @@ import type { HouseholdData } from './support/fixtures/household'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 
-/** docs/design-system.md, light: leaf `surface` #F2F5F0, `ink` #16241C, `body` #2D3B33, spine `accent` #22483A. */
-const LEAF = 'rgb(242, 245, 240)'
+/** docs/design-system.md, light: leaf `surface` #FAFCF9, `ink` #16241C, `body` #2D3B33, spine `accent` #22483A. */
+const LEAF = 'rgb(250, 252, 249)'
+/** A switch keeps full corners (docs/design-system.md, 'Radius'), where every other selected control is square. */
+const SWITCH_RADIUS = '9999px'
 const INK = 'rgb(22, 36, 28)'
 const BODY = 'rgb(45, 59, 51)'
 const ACCENT = 'rgb(34, 72, 58)'
@@ -1096,7 +1098,7 @@ const INVENTORY: Group[] = [
 ]
 
 /** Light-theme computed styles a selected control must have (supplementary to the direct checks in AC1). */
-async function expectSelected(el: Locator, swatch?: true): Promise<void> {
+async function expectSelected(el: Locator, swatch?: true, radius = '0px'): Promise<void> {
   if (swatch) {
     await expect(el).toHaveClass(/\bis-selected\b/)
     await expect(el).toHaveCSS('border-top-width', '2px')
@@ -1109,7 +1111,7 @@ async function expectSelected(el: Locator, swatch?: true): Promise<void> {
   await expect(el).toHaveCSS('font-weight', '600')
   await expect(el).toHaveCSS('box-shadow', SPINE_RULE)
   for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-    await expect(el).toHaveCSS(`border-${corner}-radius`, '0px')
+    await expect(el).toHaveCSS(`border-${corner}-radius`, radius)
   }
 }
 
@@ -1277,10 +1279,9 @@ test.describe('Selection is not an action (STU-679)', () => {
       await expect(selected).toHaveCSS('color', INK)
       await expect(selected).toHaveCSS('font-weight', '600')
       await expect(selected).toHaveCSS('box-shadow', SPINE_RULE)
-      await expect(selected).toHaveCSS('border-top-left-radius', '0px')
-      await expect(selected).toHaveCSS('border-top-right-radius', '0px')
-      await expect(selected).toHaveCSS('border-bottom-right-radius', '0px')
-      await expect(selected).toHaveCSS('border-bottom-left-radius', '0px')
+      for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
+        await expect(selected).toHaveCSS(`border-${corner}-radius`, g.kind === 'switch' ? SWITCH_RADIUS : '0px')
+      }
       await evidence(page, g, `spine-${g.key}`, selected)
     })
 
@@ -1311,7 +1312,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         const sw = g.group(page)
         await expect(sw).toHaveAttribute('role', 'switch')
         await expect(sw).toHaveAttribute('aria-checked', 'true')
-        await expectSelected(sw)
+        await expectSelected(sw, undefined, SWITCH_RADIUS)
         await sw.click()
         await settle(page)
         await expect(sw).toHaveAttribute('aria-checked', 'false')
@@ -1320,7 +1321,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         await sw.click()
         await settle(page)
         await expect(sw).toHaveAttribute('aria-checked', 'true')
-        await expectSelected(sw)
+        await expectSelected(sw, undefined, SWITCH_RADIUS)
         await evidence(page, g, `follows-${g.key}`, sw)
         return
       }

@@ -1038,7 +1038,7 @@ test.describe('Card logo guards and axe', () => {
     expect(icons).toContain('.filter((s) => !s.closest(chart) && !s.matches(logo))')
     expect(icons).toContain('{ chart: CHART, logo: CARD_LOGO_ROOT }')
     expect(icons).toContain('f !== ICON && !CHARTS.includes(f) && f !== CARD_LOGO_SOURCE')
-    expect(tokens).toContain("const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]")
+    expect(tokens).toContain("const COLOUR_ALLOW = ['src/assets/tokens.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]")
     // The rest of the module holds no colour and no svg literal: the exemption is one file.
     const hexSource = tokens.match(/const RAW_HEX = \/(.+)\/g/)?.[1]
     if (!hexSource) throw new Error('tokens-only.spec.ts has no RAW_HEX')
