@@ -200,8 +200,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   const saveAnyway = (entry: OutboxEntry) =>
     withLatest(entry, (transaction) => {
-      // Left out only of a row the reader may no longer change.
-      if (transaction.updated_at === undefined) return 'You can no longer change this entry.'
+      // The version is left out only of a row the reader may no longer change. A delete checks its own right too: the
+      // server answers a refused one as already gone, which would read as deleted.
+      if (transaction.updated_at === undefined || (entry.kind === 'delete' && !transaction.permissions.can_delete)) {
+        return 'You can no longer change this entry.'
+      }
       dispatch(outboxActions.resent({ clientId: entry.clientId, version: transaction.updated_at, idempotencyKey: newOutboxId() }))
       return null
     })

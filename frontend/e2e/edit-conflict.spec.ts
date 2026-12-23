@@ -16,6 +16,7 @@ const ID = 98973
 const NAME = 'Weekly groceries'
 const WARNING = 'This entry changed after you opened it.'
 const UNAVAILABLE = 'This entry is no longer available.'
+const NO_LONGER = 'You can no longer change this entry.'
 const READ_FAILED = "Couldn't load the latest version: The server is busy"
 const ALREADY_LINKED = 'This transaction already belongs to a recurring entry'
 
@@ -952,6 +953,27 @@ test('an older read on its way is not used: Load the latest in the Revert dialog
   server.release()
   await expect(loadInDialog(page)).toHaveCount(0)
   await expect(actionModal(page)).toContainText('₱700.00')
+})
+
+test('delete anyway without the right to delete', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  // Still readable in full, with its version.
+  server.changeElsewhere({ permissions: NO_RIGHTS })
+  await press(page, 'Delete anyway')
+  await expect(failedToast(page).getByTestId('save-toast-note')).toHaveText(NO_LONGER)
+  await expect(toastButtons(page)).toHaveText(['Load the latest', 'Delete anyway', 'Discard'])
+  await expect(savedToast(page)).toHaveCount(0)
+  expect(server.sent).toHaveLength(1)
+  expect(server.row()).toBeDefined()
+})
+
+test('save mine anyway without the right to change', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  server.limitAccess()
+  await press(page, 'Save mine anyway')
+  await expect(failedToast(page).getByTestId('save-toast-note')).toHaveText(NO_LONGER)
+  await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
+  expect(server.sent).toHaveLength(1)
 })
 
 // ─── AC9 ────────────────────────────────────────────────────────────────────
