@@ -32,7 +32,7 @@ How it works (one dependency, ``idempotency``, and one call, ``finish``):
   replay is, and ``Idempotency.stored`` holds the stored body.
 
 ``OUTBOX_ENDPOINTS`` lists every route the frontend's save outbox (PERF-10) sends
-with a key; a test fails when one of them lacks the ``idempotency`` dependency.
+with a key, and the loan payments; a test fails when one of them lacks the ``idempotency`` dependency.
 
 Edits and deletes (STU-965, ``KEYED_CHANGES``) take a key too, by the same row and the
 same rules, with these differences:
@@ -69,8 +69,9 @@ REPLAY_FORMAT = 1
 # client resends as a new request with a new key.
 LEGACY_KEY_MESSAGE = "Request key format is no longer supported; resend with a new key"
 
-# (method, route path under /api/v1, as declared). The outbox's create paths and the Due card's
-# record action. It sends its edits and deletes without a key, so they are not here.
+# (method, route path under /api/v1, as declared). The outbox's create paths, the Due card's
+# record action, and the loan payments (STU-982). The outbox sends its edits and deletes
+# without a key, so they are not here.
 OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/transactions/"),
     ("POST", "/transactions/repeating"),
@@ -80,6 +81,8 @@ OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/cards/{account_id}/closing-day"),
     ("POST", "/cards/{account_id}/statements/{close_date}/dates"),
     ("POST", "/accounts/{account_id}/statements/reconcile"),
+    ("POST", "/accounts/{account_id}/loan-payment"),
+    ("POST", "/accounts/{account_id}/loan-prepayment"),
     ("POST", "/budget-entries/"),
     ("POST", "/budget-entries/{entry_id}/materialize"),
     ("POST", "/budget-entries/{entry_id}/materialize-due"),

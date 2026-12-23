@@ -429,6 +429,65 @@ def test_main_screen_replies_are_described():
     assert _loose_parts(spec, loose, "x", set()) == ["x.rows[items]", "x.any"]
 
 
+def test_due_payment_outcomes_are_described():
+    """Every way a payment from the due list can end (STU-982)."""
+    spec = _openapi()
+    models = spec["components"]["schemas"]
+    routes = {
+        ("post", f"{V1}/cards/{{account_id}}/payments"): ("201", "PaymentConflict"),
+        ("post", f"{V1}/accounts/{{account_id}}/loan-payment"): ("200", "PaymentConflict"),
+        ("post", f"{V1}/accounts/{{account_id}}/loan-prepayment"): ("200", "PaymentConflict"),
+        ("put", f"{V1}/transactions/{{transaction_id}}"): ("200", "EditConflict"),
+        ("post", f"{V1}/budget-entries/{{entry_id}}/materialize"): ("201", "PaymentConflict"),
+    }
+
+    def body(reply):
+        return reply["content"]["application/json"]["schema"]
+
+    for (method, path), (success, conflict) in routes.items():
+        operation = spec["paths"][path][method]
+        replies = operation["responses"]
+        expected = {success, "400", "401", "404", "409", "422"}
+        if path.endswith("/materialize"):
+            expected.add("200")
+        assert set(replies) == expected, path
+        assert body(replies["409"]) == {"$ref": f"#/components/schemas/{conflict}"}, path
+        assert "due_changed" in replies["409"]["description"], path
+        for status in ("400", "401", "404"):
+            assert body(replies[status]) == {"$ref": "#/components/schemas/Refusal"}, path
+        assert body(replies["422"]) == {"$ref": "#/components/schemas/InvalidRequest"}, path
+        for status, reply in replies.items():
+            assert reply["description"], (path, status)
+            assert _loose_parts(spec, body(reply), "", set()) == [], (path, status)
+        sent = operation["requestBody"]["content"]["application/json"]["schema"]
+        sent = models[sent["$ref"].rsplit("/", 1)[1]]
+        assert "due_changed" in sent["properties"]["due_marker"]["description"], path
+        assert any(p["name"] == "Idempotency-Key" for p in operation["parameters"]), path
+
+    def codes(name):
+        parts = models[name]["properties"]["detail"]["anyOf"]
+        named = [models[p["$ref"].rsplit("/", 1)[1]] for p in parts if "$ref" in p]
+        assert {"type": "string"} in parts  # any other conflict is a sentence
+        return {m["properties"]["code"]["const"] for m in named}
+
+    assert codes("PaymentConflict") == {"due_changed"}
+    assert codes("EditConflict") == {"due_changed", "stale_copy"}
+    changed = models["DueChanged"]
+    assert set(changed["required"]) == set(changed["properties"]) == {
+        "code", "message", "source", "source_id", "name", "currency", "items", "total"}
+    assert changed["properties"]["items"]["items"] == {"$ref": "#/components/schemas/DueItem"}
+    assert set(models["DueItem"]["required"]) == {"due_date", "amount"}
+
+    paid = spec["paths"][f"{V1}/budget-entries/{{entry_id}}/materialize"]["post"]["responses"]
+    for status in ("200", "201"):
+        headers = paid[status]["headers"]
+        assert headers["X-Occurrence-Outcome"]["schema"]["enum"] == [
+            "created", "posted_pending", "already_posted"]
+        assert set(headers) == {"X-Occurrence-Outcome", "X-Occurrence-Recorded",
+                                "X-Occurrences-Skipped-Count", "X-Occurrences-Skipped"}
+    assert "already_posted" in paid["200"]["description"]
+
+
 # --- AC2: real replies fit, a shape per view -----------------------------------------------------
 
 def _closed(node):

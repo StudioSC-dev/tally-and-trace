@@ -5,6 +5,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.record_dates import check_record_date
+from app.schemas.due_payment import sent_marker
 
 
 class LoanPaymentCreate(BaseModel):
@@ -22,6 +23,7 @@ class LoanPaymentCreate(BaseModel):
     transaction_date: Optional[datetime] = None  # default: now
     is_posted: bool = True
     description: Optional[str] = None
+    due_marker: Optional[str] = sent_marker()
 
     @field_validator("transaction_date")
     @classmethod
@@ -36,6 +38,7 @@ class LoanPrepaymentCreate(BaseModel):
     transaction_date: Optional[datetime] = None  # default: now
     is_posted: bool = True
     description: Optional[str] = None
+    due_marker: Optional[str] = sent_marker()
 
     @field_validator("transaction_date")
     @classmethod

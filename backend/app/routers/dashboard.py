@@ -32,6 +32,7 @@ from app.routers.wishlist import price_of
 from app.services import balance_comparison as comparison_svc
 from app.services import card_charges as card_charges_svc
 from app.services import card_credit as card_credit_svc
+from app.services import due_marker as due_marker_svc
 from app.services import forecast as forecast_svc
 from app.services import missed as missed_svc
 from app.services import quick_balances as quick_balances_svc
@@ -51,6 +52,18 @@ class QuickBalancePins(BaseModel):
         if len(set(ids)) != len(ids):
             raise ValueError("account_ids must be distinct")
         return ids
+
+
+def snapshot_context(ctx: RequestContext = Depends(request_context)) -> RequestContext:
+    """The request's context with everything after signing in read from one database
+    snapshot, so a due marker stands for the same moment as the figures beside it."""
+    held, ctx.db.expire_on_commit = ctx.db.expire_on_commit, False  # the caller, just read
+    try:
+        ctx.db.commit()  # ends the sign-in's transaction; the context forgets what it read
+    finally:
+        ctx.db.expire_on_commit = held
+    ctx.db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+    return ctx
 
 
 def _due_lists(ctx: RequestContext, upcoming: list, *, tag_id: Optional[int],
@@ -94,7 +107,7 @@ def _due_lists(ctx: RequestContext, upcoming: list, *, tag_id: Optional[int],
 @router.get("/snapshot", dependencies=[Depends(conditional_get)],
             responses={200: {"model": DashboardSnapshot}})
 def get_snapshot(
-    ctx: RequestContext = Depends(request_context),
+    ctx: RequestContext = Depends(snapshot_context),
     tag: Optional[int] = Query(None, description=TAG_FILTER_HELP),
 ):
     """
@@ -294,6 +307,7 @@ def get_snapshot(
         for p in forecast_3m
     ]
     due = _due_lists(ctx, upcoming, tag_id=tag_id, collector=collector, ids=ids)
+    due_marker_svc.attach(ctx, due, upcoming)
 
     return {
         "balances": {
@@ -359,7 +373,7 @@ def _serialize(ctx: RequestContext, rows: list) -> List[dict]:
 
 @router.get("/due", response_model=DashboardDue, dependencies=[Depends(conditional_get)])
 def get_due(
-    ctx: RequestContext = Depends(request_context),
+    ctx: RequestContext = Depends(snapshot_context),
     unposted_page: int = Query(1, ge=1, description="Page of ``unposted``, 1-based, "
                                                      f"{UNPOSTED_PAGE_SIZE} rows a page"),
 ):
@@ -383,11 +397,11 @@ def get_due(
 
     # The rows the missed rows link, as ``GET /transactions?ids=&is_posted=false``.
     linked_ids = _linked_ids(due)
-    linked = []
+    linked, linked_rows = [], []
     if linked_ids:
-        rows = (transaction_list_query(db, user, ids=linked_ids, is_posted=False)
-                .order_by(Transaction.transaction_date.desc(), Transaction.id.desc()).all())
-        linked = _serialize(ctx, rows)
+        linked_rows = (transaction_list_query(db, user, ids=linked_ids, is_posted=False)
+                       .order_by(Transaction.transaction_date.desc(), Transaction.id.desc()).all())
+        linked = _serialize(ctx, linked_rows)
 
     # The window after today, as ``GET /budget-entries/upcoming-occurrences``.
     first, last = today + timedelta(days=1), today + timedelta(days=DUE_WINDOW_DAYS)
@@ -417,6 +431,11 @@ def get_due(
              .offset(offset).limit(UNPOSTED_PAGE_SIZE).all())
     page = [row for row, _ in found]
     total = found[0][1] if found else (query.count() if offset else 0)
+    unposted = _serialize(ctx, page)
+    due_marker_svc.attach(
+        ctx, due, upcoming,
+        occurrences=[o for listed in occurrences.values() for o in listed["items"]],
+        transactions=[*zip(linked, linked_rows), *zip(unposted, page)])
 
     return {
         "today": today.isoformat(),
@@ -426,7 +445,7 @@ def get_due(
         "upcoming_occurrences": occurrences["none"],
         "subscription_occurrences": occurrences["subscription"],
         "unposted": {
-            "items": _serialize(ctx, page),
+            "items": unposted,
             "total": total,
             "page": unposted_page,
             "page_size": UNPOSTED_PAGE_SIZE,

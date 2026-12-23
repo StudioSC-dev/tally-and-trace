@@ -1,7 +1,7 @@
 import hmac
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
 from typing import Annotated, List, Literal, Optional
 
@@ -76,8 +76,10 @@ from app.schemas.budget_entry import (
     final_amount_allowed,
     zero_remaining_allowed,
 )
+from app.schemas.due_payment import OCCURRENCE_HEADERS, payment_responses
 from app.schemas.transaction import TransactionOut
 from app.services import archive as archive_svc
+from app.services import due_confirmation
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import payment_dates
@@ -1431,7 +1433,7 @@ def _pay_from(db: Session, current_user: User, entry: BudgetEntry,
         raise HTTPException(status_code=400, detail=PAY_FROM_ADVANCE_MESSAGE)
 
     occurrence, skipped = posting.resolve_occurrence(db, entry, payload.occurrence_date)
-    if posting.occurrence_taken(db, entry, occurrence.date()):
+    if posting.occurrence_taken(db, entry, occurrence.date(), payload.confirmed):
         raise HTTPException(status_code=409, detail=PAY_FROM_TAKEN_MESSAGE)
 
     account_id = payload.account_id
@@ -1560,7 +1562,20 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
         require_account(db, current_user, account_id, detail, owner=original_entry["creator"])
 
 
-@router.post("/{entry_id}/materialize", response_model=TransactionOut, status_code=201)
+@router.post("/{entry_id}/materialize", response_model=TransactionOut, status_code=201,
+             responses={
+                 200: {"model": TransactionOut, "headers": OCCURRENCE_HEADERS, "description": (
+                     "`posted_pending`: the planned transaction was posted. `already_posted`: "
+                     "someone had paid it, and this is that transaction")},
+                 201: {"headers": OCCURRENCE_HEADERS, "description": (
+                     "`created`: a new transaction was recorded")},
+                 **payment_responses(
+                     "`due_changed`: the date or amount confirmed is not the occurrence's now, "
+                     "the schedule no longer has it, or the card or loan it pays changed since "
+                     "`due_marker` was read. Nothing was recorded; the body says what is owed "
+                     "now. A sentence for any other conflict",
+                     invalid=", or only part of what was confirmed was sent"),
+             })
 def materialize_budget_entry(
     entry_id: int,
     payload: BudgetEntryMaterialize = BudgetEntryMaterialize(),
@@ -1652,6 +1667,13 @@ def materialize_budget_entry(
     then also makes it the entry's account. Absent, or the entry's own account,
     neither field changes anything.
 
+    Confirmed on the due list (STU-982): ``occurrence_date`` with ``confirmed_due_date``
+    and ``confirmed_amount``, and ``due_marker`` for a transfer into a card or loan, is
+    checked before anything above (``services/due_confirmation.py``). An occurrence
+    already paid is a 200 ``already_posted`` that writes nothing, whatever became of the
+    schedule; an unpaid one that is no longer as confirmed is a 409 ``due_changed``.
+    Ignored with ``is_posted`` False.
+
     A keyed replay (STU-832) returns the first answer only after
     ``_recheck_mark_paid_replay``'s checks; one stored before its replay metadata
     existed is a 409 asking for a new key.
@@ -1661,6 +1683,16 @@ def materialize_budget_entry(
         return idem.replay
     entry = _lock_entry_to_post(db, current_user, entry_id)
     entry_accounts = record_account_ids(entry)
+    if payload.confirmed:
+        paid = due_confirmation.check_confirmed(db, current_user, entry, payload)
+        if paid is not None:
+            occurrence = datetime.combine(posting.requested_day(payload.occurrence_date), time())
+            recorded = posting.Recorded(paid, posting.Outcome.ALREADY_POSTED, occurrence)
+            body = serialize_transaction(db, current_user, paid)
+            return finish(
+                idem, db, body, model=TransactionOut,
+                headers=_occurrence_headers(recorded.outcome, occurrence, []), response=response,
+                meta=_recorded_meta(entry_accounts, entry, [recorded], [body]))
     _refuse_paused_or_ended(entry)
     if payload.account_id is not None and payload.account_id != entry.account_id:
         entry_update = (_entry_update_checks(entry, payload.account_id)

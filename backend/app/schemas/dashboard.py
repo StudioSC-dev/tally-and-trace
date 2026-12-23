@@ -2,7 +2,7 @@
 from datetime import date as Day
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from app.schemas.account import AccountType
 from app.schemas.budget_entry import (
@@ -11,11 +11,15 @@ from app.schemas.budget_entry import (
     InstallmentBlockReason,
     PlanKind,
     Settlement,
+    UpcomingOccurrence,
     UpcomingOccurrences,
 )
 from app.schemas.described import Described, Nullable, absent
+from app.schemas.due_payment import row_marker
 from app.schemas.forecast import EstimateLabels, FxBlock, LimitedEvent, OverflowMove
-from app.schemas.transaction import TransactionOut
+from app.schemas.transaction import (
+    LimitedTransaction, SharedFullTransaction, TransactionResponse,
+)
 
 # The rows ``/dashboard/snapshot`` and ``/dashboard/due`` share, built by the
 # services (forecast.py, card_charges.py, card_credit.py, missed.py). Both pass the
@@ -41,6 +45,7 @@ class UpcomingItem(EstimateLabels):
     plan_kind: Nullable[PlanKind] = None
     settlement: Nullable[Settlement] = None
     can_mark_paid: bool = absent()
+    due_marker: str = row_marker()
 
 
 class Payable(EstimateLabels):
@@ -64,6 +69,7 @@ class Payable(EstimateLabels):
     plan_kind: Nullable[PlanKind] = None
     settlement: Nullable[Settlement] = None
     can_mark_paid: bool = absent()
+    due_marker: str = row_marker()
 
 
 UpcomingRow = Union[UpcomingItem, LimitedEvent]
@@ -84,6 +90,7 @@ class CardChargeFields(EstimateLabels):
     amount: Nullable[float]
     currency: Nullable[str]
     can_mark_paid: bool
+    due_marker: str = row_marker()
 
 
 class CardCharge(CardChargeFields):
@@ -223,6 +230,7 @@ class CardStatementDue(BaseModel):
     incomplete: bool
     unposted_installments: int
     unposted_postable: int
+    due_marker: str = row_marker()
 
 
 class MissedFields(BaseModel):
@@ -241,6 +249,7 @@ class MissedFields(BaseModel):
     oldest_unlinked: Nullable[Day]
     pending_transaction_ids: List[int]
     can_mark_paid: bool
+    due_marker: str = row_marker()
     # A card installment's row only.
     auto_post: InstallmentAutoPostState = absent()
     block_reason: Nullable[InstallmentBlockReason] = None
@@ -300,6 +309,7 @@ class AutopayDueFields(BaseModel):
     oldest: Day
     state: InstallmentAutoPostState
     block_reason: Nullable[str]
+    due_marker: str = row_marker()
 
 
 class AutopayDueEntry(AutopayDueFields):
@@ -327,12 +337,47 @@ AutopayDueRow = Annotated[
     Union[AutopayDueEntry, AutopayDueLoan], Field(discriminator="source")]
 
 
+class _MarkedRow(BaseModel):
+    """A response model's row with the marker, left out of the body when it has none."""
+    due_marker: str = row_marker()
+
+    # No return annotation: with one, the API schema would lose the model's fields.
+    @model_serializer(mode="wrap")
+    def _omit_no_marker(self, handler):
+        data = handler(self)
+        if data.get("due_marker") is None:
+            data.pop("due_marker", None)
+        return data
+
+
+class DueTransaction(_MarkedRow, TransactionResponse):
+    """A full transaction on the due list."""
+
+
+class DueSharedFullTransaction(_MarkedRow, SharedFullTransaction):
+    """Someone else's transaction, read as shared_full, on the due list."""
+
+
+DueTransactionOut = Annotated[
+    Union[DueTransaction, DueSharedFullTransaction, LimitedTransaction],
+    Field(discriminator="view"),
+]
+
+
+class DueOccurrence(_MarkedRow, UpcomingOccurrence):
+    """An upcoming occurrence on the due list."""
+
+
+class DueOccurrences(UpcomingOccurrences):
+    items: List[DueOccurrence]
+
+
 class UnpostedPage(BaseModel):
     """One page of the caller's unposted transactions dated on or before the Manila
     day, as ``GET /transactions`` shows each row, newest first (date, then id).
     Only rows the caller sees ``full`` or ``shared_full``: a limited row has no
     actions on the Due card. ``total`` counts every page; ``page`` is 1-based."""
-    items: List[TransactionOut]
+    items: List[DueTransactionOut]
     total: int
     page: int
     page_size: int
@@ -358,6 +403,8 @@ class DashboardDue(BaseModel):
     ``unposted``: the unposted rows dated on or before the Manila day, 200 a page
     (``?unposted_page=``). Later unposted rows are the upcoming-transactions
     request's.
+
+    A row that pays a card or loan carries ``due_marker`` (services/due_marker.py).
     """
     today: str
     payables: List[Annotated[Dict[str, Any], Described(PayableRow)]]
@@ -369,9 +416,9 @@ class DashboardDue(BaseModel):
     installment_auto_post: List[Annotated[Dict[str, Any], Described(InstallmentDue)]]
     autopay_due: List[Annotated[Dict[str, Any], Described(AutopayDueRow)]]
     auto_post_scheduled: bool
-    linked_pending: List[TransactionOut]
-    upcoming_occurrences: UpcomingOccurrences
-    subscription_occurrences: UpcomingOccurrences
+    linked_pending: List[DueTransactionOut]
+    upcoming_occurrences: DueOccurrences
+    subscription_occurrences: DueOccurrences
     unposted: UnpostedPage
 
 
