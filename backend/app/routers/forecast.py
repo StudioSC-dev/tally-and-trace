@@ -21,10 +21,17 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_active_user
 from app.core.context import RequestContext, request_context
+from app.core.access import get_owned_or_404, get_record_or_404
 from app.core.database import get_db
 from app.core.tags import TAG_FILTER_HELP, filter_tag_id
+from app.models.category import Category, CategoryKind
+from app.models.transaction import Transaction
 from app.models.user import User
+from app.schemas.estimate_settings import (
+    EstimateEntryChoiceUpdate, EstimateSettings, EstimateSettingsUpdate,
+)
 from app.schemas.forecast import ForecastTimeline
+from app.services import estimate_settings as settings_svc
 from app.services import forecast as forecast_svc
 from app.services.fx import FxRates, get_fx
 from app.services.spending_forecast import timeline_with_estimate
@@ -152,3 +159,100 @@ def get_disposable(
         ctx,
         tag_id=filter_tag_id(ctx.db, ctx.user, tag),
     )
+
+
+# --- The saved settings of the spending estimate (STU-980), always the caller's own ------
+
+SIGNED_OUT = {401: {"description": "Not signed in"}}
+NO_CATEGORY = {**SIGNED_OUT, 404: {"description": (
+    "Category not found: it doesn't exist, isn't yours, or isn't an active expense one")}}
+NO_TRANSACTION = {**SIGNED_OUT, 404: {"description": (
+    "Transaction not found: it doesn't exist, or you can't read it")}}
+
+
+def _saved(db: Session, user: User) -> dict:
+    db.commit()
+    return settings_svc.settings_reply(db, user)
+
+
+def _require_category(db: Session, user: User, category_id: int) -> None:
+    category = get_owned_or_404(db, Category, category_id, user, "Category not found")
+    if not category.is_active or category.kind != CategoryKind.EXPENSE:
+        raise HTTPException(status_code=404, detail="Category not found")
+
+
+@router.get("/estimate-settings", response_model=EstimateSettings, responses=SIGNED_OUT)
+def get_estimate_settings(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user),
+):
+    """Your saved settings of the spending estimate. Reading writes nothing."""
+    return settings_svc.settings_reply(db, current_user)
+
+
+@router.patch("/estimate-settings", response_model=EstimateSettings, responses=SIGNED_OUT)
+def update_estimate_settings(
+    changes: EstimateSettingsUpdate, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Save the mode, the adjustment or both; one that isn't sent stays as saved."""
+    settings_svc.save_setting(db, current_user, changes.model_dump(exclude_unset=True))
+    return _saved(db, current_user)
+
+
+@router.post("/estimate-settings/reset", response_model=EstimateSettings, responses=SIGNED_OUT)
+def reset_estimate_settings(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_active_user),
+):
+    """Set the adjustment to 0 and put every category back. The mode and the chosen
+    entries stay."""
+    settings_svc.reset(db, current_user)
+    return _saved(db, current_user)
+
+
+@router.put("/estimate-settings/categories/{category_id}", response_model=EstimateSettings,
+            responses=NO_CATEGORY)
+def leave_out_estimate_category(
+    category_id: int, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Leave one of your active expense categories out of the estimate."""
+    _require_category(db, current_user, category_id)
+    settings_svc.leave_out_category(db, current_user, category_id)
+    return _saved(db, current_user)
+
+
+@router.delete("/estimate-settings/categories/{category_id}", response_model=EstimateSettings,
+               responses=NO_CATEGORY)
+def restore_estimate_category(
+    category_id: int, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Put a left-out category back."""
+    _require_category(db, current_user, category_id)
+    settings_svc.restore_category(db, current_user, category_id)
+    return _saved(db, current_user)
+
+
+@router.put("/estimate-settings/entries/{transaction_id}", response_model=EstimateSettings,
+            responses=NO_TRANSACTION)
+def choose_estimate_entry(
+    transaction_id: int, body: EstimateEntryChoiceUpdate, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Keep a transaction you can read in your estimate, or leave it out. It has one
+    choice at most."""
+    get_record_or_404(db, Transaction, transaction_id, current_user, "Transaction not found")
+    settings_svc.choose(db, current_user, transaction_id, body.choice)
+    return _saved(db, current_user)
+
+
+@router.delete("/estimate-settings/entries/{transaction_id}", response_model=EstimateSettings,
+               responses=NO_TRANSACTION)
+def clear_estimate_entry(
+    transaction_id: int, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Clear your choice for a transaction."""
+    get_record_or_404(db, Transaction, transaction_id, current_user, "Transaction not found")
+    settings_svc.clear_choice(db, current_user, transaction_id)
+    return _saved(db, current_user)
