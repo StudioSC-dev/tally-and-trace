@@ -140,7 +140,8 @@ def test_fallback_range_passes():
 def test_fallback_uses_the_t_of_its_history():
     """Twelve months of 900 and 1,100 in turn: a deviation of 104.447, and a mean of
     3,100 for the next three months. The half width is T80[11], 1.363, x 104.447 x
-    the root of 3 + 9 / 3: 348.71. T80[2] would make it 482.51, T80[12] 346.92."""
+    the root of 3 + 9 / 3: 348.71. T80[2] would make it 482.51, T80[10] 351.01 and
+    T80[12] 346.92: the figures just inside and just outside tell those three apart."""
     by_month = {i: [("food", D(1_100 if i % 2 else 900))] for i in range(12)}
     found = _history(by_month, range(12))
 
@@ -148,7 +149,8 @@ def test_fallback_uses_the_t_of_its_history():
         ahead = [_month(i) for i in (12, 13, 14)]
         return estimate_check.score(found, CURRENCY, found.months, ahead, D(spent)).fallback_held
 
-    assert [held(x) for x in (3_448, 3_500, 2_752, 2_700)] == [True, False, True, False]
+    assert [held(x) for x in (3_448, 3_449, 3_500)] == [True, False, False]
+    assert [held(x) for x in (2_752, 2_751, 2_700)] == [True, False, False]
 
 
 # --- AC3 -------------------------------------------------------------------------------------
