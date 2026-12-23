@@ -587,6 +587,7 @@ def get_goals_summary(
             Allocation.allocation_type == AllocationType.GOAL,
             Allocation.is_active.is_(True),
         )
+        .order_by(Allocation.id)
         .all()
     )
     

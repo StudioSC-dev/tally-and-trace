@@ -123,6 +123,8 @@ const navTab = (page: Page, name: string): Locator =>
 
 async function goTab(page: Page, name: string): Promise<void> {
   await navTab(page, name).click()
+  // The page being left is settled too: wait for the chosen page's own heading.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name === 'Forecast' ? 'Cash-flow timeline' : name, { timeout: READY_MS })
   await settled(page)
 }
 
@@ -190,6 +192,8 @@ const search = (page: Page): Locator => page.getByTestId('transactions-search')
 async function survivesReload(page: Page, controls: () => Promise<void>): Promise<void> {
   await settled(page)
   await controls()
+  // A list a control just changed may still be on its way.
+  await expect(page.locator('main').getByText('Loading transactions')).toHaveCount(0)
   // Forecast learns the main account's name from its own figures, so under "All cash accounts" a fresh load has none.
   const shown = async () => (await page.locator('main').innerText()).replace(/^Main: .*$/m, '')
   const before = await shown()
@@ -1179,6 +1183,8 @@ test('an old history entry gives its choices but not its position after signing 
 test('session expiry clears places', async ({ page }) => {
   await session(page)
   await leavePlaces(page)
+  // Home's first read of its balances is in: the focus below then makes a second one.
+  await expect(page.getByTestId('quick-balance-tile').first()).toBeVisible({ timeout: READY_MS })
   const expired = { status: 401, json: { detail: 'Session ended' } }
   await page.route('**/api/v1/dashboard/quick-balances', (route) =>
     route.request().headers()['authorization'] === 'Bearer e2e-second-token' ? route.fallback() : route.fulfill(expired),
