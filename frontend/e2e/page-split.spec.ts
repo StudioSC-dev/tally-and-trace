@@ -487,6 +487,31 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     })
   }
 
+  test('a page left before its file fails does not show its crash screen', async ({ page }) => {
+    await signedInHousehold(page)
+    let release: () => void = () => undefined
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route(pageFile('Accounts'), async (route) => {
+      await released
+      const response = await route.fetch()
+      await route.fulfill({ response, body: `${await response.text()}\nthrow new Error("the page itself broke");\n` })
+    })
+    const other = await hold(page, 'Transactions')
+    await page.goto('/accounts', { waitUntil: 'domcontentloaded' })
+    await tab(page, 'Transactions').click()
+    await other.asked
+    const arrived = page.waitForResponse(/\/assets\/Accounts-[^/]*\.js$/)
+    release()
+    const url = (await arrived).url()
+    await page.evaluate(async (file) => void (await import(file).catch(() => undefined)), url)
+    // Two frames: what the failure set off has been drawn.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+    other.release()
+    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+  })
+
   test('a signed-in reader whose sign-in page file is broken is sent home', async ({ page }) => {
     await signedInHousehold(page)
     let release: () => void = () => undefined
