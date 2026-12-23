@@ -160,12 +160,32 @@ class DayBalance(BaseModel):
     balance: float
 
 
+class ShortfallBill(BaseModel):
+    """An expense, card payment or loan payment; ``amount`` is the cash it takes, positive."""
+    date: Day
+    name: Nullable[str]  # as the event's row shows it
+    amount: float
+
+
+class ExplainedShortfall(Shortfall):
+    """The first of ``shortfalls``. ``bills`` are the largest up to it, at most three."""
+    days_until_income: Nullable[int]  # 0: later the same day; null: none left in the period
+    bills: List[ShortfallBill]
+
+
+class ShortfallFacts(BaseModel):
+    """``first`` is there only when ``status`` is ``shortfall``."""
+    status: Literal["shortfall", "no_shortfall", "no_events"]
+    first: ExplainedShortfall = absent()
+
+
 class TimelineCurrency(TimelineFigures):
-    """One currency's figures. ``groups`` and ``daily_balances`` are there with
-    ``?horizon=`` only, and cover every day of the period."""
+    """One currency's figures. ``groups``, ``daily_balances`` and ``shortfall_facts``
+    are there with ``?horizon=`` only; the first two cover every day of the period."""
     currency: str
     groups: List[CashGroup] = absent()
     daily_balances: List[DayBalance] = absent()
+    shortfall_facts: ShortfallFacts = absent()
 
 
 class TimelineAccount(BaseModel):

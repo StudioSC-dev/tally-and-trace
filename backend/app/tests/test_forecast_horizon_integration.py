@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.tests.conftest import API, sw_db_reachable, sw_post
+from app.tests.conftest import API, PRIVATE, sw_db_reachable, sw_post
 from app.tests.fixtures.realistic import pin_clock
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not 
 HORIZONS = ("30d", "60d", "90d", "6m", "eoy")
 # What a reply to ``horizon`` has that one to ``days`` does not.
 NEW = {"ends_today", "grouping"}
-NEW_PER_CURRENCY = {"groups", "daily_balances"}
+NEW_PER_CURRENCY = {"groups", "daily_balances", "shortfall_facts"}
 
 
 def _today(monkeypatch, day: str) -> date:
@@ -261,6 +261,188 @@ def test_day_balance_inside_a_group(sw_client, sw_people, monkeypatch):
     # A currency with nothing planned still has every day.
     alone = _get(sw_client, me, horizon="60d", account_id=dollars)["by_currency"]
     assert [r["currency"] for r in alone] == ["USD"] and len(alone[0]["daily_balances"]) == 60
+
+
+# --- AC6: the facts behind the warning -----------------------------------------------------------
+
+def _facts(client, who, horizon="30d", **params):
+    return _php(_get(client, who, horizon=horizon, **params))["shortfall_facts"]
+
+
+def _bills(facts):
+    return [(b["name"], b["amount"]) for b in facts["first"]["bills"]]
+
+
+@pytest.fixture
+def short(sw_client, sw_people, monkeypatch):
+    """1,500 in the bank on 22 December, and a shortfall on the 26th ("Last straw")."""
+    _today(monkeypatch, "2026-12-22")
+    me = sw_people()
+    bank = _account(sw_client, me, balance=1_500)
+    wallet = _account(sw_client, me, "Wallet", 5_000, is_spending_wallet=True)
+
+    def planned(name, amount, when, kind="debit", account=bank, **extra):
+        return _planned(sw_client, me, account, name, amount, when, kind, **extra)
+
+    def moved(name, amount, when, source, target, **extra):
+        return planned(name, amount, when, "transfer", source, transfer_from_account_id=source,
+                       transfer_to_account_id=target, **extra)
+
+    planned("Small", 100, "2026-12-22")
+    planned("Tie one", 300, "2026-12-23")
+    planned("Tie two", 300, "2026-12-24")
+    planned("Early pay", 400, "2026-12-24", "credit")
+    planned("Middle", 200, "2026-12-25")
+    moved("Top up", 950, "2026-12-25", bank, wallet)  # larger than any bill, but no bill
+    planned("Last straw", 250, "2026-12-26")
+    planned("Too late", 900, "2026-12-27")
+    moved("From the wallet", 60, "2026-12-27", wallet, bank)  # cash in, but no income
+    return {"me": me, "bank": bank, "wallet": wallet, "planned": planned, "moved": moved}
+
+
+def test_shortfall_facts(short, sw_client):
+    me, planned, moved = short["me"], short["planned"], short["moved"]
+    body = _get(sw_client, me, horizon="30d")
+    row = _php(body)
+    facts = row["shortfall_facts"]
+    assert facts["status"] == "shortfall"
+    first = facts["first"]
+    # The reply's own first shortfall.
+    assert {k: first[k] for k in row["shortfalls"][0]} == row["shortfalls"][0]
+    assert (first["date"], first["name"], first["balance_after"]) == (
+        "2026-12-26", "Last straw", -200.0)
+    # No income left: the wallet's transfer brings cash in, and isn't income.
+    assert first["days_until_income"] is None
+    # At most three, largest first, the tie in timeline order; never the top-up of 950
+    # nor what comes after the shortfall.
+    assert first["bills"] == [
+        {"date": "2026-12-23", "name": "Tie one", "amount": 300.0},
+        {"date": "2026-12-24", "name": "Tie two", "amount": 300.0},
+        {"date": "2026-12-26", "name": "Last straw", "amount": 250.0}]
+
+    # The next income, past the transfer in; then a recurring one; then one the same day.
+    planned("Late pay", 5, "2027-01-02", "credit")
+    assert _facts(sw_client, me)["first"]["days_until_income"] == 7
+    sw_post(sw_client, me, "/budget-entries/", {
+        "name": "Salary", "entry_type": "income", "amount": 50, "cadence": "monthly",
+        "next_occurrence": "2026-12-28T00:00:00", "account_id": short["bank"]})
+    assert _facts(sw_client, me)["first"]["days_until_income"] == 2
+    planned("Same-day pay", 5, "2026-12-26", "credit")
+    assert _facts(sw_client, me)["first"]["days_until_income"] == 0
+
+    # Card and loan payments count, whether planned as a transfer or worked out as due.
+    card = _account(sw_client, me, "Card", 0, "credit", billing_cycle_start=1,
+                    days_until_due_date=22, payment_account_id=short["bank"])
+    loan = _account(sw_client, me, "Loan", -9_000, "loan", loan_kind="auto",
+                    loan_amortization="fixed", loan_annual_rate=12, loan_term_months=12,
+                    loan_payment_amount=310, loan_first_payment_date="2026-12-23",
+                    payment_account_id=short["bank"])
+    assert _bills(_facts(sw_client, me))[0][1] == 310.0  # the loan's due
+    moved("Card payment", 320, "2026-12-22", short["bank"], card)
+    moved("Loan payment", 325, "2026-12-22", short["bank"], loan, transfer_fee=5)
+    assert _bills(_facts(sw_client, me))[:2] == [("Loan payment", 330.0), ("Card payment", 320.0)]
+    planned("Shoes", 700, "2026-11-20", account=card, is_posted=True)
+    facts = _facts(sw_client, me)
+    assert [b["amount"] for b in facts["first"]["bills"]] == [
+        380.0, 330.0, 320.0]  # what the statement leaves unpaid comes first
+
+
+def test_facts_of_an_account_or_a_tag(short, sw_client):
+    """They describe the filtered timeline, like the rest of that reply."""
+    me, bank = short["me"], short["bank"]
+    savings = _account(sw_client, me, "Savings", 100)
+    short["moved"]("To savings", 1_350, "2026-12-22", bank, savings)
+    tag = sw_post(sw_client, me, "/tags/", {"name": "Trip", "color": "#336699"})["id"]
+    short["planned"]("Flight", 1_700, "2026-12-29", tag_ids=[tag])
+
+    facts = _facts(sw_client, me, account_id=bank)
+    # The bank alone runs out on the 23rd; the transfer out is still no bill.
+    assert (facts["first"]["date"], facts["first"]["days_until_income"]) == ("2026-12-23", 1)
+    assert _bills(facts) == [("Tie one", 300.0), ("Small", 100.0)]
+    assert _facts(sw_client, me, account_id=savings) == {"status": "no_shortfall"}
+    # A tag's timeline starts from today's balances, moved by the tagged events alone.
+    row = _php(_get(sw_client, me, horizon="30d", tag=tag))
+    assert row["opening_balance"] == row["daily_balances"][0]["balance"] == 1_600.0
+    assert (row["shortfall_facts"]["first"]["date"], _bills(row["shortfall_facts"])) == (
+        "2026-12-29", [("Flight", 1_700.0)])
+
+
+def test_no_shortfall_and_no_events(sw_client, sw_people, monkeypatch):
+    _today(monkeypatch, "2026-12-22")
+    me = sw_people()
+    bank = _account(sw_client, me)
+    dollars = _account(sw_client, me, "Dollars", 5, currency="USD")
+    assert _facts(sw_client, me) == {"status": "no_events"}
+    _planned(sw_client, me, bank, "Bill", 100, "2026-12-23")
+    assert _facts(sw_client, me) == {"status": "no_shortfall"}
+    # Each currency says its own.
+    _planned(sw_client, me, dollars, "Hosting", 9, "2026-12-24", currency="USD")
+    body = _get(sw_client, me, horizon="30d")
+    php, usd = (r["shortfall_facts"] for r in body["by_currency"])
+    assert php == {"status": "no_shortfall"}
+    assert (usd["status"], usd["first"]["currency"], _bills(usd)) == (
+        "shortfall", "USD", [("Hosting", 9.0)])
+
+
+# --- AC7: only what the caller is sent -----------------------------------------------------------
+
+def test_facts_paired_books(sw, sw_client, sw_db, monkeypatch):
+    """The viewer's reply on a book whose hidden parts change one at a time."""
+    from app.models.account import Account
+    from app.models.category import Category, CategoryKind
+    from app.models.transaction import Transaction
+
+    _today(monkeypatch, "2026-12-22")
+    a, v, joint = sw["a"], sw["v"], sw["joint"]
+    groceries, gifts = (Category(user_id=a["id"], name=f"{PRIVATE} {n}", kind=CategoryKind.EXPENSE,
+                                 is_expense=True) for n in ("groceries", "gifts"))
+    sw_db.add_all([groceries, gifts])
+    sw_db.commit()
+    before, after = groceries.id, gifts.id
+    out = {"transfer_from_account_id": joint}
+    loan = _planned(sw_client, a, joint, f"{PRIVATE} car", 6_000, "2026-12-23", "transfer",
+                    transfer_to_account_id=sw["a_loan"], transfer_fee=500, **out)
+    card = _planned(sw_client, a, joint, f"{PRIVATE} card", 1_500, "2026-12-24", "transfer",
+                    transfer_to_account_id=sw["a_card"], **out)
+    own = _planned(sw_client, a, joint, f"{PRIVATE} savings", 1_900, "2026-12-24", "transfer",
+                   transfer_to_account_id=sw["a_private"], **out)
+    food = _planned(sw_client, a, joint, "Food", 1_800, "2026-12-26", category_id=before)
+    _planned(sw_client, a, joint, "Pay", 9_000, "2026-12-29", "credit")
+
+    def reply():
+        return {h: _get(sw_client, v, horizon=h) for h in HORIZONS}
+
+    book = reply()
+    assert PRIVATE not in str(book)
+    facts = _php(book["30d"])["shortfall_facts"]
+    assert {e["view"] for e in book["30d"]["events"]} == {"limited"}
+    assert facts["first"]["days_until_income"] == 3
+    # The interest is hidden, the whole payment isn't; the move to savings is no bill.
+    assert _bills(facts) == [("Loan payment", 6_500.0), ("Food", 1_800.0),
+                             ("Card payment", 1_500.0)]
+
+    for model, row_id, change in (
+        (Transaction, loan, {"description": f"{PRIVATE} other"}),
+        (Transaction, card, {"description": f"{PRIVATE} other"}),
+        (Transaction, own, {"description": None}),
+        (Account, sw["a_loan"], {"name": f"{PRIVATE} other loan"}),
+        (Account, sw["a_card"], {"name": f"{PRIVATE} other card"}),
+        (Transaction, food, {"category_id": after}),
+        (Transaction, food, {"category_id": None}),
+        (Transaction, loan, {"amount": 5_200, "transfer_fee": 1_300}),
+        (Transaction, loan, {"amount": 6_500, "transfer_fee": 0}),
+    ):
+        row = sw_db.get(model, row_id)
+        kept = {k: getattr(row, k) for k in change}
+        for values in (change, kept):
+            for k, value in values.items():
+                setattr(row, k, value)
+            sw_db.commit()
+            assert reply() == book, (model.__name__, values)
+    # The comparison does see a change in what the viewer is shown.
+    sw_db.get(Transaction, food).description = "Feast"
+    sw_db.commit()
+    assert _bills(_php(reply()["30d"])["shortfall_facts"])[1] == ("Feast", 1_800.0)
 
 
 # --- AC9: nothing else changed -------------------------------------------------------------------

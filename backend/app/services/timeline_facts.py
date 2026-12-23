@@ -60,3 +60,44 @@ def daily_balances(events: List[dict], opening: float, first: date, last: date) 
         balance = closing.get(day, balance)
         out.append({"date": day, "balance": balance})
     return out
+
+
+MAX_BILLS = 3
+
+
+def _is_income(event: dict) -> bool:
+    if event.get("view") == LIMITED:
+        return event["kind"] == "income"
+    return event["type"] in ("income", "credit")
+
+
+def _is_bill(event: dict, settles: bool) -> bool:
+    if event.get("view") == LIMITED:
+        return event["kind"] in ("expense", "card_payment", "loan_payment")
+    return event["type"] in ("expense", "debit") or settles
+
+
+def shortfall_facts(events: List[dict], settles: List[bool], shortfalls: List[dict]) -> dict:
+    """The row's first shortfall explained: how many days until money comes in, and the
+    largest bills up to it. ``settles`` runs parallel to ``events`` and says which full
+    transfers pay a card or a loan: a full row's ``type`` only says "transfer"."""
+    if not events:
+        return {"status": "no_events"}
+    if not shortfalls:
+        return {"status": "no_shortfall"}
+    # A shortfall is an event that leaves the balance below zero: the first one.
+    at = next(i for i, e in enumerate(events) if e["running_balance"] < 0)
+    income = next((e for e in events[at + 1:] if _cash(e) > 0 and _is_income(e)), None)
+    day = date.fromisoformat(events[at]["date"])
+    bills = sorted((e for e, s in zip(events[:at + 1], settles) if _cash(e) < 0 and _is_bill(e, s)),
+                   key=_cash)[:MAX_BILLS]  # stable: ties stay in timeline order
+    return {"status": "shortfall", "first": {
+        **shortfalls[0],
+        "days_until_income": (None if income is None
+                              else (date.fromisoformat(income["date"]) - day).days),
+        "bills": [{
+            "date": e["date"],
+            "name": e["display_name" if e.get("view") == LIMITED else "name"],
+            "amount": float(-_cash(e)),
+        } for e in bills],
+    }}

@@ -100,7 +100,8 @@ def get_timeline(
     never applies the user's main account on its own: the client sends it.
 
     With ``horizon`` the reply also says whether the period ends today and how it is
-    grouped, and each ``by_currency`` row its groups and each day's closing balance.
+    grouped, and each ``by_currency`` row its groups, each day's closing balance and
+    the facts behind its first shortfall.
     """
     if horizon is not None and "days" in request.query_params:
         raise HTTPException(status_code=422, detail="Send horizon or days, not both.")

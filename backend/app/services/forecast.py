@@ -48,7 +48,9 @@ from app.services.payment_dates import (
 )
 from app.services.recurrence import step_occurrence
 from app.services.recurring_kinds import is_card_installment
-from app.services.timeline_facts import cash_groups, daily_balances, grouping
+from app.services.timeline_facts import (
+    cash_groups, daily_balances, grouping, shortfall_facts,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -879,11 +881,12 @@ def build_timeline(opening, events: List[dict]) -> dict:
             out_events[-1].update({k: e.get(k) for k in (
                 "view", "face_amount", "currency", "account", "kind", "overdue",
                 "original_date")})
-        for key in ("row", "cash_currency", "accounts", "to_account"):
+        for key in ("row", "cash_currency", "accounts", "to_account", "card_payment",
+                    "loan_payment"):
             if key in e:
                 # A per-currency run's listing row and currency, the accounts
-                # the event moves cash on and the non-cash account it pays
-                # into, for serialisers.
+                # the event moves cash on, the non-cash account it pays into
+                # and whether that is a card or loan payment, for serialisers.
                 out_events[-1][key] = e[key]
         if running < lowest:
             lowest = running
@@ -3099,7 +3102,8 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
 
     With ``horizon`` (STU-977) the window is that named period, not ``days``, and the
     reply says whether its last day is today and how its days are grouped; each
-    ``by_currency`` row gets its groups and daily balances (services/timeline_facts.py).
+    ``by_currency`` row gets its groups, daily balances and shortfall facts
+    (services/timeline_facts.py).
     """
     named = {}
     if horizon is None:
@@ -3113,6 +3117,7 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
     p = Projection(RequestContext(db, user_id, fx=fx), start, end, tag_id=tag_id)
     collector = FxCollector()
     rows = []
+    extras = []  # what ``horizon`` adds to each of ``rows``
     account = None
     currencies = p.run_currencies()
     if account_id is not None:
@@ -3134,13 +3139,19 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
         row = serialize_currency_timeline(result, currency, collector, first_id=numbered + 1)
         numbered += len(result["events"])
         rows.append(row)
+        if horizon is not None:
+            settles = [bool(e.get("card_payment") or e.get("loan_payment"))
+                       for e in result["events"]]
+            extras.append({
+                "groups": cash_groups(row["events"], named["grouping"], first, last),
+                "daily_balances": daily_balances(
+                    row["events"], row["opening_balance"], first, last),
+                "shortfall_facts": shortfall_facts(row["events"], settles, row["shortfalls"]),
+            })
     collect_unconverted(collector, p.events)
     default = {k: v for k, v in rows[0].items() if k != "currency"}
-    if horizon is not None:  # after ``default``: only the rows carry these
-        for row in rows:
-            row["groups"] = cash_groups(row["events"], named["grouping"], first, last)
-            row["daily_balances"] = daily_balances(
-                row["events"], row["opening_balance"], first, last)
+    if horizon is not None:  # after ``default``: the scalars don't repeat them
+        rows = [{**row, **extra} for row, extra in zip(rows, extras)]
     return {
         "window_start": start.date().isoformat(),
         "window_end": window_end.isoformat(),
