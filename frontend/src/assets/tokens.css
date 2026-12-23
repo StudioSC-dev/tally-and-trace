@@ -1,0 +1,174 @@
+/* Generated from packages/shared/src/tokens/tokens.ts by `pnpm --filter @tally-trace/shared tokens`. Do not edit. */
+
+@theme inline reference {
+  --color-paper: rgb(var(--paper));
+  --color-surface: rgb(var(--surface));
+  --color-sunken: rgb(var(--sunken));
+  --color-line: rgb(var(--line));
+  --color-line-strong: rgb(var(--line-strong));
+  --color-ink: rgb(var(--ink));
+  --color-body: rgb(var(--body));
+  --color-muted: rgb(var(--muted));
+  --color-accent: rgb(var(--accent));
+  --color-on-accent: rgb(var(--on-accent));
+  --color-spine: rgb(var(--spine));
+  --color-on-spine: rgb(var(--on-spine));
+  --color-on-spine-muted: rgb(var(--on-spine-muted));
+  --color-add: rgb(var(--add));
+  --color-on-add: rgb(var(--on-add));
+  --color-ok: rgb(var(--ok));
+  --color-warn: rgb(var(--warn));
+  --color-info: rgb(var(--info));
+  --color-danger: rgb(var(--danger));
+  --color-scrim: rgb(var(--scrim));
+  --color-logo-tile: rgb(var(--logo-tile));
+  --color-swatch-1: rgb(var(--swatch-1));
+  --color-swatch-2: rgb(var(--swatch-2));
+  --color-swatch-3: rgb(var(--swatch-3));
+  --color-swatch-4: rgb(var(--swatch-4));
+  --color-swatch-5: rgb(var(--swatch-5));
+  --color-swatch-6: rgb(var(--swatch-6));
+  --color-swatch-7: rgb(var(--swatch-7));
+  --color-swatch-8: rgb(var(--swatch-8));
+  --color-chart-1: rgb(var(--chart-1));
+  --color-chart-2: rgb(var(--chart-2));
+  --color-chart-3: rgb(var(--chart-3));
+  --color-chart-4: rgb(var(--chart-4));
+  --color-chart-5: rgb(var(--chart-5));
+  --color-cash-tile: rgb(var(--cash-tile));
+  --radius-*: initial;
+  --radius: var(--radius);
+  --radius-full: 9999px;
+  --shadow-*: initial;
+  --shadow-panel: var(--shadow-panel);
+  --shadow-overlay: var(--shadow-overlay);
+  --spacing: var(--spacing);
+}
+
+:root {
+  --paper: 228 234 226; /* #E4EAE2 */
+  --surface: 250 252 249; /* #FAFCF9 */
+  --sunken: 217 225 214; /* #D9E1D6 */
+  --line: 188 201 184; /* #BCC9B8 */
+  --line-strong: 116 136 112; /* #748870 */
+  --ink: 22 36 28; /* #16241C */
+  --body: 45 59 51; /* #2D3B33 */
+  --muted: 74 89 80; /* #4A5950 */
+  --accent: 34 72 58; /* #22483A */
+  --on-accent: 242 245 240; /* #F2F5F0 */
+  --spine: 34 72 58; /* #22483A */
+  --on-spine: 232 239 232; /* #E8EFE8 */
+  --on-spine-muted: 181 203 190; /* #B5CBBE */
+  --add: 169 221 188; /* #A9DDBC */
+  --on-add: 15 35 26; /* #0F231A */
+  --ok: 42 100 64; /* #2A6440 */
+  --warn: 135 80 0; /* #875000 */
+  --info: 74 89 80; /* #4A5950 */
+  --danger: 174 42 32; /* #AE2A20 */
+  --scrim: 12 19 15; /* #0C130F */
+  --logo-tile: 255 255 255; /* #FFFFFF */
+  --swatch-1: 123 159 232; /* #7B9FE8 */
+  --swatch-2: 169 140 230; /* #A98CE6 */
+  --swatch-3: 95 187 126; /* #5FBB7E */
+  --swatch-4: 232 145 79; /* #E8914F */
+  --swatch-5: 232 127 176; /* #E87FB0 */
+  --swatch-6: 79 185 207; /* #4FB9CF */
+  --swatch-7: 201 168 30; /* #C9A81E */
+  --swatch-8: 236 122 114; /* #EC7A72 */
+  --chart-1: 47 111 90; /* #2F6F5A */
+  --chart-2: 176 100 42; /* #B0642A */
+  --chart-3: 79 111 168; /* #4F6FA8 */
+  --chart-4: 138 90 143; /* #8A5A8F */
+  --chart-5: 154 123 18; /* #9A7B12 */
+  --shadow-panel: 0 1px 2px rgb(12 19 15 / .14);
+  --shadow-overlay: 0 12px 40px rgb(12 19 15 / .28);
+  color-scheme: light;
+  --cash-tile: var(--sunken);
+  --radius: 12px;
+  --tile-radius: 4px;
+  /* Steps in use: 4, 8, 12, 16, 24, 32, 48 px. */
+  --spacing: 0.25rem;
+}
+
+:root[data-theme='dark'] {
+  --paper: 17 25 21; /* #111915 */
+  --surface: 26 38 31; /* #1A261F */
+  --sunken: 36 51 42; /* #24332A */
+  --line: 46 64 54; /* #2E4036 */
+  --line-strong: 92 117 99; /* #5C7563 */
+  --ink: 229 238 231; /* #E5EEE7 */
+  --body: 196 209 199; /* #C4D1C7 */
+  --muted: 155 174 160; /* #9BAEA0 */
+  --accent: 147 205 169; /* #93CDA9 */
+  --on-accent: 17 25 21; /* #111915 */
+  --spine: 31 59 45; /* #1F3B2D */
+  --on-spine: 232 239 232; /* #E8EFE8 */
+  --on-spine-muted: 169 192 178; /* #A9C0B2 */
+  --add: 147 205 169; /* #93CDA9 */
+  --on-add: 17 25 21; /* #111915 */
+  --ok: 140 198 160; /* #8CC6A0 */
+  --warn: 228 176 98; /* #E4B062 */
+  --info: 155 174 160; /* #9BAEA0 */
+  --danger: 240 150 140; /* #F0968C */
+  --scrim: 12 19 15; /* #0C130F */
+  --logo-tile: 255 255 255; /* #FFFFFF */
+  --swatch-1: 61 98 174; /* #3D62AE */
+  --swatch-2: 106 75 174; /* #6A4BAE */
+  --swatch-3: 37 105 61; /* #25693D */
+  --swatch-4: 151 80 31; /* #97501F */
+  --swatch-5: 168 64 122; /* #A8407A */
+  --swatch-6: 33 104 121; /* #216879 */
+  --swatch-7: 116 98 10; /* #74620A */
+  --swatch-8: 168 58 54; /* #A83A36 */
+  --chart-1: 111 181 150; /* #6FB596 */
+  --chart-2: 224 146 90; /* #E0925A */
+  --chart-3: 143 174 224; /* #8FAEE0 */
+  --chart-4: 201 155 207; /* #C99BCF */
+  --chart-5: 217 184 74; /* #D9B84A */
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / .4);
+  --shadow-overlay: 0 12px 40px rgb(0 0 0 / .6);
+  color-scheme: dark;
+}
+
+/* Without JavaScript nothing sets data-theme, so the device's own setting decides. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --paper: 17 25 21; /* #111915 */
+    --surface: 26 38 31; /* #1A261F */
+    --sunken: 36 51 42; /* #24332A */
+    --line: 46 64 54; /* #2E4036 */
+    --line-strong: 92 117 99; /* #5C7563 */
+    --ink: 229 238 231; /* #E5EEE7 */
+    --body: 196 209 199; /* #C4D1C7 */
+    --muted: 155 174 160; /* #9BAEA0 */
+    --accent: 147 205 169; /* #93CDA9 */
+    --on-accent: 17 25 21; /* #111915 */
+    --spine: 31 59 45; /* #1F3B2D */
+    --on-spine: 232 239 232; /* #E8EFE8 */
+    --on-spine-muted: 169 192 178; /* #A9C0B2 */
+    --add: 147 205 169; /* #93CDA9 */
+    --on-add: 17 25 21; /* #111915 */
+    --ok: 140 198 160; /* #8CC6A0 */
+    --warn: 228 176 98; /* #E4B062 */
+    --info: 155 174 160; /* #9BAEA0 */
+    --danger: 240 150 140; /* #F0968C */
+    --scrim: 12 19 15; /* #0C130F */
+    --logo-tile: 255 255 255; /* #FFFFFF */
+    --swatch-1: 61 98 174; /* #3D62AE */
+    --swatch-2: 106 75 174; /* #6A4BAE */
+    --swatch-3: 37 105 61; /* #25693D */
+    --swatch-4: 151 80 31; /* #97501F */
+    --swatch-5: 168 64 122; /* #A8407A */
+    --swatch-6: 33 104 121; /* #216879 */
+    --swatch-7: 116 98 10; /* #74620A */
+    --swatch-8: 168 58 54; /* #A83A36 */
+    --chart-1: 111 181 150; /* #6FB596 */
+    --chart-2: 224 146 90; /* #E0925A */
+    --chart-3: 143 174 224; /* #8FAEE0 */
+    --chart-4: 201 155 207; /* #C99BCF */
+    --chart-5: 217 184 74; /* #D9B84A */
+    --shadow-panel: 0 1px 2px rgb(0 0 0 / .4);
+    --shadow-overlay: 0 12px 40px rgb(0 0 0 / .6);
+    color-scheme: dark;
+  }
+}
