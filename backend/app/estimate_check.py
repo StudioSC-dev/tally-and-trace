@@ -32,7 +32,8 @@ VERDICT_STARTS = 10
 
 LIMITS = (
     "This tests unplanned spending only.",
-    "Past recurring links and left-out choices can't be recovered: only today's are stored.")
+    "Past recurring links and left-out choices can't be recovered: only today's are stored.",
+    "A link made up to about a month after a start month can still change that start's result.")
 
 
 class Case(NamedTuple):

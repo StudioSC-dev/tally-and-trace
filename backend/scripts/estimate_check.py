@@ -4,9 +4,11 @@
     DATABASE_URL=... python backend/scripts/estimate_check.py --user-id ID
 
 The URL is read from the environment only, and the process moves into an empty temporary
-directory before any app module is imported, so no ``.env`` is ever read. It prints
-percentages and counts of months, and of an error only its type. Exit codes: 0 it ran,
-whatever it found; 2 refused or failed. The rules are in ``app/estimate_check.py``.
+directory before any app module is imported, so no ``.env`` is ever read. Before any
+engine is made the URL passes the cutover check's rules and names a database. It prints
+percentages and counts of months, and of an error only its type; stderr is discarded.
+Exit codes: 0 it ran, whatever it found; 2 refused or failed. The rules are in
+``app/estimate_check.py``.
 """
 
 import argparse
@@ -37,19 +39,23 @@ def main(argv=None) -> int:
     try:
         args = parser.parse_args(argv)
         bootstrap.hermetic()
-        for name in bootstrap.FORBIDDEN_ENV:
-            if os.environ.get(name):
-                print(f"refused: {name} is set; unset it so the URL is the whole target")
-                return 2
+        from sqlalchemy.engine.url import make_url
+
         url = os.environ.get("DATABASE_URL")
-        if not url:
-            print("refused: DATABASE_URL is not set")
-            return 2
+        named = make_url(url) if url else None
+        # There is no --expect-host here: the URL itself says what is expected.
+        bootstrap.validate_url(url, named and named.host, named and (named.database or ""),
+                               os.environ)
+        if not named.database:
+            raise bootstrap.BootstrapError("DATABASE_URL must name a database")
         # Only now: the app's settings read the environment, never a .env.
         from app import estimate_check
 
         with estimate_check.readonly_session(url) as db:
             lines = estimate_check.report(db, args.user_id)
+    except bootstrap.BootstrapError as exc:  # fixed text, never a part of the URL
+        print(f"refused: {exc}")
+        return 2
     except Exception as exc:  # its message may carry anything: the type only
         print(f"error: {bootstrap.error_class(exc)}")
         return 2
@@ -58,7 +64,9 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    # A warning or a driver's log line could carry a value.
+    # A warning or a driver's log line could carry a value. libpq writes to the file
+    # descriptor itself (a password file's path, say), past anything Python can filter.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
     warnings.simplefilter("ignore")
     logging.disable(logging.CRITICAL)
     sys.exit(main())

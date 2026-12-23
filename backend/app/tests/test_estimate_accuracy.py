@@ -300,7 +300,7 @@ def test_output_has_percentages_only(made_up):
     for private in (PRIVATE, "7777", "45678", "333.", "PHP", "USD", "Food", "@example"):
         assert private not in done.stdout
     # Pesos first, with more entries. Both kinds of answer are there.
-    assert lines[2:4] == ["currency 1", "  full months: 15"]
+    assert lines[len(estimate_check.LIMITS):][:2] == ["currency 1", "  full months: 15"]
     assert lines[lines.index("currency 2") + 1:][:2] == [
         "  full months: 3", "  can't test yet: 6 more month(s) needed"]
     assert any(line.startswith("    typical miss") for line in lines)
@@ -381,6 +381,35 @@ def test_database_url_from_environment_only(made_up, tmp_path):
     assert done.returncode == 2 and done.stdout.startswith("refused: PGHOST")
 
 
+@pytest.mark.parametrize("route", ["PGPASSFILE", "HOME"])
+def test_stderr_carries_no_private_path(tmp_path, route):
+    """libpq itself warns, on the file descriptor, of a password file others can read."""
+    folder = tmp_path / f"{PRIVATE}folder"
+    folder.mkdir()
+    secrets = folder / ".pgpass"
+    secrets.write_text("nowhere:1:none:nobody:nothing\n")
+    secrets.chmod(0o644)
+    env = {**os.environ, "DATABASE_URL": "postgresql://nobody@127.0.0.1:1/none",
+           route: str(secrets if route == "PGPASSFILE" else folder)}
+    if route == "HOME":
+        env.pop("PGPASSFILE", None)
+    done = _run("--user-id", 1, env=env)
+    assert (done.returncode, done.stderr) == (2, "")
+    assert done.stdout == "error: OperationalError\n"
+
+
+def test_only_a_named_postgresql_target(tmp_path):
+    file = tmp_path / f"{PRIVATE}.db"
+    for url in (f"sqlite:///{file}", f"mysql://u:p@{PRIVATE}/db", f"postgresql:///{PRIVATE}",
+                f"postgresql://{PRIVATE}@127.0.0.1:1", f"postgresql://u@a,b/{PRIVATE}",
+                f"postgresql://u@127.0.0.1:1/d?passfile={file}"):
+        done = _run("--user-id", 1, env={**os.environ, "DATABASE_URL": url})
+        assert (done.returncode, done.stderr) == (2, ""), url
+        assert done.stdout.startswith("refused: DATABASE_URL "), (url, done.stdout)
+        assert PRIVATE not in done.stdout and str(tmp_path) not in done.stdout
+    assert not file.exists()
+
+
 # --- AC5 -------------------------------------------------------------------------------------
 
 
@@ -388,11 +417,12 @@ def test_database_url_from_environment_only(made_up, tmp_path):
 def test_says_what_it_cannot_test(home):
     said = [
         "This tests unplanned spending only.",
-        "Past recurring links and left-out choices can't be recovered: only today's are stored."]
+        "Past recurring links and left-out choices can't be recovered: only today's are stored.",
+        "A link made up to about a month after a start month can still change that start's result."]
     assert list(estimate_check.LIMITS) == said
     # Said every time: with no full month, too few, and figures.
     for today in (date(2026, 12, 20), date(2027, 3, 1), date(2027, 10, 1)):
-        assert estimate_check.report(home.db, home.who["id"], today)[:2] == said
+        assert estimate_check.report(home.db, home.who["id"], today)[:len(said)] == said
 
 
 # --- AC6 -------------------------------------------------------------------------------------
@@ -410,7 +440,7 @@ def _spend(home, months, monthly=3_000):
 
 def _told(home, today):
     home.db.expire_all()
-    return estimate_check.report(home.db, home.who["id"], today)[2:]
+    return estimate_check.report(home.db, home.who["id"], today)[len(estimate_check.LIMITS):]
 
 
 def _starts(lines, length):
