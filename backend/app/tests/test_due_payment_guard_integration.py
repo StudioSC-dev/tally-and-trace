@@ -467,8 +467,12 @@ def test_two_open_items(book, kind):
             if target == into and row.get("source") in ("statement", "loan")]
     assert len(rows) >= 2 and len({row["due_date"] for row in rows}) >= 2, rows
     later = max(rows, key=lambda row: row["due_date"])
+    _, owed, bank = _ledger(book, into)
     _ok(book.pay(kind, 1_000, later["due_marker"], book.b))
-    detail = _changed(book.pay(kind, 1_000, later["due_marker"], book.a))
+    paid = _ledger(book, into)
+    assert paid == ([(1_000, book.b["id"])], owed + 1_000, bank - 1_000)
+    detail = _changed(book.pay(kind, 1_000, later["due_marker"], book.b))
+    assert _ledger(book, into) == paid
     # The later one was tapped; the oldest is what was settled.
     assert _items(detail)[0] == (("2026-11-16", 2_000) if kind == "card"
                                  else ("2026-11-20", 1_000))
