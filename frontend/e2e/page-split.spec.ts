@@ -164,11 +164,13 @@ test.describe('Pages loaded on their own (STU-985)', () => {
   })
 
   test('the last page opened is the one shown', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
     await signedInHousehold(page)
     await openHome(page)
     const first = await hold(page, 'Accounts')
     const second = await hold(page, 'Transactions')
     const blanks = await watchForBlank(page)
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
     await tab(page, 'Accounts').click()
     await first.asked
     await tab(page, 'Transactions').click()
@@ -176,9 +178,14 @@ test.describe('Pages loaded on their own (STU-985)', () => {
 
     const arrived = page.waitForResponse(PAGE_FILES)
     first.release()
-    await arrived
-    await expect(loading(page), 'the page asked for last is still on its way').toBeVisible()
+    const url = (await arrived).url()
+    // The app's own import of the file is done by the time this one is.
+    await page.evaluate(async (file) => void (await import(file)), url)
+    await page.clock.runFor(100)
+    await expect(heading(page, 'Dashboard'), 'the page you are on stays for the page asked for last').toBeVisible()
     await expect(heading(page, 'Accounts')).toHaveCount(0)
+
+    await page.clock.resume()
     second.release()
     await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
     await expect(loading(page)).toHaveCount(0)
