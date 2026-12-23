@@ -860,6 +860,50 @@ test('latest read fails: Load the latest in the Revert dialog', async ({ page })
   await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveCount(0)
 })
 
+/** A read of the row from before another device's change, still on its way. */
+async function holdOlderRead(page: Page): Promise<Server> {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  server.holdNextRead()
+  const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await uploadReceipt(page)
+  await asked
+  await page.getByRole('button', { name: 'Close actions modal' }).click()
+  await expect(actionModal(page)).toHaveCount(0)
+  return server
+}
+
+for (const action of ['Load the latest', 'Save mine anyway'] as const) {
+  test(`an older read on its way is not used: ${action}`, async ({ page }) => {
+    const server = await holdOlderRead(page)
+    server.changeElsewhere()
+    await edit(page)
+    await expect(failedToast(page)).toContainText(WARNING)
+    await press(page, action)
+    server.release()
+    if (action === 'Load the latest') {
+      await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+    } else {
+      await expect(savedToast(page)).toBeVisible()
+      expect(versionSent(server.sent[1])).toBe(version(2))
+    }
+    await expect(failedToast(page)).toHaveCount(0)
+  })
+}
+
+test('an older read on its way is not used: Load the latest in the Revert dialog', async ({ page }) => {
+  const server = await holdOlderRead(page)
+  await openActions(page)
+  server.changeElsewhere()
+  await revert(page)
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
+  await loadInDialog(page).click()
+  server.release()
+  await expect(loadInDialog(page)).toHaveCount(0)
+  await expect(actionModal(page)).toContainText('₱700.00')
+})
+
 // ─── AC9 ────────────────────────────────────────────────────────────────────
 
 test('already linked shows the refusal', async ({ page }) => {

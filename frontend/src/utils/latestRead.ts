@@ -8,15 +8,13 @@ import { apiErrorMessage, apiErrorStatus } from './apiError'
 /** The entry was deleted, or is no longer shared with the reader. */
 const ENTRY_UNAVAILABLE = 'This entry is no longer available.'
 
-/** Reads a transaction from the server, never the cache. */
+/** Reads a transaction from the server with a request of its own: never the cache, nor an older read on its way. */
 export async function readLatestTransaction(
   dispatch: AppDispatch,
   id: number,
 ): Promise<{ transaction: Transaction } | { error: string }> {
   try {
-    const transaction = await dispatch(
-      accountingApi.endpoints.getTransaction.initiate(id, { forceRefetch: true, subscribe: false }),
-    ).unwrap()
+    const transaction = await dispatch(accountingApi.endpoints.readTransactionNow.initiate(id, { track: false })).unwrap()
     return { transaction }
   } catch (error) {
     if (apiErrorStatus(error) === 404) return { error: ENTRY_UNAVAILABLE }
