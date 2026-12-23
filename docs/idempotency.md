@@ -17,6 +17,8 @@ that save. The routes that honour it are listed in `OUTBOX_ENDPOINTS` (`core/ide
 | `POST /cards/{id}/closing-day` | change a card's closing day (an apply; a dry run writes nothing and stores nothing) |
 | `POST /cards/{id}/statements/{close}/dates` | set one statement's dates from the printed statement (a save; a dry run writes nothing and stores nothing) |
 | `POST /accounts/{id}/statements/reconcile` | reconcile a savings, checking or e-wallet statement (an apply) |
+| `POST /accounts/{id}/loan-payment` | pay a loan (one transfer). Replayed while the caller can still edit the loan and the account that paid |
+| `POST /accounts/{id}/loan-prepayment` | pay extra into a loan, replayed on the same terms |
 | `POST /budget-entries/` | add a recurring entry |
 | `POST /budget-entries/{id}/materialize` | Mark paid, Charged (Due card Record) |
 | `POST /budget-entries/{id}/materialize-due` | Post N due |
@@ -55,6 +57,25 @@ older rows).
   exactly: the same instant written another way is a 422.
 - Once the key is gone, the version decides: a repeated edit is a 409 `stale_copy` (404 if the row is gone or out of
   reach), a repeated delete a 404.
+
+### Payments from the due list (STU-982)
+
+A key stops one request from running twice. It does not stop two people, or one person on two devices, from each
+paying the same thing with a key of their own. The due list's `due_marker` does (`backend/app/services/due_marker.py`):
+send the row's marker with the payment, and it is refused with a 409 when what the card or loan owes, or its payments,
+changed since the list was read.
+
+- **Read** in `GET /dashboard/due` and `GET /dashboard/snapshot`, on each row the caller can pay a card or loan from.
+- **Sent** as `due_marker` on `POST /cards/{id}/payments`, `POST /accounts/{id}/loan-payment` and `/loan-prepayment`,
+  `PUT /transactions/{id}` with `is_posted: true`, and `POST /budget-entries/{id}/materialize`.
+- **Mark paid** also takes `confirmed_due_date` and `confirmed_amount`, what the list showed, together with
+  `occurrence_date`; a marker needs all three (422). An occurrence already paid is a 200 with
+  `X-Occurrence-Outcome: already_posted`, whatever became of the schedule since.
+- **The order:** the access check, the repeated key, already paid, `stale_copy`, then `due_changed`. So a repeat with the
+  same key gets its first answer even though that payment changed the marker.
+- **Refused:** `{"detail": {"code": "due_changed", "message", "source", "source_id", "name", "currency", "items":
+  [{"due_date", "amount"}], "total"}}`, what is owed now. Nothing is stored, so the same key may be used again.
+- Without a marker and a confirmation, nothing is checked.
 
 ## For a route author
 
