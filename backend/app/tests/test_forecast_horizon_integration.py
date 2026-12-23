@@ -4,7 +4,6 @@
 ``days`` window; 6m and eoy name their own last day, which counts. Every clock here is
 fixed. Skips without a database.
 """
-from calendar import monthrange
 from datetime import date, datetime, timedelta
 from itertools import groupby
 
