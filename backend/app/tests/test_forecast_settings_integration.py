@@ -335,6 +335,25 @@ def test_categories_left_out(home):
     assert _names(restored)["Travel"] == _names(_source(before))["Travel"]
     assert restored["months"][0]["planned"] > 400  # Travel's planned 500 counts again
 
+    # A planned top-up or fee in it lowers nothing either, though other categories still
+    # build "Money to wallets" and "Transfer fees".
+    for month in (3, 4, 5):
+        home.move(100 + month, f"{month:02}-07", wallet)
+        home.move(50 + month, f"{month:02}-23", savings, fee=20 + month)
+    _leave(home, travel)
+    unplanned = home.ask()
+    assert {"Money to wallets", "Transfer fees"} <= set(_names(_source(unplanned)))
+    assert _source(unplanned)["months"][0]["planned"] == 400
+    top_up = home.move(80, "06-18", wallet, is_posted=False, category_id=travel)
+    fee = home.move(60, "06-19", savings, fee=9, is_posted=False, category_id=travel)
+    found = home.ask()
+    assert _source(found)["months"] == _source(unplanned)["months"]
+    assert _total(found) == _total(unplanned)
+    # In a category that counts, the same two do.
+    for txn in (top_up, fee):
+        _change(home.db, Transaction, txn, category_id=home.food)
+    assert _source(home.ask())["months"][0]["planned"] == 489
+
 
 def test_reset(home):
     home.spends(3_000)

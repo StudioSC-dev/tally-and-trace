@@ -132,6 +132,7 @@ class _Forecast:
         self.first, self.last = start.date(), (end - DAY).date()
         self.days = [self.first + DAY * i for i in range((self.last - self.first).days + 1)]
         self.account_id, self.adjust, self.mode = account_id, adjust, saved.mode
+        self.left_out_categories = saved.leave_out_categories
         self.fx = FxCollector()
         # What leaves each balance: {its currency: {source currency: [by day]}}.
         self.leaves: Dict[str, Dict[str, List[Decimal]]] = defaultdict(
@@ -198,13 +199,17 @@ class _Forecast:
         """``{currency: {(category, month): amount}}`` of the unposted outflows that are
         in the planned forecast and would count as everyday spending (on a card, see
         ``_counts_as_planned``). One before today counts as today, as it does there; one
-        stored on the last day may be the next day's in Manila, and isn't in a month here."""
+        stored on the last day may be the next day's in Manila, and isn't in a month here.
+        One in a left-out category isn't listed, whatever group it counts in."""
         moves_cash = {e["origin"][1]: e for e in shared_events(
             self.ctx, self.start, self.end, keep_origin=True, detail=True)
             if e["origin"][0] is Transaction and e["legs"] and e["counts_as_cash"]}
         out: Dict[str, Dict[tuple, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
         for entry in self.history.planned:
             if entry.counted <= 0 or entry.account_id is None or entry.day > self.last:
+                continue
+            # A top-up or fee counts outside its own category, so go by the entry's.
+            if entry.own_group.category_id in self.left_out_categories:
                 continue
             if account_kind(self.accounts[entry.account_id]) == CARD:
                 planned = self._counts_as_planned(entry.account_id)
