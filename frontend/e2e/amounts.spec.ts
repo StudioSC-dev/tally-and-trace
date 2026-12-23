@@ -355,18 +355,18 @@ test.describe('amount classes', () => {
       'src/components/transactions/transactionMeta.ts',
     ]
     const helperSource = (site: string): string =>
-      readFrontend(site === 'src/routes/transactions.tsx' ? 'src/components/transactions/transactionMeta.ts' : site)
+      readFrontend(site === 'src/pages/Transactions.tsx' ? 'src/components/transactions/transactionMeta.ts' : site)
     const colourSource = (site: string): string =>
-      site === 'src/routes/transactions.tsx' ? [site, ...transactionDialogs].map(readFrontend).join('\n') : readFrontend(site)
-    const transactions = colourSource('src/routes/transactions.tsx')
+      site === 'src/pages/Transactions.tsx' ? [site, ...transactionDialogs].map(readFrontend).join('\n') : readFrontend(site)
+    const transactions = colourSource('src/pages/Transactions.tsx')
     expect(/amountClass\s*=[^;]{0,400}text-danger/.test(transactions), 'transactions.tsx has no amountClass choosing text-danger').toBe(false)
     // Every call site in the ticket's Scope renders through the shared helper, and none picks text-ok or text-danger for an amount itself.
     const sites = [
-      'src/routes/transactions.tsx',
-      'src/routes/allocations.tsx',
-      'src/routes/index.tsx',
-      'src/routes/accounts.tsx',
-      'src/routes/accounts_.$accountId.tsx',
+      'src/pages/Transactions.tsx',
+      'src/pages/Allocations.tsx',
+      'src/pages/Home.tsx',
+      'src/pages/Accounts.tsx',
+      'src/pages/AccountDetail.tsx',
       'src/components/AccountTransactionList.tsx',
       'src/components/transactions/UpcomingOccurrenceRow.tsx',
     ]
@@ -376,7 +376,7 @@ test.describe('amount classes', () => {
       expect(helperSource(site), `${site} imports the shared amount helper`).toMatch(/from '(\.\.\/)+utils\/amount'/)
       const source = colourSource(site)
       expect(lines(source, /text-danger/).filter((l) => /usedAmount|current_amount|transferFeeLabel|amountLabel|amountClass|expenses|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l)), `${site}: no amount is coloured text-danger directly`).toEqual([])
-      expect(lines(source, /text-ok/).filter((l) => /amountLabel|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l) || (site !== 'src/routes/index.tsx' && /balance/i.test(l))), `${site}: no amount or balance is coloured text-ok directly`).toEqual([])
+      expect(lines(source, /text-ok/).filter((l) => /amountLabel|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l) || (site !== 'src/pages/Home.tsx' && /balance/i.test(l))), `${site}: no amount or balance is coloured text-ok directly`).toEqual([])
     }
     // Per site: the amount markup takes its class from the helper, and only from the helper. Any literal colour
     // beside an amount's markup, or a lost helper call, fails here even when the rendered colour is unchanged.
@@ -389,20 +389,20 @@ test.describe('amount classes', () => {
     const expectCalls = (site: string, pattern: RegExp, n: number, what: string): void => {
       expect(count(sourceOf[site], pattern), `${site}: ${what}`).toBe(n)
     }
-    expectCalls('src/routes/allocations.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
+    expectCalls('src/pages/Allocations.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
     // The budget card and snapshot dialog share one figures block (STU-798), which owns the Spent amount.
     expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
-    expectCalls('src/routes/allocations.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
-    expectCalls('src/routes/transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
+    expectCalls('src/pages/Allocations.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
+    expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
-    expectCalls('src/routes/accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
+    expectCalls('src/pages/Accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
     // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
-    expectCalls('src/routes/accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
-    expectCalls('src/routes/accounts_.$accountId.tsx', /text-2xl font-bold \$\{balanceClass\(account\.balance\)\}/g, 1, 'the detail balance takes balanceClass(')
+    expectCalls('src/pages/Accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
+    expectCalls('src/pages/AccountDetail.tsx', /text-2xl font-bold \$\{balanceClass\(account\.balance\)\}/g, 1, 'the detail balance takes balanceClass(')
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
     expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
-    expectCalls('src/routes/index.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
+    expectCalls('src/pages/Home.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
     const helper = readFrontend('src/utils/amount.ts')
     expect(helper, 'the helper maps out, in and negative to the three classes').toMatch(/'amount-out'[\s\S]*'amount-in'[\s\S]*'amount-negative'/)
     await shot(page, 'classes-source')

@@ -1,0 +1,31 @@
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { LoginForm } from '../components/auth/LoginForm'
+import { useAuth } from '../contexts/AuthContext'
+import { useEffect } from 'react'
+import { PageLoader } from '../components/Loading'
+
+export function LoginPage() {
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const navigate = useNavigate()
+  const { message } = useSearch({ from: '/login' })
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      navigate({ to: '/' })
+    }
+  }, [isAuthenticated, authLoading, navigate])
+
+  const handleSuccess = () => {
+    navigate({ to: '/' })
+  }
+
+  if (authLoading) {
+    return <PageLoader />
+  }
+
+  if (isAuthenticated) {
+    return null // Will redirect
+  }
+
+  return <LoginForm onSuccess={handleSuccess} successMessage={message} />
+}

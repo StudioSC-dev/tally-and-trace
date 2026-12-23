@@ -776,10 +776,10 @@ test('list sheet is a component and other allocation panels are unchanged: sourc
   const norm = (s: string): string => s.replace(/["']/g, '').replace(/\s*([>+~,])\s*/g, '$1').replace(/\s+/g, ' ')
   expect(selectors.filter((s) => norm(s).includes(':has(>article.card)')), 'selectors containing :has(> article.card)').toEqual([])
   expect(read('src/assets/index.css').includes(':has(> article.card)'), 'index.css has no :has(> article.card)').toBe(false)
-  const transactions = read('src/routes/transactions.tsx')
+  const transactions = read('src/pages/Transactions.tsx')
   const rowCards = transactions.split('\n').filter((l) => /className=/.test(l) && /\bcard\b/.test(l) && l.includes('p-4 sm:p-5'))
   expect(rowCards, 'transactions.tsx classNames with both card and p-4 sm:p-5').toEqual([])
-  for (const site of ['src/routes/transactions.tsx', 'src/routes/allocations.tsx']) {
+  for (const site of ['src/pages/Transactions.tsx', 'src/pages/Allocations.tsx']) {
     const source = read(site)
     expect(source, `${site} imports ListSheet`).toMatch(/import \{ ListSheet \} from '\.\.\/components\/ListSheet'/)
     expect(source, `${site} imports Row`).toMatch(/import \{ Row \} from '\.\.\/components\/Row'/)
