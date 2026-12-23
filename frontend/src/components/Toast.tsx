@@ -10,7 +10,7 @@ import { newOutboxId, outboxActions } from '../store/outbox'
 import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId } from '../store/outboxForms'
 import type { OutboxEditTarget } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
-import { readLatestTransaction } from '../utils/latestRead'
+import { readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
@@ -180,7 +180,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }
 
   // Reads the row an outdated change is about, then hands it on; a failed read is said in the toast, which stays.
-  const withLatest = async (entry: OutboxEntry, use: (transaction: Transaction) => string | null) => {
+  const withLatest = async (
+    entry: OutboxEntry,
+    readRow: (id: number) => ReturnType<typeof readLatestTransaction>,
+    use: (transaction: Transaction) => string | null,
+  ) => {
     const { clientId, targetId } = entry
     if (targetId === undefined || readingLatest.has(clientId)) return
     const note = (text: string | null) =>
@@ -192,7 +196,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       })
     note(null)
     setReadingLatest((prev) => new Set([...prev, clientId]))
-    const read = await readLatestTransaction(dispatch, targetId)
+    const read = await readRow(targetId)
     setReadingLatest((prev) => new Set([...prev].filter((id) => id !== clientId)))
     note('error' in read ? read.error : use(read.transaction))
   }
@@ -200,7 +204,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const mustWait = (entry: OutboxEntry) =>
     formIsOpen() || (entry.targetId !== undefined && pendingTargets(store.getState().outbox, entry.form).has(entry.targetId))
   const loadLatest = (entry: OutboxEntry, path: string) =>
-    withLatest(entry, (transaction) => {
+    withLatest(entry, (id) => readLatestToOpen(dispatch, store, id), (transaction) => {
       if (mustWait(entry)) {
         setHeldLatest(entry.clientId)
         return null
@@ -233,7 +237,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers are read as they are
   }, [heldLatest, entries])
   const saveAnyway = (entry: OutboxEntry) =>
-    withLatest(entry, (transaction) => {
+    withLatest(entry, (id) => readLatestTransaction(dispatch, id), (transaction) => {
       // The version is left out only of a row the reader may no longer change. A delete checks its own right too: the
       // server answers a refused one as already gone, which would read as deleted.
       if (transaction.updated_at === undefined || (entry.kind === 'delete' && !transaction.permissions.can_delete)) {

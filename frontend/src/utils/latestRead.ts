@@ -1,7 +1,7 @@
 // The read behind Load the latest and Save mine anyway (STU-973): the entry as it is now, or why it can't be read.
-import { classifyOutboxError } from '@tally-trace/shared'
+import { classifyOutboxError, latestOwnVersion, pendingTargets } from '@tally-trace/shared'
 import type { Transaction } from '@tally-trace/shared'
-import type { AppDispatch } from '../store'
+import type { AppDispatch, RootState } from '../store'
 import { accountingApi } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from './apiError'
 
@@ -20,6 +20,45 @@ export async function readLatestTransaction(
     if (apiErrorStatus(error) === 404) return { error: ENTRY_UNAVAILABLE }
     return { error: `Couldn't load the latest version: ${classifyOutboxError(error, apiErrorMessage(error)).message}` }
   }
+}
+
+interface OutboxStore {
+  getState: () => RootState
+  subscribe: (listener: () => void) => () => void
+}
+
+/** Waits until no queued save of the row is on its way. */
+function ownSavesSettled(store: OutboxStore, id: number): Promise<void> {
+  const settled = () => !pendingTargets(store.getState().outbox, 'transaction').has(id)
+  if (settled()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const stop = store.subscribe(() => {
+      if (!settled()) return
+      stop()
+      resolve()
+    })
+  })
+}
+
+const MAX_READS = 5
+
+/**
+ * Load the latest: the row to open. A save from this tab that lands while the row is being read makes what was read
+ * outdated, and the next save from it would undo that one without a warning, so the row is read again.
+ */
+export async function readLatestToOpen(
+  dispatch: AppDispatch,
+  store: OutboxStore,
+  id: number,
+): Promise<{ transaction: Transaction } | { error: string }> {
+  for (let reads = 0; reads < MAX_READS; reads += 1) {
+    const read = await readLatestTransaction(dispatch, id)
+    if ('error' in read) return read
+    await ownSavesSettled(store, id)
+    const version = read.transaction.updated_at
+    if (latestOwnVersion(store.getState().outbox, 'transaction', id, version) === version) return read
+  }
+  return { error: "Couldn't load the latest version: it kept changing. Try again." }
 }
 
 /** Whether two JSON values are the same, whatever the order of their keys. */

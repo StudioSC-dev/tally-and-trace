@@ -16,7 +16,7 @@ import { STALE_COPY, isStaleCopy, latestOwnVersion, withOpenedVersion } from '@t
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
-import { onlyReceiptChanged, readLatestTransaction } from '../../utils/latestRead'
+import { onlyReceiptChanged, readLatestToOpen, readLatestTransaction } from '../../utils/latestRead'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -2000,7 +2000,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const handleLoadLatestInModal = async (transaction: Transaction) => {
     const opening = actionOpening.current
     setActionLoadingLatest(true)
-    const latest = await readLatestTransaction(dispatch, transaction.id)
+    const latest = await readLatestToOpen(dispatch, store, transaction.id)
     if (actionOpening.current !== opening) return
     setActionLoadingLatest(false)
     if ('error' in latest) {

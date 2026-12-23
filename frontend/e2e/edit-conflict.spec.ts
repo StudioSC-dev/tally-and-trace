@@ -93,6 +93,7 @@ interface Server {
   holdNextChange: () => void
   /** The next change is written, and its reply waits for `release`. */
   holdNextReply: () => void
+  /** Lets the oldest request still held go on. */
   release: () => void
   /** The caller's access drops: the row comes back limited, with no right to change it and so no version. */
   limitAccess: () => void
@@ -123,10 +124,10 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
   let holdRead = false
   let holdChange = false
   let holdReply = false
-  let releaseHeld: () => void = () => undefined
+  const waiting: (() => void)[] = []
   const held = (): Promise<void> =>
     new Promise((resolve) => {
-      releaseHeld = resolve
+      waiting.push(resolve)
     })
   const linked = new Set<number>()
   const keys = new Map<string, { request: string; status: number; reply: unknown }>()
@@ -262,7 +263,7 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
     holdNextReply: () => {
       holdReply = true
     },
-    release: () => releaseHeld(),
+    release: () => waiting.shift()?.(),
     limitAccess: () => {
       stored = stored.map((t) => (t.id === ID ? limitedRow({ id: ID, display_description: NAME }) : t))
     },
@@ -589,6 +590,23 @@ test('load the latest waits for the save of the open form', async ({ page }) => 
   expect(amountOf(server.row())).toBe(1200)
 })
 
+test('load the latest reads again after an own save meanwhile', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  await comeBack(page)
+  await openForm(page)
+  await editForm(page).locator('#transaction-amount').fill('1200')
+  server.holdNextRead()
+  const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Load the latest')
+  await asked
+  await saveForm(page)
+  await expect(savedToast(page)).toBeVisible()
+  expect(amountOf(server.row())).toBe(1200)
+  server.release()
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('1200')
+  await expect(failedToast(page)).toHaveCount(0)
+})
+
 test('load the latest stays on the account page', async ({ page }) => {
   const server = await startServer(page, [row({ permissions: RESOLVER })])
   await page.goto(`/accounts/${PAYROLL}`)
@@ -720,6 +738,34 @@ test('outdated revert', async ({ page }) => {
   expect(server.sent.map(versionSent)).toEqual([version(0), version(1)])
   expect(server.row()?.is_posted).toBe(false)
 })
+
+for (const when of ['finished', 'still on its way'] as const) {
+  test(`load the latest in the dialog with an own save ${when}`, async ({ page }) => {
+    const server = await makeStale(page, 'edit')
+    await comeBack(page)
+    await openActions(page)
+    server.changeElsewhere({ amount: 650 })
+    await revert(page)
+    await expect(loadInDialog(page)).toBeVisible()
+    server.holdNextRead()
+    const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await loadInDialog(page).click()
+    await asked
+    if (when === 'still on its way') server.holdNextReply()
+    await press(page, 'Save mine anyway')
+    await expect.poll(() => amountOf(server.row())).toBe(1000)
+    if (when === 'finished') await expect(savedToast(page)).toBeVisible()
+    server.release()
+    if (when === 'still on its way') {
+      await page.waitForTimeout(500)
+      server.release()
+    }
+    await answered
+    await expect(loadInDialog(page)).toHaveCount(0)
+    await expect(actionModal(page)).toContainText('₱1,000.00')
+  })
+}
 
 // ─── AC6 ────────────────────────────────────────────────────────────────────
 
