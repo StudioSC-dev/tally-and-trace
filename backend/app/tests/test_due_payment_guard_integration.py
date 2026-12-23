@@ -970,6 +970,14 @@ def test_debit_tied_to_a_recurring_transfer_does_not_pay_it(book, shared):
     _already(book.mark_paid(entry, marker="0" * 16, who=who), r.json()["id"])
 
 
+def test_money_received_on_another_account_does_not_pay_a_bill(book):
+    entry = book.entry()
+    credit = _linked(book, entry, book.savings, "credit")
+    r = book.mark_paid(entry)
+    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (201, "created"), r.text
+    assert r.json()["id"] != credit and r.json()["transaction_type"] == "debit"
+
+
 @pytest.mark.parametrize("kind", ENTRY_KINDS)
 def test_mark_paid_repeat_returns_the_first_answer(book, kind):
     entry, key = _recurring(book, kind), str(uuid.uuid4())
@@ -1136,6 +1144,13 @@ def test_loan_conflict_shows_the_next_item_after_the_window(book):
     _ok(book.pay("loan", 10_000))
     detail = _changed(book.pay("loan", marker=marker, who=book.b))
     assert (_items(detail), detail["total"]) == ([], 0)
+
+
+def test_loan_conflict_skips_what_planned_payments_cover(book):
+    marker = book.marker(book.loan, book.b)
+    book.transfer(book.loan, 2_000, "2026-11-08")  # October's and November's
+    detail = _changed(book.pay("loan", marker=marker, who=book.b))
+    assert (_items(detail), detail["total"]) == ([("2026-12-20", 1_000)], 1_000)
 
 
 def test_loan_conflict_when_planned_payments_cover_it_all(book):
