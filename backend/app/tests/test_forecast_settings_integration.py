@@ -576,20 +576,20 @@ def test_category_no_longer_fits(home, unfit, fit):
     travel = home.category("Travel")
     home.spends(3_000)
     home.spends(900, category_id=travel)
+    # The estimate with nothing stored, while the category doesn't fit.
+    _change(home.db, Category, travel, **unfit)
+    nothing_stored = home.ask()
+    _change(home.db, Category, travel, **fit)
+
     _leave(home, travel)
     without = home.ask()
     assert _level(without) == 3_000
 
     _change(home.db, Category, travel, **unfit)
     assert _get(home)["categories_left_out"] == []
-    # As if nothing were stored.
-    stored = home.ask()
-    home.db.query(EstimateLeftOutCategory).filter_by(user_id=home.who["id"]).delete()
-    home.db.commit()
-    assert home.ask() == stored
+    assert home.ask() == nothing_stored
+    assert _stored(home.db, home.who) == [0, 1, 0]
     _change(home.db, Category, travel, **fit)
-    home.db.add(EstimateLeftOutCategory(user_id=home.who["id"], category_id=travel))
-    home.db.commit()
     assert home.ask() == without
     assert [c["category_id"] for c in _get(home)["categories_left_out"]] == [travel]
 
@@ -616,6 +616,11 @@ def test_cleanup(home, sw_people):
     _save(home, who=gone, mode="on")
     sw_share(home.db, home.bank, gone["id"], "viewer")
     _choose(home, other, who=gone)
+    # A category choice written directly: with a category of their own, deleting that one
+    # first would take the row, and the user's delete would prove nothing.
+    home.db.add(EstimateLeftOutCategory(user_id=gone["id"], category_id=home.food))
+    home.db.commit()
+    assert _stored(home.db, gone) == [1, 1, 1]
     home.db.execute(text("DELETE FROM account_shares WHERE user_id = :id"), {"id": gone["id"]})
     home.db.execute(text("DELETE FROM refresh_tokens WHERE user_id = :id"), {"id": gone["id"]})
     home.db.execute(text("DELETE FROM users WHERE id = :id"), {"id": gone["id"]})
