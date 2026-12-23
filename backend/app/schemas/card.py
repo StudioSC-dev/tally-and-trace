@@ -6,6 +6,7 @@ from typing import Annotated, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.record_dates import check_record_date
+from app.schemas.due_payment import sent_marker
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2, allow_inf_nan=False)]
 
@@ -44,6 +45,7 @@ class CardPaymentCreate(BaseModel):
     # one; the cash-transfer rules judge it (``transactions._received_amount``).
     received_amount: Optional[Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2,
                                                        allow_inf_nan=False)]] = None
+    due_marker: Optional[str] = sent_marker()
 
     @field_validator("payment_date")
     @classmethod
