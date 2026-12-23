@@ -16,7 +16,7 @@ import { STALE_COPY, isStaleCopy, latestOwnVersion, withOpenedVersion } from '@t
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
-import { readLatestTransaction } from '../../utils/latestRead'
+import { onlyReceiptChanged, readLatestTransaction } from '../../utils/latestRead'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -1026,12 +1026,16 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       setReceipt(null)
       setReceiptError(null)
       // The upload is a change of the row, and its reply has no version (STU-973): the row is read again, so the
-      // next change from this dialog is not taken for one made from an outdated copy.
+      // next change from this dialog is not taken for one made from an outdated copy. A row that also changed
+      // elsewhere is not taken over: what is shown and typed here is from the old copy, which keeps its version, so
+      // the next change gets the warning.
       const latest = await readLatestTransaction(dispatch, transactionId)
       if (receiptFor.current !== transactionId || generation !== currentSessionGeneration()) return
       setActionTransaction((prev) =>
         prev && prev.id === transactionId && isOwnerFull(prev)
-          ? 'transaction' in latest ? latest.transaction : { ...prev, receipt_url: result.file_url }
+          ? 'transaction' in latest && onlyReceiptChanged(prev, latest.transaction)
+            ? latest.transaction
+            : { ...prev, receipt_url: result.file_url }
           : prev,
       )
       onChangedRef.current()

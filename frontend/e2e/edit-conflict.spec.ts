@@ -730,6 +730,56 @@ test('a receipt upload does not outdate its dialog', async ({ page }) => {
   expect(server.sent.map(versionSent)).toEqual([version(1)])
 })
 
+/** Opens the posting form on the pending row, with the amount it was opened with. */
+async function openPosting(page: Page): Promise<void> {
+  await openActions(page)
+  await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await expect(postedAmount(page)).toHaveValue('845.5')
+}
+const postedAmount = (page: Page): Locator => actionModal(page).locator('input[placeholder="0.00"]').first()
+
+test('a receipt upload then post does not warn', async ({ page }) => {
+  const server = await startServer(page, [pending({ projected_amount: 845.5 })])
+  await openTransactions(page)
+  await openPosting(page)
+  await uploadReceipt(page)
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await expect(postedAmount(page)).toHaveValue('845.5')
+  await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(1)])
+  expect(server.row()?.is_posted).toBe(true)
+})
+
+test('a receipt upload does not hide a change from elsewhere', async ({ page }) => {
+  // The posting form was filled from the copy opened first.
+  let server = await startServer(page, [pending({ projected_amount: 845.5 })])
+  await openTransactions(page)
+  await openPosting(page)
+  server.changeElsewhere({ amount: 700, projected_amount: 700 })
+  await uploadReceipt(page)
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await expect(actionModal(page).getByTestId('view-receipt')).toBeVisible()
+  await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(server.sent.map(versionSent)).toEqual([version(0)])
+  expect(server.row()?.is_posted).toBe(false)
+  expect(amountOf(server.row())).toBe(700)
+
+  // Mark as not posted from a dialog that still shows the old amount.
+  server = await startServer(page, [row()])
+  await openTransactions(page)
+  await press(page, 'Discard')
+  await openActions(page)
+  server.changeElsewhere()
+  await uploadReceipt(page)
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await revert(page)
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
+  expect(server.sent.map(versionSent)).toEqual([version(0)])
+  expect(server.row()?.is_posted).toBe(true)
+})
+
 test('a double press of revert sends it once', async ({ page }) => {
   const server = await startServer(page, [row()])
   await openTransactions(page)

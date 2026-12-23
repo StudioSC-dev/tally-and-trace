@@ -21,3 +21,22 @@ export async function readLatestTransaction(
     return { error: `Couldn't load the latest version: ${classifyOutboxError(error, apiErrorMessage(error)).message}` }
   }
 }
+
+/** Whether two JSON values are the same, whatever the order of their keys. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) => sameJson(left[key], right[key]))
+}
+
+/**
+ * Whether a row read after a receipt upload is the copy that was open but for the receipt and the version, which
+ * the upload itself changes. When it is not, someone changed the row too, and the open copy is outdated.
+ */
+export function onlyReceiptChanged(opened: Transaction, latest: Transaction): boolean {
+  const rest = (transaction: Transaction) => ({ ...transaction, receipt_url: undefined, updated_at: undefined })
+  return sameJson(rest(opened), rest(latest))
+}
