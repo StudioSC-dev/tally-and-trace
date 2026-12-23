@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { SettingsPage } from '../pages/Settings'
+import { splitPage } from '../components/splitPage'
+
+const page = splitPage(() => import('../pages/Settings').then((m) => m.SettingsPage), 'signedIn')
 
 export const Route = createFileRoute('/settings')({
-  component: SettingsPage,
+  component: page.component,
+  beforeLoad: page.open,
 })

@@ -1,0 +1,62 @@
+// STU-985: what showing Home downloads. A normal production build into its own folder, measured from its manifest.
+import { build } from 'vite'
+import type { Manifest, Rollup } from 'vite'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+/** Three quarters of the 1,327,921 bytes the single file held before the pages were split. */
+const LIMIT = 995_940
+const ROOT = new URL('..', import.meta.url).pathname
+const HOME = 'src/pages/Home.tsx'
+/** Every page, as the manifest names it. */
+const PAGES = Object.keys(import.meta.glob('./pages/*.tsx')).map((path) => path.replace('./', 'src/'))
+
+let manifest: Manifest
+let chunks: Map<string, Rollup.OutputChunk>
+
+beforeAll(async () => {
+  // Vitest sets NODE_ENV to `test`, which would build React's development copy.
+  vi.stubEnv('NODE_ENV', 'production')
+  const built = (await build({
+    root: ROOT,
+    logLevel: 'silent',
+    build: { manifest: true, outDir: 'node_modules/.bundle-size', emptyOutDir: true },
+  })) as Rollup.RollupOutput
+  chunks = new Map(built.output.flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file] as const] : [])))
+  const listed = built.output.find((file) => file.fileName === '.vite/manifest.json')
+  manifest = JSON.parse(String((listed as Rollup.OutputAsset).source)) as Manifest
+}, 180_000)
+
+afterAll(() => {
+  vi.unstubAllEnvs()
+})
+
+/** The `.js` files of these entries and of everything they import straight away. */
+function filesFor(...keys: string[]): string[] {
+  const seen = new Set<string>()
+  const visit = (key: string) => {
+    if (seen.has(key)) return
+    const entry = manifest[key]
+    expect(entry, `${key} is in the manifest`).toBeDefined()
+    seen.add(key)
+    entry.imports?.forEach(visit)
+  }
+  keys.forEach(visit)
+  return [...seen].map((key) => manifest[key].file).filter((file) => file.endsWith('.js'))
+}
+
+describe('what Home loads (STU-985)', () => {
+  it('is at most three quarters of the single file it replaced', () => {
+    const sizes = filesFor('index.html', HOME).map((file) => [file, new TextEncoder().encode(chunks.get(file)!.code).length] as const)
+    const total = sizes.reduce((sum, [, bytes]) => sum + bytes, 0)
+    expect(total, sizes.map(([file, bytes]) => `${file} ${bytes}`).join('\n')).toBeLessThanOrEqual(LIMIT)
+  })
+
+  it('holds no other page', () => {
+    expect(PAGES).toContain(HOME)
+    expect(PAGES.length).toBeGreaterThan(1)
+    // Each page is a file of its own, loaded only when asked for.
+    for (const page of PAGES) expect(manifest[page]?.isDynamicEntry, `${page} is loaded on demand`).toBe(true)
+    const inside = filesFor('index.html', HOME).flatMap((file) => chunks.get(file)!.moduleIds)
+    expect(inside.filter((id) => id.includes('/src/pages/')).map((id) => id.slice(ROOT.length))).toEqual([HOME])
+  })
+})

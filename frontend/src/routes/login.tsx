@@ -1,8 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { LoginPage } from '../pages/Login'
+import { splitPage } from '../components/splitPage'
+
+const page = splitPage(() => import('../pages/Login').then((m) => m.LoginPage), 'signedOut')
 
 export const Route = createFileRoute('/login')({
-  component: LoginPage,
+  component: page.component,
+  beforeLoad: page.open,
   validateSearch: (search: Record<string, unknown>): { message?: string } => {
     return {
       message: (search.message as string) || undefined,

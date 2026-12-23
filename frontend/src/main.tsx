@@ -20,6 +20,7 @@ initSentry()
 // Import your generated route tree
 import { routeTree } from './routeTree.gen'
 import { Button } from './components/Button'
+import { watchPages } from './store/pageCode'
 import { movePages } from './store/pageMoves'
 import { keepPlaces, tolerateAddressLimit } from './store/places'
 
@@ -32,6 +33,8 @@ const router = createRouter({
 // Before the app renders, so the history is watched from its first change (STU-971).
 keepPlaces(router)
 movePages(router)
+// What an opened page waits for (STU-985).
+watchPages(router)
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

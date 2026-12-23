@@ -131,7 +131,9 @@ export function keepPlaces(router: AnyRouter): void {
     const switched = view !== viewOf(here)
     // Any other replace is a changed filter: the reader has not left.
     const left = action.type !== 'REPLACE' || switched || location.state.fromTab === true
-    if (left) {
+    // While the router still waits for the last page opened (STU-985), another one is on screen: its position is not
+    // this address's.
+    if (left && !router.state.isLoading) {
       remember(entryKey(here), window.scrollY, visit)
       remember(viewOf(here), window.scrollY, visit)
     }
