@@ -121,6 +121,7 @@ class SortedEntry:
     negative), 0 with no ``group`` for most. ``counted`` is before refunds are
     netted. ``account_id`` is the account it counts on, None when unseen, and
     ``amount`` is in ``currency``: for money back that counts, what arrived.
+    ``own_group`` is where the row would count whole, whatever the rule.
     """
     transaction_id: int
     day: date
@@ -130,6 +131,7 @@ class SortedEntry:
     rule: Optional[Rule]
     counted: Decimal = ZERO
     group: Optional[Group] = None
+    own_group: Optional[Group] = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -195,7 +197,8 @@ def everyday_spending(
     account, in its currency, and the cards the caller sees are paid from it; one
     they can't see gives what one that doesn't exist does. ``keep`` and
     ``leave_out`` are transaction ids, ``leave_out_categories`` the caller's own
-    category ids. ``planned_before`` also sorts the unposted entries stored with a date
+    category ids; all three apply to the entries of ``months`` only, never to
+    ``planned``. ``planned_before`` also sorts the unposted entries stored with a date
     before it, by the same rules, as if each were posted on its own date in the
     currency it is written in; those of ``account_id`` in any currency. It changes
     nothing else in the result.
@@ -227,13 +230,16 @@ def everyday_spending(
         db, user, redactor, tuple(sorted({*full, *(r.month for r in extra)})), accounts,
         posted_only=planned_before is None)
 
-    def sort(rows: List[_Row], occurrences: List[_Occurrence]) -> List[SortedEntry]:
+    def sort(rows: List[_Row], occurrences: List[_Occurrence], *, keep: Iterable[int] = (),
+             leave_out: Iterable[int] = (),
+             leave_out_categories: Iterable[int] = ()) -> List[SortedEntry]:
         return _sort(rows, occurrences, wallet_paid,
                      {i: _code(a["currency"]) for i, a in accounts.items()},
                      keep=set(keep), leave_out=set(leave_out),
                      leave_out_categories=set(leave_out_categories))
 
-    entries = sort(rows, _occurrences(schedules, full, linked))
+    entries = sort(rows, _occurrences(schedules, full, linked), keep=keep, leave_out=leave_out,
+                   leave_out_categories=leave_out_categories)
     planned: List[SortedEntry] = []
     if planned_ids:
         every = {r.id: r for r in (*rows, *linked, *extra)}
@@ -420,7 +426,7 @@ def _whole(row: _Row) -> SortedEntry:
     counted = -row.amount if row.type == TransactionType.CREDIT else row.amount + row.fee
     return SortedEntry(transaction_id=row.id, day=row.day, account_id=row.account,
                        currency=row.currency, amount=row.amount, rule=None, counted=counted,
-                       group=row.group)
+                       group=row.group, own_group=row.group)
 
 
 def _fee(fee: Decimal) -> dict:

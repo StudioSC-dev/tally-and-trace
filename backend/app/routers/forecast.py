@@ -98,10 +98,11 @@ def get_timeline(
         False,
         description="Also estimate the everyday spending that isn't planned yet, from past "
                     "months, and what it leaves of each balance. Needs horizon, else 422."),
-    adjust: int = Query(
-        0, ge=-30, le=30,
+    adjust: Optional[int] = Query(
+        None, ge=-30, le=30,
         description="Change the estimated spending by this percentage; its likely range "
-                    "keeps its width. Read with estimate only."),
+                    "keeps its width. Not sent: your saved adjustment. Sent, 0 included: "
+                    "used for this reply and not saved. Read with estimate only."),
 ):
     """
     Dated running-balance timeline (pre-due-date solvency).
@@ -121,7 +122,7 @@ def get_timeline(
 
     With ``estimate`` as well the reply has ``estimate``: the spending expected on top of
     what is planned, and each day's balance less it with a low and a high one. The
-    planned figures stay as they are.
+    planned figures stay as they are. Your saved settings (``/estimate-settings``) apply.
     """
     if horizon is not None and "days" in request.query_params:
         raise HTTPException(status_code=422, detail="Send horizon or days, not both.")

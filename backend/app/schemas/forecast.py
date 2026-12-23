@@ -198,6 +198,11 @@ class EstimatedOneOff(BaseModel):
     category: str
 
 
+class MonthlyRepeat(EstimatedOneOff):
+    """A past entry taken out because the same amount comes every month, after the saved
+    choices. Choosing "keep" for it counts it. ``amount`` is the entry's."""
+
+
 class EstimatedCategory(BaseModel):
     """What a category adds to a usual month: the ``everyday`` figures add up to
     ``everyday_level`` and the ``one_offs`` ones to ``one_off_share``."""
@@ -256,9 +261,14 @@ class CurrencyEstimate(BaseModel):
     ``ok``: from three full months of history. ``rough_guess``: one or two, so off
     unless asked for. ``not_enough_history``: none yet; ``starts_on`` is the first day
     there will be one, null with no entry to count from. ``not_available``: ``reason``
-    says why. Only the first two have figures, and the last two only the fields named."""
+    says why. Only the first two have figures, and the last two only the fields named.
+
+    ``counts_by_default``: whether the estimate counts for this person unless they say
+    otherwise. Never without figures; with them as their saved mode says, and with the
+    mode "default" only when ``ok``."""
     currency: str
     status: Literal["ok", "rough_guess", "not_enough_history", "not_available"]
+    counts_by_default: bool
     reason: Literal["tag"] = absent()
     starts_on: Nullable[Day] = absent()
     months_used: int = absent()  # at most 12
@@ -267,6 +277,7 @@ class CurrencyEstimate(BaseModel):
     one_offs: List[EstimatedOneOff] = absent()  # oldest first; none below three months
     categories: List[EstimatedCategory] = absent()  # the largest first
     left_out: List[LeftOut] = absent()
+    monthly_repeats: List[MonthlyRepeat] = absent()  # oldest first
     months: List[EstimatedMonth] = absent()
     purchases: EstimatedPurchases = absent()
     notes: List[EstimateNote] = absent()
