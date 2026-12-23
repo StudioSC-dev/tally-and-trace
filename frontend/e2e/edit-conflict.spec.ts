@@ -607,6 +607,21 @@ test('load the latest reads again after an own save meanwhile', async ({ page })
   await expect(failedToast(page)).toHaveCount(0)
 })
 
+test('discard while load the latest reads stays on the page', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+  server.holdNextRead()
+  const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Load the latest')
+  await press(page, 'Discard')
+  await expect(toast(page)).toHaveCount(0)
+  server.release()
+  await answered
+  await page.waitForTimeout(500)
+  expect(new URL(page.url()).pathname).toBe('/accounts')
+})
+
 test('load the latest stays on the account page', async ({ page }) => {
   const server = await startServer(page, [row({ permissions: RESOLVER })])
   await page.goto(`/accounts/${PAYROLL}`)

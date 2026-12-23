@@ -205,6 +205,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     formIsOpen() || (entry.targetId !== undefined && pendingTargets(store.getState().outbox, entry.form).has(entry.targetId))
   const loadLatest = (entry: OutboxEntry, path: string) =>
     withLatest(entry, (id) => readLatestToOpen(dispatch, store, id), (transaction) => {
+      // Discarded, superseded or sent again while the row was being read: there is nothing to open, here or elsewhere.
+      if (!store.getState().outbox.entries.some((e) => e.clientId === entry.clientId && e.error?.stale)) return null
       if (mustWait(entry)) {
         setHeldLatest(entry.clientId)
         return null
