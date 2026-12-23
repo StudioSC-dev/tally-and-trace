@@ -9,6 +9,9 @@ engine is made the URL passes the cutover check's rules and names a database. It
 percentages and counts of months, and of an error only its type; stderr is discarded.
 Exit codes: 0 it ran, whatever it found; 2 refused or failed. The rules are in
 ``app/estimate_check.py``.
+
+Because the URL follows the cutover check's rules, it must be a direct or session
+connection (port 5432): the transaction pooler's port, 6543, is refused.
 """
 
 import argparse
