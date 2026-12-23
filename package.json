@@ -4,7 +4,6 @@
   "version": "0.0.0",
   "scripts": {
     "dev:frontend": "pnpm --filter ./frontend dev",
-    "dev:mobile": "pnpm --filter ./mobile start",
     "build:frontend": "pnpm --filter ./frontend build",
     "build:shared": "pnpm --filter ./packages/shared build",
     "build": "pnpm run build:shared && pnpm run build:frontend"
