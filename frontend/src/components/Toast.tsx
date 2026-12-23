@@ -238,8 +238,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => watcher.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers are read as they are
   }, [heldLatest, entries, lockedRows])
-  const saveAnyway = (entry: OutboxEntry) =>
-    withLatest(entry, (id) => readLatestTransaction(dispatch, id), (transaction) => {
+  const saveAnyway = (entry: OutboxEntry) => {
+    // The later choice counts: a Load the latest still waiting for a form to close is dropped.
+    setHeldLatest((held) => (held === entry.clientId ? null : held))
+    return withLatest(entry, (id) => readLatestTransaction(dispatch, id), (transaction) => {
       // The version is left out only of a row the reader may no longer change. A delete checks its own right too: the
       // server answers a refused one as already gone, which would read as deleted.
       if (transaction.updated_at === undefined || (entry.kind === 'delete' && !transaction.permissions.can_delete)) {
@@ -248,6 +250,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       dispatch(outboxActions.resent({ clientId: entry.clientId, version: transaction.updated_at, idempotencyKey: newOutboxId() }))
       return null
     })
+  }
 
   const items: Item[] = []
   if (info) {

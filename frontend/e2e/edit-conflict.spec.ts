@@ -653,6 +653,29 @@ for (const when of ['finished', 'still on its way'] as const) {
   })
 }
 
+for (const kind of ['edit', 'delete'] as const) {
+  const { anyway } = KINDS[kind]
+  test(`${anyway.toLowerCase()} cancels a load the latest that waits`, async ({ page }) => {
+    const server = await makeStale(page, kind)
+    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await press(page, 'Load the latest')
+    await answered
+    await expect(failedToast(page).getByRole('button', { name: anyway, exact: true })).toBeEnabled()
+    server.holdNextRead()
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await press(page, anyway)
+    await asked
+    await addForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.waitForTimeout(500)
+    await expect(editForm(page)).toHaveCount(0)
+    server.release()
+    await expect(savedToast(page)).toBeVisible()
+    await expect(editForm(page)).toHaveCount(0)
+    expect(server.sent).toHaveLength(2)
+  })
+}
+
 test('discard while load the latest reads stays on the page', async ({ page }) => {
   const server = await makeStale(page, 'edit')
   await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
