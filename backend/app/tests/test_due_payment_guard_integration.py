@@ -700,6 +700,31 @@ def test_change_outside_the_window_is_noticed(book, kind):
     _changed(book.pay(kind, marker=marker, who=book.b))
 
 
+def test_planned_payment_moved_to_another_bank_is_noticed(book):
+    """A planned card payment: the API moves no loan payment to another account."""
+    into = book.card
+
+    def move(txn, account):
+        _ok(book.send("PUT", f"/transactions/{txn}", {
+            "account_id": account, "transfer_from_account_id": account}))
+
+    planned = book.transfer(into, 200, "2026-11-20")
+    marker = book.marker(into, book.b)
+    move(planned, book.savings)
+    before = book.state()
+    _changed(book.pay("card", marker=marker, who=book.b))
+    assert book.state() == before
+
+    # Between two banks Ben can't see, only Ana's marker changes.
+    other = book.account("Other private bank", "checking", 90_000)
+    hidden = book.transfer(into, 50, "2026-11-20", source=book.private)
+    seen = {who["id"]: book.marker(into, who) for who in (book.a, book.b)}
+    move(hidden, other)
+    assert book.marker(into, book.a) != seen[book.a["id"]]
+    assert book.marker(into, book.b) == seen[book.b["id"]]
+    _ok(book.pay("card", marker=seen[book.b["id"]], who=book.b))
+
+
 def test_unrelated_purchase_keeps_the_marker(book):
     marker = book.marker(book.card, book.b)
     book.buy("2026-11-03", 700)  # on the statement still open
@@ -1164,10 +1189,17 @@ def test_loan_conflict_when_planned_payments_cover_it_all(book):
     """Nothing is paid until they are posted, so what is due first still shows."""
     small = book.new_loan(-1_500, "Small")
     planned = book.transfer(small, 1_500, "2026-11-08")
+    # Moving a due date they cover changes no item left to pay, and is still a change.
+    marker = book.marker(small)
+    r = book.send("PUT", f"/accounts/{small}/loan-due-dates/2026-10-20/date",
+                  {"effective_date": "2026-10-22"})
+    assert r.status_code == 200, r.text
+    detail = _changed(book.post_planned(planned, marker))
+    assert (_items(detail), detail["total"]) == ([("2026-10-22", 1_000)], 1_000)
     marker = book.marker(small)
     book.transfer(small, 100, "2026-11-09")
     detail = _changed(book.post_planned(planned, marker))
-    assert (_items(detail), detail["total"]) == ([("2026-10-20", 1_000)], 1_000)
+    assert (_items(detail), detail["total"]) == ([("2026-10-22", 1_000)], 1_000)
     _ok(book.post_planned(planned, book.marker(small)))
     detail = _changed(book.pay("loan", 1, "0" * 16, account=small))
     assert (_items(detail), detail["total"]) == ([], 0)

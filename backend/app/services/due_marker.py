@@ -11,10 +11,12 @@ What it stands for (``Owed``), as the person asking may see it:
   statements that still owe (``card_credit.closed_statements``), or a loan's open due dates
   after its planned payments (``loans.due_dates``, ``planned_covers``), on their forced
   dates. A loan with money owed and no due dates is one item without a date;
+- a loan's open due dates before its planned payments too, so moving one they cover counts;
 - for a card, what clearing it takes (``clear_through``);
 - every posted and planned payment into the account that person can see: a row they can
   read, from an account they can view or entered by themselves (``missed._blocking_payment``
-  has the same rule). Any other payment counts only through the items it changes.
+  has the same rule), with the account it comes from. Any other payment counts only through
+  the items it changes.
 
 Whoever may pay an account holds an edit role on it, which shows them its items.
 
@@ -78,20 +80,21 @@ class Owed:
     account: Account
     items: List[Item]
     total: Decimal
-    payments: List[Transaction]
-    # A loan's first open due date before its planned payments: what is owed next when
-    # those cover every item. None on a card, and once nothing is owed.
-    first: Optional[Item] = None
+    # Each payment with the account it comes from, None when the person can't view that.
+    payments: List[Tuple[Transaction, Optional[int]]]
+    # A loan's open due dates before its planned payments, empty on a card.
+    dues: List[Item]
 
     def marker(self, uid: int) -> str:
         facts = [
             uid, self.account.id, getattr(self.account.currency, "value", self.account.currency),
-            [[day.isoformat() if day else None, _money(amount)] for day, amount in self.items],
+            *([[day.isoformat() if day else None, _money(amount)] for day, amount in items]
+              for items in (self.items, self.dues)),
             _money(self.total),
             [[t.id, bool(t.is_posted), t.transaction_date.date().isoformat(), _money(t.amount),
               _money(t.transfer_fee),
-              None if t.received_amount is None else _money(t.received_amount)]
-             for t in sorted(self.payments, key=lambda t: t.id)],
+              None if t.received_amount is None else _money(t.received_amount), source]
+             for t, source in sorted(self.payments, key=lambda p: p[0].id)],
         ]
         text = "due-marker:" + json.dumps(facts, separators=(",", ":"))
         return hmac.new(settings.SECRET_KEY.encode(), text.encode(),
@@ -108,23 +111,22 @@ def _card_owed(closed: List[dict]) -> Tuple[List[Item], Decimal]:
 
 
 def _loan_owed(db: Session, loan: Account, payments: List[Transaction], moved,
-               fx) -> Tuple[List[Item], Decimal, Optional[Item]]:
+               fx) -> Tuple[List[Item], Decimal, List[Item]]:
     """A loan's open due dates after its planned payments, on their forced dates, what they
-    come to, and the first of them before those payments (``Owed.first``)."""
+    come to, and those due dates before the planned payments (``Owed.dues``)."""
     left = loan_svc.owed(loan)
     if left <= 0:
-        return [], _ZERO, None
+        return [], _ZERO, []
     posted = [t for t in payments if t.is_posted]
     dues = [(day, amount) for _, day, amount in
             loan_svc.due_dates(db, loan, datetime.max, posted)]
     if not dues:
-        return [(None, left)], left, (None, left)
+        return [(None, left)], left, []
     planned = loan_svc.planned_covers(db, loan, fx, [t for t in payments if not t.is_posted])
     rest = loan_svc.cover_planned(dues, planned)
-    items = sorted((effective(moved, day), amount)
-                   for (day, _), amount in zip(dues, rest) if amount > 0)
-    first = min((effective(moved, day), amount) for day, amount in dues)
-    return items, sum((amount for _, amount in items), _ZERO), first
+    dues = [(effective(moved, day), amount) for day, amount in dues]
+    items = sorted((day, amount) for (day, _), amount in zip(dues, rest) if amount > 0)
+    return items, sum((amount for _, amount in items), _ZERO), sorted(dues)
 
 
 def read_owed(db: Session, user, accounts: Sequence[Account], *, redactor: Redactor,
@@ -168,18 +170,21 @@ def read_owed(db: Session, user, accounts: Sequence[Account], *, redactor: Redac
 
     access = redactor.access
 
-    def seen(txn: Transaction) -> bool:
-        return txn.user_id == access.uid or (
-            redactor.can_view(txn.transfer_from_account_id or txn.account_id)
-            and access.readable(txn))
+    def seen(txns: List[Transaction]) -> List[Tuple[Transaction, Optional[int]]]:
+        out = []
+        for txn in txns:
+            source = txn.transfer_from_account_id or txn.account_id
+            viewed = redactor.can_view(source)
+            if txn.user_id == access.uid or (viewed and access.readable(txn)):
+                out.append((txn, source if viewed else None))
+        return out
 
     out = {}
     for account in accounts:
-        items, total, first = (
-            (*_card_owed(closed[account.id][0]), None) if account.id in closed else
+        items, total, dues = (
+            (*_card_owed(closed[account.id][0]), []) if account.id in closed else
             _loan_owed(db, account, into[account.id], moved.get(account.id), fx))
-        out[account.id] = Owed(account, items, total,
-                               [t for t in into[account.id] if seen(t)], first)
+        out[account.id] = Owed(account, items, total, seen(into[account.id]), dues)
     return out
 
 
@@ -214,8 +219,8 @@ def _account_changed(owed: Owed, today: date) -> HTTPException:
         return due_changed(source, account.id, account.name, account.currency, owed.items,
                            owed.total)
     last = today + timedelta(days=WINDOW_DAYS)
-    items = ([i for i in owed.items if i[0] is None or i[0] <= last] or owed.items[:1]
-             or ([owed.first] if owed.first else []))
+    items = ([i for i in owed.items if i[0] is None or i[0] <= last]
+             or owed.items[:1] or owed.dues[:1])
     return due_changed(source, account.id, account.name, account.currency, items)
 
 
