@@ -1,6 +1,6 @@
 # Tally & Trace
 
-A **full-stack, type-safe monorepo** for personal and business financial management. Features a React web frontend, a FastAPI backend, a shared TypeScript package, and a React Native mobile app (coming soon). Built with the [react-kit](https://github.com/DivineDemon/react-kit) template structure for rapid, scalable development.
+A **full-stack, type-safe monorepo** for personal and business financial management. Features a React web frontend, a FastAPI backend, and a shared TypeScript package. A native SwiftUI iPhone app is planned for Phase 4. Built with the [react-kit](https://github.com/DivineDemon/react-kit) template structure for rapid, scalable development.
 
 ## Why I Built This
 
@@ -39,19 +39,6 @@ tally-and-trace/
 │   ├── vite.config.ts        # Vite build & dev-proxy config
 │   └── package.json
 │
-├── mobile/                   # React Native app (Expo, coming soon)
-│   ├── app/
-│   │   ├── (auth)/           # Auth screens (login, register)
-│   │   ├── (tabs)/           # Tab screens (dashboard, accounts, etc.)
-│   │   └── _layout.tsx       # Root layout
-│   ├── src/
-│   │   ├── components/       # Mobile UI components
-│   │   ├── contexts/         # Mobile context providers
-│   │   ├── store/            # Redux store (mirrors web)
-│   │   └── utils/            # Mobile utilities
-│   ├── app.json              # Expo configuration
-│   └── package.json
-│
 ├── packages/
 │   └── shared/               # Shared TypeScript types & utilities
 │       └── src/
@@ -79,9 +66,9 @@ tally-and-trace/
 - **Category Organisation**: Color-coded categories for transactions and budgets
 - **Tags**: Your own tags on accounts, transactions and budget entries, with a built-in Household tag; a record also carries the tags on the accounts it is booked on, for filtering lists, summaries and projections
 - **Auth & Email**: JWT authentication with email verification and password reset (via Resend)
-- **Shared Package**: `@tally-trace/shared` provides types and utilities consumed by both web and mobile
+- **Shared Package**: `@tally-trace/shared` provides types and utilities consumed by the web app
 - **Type Safety**: Pydantic v2 on the backend, TypeScript everywhere on the frontend
-- **Mobile App** *(coming soon)*: React Native (Expo) app with NativeWind styling, tab navigation, and secure token storage
+- **iPhone App** *(planned for Phase 4)*: A native SwiftUI app
 
 ---
 
@@ -96,7 +83,7 @@ tally-and-trace/
 ### 1. Clone and Install
 
 ```bash
-# Install frontend, mobile, and shared workspace dependencies
+# Install frontend and shared workspace dependencies
 pnpm install
 ```
 
@@ -123,11 +110,6 @@ uvicorn app.main:app --reload
 **Frontend:**
 ```bash
 pnpm run dev:frontend
-```
-
-**Mobile** *(requires Expo Go or a simulator)*:
-```bash
-pnpm run dev:mobile
 ```
 
 ### 4. Access the Application
@@ -427,17 +409,13 @@ planned payment, counts only posted payments.
 - **Styling**: Tailwind CSS
 - **API proxy**: Vite dev server proxies `/api` to `http://localhost:8000`
 
-### Mobile (Coming Soon)
+### iPhone App
 
-- **Framework**: React Native via Expo SDK 52
-- **Routing**: Expo Router with file-based routes
-- **Styling**: NativeWind (Tailwind CSS for React Native)
-- **State management**: Redux Toolkit + RTK Query (mirrors web store)
-- **Secure storage**: `expo-secure-store` for token persistence
+A native SwiftUI iPhone app is planned for Phase 4. It is not built yet.
 
 ### Shared Package
 
-`@tally-trace/shared` is consumed by both `frontend` and `mobile` via the pnpm workspace. It contains:
+`@tally-trace/shared` is consumed by `frontend` via the pnpm workspace. It contains:
 - **Types** (`types/api.ts`, `types/auth.ts`): shared API response/request interfaces
 - **Utilities** (`utils/currency.ts`, `utils/date.ts`): common formatting helpers
 
@@ -446,7 +424,6 @@ planned payment, counts only posted payments.
 1. **Backend**: Add models in `backend/app/models/`, schemas in `backend/app/schemas/`, and routers in `backend/app/routers/`.
 2. **Shared types**: Update `packages/shared/src/types/` and re-export from `index.ts`.
 3. **Web frontend**: Add routes in `frontend/src/routes/` and API endpoints in `frontend/src/store/api.ts`.
-4. **Mobile**: Add screens in `mobile/app/` and wire up the shared store.
 
 ---
 
@@ -551,10 +528,6 @@ the older CI run, and Render deploys the newer commit after its checks pass.
    - Access `https://tallyandtrace.studiosc.dev`
    - Check API requests to `https://api.tallyandtrace.studiosc.dev`
    - Verify no CORS errors in the console
-
-### Mobile Distribution
-
-The mobile app will be distributed via **Expo Application Services (EAS)** for both iOS and Android builds. Details will be added once the mobile app is feature-complete.
 
 ---
 

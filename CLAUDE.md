@@ -11,7 +11,7 @@ Read this before writing, editing, or reviewing any code.
 - **Project name:** Tally & Trace (`accounting-for-dummies-fastapi`)
 - **Repo:** `smpalileo/accounting-for-dummies-fastapi`
 - **Purpose:** Multi-currency financial tracker for personal and business
-  finances. Web app, API, and mobile app (Expo, in progress).
+  finances. Web app and API. A native SwiftUI iPhone app is planned for Phase 4.
 - **Nature:** Portfolio/demo project. Decisions should reflect best practices and be
   presentable to potential employers or collaborators.
 
@@ -42,7 +42,7 @@ Read this before writing, editing, or reviewing any code.
 | Frontend | React + Vite + TypeScript |
 | Frontend state | Redux Toolkit + RTK Query |
 | Frontend routing | TanStack Router |
-| Mobile | React Native (Expo) |
+| Mobile | Native SwiftUI iPhone app, planned for Phase 4 |
 | Shared types | `@tally-trace/shared` (pnpm workspace) |
 | Monorepo | pnpm workspaces |
 | Hosting | Render (free tier) |
@@ -71,7 +71,6 @@ tally-and-trace/
 │       ├── contexts/         → React context providers
 │       ├── hooks/            → custom hooks
 │       └── utils/            → frontend utilities
-├── mobile/                   → React Native app (Expo)
 ├── packages/
 │   └── shared/               → shared TypeScript types & utilities
 ├── docs/                     → design docs
