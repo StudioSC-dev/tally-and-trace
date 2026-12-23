@@ -44,7 +44,7 @@ from types import SimpleNamespace
 from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from pydantic import TypeAdapter
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.access import (
@@ -507,11 +507,12 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
     # Whether a schedule is tied to its card's close isn't in the limited view.
     closes = load_close_moves(db, [s.id for s in schedules if not s.limited
                                    and accounts.get(s.account, {}).get("statement_closes")])
+    # By either date, so a payment read for its own date keeps the occurrence it names.
     posted: Dict[int, Dict[int, date]] = defaultdict(dict)
     for entry_id, when, row_id, _ in _linked_rows(db, followed, occurrence_match=True, only=and_(
             Transaction.is_posted.is_(True),
-            _within(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date),
-                    months, REACH))):
+            or_(_within(Transaction.occurrence_date, months, REACH),
+                _within(Transaction.transaction_date, months, REACH)))):
         posted[entry_id][row_id] = _naive(when).date()
     linked: Dict[int, Dict[int, date]] = defaultdict(dict)
     for row in recurring:

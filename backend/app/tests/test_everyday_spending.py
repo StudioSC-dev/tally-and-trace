@@ -921,6 +921,16 @@ def test_posted_full_months_only(book, monkeypatch):
     assert links == [near]  # and of the rows that say which occurrences are posted
     assert [e.transaction_id for e in result.entries] == [last, january, may]
 
+    # One paid in May for 6 July still fills July, not May. One paid in March for 20 May
+    # fills May. Both are read, each by the date that is near.
+    ahead, behind = book.entry(5, "06-06"), book.entry(6, "05-20")
+    early = book.buy(5, "05-31", budget_entry_id=ahead, occurrence_date=datetime(2027, 7, 6))
+    long_ago = book.buy(6, "03-10", budget_entry_id=behind, occurrence_date=datetime(2027, 5, 20))
+    unpaid, paid = book.buy(5, "05-06"), book.buy(6, "05-20")
+    links.clear()
+    assert book.rules(unpaid, paid, months=MAY) == [Rule.SCHEDULED, None]
+    assert links == [near, early, long_ago]
+
 
 def test_empty_history(book):
     result = book.sorted()
