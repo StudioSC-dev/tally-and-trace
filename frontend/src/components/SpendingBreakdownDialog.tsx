@@ -191,7 +191,7 @@ export function SpendingBreakdownDialog({
             const cells = (
               <>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                   <span className="truncate font-medium text-ink">{row.name}</span>
                 </span>
                 <span className="text-right font-medium text-ink">{format(row.amount)}</span>
@@ -237,7 +237,7 @@ export function SpendingBreakdownDialog({
                   <>
                     <span className="flex min-w-0 items-center gap-2">
                       <span
-                        className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: colorFor(index, rowDrill !== null) }}
                       />
                       <span className="truncate font-medium text-ink">{row.name}</span>

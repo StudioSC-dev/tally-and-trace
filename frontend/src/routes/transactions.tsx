@@ -498,7 +498,7 @@ export function TransactionsPage() {
   const periodSwitch = (
     <SegmentedControl
       // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
-      className={`flex shrink-0 bg-sunken sm:p-1${periodSwitchInTopRow ? ' mr-auto' : ''}`}
+      className={`flex shrink-0 bg-sunken sm:p-1 ${periodSwitchInTopRow ? 'mr-auto' : ''}`}
       aria-label="Period"
       data-testid="transactions-period"
       options={[

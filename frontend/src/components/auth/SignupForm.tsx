@@ -116,7 +116,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
     }
   }
 
-  const inputClass = "w-full px-3 py-2.5 border border-line  bg-surface text-ink placeholder:text-muted  focus:outline-none   focus:border-ink transition-colors duration-200 text-sm"
+  const inputClass = "w-full px-3 py-2.5 border border-line  bg-surface text-ink placeholder:text-muted  focus:outline-hidden   focus:border-ink transition-colors duration-200 text-sm"
   const labelClass = "block text-sm font-medium text-body mb-1.5"
 
   return (
@@ -202,7 +202,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
               <select
                 id="defaultCurrency"
                 name="defaultCurrency"
-                className="w-full px-3 py-2.5 border border-line bg-surface text-ink focus:outline-none focus:border-ink transition-colors duration-200 text-sm"
+                className="w-full px-3 py-2.5 border border-line bg-surface text-ink focus:outline-hidden focus:border-ink transition-colors duration-200 text-sm"
                 value={formData.defaultCurrency}
                 onChange={handleChange}
               >
@@ -231,7 +231,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-none"
+                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   <Icon name={showPassword ? 'hide' : 'show'} />
@@ -283,7 +283,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-none"
+                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
                   <Icon name={showConfirmPassword ? 'hide' : 'show'} />

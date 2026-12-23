@@ -64,7 +64,7 @@ export function CreditCheckBadge({ check }: { check: CreditCheck }) {
   const tone = BADGE_CLASS[check.status]
   if (!tone) return null
   return (
-    <span className={`${tone} flex-shrink-0`} data-testid="credit-check-badge" data-status={check.status}>
+    <span className={`${tone} shrink-0`} data-testid="credit-check-badge" data-status={check.status}>
       {creditStatusText(check)}
     </span>
   )

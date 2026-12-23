@@ -204,7 +204,7 @@ function SettingsPage() {
   const renderTagRow = (t: Tag) => (
     <li key={t.id} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="tag-row">
       <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="h-4 w-4 rounded-full flex-shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
+        <span className="h-4 w-4 rounded-full shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
         <span className="min-w-0 max-w-full truncate font-medium text-ink">{t.name}</span>
         <TagKindBadge tag={t} />
         {/* The dates wrap onto their own lines when the row is narrow, so they never run under the actions. */}
@@ -226,7 +226,7 @@ function SettingsPage() {
         )}
         </span>
       </div>
-      <div className="flex items-center gap-2 flex-shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
         <Link
           to="/tags/$tagId"
           params={{ tagId: String(t.id) }}
@@ -362,14 +362,14 @@ function SettingsPage() {
             {categories.map((c) => (
               <li key={c.id} className="p-4 sm:px-6 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="h-4 w-4 rounded-full flex-shrink-0 border border-line" style={{ backgroundColor: displayColor(c.color, NO_COLOR) }} />
+                  <span className="h-4 w-4 rounded-full shrink-0 border border-line" style={{ backgroundColor: displayColor(c.color, NO_COLOR) }} />
                   <span className="font-medium text-ink truncate">{c.name}</span>
                   <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${CATEGORY_KIND_BADGE[categoryKindOf(c)].text}`}>
                     <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${CATEGORY_KIND_BADGE[categoryKindOf(c)].dot}`} />
                     {CATEGORY_KIND_BADGE[categoryKindOf(c)].label}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <Button variant="quiet" onClick={() => openEditCategory(c)} className={COMPACT_ACTION}>Edit</Button>
                   <Button variant="danger" onClick={() => removeCategory(c)} className={COMPACT_ACTION}>Delete</Button>
                 </div>

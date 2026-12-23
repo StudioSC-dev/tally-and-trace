@@ -25,7 +25,7 @@ export function PageHeader({ title, placeholder, titleTestId, children, stackOnP
     <header className="page-header" data-testid="page-header">
       <div className="page-title">
         {placeholder ?? (
-          <h1 tabIndex={-1} className="text-2xl font-semibold text-ink focus:outline-none" data-testid={titleTestId}>
+          <h1 tabIndex={-1} className="text-2xl font-semibold text-ink focus:outline-hidden" data-testid={titleTestId}>
             {title}
           </h1>
         )}

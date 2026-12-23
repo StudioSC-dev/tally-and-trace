@@ -202,7 +202,7 @@ function TagSummaryPage() {
       <header className="space-y-2" data-testid="tag-summary-header">
         <div className="flex min-w-0 items-center gap-3">
           <span
-            className="h-4 w-4 flex-shrink-0 rounded-full border border-line"
+            className="h-4 w-4 shrink-0 rounded-full border border-line"
             style={{ backgroundColor: displayColor(report.tag.color, NO_COLOR) }}
             aria-hidden="true"
           />

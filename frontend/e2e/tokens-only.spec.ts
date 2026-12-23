@@ -166,7 +166,17 @@ test.describe('tokens-only sweep (STU-691)', () => {
       for (const theme of THEMES) {
         await setTheme(page, theme)
         const [r, g, b] = channelsOf(await token(page, 'scrim'))
-        expect(await style(overlay, 'background-color')).toBe(`rgba(${r}, ${g}, ${b}, 0.6)`)
+        // Tailwind 4 mixes the opacity in, so the browser reports the same colour as oklab(...): compare with the token
+        // at 60% as the browser reports that.
+        const scrim60 = await page.evaluate((colour) => {
+          const probe = document.body.appendChild(document.createElement('i'))
+          probe.style.backgroundColor = colour
+          const reported = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return reported
+        }, `color-mix(in oklab, rgb(${r} ${g} ${b}) 60%, transparent)`)
+        expect(scrim60, 'the browser mixed it').toMatch(/^oklab\(.* \/ 0\.6\)$/)
+        expect(await style(overlay, 'background-color')).toBe(scrim60)
         await viewportShot(page, `backdrop-${d.name.replace(' ', '-')}-${theme}`)
       }
     })

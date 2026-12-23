@@ -238,7 +238,7 @@ function ForecastPage() {
                         {s.overflow_used > 0 ? ` · ${formatCurrency(s.overflow_used, s.currency)} pulled from overflow` : ''}
                       </p>
                     </div>
-                    <p className="text-sm font-semibold text-warn flex-shrink-0">short {formatCurrency(s.short_amount, s.currency)}</p>
+                    <p className="text-sm font-semibold text-warn shrink-0">short {formatCurrency(s.short_amount, s.currency)}</p>
                   </li>
                 ))}
               </ul>

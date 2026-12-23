@@ -279,7 +279,7 @@ function AccountDetailPage() {
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
         <div className="card p-6" data-testid="account-not-found">
-          <h1 tabIndex={-1} className="text-base font-semibold text-ink focus:outline-none">This account doesn&apos;t exist or isn&apos;t shared with you.</h1>
+          <h1 tabIndex={-1} className="text-base font-semibold text-ink focus:outline-hidden">This account doesn&apos;t exist or isn&apos;t shared with you.</h1>
         </div>
       </div>
     )
@@ -290,7 +290,7 @@ function AccountDetailPage() {
       <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
         <BackLink />
         <div className="card p-6 space-y-3" role="alert" data-testid="account-error">
-          <h1 tabIndex={-1} className="text-sm text-danger focus:outline-none">{apiErrorMessage(accountError) || 'Could not load this account.'}</h1>
+          <h1 tabIndex={-1} className="text-sm text-danger focus:outline-hidden">{apiErrorMessage(accountError) || 'Could not load this account.'}</h1>
           <Button variant="secondary" onClick={() => refetchAccount()}>
             Retry
           </Button>
@@ -319,7 +319,7 @@ function AccountDetailPage() {
         {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
         <div className="flex min-w-0 items-center gap-3" data-account-name-line>
           <AccountMark account={account} />
-          <h1 tabIndex={-1} className="min-w-0 break-words text-2xl font-bold text-ink focus:outline-none" data-testid="account-detail-title">{account.name}</h1>
+          <h1 tabIndex={-1} className="min-w-0 break-words text-2xl font-bold text-ink focus:outline-hidden" data-testid="account-detail-title">{account.name}</h1>
           <AccountNetworkMark account={account} className="ml-auto shrink-0" />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
@@ -368,7 +368,7 @@ function AccountDetailPage() {
 
       <section className="space-y-3" data-testid="account-transactions">
         <div>
-          <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-lg font-semibold text-ink focus:outline-none">Transactions</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-lg font-semibold text-ink focus:outline-hidden">Transactions</h2>
           <p className="text-sm text-muted">On or before today, newest first.</p>
         </div>
 

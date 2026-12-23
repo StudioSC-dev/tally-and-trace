@@ -53,7 +53,7 @@ export function Navigation() {
         <div className="flex justify-between h-16 gap-2">
           {/* Logo + Desktop Nav Links */}
           <div className="flex items-center min-w-0">
-            <div className="flex-shrink-0 flex items-center">
+            <div className="shrink-0 flex items-center">
               <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex items-center gap-2.5 text-ink transition-colors hover:text-body">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-line font-mono text-xs">
                   {symbol}
@@ -100,7 +100,7 @@ export function Navigation() {
             <div className="relative">
               <button
                 onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-none"
+                className="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-hidden"
               >
                 <div className="flex h-8 w-8 items-center justify-center border border-line">
                   <span className="font-mono text-xs text-body">

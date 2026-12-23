@@ -1,7 +1,294 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/*
+  Tailwind 4. Only its theme and its reset sit in cascade layers. The component classes below and the utilities do not:
+  they are weighed against each other by specificity and then by order, as they always were here (a utility beats a
+  one-class component rule, and `.seg.is-selected` or `input.input-field` beats a utility). In layers, every utility
+  would beat every component rule.
+*/
+@layer theme, base;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
 
+/*
+  The utilities' names for the design tokens (docs/design-system.md); the values are the variables below, swapped by
+  `data-theme`. `inline reference`: a utility holds the variable itself, and nothing is written to :root here.
+
+  There is deliberately no `dark:` variant: themes swap token *values*, not class names. Anything that names a palette
+  step (slate-900, blue-500) is drift.
+*/
+@theme inline reference {
+  /* Surfaces: surface is lighter than paper, sunken is darker */
+  --color-paper: rgb(var(--paper));
+  --color-surface: rgb(var(--surface));
+  --color-sunken: rgb(var(--sunken));
+
+  /* Hairlines */
+  --color-line: rgb(var(--line));
+  --color-line-strong: rgb(var(--line-strong));
+
+  /* Text */
+  --color-ink: rgb(var(--ink));
+  --color-body: rgb(var(--body));
+  --color-muted: rgb(var(--muted));
+
+  /* Actions and the band: the spine green */
+  --color-accent: rgb(var(--accent));
+  --color-on-accent: rgb(var(--on-accent));
+  --color-spine: rgb(var(--spine));
+  --color-on-spine: rgb(var(--on-spine));
+  --color-on-spine-muted: rgb(var(--on-spine-muted));
+
+  /* Status: small dots and text, never glowing fills */
+  --color-ok: rgb(var(--ok));
+  --color-warn: rgb(var(--warn));
+  --color-info: rgb(var(--info));
+  --color-danger: rgb(var(--danger));
+
+  /* The dialog backdrop, used with an alpha (`bg-scrim/60`) */
+  --color-scrim: rgb(var(--scrim));
+
+  /* Tag and category swatches (1..8) and spending-chart colours (1..5) */
+  --color-swatch-1: rgb(var(--swatch-1));
+  --color-swatch-2: rgb(var(--swatch-2));
+  --color-swatch-3: rgb(var(--swatch-3));
+  --color-swatch-4: rgb(var(--swatch-4));
+  --color-swatch-5: rgb(var(--swatch-5));
+  --color-swatch-6: rgb(var(--swatch-6));
+  --color-swatch-7: rgb(var(--swatch-7));
+  --color-swatch-8: rgb(var(--swatch-8));
+  --color-chart-1: rgb(var(--chart-1));
+  --color-chart-2: rgb(var(--chart-2));
+  --color-chart-3: rgb(var(--chart-3));
+  --color-chart-4: rgb(var(--chart-4));
+  --color-chart-5: rgb(var(--chart-5));
+
+  /* In px, as the code's own `(min-width: 640px)` queries are: a reader's larger default font must not part the two. */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+
+  /*
+    Columnar pad type scale: IBM Plex Sans runs large, so the base is 15. Line heights sit on a 4px grid so ruled rows
+    keep an even pitch. 12/16 · 14/20 · 15/24 · 18/26 · 21/28 · 24/32 · 32/40.
+  */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+
+  /* Radius encodes level: buttons and chips, panels, dialogs. Rows stay square. */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  /* Tailwind 3's full round; Tailwind 4 writes the largest number a browser can hold. */
+  --radius-full: 9999px;
+
+  /* Dialogs are the only raised layer. */
+  --shadow-dialog: var(--elev-dialog);
+
+  --transition-duration-fast: var(--dur-fast);
+  --transition-duration-base: var(--dur-base);
+  --ease-standard: var(--ease);
+}
+
+/* ── Kept from Tailwind 3 ─────────────────────────────────────────────────── */
+/*
+  What Tailwind 3 did that Tailwind 4 does differently, kept so the upgrade changes nothing a person sees (STU-984).
+  Each rule stands alone: a later ticket can delete one once it has checked the pages it covers.
+*/
+
+@layer base {
+  /* A border with no colour named is a light grey. Tailwind 4 draws it in the text colour. */
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
+
+  /*
+    Fields keep the browser's own fill and corners unless a class says otherwise, and so do the insides of a date
+    field and a select's options. Tailwind 4 clears them all.
+  */
+  input:not([type='button'], [type='reset'], [type='submit']),
+  select,
+  textarea {
+    background-color: revert;
+    border-radius: revert;
+  }
+
+  /* Controls take the page's font and size but not its figure style or slant. Tailwind 4's `font: inherit` takes all. */
+  button,
+  input,
+  select,
+  optgroup,
+  textarea,
+  ::file-selector-button {
+    font-style: revert;
+    font-variant: revert;
+  }
+
+  option {
+    padding: revert;
+  }
+
+  ::-webkit-datetime-edit {
+    display: revert;
+  }
+
+  ::-webkit-datetime-edit,
+  ::-webkit-datetime-edit-fields-wrapper,
+  ::-webkit-datetime-edit-year-field,
+  ::-webkit-datetime-edit-month-field,
+  ::-webkit-datetime-edit-day-field,
+  ::-webkit-datetime-edit-hour-field,
+  ::-webkit-datetime-edit-minute-field,
+  ::-webkit-datetime-edit-meridiem-field {
+    padding: revert;
+  }
+
+  /* A placeholder with no colour named is grey. Tailwind 4 uses the text colour at half strength. */
+  ::placeholder {
+    color: #9ca3af;
+  }
+
+  /* A search field draws as a text field: iOS Safari rounds its own. */
+  [type='search'] {
+    -webkit-appearance: textfield;
+    outline-offset: -2px;
+  }
+
+  /* A button shows the hand, unless it is disabled. */
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: default;
+  }
+}
+
+/* `hover:` also answers a tap on a touch screen. Tailwind 4 limits it to devices that hover. */
+@custom-variant hover (&:hover);
+
+/*
+  A utility declared here is added to the built-in one of the same name, never put in its place, so each of these also
+  has to cancel what the built-in sets.
+*/
+
+/*
+  The dynamic viewport for full-height screens. iOS Safari's dynamic toolbar makes `100vh` resolve to the expanded
+  viewport, so a `100vh` box is taller than what is visible: the bottom clips and the scroll jumps whenever the toolbar
+  collapses. `dvh` tracks the visible box instead. The built-in `100vh` stays before it as the fallback.
+*/
+@utility h-screen {
+  height: 100dvh;
+}
+
+@utility min-h-screen {
+  min-height: 100dvh;
+}
+
+/*
+  `space-*` puts its gap before each child but the first, and wins over the child's own margin. Tailwind 4 puts it after
+  each child but the last, at no specificity, which moves a wrapped line, a hidden child and any child with a margin.
+  The built-in margins are `calc(gap * var(--tw-space-y-reverse))`, so an empty value there cancels both of them.
+*/
+@utility space-y-* {
+  & > * {
+    --tw-space-y-reverse: ;
+  }
+
+  & > :not([hidden]) ~ :not([hidden]) {
+    margin-top: calc(var(--spacing) * --value(number));
+    margin-bottom: 0;
+  }
+}
+
+@utility space-x-* {
+  & > * {
+    --tw-space-x-reverse: ;
+  }
+
+  & > :not([hidden]) ~ :not([hidden]) {
+    margin-left: calc(var(--spacing) * --value(number));
+    margin-right: 0;
+  }
+}
+
+/* `divide-*` draws its rule before each child but the first. Tailwind 4 draws it after each child but the last. */
+@utility divide-y {
+  & > * {
+    border-bottom-width: 0;
+  }
+
+  & > :not([hidden]) ~ :not([hidden]) {
+    border-top-width: 1px;
+    border-bottom-width: 0;
+  }
+}
+
+@utility divide-y-0 {
+  & > :not([hidden]) ~ :not([hidden]) {
+    border-top-width: 0;
+  }
+}
+
+@utility divide-x {
+  & > * {
+    border-right-width: 0;
+  }
+
+  & > :not([hidden]) ~ :not([hidden]) {
+    border-left-width: 1px;
+    border-right-width: 0;
+  }
+}
+
+@utility divide-line {
+  & > :not([hidden]) ~ :not([hidden]) {
+    border-color: rgb(var(--line));
+  }
+}
+
+@utility divide-line/50 {
+  & > :not([hidden]) ~ :not([hidden]) {
+    border-color: rgb(var(--line) / 0.5);
+  }
+}
+
+/* A hidden outline is also transparent. Tailwind 4 only takes its style away. */
+@utility outline-hidden {
+  outline-color: transparent;
+}
+
+/* Colour changes leave the outline alone, so a focus ring appears at once. Tailwind 4 fades its colour in. */
+@utility transition-colors {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+}
+
+@utility transition {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate, filter, backdrop-filter;
+}
+
+/* ── Tokens ───────────────────────────────────────────────────────────────── */
 /*
   Tally & Trace design tokens: Direction B, "Columnar pad" (docs/design-system.md).
 
@@ -57,8 +344,8 @@
 
   /*
     Colour tokens are space-separated RGB channels, not colours, so Tailwind can
-    add an alpha (a `/NN` suffix on a utility): tailwind.config.js wraps them as
-    `rgb(var(--paper) / <alpha-value>)`, and any direct use here or in a
+    add an alpha (a `/NN` suffix on a utility): the theme above wraps them as
+    `rgb(var(--paper))`, and any direct use here or in a
     component must wrap them too: `rgb(var(--paper))`.
 
     Light theme (default): the accountant's green ledger pad. The page is a pale
@@ -272,437 +559,447 @@ body {
 
 /* ── Component Layer ──────────────────────────────────────────────────────── */
 /*
-  Type helpers live in this layer (not as loose CSS) so the component classes
-  below can @apply them — Tailwind only resolves @apply against classes it owns.
+  @apply takes utilities only, so a class that builds on another class here (`.stat-label` on `.label`) shares its rule.
 */
-@layer components {
-  /*
-    Section headings. Bold sans gives these the weight to actually divide a page.
-  */
-  .subhead {
-    font-family: var(--font-sans);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: rgb(var(--ink));
-  }
 
-  /*
-    Labels: field labels, section labels and metadata. Sentence case in the
-    text face, 13px medium, muted. No tracking, no capitals.
-  */
-  .label {
-    display: block;
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    letter-spacing: normal;
-    text-transform: none;
-    color: rgb(var(--muted));
-  }
-
-  /*
-    Tabular figures. Aligning decimal columns is the whole point of a ledger,
-    and proportional digits do not line up.
-  */
-  .tnum {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum';
-  }
-
-  /*
-    The Button component (docs/design-system.md, "Button"). `Button` and
-    `buttonClass` in components/Button.tsx are the only places that set these
-    classes. `.button` is the shared footprint: radius-sm, a 1px border (clear
-    unless the variant colours it, so every variant keeps the same height), the
-    text size and padding. Callers set layout with utilities, which win over
-    this layer. Each variant sets only colour and weight.
-  */
-  .button {
-    @apply focus-ring inline-flex items-center justify-center gap-2 rounded-sm border border-transparent bg-transparent px-4 py-2 text-sm;
-    transition-property: color, background-color, border-color, opacity;
-    transition-duration: var(--dur-fast);
-    transition-timing-function: var(--ease);
-  }
-
-  .button:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  /* Primary: the spine fill with leaf text, 600. Hover drops the fill and keeps the outline, so the footprint holds. */
-  .button-primary {
-    border-color: rgb(var(--accent));
-    background-color: rgb(var(--accent));
-    color: rgb(var(--on-accent));
-    font-weight: 600;
-  }
-
-  .button-primary:hover:not(:disabled) {
-    background-color: transparent;
-    color: rgb(var(--accent));
-  }
-
-  /* Secondary: transparent, a line-strong outline, ink text. */
-  .button-secondary {
-    border-color: rgb(var(--line-strong));
-    color: rgb(var(--ink));
-  }
-
-  .button-secondary:hover:not(:disabled) {
-    border-color: rgb(var(--ink));
-    background-color: rgb(var(--sunken));
-  }
-
-  /* Quiet: text only. */
-  .button-quiet {
-    color: rgb(var(--ink));
-  }
-
-  .button-quiet:hover:not(:disabled) {
-    background-color: rgb(var(--sunken));
-  }
-
-  /* Danger: the red-pencil outline and text. */
-  .button-danger {
-    border-color: rgb(var(--danger));
-    color: rgb(var(--danger));
-  }
-
-  .button-danger:hover:not(:disabled) {
-    background-color: rgb(var(--danger));
-    color: rgb(var(--paper));
-  }
-
-  /*
-    The page (docs/design-system.md, "Page"): every route's one container. The
-    max width is --page-max, the gutter is 12px on a phone and 24px from sm,
-    and top-level sections sit 32px apart. PageHeader is its first block: the
-    title on a 44px line, the page's controls grouped on the right; when they
-    wrap under the title they sit one section gap down.
-  */
-  .page {
-    @apply mx-auto w-full space-y-8 px-3 py-6 sm:px-6;
-    max-width: var(--page-max);
-  }
-
-  .page-header {
-    @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-8;
-  }
-
-  .page-title {
-    @apply flex min-h-11 min-w-0 items-center;
-  }
-
-  .page-actions {
-    @apply flex flex-wrap items-center gap-2 sm:gap-3;
-  }
-
-  /*
-    Panels separate by tone and hairline, not by shadow: --surface is lighter
-    than --paper, so a border is enough. radius-md and no shadow. A panel does
-    not move or change on hover: motion answers an action.
-  */
-  .card {
-    @apply rounded-md border border-line bg-surface;
-  }
-
-  .stat-card {
-    @apply rounded-md border border-line bg-surface p-4 sm:p-6;
-  }
-
-  .stat-value {
-    @apply tnum font-serif text-2xl text-ink sm:text-3xl;
-  }
-
-  .stat-label {
-    @apply label;
-  }
-
-  /*
-    Underline-only fields. A boxed input on a textured page reads as a second
-    card; a rule under the text reads as a form on paper.
-  */
-  .input-field,
-  .select-field {
-    @apply block w-full border-b border-line bg-transparent px-0 py-2 text-ink transition-colors placeholder:text-muted focus:border-ink;
-  }
-
-  /*
-    Browsers give <input>, <select> and <input type="date"> different intrinsic
-    padding, line-height and box heights. Left alone, a cost field sits on a
-    different baseline from the currency select beside it and the underlines
-    land at different heights — which is exactly what a two-column form makes
-    obvious. Normalise the control box so every field in a row agrees.
-
-    Element selectors, not the class: textarea shares .input-field and must keep
-    its auto height (it is sized by `rows`).
-  */
-  input.input-field,
-  select.select-field {
-    height: 2.5rem;
-    line-height: 1.5;
-  }
-
-  /* Room for the native chevron so long option labels do not run under it. */
-  .select-field {
-    @apply pr-6;
-  }
-
-  /*
-    The select itself is transparent like every other field, so the dropdown
-    popup needs its surface named explicitly — otherwise the options inherit
-    the page and render ink-on-ink in dark.
-  */
-  .select-field option {
-    background-color: rgb(var(--surface));
-    color: rgb(var(--ink));
-  }
-
-  /*
-    Chrome renders the date picker indicator as a dark glyph. `color-scheme` on
-    :root already flips it in dark, but the light-theme default sits too heavy
-    against a hairline field.
-  */
-  .input-field::-webkit-calendar-picker-indicator {
-    opacity: 0.55;
-    cursor: pointer;
-  }
-
-  .input-field::-webkit-calendar-picker-indicator:hover {
-    opacity: 1;
-  }
-
-  /*
-    A count or status is plain text: tabular figures, no fill, no tracking.
-    Pair `.badge` with a dot for a status:
-      <span class="badge"><span class="dot-ok" />Reconciled</span>
-  */
-  .badge {
-    @apply inline-flex items-center gap-2 whitespace-nowrap text-xs text-muted tabular-nums;
-  }
-
-  .dot-ok,
-  .dot-warn,
-  .dot-info,
-  .dot-danger {
-    @apply h-1.5 w-1.5 shrink-0 rounded-full;
-  }
-
-  .dot-ok {
-    @apply bg-ok;
-  }
-  .dot-warn {
-    @apply bg-warn;
-  }
-  .dot-info {
-    @apply bg-info;
-  }
-  .dot-danger {
-    @apply bg-danger;
-  }
-
-  /* What an amount means decides its colour; call sites pick one through utils/amount.ts. */
-  .amount-out {
-    @apply text-ink;
-  }
-  .amount-in {
-    @apply text-ok;
-  }
-  .amount-negative {
-    @apply text-danger;
-  }
-
-  /*
-    StatusText (components/StatusText.tsx): a state as a dot and a word, 13px 500
-    in the status colour, no fill. The dot takes the word's colour.
-  */
-  .status-text {
-    display: inline-flex;
-    flex-shrink: 0; /* a status word is never squeezed or cut, even as a flex item */
-    align-items: center;
-    gap: 0.375rem;
-    white-space: nowrap;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    background-color: transparent;
-  }
-
-  /* Kept as class names so the sweep can migrate call sites incrementally. */
-  .badge-success {
-    @apply badge text-ok;
-  }
-  .badge-warning {
-    @apply badge text-warn;
-  }
-  .badge-danger {
-    @apply badge text-danger;
-  }
-  .badge-info {
-    @apply badge text-info;
-  }
-
-  .loading-spinner {
-    @apply h-8 w-8 animate-spin rounded-full border-2 border-line border-t-ink;
-  }
-
-  /*
-    Keyboard focus: a 2px accent outline, offset from the control. Only on
-    :focus-visible, so a mouse click leaves no ring. The base rule at the end of
-    this file gives every control the same ring; this class keeps it on the
-    shared components that name it.
-  */
-  .focus-ring {
-    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
-  }
-
-  /*
-    A row that opens its record (Row's `onOpen`): the title is the one control
-    that opens it, and its hit area stretches over the row, so a click anywhere
-    else on the row opens the record too. The row's own controls sit above that
-    area (positioned, later in the row), so each one does only its own job.
-    Nothing is drawn: the area is empty and clear.
-  */
-  .row-open::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-  }
-
-  :where(.row-opener) :where(button, a, input, select, textarea, summary):not(.row-open) {
-    position: relative;
-  }
-
-  /*
-    The tag line is positioned too (its ruler measures inside it), which would lift
-    its chips above the area: it lets the pointer through, and only its "+N" takes it.
-  */
-  :where(.row-opener) .row-tags {
-    pointer-events: none;
-  }
-
-  :where(.row-opener) .row-tags :where(button) {
-    pointer-events: auto;
-  }
-
-  /*
-    A figure with hover text (`title`, DueRowAmount) is lifted above the area
-    too, so the pointer reaches it and the browser shows its text; a click on it
-    calls the row's opener itself. Tab reaches it, and keyboard focus shows the
-    same text under it, since a browser shows `title` only on hover.
-  */
-  .row-tip {
-    position: relative;
-  }
-
-  .row-tip:focus-visible::after {
-    content: attr(title);
-    @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
-  }
-
-  /*
-    The selection rule (docs/design-system.md, "Selection rule"): selection is
-    not an action, so a selected tab or segment is never filled like the primary
-    button. Selected is a leaf background, ink 600 and a 2px spine rule
-    underneath, square. Unselected is quiet: transparent, body text, 500. The
-    rule moves under the new choice at dur-fast. Keyed on a class that
-    `SegmentedControl` and `Tabs` (and `selectionClass`) set, never on an ARIA
-    attribute.
-  */
-  .seg {
-    background-color: transparent;
-    color: rgb(var(--body));
-    font-weight: 500;
-    border-radius: 0;
-    transition-property: color, background-color, box-shadow;
-    transition-duration: var(--dur-fast);
-    transition-timing-function: var(--ease);
-  }
-
-  .seg:hover {
-    color: rgb(var(--ink));
-  }
-
-  .seg.is-selected {
-    background-color: rgb(var(--surface));
-    color: rgb(var(--ink));
-    font-weight: 600;
-    box-shadow: inset 0 -2px 0 rgb(var(--accent));
-    border-radius: 0;
-  }
-
-  /*
-    The account dropdown's active option (the one Enter picks, STU-818): an
-    accent outline inside the row, so a selected row keeps its leaf and spine.
-  */
-  .account-option.is-active {
-    outline: 2px solid rgb(var(--accent));
-    outline-offset: -2px;
-  }
-
-  /*
-    A colour swatch (the Settings colour pickers) keeps its own fill, so its
-    selection is a ring in the ink token rather than the leaf and spine.
-  */
-  .swatch {
-    @apply h-7 w-7 rounded-full border-2 border-transparent;
-    transition-property: border-color;
-    transition-duration: var(--dur-fast);
-    transition-timing-function: var(--ease);
-  }
-
-  .swatch.is-selected {
-    border-color: rgb(var(--ink));
-  }
-
-  /*
-    Account marks (STU-815): a bank's logo on its white tile, or the cash icon on the cash tile,
-    beside an account's name. A tile has a fixed size and one rule; a logo is contained in it with
-    its shape kept. `card` (72 by 28) sits on account cards and headers; `meta` (44 by 16) fits a
-    16px meta line, so a row or tile never grows. The cash icon keeps its 20px and is centred: on a
-    `meta` tile its blank edges pass the tile's, never its glyph.
-  */
-  .account-mark {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid rgb(var(--line));
-    border-radius: var(--radius-sm);
-    vertical-align: top;
-  }
-
-  .account-mark-card {
-    width: 4.5rem;
-    height: 1.75rem;
-    padding: 0.125rem 0.3125rem;
-  }
-
-  .account-mark-meta {
-    width: 2.75rem;
-    height: 1rem;
-    padding: 0 0.125rem;
-  }
-
-  .account-mark-bank {
-    background-color: rgb(var(--logo-tile));
-  }
-
-  .account-mark-cash {
-    background-color: rgb(var(--cash-tile));
-    color: rgb(var(--accent));
-  }
-
-  .account-mark img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
+/*
+  Section headings. Bold sans gives these the weight to actually divide a page.
+*/
+.subhead {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: rgb(var(--ink));
 }
 
 /*
+  Labels: field labels, section labels and metadata. Sentence case in the
+  text face, 13px medium, muted. No tracking, no capitals.
+*/
+.label,
+.stat-label {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  color: rgb(var(--muted));
+}
+
+/*
+  Tabular figures. Aligning decimal columns is the whole point of a ledger,
+  and proportional digits do not line up.
+*/
+.tnum,
+.stat-value {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/*
+  The Button component (docs/design-system.md, "Button"). `Button` and
+  `buttonClass` in components/Button.tsx are the only places that set these
+  classes. `.button` is the shared footprint: radius-sm, a 1px border (clear
+  unless the variant colours it, so every variant keeps the same height), the
+  text size and padding. Callers set layout with utilities, which win over
+  this layer. Each variant sets only colour and weight.
+*/
+.button {
+  @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent bg-transparent px-4 py-2 text-sm;
+  transition-property: color, background-color, border-color, opacity;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Primary: the spine fill with leaf text, 600. Hover drops the fill and keeps the outline, so the footprint holds. */
+.button-primary {
+  border-color: rgb(var(--accent));
+  background-color: rgb(var(--accent));
+  color: rgb(var(--on-accent));
+  font-weight: 600;
+}
+
+.button-primary:hover:not(:disabled) {
+  background-color: transparent;
+  color: rgb(var(--accent));
+}
+
+/* Secondary: transparent, a line-strong outline, ink text. */
+.button-secondary {
+  border-color: rgb(var(--line-strong));
+  color: rgb(var(--ink));
+}
+
+.button-secondary:hover:not(:disabled) {
+  border-color: rgb(var(--ink));
+  background-color: rgb(var(--sunken));
+}
+
+/* Quiet: text only. */
+.button-quiet {
+  color: rgb(var(--ink));
+}
+
+.button-quiet:hover:not(:disabled) {
+  background-color: rgb(var(--sunken));
+}
+
+/* Danger: the red-pencil outline and text. */
+.button-danger {
+  border-color: rgb(var(--danger));
+  color: rgb(var(--danger));
+}
+
+.button-danger:hover:not(:disabled) {
+  background-color: rgb(var(--danger));
+  color: rgb(var(--paper));
+}
+
+/*
+  The page (docs/design-system.md, "Page"): every route's one container. The
+  max width is --page-max, the gutter is 12px on a phone and 24px from sm,
+  and top-level sections sit 32px apart. PageHeader is its first block: the
+  title on a 44px line, the page's controls grouped on the right; when they
+  wrap under the title they sit one section gap down.
+*/
+.page {
+  @apply mx-auto w-full space-y-8 px-3 py-6 sm:px-6;
+  max-width: var(--page-max);
+}
+
+.page-header {
+  @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-8;
+}
+
+.page-title {
+  @apply flex min-h-11 min-w-0 items-center;
+}
+
+.page-actions {
+  @apply flex flex-wrap items-center gap-2 sm:gap-3;
+}
+
+/*
+  Panels separate by tone and hairline, not by shadow: --surface is lighter
+  than --paper, so a border is enough. radius-md and no shadow. A panel does
+  not move or change on hover: motion answers an action.
+*/
+.card {
+  @apply rounded-md border border-line bg-surface;
+}
+
+.stat-card {
+  @apply rounded-md border border-line bg-surface p-4 sm:p-6;
+}
+
+.stat-value {
+  @apply font-serif text-2xl text-ink sm:text-3xl;
+  /* As `.font-serif` below sets them: @apply takes the utility's own declaration only. */
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+/*
+  Underline-only fields. A boxed input on a textured page reads as a second
+  card; a rule under the text reads as a form on paper.
+*/
+.input-field,
+.select-field {
+  @apply block w-full border-b border-line bg-transparent px-0 py-2 text-ink transition-colors placeholder:text-muted focus:border-ink;
+}
+
+/*
+  Browsers give <input>, <select> and <input type="date"> different intrinsic
+  padding, line-height and box heights. Left alone, a cost field sits on a
+  different baseline from the currency select beside it and the underlines
+  land at different heights — which is exactly what a two-column form makes
+  obvious. Normalise the control box so every field in a row agrees.
+
+  Element selectors, not the class: textarea shares .input-field and must keep
+  its auto height (it is sized by `rows`).
+*/
+input.input-field,
+select.select-field {
+  height: 2.5rem;
+  line-height: 1.5;
+}
+
+/* Room for the native chevron so long option labels do not run under it. */
+.select-field {
+  @apply pr-6;
+}
+
+/*
+  The select itself is transparent like every other field, so the dropdown
+  popup needs its surface named explicitly — otherwise the options inherit
+  the page and render ink-on-ink in dark.
+*/
+.select-field option {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--ink));
+}
+
+/*
+  Chrome renders the date picker indicator as a dark glyph. `color-scheme` on
+  :root already flips it in dark, but the light-theme default sits too heavy
+  against a hairline field.
+*/
+.input-field::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.input-field::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+/*
+  A count or status is plain text: tabular figures, no fill, no tracking.
+  Pair `.badge` with a dot for a status:
+    <span class="badge"><span class="dot-ok" />Reconciled</span>
+*/
+.badge,
+.badge-success,
+.badge-warning,
+.badge-danger,
+.badge-info {
+  @apply inline-flex items-center gap-2 whitespace-nowrap text-xs text-muted tabular-nums;
+}
+
+.dot-ok,
+.dot-warn,
+.dot-info,
+.dot-danger {
+  @apply h-1.5 w-1.5 shrink-0 rounded-full;
+}
+
+.dot-ok {
+  @apply bg-ok;
+}
+.dot-warn {
+  @apply bg-warn;
+}
+.dot-info {
+  @apply bg-info;
+}
+.dot-danger {
+  @apply bg-danger;
+}
+
+/* What an amount means decides its colour; call sites pick one through utils/amount.ts. */
+.amount-out {
+  @apply text-ink;
+}
+.amount-in {
+  @apply text-ok;
+}
+.amount-negative {
+  @apply text-danger;
+}
+
+/*
+  StatusText (components/StatusText.tsx): a state as a dot and a word, 13px 500
+  in the status colour, no fill. The dot takes the word's colour.
+*/
+.status-text {
+  display: inline-flex;
+  flex-shrink: 0; /* a status word is never squeezed or cut, even as a flex item */
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  background-color: transparent;
+}
+
+/* Kept as class names so the sweep can migrate call sites incrementally. */
+.badge-success {
+  @apply text-ok;
+}
+.badge-warning {
+  @apply text-warn;
+}
+.badge-danger {
+  @apply text-danger;
+}
+.badge-info {
+  @apply text-info;
+}
+
+.loading-spinner {
+  @apply h-8 w-8 animate-spin rounded-full border-2 border-line border-t-ink;
+}
+
+/*
+  Keyboard focus: a 2px accent outline, offset from the control. Only on
+  :focus-visible, so a mouse click leaves no ring. The base rule at the end of
+  this file gives every control the same ring; this class keeps it on the
+  shared components that name it.
+*/
+.focus-ring:focus-visible,
+.button:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/*
+  A row that opens its record (Row's `onOpen`): the title is the one control
+  that opens it, and its hit area stretches over the row, so a click anywhere
+  else on the row opens the record too. The row's own controls sit above that
+  area (positioned, later in the row), so each one does only its own job.
+  Nothing is drawn: the area is empty and clear.
+*/
+.row-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+:where(.row-opener) :where(button, a, input, select, textarea, summary):not(.row-open) {
+  position: relative;
+}
+
+/*
+  The tag line is positioned too (its ruler measures inside it), which would lift
+  its chips above the area: it lets the pointer through, and only its "+N" takes it.
+*/
+:where(.row-opener) .row-tags {
+  pointer-events: none;
+}
+
+:where(.row-opener) .row-tags :where(button) {
+  pointer-events: auto;
+}
+
+/*
+  A figure with hover text (`title`, DueRowAmount) is lifted above the area
+  too, so the pointer reaches it and the browser shows its text; a click on it
+  calls the row's opener itself. Tab reaches it, and keyboard focus shows the
+  same text under it, since a browser shows `title` only on hover.
+*/
+.row-tip {
+  position: relative;
+}
+
+.row-tip:focus-visible::after {
+  content: attr(title);
+  @apply absolute right-0 top-full z-10 mt-2 w-max max-w-xs whitespace-normal bg-ink px-2 py-1 text-left text-xs font-normal text-paper;
+}
+
+/*
+  The selection rule (docs/design-system.md, "Selection rule"): selection is
+  not an action, so a selected tab or segment is never filled like the primary
+  button. Selected is a leaf background, ink 600 and a 2px spine rule
+  underneath, square. Unselected is quiet: transparent, body text, 500. The
+  rule moves under the new choice at dur-fast. Keyed on a class that
+  `SegmentedControl` and `Tabs` (and `selectionClass`) set, never on an ARIA
+  attribute.
+*/
+.seg {
+  background-color: transparent;
+  color: rgb(var(--body));
+  font-weight: 500;
+  border-radius: 0;
+  transition-property: color, background-color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease);
+}
+
+.seg:hover {
+  color: rgb(var(--ink));
+}
+
+.seg.is-selected {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--ink));
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 rgb(var(--accent));
+  border-radius: 0;
+}
+
+/*
+  The account dropdown's active option (the one Enter picks, STU-818): an
+  accent outline inside the row, so a selected row keeps its leaf and spine.
+*/
+.account-option.is-active {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -2px;
+}
+
+/*
+  A colour swatch (the Settings colour pickers) keeps its own fill, so its
+  selection is a ring in the ink token rather than the leaf and spine.
+*/
+.swatch {
+  @apply h-7 w-7 rounded-full border-2 border-transparent;
+  transition-property: border-color;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease);
+}
+
+.swatch.is-selected {
+  border-color: rgb(var(--ink));
+}
+
+/*
+  Account marks (STU-815): a bank's logo on its white tile, or the cash icon on the cash tile,
+  beside an account's name. A tile has a fixed size and one rule; a logo is contained in it with
+  its shape kept. `card` (72 by 28) sits on account cards and headers; `meta` (44 by 16) fits a
+  16px meta line, so a row or tile never grows. The cash icon keeps its 20px and is centred: on a
+  `meta` tile its blank edges pass the tile's, never its glyph.
+*/
+.account-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(var(--line));
+  border-radius: var(--radius-sm);
+  vertical-align: top;
+}
+
+.account-mark-card {
+  width: 4.5rem;
+  height: 1.75rem;
+  padding: 0.125rem 0.3125rem;
+}
+
+.account-mark-meta {
+  width: 2.75rem;
+  height: 1rem;
+  padding: 0 0.125rem;
+}
+
+.account-mark-bank {
+  background-color: rgb(var(--logo-tile));
+}
+
+.account-mark-cash {
+  background-color: rgb(var(--cash-tile));
+  color: rgb(var(--accent));
+}
+
+.account-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ── Utilities ────────────────────────────────────────────────────────────── */
+/* After the component classes, so a caller's utility wins over them, and before everything that must win over utilities. */
+@source '../../index.html';
+@tailwind utilities source('..');
+
+/*
   Display headings keep weight 400 and get tighter tracking for presence instead
-  of more weight. Outside @layer so it wins over the font-serif utility.
+  of more weight. After the utilities so it wins over the font-serif utility.
 */
 .font-serif {
   font-weight: 400;

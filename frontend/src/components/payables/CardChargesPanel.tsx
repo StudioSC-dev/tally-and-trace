@@ -122,7 +122,7 @@ export function CardChargesPanel({ cards }: Props) {
                             {dayText(charge)} · Shared item
                           </p>
                         </div>
-                        {charge.overdue && <StatusText tone="danger" className="flex-shrink-0" data-testid="card-charge-overdue">Overdue</StatusText>}
+                        {charge.overdue && <StatusText tone="danger" className="shrink-0" data-testid="card-charge-overdue">Overdue</StatusText>}
                       </li>
                     )
                   }
@@ -148,7 +148,7 @@ export function CardChargesPanel({ cards }: Props) {
                         </p>
                         {check && <CreditCheckBadge check={check} />}
                       </div>
-                      <div className="text-right space-y-1 flex-shrink-0">
+                      <div className="text-right space-y-1 shrink-0">
                         <p className="text-sm font-semibold text-ink" data-testid="card-charge-amount" title={estimateTitle(charge)}>
                           {estimateText(charge.amount, charge.currency, charge)}
                         </p>
