@@ -1034,6 +1034,8 @@ test.describe('a session change in another tab ends this tab\'s visit', () => {
     await go(tabs.other, '/accounts')
     await expect(tabs.other.getByText(THEIRS).first()).toBeVisible()
     await page.reload()
+    // Sign-in sends a signed-in tab home. React 19 does it a moment after drawing sign-in, not in the same step (STU-984).
+    await expect(page).toHaveURL(/:\d+\/$/)
     await go(page, '/accounts')
     await expect(page.getByText(THEIRS).first()).toBeVisible({ timeout: READY_MS })
     await expect(page.getByText(MINE)).toHaveCount(0)

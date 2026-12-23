@@ -9,7 +9,7 @@ export function CustomColourInput({ value, onChange }: { value: string; onChange
   return (
     <span
       data-testid="custom-swatch"
-      className="relative inline-block h-7 w-10 border border-line-strong focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink"
+      className="relative inline-block h-7 w-10 border border-line-strong"
       style={{ backgroundColor: swatchOf(value) === null ? value : 'transparent' }}
     >
       <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Custom colour" />

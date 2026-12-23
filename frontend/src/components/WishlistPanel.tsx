@@ -393,7 +393,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                       <span className="font-medium text-ink truncate block">{p.name}</span>
                       {accountName(p.account_id) && <span className="text-xs text-muted">{accountName(p.account_id)}</span>}
                     </div>
-                    <p className="text-sm font-semibold text-ink text-right flex-shrink-0">
+                    <p className="text-sm font-semibold text-ink text-right shrink-0">
                       {installmentLine(p.monthly_amount, p.currency as CurrencyCode, p.installment_months)}
                     </p>
                   </li>
@@ -693,7 +693,7 @@ function WishlistCard({ item, accountName, error, onCreateAllocationFromItem, on
             </div>
           )}
         </div>
-        <div className="text-right flex-shrink-0">
+        <div className="text-right shrink-0">
           <p className="text-lg font-bold text-ink">{formatCurrency(item.estimated_cost, currency)}</p>
           <div className="mt-2 flex items-center justify-end gap-1">
             <Button variant="quiet" onClick={() => onTogglePurchased(item)} title={item.is_purchased ? 'Mark as not purchased' : 'Mark as purchased'} aria-label={item.is_purchased ? 'Mark as not purchased' : 'Mark as purchased'} className={ICON_ACTION}>

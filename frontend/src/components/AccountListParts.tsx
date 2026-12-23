@@ -89,7 +89,7 @@ export function AccountSheet({
   footer,
   children,
 }: {
-  sheetRef: RefObject<HTMLDivElement>
+  sheetRef: RefObject<HTMLDivElement | null>
   sheetId: string
   titleId: string
   label: string

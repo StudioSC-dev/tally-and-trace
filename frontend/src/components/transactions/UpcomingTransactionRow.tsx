@@ -51,7 +51,7 @@ export function UpcomingTransactionRow({ transaction: txn, localDay, onOpen, acc
             <StatusText tone={STATUS_TONES[status]} data-testid="upcoming-status">{STATUS_LABELS[status]}</StatusText>
           </p>
         </div>
-        <div className="flex-shrink-0 text-right">
+        <div className="shrink-0 text-right">
           <p className="text-sm font-semibold text-ink">{formatCurrency(shown.amount, shown.currency)}</p>
         </div>
       </button>

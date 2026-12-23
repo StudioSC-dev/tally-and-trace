@@ -986,7 +986,7 @@ export function DueAndOverdueSection({
             )}
           </p>
         </div>
-        <div className="flex-shrink-0 space-y-1 text-right">
+        <div className="shrink-0 space-y-1 text-right">
           <p className="text-sm font-semibold text-ink">{formatCurrency(shown.amount, shown.currency)}</p>
           {row.action && (
             <Button
@@ -1028,7 +1028,7 @@ export function DueAndOverdueSection({
             {accountName && ` · ${accountName}`} · <span data-testid="due-logged">{row.logged}</span>
           </p>
         </div>
-        <div className="flex-shrink-0 space-y-1 text-right">
+        <div className="shrink-0 space-y-1 text-right">
           <p className="text-sm font-semibold text-ink">{formatCurrency(shown.amount, shown.currency)}</p>
           {row.action && (
             <Button variant="secondary" onClick={() => onPost(txn)} disabled={listsFetching || pendingTransactions.has(txn.id)} className={WAS_FILLED_ROW_ACTION} data-testid="due-mark-posted">
@@ -1052,7 +1052,7 @@ export function DueAndOverdueSection({
         <p className="text-sm font-medium text-ink">{row.name}</p>
         <p className="text-xs text-muted">{formatEntryDate(row.date)} · {row.accountName ? `${row.accountName} · ` : ''}Shared item</p>
       </div>
-      {row.overdue && <StatusText tone="danger" className="flex-shrink-0" data-testid="due-overdue">Overdue</StatusText>}
+      {row.overdue && <StatusText tone="danger" className="shrink-0" data-testid="due-overdue">Overdue</StatusText>}
     </li>
   )
 
@@ -1076,7 +1076,7 @@ export function DueAndOverdueSection({
           </p>
         )}
       </div>
-      <div className="flex flex-shrink-0 flex-wrap justify-end gap-2">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2">
         {row.review && (
           <Button variant="secondary" onClick={() => review(row.entryId, row.name)} className={ROW_ACTION} data-testid="due-review">
             Review
@@ -1113,7 +1113,7 @@ export function DueAndOverdueSection({
         </p>
         {credit && <CreditCheckBadge check={credit} />}
       </div>
-      <div className="flex-shrink-0 space-y-1 text-right">
+      <div className="shrink-0 space-y-1 text-right">
         {row.currency !== null && (row.amount !== null || row.estimate.unconverted) && (
           <DueRowAmount tip={estimateTitle(row.estimate)} onOpen={openEntry(row)}>
             {estimateText(row.amount, row.currency, row.estimate)}
@@ -1178,7 +1178,7 @@ export function DueAndOverdueSection({
           {shown.note && <p className="text-xs text-warn" data-testid="due-unposted-note">{shown.note}</p>}
           {shown.guidance && <p className="text-xs text-warn" data-testid="due-unposted-guidance">{shown.guidance}</p>}
         </div>
-        <div className="flex-shrink-0 space-y-1 text-right">
+        <div className="shrink-0 space-y-1 text-right">
           {!shown.unpostedOnly && (
             <DueRowAmount tip={row.incomplete ? 'may be low: some foreign charges have no exchange rate' : undefined} onOpen={opener}>
               {formatCurrency(row.amount, row.currency)}
@@ -1267,7 +1267,7 @@ export function DueAndOverdueSection({
             </p>
           )}
         </div>
-        <div className="flex-shrink-0 space-y-1 text-right">
+        <div className="shrink-0 space-y-1 text-right">
           <p className="text-sm font-semibold text-ink" data-testid="due-amount">
             {formatCurrency(plan.amount, plan.currency as CurrencyCode)}
           </p>

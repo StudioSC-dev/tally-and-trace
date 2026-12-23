@@ -34,8 +34,35 @@
         }
       })();
     </script>
+
+    <!--
+      The stylesheet needs three CSS features: colour mixing, registered custom properties and cascade layers. All three
+      are in Safari from 16.4, Chrome from 111 and Firefox from 128. A browser without one of them shows the message at
+      the top of the body, and the app does not start; in any other it stays hidden and src/oldBrowser.ts removes it.
+      Only old syntax here: an old browser runs it.
+    -->
+    <script>
+      (function () {
+        var css = window.CSS;
+        var current =
+          css &&
+          css.supports &&
+          css.supports('color', 'color-mix(in oklab, red, blue)') &&
+          window.CSSPropertyRule &&
+          window.CSSLayerBlockRule;
+        if (!current) document.documentElement.setAttribute('data-old-browser', '');
+      })();
+    </script>
+    <style>
+      #old-browser { display: none; }
+      [data-old-browser] #old-browser { display: block; max-width: 420px; margin: 0 auto; padding: 64px 24px; font-family: sans-serif; }
+    </style>
   </head>
   <body>
+    <div id="old-browser">
+      <h1>Your browser is too old</h1>
+      <p>Tally &amp; Trace needs a newer browser. Update this one, or open the page in a current version of Safari, Chrome, Edge or Firefox.</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

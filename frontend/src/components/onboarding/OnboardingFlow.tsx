@@ -504,7 +504,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
           {/* Step content — the only part that scrolls when space is short */}
           <div
             ref={bodyRef}
-            className="mb-4 min-h-0 overflow-y-auto overscroll-contain focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            className="mb-4 min-h-0 overflow-y-auto overscroll-contain focus:outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink"
             data-onboarding-scroll
             {...(bodyScrollable
               ? { tabIndex: 0, role: 'region', 'aria-labelledby': titleId }

@@ -498,7 +498,7 @@ export function TransactionsPage() {
   const periodSwitch = (
     <SegmentedControl
       // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
-      className={`flex shrink-0 bg-sunken sm:p-1${periodSwitchInTopRow ? ' mr-auto' : ''}`}
+      className={`flex shrink-0 bg-sunken sm:p-1 ${periodSwitchInTopRow ? 'mr-auto' : ''}`}
       aria-label="Period"
       data-testid="transactions-period"
       options={[
@@ -642,7 +642,7 @@ export function TransactionsPage() {
   const shown = loaded?.key === requestKey ? loaded.page : recall<ListPage>(listKey)
   const transactions = useMemo(() => shown?.items ?? [], [shown])
   // The count belongs to the filters, not the page, so the pager stays while another page loads.
-  const knownTotal = useRef<{ filterKey: string; total: number }>()
+  const knownTotal = useRef<{ filterKey: string; total: number } | undefined>(undefined)
   if (shown) knownTotal.current = { filterKey, total: shown.total }
   const totalTransactions = shown?.total ?? (knownTotal.current?.filterKey === filterKey ? knownTotal.current.total : 0)
   // The outbox drain the rows on screen were loaded under: a save finished since then still shows as "Saving…".

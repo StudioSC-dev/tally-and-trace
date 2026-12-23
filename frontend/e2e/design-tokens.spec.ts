@@ -6,8 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import loadConfig from 'tailwindcss/loadConfig.js'
-import resolveConfig from 'tailwindcss/resolveConfig.js'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT_IDS, transactionsFor } from './support/fixtures/household'
@@ -328,28 +326,23 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(await style(body, 'font-size'), 'body font-size').toBe('15px')
     expect.soft(await style(body, 'line-height'), 'body line-height').toBe('24px')
 
+    // As the build writes them: 100ms and 160ms, and rgb(12 19 15 / .45) as a hex colour.
     const tokens: Record<string, string> = {
       'radius-sm': '4px',
       'radius-md': '6px',
       'radius-lg': '12px',
-      'elev-dialog': '0 20px 40px -18px rgb(12 19 15 / .45)',
-      'dur-fast': '100ms',
-      'dur-base': '160ms',
+      'elev-dialog': '0 20px 40px -18px #0c130f73',
+      'dur-fast': '.1s',
+      'dur-base': '.16s',
       ease: 'cubic-bezier(.3,0,.2,1)',
     }
     for (const [name, value] of Object.entries(tokens)) {
       expect.soft(squash(await token(page, name)), `--${name}`).toBe(value)
     }
 
-    const config = resolveConfig(loadConfig(path.join(FRONTEND, 'tailwind.config.js')))
-    const theme = config.theme as unknown as {
-      fontSize: Record<string, [string, { lineHeight: string }]>
-      colors: Record<string, unknown>
-      borderRadius: Record<string, string>
-      boxShadow: Record<string, string>
-      transitionDuration: Record<string, string>
-      transitionTimingFunction: Record<string, string>
-    }
+    // The utilities' names and values: the `@theme` block of index.css.
+    const block = /@theme inline reference \{([\s\S]*?)\n\}/.exec(readRepo('frontend/src/assets/index.css'))?.[1] ?? ''
+    const theme = Object.fromEntries([...block.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2]]))
     const px = (rem: string): number => parseFloat(rem) * 16
     const scale: Record<string, [number, number]> = {
       xs: [12, 16],
@@ -361,17 +354,16 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       '3xl': [32, 40],
     }
     for (const [step, [size, lineHeight]] of Object.entries(scale)) {
-      const [s, opts] = theme.fontSize[step] ?? ['', { lineHeight: '' }]
-      expect.soft([px(s), px(opts.lineHeight)], `text-${step} is ${size} / ${lineHeight}`).toEqual([size, lineHeight])
+      expect.soft([px(theme[`text-${step}`]), px(theme[`text-${step}--line-height`])], `text-${step} is ${size} / ${lineHeight}`).toEqual([size, lineHeight])
     }
     for (const color of ['accent', 'on-accent', 'spine', 'on-spine', 'on-spine-muted', 'scrim']) {
-      expect.soft(theme.colors[color], `colour ${color}`).toBe(`rgb(var(--${color}) / <alpha-value>)`)
+      expect.soft(theme[`color-${color}`], `colour ${color}`).toBe(`rgb(var(--${color}))`)
     }
-    for (const r of ['sm', 'md', 'lg']) expect.soft(theme.borderRadius[r], `rounded-${r}`).toBe(`var(--radius-${r})`)
-    expect.soft(theme.boxShadow.dialog, 'shadow-dialog').toBe('var(--elev-dialog)')
-    expect.soft(theme.transitionDuration.fast, 'duration-fast').toBe('var(--dur-fast)')
-    expect.soft(theme.transitionDuration.base, 'duration-base').toBe('var(--dur-base)')
-    expect.soft(theme.transitionTimingFunction.standard, 'ease-standard').toBe('var(--ease)')
+    for (const r of ['sm', 'md', 'lg']) expect.soft(theme[`radius-${r}`], `rounded-${r}`).toBe(`var(--radius-${r})`)
+    expect.soft(theme['shadow-dialog'], 'shadow-dialog').toBe('var(--elev-dialog)')
+    expect.soft(theme['transition-duration-fast'], 'duration-fast').toBe('var(--dur-fast)')
+    expect.soft(theme['transition-duration-base'], 'duration-base').toBe('var(--dur-base)')
+    expect.soft(theme['ease-standard'], 'ease-standard').toBe('var(--ease)')
     await shot(page, 'type-scale')
   })
 

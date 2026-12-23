@@ -183,7 +183,7 @@ export function Dashboard() {
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
   // The currency control stays while another tag's snapshot loads.
-  const currenciesRef = useRef<CurrencyCode[]>()
+  const currenciesRef = useRef<CurrencyCode[] | undefined>(undefined)
   if (snapshot) currenciesRef.current = snapshot.currencies
   const currencies = snapshot?.currencies ?? currenciesRef.current
 
@@ -518,7 +518,7 @@ export function Dashboard() {
                         <p className="text-xs text-muted">{allocation.description}</p>
                       )}
                     </div>
-                    <div className="text-right flex-shrink-0">
+                    <div className="text-right shrink-0">
                       <p className="text-sm font-semibold text-ink">Remaining {formatDefault(remaining)}</p>
                       <p className="text-xs text-muted">Limit {formatDefault(limit)} · Spent {formatDefault(spent)}</p>
                     </div>
@@ -612,7 +612,7 @@ export function Dashboard() {
                         </div>
                       </div>
                     )}
-                    <div className="text-right space-y-1 flex-shrink-0">
+                    <div className="text-right space-y-1 shrink-0">
                       <p className="text-xs text-muted">
                         {dueTone ? <StatusText tone={dueTone} data-testid="payable-due-state">{dueLabelOf(row)}</StatusText> : dueLabelOf(row)}
                       </p>
@@ -659,7 +659,7 @@ export function Dashboard() {
                       <p className="text-sm font-medium text-ink">{name}</p>
                       <p className="text-xs text-muted" data-testid="other-upcoming-detail">{formatDateWithOrdinal(day)}{note ? ` · ${note}` : ''}</p>
                     </div>
-                    <p className="text-sm font-semibold text-ink flex-shrink-0" data-testid="other-upcoming-amount" title={estimateTitle(itemLabels)}>{amountText}</p>
+                    <p className="text-sm font-semibold text-ink shrink-0" data-testid="other-upcoming-amount" title={estimateTitle(itemLabels)}>{amountText}</p>
                   </div>
                 )
               })}

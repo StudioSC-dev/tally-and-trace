@@ -489,7 +489,7 @@ export function AccountMultiSelect({
           {logos.length > 0 && (
             <span className="flex shrink-0 items-center" aria-hidden="true" data-account-multi-logos="">
               {logos.map((o, i) => (
-                <span key={String(o.id)} className={`flex rounded-sm ring-2 ring-surface${i > 0 ? ' -ml-2' : ''}`} data-account-id={String(o.id)}>
+                <span key={String(o.id)} className={`flex rounded-sm ring-2 ring-surface ${i > 0 ? '-ml-2' : ''}`} data-account-id={String(o.id)}>
                   <AccountMark account={markHolder(o)} size="meta" />
                 </span>
               ))}

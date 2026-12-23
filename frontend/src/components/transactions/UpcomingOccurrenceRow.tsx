@@ -93,7 +93,7 @@ export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord,
           </p>
           {credit && <CreditCheckBadge check={credit} />}
         </div>
-        <div className="flex-shrink-0 space-y-1 text-right">
+        <div className="shrink-0 space-y-1 text-right">
           <p className={`text-sm font-semibold ${amountClassName}`} data-testid="upcoming-occurrence-amount">
             {formatAmount(signKind, occurrence.amount, occurrence.currency as CurrencyCode)}
           </p>
@@ -110,7 +110,7 @@ export function UpcomingOccurrenceRow({ occurrence, scheduled, credit, onRecord,
                   variant="secondary"
                   onClick={() => onRecord(action)}
                   disabled={disabled}
-                  className={`${index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}${size}`}
+                  className={index === 0 ? `${WAS_FILLED_ROW_ACTION}${touch ? ' min-w-11' : ''}` : `${ROW_ACTION}${size}`}
                   data-testid={ACTION_TEST_IDS[action]}
                 >
                   {RECURRING_ACTION_LABELS[action]}
