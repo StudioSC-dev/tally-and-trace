@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Icon } from './Icon'
+import { lastChoices } from '../store/places'
 import type { IconName } from './Icon'
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -33,9 +34,12 @@ export function BottomNav() {
           <Link
             key={to}
             to={to}
+            // The page as it was last left (STU-971).
+            search={() => lastChoices(to)}
+            state={{ fromTab: true }}
             data-onboarding={onboarding}
             className={tabBase}
-            activeOptions={{ exact: to === '/' }}
+            activeOptions={{ exact: to === '/', includeSearch: false }}
             activeProps={{ className: 'text-ink' }}
             inactiveProps={{ className: 'text-muted' }}
           >

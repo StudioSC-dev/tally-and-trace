@@ -92,7 +92,7 @@ async function boxOf(el: Locator): Promise<{ x: number; y: number; width: number
 
 // ─── AC1 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('AC1 month is selected on load and again after a reload from year', async ({ page }) => {
+test('AC1 month is selected on load, and a chosen year survives a reload', async ({ page }) => {
   const seen = await open(page)
   await expectPressed(page, 'Month')
   await expect(periodLabel(page)).toHaveText('June 2026')
@@ -103,8 +103,11 @@ test('AC1 month is selected on load and again after a reload from year', async (
 
   await expectMainAfter(seen, () => option(page, 'Year').click(), wire('2026-01-01', TODAY), 'Year')
   await expectPressed(page, 'Year')
-  await expectMainAfter(seen, async () => void (await page.reload()), wire('2026-06-01', TODAY), 'after the reload')
+  // STU-971: the address holds the choice, so a reload keeps Year. The bare address opens Month again.
+  await expectMainAfter(seen, async () => void (await page.reload()), wire('2026-01-01', TODAY), 'after the reload')
   await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await expectPressed(page, 'Year')
+  await expectMainAfter(seen, async () => void (await page.goto('/transactions')), wire('2026-06-01', TODAY), 'the bare address')
   await expectPressed(page, 'Month')
   await expect(periodLabel(page)).toHaveText('June 2026')
   await expect(next(page, 'month')).toBeDisabled()

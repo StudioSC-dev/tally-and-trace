@@ -148,6 +148,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // Already on the form's page, its search, filters and scroll stay (STU-971): the row is in the To date list, and the
+  // highlight or the form decides what is in view. From another page, the form's page is opened like any other.
+  const toForm = (to: string) => {
+    if (router.state.location.pathname !== to) return { to, search: undefined }
+    return { to, state: { keepScroll: true }, search: { ...router.state.location.search, view: undefined } as never }
+  }
+
   const items: Item[] = []
   if (info) {
     items.push({
@@ -176,7 +183,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           dispatch(outboxActions.editRequested(entry.clientId))
           const target = handlers.editTarget?.(entry.draft) ?? null
           if (target === null) {
-            void navigate({ to: handlers.path })
+            void navigate(toForm(handlers.path))
           } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
             // Already on that account page (on any page of its list): the form reopens over it as it is.
             void navigate({ to: target.to, params: target.params })
@@ -208,7 +215,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         testId: 'save-toast-view',
         onClick: () => {
           dispatch(outboxActions.highlightRequested({ form: completion.form, id: serverId }))
-          void navigate({ to: handlers.path })
+          void navigate(toForm(handlers.path))
         },
       })
     }

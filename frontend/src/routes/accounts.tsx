@@ -1,4 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useAddress } from '../hooks/useAddress'
+import { positiveId } from '../utils/search'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
@@ -46,8 +48,12 @@ import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/net
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
 import { AccountMark } from '../components/bankLogo/BankMark'
 
+/** The choice the Accounts address carries (STU-971). */
+const readAccounts = (raw: Record<string, unknown>): { tag?: number } => ({ tag: positiveId(raw.tag) })
+
 export const Route = createFileRoute('/accounts')({
   component: AccountsPage,
+  validateSearch: readAccounts,
 })
 
 /** Marks a spending wallet: its balance is shown but not counted in available cash. */
@@ -607,7 +613,8 @@ export function AccountsPage() {
   // All accounts in one request (the API maximum): sections and groups are built from the
   // whole list, so pages arriving later would reshuffle them.
   const limit = 1000
-  const [selectedTag, setSelectedTag] = useState<number | undefined>(undefined)
+  const [{ tag: selectedTag }, choose] = useAddress('/accounts', readAccounts)
+  const setSelectedTag = (tag: number | undefined) => choose({ tag })
   const listKey = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day: today })
   // The last list loaded here, under the key it was asked for; a view not loaded yet reads this visit's memory.
   const [loaded, setLoaded] = useState<AccountList | null>(null)

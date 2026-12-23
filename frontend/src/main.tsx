@@ -18,12 +18,16 @@ initSentry()
 // Import your generated route tree
 import { routeTree } from './routeTree.gen'
 import { Button } from './components/Button'
+import { keepPlaces, tolerateAddressLimit } from './store/places'
 
 // Create a new router instance
+tolerateAddressLimit()
 const router = createRouter({ 
   routeTree,
   defaultPreload: 'intent',
 })
+// Before the app renders, so the history is watched from its first change (STU-971).
+keepPlaces(router)
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

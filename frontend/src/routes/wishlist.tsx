@@ -4,6 +4,6 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 // so existing bookmarks/links don't 404.
 export const Route = createFileRoute('/wishlist')({
   beforeLoad: () => {
-    throw redirect({ to: '/allocations' })
+    throw redirect({ to: '/allocations', search: { tab: 'wishlist' }, replace: true })
   },
 })

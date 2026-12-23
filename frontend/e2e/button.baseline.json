@@ -12113,7 +12113,7 @@
       "transactions | View previous month | 1": {
         "fields": [],
         "rows": [],
-        "url": "/transactions",
+        "url": "/transactions?month=2026-02",
         "dialogs": 0,
         "headings": [
           "Transactions",
@@ -24238,7 +24238,7 @@
       "transactions | View previous month | 1": {
         "fields": [],
         "rows": [],
-        "url": "/transactions",
+        "url": "/transactions?month=2026-02",
         "dialogs": 0,
         "headings": [
           "Transactions",

@@ -3,8 +3,11 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { PageHeader } from '../components/PageHeader'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { useAddress } from '../hooks/useAddress'
+import { noteDefaultSharer } from '../store/places'
+import { monthParam, oneOf, positiveId, withoutYearsOutside } from '../utils/search'
 import { useAuth } from '../contexts/AuthContext'
 import { useGetHouseholdViewsQuery } from '../store/api'
 import { apiErrorMessage } from '../utils/apiError'
@@ -14,11 +17,24 @@ import { HouseholdTransactionsTab } from '../components/household/HouseholdTrans
 import { HouseholdUpcomingTab } from '../components/household/HouseholdUpcoming'
 import { Tab, Tabs } from '../components/Tabs'
 
+/** The choices the Household address carries: whose, which tab, and the Monthly range (STU-971). */
+function readHousehold(raw: Record<string, unknown>): { sharer?: number; tab?: Exclude<Tab, 'dashboard'>; from?: string; to?: string } {
+  return {
+    sharer: positiveId(raw.sharer),
+    tab: oneOf(raw.tab, ['transactions', 'upcoming', 'monthly'] as const),
+    from: monthParam(raw.from),
+    to: monthParam(raw.to),
+  }
+}
+
 export const Route = createFileRoute('/accounts_/household')({
   component: HouseholdPage,
-  validateSearch: (search: Record<string, unknown>): { sharer?: number } => {
-    const sharer = Number(search.sharer)
-    return { sharer: Number.isInteger(sharer) && sharer > 0 ? sharer : undefined }
+  validateSearch: readHousehold,
+  // Months the server refuses (backend `routers/household.py`) fall back to the default when the address is arrived at.
+  beforeLoad: ({ search, cause }) => {
+    if (cause !== 'enter') return
+    const kept = withoutYearsOutside(search, ['from', 'to'], 1900, 2999)
+    if (kept) throw redirect({ to: '/accounts/household', search: kept, replace: true })
   },
 })
 
@@ -39,8 +55,9 @@ const TABS: Array<{ id: Tab; label: string }> = [
 function HouseholdPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
-  const { sharer } = Route.useSearch()
-  const [tab, setTab] = useState<Tab>('dashboard')
+  const [choices, choose] = useAddress('/accounts/household', readHousehold)
+  const { sharer } = choices
+  const tab: Tab = choices.tab ?? 'dashboard'
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) navigate({ to: '/login', search: { message: undefined } })
@@ -52,6 +69,12 @@ function HouseholdPage() {
   const { error } = viewsQuery
   // The title names the sharer, so it waits for the views instead of flipping from "Household".
   const viewsPhase = viewsView.phase
+
+  // Which Household a bare address shows, so naming it later is not another section (STU-971).
+  const defaultSharer = (views?.find((view) => !view.is_self) ?? views?.[0])?.sharer_id
+  useEffect(() => {
+    if (defaultSharer !== undefined) noteDefaultSharer(defaultSharer)
+  }, [defaultSharer])
 
   if (!isAuthenticated) return null
 
@@ -83,7 +106,7 @@ function HouseholdPage() {
               id="household-sharer"
               className="select-field focus-ring"
               value={current?.sharer_id}
-              onChange={(event) => navigate({ to: '/accounts/household', search: { sharer: Number(event.target.value) } })}
+              onChange={(event) => navigate({ to: '/accounts/household', search: { ...choices, sharer: Number(event.target.value) } })}
               data-testid="household-switcher"
             >
               {views.map((view) => (
@@ -116,7 +139,7 @@ function HouseholdPage() {
               <Tab
                 key={id}
                 selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => choose({ tab: id === 'dashboard' ? undefined : id })}
                 className="flex-1 px-2 py-1.5 text-sm sm:px-3"
                 data-testid={`household-tab-${id}`}
               >
@@ -129,7 +152,9 @@ function HouseholdPage() {
             {tab === 'dashboard' && <HouseholdDashboardTab sharerId={current.sharer_id} />}
             {tab === 'transactions' && <HouseholdTransactionsTab sharerId={current.sharer_id} />}
             {tab === 'upcoming' && <HouseholdUpcomingTab sharerId={current.sharer_id} />}
-            {tab === 'monthly' && <HouseholdMonthlyTab sharerId={current.sharer_id} />}
+            {tab === 'monthly' && (
+              <HouseholdMonthlyTab sharerId={current.sharer_id} from={choices.from} to={choices.to} onRange={choose} />
+            )}
           </div>
         </>
       )}
