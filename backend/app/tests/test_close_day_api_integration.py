@@ -6,6 +6,7 @@ all, and only an owner or admin of the card may ask. Reference day, cards and
 fixtures are those of ``test_close_day_change``. Skips without a database.
 """
 import json
+import re
 import threading
 import time
 import uuid
@@ -51,20 +52,63 @@ def _day(db, card):
                       {"c": card}).scalar()
 
 
-def _no_amounts(r):
-    """No amount in the answer: no amount key, and no distinctive amount in its text."""
-    def keys(node):
+# How a refusal reason names a row: "entry 12", "linked transactions 3 and 4".
+ID_MENTION = re.compile(
+    r"\b(card|entry|txn|printed due|minimum due|linked transactions?) "
+    r"\d+( and \d+)?(?![.,]?\d)")
+
+
+def _check_no_amounts(body):
+    """No amount in a reply body: no amount key, and no distinctive amount in its keys, numbers
+    or text. A row id may hold the same digits as an amount."""
+    wholes = [amount.split(".")[0] for amount in (PLAN, PURCHASE, MINIMUM, GAP_PLAN)]
+
+    def walk(node, key=""):
         if isinstance(node, dict):
             for k, v in node.items():
-                yield k
-                yield from keys(v)
+                assert "amount" not in k and "balance" not in k, body
+                walk(k)
+                walk(v, k)
         elif isinstance(node, list):
             for v in node:
-                yield from keys(v)
+                walk(v, key)
+        else:
+            is_id = key.endswith("_id") or key in ("id", "moved_in", "moved_out")
+            if not (is_id and isinstance(node, int)):
+                seen = ID_MENTION.sub(r"\1", str(node))
+                assert not [w for w in wholes if w in seen], body
 
-    assert not [k for k in keys(r.json()) if "amount" in k or "balance" in k], r.text
-    for amount in (PLAN, PURCHASE, MINIMUM, GAP_PLAN):
-        assert amount not in r.text and amount.split(".")[0] not in r.text, r.text
+    walk(body)
+
+
+def _no_amounts(r):
+    _check_no_amounts(r.json())
+
+
+def test_amount_check_ignores_ids():
+    """A row id that equals or holds an amount's digits is not an amount."""
+    _check_no_amounts({
+        "card_id": 987,
+        "entries": [{"entry_id": 14321, "rows": [{"transaction_id": 9876}]}],
+        "printed_dues": [{"id": 6543}],
+        "past_statements": [{"moved_in": [987], "moved_out": [2468]}],
+        "reasons": ["entry 987: linked transactions 2468 and 4321 would both stand",
+                    "printed due 987 is on 2026-10-14, not a statement",
+                    "minimum due 6543 would move to 2026-10-15",
+                    "linked transaction 19870 would move"],
+    })
+    for leak in ({"card_id": 987, "amount": 1},
+                 {"entries": [{"balance": 1}]},
+                 {"reasons": ["entry 987: the minimum would be 987.65"]},
+                 {"reasons": ["the minimum would be 987"]},
+                 {"reasons": ["card 987.65"]},
+                 {"total": 4321},
+                 {"total": 4321.87},
+                 {"moved_in": [987.65]},
+                 {"rows": [{"note": "6543"}]},
+                 {"by_figure": {"2468.13": True}}):
+        with pytest.raises(AssertionError):
+            _check_no_amounts(leak)
 
 
 # --- AC1: a dry run reports and writes nothing ------------------------------------------------
