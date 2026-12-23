@@ -139,6 +139,25 @@ const scrollTo = async (page: Page, top: number): Promise<void> => {
     .toBe(top)
 }
 const expectTop = (page: Page, top: number): Promise<void> => expect.poll(() => scrollY(page), `scrolled to ${top}`).toBe(top)
+/** The position once neither it nor the page's height has changed for half a second. */
+const restingScroll = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let last = ''
+        let since = performance.now()
+        const look = () => {
+          const now = `${window.scrollY}/${document.documentElement.scrollHeight}`
+          if (now !== last) {
+            last = now
+            since = performance.now()
+          }
+          if (performance.now() - since >= 500) resolve(Math.round(window.scrollY))
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+  )
 const maxScroll = (page: Page): Promise<number> =>
   page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
 
@@ -346,15 +365,30 @@ test('existing actions still scroll to their targets', async ({ page }) => {
     apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID)),
     queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({ items: rows, total: 60, has_more: true, skip: 0, limit: 25 })),
   ])
-  await page.goto(`/accounts/${ACCOUNT_ID}`)
-  await settled(page)
+  // An answer slower than a smooth scroll (about 200 ms) must end there too, once the rows are back.
+  let answerMs = 0
+  await page.route('**/api/v1/transactions/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, answerMs))
+    await route.fallback()
+  })
+  const list = page.getByTestId('account-transactions')
   const pager = page.getByTestId('account-transactions-pager')
-  await pager.scrollIntoViewIfNeeded()
-  const before = await scrollY(page)
-  await pager.getByRole('button', { name: '2', exact: true }).click()
-  await expect.poll(() => query(page).get('page')).toBe('2')
-  await expect(page.getByTestId('account-transactions').getByRole('heading', { level: 2 })).toBeInViewport()
-  expect(await scrollY(page)).toBeLessThan(before)
+  for (const wait of [0, 400]) {
+    await test.step(`page 2 answered after ${wait} ms`, async () => {
+      answerMs = 0
+      await page.goto(`/accounts/${ACCOUNT_ID}`)
+      await settled(page)
+      await pager.scrollIntoViewIfNeeded()
+      const before = await restingScroll(page)
+      answerMs = wait
+      await pager.getByRole('button', { name: '2', exact: true }).click()
+      await expect.poll(() => query(page).get('page')).toBe('2')
+      await expect(pager.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(list.getByTestId('account-transaction')).toHaveCount(rows.length)
+      expect(await restingScroll(page)).toBeLessThan(before)
+      await expect(list.getByRole('heading', { level: 2 })).toBeInViewport()
+    })
+  }
 })
 
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
