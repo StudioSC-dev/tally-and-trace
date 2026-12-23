@@ -117,8 +117,7 @@
   *,
   ::before,
   ::after,
-  ::backdrop,
-  ::file-selector-button {
+  ::backdrop {
     border-color: #e5e7eb;
   }
 
@@ -161,6 +160,33 @@
   ::-webkit-datetime-edit-minute-field,
   ::-webkit-datetime-edit-meridiem-field {
     padding: revert;
+  }
+
+  /* iOS Safari places a date's text itself. Tailwind 4 aligns it with the page's text and sets its height. */
+  ::-webkit-date-and-time-value {
+    min-height: revert;
+    text-align: revert;
+  }
+
+  ::-webkit-calendar-picker-indicator {
+    line-height: revert;
+  }
+
+  /* A file field's button is the browser's own, in the field's font. Tailwind 4 takes its border, padding and fill. */
+  ::file-selector-button {
+    margin: revert;
+    padding: revert;
+    border: revert;
+    border-radius: revert;
+    background-color: revert;
+    color: revert;
+    letter-spacing: revert;
+  }
+
+  /* A table cell keeps the browser's 1px of padding on any side no class sets. Tailwind 4 takes it. */
+  td,
+  th {
+    padding: 1px;
   }
 
   /* A placeholder with no colour named is grey. Tailwind 4 uses the text colour at half strength. */
