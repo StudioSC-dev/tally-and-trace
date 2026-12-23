@@ -463,31 +463,13 @@ for (const scheme of SCHEMES) {
     await expect(toast).toBeVisible()
     await expect(toast).toHaveCSS('border-top-left-radius', '12px')
     expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
-    // The stack has room for the shadow, and the toast stays where it was: 24px from the corner, or 16px from each side.
-    const [box, stack, size] = [await boxOf(toast), await boxOf(page.getByTestId('toast-stack').locator('..')), page.viewportSize()]
+    // Nothing cuts the shadow off, and the toast is 24px from the corner, or 16px from each side.
+    await expect(page.getByTestId('toast-stack')).toHaveCSS('overflow', 'visible')
+    const [box, size] = [await boxOf(toast), page.viewportSize()]
     const right = (size?.width ?? 0) - box.x - box.width
     if (testInfo.project.name === 'phone') expect({ left: box.x, right }).toEqual({ left: 16, right: 16 })
     else expect({ width: box.width, right, bottom: (size?.height ?? 0) - box.y - box.height }).toEqual({ width: 384, right: 24, bottom: 24 })
-    expect({ left: box.x - stack.x, top: box.y - stack.y, right: stack.x + stack.width - box.x - box.width }, 'room for the shadow').toEqual({ left: 40, top: 40, right: 40 })
-    // That room is not a wall: a click beside the toast reaches the page.
-    const beside = await page.evaluate(([x, y]) => document.elementFromPoint(x, y) !== document.querySelector('[data-testid="toast-stack"]')?.parentElement, [box.x + 20, box.y - 20])
-    expect(beside, 'the room lets clicks through').toBe(true)
     await viewportShot(page, `overlay-toast-${scheme}`)
-    // A stack taller than its scroller, scrolled: the room kept under the page is the visible stack's.
-    const rooms = await page.getByTestId('toast-stack').evaluate(async (el) => {
-      const scroller = el.parentElement as HTMLElement
-      const settle = async () => {
-        window.dispatchEvent(new Event('resize'))
-        await new Promise(requestAnimationFrame)
-        return document.documentElement.style.getPropertyValue('--toast-room')
-      }
-      el.style.paddingBottom = '2000px'
-      const before = await settle()
-      scroller.scrollTop = 500
-      return { before, scrolled: scroller.scrollTop, after: await settle() }
-    })
-    expect(rooms.scrolled, 'the stack scrolls').toBe(500)
-    expect(rooms.after, 'scrolling the stack keeps the room').toBe(rooms.before)
   })
 
   test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
@@ -510,6 +492,71 @@ for (const scheme of SCHEMES) {
     await expect(theme, 'the ring inside the outline on the top band').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
   })
 }
+
+test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
+  // Six edits, all refused once the last one is sent.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await openLook(page, PAGES[3])
+  let refuse: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route(/\/transactions\/\d+$/, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    await held
+    await route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } })
+  })
+  const editor = page.locator('form').filter({ has: page.locator('#transaction-amount') })
+  for (const name of ['Puregold weekly groceries', 'Lunch, Kanto Freestyle', 'Mercury Drug', 'Meralco February bill', 'Netflix Standard', 'Dinner, Manam']) {
+    await rows(page).filter({ hasText: name }).first().click()
+    await page.getByRole('button', { name: 'Edit transaction', exact: true }).click()
+    await editor.locator('#transaction-amount').fill('1000')
+    await editor.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(editor).toHaveCount(0)
+  }
+  refuse()
+  const failed = page.locator('[data-testid="save-toast"][data-state="failed"]')
+  await expect(failed).toHaveCount(4)
+  await page.getByTestId('toast-more').click()
+  await expect(failed).toHaveCount(6)
+
+  /** Every place a toast can be hit, against the measured room and the bottom bar. */
+  const outside = (): Promise<{ hits: number; wrong: string[] }> =>
+    page.evaluate(() => {
+      const room = parseFloat(document.documentElement.style.getPropertyValue('--toast-room'))
+      // The room holds 8px more than the stack.
+      const top = window.innerHeight - room + 8
+      const bar = [...document.querySelectorAll('nav')].find((n) => n.classList.contains('bottom-0'))
+      if (!bar) throw new Error('no bottom bar')
+      const bottom = bar.getBoundingClientRect().top
+      const found = { hits: 0, wrong: [] as string[] }
+      for (let y = 0; y < window.innerHeight; y += 1) {
+        for (const x of [40, 195, 350]) {
+          if (!document.elementFromPoint(x, y)?.closest('[data-testid="save-toast"]')) continue
+          found.hits += 1
+          if (y < top - 1 || y >= bottom) found.wrong.push(`${x},${y} is outside ${top} to ${bottom}`)
+        }
+      }
+      return found
+    })
+  const roomOf = (): Promise<string> => page.evaluate(() => document.documentElement.style.getPropertyValue('--toast-room'))
+  // 70% of the window, 96px under the stack and 8px over it.
+  await expect.poll(roomOf, 'the stack is as tall as it gets').toBe('664px')
+  const box = await boxOf(failed.last())
+  await page.mouse.move(195, 500)
+  await page.mouse.wheel(0, 90)
+  // Scrolled partway: a toast crosses the top edge and another the bottom edge.
+  await expect.poll(async () => (await boxOf(failed.last())).y).toBeLessThan(box.y)
+  const found = await outside()
+  expect(found.hits, 'toasts are on screen').toBeGreaterThan(500)
+  expect(found.wrong).toEqual([])
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+  expect(await roomOf(), 'scrolling the stack keeps the room').toBe('664px')
+  await viewportShot(page, 'toast-stack-scrolled')
+
+  // The last toast's action is reached with the keyboard's scrolling and still works.
+  await failed.last().getByTestId('save-toast-edit').focus()
+  await failed.last().getByTestId('save-toast-edit').click()
+  await expect(editor).toHaveCount(1)
+})
 
 test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   const { surface, sunken } = LOOK.dark
