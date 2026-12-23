@@ -1,5 +1,5 @@
 // The read behind Load the latest and Save mine anyway (STU-973): the entry as it is now, or why it can't be read.
-import { classifyOutboxError, latestOwnVersion, pendingTargets } from '@tally-trace/shared'
+import { classifyOutboxError, pendingTargets } from '@tally-trace/shared'
 import type { Transaction } from '@tally-trace/shared'
 import type { AppDispatch, RootState } from '../store'
 import { accountingApi } from '../store/api'
@@ -47,9 +47,8 @@ function ownSavesSettled(store: OutboxStore, id: number): Promise<boolean> {
 const MAX_READS = 5
 
 /**
- * Load the latest: the row to open. A save from this tab that lands while the row is being read makes what was read
- * outdated, and the next save from it would undo that one without a warning, so the row is read again. A delete leaves
- * no version to compare, so a finished one is looked for too.
+ * Load the latest: the row to open. A change of it from this tab that lands while it is being read makes what was read
+ * outdated, so it is read again.
  */
 export async function readLatestToOpen(
   dispatch: AppDispatch,
@@ -62,9 +61,8 @@ export async function readLatestToOpen(
     if ('error' in read) return read
     if (await ownSavesSettled(store, id)) continue
     const { completions } = store.getState().outbox
-    if (completions.some((c) => c.kind === 'delete' && c.targetId === id && !before.has(c.clientId))) continue
-    const version = read.transaction.updated_at
-    if (latestOwnVersion(store.getState().outbox, 'transaction', id, version) === version) return read
+    if (completions.some((c) => c.form === 'transaction' && c.targetId === id && !before.has(c.clientId))) continue
+    return read
   }
   return { error: "Couldn't load the latest version: it kept changing. Try again." }
 }

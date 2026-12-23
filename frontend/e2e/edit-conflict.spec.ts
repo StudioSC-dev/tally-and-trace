@@ -902,13 +902,10 @@ for (const when of ['finished', 'still on its way'] as const) {
 test('two edits in a row', async ({ page }) => {
   const server = await startServer(page, [row({ updated_at: null })])
   await openTransactions(page)
-  // Every copy the list opens stays the first one.
-  server.freezeList()
   await edit(page, '1000')
-  await expect.poll(() => server.writes()).toBe(1)
-  await expect(savedToast(page)).toHaveCount(1)
+  await expect(listRow(page)).toContainText('1,000.00')
   await edit(page, '1100')
-  await expect.poll(() => server.writes()).toBe(2)
+  await expect(listRow(page)).toContainText('1,100.00')
   // Mark as not posted, outside the queue: its dialog goes on from the row it returned.
   await openActions(page)
   await revert(page)
@@ -921,26 +918,87 @@ test('two edits in a row', async ({ page }) => {
   await expect(failedToast(page)).toHaveCount(0)
 })
 
-test('a change in between still warns', async ({ page }) => {
+/** Changes only the description in the open form, which is outdated: it warns, and the amount saved before it stays. */
+async function expectDescriptionWarns(page: Page, server: Server): Promise<void> {
+  const before = server.sent.length
+  await editForm(page).locator('[data-field="description"]').fill('Only the description')
+  await saveForm(page)
+  await expect.poll(() => server.sent[before]?.status).toBe(409)
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(amountOf(server.row())).toBe(1000)
+}
+
+test('a second edit from a copy opened before the first save finished warns', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  server.refuseNext(503, 'The server is busy')
+  await edit(page, '1000')
+  await openForm(page)
+  await press(page, 'Retry')
+  await expect(savedToast(page)).toBeVisible()
+  await expectDescriptionWarns(page, server)
+})
+
+test('a second edit from a list not refreshed yet warns', async ({ page }) => {
   const server = await startServer(page, [row()])
   await openTransactions(page)
   server.freezeList()
   await edit(page, '1000')
-  await expect.poll(() => server.writes()).toBe(1)
+  await expect(savedToast(page)).toBeVisible()
+  await openForm(page)
+  await expectDescriptionWarns(page, server)
+})
+
+test('a form open during save mine anyway warns', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  await comeBack(page)
+  await openForm(page)
+  await press(page, 'Save mine anyway')
+  await expect(savedToast(page)).toBeVisible()
+  await expectDescriptionWarns(page, server)
+})
+
+for (const action of ['revert', 'post'] as const) {
+  test(`a dialog open during save mine anyway warns: ${action}`, async ({ page }) => {
+    const server = await makeStale(page, action === 'revert' ? 'edit' : 'post')
+    await comeBack(page)
+    await openActions(page)
+    await press(page, 'Save mine anyway')
+    await expect(savedToast(page)).toBeVisible()
+    expect(amountOf(server.row())).toBe(1000)
+    if (action === 'revert') {
+      await revert(page)
+      await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
+    } else {
+      await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+      await postedAmount(page).fill('700')
+      await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+      await expect(failedToast(page)).toContainText(WARNING)
+    }
+    expect(server.sent.map((s) => s.status)).toEqual([409, 200, 409])
+    expect(server.row()?.is_posted).toBe(true)
+    expect(amountOf(server.row())).toBe(1000)
+  })
+}
+
+test('a change in between still warns', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await edit(page, '1000')
+  await expect(listRow(page)).toContainText('1,000.00')
   server.changeElsewhere({ amount: 700 })
   await edit(page, '1100')
   await expect(failedToast(page)).toContainText(WARNING)
   expect(versionSent(server.sent[1])).toBe(version(1))
   expect(amountOf(server.row())).toBe(700)
 
-  // Saved anyway from the other device's version: the first copy is not the one that save started from.
+  // Saved anyway from the other device's version: once the list has it, the next edit is made from it.
   await press(page, 'Save mine anyway')
-  await expect.poll(() => amountOf(server.row())).toBe(1100)
+  await expect(listRow(page)).toContainText('1,100.00')
   await edit(page, '1200')
-  await expect.poll(() => server.sent.length).toBe(4)
-  expect(versionSent(server.sent[3])).toBe(version(1))
-  await expect(failedToast(page)).toContainText(WARNING)
-  expect(amountOf(server.row())).toBe(1100)
+  await expect.poll(() => amountOf(server.row())).toBe(1200)
+  expect(versionSent(server.sent[3])).toBe(version(3))
+  await expect(failedToast(page)).toHaveCount(0)
 })
 
 async function chooseReceipt(page: Page): Promise<void> {

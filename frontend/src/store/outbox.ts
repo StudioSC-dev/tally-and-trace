@@ -69,8 +69,8 @@ const outboxSlice = createSlice({
     sending(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => markSending(s, action.payload))
     },
-    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; version?: string | null }>) {
-      return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId, action.payload.version))
+    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number }>) {
+      return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId))
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
       return applyRule(state, (s) => failEntry(s, action.payload.clientId, action.payload.error))
@@ -152,14 +152,6 @@ export function serverIdOf(data: unknown): number | undefined {
   return undefined
 }
 
-/** The version a save's response gives its row: a transaction's, a repeated request's stored outcome's or a repeat's. */
-export function versionOf(data: unknown): string | null | undefined {
-  if (typeof data !== 'object' || data === null) return undefined
-  const record = data as { updated_at?: unknown; transaction?: { updated_at?: unknown } | null }
-  const version = record.transaction ? record.transaction.updated_at : record.updated_at
-  return typeof version === 'string' || version === null ? version : undefined
-}
-
 /** A new client id and idempotency key (a UUID, as the API requires). */
 export function newOutboxId(): string {
   return crypto.randomUUID()
@@ -175,11 +167,9 @@ export const outboxListener = createListenerMiddleware()
 outboxListener.startListening({
   predicate: (_action, current) => nextToSend((current as OutboxRoot).outbox) !== null,
   effect: async (_action, api) => {
-    const next = nextToSend((api.getState() as OutboxRoot).outbox)
-    if (!next) return
-    api.dispatch(outboxActions.sending(next.clientId))
-    // Read again: the first send settles the version the request names.
-    const entry = (api.getState() as OutboxRoot).outbox.entries.find((e) => e.clientId === next.clientId) ?? next
+    const entry = nextToSend((api.getState() as OutboxRoot).outbox)
+    if (!entry) return
+    api.dispatch(outboxActions.sending(entry.clientId))
     const request = api.dispatch(
       accountingApi.endpoints.outboxSend.initiate({
         ...entry.request,
@@ -204,12 +194,10 @@ outboxListener.startListening({
     }
     const data = 'data' in result ? result.data : undefined
     const serverId = serverIdOf(data)
-    const version = versionOf(data)
     api.dispatch(
       outboxActions.succeeded({
         clientId: entry.clientId,
         ...(serverId !== undefined ? { serverId } : {}),
-        ...(version !== undefined ? { version } : {}),
       }),
     )
   },

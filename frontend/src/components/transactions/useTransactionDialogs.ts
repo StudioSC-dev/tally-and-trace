@@ -12,7 +12,7 @@ import type {
 import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, localToday, manilaToday, tagOffered, postedCycleHint, postingDateField, postingDay, recordDateError, relativeEntryDay, toTotal, transactionDate, transactionDescription, transferAccountFields, withoutError } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
-import { STALE_COPY, isStaleCopy, latestOwnVersion, withOpenedVersion } from '@tally-trace/shared'
+import { STALE_COPY, isStaleCopy, withOpenedVersion } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
@@ -1960,9 +1960,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
           currency: accountCurrency,
           exchange_rate: undefined,
         }
-    // Sent straight away, with no key: the version is the dialog's, or the one an own save took it to since.
-    const version = latestOwnVersion(outbox, 'transaction', transaction.id, transaction.updated_at)
-    if (version !== undefined) payload.expected_updated_at = version
+    // Sent straight away, with no key: the version is the dialog's.
+    if (transaction.updated_at !== undefined) payload.expected_updated_at = transaction.updated_at
     clearActionErrors()
     dispatch(outboxActions.rowLocked(transaction.id))
     // The dialog may have closed since, or shown another row, whose own state is left alone.
