@@ -385,7 +385,7 @@ export function withOpenedVersion(entry: NewOutboxEntry, opened: { updated_at?: 
 }
 
 /** Records an own save that took a row from one version to another. */
-export function recordVersionStep(state: OutboxState, step: VersionStep): OutboxState {
+function recordVersionStep(state: OutboxState, step: VersionStep): OutboxState {
   if (step.from === step.to) return state
   const versionSteps = [...state.versionSteps, step]
   return { ...state, versionSteps: versionSteps.slice(Math.max(0, versionSteps.length - MAX_VERSION_STEPS)) }
