@@ -511,7 +511,7 @@ BY_ACCOUNT_KEYS = {"id", "name", "balance", "currency", "is_spending_wallet"}
 BY_CURRENCY_KEYS = {"currency", "total", "available_cash", "liquidity"}
 STATEMENT_DUE_KEYS = {"account_id", "name", "currency", "close_date", "due_date",
                       "clear_through", "statement_count", "oldest_due", "overdue", "incomplete",
-                      "unposted_installments", "unposted_postable"}
+                      "unposted_installments", "unposted_postable", "due_marker"}
 
 
 def test_snapshot_shape_unchanged(world):

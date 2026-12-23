@@ -40,11 +40,13 @@ from app.schemas.card import (
 from app.schemas.close_day import (
     CloseDayChange, CloseDayDue, CloseDayEntry, CloseDayReport, CloseDayRow, CloseDayStatement,
 )
+from app.schemas.due_payment import DUE_CHANGED_HELP, payment_responses
 from app.schemas.minimum_due import MinimumDueRule
 from app.schemas.statement_dates import StatementDatesChange, StatementDatesReport
 from app.schemas.statement_reconcile import ReconcileOut, ReconcileRequest
 from app.schemas.transaction import TransactionCreate, TransactionOut
 from app.services import card_credit
+from app.services import due_marker as due_marker_svc
 from app.services import statement_reconcile_apply as reconcile
 from app.services import forecast as fc
 from app.services.fx import FxRates, get_fx
@@ -675,7 +677,8 @@ def _check_payment(user: User, card: Optional[Account], payer: Optional[Account]
                             detail="Pay a card from a bank, cash or e-wallet account")
 
 
-@router.post("/{account_id}/payments", response_model=TransactionOut, status_code=201)
+@router.post("/{account_id}/payments", response_model=TransactionOut, status_code=201,
+             responses=payment_responses(DUE_CHANGED_HELP))
 def record_card_payment(
     account_id: int,
     payment: CardPaymentCreate,
@@ -692,7 +695,9 @@ def record_card_payment(
     pending. The global lock order is taken here (the owner's budget lock,
     then both accounts in ascending id) and the rules re-run on the refreshed
     rows, with the caller's roles re-read, before ``add_transaction`` records
-    the transfer.
+    the transfer. With ``due_marker``, a card whose unpaid statements or payments changed
+    since the due list was read is a 409 ``due_changed`` and nothing is recorded
+    (services/due_marker.py).
 
     A keyed replay (STU-832) returns the first answer once the caller still is an
     owner or admin of the card (404 "Account not found") and holds an edit role on the
@@ -723,6 +728,8 @@ def record_card_payment(
     except HTTPException:
         db.rollback()
         raise
+    if payment.due_marker is not None:
+        due_marker_svc.refuse_changed(db, current_user, locked[card.id], payment.due_marker)
 
     txn = add_transaction(db, current_user, TransactionCreate(
         account_id=payer.id,

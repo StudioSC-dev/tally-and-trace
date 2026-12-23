@@ -188,6 +188,121 @@ class TimelineCurrency(TimelineFigures):
     shortfall_facts: ShortfallFacts = absent()
 
 
+class EstimatedOneOff(BaseModel):
+    """A large single purchase. ``amount`` is what its refunds left of it."""
+    transaction_id: int
+    date: Day
+    amount: float
+    account_id: Nullable[int]  # null: an account the caller isn't shown
+    category_id: Nullable[int]  # the caller's own category, else null
+    category: str
+
+
+class EstimatedCategory(BaseModel):
+    """What a category adds to a usual month: the ``everyday`` figures add up to
+    ``everyday_level`` and the ``one_offs`` ones to ``one_off_share``."""
+    kind: Literal["category", "no_category", "other_shared", "wallets", "fees"]
+    category_id: Nullable[int]
+    name: str
+    everyday: float
+    one_offs: float
+
+
+class LeftOut(BaseModel):
+    """Past entries that don't count as everyday spending, by why: income, card and loan
+    payments; linked to a recurring entry or loan; matching a recurring entry's date;
+    the same amount every month; a move between own accounts or what a wallet paid
+    for; left out by hand."""
+    reason: Literal["not_spending", "linked", "scheduled", "repeated", "own_move", "left_out"]
+    entries: int
+    amount: float
+
+
+class EstimatedMonth(BaseModel):
+    """``estimate`` is the whole month's, ``adjust`` included. ``planned`` is what unposted
+    entries of the same categories already take, and ``purchases`` what is left to
+    expect on the month's days in the period."""
+    month: str = Field(description="YYYY-MM")
+    estimate: float
+    planned: float
+    purchases: float
+
+
+class EstimatedPurchases(BaseModel):
+    """Where the period's estimated purchases go, in the currency they are made in; the
+    four parts add up to ``total``. ``cash`` and ``cards_in_period`` lower a balance,
+    less ``unconverted``: what is paid from another currency with no stored rate."""
+    total: float
+    cash: float  # spent from cash accounts, money to wallets included
+    cards_in_period: float  # on card statements due in the period
+    still_owed_on_cards: float  # on card statements due after its last day
+    absorbed: float  # paid by a card's planned payments or credits
+    unconverted: float
+
+
+class EstimateNote(BaseModel):
+    """``card_on_purchase_day``: the card has no billing dates the caller sees, so its
+    purchases leave cash the day they are made. ``no_planned_balance``: spending leaves
+    cash in ``currency``, which the timeline has no balance for."""
+    kind: Literal["card_on_purchase_day", "no_planned_balance"]
+    account_id: int = absent()
+    account_name: Nullable[str] = absent()
+    currency: str = absent()
+
+
+class CurrencyEstimate(BaseModel):
+    """The estimate of the spending made in one currency.
+
+    ``ok``: from three full months of history. ``rough_guess``: one or two, so off
+    unless asked for. ``not_enough_history``: none yet; ``starts_on`` is the first day
+    there will be one, null with no entry to count from. ``not_available``: ``reason``
+    says why. Only the first two have figures, and the last two only the fields named."""
+    currency: str
+    status: Literal["ok", "rough_guess", "not_enough_history", "not_available"]
+    reason: Literal["tag"] = absent()
+    starts_on: Nullable[Day] = absent()
+    months_used: int = absent()  # at most 12
+    everyday_level: float = absent()
+    one_off_share: float = absent()  # a month's part of the one-offs; 0 below six months
+    one_offs: List[EstimatedOneOff] = absent()  # oldest first; none below three months
+    categories: List[EstimatedCategory] = absent()  # the largest first
+    left_out: List[LeftOut] = absent()
+    months: List[EstimatedMonth] = absent()
+    purchases: EstimatedPurchases = absent()
+    notes: List[EstimateNote] = absent()
+
+
+class EstimatedDay(BaseModel):
+    """The balance at the end of ``date`` less the estimated spending that has reached
+    it. ``low`` to ``high`` should hold it 8 times in 10; ``high`` is never above the
+    planned balance (``daily_balances``)."""
+    date: Day
+    estimated: float
+    low: float
+    high: float
+
+
+class EstimatedBalance(BaseModel):
+    """One currency's days, in step with its ``daily_balances``. ``estimate_only_shortfall``:
+    ``estimated`` goes below zero and the planned balance doesn't."""
+    currency: str
+    days: List[EstimatedDay]
+    estimated_below_zero_on: Nullable[Day]
+    low_below_zero_on: Nullable[Day]
+    estimate_only_shortfall: bool
+
+
+class SpendingEstimate(BaseModel):
+    """The everyday spending that isn't planned yet, estimated from past months.
+    ``by_currency`` is by the currency it is spent in, ``balances`` by the one it is
+    paid from; a balance no estimate reaches isn't listed."""
+    adjust: int
+    by_currency: List[CurrencyEstimate]
+    balances: List[EstimatedBalance]
+    fx: FxBlock = Field(description="The rates the estimate used, and how many accounts' "
+                                    "spending had none")
+
+
 class TimelineAccount(BaseModel):
     account_id: int
     account_name: Nullable[str]
@@ -199,7 +314,8 @@ class ForecastTimeline(TimelineFigures):
     currency's in ``by_currency``.
 
     ``ends_today`` and ``grouping`` are there with ``?horizon=`` only: today is the
-    period's last day (on eoy, the year ends today), and what each group covers."""
+    period's last day (on eoy, the year ends today), and what each group covers. ``estimate`` is there with
+    ``?estimate=1`` only."""
     window_start: Day
     window_end: Day
     ends_today: bool = absent()
@@ -209,3 +325,4 @@ class ForecastTimeline(TimelineFigures):
     fx: FxBlock
     account: Nullable[TimelineAccount] = Field(description=(
         "The one account the timeline is for (``?account_id=``), else null"))
+    estimate: SpendingEstimate = absent()

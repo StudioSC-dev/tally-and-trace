@@ -75,7 +75,10 @@ def _snapshot(client, who, **params):
     assert r.status_code == 200, r.text
     body = r.json()
     for row in body["missed"]:
-        assert set(row) == (INSTALLMENT_KEYS if row["kind"] == "installment" else MISSED_KEYS)
+        # A transfer into a card or loan also carries ``due_marker`` (STU-982).
+        marker = {"due_marker"} if row["is_transfer"] and "due_marker" in row else set()
+        assert set(row) - marker == (
+            INSTALLMENT_KEYS if row["kind"] == "installment" else MISSED_KEYS)
     return body
 
 
@@ -154,6 +157,7 @@ def test_income_transfers_and_loan_payments_are_listed(me):
         save: ("expense", None, True, False, 2, "2026-09-05", True),
         loan_pay: ("expense", None, True, False, 1, "2026-09-20", True),
     }
+    assert {k for k in got if "due_marker" in missed[k]} == {loan_pay}
 
 
 def test_capped_entries_are_listed_with_their_real_months(me):

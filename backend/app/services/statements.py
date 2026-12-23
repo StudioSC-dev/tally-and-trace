@@ -93,7 +93,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from sqlalchemy import and_, literal, or_, select, union_all
 from sqlalchemy.orm import Session
@@ -1415,6 +1415,31 @@ def get_statement_payables(
     cards = [c for c in cards if c.account_type == AccountType.CREDIT]
     if not cards:
         return []
+    return statement_settler(db, cards, start, end, viewable_ids=viewable_ids, fx=fx,
+                             recurring_payments=recurring_payments)(projected_charges)
+
+
+def _without_received(row: Transaction) -> SimpleNamespace:
+    """A copy of the row's columns with no ``received_amount``."""
+    return SimpleNamespace(**{
+        **{column.key: getattr(row, column.key) for column in Transaction.__table__.columns},
+        "received_amount": None})
+
+
+def statement_settler(
+    db: Session, cards: List[Account], start: datetime, end: datetime, *,
+    viewable_ids: Iterable[int], fx=None,
+    recurring_payments: Optional[Mapping[int, Sequence[tuple]]] = None,
+    hides_received: Optional[Callable[[Transaction], bool]] = None, catch_up: bool = True,
+) -> Callable[[Optional[dict]], List[dict]]:
+    """``get_statement_payables`` as a function of ``projected_charges`` alone: what it
+    reads is read once, here, so the same statements can be settled with and without
+    some charges (services/spending_forecast.py). ``cards`` are credit cards, one or
+    more; the other arguments as there.
+
+    A pending payment whose ``received_amount`` ``hides_received`` says the caller
+    isn't shown is settled as one that has none. Without ``catch_up`` the stored
+    statements are read as they are, and the cycles closed since are replayed."""
     viewable_ids = set(viewable_ids)
 
     # Rows are filtered by card id ALONE, not re-scoped by user: the card itself
@@ -1426,7 +1451,13 @@ def get_statement_payables(
     from app.services import statements_store
 
     (by_card, unbilled_sources), stored_by_card = statements_store.read_card_rows(
-        db, cards, viewable_ids, start.date())
+        db, cards, viewable_ids, start.date(), catch_up_first=catch_up)
+    if hides_received is not None:
+        by_card = {card_id: [
+            _without_received(row) if (
+                row.transaction_type == TransactionType.TRANSFER and not row.is_posted
+                and row.received_amount is not None and hides_received(row)) else row
+            for row in rows] for card_id, rows in by_card.items()}
     sources = {source for rows in (recurring_payments or {}).values()
                for _, _, source in rows} & viewable_ids
     if sources:
@@ -1437,13 +1468,10 @@ def get_statement_payables(
         from app.services.fx import FxRates
 
         fx = FxRates.offline(db)
-    return build_statement_payables(cards, by_card, start, end, unbilled_sources,
-                                    projected_by_card=projected_charges,
-                                    normalise=lambda card, lines: normalise_lines(
-                                        db, card, lines, fx),
-                                    due_overrides_by_card=load_due_overrides(
-                                        db, [c.id for c in cards]),
-                                    closes_by_card=load_close_overrides(
-                                        db, [c.id for c in cards]),
-                                    stored_by_card=stored_by_card,
-                                    recurring_by_card=recurring_payments, fx=fx)
+    due_overrides = load_due_overrides(db, [c.id for c in cards])
+    closes = load_close_overrides(db, [c.id for c in cards])
+    return lambda projected_charges: build_statement_payables(
+        cards, by_card, start, end, unbilled_sources, projected_by_card=projected_charges,
+        normalise=lambda card, lines: normalise_lines(db, card, lines, fx),
+        due_overrides_by_card=due_overrides, closes_by_card=closes,
+        stored_by_card=stored_by_card, recurring_by_card=recurring_payments, fx=fx)
