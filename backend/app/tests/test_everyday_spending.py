@@ -198,6 +198,32 @@ def test_first_rule_decides(book):
     assert _totals(book.sorted())[("PHP", WALLETS, 5)] == 1_010
 
 
+def test_unposted_entries_sorted_by_the_same_rules(book):
+    """``planned_before`` (STU-979): what the forecast still has to come, sorted too."""
+    card = book.account("Card", "credit")
+    posted = book.buy(120, "05-10", category_id=book.food)
+    repeats = [book.buy(90, f"{m:02}-15") for m in (4, 5)]
+    book.entry(80, "06-20")
+    before = book.sorted()
+    unposted = dict(is_posted=False)
+    plain = book.buy(50, "06-12", category_id=book.food, **unposted)
+    overdue = book.buy(7, "05-20", **unposted)
+    scheduled = book.buy(80, "06-20", **unposted)
+    third = book.buy(90, "06-15", **unposted)
+    payment = book.move(300, "06-25", card, fee=5, **unposted)
+    book.buy(60, "07-01", **unposted)  # stored on the first day not asked for
+
+    # Unasked for, or as a part of the months' own result, they are not there.
+    assert book.sorted() == before and before.planned == ()
+    found = book.sorted(planned_before=datetime(2027, 7, 1))
+    assert (found.months, found.totals, found.entries) == (
+        before.months, before.totals, before.entries)
+    assert [e.transaction_id for e in found.entries] == [posted, *repeats]
+    assert [(e.transaction_id, e.rule, e.counted) for e in found.planned] == [
+        (plain, None, 50), (overdue, None, 7), (scheduled, Rule.SCHEDULED, 0),
+        (third, Rule.REPEATED, 0), (payment, Rule.NOT_SPENDING, 5)]
+
+
 # --- AC2 -------------------------------------------------------------------------------------
 
 
@@ -712,6 +738,83 @@ def _change(db, model, row_id, **values):
     return old
 
 
+def _changes(db, model, row_id, **values):
+    """A change of stored fields that returns its undo."""
+    def change():
+        old = _change(db, model, row_id, **values)
+        return lambda: _change(db, model, row_id, **old)
+    return change
+
+
+def _hidden_facts(paired):
+    """``(fact, change, roles it is hidden from)``: what one of the books keeps to itself.
+    ``change`` alters it and returns the undo."""
+    db, rows = paired["db"], paired["rows"]
+    pa, pb, joint = paired["pa"], paired["pb"], paired["joint"]
+
+    def changes(model, row_id, **values):
+        return _changes(db, model, row_id, **values)
+
+    def new_card(book, bank):
+        def change():
+            card = book.account(f"{PRIVATE} new card", "credit", payment_account_id=bank)
+            made = [book.buy(55, "05-17", card), book.move(55, "05-18", card, source=bank, fee=4)]
+
+            def undo():
+                db.query(Transaction).filter(Transaction.id.in_(made)).delete()
+                db.query(Account).filter(Account.id == card).delete()
+                db.commit()
+            return undo
+        return change
+
+    def moved_date():
+        paired["a"].forced(paired["finished"], "05-20", "05-04")
+
+        def undo():
+            db.query(PaymentDateOverride).delete()
+            db.commit()
+        return undo
+
+    not_alice, not_bea = ("admin", "editor", "viewer", "tag"), ("owner", "admin", "viewer", "tag")
+    return [
+        ("Alice's category kind", changes(Category, paired["a"].food, kind="income"), not_alice),
+        ("Bea's category kind", changes(Category, paired["snacks"], kind="income"), not_bea),
+        ("Alice's hidden category", changes(Transaction, rows["a_move"], category_id=None),
+         not_alice),
+        ("Bea's hidden category", changes(Transaction, rows["b_move"], category_id=None), not_bea),
+        ("Alice's other account",
+         changes(Transaction, rows["a_move"], transfer_to_account_id=pa["other"]), not_alice),
+        ("Bea's other account",
+         changes(Transaction, rows["b_move"], transfer_to_account_id=pb["other"]), not_bea),
+        ("Alice's payment split",
+         changes(Transaction, rows["a_loan"], amount=1_100, transfer_fee=100), not_alice),
+        ("Bea's payment split",
+         changes(Transaction, rows["b_loan"], amount=350, transfer_fee=100), not_bea),
+        ("Alice's card fee",
+         changes(Transaction, rows["a_card"], amount=310, transfer_fee=0), not_alice),
+        ("Alice's recurring link",
+         changes(Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False),
+         ("viewer", "tag")),
+        ("Bea's recurring link",
+         changes(Transaction, rows["b_linked"], budget_entry_id=None, is_recurring=False),
+         ("viewer", "tag")),
+        ("Alice's wallet", changes(Account, pa["bank"], is_spending_wallet=True), not_alice),
+        ("Bea's wallet", changes(Account, pb["bank"], is_spending_wallet=True), not_bea),
+        ("the joint account a wallet", changes(Account, joint, is_spending_wallet=True), ("tag",)),
+        ("the joint card's payer",
+         changes(Account, paired["shared_card"], payment_account_id=pa["bank"]),
+         ("editor", "viewer", "tag")),
+        ("the joint card's overflow",
+         changes(Account, paired["shared_card"], payment_overflow_account_id=pa["bank"]),
+         ("editor", "viewer", "tag")),
+        ("Bea's card's payer", changes(Account, paired["b_card"], payment_account_id=joint),
+         ("owner", "admin")),
+        ("a finished bill's moved date", moved_date, ("owner", *not_alice)),
+        ("Alice's new card", new_card(paired["a"], pa["bank"]), not_alice),
+        ("Bea's new card", new_card(paired["b"], pb["bank"]), not_bea),
+    ]
+
+
 def _figures(food, shared, water=0, snacks=0, none=0, fees=0):
     named = {"Food": food, SHARED: shared, "Water": water, "Snacks": snacks, NONE: none, FEES: fees}
     return {("PHP", name, 5): amount for name, amount in named.items() if amount}
@@ -749,71 +852,7 @@ def test_paired_books_per_role(paired):
     assert PRIVATE not in repr(base["owner"][1][0].totals)
     assert _totals(base["viewer"][1][2]) == {("PHP", "Food", 5): 60}
 
-    def changes(model, row_id, **values):
-        def change():
-            old = _change(db, model, row_id, **values)
-            return lambda: _change(db, model, row_id, **old)
-        return change
-
-    def new_card(book, bank):
-        def change():
-            card = book.account(f"{PRIVATE} new card", "credit", payment_account_id=bank)
-            made = [book.buy(55, "05-17", card), book.move(55, "05-18", card, source=bank, fee=4)]
-
-            def undo():
-                db.query(Transaction).filter(Transaction.id.in_(made)).delete()
-                db.query(Account).filter(Account.id == card).delete()
-                db.commit()
-            return undo
-        return change
-
-    def moved_date():
-        paired["a"].forced(paired["finished"], "05-20", "05-04")
-
-        def undo():
-            db.query(PaymentDateOverride).delete()
-            db.commit()
-        return undo
-
-    not_alice, not_bea = ("admin", "editor", "viewer", "tag"), ("owner", "admin", "viewer", "tag")
-    hidden_facts = [
-        ("Alice's category kind", changes(Category, paired["a"].food, kind="income"), not_alice),
-        ("Bea's category kind", changes(Category, paired["snacks"], kind="income"), not_bea),
-        ("Alice's hidden category", changes(Transaction, rows["a_move"], category_id=None),
-         not_alice),
-        ("Bea's hidden category", changes(Transaction, rows["b_move"], category_id=None), not_bea),
-        ("Alice's other account",
-         changes(Transaction, rows["a_move"], transfer_to_account_id=pa["other"]), not_alice),
-        ("Bea's other account",
-         changes(Transaction, rows["b_move"], transfer_to_account_id=pb["other"]), not_bea),
-        ("Alice's payment split",
-         changes(Transaction, rows["a_loan"], amount=1_100, transfer_fee=100), not_alice),
-        ("Bea's payment split",
-         changes(Transaction, rows["b_loan"], amount=350, transfer_fee=100), not_bea),
-        ("Alice's card fee",
-         changes(Transaction, rows["a_card"], amount=310, transfer_fee=0), not_alice),
-        ("Alice's recurring link",
-         changes(Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False),
-         ("viewer", "tag")),
-        ("Bea's recurring link",
-         changes(Transaction, rows["b_linked"], budget_entry_id=None, is_recurring=False),
-         ("viewer", "tag")),
-        ("Alice's wallet", changes(Account, pa["bank"], is_spending_wallet=True), not_alice),
-        ("Bea's wallet", changes(Account, pb["bank"], is_spending_wallet=True), not_bea),
-        ("the joint account a wallet", changes(Account, joint, is_spending_wallet=True), ("tag",)),
-        ("the joint card's payer",
-         changes(Account, paired["shared_card"], payment_account_id=pa["bank"]),
-         ("editor", "viewer", "tag")),
-        ("the joint card's overflow",
-         changes(Account, paired["shared_card"], payment_overflow_account_id=pa["bank"]),
-         ("editor", "viewer", "tag")),
-        ("Bea's card's payer", changes(Account, paired["b_card"], payment_account_id=joint),
-         ("owner", "admin")),
-        ("a finished bill's moved date", moved_date, ("owner", *not_alice)),
-        ("Alice's new card", new_card(paired["a"], pa["bank"]), not_alice),
-        ("Bea's new card", new_card(paired["b"], pb["bank"]), not_bea),
-    ]
-    for fact, change, hidden_from in hidden_facts:
+    for fact, change, hidden_from in _hidden_facts(paired):
         undo = change()
         for role in (*hidden_from, "none"):
             assert _replies(paired, people[role]) == base[role][0], (fact, role)
@@ -821,7 +860,7 @@ def test_paired_books_per_role(paired):
         undo()
     # The recurring mark an admin or editor receives is no hidden fact: without it the
     # entry counts for them.
-    undo = changes(Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False)()
+    undo = _changes(db, Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False)()
     for role in ("admin", "editor"):
         assert _replies(paired, people[role]) != base[role][0]
         assert _totals(results(role)[0]) == {**expected[role][0], ("PHP", "Water", 5): 70}

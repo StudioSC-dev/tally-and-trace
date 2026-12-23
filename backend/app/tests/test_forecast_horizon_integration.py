@@ -574,3 +574,36 @@ def test_horizon_keeps_overlapping_events(realistic, sw_client, sw_db):
                     r["currency"] for r in legacy["by_currency"]]
                 for a, b in ((named, legacy), *zip(named["by_currency"], legacy["by_currency"])):
                     assert told(a, until) == told(b, until), (params, horizon, n)
+
+
+# --- STU-979: the estimate is asked for, never there otherwise -----------------------------------
+
+FIELDS = {
+    "account", "account_shortfalls", "by_account", "by_currency", "closing_balance",
+    "currencies", "events", "fx", "lowest_balance", "opening_balance", "overflow_moves",
+    "shortfall", "shortfalls", "trough_date", "unassigned_closing", "window_end",
+    "window_start",
+}
+
+
+def test_without_estimate_unchanged(realistic, sw_client, sw_db):
+    """Not asked for, there is no ``estimate`` and the fields are STU-977's; asked for,
+    every other field has the same value. (The values themselves are the golden files'.)"""
+    for who, params in _views(realistic, sw_db):
+        for window, new in (({}, set()), ({"days": 90}, set()), ({"horizon": "90d"}, NEW),
+                            ({"horizon": "eoy"}, NEW)):
+            plain = _get(sw_client, who, **window, **params)
+            assert set(plain) == FIELDS | new, (params, window)
+            assert plain == _get(sw_client, who, estimate=0, adjust=20, **window, **params)
+            if new:
+                asked = _get(sw_client, who, estimate=1, **window, **params)
+                assert asked.pop("estimate")["by_currency"] and asked == plain, (params, window)
+
+
+def test_estimate_requires_horizon(sw_client, sw_people, monkeypatch):
+    _today(monkeypatch, "2026-12-22")
+    me = sw_people()
+    for params in ({}, {"days": 30}):
+        body = _get(sw_client, me, expect=422, estimate=1, **params)
+        assert "horizon" in str(body["detail"])
+    assert "estimate" in _get(sw_client, me, estimate=1, horizon="30d")

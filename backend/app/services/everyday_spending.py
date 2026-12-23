@@ -2,7 +2,9 @@
 
 ``everyday_spending`` reads the posted entries of whole past months and says, for
 each, which rule took it out or what it adds, so spending that is already planned
-is never counted again. Read-only, and nothing in the app calls it yet.
+is never counted again. Read-only. The forecast's estimate reads it
+(services/spending_forecast.py), and has it sort the unposted entries of the forecast
+too (``planned_before``), each as if it were posted on its own date.
 
 **Only what the caller receives.** Transactions, recurring entries, accounts and
 categories are read under today's access rules and turned into the API's own
@@ -58,7 +60,9 @@ from app.core.time import MANILA_OFFSET, manila_day, manila_today
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry, BudgetEntryType
 from app.models.category import Category, CategoryKind
-from app.models.transaction import RecurrenceFrequency, Transaction, TransactionType
+from app.models.transaction import (
+    RecurrenceFrequency, Transaction, TransactionType, pending_face,
+)
 from app.schemas.budget_entry import BudgetEntryOut
 from app.schemas.transaction import TransactionOut
 from app.services.forecast import (
@@ -130,10 +134,14 @@ class SortedEntry:
 @dataclass(frozen=True)
 class EverydaySpending:
     """``totals`` is ``{currency: {group: {month: amount}}}`` after refunds, with no
-    zero rows; ``months`` the full months read; ``entries`` every entry in them."""
+    zero rows; ``months`` the full months read; ``entries`` every entry in them.
+    ``planned`` are the unposted entries asked for with ``planned_before``, and
+    ``accounts`` the accounts the caller sees, as GET /accounts gives them, by id."""
     months: Tuple[Month, ...]
     totals: Dict[str, Dict[Group, Dict[Month, Decimal]]] = field(default_factory=dict)
     entries: Tuple[SortedEntry, ...] = ()
+    planned: Tuple[SortedEntry, ...] = ()
+    accounts: Dict[int, dict] = field(default_factory=dict, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -177,6 +185,7 @@ def everyday_spending(
     db: Session, user, months: Iterable[Month], *, account_id: Optional[int] = None,
     keep: Iterable[int] = (), leave_out: Iterable[int] = (),
     leave_out_categories: Iterable[int] = (), today: Optional[date] = None,
+    planned_before: Optional[datetime] = None,
 ) -> EverydaySpending:
     """``user``'s entries in ``months``, sorted (see the module docstring).
 
@@ -185,7 +194,10 @@ def everyday_spending(
     account, in its currency, and the cards the caller sees are paid from it; one
     they can't see gives what one that doesn't exist does. ``keep`` and
     ``leave_out`` are transaction ids, ``leave_out_categories`` the caller's own
-    category ids.
+    category ids. ``planned_before`` also sorts the unposted entries stored with a date
+    before it, by the same rules, as if each were posted on its own date in the
+    currency it is written in; those of ``account_id`` in any currency. It changes
+    nothing else in the result.
     """
     today = today or manila_today()
     full = tuple(sorted({(y, m) for y, m in months if (y, m) < (today.year, today.month)}))
@@ -199,28 +211,54 @@ def everyday_spending(
         if a.is_active or a.id in direct])}
     if account_id is not None and account_id not in accounts:
         return EverydaySpending(full)
-    kinds = {i: _account_kind(a) for i, a in accounts.items()}
+    kinds = {i: account_kind(a) for i, a in accounts.items()}
     wallet_paid = {i for i, a in accounts.items() if kinds[i] == CARD
                    and kinds.get(a.get("payment_account_id")) == WALLET}
 
     redactor = Redactor(db, user)
-    rows, linked = _read_rows(db, user, redactor, full, kinds)
-    entries = _sort(
-        rows, _occurrences(db, user, redactor, full, linked, accounts), wallet_paid,
-        {i: _code(a["currency"]) for i, a in accounts.items()},
-        keep=set(keep), leave_out=set(leave_out), leave_out_categories=set(leave_out_categories))
+    categories = {c.id: c for c in db.query(Category.id, Category.name, Category.kind).filter(
+        owned_criterion(Category, user))}
+    rows, linked = _read_rows(db, user, redactor, full, kinds, categories)
+    extra, planned_ids = ([], set()) if planned_before is None else _read_planned(
+        db, user, redactor, (today.year, today.month), planned_before, kinds,
+        categories)
+    schedules = _read_schedules(
+        db, user, redactor, tuple(sorted({*full, *(r.month for r in extra)})), accounts,
+        posted_only=planned_before is None)
+
+    def sort(rows: List[_Row], occurrences: List[_Occurrence]) -> List[SortedEntry]:
+        return _sort(rows, occurrences, wallet_paid,
+                     {i: _code(a["currency"]) for i, a in accounts.items()},
+                     keep=set(keep), leave_out=set(leave_out),
+                     leave_out_categories=set(leave_out_categories))
+
+    entries = sort(rows, _occurrences(schedules, full, linked))
+    planned: List[SortedEntry] = []
+    if planned_ids:
+        every = {r.id: r for r in (*rows, *linked, *extra)}
+        months_read = tuple(sorted({r.month for r in every.values()} | set(full)))
+        planned = [e for e in sort(
+            [every[i] for i in sorted(every)],
+            _occurrences(schedules, months_read, [r for r in every.values() if r.recurring],
+                         posted_only=False)) if e.transaction_id in planned_ids]
     if account_id is not None:
-        scope = {account_id} | {i for i, a in accounts.items() if kinds[i] == CARD
-                                and a.get("payment_account_id") == account_id}
+        scope = paid_from(account_id, accounts)
         currency = _code(accounts[account_id]["currency"])
         entries = [e for e in entries if e.account_id in scope and e.currency == currency]
-    return EverydaySpending(full, _net(entries, full), tuple(entries))
+        planned = [e for e in planned if e.account_id in scope]
+    return EverydaySpending(full, _net(entries, full), tuple(entries), tuple(planned), accounts)
+
+
+def paid_from(account_id: int, accounts: Dict[int, dict]) -> Set[int]:
+    """The account and the cards the caller sees are paid from it."""
+    return {account_id} | {i for i, a in accounts.items() if account_kind(a) == CARD
+                           and a.get("payment_account_id") == account_id}
 
 
 # --- What the caller receives ------------------------------------------------------------
 
 
-def _account_kind(account: dict) -> str:
+def account_kind(account: dict) -> str:
     if account["account_type"] == AccountType.CREDIT:
         return CARD
     if account["account_type"] == AccountType.LOAN:
@@ -230,7 +268,7 @@ def _account_kind(account: dict) -> str:
 
 
 def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
-               kinds: Dict[int, str]) -> Tuple[List[_Row], List[_Row]]:
+               kinds: Dict[int, str], categories: dict) -> Tuple[List[_Row], List[_Row]]:
     """The posted rows of ``months`` in id order, and those the caller sees are
     recurring, the ones within ``REACH`` of a month too (one just outside can fill an
     occurrence just inside)."""
@@ -242,12 +280,30 @@ def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
             and_(_within(Transaction.transaction_date, months, REACH),
                  or_(Transaction.budget_entry_id.isnot(None), Transaction.is_recurring.is_(True)))),
     ).order_by(Transaction.id).all()
-    categories = {c.id: c for c in db.query(Category.id, Category.name, Category.kind).filter(
-        owned_criterion(Category, user))}
-    views = TypeAdapter(List[TransactionOut]).validate_python(redactor.transactions(found))
-    rows = [_row(view, kinds, categories) for view in views]
+    rows = _as_received(redactor, found, kinds, categories)
     asked = set(months)
     return [r for r in rows if r.month in asked], [r for r in rows if r.recurring]
+
+
+def _read_planned(db: Session, user, redactor: Redactor, this_month: Month, before: datetime,
+                  kinds: Dict[int, str], categories: dict) -> Tuple[List[_Row], Set[int]]:
+    """The unposted rows stored before ``before`` and this month's posted ones (which can
+    fill an occurrence or continue a monthly repeat), and the ids of the unposted."""
+    found = db.query(Transaction).filter(
+        readable_criterion(Transaction, user, viewable_account_ids(db, user),
+                           household_grants(db, user)),
+        or_(and_(Transaction.is_posted.is_(False), Transaction.transaction_date < before),
+            and_(Transaction.is_posted.is_(True),
+                 _within(Transaction.transaction_date, (this_month,), timedelta(0)))),
+    ).order_by(Transaction.id).all()
+    return (_as_received(redactor, found, kinds, categories),
+            {t.id for t in found if not t.is_posted})
+
+
+def _as_received(redactor: Redactor, found: List[Transaction], kinds: Dict[int, str],
+                 categories: dict) -> List[_Row]:
+    views = TypeAdapter(List[TransactionOut]).validate_python(redactor.transactions(found))
+    return [_row(view, kinds, categories) for view in views]
 
 
 def _within(when, months: Tuple[Month, ...], margin: timedelta):
@@ -278,11 +334,14 @@ def _row(view, kinds: Dict[int, str], categories: dict) -> _Row:
         group = Group("category", view.category_name) if view.category_name else OTHER_SHARED
     received = getattr(view, "received_amount", None)
     entry_id = getattr(view, "budget_entry_id", None)
+    amount, currency = view.amount, view.currency
+    if view.view != LIMITED and not transfer and not view.is_posted:
+        amount, currency = pending_face(view)
     return _Row(
-        id=view.id, day=manila_day(when), type=view.transaction_type, amount=_money(view.amount),
+        id=view.id, day=manila_day(when), type=view.transaction_type, amount=_money(amount),
         fee=_money(view.transfer_fee or 0) if transfer else ZERO,
         received=None if received is None else _money(received),
-        currency=_code(view.currency), account=account, account_kind=account_kind,
+        currency=_code(currency), account=account, account_kind=account_kind,
         target=target, target_kind=target_kind if transfer else None,
         entry_id=entry_id, recurring=entry_id is not None or getattr(view, "is_recurring", False),
         loan_payment=getattr(view, "loan_payment_kind", None) is not None,
@@ -478,22 +537,18 @@ def _net(entries: List[SortedEntry], months: Tuple[Month, ...]
 # --- Occurrences -------------------------------------------------------------------------
 
 
-def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
-                 recurring: List[_Row], accounts: Dict[int, dict]) -> List[_Occurrence]:
-    """The occurrences an unlinked row can stand for, near ``months``: those of every
-    recurring expense and transfer the caller sees the accounts of, less the ones
-    they can see a posted row already fills.
+class _Schedules(NamedTuple):
+    """The recurring entries the caller receives, and what says where each occurrence
+    falls and whether it is filled."""
+    schedules: List[SimpleNamespace]
+    moved: Dict[int, dict]
+    closes: Dict[int, dict]
+    recorded: List[tuple]  # (entry id, occurrence day, row id, posted) of the linked rows
 
-    From ``next_occurrence`` on, a caller who can post sees each occurrence's moved
-    date and whether a posted row is linked to it (``GET /budget-entries/{id}/
-    occurrences``), so both are read. Before it the dates are the schedule's own, moved
-    only by a statement close the caller sees moved, and each ``recurring`` row linked
-    to the entry fills the nearer one left of the two either side of its own date. One
-    marked recurring with its link hidden stands for the occurrence it matches as an
-    unlinked row would: one shown as posted, else an open one.
-    """
-    first = date(*months[0], 1) - REACH
-    last = date(*shift_month(*months[-1], 1), 1) + REACH
+
+def _read_schedules(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
+                    accounts: Dict[int, dict], *, posted_only: bool) -> _Schedules:
+    """What ``_occurrences`` decides on, read once for every month it is asked about."""
     found = db.query(BudgetEntry).filter(readable_criterion(
         BudgetEntry, user, viewable_account_ids(db, user), household_grants(db, user),
     )).order_by(BudgetEntry.id).all()
@@ -508,12 +563,36 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
     closes = load_close_moves(db, [s.id for s in schedules if not s.limited
                                    and accounts.get(s.account, {}).get("statement_closes")])
     # By either date, so a payment read for its own date keeps the occurrence it names.
+    near = or_(_within(Transaction.occurrence_date, months, REACH),
+               _within(Transaction.transaction_date, months, REACH))
+    recorded = [(entry_id, _naive(when).date(), row_id, posted) for entry_id, when, row_id, posted
+                in _linked_rows(db, followed, occurrence_match=True, only=(
+                    and_(Transaction.is_posted.is_(True), near) if posted_only else near))]
+    return _Schedules(schedules, moved, closes, recorded)
+
+
+def _occurrences(read: _Schedules, months: Tuple[Month, ...], recurring: List[_Row], *,
+                 posted_only: bool = True) -> List[_Occurrence]:
+    """The occurrences an unlinked row can stand for, near ``months``: those of every
+    recurring expense and transfer the caller sees the accounts of, less the ones
+    they can see a posted row already fills (an unposted one too, without
+    ``posted_only``).
+
+    From ``next_occurrence`` on, a caller who can post sees each occurrence's moved
+    date and whether a posted row is linked to it (``GET /budget-entries/{id}/
+    occurrences``), so both are read. Before it the dates are the schedule's own, moved
+    only by a statement close the caller sees moved, and each ``recurring`` row linked
+    to the entry fills the nearer one left of the two either side of its own date. One
+    marked recurring with its link hidden stands for the occurrence it matches as an
+    unlinked row would: one shown as posted, else an open one.
+    """
+    first = date(*months[0], 1) - REACH
+    last = date(*shift_month(*months[-1], 1), 1) + REACH
+    schedules, moved, closes = read.schedules, read.moved, read.closes
     posted: Dict[int, Dict[int, date]] = defaultdict(dict)
-    for entry_id, when, row_id, _ in _linked_rows(db, followed, occurrence_match=True, only=and_(
-            Transaction.is_posted.is_(True),
-            or_(_within(Transaction.occurrence_date, months, REACH),
-                _within(Transaction.transaction_date, months, REACH)))):
-        posted[entry_id][row_id] = _naive(when).date()
+    for entry_id, day, row_id, is_posted in read.recorded:
+        if is_posted or not posted_only:
+            posted[entry_id][row_id] = day
     linked: Dict[int, Dict[int, date]] = defaultdict(dict)
     for row in recurring:
         if row.entry_id is not None:
