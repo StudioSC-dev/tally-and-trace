@@ -146,8 +146,26 @@ class TimelineFigures(BaseModel):
     events: List[TimelineEventRow]
 
 
+class CashGroup(BaseModel):
+    """The cash of the days ``start`` to ``end``, both included; both figures are positive."""
+    start: Day
+    end: Day
+    money_in: float
+    money_out: float
+
+
+class DayBalance(BaseModel):
+    """The balance at the end of ``date``; a quiet day keeps the one before."""
+    date: Day
+    balance: float
+
+
 class TimelineCurrency(TimelineFigures):
+    """One currency's figures. ``groups`` and ``daily_balances`` are there with
+    ``?horizon=`` only, and cover every day of the period."""
     currency: str
+    groups: List[CashGroup] = absent()
+    daily_balances: List[DayBalance] = absent()
 
 
 class TimelineAccount(BaseModel):
@@ -160,11 +178,12 @@ class ForecastTimeline(TimelineFigures):
     """``GET /forecast/timeline``: the first currency's figures, then every
     currency's in ``by_currency``.
 
-    ``ends_today`` is there with ``?horizon=`` only: today is the period's last day
-    (on eoy, the year ends today)."""
+    ``ends_today`` and ``grouping`` are there with ``?horizon=`` only: today is the
+    period's last day (on eoy, the year ends today), and what each group covers."""
     window_start: Day
     window_end: Day
     ends_today: bool = absent()
+    grouping: Literal["day", "week", "month"] = absent()
     by_currency: List[TimelineCurrency]
     currencies: List[str]
     fx: FxBlock

@@ -48,6 +48,7 @@ from app.services.payment_dates import (
 )
 from app.services.recurrence import step_occurrence
 from app.services.recurring_kinds import is_card_installment
+from app.services.timeline_facts import cash_groups, daily_balances, grouping
 
 
 # ---------------------------------------------------------------------------
@@ -3097,7 +3098,8 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
     stays projection-wide, since an unconverted leg has no account to filter on.
 
     With ``horizon`` (STU-977) the window is that named period, not ``days``, and the
-    reply says whether its last day is today.
+    reply says whether its last day is today and how its days are grouped; each
+    ``by_currency`` row gets its groups and daily balances (services/timeline_facts.py).
     """
     named = {}
     if horizon is None:
@@ -3105,7 +3107,9 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
         window_end = end.date()
     else:
         start, end, window_end = _horizon_window(horizon, reference)
-        named["ends_today"] = end - start == timedelta(days=1)
+        first, last = start.date(), (end - timedelta(days=1)).date()
+        named["ends_today"] = first == last
+        named["grouping"] = grouping(first, last, _add_months(start, 6).date())
     p = Projection(RequestContext(db, user_id, fx=fx), start, end, tag_id=tag_id)
     collector = FxCollector()
     rows = []
@@ -3132,6 +3136,11 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
         rows.append(row)
     collect_unconverted(collector, p.events)
     default = {k: v for k, v in rows[0].items() if k != "currency"}
+    if horizon is not None:  # after ``default``: only the rows carry these
+        for row in rows:
+            row["groups"] = cash_groups(row["events"], named["grouping"], first, last)
+            row["daily_balances"] = daily_balances(
+                row["events"], row["opening_balance"], first, last)
     return {
         "window_start": start.date().isoformat(),
         "window_end": window_end.isoformat(),
