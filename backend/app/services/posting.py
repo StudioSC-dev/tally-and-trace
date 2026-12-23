@@ -164,6 +164,19 @@ def _utc_naive(value: datetime) -> datetime:
     return value
 
 
+def requested_day(requested: datetime) -> date:
+    """The scheduled day a request names. 422 for one too far ahead to convert to UTC, or
+    too far back, which is off any schedule."""
+    try:
+        return _utc_naive(requested).date()
+    except OverflowError:
+        # Past the last (or before the first) instant ``datetime`` holds in UTC.
+        if requested.year >= 9999:
+            raise HTTPException(status_code=422, detail=FAR_OCCURRENCE) from None
+        raise HTTPException(status_code=422,
+                            detail="Not an occurrence of this schedule") from None
+
+
 def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
                        ) -> Tuple[datetime, List[datetime]]:
     """``(occurrence, skipped)``: the occurrence a Mark paid records and every
@@ -184,14 +197,7 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     """
     if requested is None:
         return first_occurrence(entry), []
-    try:
-        day = _utc_naive(requested).date()
-    except OverflowError:
-        # Past the last (or before the first) instant ``datetime`` holds in UTC.
-        if requested.year >= 9999:
-            raise HTTPException(status_code=422, detail=FAR_OCCURRENCE) from None
-        raise HTTPException(status_code=422,
-                            detail="Not an occurrence of this schedule") from None
+    day = requested_day(requested)
     refuse_far_occurrence(day)
     walk = schedule_walk(entry, day)
     match = next((occ for occ in walk if occ.date() == day), None)
@@ -882,6 +888,26 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
+def can_stand_for(entry, txn: Transaction) -> bool:
+    """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
+    between a recurring transfer's own two accounts, or for an expense anything but money
+    received. Any other row tied to the entry by hand is no payment of it. Income keeps the
+    schedule's rule."""
+    if entry.transfer_to_account_id is not None:
+        return (txn.transaction_type == TransactionType.TRANSFER
+                and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
+                and txn.transfer_to_account_id == entry.transfer_to_account_id)
+    return (entry.entry_type != BudgetEntryType.EXPENSE
+            or txn.transaction_type != TransactionType.CREDIT)
+
+
+def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
+    """``occurrence_links`` for a confirmed Mark paid (services/due_confirmation.py): only
+    the rows that ``can_stand_for`` the entry."""
+    return [link for link in occurrence_links(db, entry, day)
+            if can_stand_for(entry, db.get(Transaction, link[0]))]
+
+
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
                       occurrence: datetime) -> Recorded:
     """Record ``occurrence`` of ``entry`` once, without committing.
@@ -899,7 +925,8 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     """
     from app.routers.transactions import apply_transaction_update
 
-    links = occurrence_links(db, entry, occurrence.date())
+    links = (confirmed_links if payload.confirmed else occurrence_links)(
+        db, entry, occurrence.date())
     if len(links) > 1:
         raise HTTPException(
             status_code=409,
@@ -942,18 +969,21 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     return Recorded(transaction=txn, outcome=outcome, occurrence=occurrence)
 
 
-def occurrence_taken(db: Session, entry, day: date) -> bool:
+def occurrence_taken(db: Session, entry, day: date, confirmed: bool = False) -> bool:
     """Whether any transaction of the entry's creator naming ``entry`` stands on
     ``day``, on whatever account it sits: its ``occurrence_date`` day, else (a
     row linked by hand) its ``transaction_date`` day, the day
     ``occurrence_links`` reads. Unlike that rule, a row is never discounted for
     its account, so Pay from (STU-843) never records a second row for an
-    occurrence another account already holds."""
-    rows = (db.query(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date))
+    occurrence another account already holds. For a ``confirmed`` Mark paid only
+    the rows that ``can_stand_for`` the entry count."""
+    rows = (db.query(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date),
+                     Transaction)
             .filter(Transaction.budget_entry_id == entry.id,
                     Transaction.user_id == entry.user_id)
             .all())
-    return any(when is not None and _naive(when).date() == day for (when,) in rows)
+    return any(when is not None and _naive(when).date() == day
+               and (not confirmed or can_stand_for(entry, txn)) for when, txn in rows)
 
 
 def record_new_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,

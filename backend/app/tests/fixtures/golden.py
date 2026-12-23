@@ -41,8 +41,9 @@ GOLDEN_DIR = Path(__file__).resolve().parent.parent / "data" / "golden" / "reali
 GOLDEN_CALLERS = ("owner", "editor", "viewer", "household", "stranger")
 
 # Keys whose values the database stamps at insert or update time: they move with the
-# wall clock, not with the code.
-STAMPED_KEYS = frozenset({"created_at", "updated_at"})
+# wall clock, not with the code. A due marker (services/due_marker.py) is a code over ids,
+# which move between builds.
+STAMPED_KEYS = frozenset({"created_at", "updated_at", "due_marker"})
 STAMPED = "<stamped>"
 
 # Lists the endpoint builds from a query with no ORDER BY, so their order is whatever

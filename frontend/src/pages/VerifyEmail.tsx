@@ -1,4 +1,4 @@
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useVerifyEmailMutation } from '../store/authApi'
 import { PageLoader } from '../components/Loading'
@@ -22,7 +22,11 @@ export function VerifyEmailPage() {
     verifyEmail({ token })
   }, [token, verifyEmail])
 
+  // The reader is on the way somewhere: this page stays up until its code is there, and must not send them elsewhere.
+  const going = useRouterState({ select: (s) => s.isLoading })
+
   useEffect(() => {
+    if (going) return
     if (isSuccess && countdown > 0) {
       const timer = setTimeout(() => {
         setCountdown(countdown - 1)
@@ -32,7 +36,7 @@ export function VerifyEmailPage() {
       // Navigate to onboarding or dashboard
       navigate({ to: '/' })
     }
-  }, [isSuccess, countdown, navigate])
+  }, [going, isSuccess, countdown, navigate])
 
   useEffect(() => {
     if (isError && error) {

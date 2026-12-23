@@ -13,6 +13,7 @@ from app.core.idempotency import (
     idempotency_deferred, require_version,
 )
 from app.core.access import (
+    EDIT_ROLES,
     VIEW_ROLES,
     RecordAccess,
     can_edit_account,
@@ -33,8 +34,9 @@ from app.core.tags import (
     replace_own_tags,
 )
 from app.models.transaction import Transaction, TransactionType, pending_face, transfer_sides
+from app.schemas.due_payment import DUE_CHANGED_HELP, EditConflict, payment_responses
 from app.schemas.transaction import (
-    DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionOut, TransactionUpdate, TransactionListResponse,
+    DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionEdit, TransactionOut, TransactionUpdate, TransactionListResponse,
     PeriodSummary, TransactionDeleted,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
@@ -49,6 +51,7 @@ from app.core.attachments import (
 )
 from app.models.account import Account, AccountType
 from app.services.forecast import is_spending_wallet
+from app.services import due_marker as due_marker_svc
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import posting
@@ -1572,10 +1575,16 @@ def _locked_for_edit(db: Session, current_user: User, transaction_id: int) -> Tr
     return db_transaction
 
 
-@router.put("/{transaction_id}", response_model=Annotated[TransactionOut, OrOutcome()])
+@router.put("/{transaction_id}", response_model=Annotated[TransactionOut, OrOutcome()],
+            responses=payment_responses(
+                "`stale_copy`: the row was edited since `expected_updated_at`. Decided before "
+                f"{DUE_CHANGED_HELP}. Either way nothing was changed",
+                conflict=EditConflict,
+                invalid=", or `due_marker` was sent without `is_posted` true or for a row that "
+                        "pays no card or loan"))
 def update_transaction(
     transaction_id: int,
-    transaction_update: TransactionUpdate,
+    transaction_update: TransactionEdit,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     idem: Idempotency = Depends(idempotency_change),
@@ -1611,6 +1620,10 @@ def update_transaction(
     ``stale_copy`` and changes nothing (``core/stale_copy.py``). The reply is
     built before the commit, so its ``updated_at`` is the version this edit
     saved, whatever another request saves next.
+
+    Posting a planned payment of a card or loan may send the due list's ``due_marker``
+    (services/due_marker.py). After the checks above, an account whose unpaid items or
+    payments changed since is a 409 ``due_changed`` and changes nothing.
 
     With an ``Idempotency-Key``, which needs ``expected_updated_at``, the same request
     again changes nothing and returns only ``{outcome: "saved", id, updated_at}``, the
@@ -1696,6 +1709,32 @@ def _recheck_repeat_replay(db: Session, user: User, transaction_id: int, stored:
         require_account(db, user, account_id, "Account not found")
 
 
+def _refuse_changed_due(db: Session, current_user: User, txn: Transaction, landing_ids: List[int],
+                        sent: str, *, exempt: bool) -> None:
+    """409 ``due_changed`` when ``sent``, the due list's marker, is no longer that of the card
+    or loan ``txn`` pays once posted (services/due_marker.py); 422 when it pays neither.
+
+    ``txn`` and the accounts are locked, and nothing is changed yet. ``exempt``: the caller
+    posts under the account owner exemption."""
+    account = db.get(Account, landing_ids[-1]) if len(landing_ids) == 2 else None
+    if not due_marker_svc.takes_marker(account):
+        db.rollback()
+        raise HTTPException(status_code=422,
+                            detail="due_marker is only for a payment into a card or loan")
+
+    def still_allowed(access: RecordAccess) -> None:
+        flags = access.permissions(txn)
+        if not (flags["can_edit"] or (exempt and flags["can_post"])):
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        roles = access.access_map()
+        for account_id, detail in zip(landing_ids, ("Source account not found",
+                                                    "Destination account not found")):
+            if roles.role(account_id) not in EDIT_ROLES:
+                raise HTTPException(status_code=404, detail=detail)
+
+    due_marker_svc.refuse_changed(db, current_user, account, sent, still_allowed)
+
+
 def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
                              update: TransactionUpdate) -> Transaction:
     """Apply ``update`` to ``txn`` as ``current_user``, without committing.
@@ -1712,7 +1751,7 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
     owner = db_transaction.user
 
     # Validate before any balance reversal or write.
-    requested = transaction_update.dict(exclude_unset=True)
+    requested = transaction_update.dict(exclude_unset=True, exclude={"due_marker"})
     # The version is not an edit: apart from the fields that decide which rule applies.
     versioned = "expected_updated_at" in requested
     expected_updated_at = requested.pop("expected_updated_at", None)
@@ -1782,6 +1821,10 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
     locking.lock_accounts(db, [db_transaction.account_id,
                                db_transaction.transfer_from_account_id,
                                db_transaction.transfer_to_account_id, *landing_ids])
+    due_marker = getattr(transaction_update, "due_marker", None)
+    if due_marker is not None:
+        _refuse_changed_due(db, current_user, db_transaction, landing_ids, due_marker,
+                            exempt=owner is None)
     # Both budget discoveries, before any recompute (STU-222): the budgets the row
     # counts toward now, and those it will count toward after the edit. Their union
     # is locked; each is recomputed once the edit is flushed.
@@ -1844,7 +1887,7 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
                     to_account.balance = _D(to_account.balance) - old_in
     
     # Update transaction
-    update_data = transaction_update.dict(exclude_unset=True)
+    update_data = transaction_update.dict(exclude_unset=True, exclude={"due_marker"})
     update_data.pop("expected_updated_at", None)
     if "budget_entry_id" in update_data:
         new_budget_entry_id = update_data.get("budget_entry_id")

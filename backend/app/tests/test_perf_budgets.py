@@ -49,6 +49,11 @@ COMPARISON_PATH = "/dashboard/comparison"
 # so ``eoy`` reaches 31 December. Kept out of ``perf.hot_paths`` too.
 TIMELINE_YEAR = "timeline-year"
 TIMELINE_YEAR_PATH = "/forecast/timeline?horizon=eoy"
+# The same request with the spending estimate (STU-979): what it may add to the reads of
+# the timeline and of STU-978's service, each on its own, and its reply's ceiling.
+ESTIMATE_PATH = f"{TIMELINE_YEAR_PATH}&estimate=1"
+ESTIMATE_EXTRA_READS = 5
+ESTIMATE_BYTES = 353_724  # 321,567 measured, plus 10%
 NEW_YEAR = datetime(2027, 1, 1, 2, 0)  # naive UTC; Manila's 10:00 on 1 January
 
 
@@ -133,8 +138,11 @@ class Budget(NamedTuple):
 # STU-977 budgets the owner's timeline over a full year at what ``days=365`` measured on
 # that book and clock before named horizons (47 statements, 271,873 bytes, 237
 # statement_day, 1 collect_events, 325 instances) plus 10%, rounded up.
+# STU-982 added ``due_marker`` to every row a card or loan can be paid from (``,"due_marker":
+# "0123456789abcdef"``, 32 bytes each): the snapshot byte ceilings rose
+# by exactly those bytes (4,288, 134 rows). No statement ceiling moved.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
-    ("owner", "snapshot"): Budget(66, 111_178, 328, 1, 929),
+    ("owner", "snapshot"): Budget(66, 115_466, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_956, 0, 0, 29),
@@ -186,8 +194,19 @@ CPU_BASELINE_MS = {
 }
 
 
+class NewYear(NamedTuple):
+    timeline: perf.Sample
+    estimated: perf.Sample
+    sorting: int  # the statements of STU-978's service alone, on the same twelve months
+
+
 @pytest.fixture(scope="module")
-def measured(realistic, sw_client):
+def new_year(sw_client):
+    return _measure_new_year(sw_client)
+
+
+@pytest.fixture(scope="module")
+def measured(realistic, sw_client, new_year):
     """Every (caller, endpoint) of ``BUDGETS`` measured once; the report written."""
     samples: Dict[Tuple[str, str], perf.Sample] = {}
     for caller in CALLERS:
@@ -197,13 +216,15 @@ def measured(realistic, sw_client):
         for name, path in paths.items():
             samples[(caller, name)] = perf.measure(
                 sw_client, realistic.callers[caller].headers, path, runs=5)
-    samples[("owner", TIMELINE_YEAR)] = _measure_new_year(sw_client)
+    samples[("owner", TIMELINE_YEAR)] = new_year.timeline
     _write_report(realistic, samples)
     return samples
 
 
-def _measure_new_year(client) -> perf.Sample:
-    from app.core.database import SessionLocal
+def _measure_new_year(client) -> NewYear:
+    from app.core.database import SessionLocal, engine
+    from app.models.user import User
+    from app.services.everyday_spending import everyday_spending
 
     with pytest.MonkeyPatch.context() as patch, SessionLocal() as db:
         pin_clock(patch, NEW_YEAR)
@@ -212,7 +233,15 @@ def _measure_new_year(client) -> perf.Sample:
             headers = world.callers["owner"].headers
             body = client.get(f"/api/v1{TIMELINE_YEAR_PATH}", headers=headers).json()
             assert (body["window_start"], body["window_end"]) == ("2027-01-01", "2027-12-31")
-            return perf.measure(client, headers, TIMELINE_YEAR_PATH, runs=5)
+            timeline = perf.measure(client, headers, TIMELINE_YEAR_PATH, runs=5)
+            estimated = perf.measure(client, headers, ESTIMATE_PATH, runs=5)
+            owner = db.get(User, world.callers["owner"].id)
+            seen, stop = _capture(engine)
+            try:
+                everyday_spending(db, owner, [(2026, month) for month in range(1, 13)])
+            finally:
+                stop()
+            return NewYear(timeline, estimated, len(seen))
         finally:
             world.remove(db)
 
@@ -386,11 +415,22 @@ def test_owner_cpu_is_not_a_catastrophe(measured, endpoint):
                           f"{CPU_BASELINE_MS[endpoint]} ms (limit {limit:.0f} ms)")
 
 
+@needs_db
+def test_timeline_estimate_budget(new_year):
+    """STU-979 (AC9). That the reads don't grow with entries, accounts or months is
+    ``test_spending_estimate.py::test_reads_do_not_grow``."""
+    timeline, estimated, sorting = new_year
+    assert timeline.bytes < estimated.bytes <= ESTIMATE_BYTES
+    assert sorting > 0
+    assert estimated.statements <= timeline.statements + sorting + ESTIMATE_EXTRA_READS
+
+
 # --- STU-789 (AC15): the snapshot with a populated wishlist and goals -------------------------
 
 # The measured figures for the populated fixture, set by owner ruling on 2026-11-26; the
-# bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966).
-WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=111_956)
+# bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966) and
+# the 4,288 of the due markers (STU-982).
+WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=116_244)
 
 
 @needs_db

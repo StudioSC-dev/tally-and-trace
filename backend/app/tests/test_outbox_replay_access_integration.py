@@ -2011,6 +2011,8 @@ def test_outbox_endpoints_tuple_is_unchanged():
         ("POST", "/cards/{account_id}/closing-day"),
         ("POST", "/cards/{account_id}/statements/{close_date}/dates"),
         ("POST", "/accounts/{account_id}/statements/reconcile"),
+        ("POST", "/accounts/{account_id}/loan-payment"),  # STU-982
+        ("POST", "/accounts/{account_id}/loan-prepayment"),  # STU-982
         ("POST", "/budget-entries/"),
         ("POST", "/budget-entries/{entry_id}/materialize"),
         ("POST", "/budget-entries/{entry_id}/materialize-due"),

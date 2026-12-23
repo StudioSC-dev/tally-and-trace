@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not 
 
 ITEM_KEYS = {"account_id", "name", "currency", "close_date", "due_date", "clear_through",
              "statement_count", "oldest_due", "overdue", "incomplete", "unposted_installments",
-             "unposted_postable"}
+             "unposted_postable", "due_marker"}
 
 # The public shape of a Limited row (``forecast.limited_event``).
 LIMITED_KEYS = {"view", "public_id", "date", "original_date", "overdue", "display_name",
@@ -117,13 +117,15 @@ def test_lists_the_latest_closed_statement(world):
         "account_id": card, "name": "Card M", "currency": "PHP", "close_date": "2027-03-03",
         "due_date": "2027-03-24", "clear_through": latest["clear_through"],
         "statement_count": 1, "oldest_due": "2027-03-24", "overdue": False,
-        "incomplete": False, "unposted_installments": 0, "unposted_postable": 0}
+        "incomplete": False, "unposted_installments": 0, "unposted_postable": 0,
+        "due_marker": due[card]["due_marker"]}
     assert latest["clear_through"] == 55_000.0
     assert due[m2] == {
         "account_id": m2, "name": "Card M2", "currency": "PHP", "close_date": "2027-03-03",
         "due_date": "2027-03-24", "clear_through": m2_latest["clear_through"],
         "statement_count": 2, "oldest_due": "2027-01-25", "overdue": True,
-        "incomplete": False, "unposted_installments": 0, "unposted_postable": 0}
+        "incomplete": False, "unposted_installments": 0, "unposted_postable": 0,
+        "due_marker": due[m2]["due_marker"]}
     assert m2_latest["clear_through"] == 21_000.0
 
 
@@ -285,7 +287,7 @@ def test_payables_unchanged(sw, sw_client, sw_db, monkeypatch):
     assert body["card_statements_due"][0]["account_id"] == card
     (statement,) = by_source(body["payables"], "statement", card)
     (entry,) = by_source(body["payables"], "budget_entry", rent)
-    assert set(statement) == STATEMENT_PAYABLE_KEYS
+    assert set(statement) == STATEMENT_PAYABLE_KEYS | {"due_marker"}
     assert set(entry) == SNAPSHOT_ENTRY_PAYABLE_KEYS
 
     # The viewer sees the joint account's rows Limited, in their public shape.

@@ -431,13 +431,12 @@ def loan_row_fields(ctx: RequestContext, rows: List[dict]) -> None:
             and r.get("source_id") is not None]
     if not rows:
         return
-    db, redactor = ctx.db, ctx.redactor
-    loans = {a.id: a for a in db.query(Account).filter(
-        Account.id.in_({r["source_id"] for r in rows})).all()}
+    access = ctx.redactor.access
+    access.load(r["source_id"] for r in rows)
     for row in rows:
-        loan = loans.get(row["source_id"])
+        loan = access.account(row["source_id"])
         row["settlement"] = (loan_settlement(loan)
-                             if redactor.access.access_map().of(loan) in MANAGE_ROLES
+                             if access.access_map().of(loan) in MANAGE_ROLES
                              else None)
 
 
@@ -764,16 +763,14 @@ def entry_row_fields(ctx: RequestContext, rows: Iterable[dict]) -> None:
     Transactions card tab), ``settlement`` (``settlement``) and ``can_mark_paid``
     (the entry's ``can_post``, with an account to post to) to each full budget-entry row,
     in place. Limited rows and other sources are left as they are. One query
-    for the entries, one for their accounts."""
+    for the entries not read yet, one for their accounts."""
     rows = [r for r in rows
             if r.get("view") != LIMITED and r.get("source") == "budget_entry"
             and r.get("source_id") is not None]
     if not rows:
         return
-    db, redactor = ctx.db, ctx.redactor
-    ids = {r["source_id"] for r in rows}
-    entries = {e.id: e for e in db.query(BudgetEntry).filter(BudgetEntry.id.in_(ids)).all()}
-    access = redactor.access
+    entries = ctx.records(BudgetEntry, {r["source_id"] for r in rows})
+    access = ctx.redactor.access
     access.load(acc for e in entries.values()
                 for acc in (e.account_id, e.transfer_to_account_id, e.overflow_account_id))
     for row in rows:

@@ -32,7 +32,7 @@ export default defineConfig({
   // `--minify false` keeps names readable in a failure. Tailwind's own build step still rewrites the CSS (`100ms` as
   // `.1s`), as it does in the deployed build.
   webServer: {
-    command: `pnpm exec vite build --minify false --outDir ${outDir} && pnpm exec vite preview --outDir ${outDir} --port ${port} --strictPort`,
+    command: `VITE_E2E=1 pnpm exec vite build --minify false --outDir ${outDir} && pnpm exec vite preview --outDir ${outDir} --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 300_000,

@@ -1,7 +1,9 @@
 // Each page's code is its own file, asked for when the page is about to be opened (STU-985). The route's `beforeLoad`
 // holds the router until the file is here, so the page on screen stays and the change is reported done on the finished
-// page. The router's own lazy routes are not used: they keep a failed import and never ask again.
-import { useSyncExternalStore } from 'react'
+// page. The router's own lazy routes are not used: they keep a failed import and never ask again. Where the reader is
+// going, and whether the router is still on its way, is read from the router alone.
+import { useEffect, useState } from 'react'
+import { useRouterState } from '@tanstack/react-router'
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
 
 /** How long the page on screen stays before the page area shows a loading state. */
@@ -57,71 +59,109 @@ export function pageCode<T>(load: () => Promise<T>): PageCode<T> {
   }
 }
 
-/** `waiting`: a page is being opened and its file is not here. `slow`: for longer than PAGE_WAIT_MS. */
+/** Who a page is for. Anyone else is sent on without waiting for its code. */
+export type Visitors = 'signedIn' | 'signedOut'
+
+let signedIn = false
+const sessionChanges = new Set<() => void>()
+
+/** AuthContext says, each time it changes who is here. */
+export function noteSignedIn(value: boolean): void {
+  signedIn = value
+  sessionChanges.forEach((changed) => changed())
+}
+
+export const turnedAway = (visitors: Visitors | undefined, isSignedIn: boolean): boolean =>
+  visitors !== undefined && (visitors === 'signedIn') !== isSignedIn
+
+/** `waiting`: the router is on its way to a page. `slow`: for longer than PAGE_WAIT_MS. */
 export type PageWait = 'none' | 'waiting' | 'slow'
 
+export function usePageWait(): PageWait {
+  // The first page of a load has nothing on screen to wait beside.
+  const going = useRouterState({ select: (s) => s.isLoading && s.matches.length > 0 })
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!going) return
+    const timer = setTimeout(() => setSlow(true), PAGE_WAIT_MS)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [going])
+  if (!going) return 'none'
+  return slow ? 'slow' : 'waiting'
+}
+
 let router: AnyRouter | undefined
-/** Whether a page has been put on screen since the app started. */
-let shown = false
-/** Counts the pages opened, and holds the newest one's file. */
-let turn = 0
-let latest: Promise<void> | undefined
-let wait: PageWait = 'none'
-let timer: ReturnType<typeof setTimeout> | undefined
-const waitListeners = new Set<() => void>()
-
-function setWait(next: PageWait): void {
-  clearTimeout(timer)
-  if (next === 'waiting') timer = setTimeout(() => setWait('slow'), PAGE_WAIT_MS)
-  wait = next
-  waitListeners.forEach((listener) => listener())
-}
-
-const subscribeWait = (listener: () => void) => {
-  waitListeners.add(listener)
-  return () => void waitListeners.delete(listener)
-}
-
-export const usePageWait = (): PageWait => useSyncExternalStore(subscribeWait, () => wait)
+/** The pages the router has been sent to, by route. */
+const opened = new Map<string, { code: PageCode<unknown>; visitors?: Visitors }>()
 
 /** Call before the app renders. */
 export function watchPages(watched: AnyRouter): void {
   router = watched
-  watched.subscribe('onLoad', () => {
-    shown = true
+}
+
+/** The page the router is on its way to, while its file is neither here nor refused. */
+function missingPage(): { code: PageCode<unknown>; visitors?: Visitors } | undefined {
+  for (const match of router?.state.pendingMatches ?? []) {
+    const page = opened.get(match.routeId)
+    if (!page || turnedAway(page.visitors, signedIn)) continue
+    const { page: here, failure } = page.code.snapshot()
+    if (here === undefined && !failure) return page
+  }
+  return undefined
+}
+
+/** `arriving`, or sooner: as soon as the session changes so that the reader would be turned away from the page. */
+function whileAllowed(arriving: Promise<void>, visitors?: Visitors): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      sessionChanges.delete(look)
+      resolve()
+    }
+    const look = () => {
+      if (turnedAway(visitors, signedIn)) done()
+    }
+    sessionChanges.add(look)
+    void arriving.then(done)
   })
 }
 
-async function hold(mine: number, arriving: Promise<void>): Promise<void> {
-  await arriving
-  if (mine === turn) {
-    setWait('none')
-    return
+/**
+ * A load another has overtaken still goes on, and puts the router's newest destination on screen. So it waits until
+ * that page's file is here too. The yield lets that page's own load finish first.
+ */
+async function arrive(arriving: Promise<void>, overtaken: AbortSignal, visitors?: Visitors): Promise<void> {
+  await whileAllowed(arriving, visitors)
+  while (overtaken.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const next = missingPage()
+    if (!next) return
+    const asked = next.code.ask()
+    if (asked) await whileAllowed(asked, next.visitors)
   }
-  // Overtaken. The router answers an earlier change by showing the newest one, so it waits for that one's file too,
-  // and until the router has put it on screen.
-  for (let seen = mine; seen !== turn; ) {
-    seen = turn
-    await latest
-  }
-  await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** For a route's `beforeLoad`: what the router waits for before it shows the page at `at`. */
-export function openPage<T>(code: PageCode<T>, at: ParsedLocation): Promise<void> | undefined {
+export interface Opening {
+  location: ParsedLocation
+  routeId: string
+  /** Aborted by the router when another load overtakes this one. */
+  abortController: AbortController
+}
+
+/** For a route's `beforeLoad`: what the router waits for before it shows the page. */
+export function openPage<T>(code: PageCode<T>, { location, routeId, abortController }: Opening, visitors?: Visitors): Promise<void> | undefined {
   // Hover, focus and touch: start on the file and hold nothing up.
-  if (at !== router?.latestLocation) {
+  if (location !== router?.latestLocation) {
     void code.ask()
     return undefined
   }
-  const mine = ++turn
-  code.forget()
-  latest = code.ask()
-  // The first page of a load has nothing to keep on screen: it shows its loading state at once.
-  if (!latest || !shown) {
-    setWait('none')
-    return undefined
-  }
-  setWait('waiting')
-  return hold(mine, latest)
+  opened.set(routeId, { code, visitors })
+  // The first page of a load has nothing to keep on screen: it is put up at once, to show its loading state in the
+  // shell. A page this reader is about to be sent away from is not waited for either.
+  const showNow = !router.state.matches.length || turnedAway(visitors, signedIn)
+  if (!showNow) code.forget()
+  const arriving = code.ask()
+  return showNow || !arriving ? undefined : arrive(arriving, abortController.signal, visitors)
 }
