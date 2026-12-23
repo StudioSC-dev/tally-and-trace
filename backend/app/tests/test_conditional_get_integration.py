@@ -199,6 +199,30 @@ def test_a_revoked_share_drops_the_account(sw_client, sw):
     assert joint not in {r["id"] for r in after.json()["items"]}
 
 
+def test_each_settings_table_invalidates_cached_get(sw_client, sw, sw_db):
+    """A committed change to each of the estimate settings tables (STU-980)."""
+    a = sw["a"]
+    category = sw_post(sw_client, a, "/categories/", {"name": "Left out", "is_expense": True})["id"]
+    txn = sw_post(sw_client, a, "/transactions/", {
+        "account_id": sw["joint"], "transaction_type": "debit", "amount": 100,
+        "description": "Lunch", "transaction_date": "2026-11-02T00:00:00",
+        "is_posted": True})["id"]
+    path = "/categories/"
+    for statement in (
+            "INSERT INTO estimate_settings (user_id) VALUES (:user)",
+            "INSERT INTO estimate_left_out_categories VALUES (:user, :category)",
+            "INSERT INTO estimate_entry_choices VALUES (:user, :txn, 'keep')",
+            "UPDATE estimate_settings SET adjust = 5 WHERE user_id = :user",
+            "DELETE FROM estimate_left_out_categories WHERE user_id = :user",
+            "DELETE FROM estimate_entry_choices WHERE user_id = :user"):
+        etag = get(sw_client, a, path).headers["etag"]
+        assert get(sw_client, a, path, etag).status_code == 304, statement
+        sw_db.execute(text(statement), {"user": a["id"], "category": category, "txn": txn})
+        sw_db.commit()
+        after = get(sw_client, a, path, etag)
+        assert after.status_code == 200 and after.headers["etag"] != etag, statement
+
+
 # --- day rollover, user switch, params, deploy ------------------------------------------
 
 def test_manila_midnight_changes_the_tag(sw_client, sw, sw_db, monkeypatch):

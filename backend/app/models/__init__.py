@@ -33,6 +33,11 @@ from app.models.statement_reconciliation import (
     AccountStatementReconciliation as AccountStatementReconciliation,
     StatementReconciliation as StatementReconciliation,
 )
+from app.models.estimate_settings import (
+    EstimateEntryChoice as EstimateEntryChoice,
+    EstimateLeftOutCategory as EstimateLeftOutCategory,
+    EstimateSetting as EstimateSetting,
+)
 
 # ---------------------------------------------------------------------------
 # User relationships
