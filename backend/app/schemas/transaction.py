@@ -1,5 +1,6 @@
 from pydantic import (
     BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_serializer,
+    model_validator,
 )
 from typing import Annotated, Dict, Literal, Optional, List, Union
 from datetime import datetime
@@ -7,6 +8,7 @@ from decimal import Decimal
 from app.core.record_dates import check_record_date
 from app.schemas.access import AccountRef, RecordPermissions
 from app.schemas.described import Nullable
+from app.schemas.due_payment import sent_marker
 from app.models.transaction import TransactionType, RecurrenceFrequency
 from app.models.user import CurrencyType
 from app.schemas.tag import (
@@ -156,6 +158,19 @@ class TransactionUpdate(BaseModel):
     @classmethod
     def _date_in_range(cls, v):
         return check_record_date(v)
+
+class TransactionEdit(TransactionUpdate):
+    """``PUT /transactions/{id}``: the edits, and the due list's marker when they post a
+    planned payment of a card or loan. The marker is not an edit: it is never stored, and
+    whoever may post the row may send it."""
+    due_marker: Optional[str] = sent_marker()
+
+    @model_validator(mode="after")
+    def _marker_posts(self):
+        if self.due_marker is not None and self.is_posted is not True:
+            raise ValueError("due_marker goes with is_posted true: it confirms a payment")
+        return self
+
 
 class RepeatEdits(TransactionUpdate):
     """The Edit dialog's changes to a saved row ``POST /transactions/{id}/repeat``
