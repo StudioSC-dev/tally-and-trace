@@ -863,12 +863,12 @@ test('two edits in a row', async ({ page }) => {
   await expect(savedToast(page)).toHaveCount(1)
   await edit(page, '1100')
   await expect.poll(() => server.writes()).toBe(2)
-  // Mark as not posted, outside the queue, is one of the user's own changes too.
+  // Mark as not posted, outside the queue: its dialog goes on from the row it returned.
   await openActions(page)
   await revert(page)
   await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
-  await page.getByRole('button', { name: 'Close actions modal' }).click()
-  await remove(page)
+  await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
   await expect.poll(() => server.writes()).toBe(4)
   expect(server.sent.map(versionSent)).toEqual([null, version(1), version(2), version(3)])
   expect(server.sent.map((s) => s.status)).toEqual([200, 200, 200, 200])
@@ -1030,6 +1030,50 @@ test('a revert being saved locks the row on its account page', async ({ page }) 
   await expectActions(page, ['Edit transaction', 'Delete transaction'], 'off')
   server.release()
   await expectActions(page, ['Edit transaction', 'Delete transaction'], 'on')
+})
+
+test('a copy opened before a revert finished warns instead of posting again', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  server.holdNextChange()
+  await revert(page)
+  await closeActions(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+  await page.locator(`[data-testid="account-card"][data-account-id="${PAYROLL}"]`).getByRole('link').first().click()
+  await page.getByTestId('account-transactions').getByRole('button', { name: NAME, exact: true }).click()
+  await expect(actionModal(page).getByRole('button', { name: 'Mark as not posted' })).toBeDisabled()
+  server.release()
+  await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+  await editForm(page).locator('[data-field="description"]').fill('Groceries and rice')
+  await saveForm(page)
+  await expect.poll(() => server.sent.map((s) => s.status)).toHaveLength(2)
+  await expect(toast(page).first()).not.toHaveAttribute('data-state', 'pending')
+  expect(server.row()?.is_posted).toBe(false)
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(server.sent.map(versionSent)).toEqual([version(0), version(0)])
+})
+
+test('an edit after a revert does not warn', async ({ page }) => {
+  for (const from of ['the same dialog', 'the refreshed list']) {
+    const server = await startServer(page, [row({ projected_amount: 900 })])
+    await openTransactions(page)
+    await openActions(page)
+    await revert(page)
+    await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+    if (from === 'the refreshed list') {
+      await closeActions(page)
+      await expect(listRow(page)).toContainText('900.00')
+      await openActions(page)
+    }
+    await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+    await editForm(page).locator('[data-field="description"]').fill('Groceries and rice')
+    await saveForm(page)
+    await expect(savedToast(page)).toBeVisible()
+    await expect(failedToast(page)).toHaveCount(0)
+    expect(server.sent.map(versionSent), from).toEqual([version(0), version(1)])
+    expect(server.row()?.is_posted, from).toBe(false)
+  }
 })
 
 test('a late revert reply leaves another dialog alone', async ({ page }) => {

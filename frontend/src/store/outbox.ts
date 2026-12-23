@@ -16,12 +16,11 @@ import {
   hydrateOutbox,
   markSending,
   nextToSend,
-  recordVersionStep,
   resendEntry,
   retryEntry,
   succeedEntry,
 } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxEntry, OutboxError, OutboxState, Transaction, VersionStep } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxEntry, OutboxError, OutboxState, Transaction } from '@tally-trace/shared'
 import { accountingApi } from './api'
 import { apiErrorMessage } from '../utils/apiError'
 
@@ -72,10 +71,6 @@ const outboxSlice = createSlice({
     },
     succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; version?: string | null }>) {
       return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId, action.payload.version))
-    },
-    /** A row saved outside the queue (Mark as not posted): its next change starts from the version it returned. */
-    versionStepped(state, action: PayloadAction<VersionStep>) {
-      return applyRule(state, (s) => recordVersionStep(s, action.payload))
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
       return applyRule(state, (s) => failEntry(s, action.payload.clientId, action.payload.error))

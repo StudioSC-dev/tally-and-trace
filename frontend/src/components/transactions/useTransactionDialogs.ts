@@ -1982,11 +1982,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       if (isShown()) setActionError(apiErrorMessage(error) || 'Could not mark the transaction as not posted. Please try again.')
       return
     }
-    if (version !== undefined && updatedTransaction.updated_at !== undefined) {
-      dispatch(
-        outboxActions.versionStepped({ form: 'transaction', targetId: transaction.id, from: version, to: updatedTransaction.updated_at }),
-      )
-    }
+    // Only this dialog moves on to the new version, with the row it belongs to. Any other copy still reads as posted, and
+    // saving it would post the row again, so its next change gets the warning.
     if (isShown()) {
       setActionTransaction(updatedTransaction)
       resetPostingFormState()
