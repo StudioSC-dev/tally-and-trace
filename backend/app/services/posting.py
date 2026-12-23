@@ -888,6 +888,24 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
+def pays_transfer(entry, txn: Transaction) -> bool:
+    """Whether ``txn`` is a transfer between the recurring transfer ``entry``'s two accounts."""
+    return (txn.transaction_type == TransactionType.TRANSFER
+            and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
+            and txn.transfer_to_account_id == entry.transfer_to_account_id)
+
+
+def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
+    """``occurrence_links`` for a confirmed Mark paid (services/due_confirmation.py): on a
+    recurring transfer, a posted row that is no such transfer (a debit tied to it by hand)
+    paid nothing into its account, so it doesn't stand for the day."""
+    links = occurrence_links(db, entry, day)
+    if entry.transfer_to_account_id is None:
+        return links
+    return [(txn_id, is_posted) for txn_id, is_posted in links
+            if not is_posted or pays_transfer(entry, db.get(Transaction, txn_id))]
+
+
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
                       occurrence: datetime) -> Recorded:
     """Record ``occurrence`` of ``entry`` once, without committing.
@@ -905,7 +923,8 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     """
     from app.routers.transactions import apply_transaction_update
 
-    links = occurrence_links(db, entry, occurrence.date())
+    links = (occurrence_links if payload.confirmed_due_date is None else confirmed_links)(
+        db, entry, occurrence.date())
     if len(links) > 1:
         raise HTTPException(
             status_code=409,

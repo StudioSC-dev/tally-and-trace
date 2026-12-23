@@ -3,8 +3,10 @@
 A Mark paid may say what the person saw when they confirmed: the scheduled day, its due date
 and its amount. Then, before the entry's other rules, ``check_confirmed``:
 
-1. an occurrence with a posted row is already paid: that row is returned and nothing is
-   written, even if the schedule has since moved on, ended or changed;
+1. an occurrence with a posted row that pays it (``_paying``) is already paid: that row is
+   returned and nothing is written, even if the schedule has since moved on, ended or
+   changed. When the caller can read none of them, it is a 409 ``due_changed`` that leaves
+   the day out and mentions no payment;
 2. an unpaid one whose due date or amount differs, or that the schedule no longer holds, is
    a 409 ``due_changed`` with the entry's unpaid occurrences as they are now;
 3. a transfer into a card or loan is checked against that account's marker too
@@ -17,7 +19,7 @@ entry's currency.
 """
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -27,7 +29,7 @@ from app.core import locking
 from app.core.access import RecordAccess
 from app.core.time import manila_today
 from app.models.account import Account
-from app.models.budget_entry import BudgetEntry
+from app.models.budget_entry import BudgetEntry, BudgetEntryType
 from app.models.transaction import Transaction, TransactionType, pending_face
 from app.schemas.budget_entry import BudgetEntryMaterialize
 from app.services import due_marker, posting
@@ -45,24 +47,37 @@ def _day_of(txn: Transaction) -> date:
     return _naive(txn.occurrence_date or txn.transaction_date).date()
 
 
-def _rows(db: Session, entry: BudgetEntry, access: RecordAccess) -> List[Transaction]:
-    """The rows of the entry's creator that name it and that the caller can read, by id."""
-    return [t for t in db.query(Transaction).filter(
+def _rows(db: Session, entry: BudgetEntry) -> List[Transaction]:
+    """The rows of the entry's creator that name it, by id, whoever may read them."""
+    return db.query(Transaction).filter(
         Transaction.budget_entry_id == entry.id, Transaction.user_id == entry.user_id,
         func.coalesce(Transaction.occurrence_date, Transaction.transaction_date).isnot(None),
-    ).order_by(Transaction.id) if access.readable(t)]
+    ).order_by(Transaction.id).all()
 
 
-def _already_paid(db: Session, entry: BudgetEntry, day: date, rows: List[Transaction]
-                  ) -> Optional[Transaction]:
-    """The posted row standing for ``day``: the one the schedule counts first
-    (``forecast.occurrence_links``), else one on any other account (Pay from's)."""
-    posted = {t.id: t for t in rows if t.is_posted and _day_of(t) == day}
-    if not posted:
-        return None
-    counted = [i for i, is_posted in fc.occurrence_links(db, entry, day)
-               if is_posted and i in posted]
-    return posted[counted[0] if counted else min(posted)]
+def _paying(db: Session, entry: BudgetEntry, rows: List[Transaction]
+            ) -> Dict[date, List[Transaction]]:
+    """The posted rows that pay each day, readable or not, those the schedule counts first.
+
+    A transfer's day is paid only by a transfer between the entry's own two accounts
+    (``posting.pays_transfer``). Any other's by a row the schedule counts
+    (``forecast.occurrence_links``), and an expense's also by a debit on any other account
+    (Pay from's, or one tied to the entry by hand)."""
+    counted = {txn_id for _, _, txn_id, is_posted in
+               fc._linked_rows(db, [entry.id], occurrence_match=True) if is_posted}
+    found: Dict[date, List[Transaction]] = {}
+    for txn in sorted(rows, key=lambda t: (t.id not in counted, t.id)):
+        if not txn.is_posted:
+            continue
+        if entry.transfer_to_account_id is not None:
+            pays = txn.id in counted and posting.pays_transfer(entry, txn)
+        else:
+            pays = txn.id in counted or (
+                entry.entry_type == BudgetEntryType.EXPENSE
+                and txn.transaction_type == TransactionType.DEBIT)
+        if pays:
+            found.setdefault(_day_of(txn), []).append(txn)
+    return found
 
 
 def _pending_by_day(db: Session, entry: BudgetEntry, rows: List[Transaction]
@@ -91,9 +106,10 @@ def _amount(entry: BudgetEntry, day: date, final_day: Optional[date],
 
 
 def _entry_changed(db: Session, entry: BudgetEntry, day: date, open_: bool, listed: bool,
-                   moved, amount_of) -> HTTPException:
+                   moved, amount_of, paid: Set[date]) -> HTTPException:
     """The entry's 409: its unpaid occurrences through the due list's window, and the
-    confirmed one if it is ``listed`` later than that. None once it is not ``open_``."""
+    confirmed one if it is ``listed`` later than that, less the ``paid`` days. None once it
+    is not ``open_``."""
     items = []
     if open_:
         through = manila_today() + timedelta(days=due_marker.WINDOW_DAYS)
@@ -101,7 +117,7 @@ def _entry_changed(db: Session, entry: BudgetEntry, day: date, open_: bool, list
                 fc.unrecorded_occurrences(db, [entry], through)[entry.id]}
         if listed:
             days.add(day)
-        items = sorted((effective(moved, d), amount_of(d)) for d in days)
+        items = sorted((effective(moved, d), amount_of(d)) for d in days - paid)
     return due_marker.due_changed("budget_entry", entry.id, entry.name, entry.currency, items)
 
 
@@ -116,24 +132,27 @@ def check_confirmed(db: Session, user, entry: BudgetEntry, payload: BudgetEntryM
     order, and stays locked for the payment."""
     day = posting.requested_day(payload.occurrence_date)
     access = RecordAccess(db, user)
-    rows = _rows(db, entry, access)
-    paid = _already_paid(db, entry, day, rows)
-    if paid is not None:
-        return paid
+    rows = _rows(db, entry)
+    paying = _paying(db, entry, rows)
+    for txn in paying.get(day, []):
+        if access.readable(txn):
+            return txn
 
     posting.refuse_far_occurrence(day)
     open_ = entry.is_active and not (is_capped(entry) and entry.max_occurrences <= 0)
     listed = open_ and any(occ.date() == day for occ in posting.schedule_walk(entry, day))
     moved = load_entry_overrides(db, [entry.id]).get(entry.id)
-    pending = _pending_by_day(db, entry, rows)
+    pending = _pending_by_day(db, entry, [t for t in rows if access.readable(t)])
     final_day = fc.final_occurrence_day(entry)
 
     def amount_of(when: date) -> Decimal:
         return _amount(entry, when, final_day, pending.get(when))
 
-    if not (listed and effective(moved, day) == payload.confirmed_due_date
+    # A payment the caller can't read refuses like any other change.
+    if not (day not in paying and listed and effective(moved, day) == payload.confirmed_due_date
             and amount_of(day) == _cents(payload.confirmed_amount)):
-        refusal = _entry_changed(db, entry, day, open_, listed, moved, amount_of)
+        refusal = _entry_changed(db, entry, day, open_, listed, moved, amount_of,
+                                 set(paying))
         db.rollback()  # lets go of the locks
         raise refusal
 
@@ -156,7 +175,7 @@ def _check_marker(db: Session, user, entry: BudgetEntry, day: date, sent: Option
             detail="Send due_marker too: this entry pays a card or loan")
 
     touched = [entry.account_id, entry.transfer_to_account_id]
-    links = fc.occurrence_links(db, entry, day)
+    links = posting.confirmed_links(db, entry, day)
     if len(links) == 1:
         txn = locking.lock_transaction(db, links[0][0])
         if txn is not None:

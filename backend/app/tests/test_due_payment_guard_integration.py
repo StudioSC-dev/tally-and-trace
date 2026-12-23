@@ -767,6 +767,69 @@ def test_already_paid_from_another_account(book):
     assert book.state() == before
 
 
+def _linked(book, entry, account, kind="debit", amount=300, **extra):
+    """A posted row of Ana's, tied to the entry's 10 November by hand: the schedule stays."""
+    return _ok(book.send("POST", "/transactions/", {
+        "account_id": account, "transaction_type": kind, "amount": amount,
+        "description": "Tied by hand", "transaction_date": "2026-11-10T00:00:00",
+        "is_posted": True, "budget_entry_id": entry, **extra}))["id"]
+
+
+def test_bill_paid_from_an_account_this_person_cannot_see(book):
+    """Ana paid it from her private bank and its schedule still holds the day. Ben's
+    confirmation is refused, and says nothing about a payment."""
+    entry = book.entry()
+    txn = _linked(book, entry, book.private)
+    assert "2026-11-10" in str(book.scalar(
+        "SELECT next_occurrence FROM budget_entries WHERE id = :i", i=entry))
+    before = book.state()
+    r = book.mark_paid(entry, who=book.b)
+    detail = _changed(r)
+    # The day is not owed any more, so it is left out.
+    assert (_items(detail), detail["total"]) == ([], 0)
+    assert (detail["source"], detail["source_id"]) == ("budget_entry", entry)
+    assert "Private" not in r.text and str(txn) not in r.text and "paid" not in r.text
+    assert not {h for h in r.headers if h.lower().startswith("x-occurrence")}
+    # The same when the amount is wrong too, and for the days after it.
+    assert _changed(book.mark_paid(entry, amount=1, who=book.b)) == detail
+    assert _items(_changed(book.mark_paid(
+        entry, day="2026-12-10", amount=1, who=book.b))) == [("2026-12-10", 300)]
+    assert book.state() == before
+    # Ana sees her payment.
+    r = book.mark_paid(entry)
+    _already(r, txn)
+    assert book.state() == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_paid_transfer_whose_schedule_still_holds_the_day(book, kind):
+    into = book.into(kind)
+    entry = book.entry(into=into)
+    txn = _linked(book, entry, book.bank, "transfer", transfer_from_account_id=book.bank,
+                  transfer_to_account_id=into)
+    marker = book.marker(into, book.b)
+    before = book.state()
+    _already(book.mark_paid(entry, marker=marker, who=book.b), txn)
+    assert book.state() == before
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_debit_tied_to_a_recurring_transfer_does_not_pay_it(book, shared):
+    if not shared:
+        for account_id in (book.bank, book.loan):
+            book.role(account_id, book.b, None)
+    who = book.b if shared else book.a
+    entry = book.entry(into=book.loan)
+    debit = _linked(book, entry, book.bank)
+    paid = book.payments(book.loan)
+    r = book.mark_paid(entry, marker=book.marker(book.loan), who=book.a)
+    assert r.status_code == 201, r.text
+    assert r.headers["X-Occurrence-Outcome"] == "created"
+    assert r.json()["transfer_to_account_id"] == book.loan and r.json()["id"] != debit
+    assert book.payments(book.loan) == paid + 1
+    _already(book.mark_paid(entry, marker="0" * 16, who=who), r.json()["id"])
+
+
 @pytest.mark.parametrize("kind", ENTRY_KINDS)
 def test_mark_paid_repeat_returns_the_first_answer(book, kind):
     entry, key = _recurring(book, kind), str(uuid.uuid4())
