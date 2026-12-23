@@ -263,9 +263,37 @@ def test_day_balance_inside_a_group(sw_client, sw_people, monkeypatch):
         1_000.0, 1_000.0, 259.75, 259.75, 250.0, 250.0]
     assert php["daily_balances"][-1] == {"date": "2027-02-19", "balance": php["closing_balance"]}
     assert [d["balance"] for d in usd["daily_balances"][:3]] == [50.0, 45.0, 45.0]
-    # A currency with nothing planned still has every day.
-    alone = _get(sw_client, me, horizon="60d", account_id=dollars)["by_currency"]
-    assert [r["currency"] for r in alone] == ["USD"] and len(alone[0]["daily_balances"]) == 60
+    # A currency with nothing planned keeps its opening balance every day.
+    euros = _account(sw_client, me, "Euros", 75, currency="EUR")
+    every_day = [{"date": (date(2026, 12, 22) + timedelta(days=n)).isoformat(), "balance": 75.0}
+                 for n in range(60)]
+    for params in ({}, {"account_id": euros}):
+        rows = _get(sw_client, me, horizon="60d", **params)["by_currency"]
+        (quiet,) = [r for r in rows if r["currency"] == "EUR"]
+        assert quiet["events"] == []
+        assert quiet["daily_balances"] == every_day
+        assert {(g["money_in"], g["money_out"]) for g in quiet["groups"]} == {(0.0, 0.0)}
+
+
+def test_groups_of_limited_rows_count_the_cash_moved(sw, sw_client, monkeypatch):
+    """A viewer's groups sum ``cash_delta``: a transfer's fee is in it, not in ``face_amount``."""
+    _today(monkeypatch, "2026-12-22")
+    a, v, joint, private = sw["a"], sw["v"], sw["joint"], sw["a_private"]
+    _planned(sw_client, a, joint, "Out", 1_000, "2026-12-23", "transfer", transfer_fee=25,
+             transfer_from_account_id=joint, transfer_to_account_id=private)
+    _planned(sw_client, a, joint, "Rent", 12_000, "2026-12-25")
+    _planned(sw_client, a, private, "In", 400, "2026-12-27", "transfer",
+             transfer_from_account_id=private, transfer_to_account_id=joint)
+    _planned(sw_client, a, joint, "Pay", 500, "2026-12-30", "credit")
+    row = _php(_get(sw_client, v, horizon="60d", account_id=joint))
+    assert [(e["view"], e["kind"], e["face_amount"], e["cash_delta"]) for e in row["events"]] == [
+        ("limited", "transfer", 1_000.0, -1_025.0), ("limited", "expense", 12_000.0, -12_000.0),
+        ("limited", "transfer", 400.0, 400.0), ("limited", "income", 500.0, 500.0)]
+    assert row["groups"][:2] == [
+        {"start": "2026-12-22", "end": "2026-12-27", "money_in": 400.0, "money_out": 13_025.0},
+        {"start": "2026-12-28", "end": "2027-01-03", "money_in": 500.0, "money_out": 0.0}]
+    # A Limited transfer in isn't income either: the pay on the 30th is, 5 days on.
+    assert row["shortfall_facts"]["first"]["days_until_income"] == 5
 
 
 # --- AC6: the facts behind the warning -----------------------------------------------------------
@@ -351,6 +379,34 @@ def test_shortfall_facts(short, sw_client):
     facts = _facts(sw_client, me)
     assert [b["amount"] for b in facts["first"]["bills"]] == [
         380.0, 330.0, 320.0]  # what the statement leaves unpaid comes first
+
+
+def test_the_shortfall_is_not_its_own_income(sw_client, sw_people, monkeypatch):
+    """An account already below zero: a credit that leaves it there is its first shortfall,
+    and the income counted is the one after."""
+    _today(monkeypatch, "2026-12-22")
+    me = sw_people()
+    bank = _account(sw_client, me, balance=-1_000)
+    _planned(sw_client, me, bank, "Part pay", 200, "2026-12-23", "credit")
+    _planned(sw_client, me, bank, "Rest of pay", 300, "2026-12-24", "credit")
+    first = _facts(sw_client, me)["first"]
+    assert (first["date"], first["name"], first["balance_after"]) == (
+        "2026-12-23", "Part pay", -800.0)
+    assert first["days_until_income"] == 1
+    assert first["bills"] == []
+
+
+def test_a_balance_of_exactly_zero_is_no_shortfall(sw_client, sw_people, monkeypatch):
+    _today(monkeypatch, "2026-12-22")
+    me = sw_people()
+    bank = _account(sw_client, me, balance=100)
+    _planned(sw_client, me, bank, "To zero", 100, "2026-12-23")
+    assert _facts(sw_client, me) == {"status": "no_shortfall"}
+    _planned(sw_client, me, bank, "Below", 10, "2026-12-25")
+    _planned(sw_client, me, bank, "Pay", 50, "2026-12-26", "credit")
+    first = _facts(sw_client, me)["first"]
+    assert (first["date"], first["days_until_income"]) == ("2026-12-25", 1)
+    assert [b["name"] for b in first["bills"]] == ["To zero", "Below"]
 
 
 def test_facts_of_an_account_or_a_tag(short, sw_client):
