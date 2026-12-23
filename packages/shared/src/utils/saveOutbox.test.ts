@@ -13,13 +13,11 @@ import {
   hydrateOutbox,
   isDrained,
   isStaleCopy,
-  latestOwnVersion,
   markSending,
   nextToSend,
   outboxStorageKey,
   pendingTargets,
   persistOutbox,
-  requestVersion,
   resendEntry,
   restoreOutbox,
   retryEntry,
@@ -290,10 +288,8 @@ describe('versions', () => {
     const remove = change('d', { kind: 'delete', request: { method: 'DELETE', url: 'transactions/7' } })
     const timed = withOpenedVersion(remove, { updated_at: V1 })
     expect(timed.request.url).toBe('transactions/7?expected_updated_at=2026-03-12T09%3A00%3A00.123456%2B08%3A00')
-    expect(requestVersion(timed.request)).toBe(V1)
     const never = withOpenedVersion(remove, { updated_at: null })
     expect(never.request.url).toBe('transactions/7?expected_updated_at=null')
-    expect(requestVersion(never.request)).toBeNull()
     const repeat = change('r', {
       kind: 'repeat', idempotencyKey: 'own', request: { method: 'POST', url: 'transactions/7/repeat', body: { transaction: { amount: 5 }, repeat: { cadence: 'monthly' } } },
     })
@@ -306,17 +302,13 @@ describe('versions', () => {
     const plain = change('a')
     expect(withOpenedVersion(plain, {})).toBe(plain)
     expect(withOpenedVersion(plain, { updated_at: undefined })).toBe(plain)
-    // An own save of the row is known, and it still goes out untouched, with no key.
-    let s: OutboxState = { ...emptyOutbox, versionSteps: [{ form: 'transaction', targetId: 7, from: null, to: V2 }] }
-    s = markSending(enqueueEntry(s, plain), 'a')
+    const s = markSending(enqueueEntry(emptyOutbox, plain), 'a')
     expect(sentRequest(s, 'a')).toEqual({ method: 'PUT', url: 'transactions/7', body: { amount: 5 } })
     expect(s.entries[0]!.idempotencyKey).toBeUndefined()
-    // Its reply names a version, but there is none it started from.
-    expect(succeedEntry(s, 'a', 7, V3).versionSteps).toEqual(s.versionSteps)
   })
 
   it('old item retries as stored', () => {
-    // As the app before STU-973 stored them: no version, no key on a change, no `sent`.
+    // As the app before STU-973 stored them: no version, no key on a change.
     const stored = [
       { ...change('edit'), status: 'sending' },
       { ...change('del', { kind: 'delete', targetId: 8, draft: null, request: { method: 'DELETE', url: 'transactions/8' } }), status: 'pending' },
@@ -342,18 +334,11 @@ describe('versions', () => {
     expect(restoreOutbox(persistOutbox(s))).toEqual(s.entries)
   })
 
-  it('the first send follows own saves from the version opened, and only from it', () => {
-    let s = enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: null }))
-    s = enqueueEntry(s, withOpenedVersion(change('b'), { updated_at: null }))
-    s = enqueueEntry(s, withOpenedVersion(change('c'), { updated_at: null }))
-    s = succeedEntry(markSending(s, 'a'), 'a', 7, V1)
-    s = markSending(s, 'b')
-    expect(requestVersion(sentRequest(s, 'b'))).toBe(V1)
-    s = succeedEntry(s, 'b', 7, V2)
-    s = markSending(s, 'c')
-    expect(requestVersion(sentRequest(s, 'c'))).toBe(V2)
-    expect(latestOwnVersion(s, 'transaction', 7, V3)).toBe(V3)
-    expect(latestOwnVersion(s, 'transaction', 8, null)).toBeNull()
+  it('every change keeps the version of the copy it was made from, whatever own saves land first', () => {
+    let s = enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 }))
+    s = enqueueEntry(s, withOpenedVersion(change('b'), { updated_at: V1 }))
+    s = markSending(succeedEntry(markSending(s, 'a'), 'a', 7), 'b')
+    expect(sentRequest(s, 'b').body).toEqual({ amount: 5, expected_updated_at: V1 })
   })
 
   it('a retry keeps the version it was first sent with', () => {
@@ -362,8 +347,8 @@ describe('versions', () => {
     s = failEntry(s, 'd', { message: 'offline', retryable: true })
     // An own edit of the row from the same version lands in between.
     s = enqueueEntry(s, withOpenedVersion(change('e'), { updated_at: V1 }))
-    s = succeedEntry(markSending(s, 'e'), 'e', 7, V2)
-    s = hydrateOutbox({ ...emptyOutbox, versionSteps: s.versionSteps }, restoreOutbox(persistOutbox(s)))
+    s = succeedEntry(markSending(s, 'e'), 'e', 7)
+    s = hydrateOutbox(emptyOutbox, restoreOutbox(persistOutbox(s)))
     s = markSending(retryEntry(s, 'd'), 'd')
     expect(sentRequest(s, 'd')).toEqual(remove.request)
     expect(s.entries[0]!.idempotencyKey).toBe('d')
@@ -386,9 +371,9 @@ describe('versions', () => {
     let s = failEntry(markSending(enqueueEntry(emptyOutbox, remove), 'd'), 'd', stale)
     s = markSending(enqueueEntry(s, withOpenedVersion(change('e'), { updated_at: V2 })), 'e')
     s = resendEntry(s, 'd', V2, 'new-key')
-    s = markSending(succeedEntry(s, 'e', 7, V3), 'd')
-    expect(requestVersion(sentRequest(s, 'd'))).toBe(V2)
+    s = markSending(succeedEntry(s, 'e', 7), 'd')
     const first = sentRequest(s, 'd')
+    expect(first).toEqual(withOpenedVersion(remove, { updated_at: V2 }).request)
     s = markSending(retryEntry(failEntry(s, 'd', { message: 'offline', retryable: true }), 'd'), 'd')
     expect(sentRequest(s, 'd')).toEqual(first)
     expect(s.entries[0]!.idempotencyKey).toBe('new-key')
