@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MutableRefObject, RefObject } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import type { PickerGroup, PickerOption } from '@tally-trace/shared'
 import type { MarkHolder } from './bankLogo/banks'
 import type { OverlayHostValue } from './OverlayHost'
@@ -57,7 +57,7 @@ export function usePhoneLayout(): boolean {
 }
 
 /** Desktop: the popup sits under the trigger, or over it when there is more room above, inside the viewport. */
-export function usePopupPlacement(triggerRef: RefObject<HTMLElement>) {
+export function usePopupPlacement(triggerRef: RefObject<HTMLElement | null>) {
   const [pos, setPos] = useState<CSSProperties | null>(null)
   const place = useCallback(() => {
     const trigger = triggerRef.current
@@ -81,13 +81,13 @@ interface OverlayEffects {
   open: boolean
   mode: OverlayMode
   host: OverlayHostValue | null
-  triggerRef: RefObject<HTMLElement>
+  triggerRef: RefObject<HTMLElement | null>
   /** Takes focus when the list opens: its search box. */
-  focusRef: RefObject<HTMLElement>
-  popupRef: RefObject<HTMLElement>
-  sheetRef: RefObject<HTMLElement>
+  focusRef: RefObject<HTMLElement | null>
+  popupRef: RefObject<HTMLElement | null>
+  sheetRef: RefObject<HTMLElement | null>
   /** Whether closing returns focus to the trigger (a pick, Escape, Done, Tab), read as the open state is torn down. */
-  refocus: MutableRefObject<boolean>
+  refocus: RefObject<boolean>
   /** Closes the list; `returnFocus` says whether focus goes back to the trigger. */
   close: (returnFocus: boolean) => void
   place: () => void

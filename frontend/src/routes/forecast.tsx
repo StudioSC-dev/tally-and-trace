@@ -107,7 +107,7 @@ function ForecastPage() {
   }, [scopeName])
 
   // The currency control stays while another range or tag loads.
-  const currenciesRef = useRef<CurrencyCode[]>()
+  const currenciesRef = useRef<CurrencyCode[] | undefined>(undefined)
   if (data) currenciesRef.current = data.currencies
   const currencies = data?.currencies ?? currenciesRef.current
   const [currency, setCurrency] = useSelectedCurrency(currencies, defaultCurrency)

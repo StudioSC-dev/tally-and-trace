@@ -102,7 +102,7 @@ export function ScheduledView({
   const note = scheduledThroughNote(range)
   const pageText = data ? scheduledPageText(cursors.length, pageSize, data.items.length, data.total) : null
   // The pager stays while another page loads: the count belongs to the range and filters.
-  const knownTotal = useRef<{ key: string; total: number }>()
+  const knownTotal = useRef<{ key: string; total: number } | undefined>(undefined)
   if (data) knownTotal.current = { key: resetKey, total: data.total }
   const total = data?.total ?? (knownTotal.current?.key === resetKey ? knownTotal.current.total : 0)
 

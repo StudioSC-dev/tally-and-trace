@@ -291,7 +291,7 @@ export function QuickBalances() {
   // A focus that finds the list's read still out is skipped by the API cache, and that read may predate an edit made
   // elsewhere (STU-816): so the list is read once more when it settles. Heard in the capture phase, before the cache's
   // own focus listener, so a read in flight here is one from before this focus, never one the focus started.
-  const readBeforeFocus = useRef<string>()
+  const readBeforeFocus = useRef<string | undefined>(undefined)
   useEffect(() => {
     const focused = () => {
       const entry = accountingApi.endpoints.getAccounts.select(ACTIVE_ACCOUNTS)(store.getState())
@@ -324,7 +324,7 @@ export function QuickBalances() {
   const markedIds = useMemo(() => (data?.tiles ?? []).filter((t) => t.account_type !== 'cash').map((t) => t.account_id), [data])
   const answer = isSuccess && !isFetching ? requestId : undefined
   // The answer the lookup last rendered, with when it was fulfilled and its data, kept at commit.
-  const shown = useRef<{ requestId: string; fulfilledTimeStamp: number | undefined; data: unknown }>()
+  const shown = useRef<{ requestId: string; fulfilledTimeStamp: number | undefined; data: unknown } | undefined>(undefined)
   useLayoutEffect(() => {
     if (answer !== undefined) shown.current = { requestId: answer, fulfilledTimeStamp, data }
   })

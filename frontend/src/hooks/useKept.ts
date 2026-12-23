@@ -59,7 +59,7 @@ export function useKept<T>(key: string, query: KeptSource<T>, { refusals = REFUS
   // A blocked answer that settled would stay blocked: ask once more for each.
   const stale = blocked && query.isSuccess && !query.isFetching
   const { requestId, refetch } = query
-  const asked = useRef<string>()
+  const asked = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!stale || asked.current === requestId) return
     asked.current = requestId

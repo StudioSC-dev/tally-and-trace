@@ -183,7 +183,7 @@ export function Dashboard() {
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
   // The currency control stays while another tag's snapshot loads.
-  const currenciesRef = useRef<CurrencyCode[]>()
+  const currenciesRef = useRef<CurrencyCode[] | undefined>(undefined)
   if (snapshot) currenciesRef.current = snapshot.currencies
   const currencies = snapshot?.currencies ?? currenciesRef.current
 
