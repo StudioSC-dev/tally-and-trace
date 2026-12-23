@@ -366,31 +366,41 @@ test('existing actions still scroll to their targets', async ({ page }) => {
   expect(await scrollY(page)).toBeGreaterThan(0)
 
   // The account pager still brings the account's Transactions heading into view.
-  const rows = household.transactions.slice(0, 25)
+  const first = household.transactions.slice(0, 25)
+  const second = first.map((row) => ({ ...row, id: row.id + 100_000 }))
   await addRoutes(page, [
     apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID)),
-    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({ items: rows, total: 60, has_more: true, skip: 0, limit: 25 })),
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => {
+      const skip = Number(q.get('offset') ?? 0)
+      return { items: skip === 25 ? second : first, total: 60, has_more: true, skip, limit: 25 }
+    }),
   ])
-  // An answer slower than a smooth scroll (about 200 ms) must end there too, once the rows are back.
+  // A page 2 answer slower than a smooth scroll (about 200 ms) must end there too, once the rows are back.
   let answerMs = 0
   await page.route('**/api/v1/transactions/*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, answerMs))
+    const forSecond = new URL(route.request().url()).searchParams.get('offset') === '25'
+    if (forSecond) await new Promise((resolve) => setTimeout(resolve, answerMs))
     await route.fallback()
   })
   const list = page.getByTestId('account-transactions')
+  /** The page lists exactly these rows. */
+  const lists = async (rows: Transaction[]): Promise<void> => {
+    const shown = () => list.getByTestId('account-transaction').evaluateAll((els) => els.map((el) => el.getAttribute('data-transaction-id')).sort())
+    await expect.poll(shown).toEqual(rows.map((row) => String(row.id)).sort())
+  }
   const pager = page.getByTestId('account-transactions-pager')
   for (const wait of [0, 400]) {
     await test.step(`page 2 answered after ${wait} ms`, async () => {
-      answerMs = 0
+      answerMs = wait
       await page.goto(`/accounts/${ACCOUNT_ID}`)
       await settled(page)
+      await lists(first)
       await pager.scrollIntoViewIfNeeded()
       const before = await restingScroll(page)
-      answerMs = wait
       await pager.getByRole('button', { name: '2', exact: true }).click()
       await expect.poll(() => query(page).get('page')).toBe('2')
       await expect(pager.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
-      await expect(list.getByTestId('account-transaction')).toHaveCount(rows.length)
+      await lists(second)
       expect(await restingScroll(page)).toBeLessThan(before)
       const heading = list.getByRole('heading', { level: 2 })
       await expect(heading).toBeInViewport()
