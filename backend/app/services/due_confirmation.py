@@ -48,34 +48,28 @@ def _day_of(txn: Transaction) -> date:
 
 
 def _rows(db: Session, entry: BudgetEntry) -> List[Transaction]:
-    """The rows of the entry's creator that name it, by id, whoever may read them."""
-    return db.query(Transaction).filter(
+    """The rows of the entry's creator that name it and are of the kind that pays it
+    (``posting.can_stand_for``), by id, whoever may read them."""
+    rows = db.query(Transaction).filter(
         Transaction.budget_entry_id == entry.id, Transaction.user_id == entry.user_id,
         func.coalesce(Transaction.occurrence_date, Transaction.transaction_date).isnot(None),
-    ).order_by(Transaction.id).all()
+    ).order_by(Transaction.id)
+    return [t for t in rows if posting.can_stand_for(entry, t)]
 
 
 def _paying(db: Session, entry: BudgetEntry, rows: List[Transaction]
             ) -> Dict[date, List[Transaction]]:
     """The posted rows that pay each day, readable or not, those the schedule counts first.
 
-    A transfer's day is paid only by a transfer between the entry's own two accounts
-    (``posting.pays_transfer``). Any other's by a row the schedule counts
-    (``forecast.occurrence_links``), and an expense's also by a debit on any other account
-    (Pay from's, or one tied to the entry by hand)."""
+    A day is paid by a row the schedule counts (``forecast.occurrence_links``), and an
+    expense's also by one on any other account (Pay from's, or one tied to it by hand)."""
     counted = {txn_id for _, _, txn_id, is_posted in
                fc._linked_rows(db, [entry.id], occurrence_match=True) if is_posted}
     found: Dict[date, List[Transaction]] = {}
     for txn in sorted(rows, key=lambda t: (t.id not in counted, t.id)):
-        if not txn.is_posted:
-            continue
-        if entry.transfer_to_account_id is not None:
-            pays = txn.id in counted and posting.pays_transfer(entry, txn)
-        else:
-            pays = txn.id in counted or (
+        if txn.is_posted and (txn.id in counted or (
                 entry.entry_type == BudgetEntryType.EXPENSE
-                and txn.transaction_type == TransactionType.DEBIT)
-        if pays:
+                and entry.transfer_to_account_id is None)):
             found.setdefault(_day_of(txn), []).append(txn)
     return found
 

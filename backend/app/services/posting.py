@@ -888,22 +888,23 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
-def pays_transfer(entry, txn: Transaction) -> bool:
-    """Whether ``txn`` is a transfer between the recurring transfer ``entry``'s two accounts."""
-    return (txn.transaction_type == TransactionType.TRANSFER
-            and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
-            and txn.transfer_to_account_id == entry.transfer_to_account_id)
+def can_stand_for(entry, txn: Transaction) -> bool:
+    """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
+    between a recurring transfer's own two accounts, a debit for an expense. Anything else
+    tied to the entry by hand is no payment of it. Income keeps the schedule's rule."""
+    if entry.transfer_to_account_id is not None:
+        return (txn.transaction_type == TransactionType.TRANSFER
+                and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
+                and txn.transfer_to_account_id == entry.transfer_to_account_id)
+    return (entry.entry_type != BudgetEntryType.EXPENSE
+            or txn.transaction_type == TransactionType.DEBIT)
 
 
 def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
-    """``occurrence_links`` for a confirmed Mark paid (services/due_confirmation.py): on a
-    recurring transfer, a posted row that is no such transfer (a debit tied to it by hand)
-    paid nothing into its account, so it doesn't stand for the day."""
-    links = occurrence_links(db, entry, day)
-    if entry.transfer_to_account_id is None:
-        return links
-    return [(txn_id, is_posted) for txn_id, is_posted in links
-            if not is_posted or pays_transfer(entry, db.get(Transaction, txn_id))]
+    """``occurrence_links`` for a confirmed Mark paid (services/due_confirmation.py): only
+    the rows that ``can_stand_for`` the entry."""
+    return [link for link in occurrence_links(db, entry, day)
+            if can_stand_for(entry, db.get(Transaction, link[0]))]
 
 
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,

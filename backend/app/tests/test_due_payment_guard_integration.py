@@ -953,29 +953,36 @@ def test_paid_transfer_whose_schedule_still_holds_the_day(book, kind):
     assert book.state() == before
 
 
+@pytest.mark.parametrize("posted", [True, False])
 @pytest.mark.parametrize("shared", [True, False])
-def test_debit_tied_to_a_recurring_transfer_does_not_pay_it(book, shared):
+def test_debit_tied_to_a_recurring_transfer_does_not_pay_it(book, shared, posted):
     if not shared:
         for account_id in (book.bank, book.loan):
             book.role(account_id, book.b, None)
     who = book.b if shared else book.a
     entry = book.entry(into=book.loan)
-    debit = _linked(book, entry, book.bank)
+    debit = _linked(book, entry, book.bank, amount=450, is_posted=posted)
     paid = book.payments(book.loan)
     r = book.mark_paid(entry, marker=book.marker(book.loan), who=book.a)
     assert r.status_code == 201, r.text
     assert r.headers["X-Occurrence-Outcome"] == "created"
     assert r.json()["transfer_to_account_id"] == book.loan and r.json()["id"] != debit
+    assert r.json()["amount"] == 300
+    assert book.get(f"/transactions/{debit}")["is_posted"] is posted
     assert book.payments(book.loan) == paid + 1
     _already(book.mark_paid(entry, marker="0" * 16, who=who), r.json()["id"])
 
 
-def test_money_received_on_another_account_does_not_pay_a_bill(book):
+@pytest.mark.parametrize("posted", [True, False])
+@pytest.mark.parametrize("account", ["bank", "savings"])
+def test_money_received_does_not_pay_a_bill(book, account, posted):
     entry = book.entry()
-    credit = _linked(book, entry, book.savings, "credit")
+    credit = _linked(book, entry, getattr(book, account), "credit", 450, is_posted=posted)
     r = book.mark_paid(entry)
     assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (201, "created"), r.text
-    assert r.json()["id"] != credit and r.json()["transaction_type"] == "debit"
+    assert r.json()["id"] != credit
+    assert (r.json()["transaction_type"], r.json()["amount"]) == ("debit", 300)
+    assert book.get(f"/transactions/{credit}")["is_posted"] is posted
 
 
 @pytest.mark.parametrize("kind", ENTRY_KINDS)
