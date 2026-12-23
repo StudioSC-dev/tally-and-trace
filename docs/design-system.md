@@ -236,11 +236,13 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
 | Token | Light | Dark | Used on |
 |---|---|---|---|
-| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | a panel: `.card`, `.stat-card`, `ListSheet`, and Home's leading figure |
-| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | dialogs, menus and popups |
+| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
+| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
 
-Nothing else has a shadow. Selection underlines, focus rings and state rings are also drawn
-with `box-shadow`, and are not elevation.
+A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
+dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
+empty outlines are flat too. Nothing else has a shadow. Selection underlines, focus rings and
+state rings are also drawn with `box-shadow`, and are not elevation.
 
 ## Icons
 

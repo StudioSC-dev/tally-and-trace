@@ -285,7 +285,7 @@ export function SettingsPage() {
       <p className="text-sm text-muted">Choose your cash-flow timeline's main account, manage categories and tags, and export your data.</p>
 
       {/* Cash-flow timeline */}
-      <section className="bg-surface rounded border border-line" data-testid="timeline-settings">
+      <section className="card" data-testid="timeline-settings">
         <div className="p-4 sm:p-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">Cash-flow timeline</h2>
@@ -315,7 +315,7 @@ export function SettingsPage() {
       </section>
 
       {/* Export */}
-      <section className="bg-surface rounded border border-line">
+      <section className="card">
         <div className="p-4 sm:p-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">Export your data</h2>
@@ -334,7 +334,7 @@ export function SettingsPage() {
       </section>
 
       {/* Categories */}
-      <section className="bg-surface rounded border border-line">
+      <section className="card">
         <div className="p-4 sm:p-6 border-b border-line flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">Categories</h2>
@@ -376,7 +376,7 @@ export function SettingsPage() {
       </section>
 
       {/* Tags */}
-      <section className="bg-surface rounded border border-line" data-testid="tags-section">
+      <section className="card" data-testid="tags-section">
         <div className="p-4 sm:p-6 border-b border-line flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">Tags</h2>

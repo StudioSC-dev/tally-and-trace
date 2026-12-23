@@ -1044,3 +1044,8 @@ select.select-field {
   border-radius: var(--radius);
   box-shadow: var(--shadow-overlay);
 }
+
+/* The panel shadow lifts a panel off the page. Inside another panel or a dialog, a panel is flat. */
+:is(.card, .stat-card, .fixed.inset-0.overflow-y-auto.bg-scrim\/60) :is(.card, .stat-card, .shadow-panel) {
+  box-shadow: none;
+}

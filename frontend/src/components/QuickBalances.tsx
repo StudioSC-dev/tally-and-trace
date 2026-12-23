@@ -346,7 +346,7 @@ export function QuickBalances() {
   if (data !== undefined && data.tiles.length === 0) return null
 
   return (
-    <section className="bg-surface rounded border border-line" aria-labelledby="quick-balances-heading" data-testid="quick-balances">
+    <section className="card" aria-labelledby="quick-balances-heading" data-testid="quick-balances">
       <div className="p-4 sm:p-6 border-b border-line flex flex-wrap items-center justify-between gap-2">
         <h2 id="quick-balances-heading" className="text-lg font-semibold text-ink">Quick balances</h2>
         {data !== undefined && !isError && !editing && (

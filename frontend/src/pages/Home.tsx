@@ -324,7 +324,7 @@ export function Dashboard() {
       <RefreshNotice of={[snapshotView, summaryView, allocationsView]} />
 
       {/* The leading figure: available cash, then the period's money in, out and net on ruled lines under it. */}
-      <section className="rounded border border-line bg-surface p-6 shadow-panel" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
+      <section className="card p-6" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4" aria-busy={snapshotPhase === 'pending'}>
           <h2 id="leading-figure-label" className="label leading-5">Available cash</h2>
           {snapshotPhase === 'pending' ? (
@@ -373,7 +373,7 @@ export function Dashboard() {
       <CashflowTimelineCard tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
       {/* Financial Snapshot */}
-      <div className="bg-surface rounded border border-line" data-onboarding="financial-snapshot">
+      <div className="card" data-onboarding="financial-snapshot">
         <div className="p-4 sm:p-6 border-b border-line">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
@@ -473,7 +473,7 @@ export function Dashboard() {
       {/* Two column grid */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Budget Envelopes */}
-        <div className="bg-surface rounded border border-line" data-onboarding="budget-envelopes">
+        <div className="card" data-onboarding="budget-envelopes">
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>
@@ -520,7 +520,7 @@ export function Dashboard() {
         </div>
 
         {/* Upcoming payables */}
-        <div className="bg-surface rounded border border-line" data-onboarding="upcoming-expenses">
+        <div className="card" data-onboarding="upcoming-expenses">
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>

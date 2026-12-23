@@ -352,34 +352,57 @@ for (const p of PAGES) {
   })
 }
 
-/** Every visible shadow or glow on the page: what draws it, less the layers a Tailwind utility leaves empty. */
+/**
+ * Every visible shadow or glow, and every panel with or without one: what it is, less the layers a Tailwind utility
+ * leaves empty. A panel is a box in the surface colour with the radius on every corner, whatever its class, so a new
+ * one is checked too. On the page background it is a "panel", inside another panel or a dialog it is "nested".
+ */
 const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
-  page.evaluate(() =>
-    Array.from(document.querySelectorAll('body *')).flatMap((el) => {
+  page.evaluate(() => {
+    const probe = document.createElement('i')
+    probe.style.backgroundColor = 'rgb(var(--surface))'
+    document.body.appendChild(probe)
+    const surface = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    const isPanel = (el: Element): boolean => {
+      const s = getComputedStyle(el)
+      if (el.matches('.card, .stat-card, [data-testid="list-sheet"]')) return true
+      const round = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].every((r) => r === '12px')
+      const floats = s.position === 'absolute' || s.position === 'fixed' || el.closest('[data-testid="toast-stack"]') !== null
+      return round && s.backgroundColor === surface && !floats && !el.matches('button, a, input, .min-h-full > *')
+    }
+    const isNested = (el: Element): boolean => {
+      for (let up = el.parentElement; up; up = up.parentElement) if (isPanel(up) || up.matches('.fixed.inset-0')) return true
+      return false
+    }
+    return Array.from(document.querySelectorAll('body *')).flatMap((el) => {
       const box = el.getBoundingClientRect()
       const s = getComputedStyle(el)
       if (box.width === 0 || box.height === 0) return []
-      const what = el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')
-        ? 'panel'
+      const what = isPanel(el)
+        ? isNested(el) ? 'nested' : 'panel'
         : el.matches('.seg.is-selected')
           ? 'selected'
           : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
       const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
       const drawn = shadow === 'none' || shadow === '' ? '' : shadow
-      return drawn || glow || what === 'panel' || what === 'selected' ? [{ what, shadow: `${drawn}${glow}` }] : []
-    }),
-  )
+      return drawn || glow || ['panel', 'nested', 'selected'].includes(what) ? [{ what, shadow: `${drawn}${glow}` }] : []
+    })
+  })
 
-for (const p of PAGES) {
+/** How many panels each page shows on its background, at the least, so a check that finds too few fails. */
+const PANELS: Record<string, number> = { home: 6, accounts: 6, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 2, settings: 5, household: 3 }
+
+for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Household' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {
     await openLook(page, p)
     for (const scheme of SCHEMES) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
       const { panel, accent } = LOOK[scheme]
       const found = await shadowsOf(page)
-      if (!['forecast', 'settings'].includes(p.name)) expect(found.some((f) => f.what === 'panel'), 'the page has panels').toBe(true)
-      const wanted: Record<string, string> = { panel, selected: `${accent} 0px -2px 0px 0px inset` }
+      expect(found.filter((f) => f.what === 'panel').length, 'the panels on the page background').toBeGreaterThanOrEqual(PANELS[p.name])
+      const wanted: Record<string, string> = { panel, nested: '', selected: `${accent} 0px -2px 0px 0px inset` }
       // The rule moves under a choice at 100ms, and a theme change moves its colour the same way.
       await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
     }
@@ -395,7 +418,7 @@ for (const scheme of SCHEMES) {
         return { shadow: s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ') }
       })
     const onlyOverlays = async (count: number): Promise<void> => {
-      const others = (await shadowsOf(page)).filter((f) => f.what !== 'panel' && f.what !== 'selected')
+      const others = (await shadowsOf(page)).filter((f) => !['panel', 'nested', 'selected'].includes(f.what))
       expect(others.map((f) => f.shadow), 'the open overlays, and nothing else').toEqual(new Array<string>(count).fill(overlay))
     }
     await openLook(page, PAGES[1], scheme)
@@ -422,6 +445,34 @@ for (const scheme of SCHEMES) {
     await expect(menu).toBeVisible()
     expect(await drawn(menu), 'the user menu').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
     await onlyOverlays(1)
+
+    await openLook(page, PAGES[6], scheme)
+    await page.getByTestId('chart-box').getByTestId('chart-target').nth(1).focus()
+    const tooltip = page.getByTestId('chart-tooltip')
+    await expect(tooltip).toBeVisible()
+    expect(await drawn(tooltip), "the chart's tooltip").toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
+    await onlyOverlays(1)
+  })
+
+  test(`shadows only where named: a toast, ${scheme}`, async ({ page }, testInfo) => {
+    // A link to a transaction that is gone says so in a toast.
+    await openLook(page, PAGES[3], scheme)
+    await addRoutes(page, [apiRoute('GET', '/transactions/999999', { detail: 'Transaction not found' }, 404)])
+    await page.goto('/transactions?edit=999999')
+    const toast = page.getByTestId('toast')
+    await expect(toast).toBeVisible()
+    await expect(toast).toHaveCSS('border-top-left-radius', '12px')
+    expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
+    // The stack has room for the shadow, and the toast stays where it was: 24px from the corner, or 16px from each side.
+    const [box, stack, size] = [await boxOf(toast), await boxOf(page.getByTestId('toast-stack').locator('..')), page.viewportSize()]
+    const right = (size?.width ?? 0) - box.x - box.width
+    if (testInfo.project.name === 'phone') expect({ left: box.x, right }).toEqual({ left: 16, right: 16 })
+    else expect({ width: box.width, right, bottom: (size?.height ?? 0) - box.y - box.height }).toEqual({ width: 384, right: 24, bottom: 24 })
+    expect({ left: box.x - stack.x, top: box.y - stack.y, right: stack.x + stack.width - box.x - box.width }, 'room for the shadow').toEqual({ left: 40, top: 40, right: 40 })
+    // That room is not a wall: a click beside the toast reaches the page.
+    const beside = await page.evaluate(([x, y]) => document.elementFromPoint(x, y) !== document.querySelector('[data-testid="toast-stack"]')?.parentElement, [box.x + 20, box.y - 20])
+    expect(beside, 'the room lets clicks through').toBe(true)
+    await viewportShot(page, `overlay-toast-${scheme}`)
   })
 
   test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {

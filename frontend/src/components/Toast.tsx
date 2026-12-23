@@ -354,87 +354,87 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {items.length > 0 && (
-        <div
-          ref={setStackEl}
-          data-testid="toast-stack"
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 overflow-y-auto sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
-        >
-          {hiddenCount > 0 && (
-            <Button
-              variant="secondary"
-              className="self-end text-xs"
-              onClick={() => setExpanded(true)}
-              data-testid="toast-more"
-            >
-              +{hiddenCount} more
-            </Button>
-          )}
-          {visible.map((item) =>
-            item.variant === 'info' ? (
-              // Keyed by id, so a newer message is a new alert and is announced again.
-              <div
-                key={item.key}
-                role="alert"
-                data-testid="toast"
-                className="flex items-start gap-3 rounded border border-line bg-surface p-4"
+        // The scroller clips what is drawn outside it. Its 2.5rem of padding leaves the toasts' shadow room, the same
+        // negative margin keeps the toasts in their place, and the room lets clicks through to the page.
+        <div className="pointer-events-none fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] -m-10 max-h-[calc(70vh+5rem)] overflow-y-auto p-10 sm:bottom-6 sm:left-auto sm:right-6 sm:w-[29rem]">
+          <div ref={setStackEl} data-testid="toast-stack" className="pointer-events-auto flex flex-col gap-2">
+            {hiddenCount > 0 && (
+              <Button
+                variant="secondary"
+                className="self-end text-xs"
+                onClick={() => setExpanded(true)}
+                data-testid="toast-more"
               >
-                <p className="flex-1 text-sm text-body" data-testid="toast-message">
-                  {item.message}
-                </p>
-                <Button variant="secondary" onClick={() => item.onDismiss?.()} data-testid="toast-dismiss">
-                  Dismiss
-                </Button>
-              </div>
-            ) : (
-              <div
-                key={item.key}
-                role={item.variant === 'error' ? 'alert' : 'status'}
-                data-testid="save-toast"
-                data-state={STATE_OF[item.variant]}
-                data-client-id={item.clientId}
-                className={`flex flex-col gap-2 rounded border bg-surface p-3 ${VARIANT_CLASSES[item.variant]}`}
-              >
-                <div className="flex items-start gap-2">
-                  {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}
-                  <p className={`flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`} data-testid="save-toast-message">
+                +{hiddenCount} more
+              </Button>
+            )}
+            {visible.map((item) =>
+              item.variant === 'info' ? (
+                // Keyed by id, so a newer message is a new alert and is announced again.
+                <div
+                  key={item.key}
+                  role="alert"
+                  data-testid="toast"
+                  className="flex items-start gap-3 rounded border border-line bg-surface p-4 shadow-overlay"
+                >
+                  <p className="flex-1 text-sm text-body" data-testid="toast-message">
                     {item.message}
                   </p>
-                  {item.onDismiss && (
-                    <button
-                      type="button"
-                      onClick={item.onDismiss}
-                      className="text-muted hover:text-ink focus-ring px-1"
-                      aria-label="Dismiss"
-                      data-testid="save-toast-dismiss"
-                    >
-                      <Icon name="close" />
-                    </button>
+                  <Button variant="secondary" onClick={() => item.onDismiss?.()} data-testid="toast-dismiss">
+                    Dismiss
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  key={item.key}
+                  role={item.variant === 'error' ? 'alert' : 'status'}
+                  data-testid="save-toast"
+                  data-state={STATE_OF[item.variant]}
+                  data-client-id={item.clientId}
+                  className={`flex flex-col gap-2 rounded border bg-surface p-3 shadow-overlay ${VARIANT_CLASSES[item.variant]}`}
+                >
+                  <div className="flex items-start gap-2">
+                    {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}
+                    <p className={`flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`} data-testid="save-toast-message">
+                      {item.message}
+                    </p>
+                    {item.onDismiss && (
+                      <button
+                        type="button"
+                        onClick={item.onDismiss}
+                        className="text-muted hover:text-ink focus-ring px-1"
+                        aria-label="Dismiss"
+                        data-testid="save-toast-dismiss"
+                      >
+                        <Icon name="close" />
+                      </button>
+                    )}
+                  </div>
+                  {item.note !== undefined && (
+                    <p className="text-sm text-danger" data-testid="save-toast-note">
+                      {item.note}
+                    </p>
+                  )}
+                  {item.actions.length > 0 && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {item.actions.map((action) => (
+                        <Button
+                          variant="secondary"
+                          key={action.testId}
+                          onClick={action.onClick}
+                          disabled={action.disabled}
+                          className="!px-2.5 !py-1 text-xs"
+                          data-testid={action.testId}
+                        >
+                          {action.label}
+                        </Button>
+                      ))}
+                    </div>
                   )}
                 </div>
-                {item.note !== undefined && (
-                  <p className="text-sm text-danger" data-testid="save-toast-note">
-                    {item.note}
-                  </p>
-                )}
-                {item.actions.length > 0 && (
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {item.actions.map((action) => (
-                      <Button
-                        variant="secondary"
-                        key={action.testId}
-                        onClick={action.onClick}
-                        disabled={action.disabled}
-                        className="!px-2.5 !py-1 text-xs"
-                        data-testid={action.testId}
-                      >
-                        {action.label}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ),
-          )}
+              ),
+            )}
+          </div>
         </div>
       )}
     </ToastContext.Provider>

@@ -177,13 +177,13 @@ export function ForecastPage() {
           message="Could not load the cash-flow timeline."
           onRetry={view.retry}
           retrying={view.retrying}
-          className="bg-surface rounded border border-line p-6"
+          className="card p-6"
         />
       ) : !row ? (
         <>
           <ShortfallBanner rows={data.by_currency} selected={currency} days={days} accountName={data.account ? scopeName : undefined} />
           <FxNotice fx={data.fx} />
-          <div className="bg-surface rounded border border-line p-6 text-sm text-muted">No {currency} cash is projected in this window.</div>
+          <div className="card p-6 text-sm text-muted">No {currency} cash is projected in this window.</div>
         </>
       ) : (
         <>
@@ -191,7 +191,7 @@ export function ForecastPage() {
           <FxNotice fx={data.fx} />
 
           {/* Chart */}
-          <div className="bg-surface rounded border border-line p-4 sm:p-6">
+          <div className="card p-4 sm:p-6">
             <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} tooltip={{ amountText: signedEvent, dateText: longDate }} />
             <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -210,7 +210,7 @@ export function ForecastPage() {
 
           {/* Account funding shortfalls (UC1) */}
           {fundingShortfalls.length > 0 && (
-            <div className="bg-surface rounded border border-line">
+            <div className="card">
               <div className="p-4 sm:p-6 border-b border-line">
                 <h2 className="text-lg font-semibold text-ink">Funding shortfalls</h2>
                 <p className="text-sm text-muted">
@@ -235,7 +235,7 @@ export function ForecastPage() {
           )}
 
           {/* Event table (the accessible table view of the chart) */}
-          <div className="bg-surface rounded border border-line">
+          <div className="card">
             <div className="p-4 sm:p-6 border-b border-line flex items-center justify-between">
               <h2 className="text-lg font-semibold text-ink">Scheduled items</h2>
               <span className="badge badge-info">{row.events.length}</span>

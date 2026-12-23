@@ -30,10 +30,12 @@ export function ShortfallBanner({ rows, selected, days, compact = false, account
   const selectedRow = rows.find((row) => row.currency === selected)
   const selectedShort = selectedRow?.shortfall === true
   const pad = compact ? 'p-3' : 'p-4'
+  // Compact sits inside the Dashboard's card. Otherwise it is a panel of its own on the page.
+  const shadow = compact ? '' : 'shadow-panel'
   return (
     <div className="space-y-3" data-testid="solvency">
       {short.length > 0 && (
-        <div className={`flex items-start gap-3 rounded border border-danger bg-surface text-danger ${pad}`} role="alert" data-testid="shortfall-banner">
+        <div className={`flex items-start gap-3 rounded border border-danger bg-surface text-danger ${shadow} ${pad}`} role="alert" data-testid="shortfall-banner">
           <Icon name="warning" />
           <div className="text-sm min-w-0">
             <p className="font-semibold text-danger">

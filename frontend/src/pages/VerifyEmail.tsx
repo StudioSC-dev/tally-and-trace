@@ -47,7 +47,7 @@ export function VerifyEmailPage() {
   if (isError) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-paper px-4">
-        <div className="max-w-md w-full rounded bg-surface p-6 text-center">
+        <div className="max-w-md w-full rounded bg-surface p-6 shadow-panel text-center">
           <div className="w-16 h-16 rounded flex items-center justify-center mx-auto mb-4 text-danger">
             <Icon name="error" />
           </div>
@@ -68,7 +68,7 @@ export function VerifyEmailPage() {
   if (isSuccess) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-paper px-4">
-        <div className="max-w-md w-full rounded bg-surface p-6 text-center">
+        <div className="max-w-md w-full rounded bg-surface p-6 shadow-panel text-center">
           <div className="w-16 h-16 rounded flex items-center justify-center mx-auto mb-4 text-ok">
             <Icon name="success" />
           </div>

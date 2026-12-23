@@ -140,7 +140,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
           </p>
         </div>
 
-        <div className="bg-surface rounded border border-line p-8">
+        <div className="card p-8">
           <form className="space-y-5" onSubmit={handleSubmit}>
             {error && (
               <div className="rounded border border-line p-4">

@@ -291,7 +291,7 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
             setActiveKey(hit.dataset.date)
             hit.focus()
           }}
-          className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded p-3 text-xs overscroll-contain"
+          className="absolute z-10 overflow-y-auto border border-line bg-surface text-ink rounded p-3 shadow-overlay text-xs overscroll-contain"
           style={{
             left: tipPos?.left ?? 0,
             top: tipPos?.top ?? 0,
