@@ -273,7 +273,7 @@ class CurrencyEstimate(BaseModel):
     starts_on: Nullable[Day] = absent()
     months_used: int = absent()  # at most 12
     everyday_level: float = absent()
-    one_off_share: float = absent()  # a month's part of the one-offs; 0 below six months
+    one_off_share: float = absent()  # a month's part of the one-offs; 0 below three months
     one_offs: List[EstimatedOneOff] = absent()  # oldest first; none below three months
     categories: List[EstimatedCategory] = absent()  # the largest first
     left_out: List[LeftOut] = absent()
