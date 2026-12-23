@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
+import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -271,10 +271,10 @@ const PAGES: { name: string; url: string; title: string | RegExp; act?: (page: P
   { name: 'settings', url: '/settings', title: 'Settings' },
 ]
 
-async function openLook(page: Page, p: (typeof PAGES)[number], scheme: Scheme = 'light'): Promise<void> {
+async function openLook(page: Page, p: (typeof PAGES)[number], scheme: Scheme = 'light', data: HouseholdData = lookData): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme })
-  await mockHousehold(page, lookData)
-  await addRoutes(page, [...householdViewRoutes(lookData), ...wishlistRoutes(lookData), ...accountDetailRoutes(lookData, cardId)])
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdViewRoutes(data), ...wishlistRoutes(data), ...accountDetailRoutes(data, cardId)])
   await page.goto(p.url)
   await expect(page.getByRole('heading', { level: 1, name: p.title })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
@@ -557,6 +557,20 @@ test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
   await failed.last().getByTestId('save-toast-edit').click()
   await expect(editor).toHaveCount(1)
 })
+
+for (const scheme of SCHEMES) {
+  test(`shadows only where named: a shortfall, ${scheme}`, async ({ page }) => {
+    const { panel } = LOOK[scheme]
+    const banner = page.getByTestId('shortfall-banner')
+    const shadow = (): Promise<string> => banner.evaluate((e) => getComputedStyle(e).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '').replace(/, $/, ''))
+    await openLook(page, PAGES[6], scheme, withShortfalls(lookData))
+    await expect(banner).toBeVisible()
+    expect(await shadow(), 'a panel of its own on Forecast').toBe(panel)
+    await openLook(page, PAGES[0], scheme, withShortfalls(lookData))
+    await expect(banner).toBeVisible()
+    expect(['', 'none'], "flat inside Home's card").toContain(await shadow())
+  })
+}
 
 test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   const { surface, sunken } = LOOK.dark
