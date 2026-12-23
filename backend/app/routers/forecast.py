@@ -27,6 +27,7 @@ from app.models.user import User
 from app.schemas.forecast import ForecastTimeline
 from app.services import forecast as forecast_svc
 from app.services.fx import FxRates, get_fx
+from app.services.spending_forecast import timeline_with_estimate
 
 router = APIRouter()
 
@@ -86,6 +87,14 @@ def get_timeline(
         description="A named period instead of days (422 with both). 30d, 60d and 90d are "
                     "those days; 6m runs through the date six months on and eoy through 31 "
                     "December, and window_end is then that last day."),
+    estimate: bool = Query(
+        False,
+        description="Also estimate the everyday spending that isn't planned yet, from past "
+                    "months, and what it leaves of each balance. Needs horizon, else 422."),
+    adjust: int = Query(
+        0, ge=-30, le=30,
+        description="Change the estimated spending by this percentage; its likely range "
+                    "keeps its width. Read with estimate only."),
 ):
     """
     Dated running-balance timeline (pre-due-date solvency).
@@ -102,11 +111,21 @@ def get_timeline(
     With ``horizon`` the reply also says whether the period ends today and how it is
     grouped, and each ``by_currency`` row its groups, each day's closing balance and
     the facts behind its first shortfall.
+
+    With ``estimate`` as well the reply has ``estimate``: the spending expected on top of
+    what is planned, and each day's balance less it with a low and a high one. The
+    planned figures stay as they are.
     """
     if horizon is not None and "days" in request.query_params:
         raise HTTPException(status_code=422, detail="Send horizon or days, not both.")
+    if estimate and horizon is None:
+        raise HTTPException(status_code=422, detail="Send horizon with estimate.")
     if account_id is not None:
         forecast_svc.require_main_account(db, current_user, account_id)
+    if estimate:
+        return timeline_with_estimate(
+            db, current_user, horizon=horizon, adjust=adjust,
+            tag_id=filter_tag_id(db, current_user, tag), fx=fx, account_id=account_id)
     return forecast_svc.timeline_by_currency(
         db=db,
         user_id=current_user.id,

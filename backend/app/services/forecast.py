@@ -14,7 +14,7 @@ from datetime import MAXYEAR, date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from itertools import count
 from types import SimpleNamespace
-from typing import Dict, Iterable, Iterator, List, Literal, Optional, Sequence
+from typing import Callable, Dict, Iterable, Iterator, List, Literal, Optional, Sequence
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -3092,7 +3092,9 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
                          reference: Optional[datetime] = None, tag_id: Optional[int] = None,
                          fx: Optional[FxRates] = None,
                          account_id: Optional[int] = None,
-                         horizon: Optional[Horizon] = None) -> dict:
+                         horizon: Optional[Horizon] = None, *,
+                         ctx: Optional[RequestContext] = None,
+                         estimated: Optional[Callable[..., dict]] = None) -> dict:
     """``/forecast/timeline``: the default currency's timeline as the scalars,
     plus ``by_currency`` (one row per currency), ``currencies`` and ``fx``.
 
@@ -3108,6 +3110,10 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
     reply says whether its last day is today and how its days are grouped; each
     ``by_currency`` row gets its groups, daily balances and shortfall facts
     (services/timeline_facts.py).
+
+    ``estimated`` (STU-979, with ``horizon``) is called with the projection, those rows
+    and the window, and what it returns is the reply's ``estimate``; ``ctx`` is then the
+    request's context it shares (services/spending_forecast.py).
     """
     named = {}
     if horizon is None:
@@ -3118,7 +3124,7 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
         first, last = start.date(), (end - timedelta(days=1)).date()
         named["ends_today"] = first == last
         named["grouping"] = grouping(first, last, _add_months(start, 6).date())
-    p = Projection(RequestContext(db, user_id, fx=fx), start, end, tag_id=tag_id)
+    p = Projection(ctx or RequestContext(db, user_id, fx=fx), start, end, tag_id=tag_id)
     collector = FxCollector()
     rows = []
     extras = []  # what ``horizon`` adds to each of ``rows``
@@ -3166,6 +3172,7 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
                        response_currencies(p.account_currencies(), collector, p.default)),
         "fx": collector.as_dict(),
         "account": account,
+        **({} if estimated is None else {"estimate": estimated(p, rows, start, end)}),
     }
 
 

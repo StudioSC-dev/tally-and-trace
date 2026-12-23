@@ -188,7 +188,8 @@ def _horizon_requests(world, caller: str) -> list:
             tag = ensure_household_tag(db, world.callers["owner"].id).id
             db.commit()
         out.append(("eoy-tag", f"horizon=eoy&tag={tag}"))
-    return out
+    # With the spending estimate (STU-979) as well.
+    return [*out, *((f"{name}-estimate", f"{query}&estimate=1") for name, query in out)]
 
 
 @pytest.fixture(scope="module")
