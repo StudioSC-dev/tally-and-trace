@@ -136,13 +136,21 @@ def test_fallback_range_passes():
         assert estimate_check.in_bounds(found.fallback_held, found.starts), (history, found)
 
 
+def test_fallback_uses_the_t_of_its_history():
+    """Twelve months of 900 and 1,100 in turn: a deviation of 104.447, and a mean of
+    3,100 for the next three months. The half width is T80[11], 1.363, x 104.447 x
+    the root of 3 + 9 / 3: 348.71. T80[2] would make it 482.51, T80[12] 346.92."""
+    by_month = {i: [("food", D(1_100 if i % 2 else 900))] for i in range(12)}
+    found = _history(by_month, range(12))
+
+    def held(spent):
+        ahead = [_month(i) for i in (12, 13, 14)]
+        return estimate_check.score(found, CURRENCY, found.months, ahead, D(spent)).fallback_held
+
+    assert [held(x) for x in (3_448, 3_500, 2_752, 2_700)] == [True, False, True, False]
+
+
 # --- AC3 -------------------------------------------------------------------------------------
-
-
-def _one_case():
-    by_month = _households()[0]
-    found = _history(by_month, range(6))
-    return estimate_check.score(found, CURRENCY, found.months, [_month(6)], D(30_000))
 
 
 @needs_db
@@ -150,18 +158,25 @@ def test_runs_served_code(home, monkeypatch):
     _spend(home, _months((2027, 1), 9))
     home.buy(9_000, "03-12", category_id=home.category("Travel"))
 
-    def real():
-        return estimate_check.report(home.db, home.who["id"], date(2027, 10, 1))
+    def made_up():
+        found = _figures.__wrapped__(6)  # not the saved figures
+        return found.typical, found.lean, found.plain_typical
 
-    before, told = _one_case(), real()
-    served = spending_estimate.Estimate.month
+    def real():
+        """Each length's (typical miss and lean, the plain average's typical miss)."""
+        lines = estimate_check.report(home.db, home.who["id"], date(2027, 10, 1))
+        served = [x.split(", range held")[0] for x in lines if x.startswith("    typical miss")]
+        return served, [x for x in lines if x.startswith("    plain average")]
+
+    before, told = made_up(), real()
+    month = spending_estimate.Estimate.month
+    # The monthly estimate alone: the range's width is as it was.
     monkeypatch.setattr(spending_estimate.Estimate, "month",
-                        lambda self, month: 3 * served(self, month))
-    monkeypatch.setattr(spending_estimate.Estimate, "width", lambda self, h, so_far: D(0))
-    after = _one_case()
-    assert after.miss != before.miss and before.held and not after.held
-    assert after.plain_miss == before.plain_miss
-    assert real() != told
+                        lambda self, calendar_month: 3 * month(self, calendar_month))
+    after, now = made_up(), real()
+    assert after[0] != before[0] and after[1] != before[1]
+    assert len(told[0]) == 3 and all(x != y for x, y in zip(now[0], told[0]))
+    assert (after[2], now[1]) == (before[2], told[1])  # the plain average isn't the estimate
 
 
 @needs_db
