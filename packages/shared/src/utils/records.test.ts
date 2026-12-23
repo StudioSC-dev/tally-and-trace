@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import type {
-  BudgetEntry, FullTransaction, LimitedEvent, LimitedTransaction, RecordPermissions, SharedFullTransaction,
+  FullTransaction, LimitedEvent, LimitedTransaction, RecordPermissions, SharedFullTransaction,
 } from '../index'
 import { isDetailed, isLimited, isLimitedEvent, isOwnerFull, isSharedFull } from '../index'
 import type {
   Account, CashflowTimelineEvent, LimitedTimelineEvent, OverflowMove, TimelineEventAccount, TimelineEventDestination,
 } from '../index'
 import {
-  entryName, isPinnableAccount, overflowPullsFrom, timelineEventAccountLabel, timelineEventAmount, timelineEventName, transactionDate,
+  isPinnableAccount, overflowPullsFrom, timelineEventAccountLabel, timelineEventAmount, timelineEventName, transactionDate,
   transactionDescription, upcomingItemAmount,
 } from './records'
 
@@ -85,15 +85,6 @@ describe('record readers', () => {
 
   it('give null for a missing description', () => {
     expect(transactionDescription({ ...full, description: undefined })).toBeNull()
-  })
-
-  it('read the entry name from Full and Limited entries', () => {
-    const entry = {
-      view: 'limited', id: 3, permissions: none, created_by: null, display_name: 'Expense', amount: 1,
-      currency: 'PHP', entry_type: 'expense', cadence: 'monthly', next_occurrence: '2026-11-01T00:00:00',
-      end_date: null, category_name: null, account: null, counterpart: null, tags: [],
-    } satisfies BudgetEntry
-    expect(entryName(entry)).toBe('Expense')
   })
 })
 

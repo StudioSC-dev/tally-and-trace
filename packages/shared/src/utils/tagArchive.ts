@@ -38,8 +38,8 @@ export function dayAfter(day: string): string {
 }
 
 /**
- * A `YYYY-MM-DD` day as "Feb 11, 2027". It formats in UTC: `formatDate` reads the string as UTC
- * midnight and formats it in local time, which shows the day before west of UTC.
+ * A `YYYY-MM-DD` day as "Feb 11, 2027". It formats in UTC: a day string parses as UTC
+ * midnight, so formatting in local time would show the day before west of UTC.
  */
 export function formatTagDay(day: string): string {
   const date = parseDay(day)
