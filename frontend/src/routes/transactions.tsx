@@ -713,9 +713,10 @@ export function TransactionsPage() {
     [navigate, choices]
   )
   // "See everything scheduled" on the Due card: switch the list and bring it into view.
+  // At once, before the list on screen is taken away: later, the page can be too short to get there.
   const seeScheduled = useCallback(() => {
     showView('scheduled', { keepScroll: true })
-    requestAnimationFrame(() => listCardRef.current?.scrollIntoView({ block: 'start' }))
+    listCardRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
   }, [showView])
 
   const loadTransactions = useCallback(
@@ -1379,7 +1380,7 @@ export function TransactionsPage() {
       {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
           period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
           other filters open under it. */}
-      <div ref={listCardRef} className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
+      <div ref={listCardRef} className="scroll-below-nav card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
           <div className="flex items-center justify-between gap-2">
             <SegmentedControl

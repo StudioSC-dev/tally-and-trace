@@ -399,6 +399,44 @@ test('existing actions still scroll to their targets', async ({ page }) => {
   }
 })
 
+test('see everything scheduled brings the list up under the top bar', async ({ page }) => {
+  // The window keeps its full height: the page is then too short to stay scrolled while the list loads.
+  const rows = household.transactions.slice(0, 25)
+  const scheduled: ScheduledList = {
+    items: rows.map((transaction) => ({ kind: 'transaction', day: '2027-01-01', transaction })),
+    total: rows.length,
+    transactions_total: rows.length,
+    occurrences_total: 0,
+    occurrences_through: '2027-01-01',
+    auto_post_scheduled: true,
+    next_cursor: null,
+  }
+  let answerMs = 0
+  await open(page, '/transactions', [queryRoute<ScheduledList>('GET', '/transactions/scheduled', () => scheduled)])
+  await page.route('**/api/v1/transactions/scheduled*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, answerMs))
+    await route.fallback()
+  })
+  for (const wait of [0, 400]) {
+    await test.step(`the list answered after ${wait} ms`, async () => {
+      answerMs = wait
+      await page.goto('/transactions')
+      await settled(page)
+      await expandDue(page)
+      const tabs = page.getByTestId('due-tabs')
+      await tabs.getByRole('tab', { name: /Upcoming/ }).or(tabs.getByRole('button', { name: /Upcoming/ })).click()
+      await page.getByTestId('see-scheduled-link').click()
+      await expect(page).toHaveURL(/view=scheduled/)
+      await settled(page)
+      await expect(page.getByTestId('scheduled-list').locator('> *')).toHaveCount(rows.length)
+      await restingScroll(page)
+      const gap = await belowTopBar(page, page.getByTestId('transactions-list-card'))
+      expect(gap, 'the list is clear of the top bar').toBeGreaterThanOrEqual(0)
+      expect(gap, 'the list is brought up to the top bar').toBeLessThanOrEqual(24)
+    })
+  }
+})
+
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('address keeps search, filters and section', () => {
