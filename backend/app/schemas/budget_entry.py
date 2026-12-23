@@ -6,6 +6,7 @@ from app.core.record_dates import (
     ENTRY_END_YEARS_AHEAD, ENTRY_NEXT_YEARS_AHEAD, check_record_date,
 )
 from app.schemas.access import AccountRef, RecordPermissions
+from app.schemas.due_payment import sent_marker
 from app.schemas.transaction import TransactionOut
 from app.models.budget_entry import BudgetEntryType
 from app.models.transaction import RecurrenceFrequency
@@ -314,6 +315,25 @@ class BudgetEntryMaterialize(BaseModel):
     # With an ``account_id`` other than the entry's: also make it the entry's
     # account, in the same commit. Ignored otherwise.
     make_entry_account: bool = False
+    # The occurrence as the due list showed it when the payment was confirmed (STU-982,
+    # services/due_confirmation.py): both, with ``occurrence_date``, or neither.
+    confirmed_due_date: Optional[date] = Field(None, description=(
+        "The due date shown when the payment was confirmed (the occurrence's effective date). "
+        "Not the payment's own date, which is `transaction_date`"))
+    confirmed_amount: Optional[float] = Field(None, ge=0, lt=1e13, description=(
+        "The amount shown when the payment was confirmed, in the entry's currency: a pending "
+        "transaction's own when one stands for the occurrence. Not the payment's amount, "
+        "which is `amount`"))
+    due_marker: Optional[str] = sent_marker()
+
+    @model_validator(mode="after")
+    def _confirmation_whole(self):
+        confirmed = (self.occurrence_date, self.confirmed_due_date, self.confirmed_amount)
+        sent = (self.confirmed_due_date, self.confirmed_amount, self.due_marker)
+        if any(v is not None for v in sent) and any(v is None for v in confirmed):
+            raise ValueError("Send occurrence_date, confirmed_due_date and confirmed_amount "
+                             "together: they say what was confirmed")
+        return self
 
     @field_validator("transaction_date")
     @classmethod
