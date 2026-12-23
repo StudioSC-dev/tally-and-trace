@@ -176,7 +176,7 @@ def test_reference_cases(case):
     assert [cent(found.month(m)) for m in range(1, 13)] == want["months"]
     assert {h: cent(found.width(D(h), D(0))) for h in want["width"]} == want["width"]
     # Each case shows what it is for.
-    assert found.one_offs and bool(found.share) == (used >= 6)
+    assert found.one_offs and found.share
     assert (len(set(found.seasons.values())) > 1) == (used == 12)
 
 
@@ -209,7 +209,7 @@ def test_refund_netting_and_split(home):
     source = _source(home.ask())
     assert {(o["transaction_id"], o["account_id"], o["amount"]) for o in source["one_offs"]} == {
         (second, card, 500.0), (third, home.bank, 499.0)}
-    # From six months they are spread in, 999 / 6 a month, by what they were spent on.
+    # They are spread in, 999 / 6 a month over six months, by what they were spent on.
     home.opened(day="2026-11-20")
     source = _source(home.ask())
     assert source["one_off_share"] == 166.5 and _names(source, "one_offs") == {"Travel": 166.5}
@@ -249,8 +249,8 @@ OF_HISTORY = [
     ("2026-02-10", 0, "not_enough_history", None, None, None, None),
     ("2026-03-01", 1, "rough_guess", 9_000.0, 0.0, 0, 9_000.0),
     ("2026-04-01", 2, "rough_guess", 6_000.0, 0.0, 0, 6_000.0),
-    ("2026-05-01", 3, "ok", 3_000.0, 0.0, 1, 3_000.0),
-    ("2026-07-01", 5, "ok", 3_000.0, 0.0, 1, 3_000.0),
+    ("2026-05-01", 3, "ok", 3_000.0, 2_000.0, 1, 5_000.0),
+    ("2026-07-01", 5, "ok", 3_000.0, 1_200.0, 1, 4_200.0),
     ("2026-08-01", 6, "ok", 3_000.0, 1_000.0, 1, 4_000.0),
     ("2027-01-01", 11, "ok", 4_200.0, 545.45, 1, 4_745.45),
     ("2027-02-01", 12, "ok", 3_696.0, 500.0, 1, 4_028.0),

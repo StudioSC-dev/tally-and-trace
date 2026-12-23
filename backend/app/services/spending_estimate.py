@@ -3,8 +3,9 @@ far off it may be (STU-979). Arithmetic only: nothing here reads the database, a
 an account or a card (services/spending_forecast.py does).
 
 The reference is the spike's backtest (``proj.D`` and line 93 of ``bt.py``); saved results
-of it are in ``tests/data/spending_estimate_reference.json``. Which entries count, and how
-refunds lower them, is STU-978's (services/everyday_spending.py).
+of it are in ``tests/data/spending_estimate_reference.json``, with one change since:
+one-offs are spread from ``SPREAD_MONTHS``. Which entries count, and how refunds lower them,
+is STU-978's (services/everyday_spending.py).
 
 Figures stay exact ``Decimal`` until one is shown; ``split_cents`` then rounds parts so
 that they add up to their rounded total.
@@ -20,7 +21,8 @@ CENT = Decimal("0.01")
 
 MAX_MONTHS = 12
 LEVEL_MONTHS = 3  # also the fewest that tell a one-off, and a range
-SPREAD_MONTHS = 6  # from here one-offs are spread into every month
+# From here one-offs are spread into every month. Later, the estimate leaned low (STU-981).
+SPREAD_MONTHS = 3
 SEASON_MONTHS = 12
 ONE_OFF_SHARE = Decimal("0.10")  # of the usual month
 SEASON_WEIGHT = Decimal("0.5")
