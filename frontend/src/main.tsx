@@ -1,3 +1,5 @@
+// First: it stops the app in a browser that is too old (STU-984).
+import './oldBrowser'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
