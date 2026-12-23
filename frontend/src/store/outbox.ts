@@ -124,6 +124,9 @@ const outboxSlice = createSlice({
       state.entries = state.entries.filter((e) => e.clientId !== action.payload)
       if (state.latestRequest?.clientId === action.payload) state.latestRequest = null
     },
+    latestCancelled(state, action: PayloadAction<string>) {
+      if (state.latestRequest?.clientId === action.payload) state.latestRequest = null
+    },
     rowLocked(state, action: PayloadAction<number>) {
       state.lockedRows.push(action.payload)
     },

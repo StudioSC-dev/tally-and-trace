@@ -676,6 +676,52 @@ for (const kind of ['edit', 'delete'] as const) {
   })
 }
 
+for (const kind of ['edit', 'delete'] as const) {
+  const { anyway } = KINDS[kind]
+  test(`${anyway.toLowerCase()} cancels a load the latest that waits for its page`, async ({ page }) => {
+    const server = await startServer(page, [row(kind === 'delete' ? { permissions: RESOLVER } : {})])
+    await page.goto(`/accounts/${PAYROLL}`)
+    await page.getByTestId('account-transactions').getByRole('button', { name: NAME, exact: true }).click()
+    server.changeElsewhere()
+    if (kind === 'edit') {
+      await editForm(page).locator('#transaction-amount').fill('1000')
+      await saveForm(page)
+    } else {
+      await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
+    }
+    await expect(failedToast(page)).toContainText(WARNING)
+
+    // Opened again, the page is still loading when the row has been read.
+    let loadPage: () => void = () => undefined
+    const pageHeld = new Promise<void>((resolve) => {
+      loadPage = resolve
+    })
+    await page.route(/\/api\/v1\/categories/, async (route) => {
+      await pageHeld
+      await route.fallback()
+    })
+    await page.reload()
+    const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await press(page, 'Load the latest')
+    await answered
+    await expect(failedToast(page).getByRole('button', { name: anyway, exact: true })).toBeEnabled()
+    server.holdNextRead()
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+    await press(page, anyway)
+    await asked
+    const loaded = page.waitForResponse((r) => r.url().includes('/api/v1/categories'))
+    loadPage()
+    await loaded
+    await page.waitForTimeout(500)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await expect(failedToast(page)).toContainText(WARNING)
+    server.release()
+    await expect(savedToast(page)).toBeVisible()
+    expect(server.sent).toHaveLength(2)
+  })
+}
+
 test('discard while load the latest reads stays on the page', async ({ page }) => {
   const server = await makeStale(page, 'edit')
   await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
