@@ -58,3 +58,21 @@ def test_progress_with_monthly_target_unchanged(sw_client, sw_people):
     assert body["monthly_target"] == 100
     assert body["monthly_progress"] == 40
     assert isinstance(body["days_remaining"], int)
+
+
+def test_goals_summary_is_in_id_order(sw_client, sw_people):
+    """STU-988. Oldest first by id, also after the oldest is rewritten and so stored last."""
+    client = sw_client
+    me = sw_people()
+    ids = [_allocation(client, me)[1] for _ in range(3)]
+
+    def listed():
+        r = client.get(f"{API}/allocations/summary/goals", headers=me["headers"])
+        assert r.status_code == 200, r.text
+        return [goal["id"] for goal in r.json()["goals"]]
+
+    assert listed() == ids
+    r = client.put(f"{API}/allocations/{ids[0]}", json={"name": "Renamed"},
+                   headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert listed() == ids
