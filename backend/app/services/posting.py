@@ -925,7 +925,7 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     """
     from app.routers.transactions import apply_transaction_update
 
-    links = (occurrence_links if payload.confirmed_due_date is None else confirmed_links)(
+    links = (confirmed_links if payload.confirmed else occurrence_links)(
         db, entry, occurrence.date())
     if len(links) > 1:
         raise HTTPException(
@@ -969,18 +969,21 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     return Recorded(transaction=txn, outcome=outcome, occurrence=occurrence)
 
 
-def occurrence_taken(db: Session, entry, day: date) -> bool:
+def occurrence_taken(db: Session, entry, day: date, confirmed: bool = False) -> bool:
     """Whether any transaction of the entry's creator naming ``entry`` stands on
     ``day``, on whatever account it sits: its ``occurrence_date`` day, else (a
     row linked by hand) its ``transaction_date`` day, the day
     ``occurrence_links`` reads. Unlike that rule, a row is never discounted for
     its account, so Pay from (STU-843) never records a second row for an
-    occurrence another account already holds."""
-    rows = (db.query(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date))
+    occurrence another account already holds. For a ``confirmed`` Mark paid only
+    the rows that ``can_stand_for`` the entry count."""
+    rows = (db.query(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date),
+                     Transaction)
             .filter(Transaction.budget_entry_id == entry.id,
                     Transaction.user_id == entry.user_id)
             .all())
-    return any(when is not None and _naive(when).date() == day for (when,) in rows)
+    return any(when is not None and _naive(when).date() == day
+               and (not confirmed or can_stand_for(entry, txn)) for when, txn in rows)
 
 
 def record_new_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,

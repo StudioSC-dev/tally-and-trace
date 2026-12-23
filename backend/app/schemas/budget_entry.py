@@ -335,6 +335,11 @@ class BudgetEntryMaterialize(BaseModel):
                              "together: they say what was confirmed")
         return self
 
+    @property
+    def confirmed(self) -> bool:
+        """Whether this is a Mark paid of what the due list showed. Charged never is."""
+        return self.is_posted and self.confirmed_due_date is not None
+
     @field_validator("transaction_date")
     @classmethod
     def _transaction_date_in_range(cls, v):

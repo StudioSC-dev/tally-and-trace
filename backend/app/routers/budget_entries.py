@@ -1433,7 +1433,7 @@ def _pay_from(db: Session, current_user: User, entry: BudgetEntry,
         raise HTTPException(status_code=400, detail=PAY_FROM_ADVANCE_MESSAGE)
 
     occurrence, skipped = posting.resolve_occurrence(db, entry, payload.occurrence_date)
-    if posting.occurrence_taken(db, entry, occurrence.date()):
+    if posting.occurrence_taken(db, entry, occurrence.date(), payload.confirmed):
         raise HTTPException(status_code=409, detail=PAY_FROM_TAKEN_MESSAGE)
 
     account_id = payload.account_id
@@ -1683,7 +1683,7 @@ def materialize_budget_entry(
         return idem.replay
     entry = _lock_entry_to_post(db, current_user, entry_id)
     entry_accounts = record_account_ids(entry)
-    if payload.is_posted and payload.confirmed_due_date is not None:
+    if payload.confirmed:
         paid = due_confirmation.check_confirmed(db, current_user, entry, payload)
         if paid is not None:
             occurrence = datetime.combine(posting.requested_day(payload.occurrence_date), time())

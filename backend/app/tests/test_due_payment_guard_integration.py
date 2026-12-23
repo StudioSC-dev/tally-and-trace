@@ -1166,6 +1166,45 @@ def test_charging_a_bill_to_a_card_works_as_before(book):
     entry = book.entry(account=book.card, billing_kind="bill")
     r = book.mark_paid(entry, amount=1, is_posted=False)  # not what is confirmed
     assert r.status_code == 201 and r.json()["is_posted"] is False, r.text
+    # A credit tied to the occurrence refuses a charge, confirmed or not.
+    entry = book.entry(account=book.card, billing_kind="bill")
+    _linked(book, entry, book.card, "credit")
+    before = book.state()
+    for r in (book.mark_paid(entry, is_posted=False),
+              book.send("POST", f"/budget-entries/{entry}/materialize",
+                        {"occurrence_date": "2026-11-10T00:00:00", "is_posted": False})):
+        assert (r.status_code, r.json()) == (
+            409, {"detail": "This occurrence is already recorded"})
+    assert book.state() == before
+
+
+@pytest.mark.parametrize("posted", [True, False])
+@pytest.mark.parametrize("kind", ["credit", "debit", "transfer"])
+def test_pay_from_another_account_with_a_row_tied_to_the_bill(book, kind, posted):
+    entry = book.entry()
+    legs = ({"transfer_from_account_id": book.bank, "transfer_to_account_id": book.savings}
+            if kind == "transfer" else {})
+    txn = _linked(book, entry, book.bank, kind, is_posted=posted, **legs)
+    row = book.get(f"/transactions/{txn}")
+    before = book.state()
+    # Without the confirmation, any row refuses it, as before.
+    plain = book.send("POST", f"/budget-entries/{entry}/materialize", {
+        "occurrence_date": "2026-11-10T00:00:00", "account_id": book.private})
+    assert plain.status_code == 409 and book.state() == before, plain.text
+
+    r = book.mark_paid(entry, account_id=book.private)
+    if kind == "credit":
+        assert r.status_code == 201, r.text
+        assert (r.json()["account_id"], r.json()["transaction_type"], r.json()["amount"]) == (
+            book.private, "debit", 300)
+        assert book.scalar("SELECT balance FROM accounts WHERE id = :a", a=book.private) == 89_700
+        assert book.get(f"/transactions/{txn}") == row
+        return
+    if posted:
+        _already(r, txn)
+    else:
+        assert (r.status_code, r.json()) == (409, plain.json())
+    assert book.state() == before
 
 
 # --- AC7: what the refusal says ---------------------------------------------------------------
