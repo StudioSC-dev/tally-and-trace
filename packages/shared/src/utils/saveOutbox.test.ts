@@ -381,6 +381,19 @@ describe('versions', () => {
     expect(resendEntry(refused, 'a', V3, 'other')).toBe(refused)
   })
 
+  it('a resend goes out with the version read, even when an own save lands first', () => {
+    const remove = withOpenedVersion(change('d', { kind: 'delete', request: { method: 'DELETE', url: 'transactions/7' } }), { updated_at: V1 })
+    let s = failEntry(markSending(enqueueEntry(emptyOutbox, remove), 'd'), 'd', stale)
+    s = markSending(enqueueEntry(s, withOpenedVersion(change('e'), { updated_at: V2 })), 'e')
+    s = resendEntry(s, 'd', V2, 'new-key')
+    s = markSending(succeedEntry(s, 'e', 7, V3), 'd')
+    expect(requestVersion(sentRequest(s, 'd'))).toBe(V2)
+    const first = sentRequest(s, 'd')
+    s = markSending(retryEntry(failEntry(s, 'd', { message: 'offline', retryable: true }), 'd'), 'd')
+    expect(sentRequest(s, 'd')).toEqual(first)
+    expect(s.entries[0]!.idempotencyKey).toBe('new-key')
+  })
+
   it('a stale edit a newer save supersedes cannot be saved anyway', () => {
     let s = failEntry(markSending(enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 })), 'a'), 'a', stale)
     s = enqueueEntry(s, withOpenedVersion(change('b'), { updated_at: V2 }))

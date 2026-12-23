@@ -601,6 +601,36 @@ test('changed again', async ({ page }) => {
   expect(amountOf(server.row())).toBe(1000)
 })
 
+test('an own edit between the read and the resend still warns', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  await comeBack(page)
+  // The edit is on its way when Delete anyway reads the row, and lands before the delete goes out.
+  server.holdNextChange()
+  await edit(page, '1200')
+  const read = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Delete anyway')
+  await read
+  await expect(failedToast(page)).toHaveCount(0)
+  server.release()
+  await expect(failedToast(page)).toContainText(WARNING)
+  await expect(toastButtons(page)).toHaveText(['Load the latest', 'Delete anyway', 'Discard'])
+  expect(server.sent.map((s) => [s.method, versionSent(s), s.status])).toEqual([
+    ['DELETE', version(0), 409],
+    ['PUT', version(1), 200],
+    ['DELETE', version(1), 409],
+  ])
+  expect(amountOf(server.row())).toBe(1200)
+
+  // The next one fails on the way: Retry sends the same request again.
+  server.refuseNext(503, 'The server is busy')
+  await press(page, 'Delete anyway')
+  await press(page, 'Retry')
+  await expect.poll(() => server.row()).toBeUndefined()
+  const [failed, retried] = server.sent.slice(3)
+  expect(versionSent(failed)).toBe(version(2))
+  expect({ ...retried, status: failed.status }).toEqual(failed)
+})
+
 // ─── AC5 ────────────────────────────────────────────────────────────────────
 
 /** Opens the dialog, and reverts after another device saved the row: the warning shows in it. */

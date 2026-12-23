@@ -76,7 +76,7 @@ export interface OutboxEntry {
   request: OutboxRequest
   /** Sent as `Idempotency-Key` on creates and on versioned changes; the same on every retry. */
   idempotencyKey?: string
-  /** Its request has gone out, so it is repeated unchanged from now on. */
+  /** Its request is settled (it has gone out, or names a version just read), so it never changes from now on. */
   sent?: boolean
   /** The account page the change was made on, when its draft does not say; absent for the Transactions page. */
   openerAccountId?: number
@@ -267,16 +267,16 @@ export function retryEntry(state: OutboxState, clientId: string): OutboxState {
 
 /**
  * Save mine anyway: a stale entry goes to the tail of the line again, unchanged but for the version,
- * which is the row's current one, and a new key. Anything else stays: one discarded meanwhile, or
- * superseded by a newer save.
+ * which is the row's current one, and a new key. It counts as sent, so it goes out against exactly
+ * that version: an own save that lands first is warned about too. Anything else stays: one discarded
+ * meanwhile, or superseded by a newer save.
  */
 export function resendEntry(state: OutboxState, clientId: string, version: string | null, idempotencyKey: string): OutboxState {
   const entry = state.entries.find((e) => e.clientId === clientId)
   if (!entry || entry.status !== 'failed' || !entry.error?.stale) return state
   const rest = state.entries.filter((e) => e.clientId !== clientId)
-  const resent: OutboxEntry = { ...entry, status: 'pending', request: withRequestVersion(entry.request, version), idempotencyKey }
+  const resent: OutboxEntry = { ...entry, status: 'pending', request: withRequestVersion(entry.request, version), idempotencyKey, sent: true }
   delete resent.error
-  delete resent.sent
   return { ...state, entries: [...rest, resent] }
 }
 
