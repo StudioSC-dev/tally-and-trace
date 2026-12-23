@@ -29,7 +29,8 @@ or 5 counts is still taken out when rule 2, 3 or 6 applies to its entry.
 5. ``OWN_MOVE``: moves between own accounts, and what a wallet pays for. A top-up
    counts once, as "Money to wallets"; money back lowers it; other fees count as
    "Transfer fees".
-6. ``LEFT_OUT``: left out by hand, as an entry or by its category.
+6. ``LEFT_OUT``: left out by hand, as an entry or by its category. It takes the
+   entry's whole effect: what counts, or what money back lowers.
 
 The rest counts in its category. Refunds and money back then lower their own group
 (``_net``). Currencies are never added together, and budgets are never read.
@@ -406,9 +407,11 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
             out(row, Rule.OWN_MOVE, **_fee(row.fee))
         else:
             done[row.id] = _whole(row)
-        if ((done[row.id].rule is None or counts(row))
+        # Whatever still counts, money back's negative amount included. It keeps the
+        # account and currency it counted on.
+        if ((done[row.id].rule is None or done[row.id].counted)
                 and (row.id in leave_out or row.category_id in leave_out_categories)):
-            out(row, Rule.LEFT_OUT)
+            done[row.id] = replace(done[row.id], rule=Rule.LEFT_OUT, counted=ZERO, group=None)
     return [done[row.id] for row in rows]
 
 
