@@ -139,6 +139,31 @@ const scrollTo = async (page: Page, top: number): Promise<void> => {
     .toBe(top)
 }
 const expectTop = (page: Page, top: number): Promise<void> => expect.poll(() => scrollY(page), `scrolled to ${top}`).toBe(top)
+/** The position once neither it nor the page's height has changed for half a second. */
+const restingScroll = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let last = ''
+        let since = performance.now()
+        const look = () => {
+          const now = `${window.scrollY}/${document.documentElement.scrollHeight}`
+          if (now !== last) {
+            last = now
+            since = performance.now()
+          }
+          if (performance.now() - since >= 500) resolve(Math.round(window.scrollY))
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+  )
+/** How far the top of `target` is below the fixed top bar: negative when the bar covers it. */
+const belowTopBar = async (page: Page, target: Locator): Promise<number> => {
+  const [bar, box] = await Promise.all([page.locator('nav.spine').boundingBox(), target.boundingBox()])
+  if (!bar || !box) throw new Error('the top bar or the target has no box')
+  return Math.round(box.y - (bar.y + bar.height))
+}
 const maxScroll = (page: Page): Promise<number> =>
   page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
 
@@ -341,20 +366,85 @@ test('existing actions still scroll to their targets', async ({ page }) => {
   expect(await scrollY(page)).toBeGreaterThan(0)
 
   // The account pager still brings the account's Transactions heading into view.
-  const rows = household.transactions.slice(0, 25)
+  const first = household.transactions.slice(0, 25)
+  const second = first.map((row) => ({ ...row, id: row.id + 100_000 }))
   await addRoutes(page, [
     apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID)),
-    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({ items: rows, total: 60, has_more: true, skip: 0, limit: 25 })),
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => {
+      const skip = Number(q.get('offset') ?? 0)
+      return { items: skip === 25 ? second : first, total: 60, has_more: true, skip, limit: 25 }
+    }),
   ])
-  await page.goto(`/accounts/${ACCOUNT_ID}`)
-  await settled(page)
+  // A page 2 answer slower than a smooth scroll (about 200 ms) must end there too, once the rows are back.
+  let answerMs = 0
+  await page.route('**/api/v1/transactions/*', async (route) => {
+    const forSecond = new URL(route.request().url()).searchParams.get('offset') === '25'
+    if (forSecond) await new Promise((resolve) => setTimeout(resolve, answerMs))
+    await route.fallback()
+  })
+  const list = page.getByTestId('account-transactions')
+  /** The page lists exactly these rows. */
+  const lists = async (rows: Transaction[]): Promise<void> => {
+    const shown = () => list.getByTestId('account-transaction').evaluateAll((els) => els.map((el) => el.getAttribute('data-transaction-id')).sort())
+    await expect.poll(shown).toEqual(rows.map((row) => String(row.id)).sort())
+  }
   const pager = page.getByTestId('account-transactions-pager')
-  await pager.scrollIntoViewIfNeeded()
-  const before = await scrollY(page)
-  await pager.getByRole('button', { name: '2', exact: true }).click()
-  await expect.poll(() => query(page).get('page')).toBe('2')
-  await expect(page.getByTestId('account-transactions').getByRole('heading', { level: 2 })).toBeInViewport()
-  expect(await scrollY(page)).toBeLessThan(before)
+  for (const wait of [0, 400]) {
+    await test.step(`page 2 answered after ${wait} ms`, async () => {
+      answerMs = wait
+      await page.goto(`/accounts/${ACCOUNT_ID}`)
+      await settled(page)
+      await lists(first)
+      await pager.scrollIntoViewIfNeeded()
+      const before = await restingScroll(page)
+      await pager.getByRole('button', { name: '2', exact: true }).click()
+      await expect.poll(() => query(page).get('page')).toBe('2')
+      await expect(pager.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
+      await lists(second)
+      expect(await restingScroll(page)).toBeLessThan(before)
+      const heading = list.getByRole('heading', { level: 2 })
+      await expect(heading).toBeInViewport()
+      expect(await belowTopBar(page, heading), 'the heading is clear of the top bar').toBeGreaterThanOrEqual(0)
+    })
+  }
+})
+
+test('see everything scheduled brings the list up under the top bar', async ({ page }) => {
+  // The window keeps its full height: the page is then too short to stay scrolled while the list loads.
+  const rows = household.transactions.slice(0, 25)
+  const scheduled: ScheduledList = {
+    items: rows.map((transaction) => ({ kind: 'transaction', day: '2027-01-01', transaction })),
+    total: rows.length,
+    transactions_total: rows.length,
+    occurrences_total: 0,
+    occurrences_through: '2027-01-01',
+    auto_post_scheduled: true,
+    next_cursor: null,
+  }
+  let answerMs = 0
+  await open(page, '/transactions', [queryRoute<ScheduledList>('GET', '/transactions/scheduled', () => scheduled)])
+  await page.route('**/api/v1/transactions/scheduled*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, answerMs))
+    await route.fallback()
+  })
+  for (const wait of [0, 400]) {
+    await test.step(`the list answered after ${wait} ms`, async () => {
+      answerMs = wait
+      await page.goto('/transactions')
+      await settled(page)
+      await expandDue(page)
+      const tabs = page.getByTestId('due-tabs')
+      await tabs.getByRole('tab', { name: /Upcoming/ }).or(tabs.getByRole('button', { name: /Upcoming/ })).click()
+      await page.getByTestId('see-scheduled-link').click()
+      await expect(page).toHaveURL(/view=scheduled/)
+      await settled(page)
+      await expect(page.getByTestId('scheduled-list').locator('> *')).toHaveCount(rows.length)
+      await restingScroll(page)
+      const gap = await belowTopBar(page, page.getByTestId('transactions-list-card'))
+      expect(gap, 'the list is clear of the top bar').toBeGreaterThanOrEqual(0)
+      expect(gap, 'the list is brought up to the top bar').toBeLessThanOrEqual(24)
+    })
+  }
 })
 
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────

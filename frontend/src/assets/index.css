@@ -906,6 +906,11 @@ body {
   padding-top: calc(5rem + env(safe-area-inset-top, 0px));
 }
 
+/* The same offset for an element the page scrolls to, so it stops below the bar and not behind it. */
+.scroll-below-nav {
+  scroll-margin-top: calc(5rem + env(safe-area-inset-top, 0px));
+}
+
 /*
   Modal backdrop. Replaces the `px-4 py-6` that all ten dialogs carried, and
   does two jobs the padding did not:
