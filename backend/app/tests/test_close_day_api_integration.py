@@ -52,10 +52,11 @@ def _day(db, card):
                       {"c": card}).scalar()
 
 
-# How a refusal reason names a row: "entry 12", "linked transactions 3 and 4".
+# How a refusal reason names a row: "entry 12", "linked transactions 3 and 4". A number followed
+# by a currency code is money, not an id.
 ID_MENTION = re.compile(
     r"\b(card|entry|txn|printed due|minimum due|linked transactions?) "
-    r"\d+( and \d+)?(?![.,]?\d)")
+    r"\d+( and \d+)?(?![.,]?\d)(?! ?[A-Z]{3}\b)")
 
 
 def _check_no_amounts(body):
@@ -102,6 +103,7 @@ def test_amount_check_ignores_ids():
                  {"reasons": ["entry 987: the minimum would be 987.65"]},
                  {"reasons": ["the minimum would be 987"]},
                  {"reasons": ["card 987.65"]},
+                 {"reasons": ["The minimum due 987 PHP would be payable tomorrow."]},
                  {"total": 4321},
                  {"total": 4321.87},
                  {"moved_in": [987.65]},
