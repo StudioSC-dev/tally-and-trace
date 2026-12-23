@@ -18,26 +18,32 @@ const DSN = (import.meta.env.VITE_E2E ? window.e2eSentryDsn : undefined) ?? impo
 const ENVIRONMENT = import.meta.env.MODE
 
 // A query or a fragment can carry a token (the verification link does), and dates and filters: no address leaves with one.
-const ADDRESS = /((?:https?:\/\/|\/)[^\s"'?#]*)[?#][^\s"']*/g
+// A value that is an address in whole loses everything from the first ? or #.
+const WHOLE_ADDRESS = /^((?:https?:\/\/|\/)[^\s?#]*)[?#][\s\S]*$/
+// In longer text an address ends at the next whitespace: a closing quote may go with it, and that is better than a leak.
+const ADDRESS = /((?:https?:\/\/|\/)[^\s?#]*)[?#]\S*/g
 /** Where a trace holds them apart from the address. */
 const ADDRESS_PARTS = ['http.query', 'http.fragment', 'url.query', 'url.fragment']
 
 /** `value` with every address in it, at any depth, cut before its query or fragment. */
 function scrub<T>(value: T): T {
-  if (typeof value === 'string') return value.replace(ADDRESS, '$1') as T
+  if (typeof value === 'string') return value.replace(WHOLE_ADDRESS, '$1').replace(ADDRESS, '$1') as T
   if (Array.isArray(value)) return value.map(scrub) as T
   if (typeof value !== 'object' || value === null) return value
   return Object.fromEntries(Object.entries(value).flatMap(([key, held]) => (ADDRESS_PARTS.includes(key) ? [] : [[key, scrub(held)]]))) as T
 }
 
 /** The parts of an event, error or trace, that can name an address. */
-function scrubEvent<T extends Sentry.Event>(event: T): T {
+export function scrubEvent<T extends Sentry.Event>(event: T): T {
   if (event.request) {
     // Bodies of failed fetches would contain transaction amounts.
     delete event.request.data
     delete event.request.query_string
     event.request = scrub(event.request)
   }
+  // A thrown string is reported here, and a trace is named after its page.
+  event.message = scrub(event.message)
+  event.transaction = scrub(event.transaction)
   event.breadcrumbs = scrub(event.breadcrumbs)
   event.contexts = scrub(event.contexts)
   event.spans = scrub(event.spans)
