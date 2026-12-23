@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse, ScheduledList, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
-import { loginRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
+import { apiRoute, loginRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 
@@ -192,6 +192,101 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     expect(await blanks(), 'the page area was never blank').toBe(0)
   })
 
+  test('a third page opened as the second arrives waits for its own file', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await signedInHousehold(page)
+    await openHome(page)
+    const first = await hold(page, 'Accounts')
+    const second = await hold(page, 'Transactions')
+    const third = await hold(page, 'Allocations')
+    const blanks = await watchForBlank(page)
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
+    await tab(page, 'Accounts').click()
+    await first.asked
+    await tab(page, 'Transactions').click()
+    await second.asked
+    const arrived = page.waitForResponse(PAGE_FILES)
+    first.release()
+    const url = (await arrived).url()
+    await page.evaluate(async (file) => void (await import(file)), url)
+    second.release()
+    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+
+    // No time has passed since the second page arrived.
+    await tab(page, 'Allocations').click()
+    await third.asked
+    await page.clock.runFor(100)
+    await expect(heading(page, 'Transactions'), 'the page you are on stays').toBeVisible()
+    expect(await blanks(), 'the page area was never blank').toBe(0)
+
+    await page.clock.resume()
+    third.release()
+    await expect(heading(page, 'Allocations')).toBeVisible({ timeout: READY_MS })
+  })
+
+  test('the same page opened twice while its file is on the way', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await signedInHousehold(page)
+    await openHome(page)
+    const file = await hold(page, 'Accounts')
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
+    await tab(page, 'Accounts').click()
+    await file.asked
+    await tab(page, 'Accounts').click()
+    await page.clock.runFor(1100)
+    await expect(loading(page)).toBeVisible()
+    await page.clock.resume()
+    file.release()
+    await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
+    await expect(loading(page)).toHaveCount(0)
+  })
+
+  test('going back to an address no page has drops the loading state', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await signedInHousehold(page)
+    await page.goto('/nowhere')
+    await tab(page, 'Dashboard').click()
+    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    const file = await hold(page, 'Accounts')
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
+    await tab(page, 'Accounts').click()
+    await file.asked
+    await page.evaluate(() => window.history.go(-2))
+    await expect(page.getByText('Not Found')).toBeVisible()
+    await page.clock.runFor(2000)
+    await expect(page.getByText('Not Found'), 'the page you went back to stays on screen').toBeVisible()
+    await expect(loading(page)).toHaveCount(0)
+    file.release()
+  })
+
+  test('a direct visit left before its file arrives never shows that page', async ({ page }) => {
+    await signedInHousehold(page)
+    // Every page title ever drawn, so one that comes and goes is still seen.
+    await page.addInitScript(() => {
+      const titles: string[] = []
+      Object.assign(window, { titles })
+      new MutationObserver(() => {
+        for (const title of document.querySelectorAll('h1')) if (title.textContent) titles.push(title.textContent)
+      }).observe(document, { subtree: true, childList: true })
+    })
+    const first = await hold(page, 'Accounts')
+    const second = await hold(page, 'Transactions')
+    await page.goto('/accounts', { waitUntil: 'domcontentloaded' })
+    await first.asked
+    await tab(page, 'Transactions').click()
+    await second.asked
+    const arrived = page.waitForResponse(/\/assets\/Accounts-[^/]*\.js$/)
+    first.release()
+    const url = (await arrived).url()
+    await page.evaluate(async (file) => void (await import(file)), url)
+    // Nothing on screen marks the arrival of a page that is not to be shown, so give it time to be drawn.
+    await page.waitForTimeout(500)
+    await expect(loading(page)).toBeVisible()
+    second.release()
+    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    expect(await page.evaluate(() => (window as unknown as { titles: string[] }).titles), 'the page left was never drawn').not.toContain('Accounts')
+  })
+
   test('a place is not saved under a page still on its way', async ({ page }) => {
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 })
     await signedInHousehold(page)
@@ -352,6 +447,28 @@ test.describe('Guards do not wait for the code (STU-985)', () => {
     await page.goto('/accounts')
     await expect(page).toHaveURL(/\/login$/, { timeout: READY_MS })
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: READY_MS })
+    file.release()
+  })
+
+  test('an in-app move a signed-out reader may not make does not wait for the page file', async ({ page }) => {
+    await mockApi(page, [apiRoute('POST', '/auth/verify-email', { message: 'Email verified' })])
+    const file = await hold(page, 'Home')
+    await page.goto('/verify-email?token=e2e')
+    await page.getByRole('button', { name: 'Continue now' }).click()
+    await expect(page).toHaveURL(/\/login$/, { timeout: READY_MS })
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: READY_MS })
+    file.release()
+  })
+
+  test('an in-app move a signed-in reader may not make does not wait for the page file', async ({ page }) => {
+    await signedInHousehold(page)
+    await openHome(page)
+    const file = await hold(page, 'Login')
+    await page.evaluate(() => window.history.pushState({}, '', '/accounts'))
+    await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
+    await page.evaluate(() => window.history.pushState({}, '', '/login'))
+    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(page).toHaveURL(/\/$/)
     file.release()
   })
 

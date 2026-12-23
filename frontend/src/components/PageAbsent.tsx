@@ -2,11 +2,10 @@
 import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
+import { turnedAway } from '../store/pageCode'
+import type { Visitors } from '../store/pageCode'
 import { EmptyState } from './EmptyState'
 import { PageLoader } from './Loading'
-
-/** Who a page is for. Anyone else is sent on without waiting for its code. */
-export type Visitors = 'signedIn' | 'signedOut'
 
 function Unavailable() {
   return (
@@ -23,7 +22,7 @@ function Unavailable() {
 export function PageAbsent({ failed, visitors }: { failed: boolean; visitors?: Visitors }) {
   const { isAuthenticated, isLoading } = useAuth()
   const navigate = useNavigate()
-  const away = !isLoading && (visitors === 'signedIn' ? !isAuthenticated : visitors === 'signedOut' && isAuthenticated)
+  const away = !isLoading && turnedAway(visitors, isAuthenticated)
 
   useEffect(() => {
     if (!away) return
