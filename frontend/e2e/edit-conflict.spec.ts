@@ -91,6 +91,8 @@ interface Server {
   holdNextRead: () => void
   /** The next change reaches the server only at `release`. */
   holdNextChange: () => void
+  /** The next change is written, and its reply waits for `release`. */
+  holdNextReply: () => void
   release: () => void
   /** The caller's access drops: the row comes back limited, with no right to change it and so no version. */
   limitAccess: () => void
@@ -120,6 +122,7 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
   let onRead: (() => void) | null = null
   let holdRead = false
   let holdChange = false
+  let holdReply = false
   let releaseHeld: () => void = () => undefined
   const held = (): Promise<void> =>
     new Promise((resolve) => {
@@ -220,6 +223,10 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
       lose = false
       return route.abort('connectionreset')
     }
+    if (holdReply) {
+      holdReply = false
+      await held()
+    }
     return answer(status, reply)
   })
   return {
@@ -251,6 +258,9 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
     },
     holdNextChange: () => {
       holdChange = true
+    },
+    holdNextReply: () => {
+      holdReply = true
     },
     release: () => releaseHeld(),
     limitAccess: () => {
@@ -757,13 +767,16 @@ test('a change in between still warns', async ({ page }) => {
   expect(amountOf(server.row())).toBe(1100)
 })
 
-async function uploadReceipt(page: Page): Promise<void> {
+async function chooseReceipt(page: Page): Promise<void> {
   await actionModal(page).getByTestId('receipt-file').evaluate((input: HTMLInputElement) => {
     const files = new DataTransfer()
     files.items.add(new File(['png'], 'slip.png', { type: 'image/png' }))
     input.files = files.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
+}
+async function uploadReceipt(page: Page): Promise<void> {
+  await chooseReceipt(page)
   await actionModal(page).getByTestId('upload-receipt').click()
 }
 
@@ -826,6 +839,115 @@ test('a receipt upload does not hide a change from elsewhere', async ({ page }) 
   await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
   expect(server.sent.map(versionSent)).toEqual([version(0)])
   expect(server.row()?.is_posted).toBe(true)
+})
+
+/** Every action the open dialog offers on its row is off, or on. */
+async function expectActions(page: Page, names: string[], state: 'on' | 'off'): Promise<void> {
+  for (const name of names) {
+    const button = actionModal(page).getByRole('button', { name, exact: true })
+    if (state === 'off') await expect(button).toBeDisabled()
+    else await expect(button).toBeEnabled()
+  }
+}
+const closeActions = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close actions modal' }).click()
+
+test('a revert being saved locks the dialog', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  await chooseReceipt(page)
+  const actions = ['Mark as not posted', 'Edit transaction', 'Delete transaction', 'Upload receipt']
+  await expectActions(page, actions, 'on')
+  server.holdNextReply()
+  await revert(page)
+  await expect.poll(() => server.writes()).toBe(1)
+  await expectActions(page, actions, 'off')
+
+  // Closed and opened again meanwhile, it is still locked.
+  await closeActions(page)
+  await openActions(page)
+  await chooseReceipt(page)
+  await expectActions(page, actions, 'off')
+  server.release()
+  await expectActions(page, ['Mark as posted', 'Edit transaction', 'Delete transaction', 'Upload receipt'], 'on')
+  await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(0), version(1)])
+})
+
+test('a refused revert unlocks the dialog', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  server.refuseNext(503, 'The server is busy')
+  await revert(page)
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText('The server is busy')
+  await expectActions(page, ['Mark as not posted', 'Edit transaction', 'Delete transaction'], 'on')
+})
+
+test('a revert being saved locks the row on its account page', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  server.holdNextReply()
+  await revert(page)
+  await expect.poll(() => server.writes()).toBe(1)
+  await closeActions(page)
+  await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+  await page.locator(`[data-testid="account-card"][data-account-id="${PAYROLL}"]`).getByRole('link').first().click()
+  await page.getByTestId('account-transactions').getByRole('button', { name: NAME, exact: true }).click()
+  await expectActions(page, ['Edit transaction', 'Delete transaction'], 'off')
+  server.release()
+  await expectActions(page, ['Edit transaction', 'Delete transaction'], 'on')
+})
+
+test('a late revert reply leaves another dialog alone', async ({ page }) => {
+  const other = pending({ id: ID + 2, description: 'Electric bill', amount: 2310, projected_amount: 2310 })
+  const server = await startServer(page, [row(), other])
+  await openTransactions(page)
+  await openActions(page)
+  server.holdNextReply()
+  await revert(page)
+  await expect.poll(() => server.writes()).toBe(1)
+  await closeActions(page)
+  await page.locator(`article[data-transaction-id="${other.id}"]`).getByRole('button', { name: 'Electric bill', exact: true }).click()
+  await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await postedAmount(page).fill('2400')
+  const replied = page.waitForResponse((r) => r.request().method() === 'PUT')
+  server.release()
+  await replied
+  await page.waitForTimeout(500)
+  await expect(actionModal(page)).toContainText('Electric bill')
+  await expect(postedAmount(page)).toHaveValue('2400')
+})
+
+test('a receipt upload locks the dialog until the row is read again', async ({ page }) => {
+  const server = await startServer(page, [pending({ projected_amount: 845.5 })])
+  await openTransactions(page)
+  await openPosting(page)
+  server.holdNextRead()
+  const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await uploadReceipt(page)
+  await asked
+  const actions = ['Mark as posted', 'Save posted amount', 'Edit transaction', 'Delete transaction']
+  await expectActions(page, [...actions, 'Upload receipt'], 'off')
+  server.release()
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await expectActions(page, actions, 'on')
+
+  // A failed read unlocks it too.
+  server.failReads(true)
+  await uploadReceipt(page)
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await expectActions(page, actions, 'on')
+  server.failReads(false)
+  await uploadReceipt(page)
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await expectActions(page, actions, 'on')
+  await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(3)])
 })
 
 test('a double press of revert sends it once', async ({ page }) => {
@@ -958,33 +1080,31 @@ test('latest read fails: Load the latest in the Revert dialog', async ({ page })
   await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveCount(0)
 })
 
-/** A read of the row from before another device's change, still on its way. */
+/** A read of the row from before another device's change, still on its way: a closed dialog's Load the latest. */
 async function holdOlderRead(page: Page): Promise<Server> {
-  const server = await startServer(page, [row()])
-  await openTransactions(page)
-  await openActions(page)
+  const server = await makeStaleRevert(page)
   server.holdNextRead()
   const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
-  await uploadReceipt(page)
+  await loadInDialog(page).click()
   await asked
-  await page.getByRole('button', { name: 'Close actions modal' }).click()
+  await closeActions(page)
   await expect(actionModal(page)).toHaveCount(0)
+  server.changeElsewhere({ amount: 650 })
   return server
 }
 
 for (const action of ['Load the latest', 'Save mine anyway'] as const) {
   test(`an older read on its way is not used: ${action}`, async ({ page }) => {
     const server = await holdOlderRead(page)
-    server.changeElsewhere()
     await edit(page)
     await expect(failedToast(page)).toContainText(WARNING)
     await press(page, action)
     server.release()
     if (action === 'Load the latest') {
-      await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+      await expect(editForm(page).locator('#transaction-amount')).toHaveValue('650')
     } else {
       await expect(savedToast(page)).toBeVisible()
-      expect(versionSent(server.sent[1])).toBe(version(2))
+      expect(server.sent.map(versionSent)).toEqual([version(0), version(0), version(2)])
     }
     await expect(failedToast(page)).toHaveCount(0)
   })
@@ -993,13 +1113,12 @@ for (const action of ['Load the latest', 'Save mine anyway'] as const) {
 test('an older read on its way is not used: Load the latest in the Revert dialog', async ({ page }) => {
   const server = await holdOlderRead(page)
   await openActions(page)
-  server.changeElsewhere()
   await revert(page)
   await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
   await loadInDialog(page).click()
   server.release()
   await expect(loadInDialog(page)).toHaveCount(0)
-  await expect(actionModal(page)).toContainText('₱700.00')
+  await expect(actionModal(page)).toContainText('₱650.00')
 })
 
 test('delete anyway without the right to delete', async ({ page }) => {

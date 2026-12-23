@@ -47,6 +47,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     postingFormHint,
     actionLoanStatus,
     actionLocked,
+    actionBusy,
     actionPermissions,
     closeActionModal,
     handleUploadReceipt,
@@ -269,7 +270,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
                 <Button
                   variant="secondary"
                   onClick={() => handleUploadReceipt(actionTransaction.id)}
-                  disabled={isReceiptUploading || !receiptFile}
+                  disabled={actionBusy || !receiptFile}
                   data-testid="upload-receipt"
                 >
                   {isReceiptUploading ? 'Uploading…' : 'Upload receipt'}
@@ -340,6 +341,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
                     <Button
               variant="danger"
               onClick={() => handleDelete(actionTransaction)}
+              disabled={actionBusy}
               className="flex min-h-11 py-2.5"
                     >
               <Icon name="delete" />

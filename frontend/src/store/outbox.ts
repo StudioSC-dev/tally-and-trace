@@ -45,9 +45,14 @@ export interface OutboxSliceState extends OutboxState {
   /** A failed entry whose form should reopen with its draft (the failure toast's Edit). */
   editRequest: string | null
   latestRequest: OutboxLatestRequest | null
+  /**
+   * Transactions being changed outside the queue (Mark as not posted, a receipt upload), by id: until each is done its
+   * version is unknown, so no other change of the row may start.
+   */
+  lockedRows: number[]
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [] }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -123,6 +128,12 @@ const outboxSlice = createSlice({
       // The row is open as it is now: the outdated change is dropped.
       state.entries = state.entries.filter((e) => e.clientId !== action.payload)
       if (state.latestRequest?.clientId === action.payload) state.latestRequest = null
+    },
+    rowLocked(state, action: PayloadAction<number>) {
+      state.lockedRows.push(action.payload)
+    },
+    rowUnlocked(state, action: PayloadAction<number>) {
+      state.lockedRows = state.lockedRows.filter((id) => id !== action.payload)
     },
     /** Sign-out: nothing of one user's queue stays in memory for the next. */
     reset() {

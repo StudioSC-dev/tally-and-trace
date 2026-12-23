@@ -1,6 +1,6 @@
 import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useUpdateTransactionMutation, useFetchReceiptMutation, useUploadReceiptMutation, useGetTagsQuery, accountingApi } from '../../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { useDispatch, useSelector, useStore } from 'react-redux'
 import type {
   Account,
   Transaction,
@@ -414,8 +414,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const [actionLoadingLatest, setActionLoadingLatest] = useState(false)
   // Names the action modal's current opening: an answer that lands after it closed changes nothing.
   const actionOpening = useRef(0)
-  // The row whose Mark as not posted is being saved.
-  const revertInFlight = useRef<number | null>(null)
   const askConfirm = useConfirm()
 
   const [formError, setFormError] = useState<string | null>(null)
@@ -438,6 +436,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // description autofill is dropped instead of changing it behind the dialog.
   const confirmingDate = useRef(false)
   const dispatch = useDispatch<AppDispatch>()
+  const store = useStore<RootState>()
+  // Read from the store itself: a second press can come before the first one's render.
+  const rowIsLocked = (id: number) => store.getState().outbox.lockedRows.includes(id)
   // The line confirming the last "Save and add another".
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   // `selector`: a refused save's field, focused once its form has reopened (the toast's Edit).
@@ -799,7 +800,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const actionLoanStatus: LoanPaymentStatus = actionTransaction
     ? loanPaymentStatus(actionTransaction)
     : 'not_loan'
-  const actionLocked = lockedBy(actionLoanStatus)
+  // The row is being changed outside the queue (Mark as not posted, a receipt upload): every action waits for it.
+  const actionBusy = actionTransaction !== null && outbox.lockedRows.includes(actionTransaction.id)
+  const actionLocked = lockedBy(actionLoanStatus) || actionBusy
   // Every control follows the row's server-computed flags, never its view kind.
   const actionPermissions = actionTransaction?.permissions ?? NO_PERMISSIONS
 
@@ -1016,6 +1019,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       setReceiptUploadError('Choose a file to upload.')
       return
     }
+    if (rowIsLocked(transactionId)) return
+    dispatch(outboxActions.rowLocked(transactionId))
     setReceiptUploadError(null)
     setReceiptUploaded(false)
     const generation = currentSessionGeneration()
@@ -1046,6 +1051,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       if (receiptFor.current === transactionId) {
         setReceiptUploadError(apiErrorMessage(error) || 'Could not upload the receipt.')
       }
+    } finally {
+      dispatch(outboxActions.rowUnlocked(transactionId))
     }
   }
 
@@ -1931,7 +1938,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   const handleRevertPostedFromModal = async (transaction: Transaction) => {
     // A second press while one is being saved would be refused as made from an outdated copy.
-    if (isLimited(transaction) || revertInFlight.current === transaction.id) {
+    if (isLimited(transaction) || rowIsLocked(transaction.id)) {
       return
     }
     const account = accounts.find((item) => item.id === transaction.account_id)
@@ -1957,31 +1964,34 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     const version = latestOwnVersion(outbox, 'transaction', transaction.id, transaction.updated_at)
     if (version !== undefined) payload.expected_updated_at = version
     clearActionErrors()
-    const opening = actionOpening.current
-    revertInFlight.current = transaction.id
+    dispatch(outboxActions.rowLocked(transaction.id))
+    // The dialog may have closed since, or shown another row, whose own state is left alone.
+    const isShown = () => receiptFor.current === transaction.id
     let updatedTransaction: Transaction
     try {
       updatedTransaction = await updateTransaction({ id: transaction.id, data: payload }).unwrap()
     } catch (error) {
-      revertInFlight.current = null
+      dispatch(outboxActions.rowUnlocked(transaction.id))
       if (isStaleCopy(error)) {
-        if (actionOpening.current !== opening) return
+        if (!isShown()) return
         setActionOutdated(true)
         setActionError(STALE_COPY)
         return
       }
       console.error('Error reverting transaction:', error)
-      setActionError(apiErrorMessage(error) || 'Could not mark the transaction as not posted. Please try again.')
+      if (isShown()) setActionError(apiErrorMessage(error) || 'Could not mark the transaction as not posted. Please try again.')
       return
     }
-    revertInFlight.current = null
     if (version !== undefined && updatedTransaction.updated_at !== undefined) {
       dispatch(
         outboxActions.versionStepped({ form: 'transaction', targetId: transaction.id, from: version, to: updatedTransaction.updated_at }),
       )
     }
-    setActionTransaction(updatedTransaction)
-    resetPostingFormState()
+    if (isShown()) {
+      setActionTransaction(updatedTransaction)
+      resetPostingFormState()
+    }
+    dispatch(outboxActions.rowUnlocked(transaction.id))
     onChangedRef.current()
   }
 
@@ -2149,13 +2159,15 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   }
 
   // Opens a row as a `?edit=<id>` link does: its form when the caller may edit it and it is classified, else its
-  // action modal, which locks a pending or unavailable loan destination and shows only the permitted actions.
+  // action modal, which locks a pending or unavailable loan destination, or a row being changed outside the queue, and
+  // shows only the permitted actions.
   const openTransaction = (transaction: Transaction) => {
     const status = loanPaymentStatus(transaction)
     // `handleEdit` itself refuses only a Limited row, so the edit right is checked here.
     if (
       !isLimited(transaction) &&
       transaction.permissions.can_edit &&
+      !rowIsLocked(transaction.id) &&
       (status === 'loan' || status === 'not_loan')
     ) {
       handleEdit(transaction)
@@ -2348,6 +2360,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     toggleRepeat,
     actionLoanStatus,
     actionLocked,
+    actionBusy,
     actionPermissions,
     destinationTransferFee,
     transferIntoLoan,
