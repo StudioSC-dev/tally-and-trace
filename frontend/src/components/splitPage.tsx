@@ -22,9 +22,9 @@ export function splitPage(load: () => Promise<ComponentType>, visitors?: Visitor
     const away = !isLoading && turnedAway(visitors, isAuthenticated)
     if (Page && (drawn || !leaving)) return <Page />
     // The page's own code threw while it loaded: the same crash screen as when it throws while it renders, unless the
-    // reader is not one the page is for. They are sent on first.
-    if (failure && !failure.unreachable && !away) throw failure.error
-    return <PageAbsent failed={failure !== undefined} away={away} visitors={visitors} />
+    // reader is not one the page is for, who is sent on first, or has chosen another page, which is left to arrive.
+    if (failure && !failure.unreachable && !away && !leaving) throw failure.error
+    return <PageAbsent failed={failure?.unreachable === true} away={away} visitors={visitors} />
   }
   return {
     component: PageSlot,
