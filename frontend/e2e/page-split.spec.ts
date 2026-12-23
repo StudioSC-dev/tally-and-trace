@@ -436,8 +436,13 @@ test.describe('Pages loaded on their own (STU-985)', () => {
   ]
   for (const { when, spoil } of OWN_ERRORS) {
     test(`a page's own error still shows the crash screen: ${when}`, async ({ page }) => {
-      const logged: string[] = []
-      page.on('console', (message) => logged.push(message.text()))
+      // Test only (see utils/sentry.ts): Sentry's client sends here, and the spec reads what it was sent.
+      await page.addInitScript((dsn) => Object.assign(window, { e2eSentryDsn: dsn }), 'https://key@sentry.invalid/1')
+      const sent: string[] = []
+      await page.route('https://sentry.invalid/**', async (route) => {
+        sent.push(route.request().postData() ?? '')
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+      })
       await signedInHousehold(page)
       await openHome(page)
       await page.route(pageFile('Accounts'), async (route) => {
@@ -451,7 +456,8 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       await tab(page, 'Accounts').click()
       await expect(page.getByText('Something went wrong')).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page)).toHaveCount(0)
-      expect(logged.join('\n'), 'the error is reported').toContain('the page itself broke')
+      const reports = () => sent.flatMap((envelope) => envelope.split('\n')).filter((line) => line.includes('"exception"') && line.includes('the page itself broke'))
+      await expect.poll(() => reports().length, { message: 'Sentry is sent the error' }).toBeGreaterThan(0)
     })
   }
 })

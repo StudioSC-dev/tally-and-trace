@@ -61,7 +61,11 @@ function CrashFallback() {
   )
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+ReactDOM.createRoot(document.getElementById('root')!, {
+  // An error a boundary catches (the router's crash screen for a page among them) reaches Sentry too: React only logs
+  // it, so nothing else would send it.
+  onCaughtError: Sentry.reactErrorHandler((error) => console.error(error)),
+}).render(
   <React.StrictMode>
     <Sentry.ErrorBoundary fallback={<CrashFallback />}>
       <Provider store={store}>

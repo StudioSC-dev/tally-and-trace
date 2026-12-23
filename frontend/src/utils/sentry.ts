@@ -12,7 +12,9 @@ import * as Sentry from '@sentry/react'
  * user's actual account figures on screen.
  */
 
-const DSN = import.meta.env.VITE_SENTRY_DSN
+// The browser tests' build alone (playwright.config.ts) lets a spec name the DSN, so it can see what is reported.
+// Every other build drops that half.
+const DSN = (import.meta.env.VITE_E2E ? window.e2eSentryDsn : undefined) ?? import.meta.env.VITE_SENTRY_DSN
 const ENVIRONMENT = import.meta.env.MODE
 
 // Query strings on our API calls can carry date ranges and filters; the
