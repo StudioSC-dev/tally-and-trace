@@ -734,6 +734,19 @@ def test_explanation_paired_books(paired):  # noqa: F811
     more = [("an unposted move's account", _changes(
                 db, Transaction, move, transfer_to_account_id=pa["other"])),
             ("an unposted move's category", _changes(db, Transaction, move, category_id=None))]
+    # From dollars only Alice sees, into the card: a planned payment, whose row says 1
+    # dollar and not what the card gets, and a recurring one. The card owes 20 by then, so
+    # the rest of what it gets goes to the estimate alone.
+    paired["a"].move(60, "05-20", card)
+    dollars = paired["a"].account(f"{PRIVATE} dollars", currency="USD")
+    payment = paired["a"].move(1, "06-14", card, dollars, is_posted=False, currency="USD",
+                               received_amount=25)
+    paired["a"].entry(0.1, "06-13", currency="USD", account_id=dollars,
+                      transfer_to_account_id=card)
+    received = [_changes(db, Transaction, payment, received_amount=figure) for figure in (29, None)]
+    more += [*(("what the card gets", change) for change in received),
+             ("the payer a wallet", _changes(db, Account, dollars, is_spending_wallet=True)),
+             ("the payer inactive", _changes(db, Account, dollars, is_active=False))]
 
     def reply(role):
         """The estimate, each day as what it takes off the planned balance: that one is
@@ -764,6 +777,11 @@ def test_explanation_paired_books(paired):  # noqa: F811
             for role in (*hidden_from, "none"):
                 assert reply(role) == base[role], (fact, role, opened)
             undo()
+        if status == "rough_guess":  # with the card's purchases in it
+            for change in received:  # Alice sees what the card gets: hers goes by it
+                undo = change()
+                assert reply("owner") != base["owner"]
+                undo()
         assert {role: reply(role) for role in people} == base
     # An own category has its id; another person's is only a name.
     snacks = {role: {o["category_id"] for o in _source(base[role])["one_offs"]

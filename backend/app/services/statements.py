@@ -1419,15 +1419,26 @@ def get_statement_payables(
                              recurring_payments=recurring_payments)(projected_charges)
 
 
+def _without_received(row: Transaction) -> SimpleNamespace:
+    """A copy of the row's columns with no ``received_amount``."""
+    return SimpleNamespace(**{
+        **{column.key: getattr(row, column.key) for column in Transaction.__table__.columns},
+        "received_amount": None})
+
+
 def statement_settler(
     db: Session, cards: List[Account], start: datetime, end: datetime, *,
     viewable_ids: Iterable[int], fx=None,
     recurring_payments: Optional[Mapping[int, Sequence[tuple]]] = None,
+    hides_received: Optional[Callable[[Transaction], bool]] = None,
 ) -> Callable[[Optional[dict]], List[dict]]:
     """``get_statement_payables`` as a function of ``projected_charges`` alone: what it
     reads is read once, here, so the same statements can be settled with and without
     some charges (services/spending_forecast.py). ``cards`` are credit cards, one or
-    more; the other arguments as there."""
+    more; the other arguments as there.
+
+    A pending payment whose ``received_amount`` ``hides_received`` says the caller
+    isn't shown is settled as one that has none."""
     viewable_ids = set(viewable_ids)
 
     # Rows are filtered by card id ALONE, not re-scoped by user: the card itself
@@ -1440,6 +1451,12 @@ def statement_settler(
 
     (by_card, unbilled_sources), stored_by_card = statements_store.read_card_rows(
         db, cards, viewable_ids, start.date())
+    if hides_received is not None:
+        by_card = {card_id: [
+            _without_received(row) if (
+                row.transaction_type == TransactionType.TRANSFER and not row.is_posted
+                and row.received_amount is not None and hides_received(row)) else row
+            for row in rows] for card_id, rows in by_card.items()}
     sources = {source for rows in (recurring_payments or {}).values()
                for _, _, source in rows} & viewable_ids
     if sources:

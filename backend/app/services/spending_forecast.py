@@ -37,6 +37,7 @@ from app.core.access import (
     VIEW_ROLES, household_grants, readable_criterion, touches_accounts, viewable_account_ids,
 )
 from app.core.context import RequestContext
+from app.core.redaction import LIMITED
 from app.core.time import manila_day
 from app.models.account import Account
 from app.models.budget_entry import BudgetEntry
@@ -322,7 +323,8 @@ class _Forecast:
         settle = statement_settler(
             db, list(cards.values()), start, end, fx=self.money.fx,
             viewable_ids=viewable_account_ids(db, self.ctx.user, roles=VIEW_ROLES),
-            recurring_payments=_card_recurring_payments(db, cards, start, end, self.money))
+            recurring_payments=_card_recurring_payments(db, cards, start, end, self.money),
+            hides_received=lambda row: self.ctx.redactor.view(row) == LIMITED)
 
         before = _owed(settle(charges))
         for source in self.sources:
