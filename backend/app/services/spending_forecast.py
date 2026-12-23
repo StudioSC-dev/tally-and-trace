@@ -183,13 +183,14 @@ class _Forecast:
     def _planned(self) -> Dict[str, Dict[tuple, Decimal]]:
         """``{currency: {(category, month): amount}}`` of the unposted outflows that are
         in the planned forecast and would count as everyday spending (on a card, see
-        ``_counts_as_planned``). One before today counts as today, as it does there."""
+        ``_counts_as_planned``). One before today counts as today, as it does there; one
+        stored on the last day may be the next day's in Manila, and isn't in a month here."""
         moves_cash = {e["origin"][1] for e in shared_events(
             self.ctx, self.start, self.end, keep_origin=True, detail=True)
             if e["origin"][0] is Transaction and e["legs"] and e["counts_as_cash"]}
         out: Dict[str, Dict[tuple, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
         for entry in self.history.planned:
-            if entry.counted <= 0 or entry.account_id is None:
+            if entry.counted <= 0 or entry.account_id is None or entry.day > self.last:
                 continue
             if account_kind(self.accounts[entry.account_id]) == CARD:
                 planned = self._counts_as_planned(entry.account_id)
@@ -198,7 +199,7 @@ class _Forecast:
             currency = _code(self.accounts[entry.account_id]["currency"])
             amount = self.money.to(entry.counted, entry.currency, currency)[0]
             if planned and amount is not None:
-                day = min(max(entry.day, self.first), self.last)
+                day = max(entry.day, self.first)
                 out[currency][(entry.group, (day.year, day.month))] += amount
         return out
 

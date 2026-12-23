@@ -568,6 +568,21 @@ def test_unposted_purchase_offsets(home):
     assert _planned_and_left(_source(home.ask("60d"))) == offsets
 
 
+def test_unposted_purchase_after_the_last_day(home, monkeypatch):
+    """18:00 UTC on 30 June is 1 July in Manila: it is July's, or no month's here."""
+    home.spends(3_000)
+    home.buy(600, datetime(2027, 6, 30, 18), category_id=home.food, is_posted=False)
+    assert _planned_and_left(_source(home.ask("30d"))) == {"06": (0.0, 3_000.0)}
+    assert _planned_and_left(_source(home.ask("60d"))) == {
+        "06": (0.0, 3_000.0), "07": (600.0, 2_303.23)}  # 3,000 x 30 / 31, less 600
+
+    # The same where the last day, 9 July, is followed by more of its month.
+    home.buy(70, datetime(2027, 7, 9, 18), category_id=home.food, is_posted=False)
+    _today(monkeypatch, "2027-06-10")
+    assert _planned_and_left(_source(home.ask("30d"))) == {
+        "06": (0.0, 2_100.0), "07": (600.0, 270.97)}  # 3,000 x 9 / 31, less 600
+
+
 def test_days_left_this_month(home, monkeypatch):
     home.spends(3_000)
     _today(monkeypatch, "2027-06-21")
