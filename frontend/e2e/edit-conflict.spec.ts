@@ -49,6 +49,14 @@ const row = (extra: Partial<FullTransaction> = {}): FullTransaction => ({
 })
 const pending = (extra: Partial<FullTransaction> = {}): FullTransaction => row({ is_posted: false, posting_date: undefined, ...extra })
 
+const NO_RIGHTS: RecordPermissions = { can_edit: false, can_delete: false, can_post: false, can_revert: false, can_tag: false }
+/** Someone else's transfer into the caller's account, from one the caller can't view. */
+const limitedRow = (extra: Partial<LimitedTransaction> = {}): LimitedTransaction => ({
+  view: 'limited', id: ID + 1, permissions: NO_RIGHTS, created_by: 'Jo T.', date: `${HOUSEHOLD_TODAY}T00:00:00`, display_description: 'Shared taxi',
+  amount: 210, transfer_fee: null, currency: 'PHP', transaction_type: 'transfer', is_posted: false, category_name: null,
+  account: null, counterpart: { id: PAYROLL, name: 'BPI Payroll' }, tags: [], ...extra,
+})
+
 /** A change the page sent, as it was sent. */
 interface Sent {
   method: string
@@ -78,6 +86,13 @@ interface Server {
   freezeList: () => void
   /** Reads of one row get a 500 until set back. */
   failReads: (on: boolean) => void
+  /** The next read of one row takes the row as it is now, and its answer waits for `release`. */
+  holdNextRead: () => void
+  /** The next change reaches the server only at `release`. */
+  holdNextChange: () => void
+  release: () => void
+  /** The caller's access drops: the row comes back limited, with no right to change it and so no version. */
+  limitAccess: () => void
   /** Runs after each read of one row, before anything else reaches the server. */
   afterRead: (run: (() => void) | null) => void
   /** Links the row to a recurring entry without a new version. */
@@ -102,6 +117,13 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
   let refusal: { status: number; detail: string } | null = null
   let readsFail = false
   let onRead: (() => void) | null = null
+  let holdRead = false
+  let holdChange = false
+  let releaseHeld: () => void = () => undefined
+  const held = (): Promise<void> =>
+    new Promise((resolve) => {
+      releaseHeld = resolve
+    })
   const linked = new Set<number>()
   const keys = new Map<string, { request: string; status: number; reply: unknown }>()
   const sent: Sent[] = []
@@ -121,8 +143,18 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
     const [, idText, action] = /\/transactions\/(\d+)(\/[a-z-]+)?$/.exec(url.pathname) ?? []
     const id = Number(idText)
     const method = request.method()
+    if (method !== 'GET' && holdChange) {
+      holdChange = false
+      await held()
+    }
     const current = stored.find((t) => t.id === id)
     if (method === 'GET') {
+      if (holdRead) {
+        holdRead = false
+        const taken = structuredClone(current)
+        await held()
+        return json(route, 200, taken)
+      }
       if (readsFail) return json(route, 500, { detail: 'The server is busy' })
       await (current ? json(route, 200, current) : json(route, 404, { detail: 'Transaction not found' }))
       onRead?.()
@@ -156,7 +188,7 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
       refusal = null
       return answer(status, { detail })
     }
-    if (!current) return answer(404, { detail: 'Transaction not found' })
+    if (!current || (method === 'DELETE' && !current.permissions.can_delete)) return answer(404, { detail: 'Transaction not found' })
     if (expected !== undefined && expected !== (current.updated_at ?? null)) {
       return answer(409, { detail: { code: 'stale_copy', message: 'This transaction changed since you opened it; reload it and try again' } })
     }
@@ -212,6 +244,16 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
     },
     failReads: (on) => {
       readsFail = on
+    },
+    holdNextRead: () => {
+      holdRead = true
+    },
+    holdNextChange: () => {
+      holdChange = true
+    },
+    release: () => releaseHeld(),
+    limitAccess: () => {
+      stored = stored.map((t) => (t.id === ID ? limitedRow({ id: ID, display_description: NAME }) : t))
     },
     afterRead: (run) => {
       onRead = run
@@ -370,11 +412,8 @@ test('each change sends the version it opened', async ({ page }) => {
 })
 
 test('a due post and a limited delete send the version they opened', async ({ page }) => {
-  const limited: LimitedTransaction = {
-    view: 'limited', id: ID + 1, permissions: RESOLVER, created_by: 'Jo T.', date: `${HOUSEHOLD_TODAY}T00:00:00`, display_description: 'Shared taxi',
-    amount: 210, transfer_fee: null, currency: 'PHP', transaction_type: 'debit', is_posted: true, category_name: null,
-    account: null, counterpart: null, tags: [], updated_at: version(0),
-  }
+  // Not posted, so the owner of an account it touches may delete it, and do nothing else.
+  const limited = limitedRow({ permissions: { ...NO_RIGHTS, can_delete: true }, updated_at: version(0) })
   const server = await startServer(page, [pending(), limited], [pending()])
   await openTransactions(page)
   await expandDue(page)
@@ -390,7 +429,10 @@ test('a due post and a limited delete send the version they opened', async ({ pa
   await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
   await expect.poll(() => server.sent.length).toBe(2)
+  expect(server.sent[1].method).toBe('DELETE')
+  expect(server.sent[1].address.startsWith(`/transactions/${limited.id}?`)).toBe(true)
   expect(versionSent(server.sent[1])).toBe(version(0))
+  expect(server.sent[1].key).toMatch(/^[0-9a-f-]{36}$/)
   await expect.poll(() => server.row(limited.id)).toBeUndefined()
 })
 
@@ -637,10 +679,7 @@ test('a change in between still warns', async ({ page }) => {
   expect(amountOf(server.row())).toBe(1100)
 })
 
-test('a receipt upload does not outdate its dialog', async ({ page }) => {
-  const server = await startServer(page, [row()])
-  await openTransactions(page)
-  await openActions(page)
+async function uploadReceipt(page: Page): Promise<void> {
   await actionModal(page).getByTestId('receipt-file').evaluate((input: HTMLInputElement) => {
     const files = new DataTransfer()
     files.items.add(new File(['png'], 'slip.png', { type: 'image/png' }))
@@ -648,6 +687,13 @@ test('a receipt upload does not outdate its dialog', async ({ page }) => {
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await actionModal(page).getByTestId('upload-receipt').click()
+}
+
+test('a receipt upload does not outdate its dialog', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  await uploadReceipt(page)
   await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
   await revert(page)
   await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
