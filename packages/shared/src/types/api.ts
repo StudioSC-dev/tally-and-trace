@@ -818,7 +818,8 @@ interface TransactionDetail {
   /** The caller's tags on the transaction. */
   tags: TagRef[]
   created_at: string
-  updated_at?: string
+  /** The row's version, sent back unchanged as `expected_updated_at`; null when it was never edited. */
+  updated_at?: string | null
   permissions: RecordPermissions
   /** Who created the transaction ("First L."). */
   created_by: string | null
@@ -866,6 +867,8 @@ export interface LimitedTransaction {
   account: AccountRef | null
   counterpart: AccountRef | null
   tags: TagRef[]
+  /** The row's version (null when never edited), present only when the caller may delete, post or revert it. */
+  updated_at?: string | null
 }
 
 /** A transaction as the API returns it; narrow on `view` before reading a field Limited lacks. */
@@ -887,7 +890,13 @@ export type BudgetTransaction = FullBudgetTransaction | SharedFullTransaction | 
 export type TransactionInput = Partial<
   Omit<FullTransaction, 'id' | 'view' | 'tags' | 'permissions' | 'created_by' | 'created_at' | 'updated_at'>
 > &
-  TagIdsInput
+  TagIdsInput & {
+    /**
+     * PUT only: the `updated_at` of the copy the change was made from, sent back unchanged (null included). The
+     * server refuses with 409 `stale_copy` when the row has changed since; only an absent field skips the check.
+     */
+    expected_updated_at?: string | null
+  }
 
 /**
  * `repeat` of POST /transactions/repeating: the schedule of the entry the transaction
