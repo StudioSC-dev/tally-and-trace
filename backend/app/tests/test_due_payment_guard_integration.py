@@ -1002,6 +1002,34 @@ def test_debit_tied_to_a_recurring_transfer_does_not_pay_it(book, shared, posted
     _already(book.mark_paid(entry, marker="0" * 16, who=who), r.json()["id"])
 
 
+@pytest.mark.parametrize("account", ["bank", "savings", "private"])
+def test_transfer_tied_to_a_bill_pays_it(book, account):
+    """On the bill's own account or another. Ben can't read the one between Ana's own two."""
+    entry, source = book.entry(), getattr(book, account)
+    into = book.account("Landlord", "checking", 0)
+    txn = _linked(book, entry, source, "transfer", transfer_from_account_id=source,
+                  transfer_to_account_id=into)
+    before = book.state()
+    _already(book.mark_paid(entry), txn)
+    r = book.mark_paid(entry, who=book.b)
+    if account == "private":
+        assert _items(_changed(r)) == [] and str(txn) not in r.text
+    else:
+        _already(r, txn)
+    # The ledger, the balances and the schedule are as they were.
+    assert book.state() == before
+
+
+def test_planned_transfer_tied_to_a_bill_is_the_row_posted(book):
+    entry = book.entry(account=book.private)
+    txn = _linked(book, entry, book.private, "transfer", is_posted=False,
+                  transfer_from_account_id=book.private, transfer_to_account_id=book.savings)
+    r = book.mark_paid(entry)
+    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (200, "posted_pending"), r.text
+    assert (r.json()["id"], r.json()["is_posted"]) == (txn, True)
+    assert book.payments(book.savings) == 1
+
+
 @pytest.mark.parametrize("posted", [True, False])
 @pytest.mark.parametrize("account", ["bank", "savings"])
 def test_money_received_does_not_pay_a_bill(book, account, posted):

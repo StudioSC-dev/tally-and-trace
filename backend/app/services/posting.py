@@ -890,14 +890,15 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
 
 def can_stand_for(entry, txn: Transaction) -> bool:
     """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
-    between a recurring transfer's own two accounts, a debit for an expense. Anything else
-    tied to the entry by hand is no payment of it. Income keeps the schedule's rule."""
+    between a recurring transfer's own two accounts, or for an expense anything but money
+    received. Any other row tied to the entry by hand is no payment of it. Income keeps the
+    schedule's rule."""
     if entry.transfer_to_account_id is not None:
         return (txn.transaction_type == TransactionType.TRANSFER
                 and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
                 and txn.transfer_to_account_id == entry.transfer_to_account_id)
     return (entry.entry_type != BudgetEntryType.EXPENSE
-            or txn.transaction_type == TransactionType.DEBIT)
+            or txn.transaction_type != TransactionType.CREDIT)
 
 
 def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
