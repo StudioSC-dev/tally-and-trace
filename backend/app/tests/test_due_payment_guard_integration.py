@@ -282,6 +282,10 @@ class Paying:
     def __call__(self, marker, who=None):
         if self.way == "direct":
             return self.book.pay(self.kind, marker=marker, who=who)
+        if self.way == "prepayment":
+            return self.book.send("POST", f"/accounts/{self.book.loan}/loan-prepayment", {
+                "amount": 700, "from_account_id": self.book.bank, "due_marker": marker,
+                "transaction_date": f"{TODAY}T00:00:00"}, who)
         if self.way == "planned":
             return self.book.post_planned(self.record, marker, who)
         return self.book.mark_paid(self.record, marker=marker, who=who)
@@ -344,13 +348,16 @@ def _wait_all_blocked(engine, count, workers):
     pytest.fail("the requests did not wait on the account")
 
 
-def _together(engine, holder, account_id, *requests):
-    """The replies of requests that all wait on the account's row before any may go on."""
+def _together(engine, holder, account_id, *requests, in_order=False):
+    """The replies of requests that all wait on the account's row before any may go on.
+    ``in_order`` starts each once the ones before it wait, so the first gets the lock first."""
     holder.execute(text("SELECT id FROM accounts WHERE id = :a FOR UPDATE"), {"a": account_id})
     workers = [Worker(fn) for fn in requests]
     try:
-        for worker in workers:
+        for number, worker in enumerate(workers, 1):
             worker.thread.start()
+            if in_order:
+                _wait_all_blocked(engine, number, workers[:number])
         _wait_all_blocked(engine, len(workers), workers)
     finally:
         holder.rollback()
@@ -388,20 +395,69 @@ def test_two_people_one_payment(book, engine, holder, kind, when, people):
                                  else ("2026-11-20", 1_000))
 
 
-@pytest.mark.parametrize("ways", [("planned", "direct"), ("recurring", "direct"),
-                                  ("planned", "recurring")])
-@pytest.mark.parametrize("kind", KINDS)
+def _ledger(book, into):
+    """The posted payments into the account as ``[(amount, creator)]``, and the balances of
+    the account and of the bank that pays it."""
+    book.db.rollback()
+    rows = [(float(r.amount), r.user_id) for r in book.db.execute(text(
+        "SELECT amount, user_id FROM transactions WHERE transfer_to_account_id = :a"
+        " AND is_posted ORDER BY id"), {"a": into})]
+    return rows, *(float(book.scalar("SELECT balance FROM accounts WHERE id = :a", a=i))
+                   for i in (into, book.bank))
+
+
+@pytest.mark.parametrize("kind, ways", [
+    *((kind, ways) for kind in KINDS for ways in (
+        ("planned", "direct"), ("recurring", "direct"), ("planned", "recurring"))),
+    *(("loan", ("prepayment", way)) for way in ("direct", "planned", "recurring", "prepayment"))])
 def test_two_ways_at_once_record_one(book, engine, holder, kind, ways):
     into = book.into(kind)
     paying = [Paying(book, kind, way) for way in ways]
     markers = book.marker(into, book.a), book.marker(into, book.b)
-    before = book.payments(into)
+    rows, owed, bank = _ledger(book, into)
+    assert rows == []
     replies = _together(engine, holder, into,
                         lambda: paying[0](markers[0], book.a),
                         lambda: paying[1](markers[1], book.b))
     assert sorted(r.status_code for r in replies)[1] == 409, [r.text for r in replies]
     _changed(max(replies, key=lambda r: r.status_code))
-    assert book.payments(into) == before + 1
+    won = min((0, 1), key=lambda i: replies[i].status_code)
+    amount = {"direct": 500, "planned": 200, "recurring": 300, "prepayment": 700}[ways[won]]
+    after, owed_after, bank_after = _ledger(book, into)
+    assert [paid for paid, _ in after] == [amount]
+    assert (owed_after, bank_after) == (owed + amount, bank - amount)
+
+
+@pytest.mark.parametrize("payer", ["owner", "editor"])
+@pytest.mark.parametrize("first", ["autopay", "payment"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_autopay_and_a_payment_at_once(book, engine, holder, kind, first, payer):
+    """Autopay posts the card's 400 installment, or what the loan still owes for October."""
+    into, who = book.into(kind), book.a if payer == "owner" else book.b
+    _switch_autopay_on(book, kind)
+    marker = book.marker(into, who)
+    _, owed, bank = _ledger(book, into)
+    runs = {"autopay": lambda: _autopay_apart(book, kind),
+            "payment": lambda: book.pay(kind, 500, marker, who)}
+    order = [first, *(name for name in runs if name != first)]
+    done = dict(zip(order, _together(engine, holder, into, *(runs[name] for name in order),
+                                     in_order=True)))
+    assert done["autopay"] == 1
+    paid, owed_after, bank_after = _ledger(book, into)
+    charged = book.scalar("SELECT coalesce(sum(amount), 0) FROM transactions WHERE is_posted"
+                          " AND account_id = :a AND budget_entry_id IS NOT NULL", a=into)
+    if first == "payment":
+        _ok(done["payment"])
+        by_autopay = [] if kind == "card" else [(500, book.a["id"])]
+        assert paid == [(500, who["id"]), *by_autopay]
+    else:
+        detail = _changed(done["payment"])
+        assert _items(detail)[:2] == ([("2026-10-15", 1_000), ("2026-11-16", 2_400)]
+                                      if kind == "card" else [("2026-11-20", 1_000)])
+        assert paid == ([] if kind == "card" else [(1_000, book.a["id"])])
+    assert charged == (400 if kind == "card" else 0)
+    total = sum(amount for amount, _ in paid)
+    assert (owed_after, bank_after) == (owed + total - float(charged), bank - total)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -419,44 +475,116 @@ def test_two_open_items(book, kind):
     assert "2026-10" not in str(detail["items"])
 
 
+def _payable(book, who, reply):
+    """``{list: [(row, the card or loan it pays)]}``, by position in the reply, of the rows
+    ``who`` can pay one from. Found from the rows' ids and the stored roles, never from the
+    marker."""
+    roles = {i: "owner" for i in book.db.execute(text(
+        "SELECT id FROM accounts WHERE user_id = :u"), {"u": who["id"]}).scalars()}
+    roles.update((r.account_id, r.role) for r in book.db.execute(text(
+        "SELECT account_id, role FROM account_shares WHERE user_id = :u"), {"u": who["id"]}))
+    kinds = dict(tuple(r) for r in book.db.execute(text(
+        "SELECT id, account_type FROM accounts")))
+    legs = {source: {r[0]: r[1:] for r in book.db.execute(text(sql))} for source, sql in (
+        ("budget_entry", "SELECT id, account_id, transfer_to_account_id FROM budget_entries"),
+        ("transaction", "SELECT id, transfer_from_account_id, transfer_to_account_id"
+                        " FROM transactions WHERE NOT is_posted"))}
+    book.db.rollback()
+    sources = {
+        "upcoming_this_month": None, "payables": None, "autopay_due": None,
+        "card_statements_due": "statement", "missed": "budget_entry",
+        "installment_review": "budget_entry", "installment_auto_post": "budget_entry",
+        "card_missed": "budget_entry",
+        "linked_pending": "transaction", "upcoming_occurrences": "budget_entry",
+        "subscription_occurrences": "budget_entry", "unposted": "transaction"}
+    lists = {name: reply[name] for name in sources if name in reply}
+    lists = {name: rows["items"] if isinstance(rows, dict) else rows
+             for name, rows in lists.items()}
+    lists["card_charges"] = [c for card in reply["card_charges"] for c in card["charges"]]
+    lists["card_missed"] = [m for card in reply["card_charges"] for m in card["missed"]]
+    out = {}
+    for name, rows in lists.items():
+        for row in rows:
+            if row.get("view") == "limited":
+                continue
+            source = sources.get(name) or row["source"]
+            record = next((row[k] for k in ("source_id", "entry_id", "id") if k in row),
+                          row.get("account_id"))
+            assert record is not None, (name, row)
+            if source in ("statement", "loan"):
+                into = record
+                allowed = roles.get(into) in (("owner", "admin") if source == "statement"
+                                              else ("owner", "admin", "editor"))
+            else:
+                paid_from, into = legs[source].get(record, (None, None))
+                allowed = all(roles.get(i) in ("owner", "admin", "editor")
+                              for i in (paid_from, into))
+            if allowed and str(kinds.get(into)).lower() in ("credit", "loan"):
+                out.setdefault(name, []).append((row, into))
+    return out
+
+
+def _marked(node):
+    """The ids of every dict in the reply that carries a marker."""
+    if isinstance(node, dict):
+        return ({id(node)} if "due_marker" in node else set()).union(
+            *map(_marked, node.values()))
+    return set().union(*map(_marked, node)) if isinstance(node, list) else set()
+
+
 def test_dashboard_rows_share_the_account_marker(book):
-    planned, overdue, recurring, missed = {}, {}, {}, {}
     for kind in KINDS:
         into = book.into(kind)
-        planned[kind] = book.transfer(into, 100, "2026-11-08")
-        overdue[kind] = book.transfer(into, 100, "2026-11-02")
-        recurring[kind] = book.entry(into=into)
-        missed[kind] = book.entry(into=into, day="2026-11-01")
-    plain = book.transfer(book.savings, 100, "2026-11-08")
-    bill = book.entry(day="2026-11-09")
-    # Paid in full by a transfer still planned: it is the one row left to pay it from.
+        book.transfer(into, 100, "2026-11-08")
+        book.transfer(into, 100, "2026-11-02")
+        book.entry(into=into)
+        missed = book.entry(into=into, day="2026-11-01")
+        linked = book.transfer(into, 300, "2026-11-01")
+        book.sql("UPDATE transactions SET budget_entry_id = :e, occurrence_date = transaction_date"
+                 " WHERE id = :t", e=missed, t=linked)
+    # On autopay, and overdue.
+    auto = book.new_loan(name="Autopaid")
+    book.sql("UPDATE accounts SET auto_post_enabled = TRUE WHERE id = :a", a=auto)
+    sw_share(book.db, auto, book.b["id"], "admin", book.a["id"])
+    # Paid from the card, so it is one of the card's charges too.
+    book.transfer(book.loan, 50, "2026-11-08", source=book.card)
+    # No card or loan is paid by these.
+    book.transfer(book.savings, 100, "2026-11-08")
+    book.entry(day="2026-11-09")
+    # Paid in full by a transfer still planned: that is the one row left to pay it from. Ben
+    # can't see this loan.
     covered = book.new_loan(-1_000, "Covered")
     last = book.transfer(covered, 1_000, "2026-11-07")
 
+    both = {book.card, book.loan}
+    expected = {"upcoming_this_month": both, "payables": both, "missed": both,
+                "card_statements_due": {book.card}, "autopay_due": {auto},
+                "card_charges": {book.loan}}
+    only_due = {"upcoming_occurrences": both, "unposted": both,
+                # Shown to the entry's creator only.
+                "linked_pending": both}
     for who in (book.a, book.b):
-        for path in ("due", "snapshot"):
+        codes = {}
+        if who is book.b:
+            only_due.pop("linked_pending")
+        for path, lists in (("due", {**expected, **only_due}), ("snapshot", expected)):
             reply = book.get(f"/dashboard/{path}", who)
-            rows = _rows(book, reply)
-            for kind in KINDS:
-                into = book.into(kind)
-                mine = [row for row, target in rows if target == into]
-                assert {row["due_marker"] for row in mine} == {book.marker(into, who)}
-                named = {(row.get("source"), row.get("source_id")) for row in mine}
-                assert ("statement" if kind == "card" else "loan", into) in named, (path, named)
-                assert ("transaction", planned[kind]) in named, (path, named)
-                assert ("budget_entry", recurring[kind]) in named, (path, named)
-                assert missed[kind] in {row.get("entry_id") for row in mine}, path
-                if path == "due":
-                    assert overdue[kind] in {row.get("id") for row in mine}
-                    assert recurring[kind] in {row.get("entry_id") for row in mine
-                                               if "occurrence_date" in row}
-            assert any(row["account_id"] == book.card and row["due_marker"]
-                       for row in reply["card_statements_due"])
+            found = _payable(book, who, reply)
+            assert set(found) == set(lists), path
+            for name, accounts in lists.items():
+                assert accounts <= {into for _, into in found[name]}, (path, name)
+                for row, into in found[name]:
+                    assert row.get("due_marker"), (path, name, row)
+                    codes.setdefault(into, set()).add(row["due_marker"])
+            # And no other row has one.
+            assert _marked(reply) == {id(row) for rows in found.values() for row, _ in rows}
             if who is book.a:
-                assert {(row["source"], row["source_id"]) for row, target in rows
-                        if target == covered} == {("transaction", last)}
-            others = {(row.get("source"), row.get("source_id")) for row, _ in rows}
-            assert not others & {("transaction", plain), ("budget_entry", bill)}
+                assert {(row["source"], row["source_id"]) for name in ("payables",
+                        "upcoming_this_month") for row, into in found[name]
+                        if into == covered} == {("transaction", last)}
+        assert set(codes) == {book.card, book.loan, auto} | ({covered} if who is book.a else set())
+        assert all(len(of) == 1 for of in codes.values()), codes
+        assert len(set.union(*codes.values())) == len(codes)
     assert book.marker(book.card, book.a) != book.marker(book.card, book.b)
 
     # A viewer can pay nothing, so no row of theirs has a marker, limited ones included.
@@ -464,7 +592,8 @@ def test_dashboard_rows_share_the_account_marker(book):
         sw_share(book.db, account_id, book.v["id"], "viewer", book.a["id"])
     for path in ("due", "snapshot"):
         reply = book.get(f"/dashboard/{path}", book.v)
-        assert "limited" in str(reply) and _rows(book, reply) == []
+        assert "limited" in str(reply) and _marked(reply) == set()
+        assert _payable(book, book.v, reply) == {}
 
 
 # --- AC3: what changes the marker -------------------------------------------------------------
@@ -473,15 +602,31 @@ def _part_payment(book, kind):
     _ok(book.pay(kind, 10, who=book.b))
 
 
-def _autopay(book, kind):
+def _switch_autopay_on(book, kind):
+    """The loan's own, or that of a card installment of 400 due 20 October."""
+    if kind == "loan":
+        book.sql("UPDATE accounts SET auto_post_enabled = TRUE WHERE id = :a", a=book.loan)
+        return
+    month = book.entry(400, "2026-10-20", account=book.card, end_mode="after_occurrences",
+                       max_occurrences=5)
+    book.sql("UPDATE budget_entries SET auto_post_enabled = TRUE,"
+             " installment_reviewed_at = now() WHERE id = :i", i=month)
+
+
+def _autopay_apart(book, kind):
+    """How many payments a run posts for Ana, in a session of its own."""
+    from app.core.database import SessionLocal
     from app.models.user import User
     from app.services import posting
 
-    book.db.rollback()
-    owner = book.db.get(User, book.a["id"])
     run = posting.post_due_installments if kind == "card" else posting.post_due_loans
-    assert run(book.db, through=date(2026, 11, 4), actor_scope=owner).posted == 1
+    with SessionLocal() as db:
+        return run(db, through=date(2026, 11, 4), actor_scope=db.get(User, book.a["id"])).posted
+
+
+def _autopay(book, kind):
     book.db.rollback()
+    assert _autopay_apart(book, kind) == 1
 
 
 def _new_planned(book, kind):
@@ -525,13 +670,8 @@ def test_each_change_is_noticed(book, kind, change, way):
         book.other_planned = book.transfer(into, 20, "2026-11-12")
     elif change == "recurring paid":
         book.other_entry = book.entry(20, "2026-11-12", into)
-    elif change == "autopay" and kind == "card":
-        month = book.entry(400, "2026-10-20", account=book.card, end_mode="after_occurrences",
-                           max_occurrences=5)
-        book.sql("UPDATE budget_entries SET auto_post_enabled = TRUE,"
-                 " installment_reviewed_at = now() WHERE id = :i", i=month)
     elif change == "autopay":
-        book.sql("UPDATE accounts SET auto_post_enabled = TRUE WHERE id = :a", a=into)
+        _switch_autopay_on(book, kind)
     marker = book.marker(into, book.b)
 
     CHANGES[change](book, kind)
