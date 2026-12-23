@@ -68,7 +68,7 @@ const toasts = (page) => page.locator(tid('save-toast'))
 const toastFor = (page, description) => toasts(page).filter({ hasText: description })
 const rowFor = (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description })
 const pendingRowFor = (page, description) => page.locator('[data-row-kind="pending-row"]').filter({ hasText: description })
-const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Create|Update) Transaction$/ }) })
+const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Add transaction|Save changes)$/ }) })
 
 async function shot(page, name) {
   if (!SHOTS) return

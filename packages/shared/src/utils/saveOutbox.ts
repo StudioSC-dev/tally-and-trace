@@ -17,6 +17,11 @@
  * - A failed edit of a row is superseded by a later save of the same row (enqueued after it, or
  *   already waiting when it failed): it is never resent, since it would land last and undo the
  *   newer change. Its draft stays for Edit. Deletes and POST actions on a target are not edits.
+ * - A change of an existing row carries the version (`updated_at`) of the copy it was made from, inside
+ *   its request (STU-973), and never a later one: a copy that an own save has replaced since is outdated
+ *   too. A Retry repeats the request as it went out.
+ * - A change the server refuses as stale is failed and not retryable: `resendEntry` sends it again
+ *   against the version just read, with a new key.
  */
 
 export type OutboxKind = 'create' | 'update' | 'delete' | 'repeat' | 'due-action'
@@ -39,6 +44,8 @@ export interface OutboxError {
   notConfirmed?: boolean
   /** A newer change to the same row was made after it: never resent (Retry would undo it). */
   superseded?: boolean
+  /** The row changed after the copy this was made from (409 `stale_copy`): nothing was written. */
+  stale?: boolean
   raw?: unknown
 }
 
@@ -67,8 +74,10 @@ export interface OutboxEntry {
   /** Named in a failure: "Couldn't save '<description>': <reason>". */
   description: string
   request: OutboxRequest
-  /** Sent as `Idempotency-Key` on creates; the same on every retry. */
+  /** Sent as `Idempotency-Key` on creates and on versioned changes; the same on every retry. */
   idempotencyKey?: string
+  /** The account page the change was made on, when its draft does not say; absent for the Transactions page. */
+  openerAccountId?: number
   /** RTK tags to invalidate once the queue drains. */
   tags: string[]
   status: OutboxStatus
@@ -223,6 +232,20 @@ export function retryEntry(state: OutboxState, clientId: string): OutboxState {
   return { ...state, entries: [...rest, retried] }
 }
 
+/**
+ * Save mine anyway: a stale entry goes to the tail of the line again, unchanged but for the version,
+ * which is the row's current one, and a new key. An own save that lands first is warned about too.
+ * Anything else stays: one discarded meanwhile, or superseded by a newer save.
+ */
+export function resendEntry(state: OutboxState, clientId: string, version: string | null, idempotencyKey: string): OutboxState {
+  const entry = state.entries.find((e) => e.clientId === clientId)
+  if (!entry || entry.status !== 'failed' || !entry.error?.stale) return state
+  const rest = state.entries.filter((e) => e.clientId !== clientId)
+  const resent: OutboxEntry = { ...entry, status: 'pending', request: withRequestVersion(entry.request, version), idempotencyKey }
+  delete resent.error
+  return { ...state, entries: [...rest, resent] }
+}
+
 /** Discard: a failed entry is dropped without sending. A pending or sending one cannot be. */
 export function discardEntry(state: OutboxState, clientId: string): OutboxState {
   const entry = state.entries.find((e) => e.clientId === clientId)
@@ -283,7 +306,46 @@ export function unsettledCount(state: OutboxState): number {
   return state.entries.filter((e) => e.status !== 'failed').length
 }
 
+// ─── Versions (STU-973) ─────────────────────────────────────────────────────
+
+const VERSION_FIELD = 'expected_updated_at'
+
+const recordOf = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+
+/** The same request naming `version` (`null` as text in an address, where a time's "+" is encoded). */
+export function withRequestVersion(request: OutboxRequest, version: string | null): OutboxRequest {
+  if (request.method === 'DELETE') {
+    return { ...request, url: `${request.url.split('?')[0]}?${VERSION_FIELD}=${encodeURIComponent(version ?? 'null')}` }
+  }
+  const body = recordOf(request.body)
+  if (request.method === 'PUT') return { ...request, body: { ...body, [VERSION_FIELD]: version } }
+  return { ...request, body: { ...body, transaction: { ...recordOf(body.transaction), [VERSION_FIELD]: version } } }
+}
+
+/**
+ * A queued change of an existing row, carrying the version of the copy it was made from and a key
+ * (its own, else its client id). A copy without `updated_at` leaves it as it was: no version, no new key.
+ */
+export function withOpenedVersion(entry: NewOutboxEntry, opened: { updated_at?: string | null }): NewOutboxEntry {
+  if (opened.updated_at === undefined) return entry
+  return {
+    ...entry,
+    request: withRequestVersion(entry.request, opened.updated_at),
+    idempotencyKey: entry.idempotencyKey ?? entry.clientId,
+  }
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
+
+/** What a change made from an outdated copy says (STU-973). */
+export const STALE_COPY = 'This entry changed after you opened it.'
+
+/** Whether an RTK error is the server refusing a change made from an outdated copy: 409, `detail.code` "stale_copy". */
+export function isStaleCopy(raw: unknown): boolean {
+  const error = recordOf(raw)
+  return error.status === 409 && recordOf(recordOf(error.data).detail).code === 'stale_copy'
+}
 
 /**
  * Reads an RTK Query error into an outbox error. A network drop, timeout, 408, 429 or 5xx is
@@ -291,6 +353,7 @@ export function unsettledCount(state: OutboxState): number {
  * status is the server refusing the save as sent: no Retry, the user edits it instead.
  */
 export function classifyOutboxError(raw: unknown, reason: string): OutboxError {
+  if (isStaleCopy(raw)) return { message: STALE_COPY, retryable: false, stale: true, raw }
   const status = (raw as { status?: unknown } | undefined)?.status
   if (typeof status === 'number') {
     const retryable = status >= 500 || status === 408 || status === 429

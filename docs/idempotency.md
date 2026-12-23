@@ -21,8 +21,9 @@ that save. The routes that honour it are listed in `OUTBOX_ENDPOINTS` (`core/ide
 | `POST /budget-entries/{id}/materialize` | Mark paid, Charged (Due card Record) |
 | `POST /budget-entries/{id}/materialize-due` | Post N due |
 
-The Due card's Post of a pending row is `PUT /transactions/{id}` with `{"is_posted": true}`; it is idempotent by
-body (a repeat leaves the one posted row) and the web app sends it no key. A retried `DELETE` that gets 404 is a
+The Due card's Post of a pending row is `PUT /transactions/{id}` with `{"is_posted": true}`. The web
+app sends its queued edits, Posts and deletes of a transaction with a key and the version of the copy they were made
+from (STU-973), and without either when the copy has no `updated_at`; Mark as not posted sends the version alone. A retried `DELETE` that gets 404 is a
 success.
 
 | Request | Answer |

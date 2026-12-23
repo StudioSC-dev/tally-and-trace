@@ -785,6 +785,11 @@ export const accountingApi = createApi({
       query: (id) => `transactions/${id}`,
       providesTags: ['Transaction'],
     }),
+    // The row as it is now, for a change made from an outdated copy (STU-973). A mutation, as the receipt below: a
+    // query would join a read of the same row already on its way, which may hold an older copy.
+    readTransactionNow: builder.mutation<Transaction, number>({
+      query: (id) => ({ url: `transactions/${id}`, cache: 'no-store' }),
+    }),
     createTransaction: builder.mutation<Transaction, TransactionInput>({
       query: (transaction) => ({ url: 'transactions/', method: 'POST', body: transaction }),
       invalidatesTags: ['Transaction', 'Balance', 'Allocation', 'Due'],

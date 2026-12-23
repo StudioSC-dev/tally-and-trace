@@ -9,6 +9,10 @@ const GROW_MS = 260
 const ROOT = '[data-route-root]'
 /** Every dialog, sheet and backdrop: some have no dialog role. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], .fixed.inset-0'
+const FORM = `:is(${OVERLAY}) :is(form, input:not([type="file"]), select, textarea)`
+
+/** Whether a form is open over the page: opening another entry, or another page, would lose what is typed in it. */
+export const formIsOpen = (): boolean => document.querySelector(FORM) !== null
 
 declare module '@tanstack/react-router' {
   interface HistoryState {

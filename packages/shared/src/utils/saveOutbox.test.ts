@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   NOT_CONFIRMED,
+  STALE_COPY,
   SUPERSEDED,
   classifyOutboxError,
   completionShown,
@@ -11,17 +12,20 @@ import {
   failEntry,
   hydrateOutbox,
   isDrained,
+  isStaleCopy,
   markSending,
   nextToSend,
   outboxStorageKey,
   pendingTargets,
   persistOutbox,
+  resendEntry,
   restoreOutbox,
   retryEntry,
   succeedEntry,
   unsettledCount,
+  withOpenedVersion,
 } from './saveOutbox'
-import type { NewOutboxEntry, OutboxState } from './saveOutbox'
+import type { NewOutboxEntry, OutboxRequest, OutboxState } from './saveOutbox'
 
 const entry = (clientId: string, over: Partial<NewOutboxEntry> = {}): NewOutboxEntry => ({
   clientId,
@@ -259,5 +263,126 @@ describe('persistence', () => {
 
   it('keys storage by user', () => {
     expect(outboxStorageKey(1)).not.toBe(outboxStorageKey(2))
+  })
+})
+
+describe('versions', () => {
+  const V1 = '2026-03-12T09:00:00.123456+08:00'
+  const V2 = '2026-03-12T09:05:00.000001+08:00'
+  const V3 = '2026-03-12T09:06:00.5+08:00'
+  const staleReply = { status: 409, data: { detail: { code: 'stale_copy', message: 'This transaction changed since you opened it' } } }
+  const stale = classifyOutboxError(staleReply, '')
+  /** An unkeyed change of row 7, as the dialogs build it before its version is added. */
+  const change = (id: string, over: Partial<NewOutboxEntry> = {}): NewOutboxEntry => {
+    const built = entry(id, { kind: 'update', targetId: 7, request: { method: 'PUT', url: 'transactions/7', body: { amount: 5 } }, ...over })
+    if (!('idempotencyKey' in over)) delete built.idempotencyKey
+    return built
+  }
+  const sentRequest = (s: OutboxState, id: string): OutboxRequest => s.entries.find((e) => e.clientId === id)!.request
+
+  it('names the version in a body, an address and a repeat, null included', () => {
+    const put = withOpenedVersion(change('a'), { updated_at: V1 })
+    expect(put.request).toEqual({ method: 'PUT', url: 'transactions/7', body: { amount: 5, expected_updated_at: V1 } })
+    expect(put.idempotencyKey).toBe('a')
+    expect(withOpenedVersion(change('a'), { updated_at: null }).request.body).toEqual({ amount: 5, expected_updated_at: null })
+    const remove = change('d', { kind: 'delete', request: { method: 'DELETE', url: 'transactions/7' } })
+    const timed = withOpenedVersion(remove, { updated_at: V1 })
+    expect(timed.request.url).toBe('transactions/7?expected_updated_at=2026-03-12T09%3A00%3A00.123456%2B08%3A00')
+    const never = withOpenedVersion(remove, { updated_at: null })
+    expect(never.request.url).toBe('transactions/7?expected_updated_at=null')
+    const repeat = change('r', {
+      kind: 'repeat', idempotencyKey: 'own', request: { method: 'POST', url: 'transactions/7/repeat', body: { transaction: { amount: 5 }, repeat: { cadence: 'monthly' } } },
+    })
+    const versioned = withOpenedVersion(repeat, { updated_at: V1 })
+    expect(versioned.request.body).toEqual({ transaction: { amount: 5, expected_updated_at: V1 }, repeat: { cadence: 'monthly' } })
+    expect(versioned.idempotencyKey).toBe('own')
+  })
+
+  it('no version sends as today', () => {
+    const plain = change('a')
+    expect(withOpenedVersion(plain, {})).toBe(plain)
+    expect(withOpenedVersion(plain, { updated_at: undefined })).toBe(plain)
+    const s = markSending(enqueueEntry(emptyOutbox, plain), 'a')
+    expect(sentRequest(s, 'a')).toEqual({ method: 'PUT', url: 'transactions/7', body: { amount: 5 } })
+    expect(s.entries[0]!.idempotencyKey).toBeUndefined()
+  })
+
+  it('old item retries as stored', () => {
+    // As the app before STU-973 stored them: no version, no key on a change.
+    const stored = [
+      { ...change('edit'), status: 'sending' },
+      { ...change('del', { kind: 'delete', targetId: 8, draft: null, request: { method: 'DELETE', url: 'transactions/8' } }), status: 'pending' },
+      { ...change('rep', { kind: 'repeat', targetId: 9, idempotencyKey: 'rep', request: { method: 'POST', url: 'transactions/9/repeat', body: { transaction: {}, repeat: {} } } }), status: 'pending' },
+    ]
+    let s = hydrateOutbox(emptyOutbox, restoreOutbox(JSON.stringify({ v: 1, entries: stored })))
+    expect(s.entries.map((e) => e.error)).toEqual(stored.map(() => ({ message: NOT_CONFIRMED, retryable: true, notConfirmed: true })))
+    for (const item of stored) {
+      s = markSending(retryEntry(s, item.clientId), item.clientId)
+      const out = s.entries.find((e) => e.clientId === item.clientId)!
+      expect(out.request).toEqual(item.request)
+      expect(out.idempotencyKey).toBe(item.idempotencyKey)
+      s = succeedEntry(s, item.clientId)
+    }
+  })
+
+  it('a stale refusal is not retryable and survives a reload with its change', () => {
+    expect(isStaleCopy(staleReply)).toBe(true)
+    expect(isStaleCopy({ status: 409, data: { detail: 'This transaction already belongs to a recurring entry' } })).toBe(false)
+    expect(isStaleCopy({ status: 'FETCH_ERROR' })).toBe(false)
+    expect(stale).toMatchObject({ message: STALE_COPY, retryable: false, stale: true })
+    const s = failEntry(markSending(enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 })), 'a'), 'a', stale)
+    expect(restoreOutbox(persistOutbox(s))).toEqual(s.entries)
+  })
+
+  it('every change keeps the version of the copy it was made from, whatever own saves land first', () => {
+    let s = enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 }))
+    s = enqueueEntry(s, withOpenedVersion(change('b'), { updated_at: V1 }))
+    s = markSending(succeedEntry(markSending(s, 'a'), 'a', 7), 'b')
+    expect(sentRequest(s, 'b').body).toEqual({ amount: 5, expected_updated_at: V1 })
+  })
+
+  it('a retry keeps the version it was first sent with', () => {
+    const remove = withOpenedVersion(change('d', { kind: 'delete', request: { method: 'DELETE', url: 'transactions/7' } }), { updated_at: V1 })
+    let s = markSending(enqueueEntry(emptyOutbox, remove), 'd')
+    s = failEntry(s, 'd', { message: 'offline', retryable: true })
+    // An own edit of the row from the same version lands in between.
+    s = enqueueEntry(s, withOpenedVersion(change('e'), { updated_at: V1 }))
+    s = succeedEntry(markSending(s, 'e'), 'e', 7)
+    s = hydrateOutbox(emptyOutbox, restoreOutbox(persistOutbox(s)))
+    s = markSending(retryEntry(s, 'd'), 'd')
+    expect(sentRequest(s, 'd')).toEqual(remove.request)
+    expect(s.entries[0]!.idempotencyKey).toBe('d')
+  })
+
+  it('save mine anyway sends the same change against the version read, with a new key', () => {
+    let s = failEntry(markSending(enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 })), 'a'), 'a', stale)
+    s = resendEntry(s, 'a', V2, 'new-key')
+    expect(s.entries).toHaveLength(1)
+    expect(s.entries[0]).toMatchObject({ status: 'pending', idempotencyKey: 'new-key', request: { body: { amount: 5, expected_updated_at: V2 } } })
+    expect(s.entries[0]!.error).toBeUndefined()
+    // Queued already, or refused for another reason: nothing to resend.
+    expect(resendEntry(s, 'a', V3, 'other')).toBe(s)
+    const refused = failEntry(markSending(s, 'a'), 'a', { message: 'no', retryable: false })
+    expect(resendEntry(refused, 'a', V3, 'other')).toBe(refused)
+  })
+
+  it('a resend goes out with the version read, even when an own save lands first', () => {
+    const remove = withOpenedVersion(change('d', { kind: 'delete', request: { method: 'DELETE', url: 'transactions/7' } }), { updated_at: V1 })
+    let s = failEntry(markSending(enqueueEntry(emptyOutbox, remove), 'd'), 'd', stale)
+    s = markSending(enqueueEntry(s, withOpenedVersion(change('e'), { updated_at: V2 })), 'e')
+    s = resendEntry(s, 'd', V2, 'new-key')
+    s = markSending(succeedEntry(s, 'e', 7), 'd')
+    const first = sentRequest(s, 'd')
+    expect(first).toEqual(withOpenedVersion(remove, { updated_at: V2 }).request)
+    s = markSending(retryEntry(failEntry(s, 'd', { message: 'offline', retryable: true }), 'd'), 'd')
+    expect(sentRequest(s, 'd')).toEqual(first)
+    expect(s.entries[0]!.idempotencyKey).toBe('new-key')
+  })
+
+  it('a stale edit a newer save supersedes cannot be saved anyway', () => {
+    let s = failEntry(markSending(enqueueEntry(emptyOutbox, withOpenedVersion(change('a'), { updated_at: V1 })), 'a'), 'a', stale)
+    s = enqueueEntry(s, withOpenedVersion(change('b'), { updated_at: V2 }))
+    expect(s.entries[0]!.error).toEqual({ message: SUPERSEDED, retryable: false, superseded: true, raw: staleReply })
+    expect(resendEntry(s, 'a', V3, 'other')).toBe(s)
   })
 })

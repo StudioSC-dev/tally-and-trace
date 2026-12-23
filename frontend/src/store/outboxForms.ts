@@ -1,6 +1,6 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
-import type { NewOutboxEntry, OutboxCompletion, RecurringAction } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxCompletion, OutboxEntry, RecurringAction } from '@tally-trace/shared'
 import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
@@ -21,6 +21,9 @@ export interface OutboxEditTarget {
   params: { accountId: string }
 }
 
+/** An account's page, as an edit target. */
+export const accountTarget = (accountId: number): OutboxEditTarget => ({ to: '/accounts/$accountId', params: { accountId: String(accountId) } })
+
 /**
  * The account page a transaction draft was saved from (STU-894), or null for a draft from the Transactions page. Both
  * pages save under the one `transaction` form, so a later save of a row from either page supersedes a failed one; the
@@ -31,6 +34,11 @@ export function draftOpenerAccountId(draft: unknown): number | null {
   if (typeof draft !== 'object' || draft === null) return null
   const id = (draft as { openerAccountId?: unknown }).openerAccountId
   return typeof id === 'number' ? id : null
+}
+
+/** The account page a queued change was made on (its draft's, or its own for a Post or delete), or null for Transactions. */
+export function entryOpenerAccountId(entry: OutboxEntry): number | null {
+  return draftOpenerAccountId(entry.draft) ?? entry.openerAccountId ?? null
 }
 
 /** Tags a transaction save invalidates (as the mutations it replaces did). */
@@ -137,7 +145,7 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
     path: '/transactions',
     editTarget: (draft) => {
       const accountId = draftOpenerAccountId(draft)
-      return accountId === null ? null : { to: '/accounts/$accountId', params: { accountId: String(accountId) } }
+      return accountId === null ? null : accountTarget(accountId)
     },
     undo: (completion) =>
       completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
