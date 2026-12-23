@@ -137,7 +137,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (!stackEl) return
     const root = document.documentElement
     const measure = () => {
-      const top = stackEl.getBoundingClientRect().top
+      // From the scroller, so that scrolling a tall stack does not change the room.
+      const top = (stackEl.parentElement?.getBoundingClientRect().top ?? 0) + stackEl.offsetTop
       root.style.setProperty('--toast-room', `${Math.max(0, Math.ceil(root.clientHeight - top)) + TOAST_ROOM_GAP_PX}px`)
     }
     measure()

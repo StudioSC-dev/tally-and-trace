@@ -473,6 +473,21 @@ for (const scheme of SCHEMES) {
     const beside = await page.evaluate(([x, y]) => document.elementFromPoint(x, y) !== document.querySelector('[data-testid="toast-stack"]')?.parentElement, [box.x + 20, box.y - 20])
     expect(beside, 'the room lets clicks through').toBe(true)
     await viewportShot(page, `overlay-toast-${scheme}`)
+    // A stack taller than its scroller, scrolled: the room kept under the page is the visible stack's.
+    const rooms = await page.getByTestId('toast-stack').evaluate(async (el) => {
+      const scroller = el.parentElement as HTMLElement
+      const settle = async () => {
+        window.dispatchEvent(new Event('resize'))
+        await new Promise(requestAnimationFrame)
+        return document.documentElement.style.getPropertyValue('--toast-room')
+      }
+      el.style.paddingBottom = '2000px'
+      const before = await settle()
+      scroller.scrollTop = 500
+      return { before, scrolled: scroller.scrollTop, after: await settle() }
+    })
+    expect(rooms.scrolled, 'the stack scrolls').toBe(500)
+    expect(rooms.after, 'scrolling the stack keeps the room').toBe(rooms.before)
   })
 
   test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
