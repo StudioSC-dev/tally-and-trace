@@ -13,14 +13,15 @@ import { useTagDayRefresh } from '../hooks/useTagDayRefresh'
 
 /**
  * Where pages show (STU-985). The page on screen stays while the next one's code is fetched, for a while: after that a
- * loading state takes its place. A page with nothing to show meanwhile (one that is sending the reader on) gets it at once.
+ * loading state takes its place, and the page is taken down with whatever it had open over the app (a dialog and the
+ * `inert` it set). A page with nothing to show meanwhile (one that is sending the reader on) gets the loading state at once.
  */
 function PageArea({ routeRoot }: { routeRoot?: boolean }) {
   const wait = usePageWait()
   return (
     <>
-      <div data-route-root={routeRoot || undefined} hidden={wait === 'slow'} className="peer">
-        <Outlet />
+      <div data-route-root={routeRoot || undefined} className="peer">
+        {wait !== 'slow' && <Outlet />}
       </div>
       {wait !== 'none' && (
         <div className={wait === 'slow' ? undefined : 'hidden peer-empty:block'}>

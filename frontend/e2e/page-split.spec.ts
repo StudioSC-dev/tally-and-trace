@@ -287,6 +287,22 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     expect(await page.evaluate(() => (window as unknown as { titles: string[] }).titles), 'the page left was never drawn').not.toContain('Accounts')
   })
 
+  test('a link in a dialog leaves no dialog over the loading state', async ({ page }) => {
+    await signedInHousehold(page)
+    await openHome(page)
+    const file = await hold(page, 'AccountDetail')
+    await page.getByTestId('payable-open').filter({ hasText: 'HSBC Red Mastercard statement' }).click()
+    await page.getByTestId('payable-account-link').click()
+    await file.asked
+    await expect(loading(page)).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByTestId('payable-dialog')).toHaveCount(0)
+    await expect(page.locator('#root')).not.toHaveAttribute('inert')
+    // The bar works.
+    await tab(page, 'Accounts').click()
+    await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
+    file.release()
+  })
+
   test('a place is not saved under a page still on its way', async ({ page }) => {
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 })
     await signedInHousehold(page)
