@@ -79,11 +79,12 @@ import logging
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
 from app.core import locking
+from app.core.context import context_of
 from app.models.account import Account
 from app.models.transaction import Transaction, TransactionType
 from app.services.payment_dates import effective, extend, load_loan_overrides
@@ -397,6 +398,23 @@ def _payments_into(db: Session, loan) -> List[Transaction]:
     )
 
 
+def transfers_into(db: Session, loan_ids: Iterable[int]) -> Dict[int, List[Transaction]]:
+    """``{loan id: rows}``: every transfer into each loan, posted or planned, oldest first,
+    in one query (read once per request inside a request's context)."""
+    def load(ids) -> Dict[int, List[Transaction]]:
+        found: Dict[int, List[Transaction]] = {i: [] for i in ids}
+        if found:
+            for txn in db.query(Transaction).filter(
+                    Transaction.transaction_type == TransactionType.TRANSFER,
+                    Transaction.transfer_to_account_id.in_(list(found)),
+            ).order_by(Transaction.transaction_date, Transaction.id):
+                found[txn.transfer_to_account_id].append(txn)
+        return found
+
+    ctx = context_of(db)
+    return load(loan_ids) if ctx is None else ctx.by_id("transfers_into", loan_ids, load)
+
+
 def settle_posted(loan, payments: List[Transaction]) -> dict:
     """Which due dates the posted scheduled payments settle, by amount.
 
@@ -661,18 +679,20 @@ def record_payment(db: Session, *, user_id: int, loan: Account, funding: Account
     return txn
 
 
-def due_dates(db: Session, loan: Account, end: datetime) -> List[Tuple[int, date, Decimal]]:
+def due_dates(db: Session, loan: Account, end: datetime,
+              payments: Optional[List[Transaction]] = None) -> List[Tuple[int, date, Decimal]]:
     """``(step, due date, still owed)`` of the loan's open due dates before ``end``.
 
     ``step`` counts monthly steps from the first payment date. What each owes
     comes from ``scheduled_dues``; an open-ended loan's due dates each owe what
     ``settle_posted`` left of them. Empty while nothing is owed, or without a
-    first payment date or payment amount.
+    first payment date or payment amount. ``payments`` are ``_payments_into``'s rows
+    when the caller has them.
     """
     first = loan.loan_first_payment_date
     if first is None or owed(loan) <= 0 or loan.loan_payment_amount is None:
         return []
-    state = settle_posted(loan, _payments_into(db, loan))
+    state = settle_posted(loan, _payments_into(db, loan) if payments is None else payments)
     dues = scheduled_dues(loan, state)
     rows = ([(r["step"], r["due_date"], r["payment"]) for r in dues] if dues is not None
             else [(step, due_date(first, step), left) for step, left in state["open"]])
@@ -725,7 +745,8 @@ def transfers_stopped(db: Session, account_ids: Iterable[Optional[int]]) -> None
         stop_autopay(db, account_id)
 
 
-def planned_covers(db: Session, loan: Account, fx=None) -> List[Tuple[date, Decimal]]:
+def planned_covers(db: Session, loan: Account, fx=None,
+                   rows: Optional[List[Transaction]] = None) -> List[Tuple[date, Decimal]]:
     """``(date, cash)`` of every unposted non-prepayment transfer into the loan.
 
     Loaded by the loan alone, whatever the row's date or creator, so a payable
@@ -736,23 +757,26 @@ def planned_covers(db: Session, loan: Account, fx=None) -> List[Tuple[date, Deci
     currency. A legacy cover from another currency is first normalised into
     the loan's currency at the stored rate (``fx``, offline when None); one
     with no rate is not netted at all (the due date stays whole) and is logged.
+    ``rows`` are the unposted transfers into the loan when the caller has them.
     """
-    return [(day, cash) for _, day, cash in planned_cover_rows(db, loan, fx)]
+    return [(day, cash) for _, day, cash in planned_cover_rows(db, loan, fx, rows)]
 
 
-def planned_cover_rows(db: Session, loan: Account, fx=None
+def planned_cover_rows(db: Session, loan: Account, fx=None,
+                       rows: Optional[List[Transaction]] = None
                        ) -> List[Tuple[Transaction, date, Decimal]]:
     """``(row, date, cash)`` of each cover ``planned_covers`` counts, the row
     beside the figures it gives."""
-    rows = (
-        db.query(Transaction)
-        .filter(
-            Transaction.transaction_type == TransactionType.TRANSFER,
-            Transaction.transfer_to_account_id == loan.id,
-            Transaction.is_posted.is_(False),
+    if rows is None:
+        rows = (
+            db.query(Transaction)
+            .filter(
+                Transaction.transaction_type == TransactionType.TRANSFER,
+                Transaction.transfer_to_account_id == loan.id,
+                Transaction.is_posted.is_(False),
+            )
+            .all()
         )
-        .all()
-    )
     covers = []
     for t in rows:
         if t.loan_payment_kind == PREPAYMENT:
@@ -813,15 +837,18 @@ def build_loan_payables(db: Session, loans: List[Account], start: datetime, end:
     """
     events: List[dict] = []
     forced = load_loan_overrides(db, [loan.id for loan in loans])
+    into = transfers_into(db, [loan.id for loan in loans])
     for loan in loans:
         if loan.payment_account_id is None or loan.loan_payment_amount is None:
             continue
         moved = forced.get(loan.id)
-        dates = due_dates(db, loan, extend(end) if moved else end)
+        dates = due_dates(db, loan, extend(end) if moved else end,
+                          [t for t in into[loan.id] if t.is_posted])
         if not dates:
             continue
         after_planned = cover_planned([(due, amount) for _, due, amount in dates],
-                                      planned_covers(db, loan, fx))
+                                      planned_covers(db, loan, fx, [
+                                          t for t in into[loan.id] if not t.is_posted]))
         dues = allocate_to_due_dates(
             loan.loan_first_payment_date,
             [(step, left) for (step, _, _), left in zip(dates, after_planned)],

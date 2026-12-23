@@ -110,10 +110,8 @@ def card_charges_by_card(ctx: RequestContext, *, collector: fc.FxCollector,
 
     entry_ids = {e["origin"][1] for e in events if e["origin"][0] is BudgetEntry}
     txn_ids = {e["origin"][1] for e in events if e["origin"][0] is Transaction}
-    entries = {e.id: e for e in db.query(BudgetEntry).filter(
-        BudgetEntry.id.in_(entry_ids)).all()} if entry_ids else {}
-    txns = {t.id: t for t in db.query(Transaction).filter(
-        Transaction.id.in_(txn_ids)).all()} if txn_ids else {}
+    entries = ctx.records(BudgetEntry, entry_ids)
+    txns = ctx.records(Transaction, txn_ids)
     access = redactor.access
 
     charges: List[_Charge] = []

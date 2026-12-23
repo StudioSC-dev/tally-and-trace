@@ -164,6 +164,19 @@ def _utc_naive(value: datetime) -> datetime:
     return value
 
 
+def requested_day(requested: datetime) -> date:
+    """The scheduled day a request names. 422 for one too far ahead to convert to UTC, or
+    too far back, which is off any schedule."""
+    try:
+        return _utc_naive(requested).date()
+    except OverflowError:
+        # Past the last (or before the first) instant ``datetime`` holds in UTC.
+        if requested.year >= 9999:
+            raise HTTPException(status_code=422, detail=FAR_OCCURRENCE) from None
+        raise HTTPException(status_code=422,
+                            detail="Not an occurrence of this schedule") from None
+
+
 def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
                        ) -> Tuple[datetime, List[datetime]]:
     """``(occurrence, skipped)``: the occurrence a Mark paid records and every
@@ -184,14 +197,7 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     """
     if requested is None:
         return first_occurrence(entry), []
-    try:
-        day = _utc_naive(requested).date()
-    except OverflowError:
-        # Past the last (or before the first) instant ``datetime`` holds in UTC.
-        if requested.year >= 9999:
-            raise HTTPException(status_code=422, detail=FAR_OCCURRENCE) from None
-        raise HTTPException(status_code=422,
-                            detail="Not an occurrence of this schedule") from None
+    day = requested_day(requested)
     refuse_far_occurrence(day)
     walk = schedule_walk(entry, day)
     match = next((occ for occ in walk if occ.date() == day), None)

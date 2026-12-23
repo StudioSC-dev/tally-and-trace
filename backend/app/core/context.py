@@ -118,6 +118,13 @@ class RequestContext:
                 held[i] = found.get(i)
         return {i: held[i] for i in wanted}
 
+    def records(self, model, ids: Iterable) -> Dict[int, Any]:
+        """``{id: row}`` of ``model``'s rows for ``ids``, each read once per request and
+        held for its length; an id with no row is left out."""
+        found = self.by_id(f"records:{model.__tablename__}", ids, lambda wanted: {
+            row.id: row for row in self.db.query(model).filter(model.id.in_(wanted))})
+        return {i: row for i, row in found.items() if row is not None}
+
     # --- the caller ------------------------------------------------------------------------
 
     def access_map(self, uid: Optional[int] = None):
