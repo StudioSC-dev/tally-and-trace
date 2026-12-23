@@ -16,10 +16,12 @@ import {
   hydrateOutbox,
   markSending,
   nextToSend,
+  recordVersionStep,
+  resendEntry,
   retryEntry,
   succeedEntry,
 } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxEntry, OutboxError, OutboxState } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxEntry, OutboxError, OutboxState, Transaction, VersionStep } from '@tally-trace/shared'
 import { accountingApi } from './api'
 import { apiErrorMessage } from '../utils/apiError'
 
@@ -30,13 +32,22 @@ export interface OutboxHighlight {
   seq: number
 }
 
+/** Load the latest on an outdated change: the row as just read, for the page the change was made on to open. */
+export interface OutboxLatestRequest {
+  clientId: string
+  /** The account page to open it on, or null for Transactions. */
+  accountId: number | null
+  transaction: Transaction
+}
+
 export interface OutboxSliceState extends OutboxState {
   highlight: OutboxHighlight | null
   /** A failed entry whose form should reopen with its draft (the failure toast's Edit). */
   editRequest: string | null
+  latestRequest: OutboxLatestRequest | null
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -54,8 +65,12 @@ const outboxSlice = createSlice({
     sending(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => markSending(s, action.payload))
     },
-    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number }>) {
-      return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId))
+    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; version?: string | null }>) {
+      return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId, action.payload.version))
+    },
+    /** A row saved outside the queue (Mark as not posted): its next change starts from the version it returned. */
+    versionStepped(state, action: PayloadAction<VersionStep>) {
+      return applyRule(state, (s) => recordVersionStep(s, action.payload))
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
       return applyRule(state, (s) => failEntry(s, action.payload.clientId, action.payload.error))
@@ -63,9 +78,18 @@ const outboxSlice = createSlice({
     retried(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => retryEntry(s, action.payload))
     },
+    /** Save mine anyway: the outdated change goes out again against the version just read, with a new key. */
+    resent(state, action: PayloadAction<{ clientId: string; version: string | null; idempotencyKey: string }>) {
+      const { clientId, version, idempotencyKey } = action.payload
+      return applyRule(state, (s) => resendEntry(s, clientId, version, idempotencyKey))
+    },
     discarded(state, action: PayloadAction<string>) {
       const next = applyRule(state, (s) => discardEntry(s, action.payload))
-      return next.editRequest === action.payload ? { ...next, editRequest: null } : next
+      return {
+        ...next,
+        ...(next.editRequest === action.payload ? { editRequest: null } : {}),
+        ...(next.latestRequest?.clientId === action.payload ? { latestRequest: null } : {}),
+      }
     },
     drained(state) {
       return applyRule(state, (s) => drainOutbox(s)?.state ?? s)
@@ -90,6 +114,16 @@ const outboxSlice = createSlice({
       state.entries = state.entries.filter((e) => e.clientId !== action.payload)
       if (state.editRequest === action.payload) state.editRequest = null
     },
+    latestRequested(state, action: PayloadAction<OutboxLatestRequest>) {
+      // Discarded, or superseded by a newer save, while the row was being read: there is nothing to open.
+      const entry = state.entries.find((e) => e.clientId === action.payload.clientId)
+      if (entry?.error?.stale) state.latestRequest = action.payload
+    },
+    latestHandled(state, action: PayloadAction<string>) {
+      // The row is open as it is now: the outdated change is dropped.
+      state.entries = state.entries.filter((e) => e.clientId !== action.payload)
+      if (state.latestRequest?.clientId === action.payload) state.latestRequest = null
+    },
     /** Sign-out: nothing of one user's queue stays in memory for the next. */
     reset() {
       return initialState
@@ -109,6 +143,14 @@ export function serverIdOf(data: unknown): number | undefined {
   return undefined
 }
 
+/** The version a save's response gives its row: a transaction's, a repeated request's stored outcome's or a repeat's. */
+export function versionOf(data: unknown): string | null | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  const record = data as { updated_at?: unknown; transaction?: { updated_at?: unknown } | null }
+  const version = record.transaction ? record.transaction.updated_at : record.updated_at
+  return typeof version === 'string' || version === null ? version : undefined
+}
+
 /** A new client id and idempotency key (a UUID, as the API requires). */
 export function newOutboxId(): string {
   return crypto.randomUUID()
@@ -124,9 +166,11 @@ export const outboxListener = createListenerMiddleware()
 outboxListener.startListening({
   predicate: (_action, current) => nextToSend((current as OutboxRoot).outbox) !== null,
   effect: async (_action, api) => {
-    const entry = nextToSend((api.getState() as OutboxRoot).outbox)
-    if (!entry) return
-    api.dispatch(outboxActions.sending(entry.clientId))
+    const next = nextToSend((api.getState() as OutboxRoot).outbox)
+    if (!next) return
+    api.dispatch(outboxActions.sending(next.clientId))
+    // Read again: the first send settles the version the request names.
+    const entry = (api.getState() as OutboxRoot).outbox.entries.find((e) => e.clientId === next.clientId) ?? next
     const request = api.dispatch(
       accountingApi.endpoints.outboxSend.initiate({
         ...entry.request,
@@ -149,8 +193,16 @@ outboxListener.startListening({
       )
       return
     }
-    const serverId = serverIdOf('data' in result ? result.data : undefined)
-    api.dispatch(outboxActions.succeeded({ clientId: entry.clientId, ...(serverId !== undefined ? { serverId } : {}) }))
+    const data = 'data' in result ? result.data : undefined
+    const serverId = serverIdOf(data)
+    const version = versionOf(data)
+    api.dispatch(
+      outboxActions.succeeded({
+        clientId: entry.clientId,
+        ...(serverId !== undefined ? { serverId } : {}),
+        ...(version !== undefined ? { version } : {}),
+      }),
+    )
   },
 })
 

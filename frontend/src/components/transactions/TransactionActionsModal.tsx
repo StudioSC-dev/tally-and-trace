@@ -40,6 +40,8 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     setReceiptUploaded,
     receiptInputKey,
     actionError,
+    actionOutdated,
+    actionLoadingLatest,
     postingFormState,
     setPostingFormState,
     postingFormHint,
@@ -51,6 +53,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     handleViewReceipt,
     handleDelete,
     handleRevertPostedFromModal,
+    handleLoadLatestInModal,
     handleInitPostingForm,
     handleSavePostingForm,
     handleCancelPostingForm,
@@ -348,6 +351,16 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
             <p className="text-sm text-danger" role="alert" data-testid="transaction-action-error">
               {actionError}
             </p>
+          )}
+          {actionOutdated && (
+            <Button
+              variant="secondary"
+              onClick={() => void handleLoadLatestInModal(actionTransaction)}
+              disabled={actionLoadingLatest}
+              data-testid="transaction-load-latest"
+            >
+              Load the latest
+            </Button>
           )}
           {!actionTransaction.is_posted && actionPermissions.can_post && postingFormState.visible && (
             <div className="border border-ink p-4 space-y-3">

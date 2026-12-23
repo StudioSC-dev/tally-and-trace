@@ -1,4 +1,4 @@
-import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useUpdateTransactionMutation, useFetchReceiptMutation, useUploadReceiptMutation, useGetTagsQuery } from '../../store/api'
+import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useUpdateTransactionMutation, useFetchReceiptMutation, useUploadReceiptMutation, useGetTagsQuery, accountingApi } from '../../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import type {
@@ -12,9 +12,11 @@ import type {
 import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, localToday, manilaToday, tagOffered, postedCycleHint, postingDateField, postingDay, recordDateError, relativeEntryDay, toTotal, transactionDate, transactionDescription, transferAccountFields, withoutError } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
+import { STALE_COPY, isStaleCopy, latestOwnVersion, withOpenedVersion } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { BudgetEntryInput, FieldErrors, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
+import { readLatestTransaction } from '../../utils/latestRead'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -407,6 +409,13 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<TransactionField>>({})
   // A failed action from the action modal (mark not posted, a status-only post) shows here.
   const [actionError, setActionError] = useState<string | null>(null)
+  // Mark as not posted from an outdated dialog (STU-973): the warning shows with Load the latest, off while it reads.
+  const [actionOutdated, setActionOutdated] = useState(false)
+  const [actionLoadingLatest, setActionLoadingLatest] = useState(false)
+  // Names the action modal's current opening: an answer that lands after it closed changes nothing.
+  const actionOpening = useRef(0)
+  // The row whose Mark as not posted is being saved.
+  const revertInFlight = useRef<number | null>(null)
   const askConfirm = useConfirm()
 
   const [formError, setFormError] = useState<string | null>(null)
@@ -960,6 +969,12 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFormData((prev) => cleanFormForType(prev, nextType, typeFits))
   }
 
+  const clearActionErrors = () => {
+    setActionError(null)
+    setActionOutdated(false)
+    setActionLoadingLatest(false)
+  }
+
   const openActionModal = (transaction: Transaction) => {
     resetPostingFormState()
     releaseReceiptUrl()
@@ -967,7 +982,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setReceiptError(null)
     resetReceiptUpload()
     receiptFor.current = transaction.id
-    setActionError(null)
+    clearActionErrors()
+    actionOpening.current += 1
     setActionTransaction(transaction)
     setIsActionModalOpen(true)
   }
@@ -980,7 +996,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setReceiptError(null)
     resetReceiptUpload()
     receiptFor.current = null
-    setActionError(null)
+    clearActionErrors()
+    actionOpening.current += 1
     resetPostingFormState()
   }
 
@@ -1008,9 +1025,16 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       releaseReceiptUrl()
       setReceipt(null)
       setReceiptError(null)
+      // The upload is a change of the row, and its reply has no version (STU-973): the row is read again, so the
+      // next change from this dialog is not taken for one made from an outdated copy.
+      const latest = await readLatestTransaction(dispatch, transactionId)
+      if (receiptFor.current !== transactionId || generation !== currentSessionGeneration()) return
       setActionTransaction((prev) =>
-        prev && prev.id === transactionId && isOwnerFull(prev) ? { ...prev, receipt_url: result.file_url } : prev,
+        prev && prev.id === transactionId && isOwnerFull(prev)
+          ? 'transaction' in latest ? latest.transaction : { ...prev, receipt_url: result.file_url }
+          : prev,
       )
+      onChangedRef.current()
       setReceiptFile(null)
       setReceiptInputKey((key) => key + 1)
       setReceiptUploaded(true)
@@ -1592,35 +1616,34 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         postingDateTouched,
         ...(openerAccountId !== undefined ? { openerAccountId } : {}),
       }
-      dispatch(
-        outboxActions.enqueued({
-          clientId,
-          kind,
-          // A plan has its own form: no transaction row, View or Undo, and Edit reopens this dialog.
-          form: planBody ? INSTALLMENT_PLAN_FORM : saveForm,
-          draft,
-          ...(editingRow ? { targetId: editingRow.id } : {}),
-          label: planBody ? `Saving the installment plan for ${figure} on ${accountName}…` : `Saving ${figure} to ${accountName}…`,
-          description,
-          request,
-          // Every POST here is an idempotent create (PERF-9); the PUT is idempotent by body.
-          ...(request.method === 'POST' ? { idempotencyKey: clientId } : {}),
-          tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
-          ...(editingRow || planBody
-            ? {}
-            : {
-                display: {
-                  date: formData.transaction_date,
-                  description,
-                  amount: figure,
-                  account: accountName,
-                  transactionType: formData.transaction_type,
-                },
-              }),
-          viewable: !planBody,
-          undoable: kind === 'create' && !planBody,
-        }),
-      )
+      const queued: NewOutboxEntry = {
+        clientId,
+        kind,
+        // A plan has its own form: no transaction row, View or Undo, and Edit reopens this dialog.
+        form: planBody ? INSTALLMENT_PLAN_FORM : saveForm,
+        draft,
+        ...(editingRow ? { targetId: editingRow.id } : {}),
+        label: planBody ? `Saving the installment plan for ${figure} on ${accountName}…` : `Saving ${figure} to ${accountName}…`,
+        description,
+        request,
+        // Every POST here is an idempotent create (PERF-9); an edit gets its key with its version.
+        ...(request.method === 'POST' ? { idempotencyKey: clientId } : {}),
+        tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
+        ...(editingRow || planBody
+          ? {}
+          : {
+              display: {
+                date: formData.transaction_date,
+                description,
+                amount: figure,
+                account: accountName,
+                transactionType: formData.transaction_type,
+              },
+            }),
+        viewable: !planBody,
+        undoable: kind === 'create' && !planBody,
+      }
+      dispatch(outboxActions.enqueued(editingRow ? withOpenedVersion(queued, editingRow) : queued))
       // Recorded as recent picks once the save succeeds (the effect on completions below).
       // The source account ends up newest, then the destination.
       recentsOnSave.current.set(clientId, {
@@ -1820,7 +1843,17 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       closeActionModal()
     }
     // In the background (STU-605): the row is dimmed until the delete settles.
-    dispatch(outboxActions.enqueued(transactionDelete(transaction.id, description?.trim() || 'Untitled transaction')))
+    dispatch(
+      outboxActions.enqueued(
+        withOpenedVersion(
+          {
+            ...transactionDelete(transaction.id, description?.trim() || 'Untitled transaction'),
+            ...(openerAccountId !== undefined ? { openerAccountId } : {}),
+          },
+          transaction,
+        ),
+      ),
+    )
   }
 
   // Posting a row (the action modal's form, and the Due card's Post, which opens it) goes
@@ -1828,18 +1861,24 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const queuePost = (transaction: Transaction, data: Record<string, unknown>) => {
     const description = transactionDescription(transaction)?.trim() || 'Untitled transaction'
     dispatch(
-      outboxActions.enqueued({
-        clientId: newOutboxId(),
-        kind: 'due-action',
-        targetId: transaction.id,
-        form: 'transaction',
-        draft: null,
-        label: `Posting "${description}"…`,
-        description,
-        request: { method: 'PUT', url: `transactions/${transaction.id}`, body: data },
-        tags: TRANSACTION_TAGS,
-        viewable: true,
-      }),
+      outboxActions.enqueued(
+        withOpenedVersion(
+          {
+            clientId: newOutboxId(),
+            kind: 'due-action',
+            targetId: transaction.id,
+            form: 'transaction',
+            draft: null,
+            label: `Posting "${description}"…`,
+            description,
+            request: { method: 'PUT', url: `transactions/${transaction.id}`, body: data },
+            tags: TRANSACTION_TAGS,
+            viewable: true,
+            ...(openerAccountId !== undefined ? { openerAccountId } : {}),
+          },
+          transaction,
+        ),
+      ),
     )
     closeActionModal()
   }
@@ -1887,7 +1926,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   }
 
   const handleRevertPostedFromModal = async (transaction: Transaction) => {
-    if (isLimited(transaction)) {
+    // A second press while one is being saved would be refused as made from an outdated copy.
+    if (isLimited(transaction) || revertInFlight.current === transaction.id) {
       return
     }
     const account = accounts.find((item) => item.id === transaction.account_id)
@@ -1909,17 +1949,59 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
           currency: accountCurrency,
           exchange_rate: undefined,
         }
-    setActionError(null)
+    // Sent straight away, with no key: the version is the dialog's, or the one an own save took it to since.
+    const version = latestOwnVersion(outbox, 'transaction', transaction.id, transaction.updated_at)
+    if (version !== undefined) payload.expected_updated_at = version
+    clearActionErrors()
+    const opening = actionOpening.current
+    revertInFlight.current = transaction.id
     let updatedTransaction: Transaction
     try {
       updatedTransaction = await updateTransaction({ id: transaction.id, data: payload }).unwrap()
     } catch (error) {
+      revertInFlight.current = null
+      if (isStaleCopy(error)) {
+        if (actionOpening.current !== opening) return
+        setActionOutdated(true)
+        setActionError(STALE_COPY)
+        return
+      }
       console.error('Error reverting transaction:', error)
       setActionError(apiErrorMessage(error) || 'Could not mark the transaction as not posted. Please try again.')
       return
     }
+    revertInFlight.current = null
+    if (version !== undefined && updatedTransaction.updated_at !== undefined) {
+      dispatch(
+        outboxActions.versionStepped({ form: 'transaction', targetId: transaction.id, from: version, to: updatedTransaction.updated_at }),
+      )
+    }
     setActionTransaction(updatedTransaction)
     resetPostingFormState()
+    onChangedRef.current()
+  }
+
+  // The outdated dialog's Load the latest: the row as it is now, in the same dialog. A failed read is said there, and
+  // Load the latest stays.
+  const handleLoadLatestInModal = async (transaction: Transaction) => {
+    const opening = actionOpening.current
+    setActionLoadingLatest(true)
+    const latest = await readLatestTransaction(dispatch, transaction.id)
+    if (actionOpening.current !== opening) return
+    setActionLoadingLatest(false)
+    if ('error' in latest) {
+      setActionError(latest.error)
+      return
+    }
+    clearActionErrors()
+    setActionTransaction(latest.transaction)
+    resetPostingFormState()
+    refreshOutdatedLists()
+  }
+
+  // What is listed behind an outdated copy is outdated too: read again, as after Mark as not posted.
+  const refreshOutdatedLists = () => {
+    dispatch(accountingApi.util.invalidateTags(TRANSACTION_TAGS as Parameters<typeof accountingApi.util.invalidateTags>[0]))
     onChangedRef.current()
   }
 
@@ -2078,6 +2160,21 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
   }
 
+  // The toast's Load the latest (STU-973): the row just read opens here, on the page the outdated change was made on,
+  // and that change is dropped.
+  const latestRequest = useSelector((state: RootState) => state.outbox.latestRequest)
+  useEffect(() => {
+    if (latestRequest === null || (latestRequest.accountId ?? undefined) !== openerAccountId) return
+    if (!formShown || isAccountsLoading || isCategoriesLoading) return
+    dispatch(outboxActions.latestHandled(latestRequest.clientId))
+    resetForm()
+    setIsCreateModalOpen(false)
+    closeActionModal()
+    openTransaction(latestRequest.transaction)
+    refreshOutdatedLists()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the openers are read as they are
+  }, [latestRequest, isAccountsLoading, isCategoriesLoading, dispatch, openerAccountId, formShown])
+
   const actionModalMeta = useMemo(() => {
     if (!actionTransaction) {
       return null
@@ -2195,6 +2292,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     fieldErrors,
     setFieldErrors,
     actionError,
+    actionOutdated,
+    actionLoadingLatest,
     formError,
     repeatErrors,
     repeatError,
@@ -2263,6 +2362,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     handleEdit,
     handleDelete,
     handleRevertPostedFromModal,
+    handleLoadLatestInModal,
     handleInitPostingForm,
     handleSavePostingForm,
     handleCancelPostingForm,

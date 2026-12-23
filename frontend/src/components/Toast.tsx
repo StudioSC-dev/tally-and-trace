@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import type { OutboxCompletion, OutboxEntry } from '@tally-trace/shared'
+import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/shared'
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
-import { outboxActions } from '../store/outbox'
-import { OUTBOX_FORMS } from '../store/outboxForms'
+import { newOutboxId, outboxActions } from '../store/outbox'
+import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId } from '../store/outboxForms'
+import type { OutboxEditTarget } from '../store/outboxForms'
+import { readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
@@ -16,7 +18,8 @@ import { Icon } from './Icon'
 //   to hold it; it stays until dismissed, and a newer one replaces it.
 // - The save outbox (STU-605): one toast per background save, turning in place from pending
 //   (spinner) to "Saved" (gone after 4 s, with View and Undo) or to a failure that stays until
-//   acted on (Retry, Edit, Discard).
+//   acted on (Retry, Edit, Discard). A change made from an outdated copy (STU-973) offers Load the
+//   latest and Save mine anyway in place of Retry and Edit.
 // Newest at the bottom; at most four are shown, the rest behind "+N more". It lives in Layout,
 // so it outlasts a move between pages. Its mobile bottom offset is the tab bar clearance (6rem)
 // plus the device safe-area inset, since BottomNav pads itself by that inset.
@@ -37,6 +40,7 @@ interface Action {
   label: string
   testId: string
   onClick: () => void
+  disabled?: boolean
 }
 
 interface Item {
@@ -44,6 +48,8 @@ interface Item {
   seq: number
   variant: Variant
   message: string
+  /** Why the last try at one of its actions did nothing. */
+  note?: string | undefined
   actions: Action[]
   onDismiss: (() => void) | null
   clientId?: string
@@ -62,7 +68,7 @@ const verb = (kind: OutboxEntry['kind']) => (kind === 'delete' ? 'delete' : 'sav
 
 function failureMessage(entry: OutboxEntry): string {
   const error = entry.error
-  if (error?.notConfirmed || error?.superseded) return `"${entry.description}": ${error.message}`
+  if (error?.notConfirmed || error?.superseded || error?.stale) return `"${entry.description}": ${error.message}`
   return `Couldn't ${verb(entry.kind)} "${entry.description}": ${error?.message ?? 'Something went wrong.'}`
 }
 
@@ -96,6 +102,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // "Saved" toasts already timed out or dismissed.
   const [hiddenSaved, setHiddenSaved] = useState<ReadonlySet<string>>(new Set())
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // Outdated changes whose row is being read again, and why the last read of each did nothing (STU-973).
+  const [readingLatest, setReadingLatest] = useState<ReadonlySet<string>>(new Set())
+  const [latestNotes, setLatestNotes] = useState<ReadonlyMap<string, string>>(new Map())
 
   const show = useCallback((message: string) => {
     nextSeq.current += 1
@@ -155,6 +164,48 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return { to, state: { keepScroll: true }, search: { ...router.state.location.search, view: undefined } as never }
   }
 
+  // Opens the page a form is on: an account's page, or the form's own.
+  const goToForm = (path: string, target: OutboxEditTarget | null) => {
+    if (target === null) {
+      void navigate(toForm(path))
+    } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
+      // Already on that account page (on any page of its list): the form opens over it as it is.
+      void navigate({ to: target.to, params: target.params })
+    }
+  }
+
+  // Reads the row an outdated change is about, then hands it on; a failed read is said in the toast, which stays.
+  const withLatest = async (entry: OutboxEntry, use: (transaction: Transaction) => string | null) => {
+    const { clientId, targetId } = entry
+    if (targetId === undefined || readingLatest.has(clientId)) return
+    const note = (text: string | null) =>
+      setLatestNotes((prev) => {
+        const next = new Map(prev)
+        if (text === null) next.delete(clientId)
+        else next.set(clientId, text)
+        return next
+      })
+    note(null)
+    setReadingLatest((prev) => new Set([...prev, clientId]))
+    const read = await readLatestTransaction(dispatch, targetId)
+    setReadingLatest((prev) => new Set([...prev].filter((id) => id !== clientId)))
+    note('error' in read ? read.error : use(read.transaction))
+  }
+  const loadLatest = (entry: OutboxEntry, path: string) =>
+    withLatest(entry, (transaction) => {
+      const accountId = entryOpenerAccountId(entry)
+      dispatch(outboxActions.latestRequested({ clientId: entry.clientId, accountId, transaction }))
+      goToForm(path, accountId === null ? null : accountTarget(accountId))
+      return null
+    })
+  const saveAnyway = (entry: OutboxEntry) =>
+    withLatest(entry, (transaction) => {
+      // Left out only of a row the reader may no longer change.
+      if (transaction.updated_at === undefined) return 'You can no longer change this entry.'
+      dispatch(outboxActions.resent({ clientId: entry.clientId, version: transaction.updated_at, idempotencyKey: newOutboxId() }))
+      return null
+    })
+
   const items: Item[] = []
   if (info) {
     items.push({
@@ -169,25 +220,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   for (const entry of entries) {
     const handlers = OUTBOX_FORMS[entry.form]
     const failed = entry.status === 'failed'
+    const stale = failed && entry.error?.stale === true
     const actions: Action[] = []
+    if (stale) {
+      const disabled = readingLatest.has(entry.clientId)
+      if (handlers) {
+        actions.push({ label: 'Load the latest', testId: 'save-toast-load-latest', disabled, onClick: () => void loadLatest(entry, handlers.path) })
+      }
+      actions.push({
+        label: entry.kind === 'delete' ? 'Delete anyway' : 'Save mine anyway',
+        testId: 'save-toast-save-anyway',
+        disabled,
+        onClick: () => void saveAnyway(entry),
+      })
+    }
     if (failed && entry.error?.retryable) {
       actions.push({ label: 'Retry', testId: 'save-toast-retry', onClick: () => dispatch(outboxActions.retried(entry.clientId)) })
     }
     // Edit only for a refusal: after an unknown outcome the save may have landed, so the safe
     // choices are Retry (same key) and Discard.
-    if (failed && entry.error && !entry.error.retryable && handlers && entry.draft !== null) {
+    if (failed && !stale && entry.error && !entry.error.retryable && handlers && entry.draft !== null) {
       actions.push({
         label: 'Edit',
         testId: 'save-toast-edit',
         onClick: () => {
           dispatch(outboxActions.editRequested(entry.clientId))
-          const target = handlers.editTarget?.(entry.draft) ?? null
-          if (target === null) {
-            void navigate(toForm(handlers.path))
-          } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
-            // Already on that account page (on any page of its list): the form reopens over it as it is.
-            void navigate({ to: target.to, params: target.params })
-          }
+          goToForm(handlers.path, handlers.editTarget?.(entry.draft) ?? null)
         },
       })
     }
@@ -199,6 +257,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       seq: seqOf(entry.clientId),
       variant: failed ? 'error' : 'pending',
       message: failed ? failureMessage(entry) : entry.label,
+      note: stale ? latestNotes.get(entry.clientId) : undefined,
       actions,
       onDismiss: null,
       clientId: entry.clientId,
@@ -305,6 +364,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     </button>
                   )}
                 </div>
+                {item.note !== undefined && (
+                  <p className="text-sm text-danger" data-testid="save-toast-note">
+                    {item.note}
+                  </p>
+                )}
                 {item.actions.length > 0 && (
                   <div className="flex flex-wrap justify-end gap-2">
                     {item.actions.map((action) => (
@@ -312,6 +376,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                         variant="secondary"
                         key={action.testId}
                         onClick={action.onClick}
+                        disabled={action.disabled}
                         className="!px-2.5 !py-1 text-xs"
                         data-testid={action.testId}
                       >

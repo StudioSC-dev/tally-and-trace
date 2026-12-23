@@ -1,0 +1,814 @@
+// STU-973: a change of an existing transaction names the version (`updated_at`) of the copy it was made from. When the
+// row has changed since, the server writes nothing and the app warns: Load the latest, or Save mine anyway (Delete
+// anyway). Mark as not posted is sent straight from its dialog, so its warning shows there. The API is faked in the
+// browser with the shared household fixture plus a small server that keeps each row's version, refuses a stale one with
+// the API's 409, and answers a repeated keyed change with its stored outcome; there is no backend.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
+import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, RecordPermissions, Transaction } from '@tally-trace/shared'
+import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
+import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
+import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
+
+const PAYROLL = 11
+const ID = 98973
+const NAME = 'Weekly groceries'
+const WARNING = 'This entry changed after you opened it.'
+const UNAVAILABLE = 'This entry is no longer available.'
+const READ_FAILED = "Couldn't load the latest version: The server is busy"
+const ALREADY_LINKED = 'This transaction already belongs to a recurring entry'
+
+const EDITABLE: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: true, can_tag: true }
+/** The account owner resolving someone else's record: may post, revert or delete it, not edit it. */
+const RESOLVER: RecordPermissions = { can_edit: false, can_delete: true, can_post: true, can_revert: true, can_tag: false }
+
+/** Versions as the API writes them, with microseconds and an offset, so one that is re-read as a time would differ. */
+const version = (n: number): string => `2026-03-12T09:${String(n).padStart(2, '0')}:07.120450+08:00`
+
+const row = (extra: Partial<FullTransaction> = {}): FullTransaction => ({
+  view: 'full',
+  id: ID,
+  account_id: PAYROLL,
+  amount: 845.5,
+  transfer_fee: 0,
+  currency: 'PHP',
+  description: NAME,
+  transaction_type: 'debit',
+  transaction_date: `${HOUSEHOLD_TODAY}T00:00:00`,
+  posting_date: `${HOUSEHOLD_TODAY}T00:00:00`,
+  is_posted: true,
+  is_reconciled: false,
+  is_recurring: false,
+  tags: [],
+  created_at: `${HOUSEHOLD_TODAY}T08:00:00`,
+  updated_at: version(0),
+  permissions: EDITABLE,
+  created_by: 'Mara S.',
+  ...extra,
+})
+const pending = (extra: Partial<FullTransaction> = {}): FullTransaction => row({ is_posted: false, posting_date: undefined, ...extra })
+
+/** A change the page sent, as it was sent. */
+interface Sent {
+  method: string
+  /** The path and query, undecoded. */
+  address: string
+  body: string | null
+  key: string | null
+  status: number
+}
+
+interface Server {
+  row: (id?: number) => Transaction | undefined
+  /** Every PUT, DELETE and repeat of a transaction, in order. */
+  sent: Sent[]
+  /** How many of them were written. */
+  writes: () => number
+  /** Another device saves the row. */
+  changeElsewhere: (patch?: Partial<FullTransaction>, id?: number) => void
+  deleteElsewhere: () => void
+  /** The next change is saved, and its reply never arrives. */
+  loseNextReply: () => void
+  /** The next change gets this answer, and nothing is written. */
+  refuseNext: (status: number, detail: string) => void
+  /** The stored keys expire. */
+  forgetKeys: () => void
+  /** The transaction list keeps answering with the rows as they are now. */
+  freezeList: () => void
+  /** Reads of one row get a 500 until set back. */
+  failReads: (on: boolean) => void
+  /** Runs after each read of one row, before anything else reaches the server. */
+  afterRead: (run: (() => void) | null) => void
+  /** Links the row to a recurring entry without a new version. */
+  link: () => void
+}
+
+const json = (route: Route, status: number, body: unknown): Promise<void> =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+
+async function startServer(page: Page, rows: Transaction[], due: Transaction[] = []): Promise<Server> {
+  const data = {
+    ...household,
+    transactions: rows,
+    due: { ...household.due, unposted: { ...household.due.unposted, items: due, total: due.length } },
+  }
+  await mockHousehold(page, data)
+  let stored = structuredClone(rows)
+  let listed: Transaction[] | null = null
+  let versions = 0
+  let writes = 0
+  let lose = false
+  let refusal: { status: number; detail: string } | null = null
+  let readsFail = false
+  let onRead: (() => void) | null = null
+  const linked = new Set<number>()
+  const keys = new Map<string, { request: string; status: number; reply: unknown }>()
+  const sent: Sent[] = []
+  const save = (id: number, patch: object): Transaction => {
+    versions += 1
+    writes += 1
+    stored = stored.map((t) => (t.id === id ? ({ ...t, ...patch, updated_at: version(versions) } as Transaction) : t))
+    return stored.find((t) => t.id === id) as Transaction
+  }
+  await addRoutes(page, [
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => transactionsFor({ ...data, transactions: listed ?? stored }, q)),
+    ...household.accounts.map((a) => apiRoute<Account>('GET', `/accounts/${a.id}`, a)),
+  ])
+  await page.route(/\/api\/v1\/transactions\/\d+(\/repeat|\/upload-receipt)?(\?.*)?$/, async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const [, idText, action] = /\/transactions\/(\d+)(\/[a-z-]+)?$/.exec(url.pathname) ?? []
+    const id = Number(idText)
+    const method = request.method()
+    const current = stored.find((t) => t.id === id)
+    if (method === 'GET') {
+      if (readsFail) return json(route, 500, { detail: 'The server is busy' })
+      await (current ? json(route, 200, current) : json(route, 404, { detail: 'Transaction not found' }))
+      onRead?.()
+      return
+    }
+    if (action === '/upload-receipt') {
+      // As the API: the row gets a new version, which the reply does not name.
+      save(id, { receipt_url: `/api/v1/transactions/${id}/receipt` })
+      return json(route, 200, { message: 'Receipt uploaded successfully', file_url: `/api/v1/transactions/${id}/receipt` })
+    }
+    const key = request.headers()['idempotency-key'] ?? null
+    const entry: Sent = { method, address: `${url.pathname.replace('/api/v1', '')}${url.search}`, body: request.postData(), key, status: 0 }
+    sent.push(entry)
+    const answer = (status: number, body: unknown): Promise<void> => {
+      entry.status = status
+      return json(route, status, body)
+    }
+    // The key first, as the API's dependency: a repeat gets its stored answer, anything else under the key is a 422.
+    const asSent = `${method} ${entry.address} ${entry.body ?? ''}`
+    const kept = key === null ? undefined : keys.get(key)
+    if (kept) return kept.request === asSent ? answer(kept.status, kept.reply) : answer(422, { detail: 'This Idempotency-Key was already used for a different request' })
+    const body = JSON.parse(entry.body ?? '{}') as Record<string, unknown>
+    const edits = action === '/repeat' ? (body.transaction as Record<string, unknown>) : body
+    const inAddress = url.searchParams.get('expected_updated_at')
+    const expected = method === 'DELETE' ? (inAddress === 'null' ? null : inAddress ?? undefined) : (edits.expected_updated_at as string | null | undefined)
+    if (key !== null && expected === undefined && action !== '/repeat') {
+      return answer(422, { detail: 'An Idempotency-Key on an edit or delete needs expected_updated_at' })
+    }
+    if (refusal) {
+      const { status, detail } = refusal
+      refusal = null
+      return answer(status, { detail })
+    }
+    if (!current) return answer(404, { detail: 'Transaction not found' })
+    if (expected !== undefined && expected !== (current.updated_at ?? null)) {
+      return answer(409, { detail: { code: 'stale_copy', message: 'This transaction changed since you opened it; reload it and try again' } })
+    }
+    if (action === '/repeat' && linked.has(id)) return answer(409, { detail: ALREADY_LINKED })
+    let status = 200
+    let reply: unknown
+    let outcome: unknown
+    if (method === 'DELETE') {
+      writes += 1
+      stored = stored.filter((t) => t.id !== id)
+      reply = { message: 'Transaction deleted successfully' }
+      outcome = { outcome: 'deleted', id, updated_at: current.updated_at ?? null }
+    } else {
+      const patch = { ...edits }
+      delete patch.expected_updated_at
+      const saved = save(id, action === '/repeat' ? { ...patch, budget_entry_id: 7001 } : patch)
+      if (action === '/repeat') {
+        status = 201
+        reply = { transaction: saved, entry: { ...household.entries[0], id: 7001 } }
+        outcome = reply
+      } else {
+        reply = saved
+        outcome = { outcome: 'saved', id, updated_at: saved.updated_at }
+      }
+    }
+    if (key !== null) keys.set(key, { request: asSent, status, reply: outcome })
+    if (lose) {
+      lose = false
+      return route.abort('connectionreset')
+    }
+    return answer(status, reply)
+  })
+  return {
+    row: (id = ID) => stored.find((t) => t.id === id),
+    sent,
+    writes: () => writes,
+    changeElsewhere: (patch = { amount: 700 }, id = ID) => {
+      save(id, patch)
+      writes -= 1
+    },
+    deleteElsewhere: () => {
+      stored = stored.filter((t) => t.id !== ID)
+    },
+    loseNextReply: () => {
+      lose = true
+    },
+    refuseNext: (status, detail) => {
+      refusal = { status, detail }
+    },
+    forgetKeys: () => keys.clear(),
+    freezeList: () => {
+      listed = structuredClone(stored)
+    },
+    failReads: (on) => {
+      readsFail = on
+    },
+    afterRead: (run) => {
+      onRead = run
+    },
+    link: () => {
+      linked.add(ID)
+    },
+  }
+}
+
+// ─── The page ───────────────────────────────────────────────────────────────
+
+async function openTransactions(page: Page): Promise<void> {
+  await page.goto('/transactions')
+  await expect(page.locator(`article[data-transaction-id="${ID}"]`)).toBeVisible({ timeout: 15_000 })
+}
+
+const listRow = (page: Page): Locator => page.locator(`article[data-transaction-id="${ID}"]`)
+const editForm = (page: Page): Locator =>
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const toast = (page: Page): Locator => page.getByTestId('save-toast')
+const failedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="failed"]')
+const savedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="saved"]')
+const toastButtons = (page: Page): Locator => failedToast(page).getByRole('button')
+const press = (page: Page, name: string): Promise<void> => failedToast(page).getByRole('button', { name, exact: true }).click()
+const amountOf = (t: Transaction | undefined): number | undefined => t?.amount
+
+async function openActions(page: Page): Promise<void> {
+  await listRow(page).getByRole('button', { name: NAME, exact: true }).click()
+  await expect(actionModal(page)).toHaveCount(1)
+}
+
+async function openForm(page: Page): Promise<void> {
+  await openActions(page)
+  await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+  await expect(editForm(page)).toHaveCount(1)
+}
+
+async function saveForm(page: Page): Promise<void> {
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+}
+
+async function edit(page: Page, amount = '1000'): Promise<void> {
+  await openForm(page)
+  await editForm(page).locator('#transaction-amount').fill(amount)
+  await saveForm(page)
+}
+
+async function post(page: Page): Promise<void> {
+  await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await actionModal(page).locator('input[placeholder="0.00"]').first().fill('1000')
+  await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(actionModal(page)).toHaveCount(0)
+}
+
+async function remove(page: Page): Promise<void> {
+  await openActions(page)
+  await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
+  await expect(actionModal(page)).toHaveCount(0)
+}
+
+async function makeRepeat(page: Page): Promise<void> {
+  await openForm(page)
+  await editForm(page).locator('#transaction-amount').fill('1000')
+  await editForm(page).getByTestId('repeat-toggle').check()
+  await saveForm(page)
+}
+
+const revert = (page: Page): Promise<void> => actionModal(page).getByRole('button', { name: 'Mark as not posted' }).click()
+
+/** The version a sent change names, from the bytes that were sent. */
+function versionSent(sent: Sent): unknown {
+  if (sent.method === 'DELETE') {
+    const text = /\?expected_updated_at=([^&]*)$/.exec(sent.address)?.[1]
+    return text === undefined ? undefined : decodeURIComponent(text)
+  }
+  const body = JSON.parse(sent.body ?? '{}') as { expected_updated_at?: unknown; transaction?: { expected_updated_at?: unknown } }
+  return sent.address.endsWith('/repeat') ? body.transaction?.expected_updated_at : body.expected_updated_at
+}
+
+/** A sent change's body without its version: what the user asked for. */
+function valuesSent(sent: Sent): unknown {
+  const body = JSON.parse(sent.body ?? 'null') as Record<string, unknown> | null
+  if (body === null) return null
+  const strip = (value: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(value).filter(([field]) => field !== 'expected_updated_at'))
+  return body.transaction ? { ...body, transaction: strip(body.transaction as Record<string, unknown>) } : strip(body)
+}
+
+interface Kind {
+  start: () => FullTransaction
+  act: (page: Page) => Promise<void>
+  anyway: string
+}
+const KINDS: Record<'edit' | 'post' | 'delete' | 'make-repeating', Kind> = {
+  edit: { start: () => row(), act: (page) => edit(page), anyway: 'Save mine anyway' },
+  post: {
+    start: () => pending(),
+    act: async (page) => {
+      await openActions(page)
+      await post(page)
+    },
+    anyway: 'Save mine anyway',
+  },
+  delete: { start: () => row(), act: remove, anyway: 'Delete anyway' },
+  'make-repeating': { start: () => row(), act: makeRepeat, anyway: 'Save mine anyway' },
+}
+type KindName = keyof typeof KINDS
+
+/** Opens Transactions, and makes the change after another device saved the row: the warning shows. */
+async function makeStale(page: Page, kind: KindName, patch: Partial<FullTransaction> = { amount: 700 }): Promise<Server> {
+  const { start, act } = KINDS[kind]
+  const server = await startServer(page, [start()])
+  await openTransactions(page)
+  server.changeElsewhere(patch)
+  await act(page)
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(server.sent).toHaveLength(1)
+  expect(versionSent(server.sent[0])).toBe(version(0))
+  return server
+}
+
+// ─── AC1 ────────────────────────────────────────────────────────────────────
+
+test('each change sends the version it opened', async ({ page }) => {
+  for (const opened of [version(0), null]) {
+    for (const kind of Object.keys(KINDS) as KindName[]) {
+      const server = await startServer(page, [{ ...KINDS[kind].start(), updated_at: opened }])
+      await openTransactions(page)
+      await KINDS[kind].act(page)
+      await expect(savedToast(page)).toBeVisible()
+      expect(server.sent, kind).toHaveLength(1)
+      expect(versionSent(server.sent[0]), kind).toBe(opened === null && kind === 'delete' ? 'null' : opened)
+      expect(server.sent[0].key, kind).toMatch(/^[0-9a-f-]{36}$/)
+      expect(server.writes(), kind).toBe(1)
+    }
+    // Mark as not posted goes straight from the dialog, with no key.
+    const server = await startServer(page, [row({ updated_at: opened })])
+    await openTransactions(page)
+    await openActions(page)
+    await revert(page)
+    await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+    expect(server.sent).toHaveLength(1)
+    expect(versionSent(server.sent[0])).toBe(opened)
+    expect(server.sent[0].key).toBeNull()
+  }
+  // The "+" of the offset is encoded: unencoded, the server would read a space.
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await remove(page)
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent[0].address).toBe(`/transactions/${ID}?expected_updated_at=2026-03-12T09%3A00%3A07.120450%2B08%3A00`)
+})
+
+test('a due post and a limited delete send the version they opened', async ({ page }) => {
+  const limited: LimitedTransaction = {
+    view: 'limited', id: ID + 1, permissions: RESOLVER, created_by: 'Jo T.', date: `${HOUSEHOLD_TODAY}T00:00:00`, display_description: 'Shared taxi',
+    amount: 210, transfer_fee: null, currency: 'PHP', transaction_type: 'debit', is_posted: true, category_name: null,
+    account: null, counterpart: null, tags: [], updated_at: version(0),
+  }
+  const server = await startServer(page, [pending(), limited], [pending()])
+  await openTransactions(page)
+  await expandDue(page)
+  await page.getByTestId('due-tab-not-posted').click()
+  await page.getByTestId('due-panel-not-posted').getByTestId('due-row').filter({ hasText: NAME }).getByTestId('due-mark-posted').click()
+  await expect(actionModal(page)).toHaveCount(1)
+  await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(savedToast(page)).toBeVisible()
+  expect(versionSent(server.sent[0])).toBe(version(0))
+  expect(server.sent[0].key).not.toBeNull()
+
+  await page.locator(`article[data-transaction-id="${limited.id}"]`).getByRole('button', { name: 'Shared taxi', exact: true }).click()
+  await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
+  await expect.poll(() => server.sent.length).toBe(2)
+  expect(versionSent(server.sent[1])).toBe(version(0))
+  await expect.poll(() => server.row(limited.id)).toBeUndefined()
+})
+
+test('retry repeats the same request', async ({ page }) => {
+  for (const kind of Object.keys(KINDS) as KindName[]) {
+    const server = await startServer(page, [KINDS[kind].start()])
+    await openTransactions(page)
+    server.refuseNext(503, 'The server is busy')
+    await KINDS[kind].act(page)
+    await press(page, 'Retry')
+    await expect(savedToast(page)).toBeVisible()
+    expect(server.sent, kind).toHaveLength(2)
+    const [first, second] = server.sent
+    expect(second, kind).toEqual({ ...first, status: second.status })
+    expect(first.key, kind).not.toBeNull()
+    expect(server.writes(), kind).toBe(1)
+  }
+})
+
+// ─── AC2 ────────────────────────────────────────────────────────────────────
+
+for (const kind of Object.keys(KINDS) as KindName[]) {
+  test(`outdated save warns: ${kind}`, async ({ page }) => {
+    const server = await makeStale(page, kind)
+    await expect(failedToast(page).getByTestId('save-toast-message')).toHaveText(`"${NAME}": ${WARNING}`)
+    await expect(toastButtons(page)).toHaveText(['Load the latest', KINDS[kind].anyway, 'Discard'])
+    expect(server.writes()).toBe(0)
+    expect(amountOf(server.row())).toBe(700)
+    await shot(page, `outdated-${kind}`, { fullPage: false })
+  })
+}
+
+/** Moves in-app to Accounts and back, so Transactions reads its list again. */
+async function comeBack(page: Page): Promise<void> {
+  const link = (name: string): Locator => page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+  await link('Accounts').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+  await link('Transactions').click()
+  await expect(listRow(page)).toBeVisible()
+}
+
+test('superseded stale edit keeps its actions', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  await comeBack(page)
+  await expect(listRow(page)).toContainText('700.00')
+  await edit(page, '1200')
+  await expect.poll(() => amountOf(server.row())).toBe(1200)
+  await expect(failedToast(page)).toHaveCount(1)
+  await expect(failedToast(page)).toContainText('A newer change to it was made since. Edit to apply these values again, or Discard.')
+  await expect(toastButtons(page)).toHaveText(['Edit', 'Discard'])
+  await press(page, 'Edit')
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('1000')
+  await expect(editForm(page)).toContainText('This transaction was changed again after this edit.')
+})
+
+test('warning survives a reload', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  await page.reload()
+  await expect(failedToast(page)).toContainText(WARNING, { timeout: 15_000 })
+  await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
+  expect(server.sent).toHaveLength(1)
+  await press(page, 'Save mine anyway')
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent).toHaveLength(2)
+  expect(valuesSent(server.sent[1])).toEqual(valuesSent(server.sent[0]))
+  expect(amountOf(server.row())).toBe(1000)
+})
+
+test('discard clears the change', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  await press(page, 'Discard')
+  await expect(toast(page)).toHaveCount(0)
+  await page.reload()
+  await expect(listRow(page)).toContainText('700.00', { timeout: 15_000 })
+  await expect(toast(page)).toHaveCount(0)
+  expect(server.sent).toHaveLength(1)
+})
+
+// ─── AC3 ────────────────────────────────────────────────────────────────────
+
+test('load the latest', async ({ page }) => {
+  for (const kind of Object.keys(KINDS) as KindName[]) {
+    const server = await makeStale(page, kind, { amount: 700, projected_amount: 700, description: 'Groceries and rice' })
+    await press(page, 'Load the latest')
+    await expect(editForm(page), kind).toHaveCount(1)
+    await expect(editForm(page).locator('input[value="Groceries and rice"]')).toHaveCount(1)
+    await expect(editForm(page).locator(kind === 'post' ? '#transaction-projected-amount' : '#transaction-amount')).toHaveValue('700')
+    await expect(toast(page), 'the change is dropped').toHaveCount(0)
+    expect(server.sent, kind).toHaveLength(1)
+    // The list behind it was outdated too.
+    await expect(listRow(page)).toContainText('Groceries and rice')
+    // Saved from here, the change is made from the latest.
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(savedToast(page)).toBeVisible()
+    expect(versionSent(server.sent[1]), kind).toBe(version(1))
+  }
+})
+
+test('load the latest stays on the account page', async ({ page }) => {
+  const server = await startServer(page, [row({ permissions: RESOLVER })])
+  await page.goto(`/accounts/${PAYROLL}`)
+  await page.getByTestId('account-transactions').getByRole('button', { name: NAME, exact: true }).click()
+  server.changeElsewhere({ description: 'Groceries and rice' })
+  await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
+  await expect(failedToast(page)).toContainText(WARNING)
+  await press(page, 'Load the latest')
+  await expect(actionModal(page)).toContainText('Groceries and rice')
+  await expect(toast(page)).toHaveCount(0)
+  expect(new URL(page.url()).pathname).toBe(`/accounts/${PAYROLL}`)
+  await expect(page.getByTestId('account-transactions')).toContainText('Groceries and rice')
+})
+
+// ─── AC4 ────────────────────────────────────────────────────────────────────
+
+/** The resend: the first attempt's values against the version read, under a new key, and nothing left behind. */
+async function expectResent(page: Page, server: Server): Promise<void> {
+  await expect(savedToast(page)).toBeVisible()
+  await expect(failedToast(page)).toHaveCount(0)
+  expect(server.sent).toHaveLength(2)
+  const [first, second] = server.sent
+  expect(versionSent(second)).toBe(version(1))
+  expect(valuesSent(second)).toEqual(valuesSent(first))
+  expect(second.key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(second.key).not.toBe(first.key)
+  expect(server.writes()).toBe(1)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(toast(page)).toHaveCount(0)
+}
+
+for (const kind of ['edit', 'post', 'make-repeating'] as const) {
+  test(`save mine anyway: ${kind}`, async ({ page }) => {
+    const server = await makeStale(page, kind)
+    await press(page, 'Save mine anyway')
+    await expectResent(page, server)
+    expect(amountOf(server.row())).toBe(1000)
+    if (kind === 'post') expect(server.row()?.is_posted).toBe(true)
+    if (kind === 'make-repeating') expect((server.row() as FullTransaction).budget_entry_id).toBe(7001)
+  })
+}
+
+test('delete anyway', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  await press(page, 'Delete anyway')
+  await expectResent(page, server)
+  expect(server.row()).toBeUndefined()
+})
+
+test('changed again', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  server.afterRead(() => server.changeElsewhere({ amount: 650 }))
+  await press(page, 'Save mine anyway')
+  await expect.poll(() => server.sent.length).toBe(2)
+  await expect(failedToast(page)).toHaveCount(1)
+  await expect(toast(page)).toHaveCount(1)
+  await expect(failedToast(page)).toContainText(WARNING)
+  await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
+  expect(server.writes()).toBe(0)
+  server.afterRead(null)
+  await press(page, 'Save mine anyway')
+  await expect(savedToast(page)).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(0), version(1), version(2)])
+  expect(valuesSent(server.sent[2])).toEqual(valuesSent(server.sent[0]))
+  expect(new Set(server.sent.map((s) => s.key)).size).toBe(3)
+  expect(amountOf(server.row())).toBe(1000)
+})
+
+// ─── AC5 ────────────────────────────────────────────────────────────────────
+
+/** Opens the dialog, and reverts after another device saved the row: the warning shows in it. */
+async function makeStaleRevert(page: Page): Promise<Server> {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  server.changeElsewhere()
+  await revert(page)
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(WARNING)
+  return server
+}
+const loadInDialog = (page: Page): Locator => actionModal(page).getByRole('button', { name: 'Load the latest', exact: true })
+
+test('outdated revert', async ({ page }) => {
+  const server = await makeStaleRevert(page)
+  await expect(loadInDialog(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: /anyway/ })).toHaveCount(0)
+  await expect(toast(page)).toHaveCount(0)
+  expect(server.writes()).toBe(0)
+  await shot(page, 'outdated-revert', { fullPage: false })
+  await loadInDialog(page).click()
+  await expect(actionModal(page)).toContainText('₱700.00')
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveCount(0)
+  await expect(loadInDialog(page)).toHaveCount(0)
+  await expect(listRow(page)).toContainText('700.00')
+  await revert(page)
+  await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(0), version(1)])
+  expect(server.row()?.is_posted).toBe(false)
+})
+
+// ─── AC6 ────────────────────────────────────────────────────────────────────
+
+test('two edits in a row', async ({ page }) => {
+  const server = await startServer(page, [row({ updated_at: null })])
+  await openTransactions(page)
+  // Every copy the list opens stays the first one.
+  server.freezeList()
+  await edit(page, '1000')
+  await expect.poll(() => server.writes()).toBe(1)
+  await expect(savedToast(page)).toHaveCount(1)
+  await edit(page, '1100')
+  await expect.poll(() => server.writes()).toBe(2)
+  // Mark as not posted, outside the queue, is one of the user's own changes too.
+  await openActions(page)
+  await revert(page)
+  await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close actions modal' }).click()
+  await remove(page)
+  await expect.poll(() => server.writes()).toBe(4)
+  expect(server.sent.map(versionSent)).toEqual([null, version(1), version(2), version(3)])
+  expect(server.sent.map((s) => s.status)).toEqual([200, 200, 200, 200])
+  await expect(failedToast(page)).toHaveCount(0)
+})
+
+test('a change in between still warns', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  server.freezeList()
+  await edit(page, '1000')
+  await expect.poll(() => server.writes()).toBe(1)
+  server.changeElsewhere({ amount: 700 })
+  await edit(page, '1100')
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(versionSent(server.sent[1])).toBe(version(1))
+  expect(amountOf(server.row())).toBe(700)
+
+  // Saved anyway from the other device's version: the first copy is not the one that save started from.
+  await press(page, 'Save mine anyway')
+  await expect.poll(() => amountOf(server.row())).toBe(1100)
+  await edit(page, '1200')
+  await expect.poll(() => server.sent.length).toBe(4)
+  expect(versionSent(server.sent[3])).toBe(version(1))
+  await expect(failedToast(page)).toContainText(WARNING)
+  expect(amountOf(server.row())).toBe(1100)
+})
+
+test('a receipt upload does not outdate its dialog', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  await actionModal(page).getByTestId('receipt-file').evaluate((input: HTMLInputElement) => {
+    const files = new DataTransfer()
+    files.items.add(new File(['png'], 'slip.png', { type: 'image/png' }))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await actionModal(page).getByTestId('upload-receipt').click()
+  await expect(actionModal(page).getByTestId('receipt-upload-done')).toBeVisible()
+  await revert(page)
+  await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+  expect(server.sent.map(versionSent)).toEqual([version(1)])
+})
+
+test('a double press of revert sends it once', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  await openActions(page)
+  await actionModal(page).getByRole('button', { name: 'Mark as not posted' }).evaluate((button: HTMLElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(actionModal(page).getByRole('button', { name: 'Mark as posted' })).toBeVisible()
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveCount(0)
+  expect(server.sent).toHaveLength(1)
+})
+
+// ─── AC7 ────────────────────────────────────────────────────────────────────
+
+for (const kind of ['edit', 'delete'] as const) {
+  test(`lost reply then retry: ${kind}`, async ({ page }) => {
+    const server = await startServer(page, [KINDS[kind].start()])
+    await openTransactions(page)
+    server.loseNextReply()
+    await KINDS[kind].act(page)
+    await expect(failedToast(page)).toBeVisible()
+    expect(server.writes()).toBe(1)
+    await press(page, 'Retry')
+    await expect(savedToast(page)).toBeVisible()
+    await expect(failedToast(page)).toHaveCount(0)
+    expect(server.sent).toHaveLength(2)
+    expect(server.sent[1].status).toBe(200)
+    expect({ ...server.sent[1], status: 0 }).toEqual(server.sent[0])
+    expect(server.writes()).toBe(1)
+    if (kind === 'edit') {
+      // The outcome names the version saved, so the next change starts from it.
+      await expect(listRow(page)).toContainText('1,000.00')
+      await edit(page, '1100')
+      await expect.poll(() => server.writes()).toBe(2)
+      expect(versionSent(server.sent[2])).toBe(version(1))
+    } else {
+      await expect(listRow(page)).toHaveCount(0)
+    }
+  })
+
+  test(`retry without a stored outcome: ${kind}`, async ({ page }) => {
+    const server = await startServer(page, [KINDS[kind].start()])
+    await openTransactions(page)
+    server.loseNextReply()
+    await KINDS[kind].act(page)
+    await expect(failedToast(page)).toBeVisible()
+    server.forgetKeys()
+    await press(page, 'Retry')
+    await expect.poll(() => server.sent[1]?.status).toBe(kind === 'edit' ? 409 : 404)
+    if (kind === 'edit') {
+      await expect(failedToast(page)).toContainText(WARNING)
+      await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
+    } else {
+      await expect(savedToast(page)).toHaveText(new RegExp(`Deleted "${NAME}"`))
+      await expect(failedToast(page)).toHaveCount(0)
+    }
+    expect(server.writes()).toBe(1)
+  })
+}
+
+// ─── AC8 ────────────────────────────────────────────────────────────────────
+
+/** Each action that reads the row first, and how trying again ends. */
+const READS: { name: string; stale: KindName; action: string; done: (page: Page, server: Server) => Promise<void> }[] = [
+  {
+    name: 'Load the latest',
+    stale: 'edit',
+    action: 'Load the latest',
+    done: async (page) => {
+      await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+      await expect(toast(page)).toHaveCount(0)
+    },
+  },
+  {
+    name: 'Save mine anyway',
+    stale: 'edit',
+    action: 'Save mine anyway',
+    done: async (_page, server) => expect.poll(() => amountOf(server.row())).toBe(1000),
+  },
+  { name: 'Delete anyway', stale: 'delete', action: 'Delete anyway', done: async (_page, server) => expect.poll(() => server.row()).toBeUndefined() },
+]
+
+for (const { name, stale, action, done } of READS) {
+  test(`entry gone: ${name}`, async ({ page }) => {
+    const server = await makeStale(page, stale)
+    server.deleteElsewhere()
+    await press(page, action)
+    await expect(failedToast(page).getByTestId('save-toast-note')).toHaveText(UNAVAILABLE)
+    await expect(toastButtons(page)).toHaveText(['Load the latest', KINDS[stale].anyway, 'Discard'])
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    expect(server.sent).toHaveLength(1)
+  })
+
+  test(`latest read fails: ${name}`, async ({ page }) => {
+    const server = await makeStale(page, stale)
+    server.failReads(true)
+    await press(page, action)
+    await expect(failedToast(page).getByTestId('save-toast-note')).toHaveText(READ_FAILED)
+    await expect(failedToast(page)).toContainText(WARNING)
+    await expect(toastButtons(page)).toHaveText(['Load the latest', KINDS[stale].anyway, 'Discard'])
+    expect(server.sent).toHaveLength(1)
+    server.failReads(false)
+    await press(page, action)
+    await done(page, server)
+    await expect(failedToast(page)).toHaveCount(0)
+  })
+}
+
+test('entry gone: Load the latest in the Revert dialog', async ({ page }) => {
+  const server = await makeStaleRevert(page)
+  server.deleteElsewhere()
+  await loadInDialog(page).click()
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(UNAVAILABLE)
+  await expect(loadInDialog(page)).toBeEnabled()
+  expect(server.sent).toHaveLength(1)
+})
+
+test('latest read fails: Load the latest in the Revert dialog', async ({ page }) => {
+  const server = await makeStaleRevert(page)
+  server.failReads(true)
+  await loadInDialog(page).click()
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveText(READ_FAILED)
+  expect(server.sent).toHaveLength(1)
+  server.failReads(false)
+  await loadInDialog(page).click()
+  await expect(actionModal(page)).toContainText('₱700.00')
+  await expect(actionModal(page).getByTestId('transaction-action-error')).toHaveCount(0)
+})
+
+// ─── AC9 ────────────────────────────────────────────────────────────────────
+
+test('already linked shows the refusal', async ({ page }) => {
+  const server = await startServer(page, [row()])
+  await openTransactions(page)
+  server.link()
+  await makeRepeat(page)
+  await expect(failedToast(page).getByTestId('save-toast-message')).toHaveText(`Couldn't save "${NAME}": ${ALREADY_LINKED}`)
+  await expect(toastButtons(page)).toHaveText(['Edit', 'Discard'])
+  await press(page, 'Edit')
+  await expect(editForm(page)).toContainText(ALREADY_LINKED)
+  expect(server.sent).toHaveLength(1)
+})
+
+test('a row without a version sends as today', async ({ page }) => {
+  const plain = row()
+  delete plain.updated_at
+  const server = await startServer(page, [plain])
+  await openTransactions(page)
+  server.freezeList()
+  await edit(page)
+  await expect.poll(() => server.writes()).toBe(1)
+  await remove(page)
+  await expect.poll(() => server.writes()).toBe(2)
+  expect(server.sent.map(versionSent)).toEqual([undefined, undefined])
+  expect(server.sent.map((s) => s.key)).toEqual([null, null])
+  expect(server.sent[1].address).toBe(`/transactions/${ID}`)
+})
