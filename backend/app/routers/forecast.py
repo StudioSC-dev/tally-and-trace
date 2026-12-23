@@ -16,7 +16,7 @@ response. ``/upcoming`` has no totals, so no ``by_currency``.
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_active_user
@@ -71,6 +71,7 @@ def get_upcoming(
 
 @router.get("/timeline", responses={200: {"model": ForecastTimeline}})
 def get_timeline(
+    request: Request,
     days: int = Query(60, ge=1, le=365, description="Look-ahead window in days"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
@@ -80,6 +81,11 @@ def get_timeline(
         None, ge=1,
         description="Project one cash account alone (a main account): an active "
                     "projection-cash account you hold a direct role on, else 404 / 400."),
+    horizon: Optional[forecast_svc.Horizon] = Query(
+        None,
+        description="A named period instead of days (422 with both). 30d, 60d and 90d are "
+                    "those days; 6m runs through the date six months on and eoy through 31 "
+                    "December, and window_end is then that last day."),
 ):
     """
     Dated running-balance timeline (pre-due-date solvency).
@@ -92,7 +98,13 @@ def get_timeline(
     With ``account_id`` the walk is that account's own balance and cash legs, in
     its currency; ``account`` echoes the scope (null when pooled). The server
     never applies the user's main account on its own: the client sends it.
+
+    With ``horizon`` the reply also says whether the period ends today and how it is
+    grouped, and each ``by_currency`` row its groups, each day's closing balance and
+    the facts behind its first shortfall.
     """
+    if horizon is not None and "days" in request.query_params:
+        raise HTTPException(status_code=422, detail="Send horizon or days, not both.")
     if account_id is not None:
         forecast_svc.require_main_account(db, current_user, account_id)
     return forecast_svc.timeline_by_currency(
@@ -102,6 +114,7 @@ def get_timeline(
         tag_id=filter_tag_id(db, current_user, tag),
         fx=fx,
         account_id=account_id,
+        horizon=horizon,
     )
 
 

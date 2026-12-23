@@ -146,8 +146,46 @@ class TimelineFigures(BaseModel):
     events: List[TimelineEventRow]
 
 
+class CashGroup(BaseModel):
+    """The cash of the days ``start`` to ``end``, both included; both figures are positive."""
+    start: Day
+    end: Day
+    money_in: float
+    money_out: float
+
+
+class DayBalance(BaseModel):
+    """The balance at the end of ``date``; a quiet day keeps the one before."""
+    date: Day
+    balance: float
+
+
+class ShortfallBill(BaseModel):
+    """An expense, card payment or loan payment; ``amount`` is the cash it takes, positive."""
+    date: Day
+    name: Nullable[str]  # as the event's row shows it
+    amount: float
+
+
+class ExplainedShortfall(Shortfall):
+    """The first of ``shortfalls``. ``bills`` are the largest up to it, at most three."""
+    days_until_income: Nullable[int]  # 0: later the same day; null: none left in the period
+    bills: List[ShortfallBill]
+
+
+class ShortfallFacts(BaseModel):
+    """``first`` is there only when ``status`` is ``shortfall``."""
+    status: Literal["shortfall", "no_shortfall", "no_events"]
+    first: ExplainedShortfall = absent()
+
+
 class TimelineCurrency(TimelineFigures):
+    """One currency's figures. ``groups``, ``daily_balances`` and ``shortfall_facts``
+    are there with ``?horizon=`` only; the first two cover every day of the period."""
     currency: str
+    groups: List[CashGroup] = absent()
+    daily_balances: List[DayBalance] = absent()
+    shortfall_facts: ShortfallFacts = absent()
 
 
 class TimelineAccount(BaseModel):
@@ -158,9 +196,14 @@ class TimelineAccount(BaseModel):
 
 class ForecastTimeline(TimelineFigures):
     """``GET /forecast/timeline``: the first currency's figures, then every
-    currency's in ``by_currency``."""
+    currency's in ``by_currency``.
+
+    ``ends_today`` and ``grouping`` are there with ``?horizon=`` only: today is the
+    period's last day (on eoy, the year ends today), and what each group covers."""
     window_start: Day
     window_end: Day
+    ends_today: bool = absent()
+    grouping: Literal["day", "week", "month"] = absent()
     by_currency: List[TimelineCurrency]
     currencies: List[str]
     fx: FxBlock

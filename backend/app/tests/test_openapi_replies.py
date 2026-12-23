@@ -171,9 +171,40 @@ def _settle(node):
     return node
 
 
+HORIZONS = ("30d", "60d", "90d", "6m", "eoy")
+
+
+def _horizon_requests(world, caller: str) -> list:
+    """``[(name, query)]``: the timeline's named periods (STU-977), which have no saved
+    reply, pooled and by account where the caller may, or by tag."""
+    from app.core.tags import ensure_household_tag
+    from app.core.database import SessionLocal
+
+    out = [(h, f"horizon={h}") for h in HORIZONS]
+    if caller in ("owner", "editor", "viewer"):
+        out.append(("6m-account", f"horizon=6m&account_id={world.accounts['bank0']}"))
+    if caller in ("owner", "household"):
+        with SessionLocal() as db:
+            tag = ensure_household_tag(db, world.callers["owner"].id).id
+            db.commit()
+        out.append(("eoy-tag", f"horizon=eoy&tag={tag}"))
+    return out
+
+
 @pytest.fixture(scope="module")
-def replies(sw_client):
+def replies(all_replies):
     """``{(caller, name): (status, raw JSON body, comparable text)}``, made once."""
+    return all_replies[0]
+
+
+@pytest.fixture(scope="module")
+def horizon_replies(all_replies):
+    """``{(caller, name): (status, raw JSON body)}`` of ``_horizon_requests``."""
+    return all_replies[1]
+
+
+@pytest.fixture(scope="module")
+def all_replies(sw_client):
     from app.core.config import settings
     from app.core.database import SessionLocal
     from app.services import wishlist_projection
@@ -181,7 +212,7 @@ def replies(sw_client):
     patch = pytest.MonkeyPatch()
     patch.setattr(settings, "JOB_TOKEN", None)
     patch.setattr(wishlist_projection, "utc_now", lambda: REF)
-    out = {}
+    out, horizons = {}, {}
     try:
         with golden.golden_world(sw_client) as (world, callers, ids):
             db = SessionLocal()
@@ -197,9 +228,14 @@ def replies(sw_client):
                     text = json.dumps(_settle(json.loads(text)), indent=1, sort_keys=True,
                                       ensure_ascii=False) + "\n"
                     out[(key, name)] = (r.status_code, r.json(), text)
+            for key in CALLERS:
+                for name, query in _horizon_requests(world, key):
+                    r = sw_client.get(f"{API}/forecast/timeline?{query}",
+                                      headers=callers[key].headers)
+                    horizons[(key, name)] = (r.status_code, r.json())
     finally:
         patch.undo()
-    return out
+    return out, horizons
 
 
 # --- AC6: nothing else changed -------------------------------------------------------------------
@@ -448,13 +484,21 @@ def test_each_view_has_its_own_shape():
 
 
 @needs_db
-def test_real_replies_fit_for_every_role(replies):
+def test_real_replies_fit_for_every_role(replies, horizon_replies):
     spec = _openapi()
     checkers = {name: _validator(spec, *route) for name, route in REPLY_ROUTES.items()}
     for (caller, name), (status, body, _) in replies.items():
         assert status == 200, (caller, name)
         errors = [f"{list(e.absolute_path)}: {e.message[:300]}"
                   for e in checkers[name].iter_errors(body)]
+        assert errors == [], (caller, name, errors[:5])
+
+    # The timeline's named periods too, for every role.
+    assert {caller for caller, _ in horizon_replies} == set(CALLERS)
+    for (caller, name), (status, body) in horizon_replies.items():
+        assert status == 200, (caller, name, body)
+        errors = [f"{list(e.absolute_path)}: {e.message[:300]}"
+                  for e in checkers["timeline"].iter_errors(body)]
         assert errors == [], (caller, name, errors[:5])
 
     # Each kind of row really was among the replies checked.

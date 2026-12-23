@@ -19,13 +19,14 @@ Measured on the dataset of ``app/tests/fixtures/realistic.py`` (2,938 transactio
 four cards, four callers) at origin/main 1b2d92c, the day the budgets landed.
 """
 import os
+from datetime import datetime
 from typing import Dict, NamedTuple, Tuple
 
 import pytest
 
 from app.tests.conftest import sw_db_reachable
 from app.tests.fixtures import perf
-from app.tests.fixtures.realistic import CALLERS
+from app.tests.fixtures.realistic import CALLERS, build_realistic, pin_clock
 
 needs_db = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
 
@@ -43,6 +44,12 @@ SUGGESTIONS_PATH = "/transactions/description-suggestions?q=T"
 # Home's comparison with the past (STU-966): kept out of ``perf.hot_paths`` the same way.
 COMPARISON = "comparison"
 COMPARISON_PATH = "/dashboard/comparison"
+
+# A full year of the timeline (STU-977): the same book, built and asked for on 1 January,
+# so ``eoy`` reaches 31 December. Kept out of ``perf.hot_paths`` too.
+TIMELINE_YEAR = "timeline-year"
+TIMELINE_YEAR_PATH = "/forecast/timeline?horizon=eoy"
+NEW_YEAR = datetime(2027, 1, 1, 2, 0)  # naive UTC; Manila's 10:00 on 1 January
 
 
 class Budget(NamedTuple):
@@ -123,6 +130,9 @@ class Budget(NamedTuple):
 # instances, and its measured bytes plus 10%. Three of its nine statements read data
 # (``test_comparison_read_count_is_constant``); the rest are two UTC pins, the isolation
 # level, the caller twice and their access map. A member with no counted account runs seven.
+# STU-977 budgets the owner's timeline over a full year at what ``days=365`` measured on
+# that book and clock before named horizons (47 statements, 271,873 bytes, 237
+# statement_day, 1 collect_events, 325 instances) plus 10%, rounded up.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "snapshot"): Budget(66, 111_178, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
@@ -132,6 +142,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", "transactions"): Budget(13, 20_829, 0, 0, 38),
     ("owner", COMPARISON): Budget(9, 407, 0, 0, 1),
     ("owner", SUGGESTIONS): Budget(4, 1_506, 0, 0, 1),
+    ("owner", TIMELINE_YEAR): Budget(52, 299_061, 261, 2, 358),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
     ("owner", "card-credit"): Budget(29, 11_618, 431, 0, 543),
     ("editor", "snapshot"): Budget(64, 36_083, 54, 1, 197),
@@ -186,8 +197,24 @@ def measured(realistic, sw_client):
         for name, path in paths.items():
             samples[(caller, name)] = perf.measure(
                 sw_client, realistic.callers[caller].headers, path, runs=5)
+    samples[("owner", TIMELINE_YEAR)] = _measure_new_year(sw_client)
     _write_report(realistic, samples)
     return samples
+
+
+def _measure_new_year(client) -> perf.Sample:
+    from app.core.database import SessionLocal
+
+    with pytest.MonkeyPatch.context() as patch, SessionLocal() as db:
+        pin_clock(patch, NEW_YEAR)
+        world = build_realistic(client, db, NEW_YEAR.date(), tag="year")
+        try:
+            headers = world.callers["owner"].headers
+            body = client.get(f"/api/v1{TIMELINE_YEAR_PATH}", headers=headers).json()
+            assert (body["window_start"], body["window_end"]) == ("2027-01-01", "2027-12-31")
+            return perf.measure(client, headers, TIMELINE_YEAR_PATH, runs=5)
+        finally:
+            world.remove(db)
 
 
 def _report(world, samples) -> str:
@@ -262,7 +289,7 @@ def test_work_within_the_ceilings(measured, caller, endpoint):
 # of the sets below, so a new one has to be placed before its budget can pass.
 # The reads that run the projection (``collect_events``), once:
 PROJECTING = {"snapshot", "due", "household-upcoming", "household-monthly",
-              "household-dashboard"}
+              "household-dashboard", TIMELINE_YEAR}
 # The reads that legitimately do not run it:
 NOT_PROJECTING = {"installment-plans", "budget-entries", "accounts", "transactions",
                   "statements", "card-credit", SUGGESTIONS, COMPARISON}
@@ -273,6 +300,9 @@ NO_CONTEXT = {"accounts"}
 # or ``Redactor``: the description suggestions (STU-626) and the comparison (STU-966)
 # serialize no record.
 ACCESS_MAP_ONLY = {SUGGESTIONS, COMPARISON}
+# The timeline builds its context itself, not as the request's, so the exact counts below
+# are not promised for it: only its ceilings are.
+OWN_CONTEXT = {TIMELINE_YEAR}
 
 
 def _expected_once(endpoint: str) -> Dict[str, int]:
@@ -294,7 +324,7 @@ def test_every_budgeted_endpoint_is_placed_once():
 
 
 @needs_db
-@pytest.mark.parametrize("caller,endpoint", sorted(BUDGETS))
+@pytest.mark.parametrize("caller,endpoint", sorted(k for k in BUDGETS if k[1] not in OWN_CONTEXT))
 def test_one_request_context_per_request(measured, caller, endpoint):
     """STU-598 (PERF-3): a context-backed read builds exactly one ``RequestContext``,
     reads each user's ``AccessMap`` (the viewable accounts and roles) once and builds

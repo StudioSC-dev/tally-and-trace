@@ -14,7 +14,7 @@ from datetime import MAXYEAR, date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from itertools import count
 from types import SimpleNamespace
-from typing import Dict, Iterable, Iterator, List, Optional, Sequence
+from typing import Dict, Iterable, Iterator, List, Literal, Optional, Sequence
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -48,6 +48,9 @@ from app.services.payment_dates import (
 )
 from app.services.recurrence import step_occurrence
 from app.services.recurring_kinds import is_card_installment
+from app.services.timeline_facts import (
+    cash_groups, daily_balances, grouping, shortfall_facts,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -878,11 +881,12 @@ def build_timeline(opening, events: List[dict]) -> dict:
             out_events[-1].update({k: e.get(k) for k in (
                 "view", "face_amount", "currency", "account", "kind", "overdue",
                 "original_date")})
-        for key in ("row", "cash_currency", "accounts", "to_account"):
+        for key in ("row", "cash_currency", "accounts", "to_account", "card_payment",
+                    "loan_payment"):
             if key in e:
                 # A per-currency run's listing row and currency, the accounts
-                # the event moves cash on and the non-cash account it pays
-                # into, for serialisers.
+                # the event moves cash on, the non-cash account it pays into
+                # and whether that is a card or loan payment, for serialisers.
                 out_events[-1][key] = e[key]
         if running < lowest:
             lowest = running
@@ -2802,6 +2806,24 @@ def _timeline_window(days: int, reference: Optional[datetime]) -> tuple:
     return start, start + timedelta(days=days)
 
 
+# The named periods of ``/forecast/timeline`` (STU-977).
+Horizon = Literal["30d", "60d", "90d", "6m", "eoy"]
+_HORIZON_DAYS = {"30d": 30, "60d": 60, "90d": 90}
+
+
+def _horizon_window(horizon: Horizon, reference: Optional[datetime]) -> tuple:
+    """``(start, end, window_end)``: events are dated in ``[start, end)`` and
+    ``window_end`` is the date returned. 30d, 60d and 90d are the ``days`` windows,
+    which return the day after their last. 6m ends on the date six months on (clamped
+    to its month) and eoy on 31 December: that day counts and is the one returned."""
+    if horizon in _HORIZON_DAYS:
+        start, end = _timeline_window(_HORIZON_DAYS[horizon], reference)
+        return start, end, end.date()
+    start, _ = _timeline_window(1, reference)
+    last = _add_months(start, 6) if horizon == "6m" else start.replace(month=12, day=31)
+    return start, last + timedelta(days=1), last.date()
+
+
 def account_events(events: List[dict], account_id: int) -> List[dict]:
     """The events with a cash leg on ``account_id``, each re-amounted to the sum
     of its cash legs there (STU-326): a transfer out is ``-(amount + fee)``, a
@@ -3065,7 +3087,8 @@ def response_currencies(p_currencies: set, collector: FxCollector, default: str)
 def timeline_by_currency(db: Session, user_id: int, days: int = 60,
                          reference: Optional[datetime] = None, tag_id: Optional[int] = None,
                          fx: Optional[FxRates] = None,
-                         account_id: Optional[int] = None) -> dict:
+                         account_id: Optional[int] = None,
+                         horizon: Optional[Horizon] = None) -> dict:
     """``/forecast/timeline``: the default currency's timeline as the scalars,
     plus ``by_currency`` (one row per currency), ``currencies`` and ``fx``.
 
@@ -3076,11 +3099,25 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
     echoes the scope (null when pooled). The projection is built as usual,
     so scope, routing and overflow are unchanged; ``fx.unconverted_count``
     stays projection-wide, since an unconverted leg has no account to filter on.
+
+    With ``horizon`` (STU-977) the window is that named period, not ``days``, and the
+    reply says whether its last day is today and how its days are grouped; each
+    ``by_currency`` row gets its groups, daily balances and shortfall facts
+    (services/timeline_facts.py).
     """
-    start, end = _timeline_window(days, reference)
+    named = {}
+    if horizon is None:
+        start, end = _timeline_window(days, reference)
+        window_end = end.date()
+    else:
+        start, end, window_end = _horizon_window(horizon, reference)
+        first, last = start.date(), (end - timedelta(days=1)).date()
+        named["ends_today"] = first == last
+        named["grouping"] = grouping(first, last, _add_months(start, 6).date())
     p = Projection(RequestContext(db, user_id, fx=fx), start, end, tag_id=tag_id)
     collector = FxCollector()
     rows = []
+    extras = []  # what ``horizon`` adds to each of ``rows``
     account = None
     currencies = p.run_currencies()
     if account_id is not None:
@@ -3102,11 +3139,23 @@ def timeline_by_currency(db: Session, user_id: int, days: int = 60,
         row = serialize_currency_timeline(result, currency, collector, first_id=numbered + 1)
         numbered += len(result["events"])
         rows.append(row)
+        if horizon is not None:
+            settles = [bool(e.get("card_payment") or e.get("loan_payment"))
+                       for e in result["events"]]
+            extras.append({
+                "groups": cash_groups(row["events"], named["grouping"], first, last),
+                "daily_balances": daily_balances(
+                    row["events"], row["opening_balance"], first, last),
+                "shortfall_facts": shortfall_facts(row["events"], settles, row["shortfalls"]),
+            })
     collect_unconverted(collector, p.events)
     default = {k: v for k, v in rows[0].items() if k != "currency"}
+    if horizon is not None:  # after ``default``: the scalars don't repeat them
+        rows = [{**row, **extra} for row, extra in zip(rows, extras)]
     return {
         "window_start": start.date().isoformat(),
-        "window_end": end.date().isoformat(),
+        "window_end": window_end.isoformat(),
+        **named,
         **default,
         "by_currency": rows,
         "currencies": (list(currencies) if account is not None else
