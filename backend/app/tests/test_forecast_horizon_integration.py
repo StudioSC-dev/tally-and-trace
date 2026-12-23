@@ -6,10 +6,11 @@ fixed. Skips without a database.
 """
 from calendar import monthrange
 from datetime import date, datetime, timedelta
+from itertools import groupby
 
 import pytest
 
-from app.tests.conftest import API, PRIVATE, sw_db_reachable, sw_post
+from app.tests.conftest import API, PRIVATE, sw_db_reachable, sw_post, sw_share
 from app.tests.fixtures.realistic import pin_clock
 
 pytestmark = pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable")
@@ -187,19 +188,33 @@ def test_date_only_and_manila_midnight(sw_client, sw_people, monkeypatch):
 
 # --- AC5: groups and each day's balance ----------------------------------------------------------
 
-@pytest.mark.parametrize("asked,horizon,grouping,bounds", [
-    ("2026-12-22", "30d", "day", None),
-    ("2026-12-02", "eoy", "day", None),  # 30 days
-    ("2026-12-01", "eoy", "week", ("2026-12-06", "2026-12-28")),  # 31
-    ("2026-12-22", "60d", "week", ("2026-12-27", "2027-02-15")),
-    ("2026-12-22", "6m", "week", ("2026-12-27", "2027-06-21")),
+# The same for every day of one group: the day, its ISO week (Monday to Sunday), its month.
+SAME_GROUP = {"day": lambda d: d, "week": lambda d: d.isocalendar()[:2],
+              "month": lambda d: (d.year, d.month)}
+
+
+@pytest.mark.parametrize("asked,horizon,grouping,last", [
+    ("2026-12-22", "30d", "day", "2027-01-20"),
+    ("2026-12-02", "eoy", "day", "2026-12-31"),  # 30 days
+    ("2026-12-01", "eoy", "week", "2026-12-31"),  # 31
+    ("2026-12-22", "60d", "week", "2027-02-19"),
+    ("2026-12-22", "6m", "week", "2027-06-22"),
     # Six months from 1 July is 1 January; from 30 June it is 30 December.
-    ("2026-07-01", "eoy", "week", ("2026-07-05", "2026-12-28")),
-    ("2026-06-30", "eoy", "month", ("2026-06-30", "2026-12-01")),
-    ("2027-01-15", "eoy", "month", ("2027-01-31", "2027-12-01")),
+    ("2026-07-01", "eoy", "week", "2026-12-31"),
+    ("2026-06-30", "eoy", "month", "2026-12-31"),
+    ("2027-01-15", "eoy", "month", "2027-12-31"),
 ])
-def test_groups_add_up(sw_client, sw_people, monkeypatch, asked, horizon, grouping, bounds):
+def test_groups_add_up(sw_client, sw_people, monkeypatch, asked, horizon, grouping, last):
     first = _today(monkeypatch, asked)
+    # The calendar, built here day by day: every day once, and every group whole
+    # except where the window cuts it.
+    calendar = [first]
+    while calendar[-1] < date.fromisoformat(last):
+        calendar.append(calendar[-1] + timedelta(days=1))
+    expected = []
+    for _, days in groupby(calendar, key=SAME_GROUP[grouping]):
+        days = list(days)
+        expected.append((days[0].isoformat(), days[-1].isoformat()))
     me = sw_people()
     php = _account(sw_client, me)
     usd = _account(sw_client, me, "Dollars", 500, currency="USD")
@@ -215,19 +230,9 @@ def test_groups_add_up(sw_client, sw_people, monkeypatch, asked, horizon, groupi
     assert body["grouping"] == grouping
     assert [row["currency"] for row in body["by_currency"]] == ["PHP", "USD"]
     for row in body["by_currency"]:
-        groups, days = row["groups"], [d["date"] for d in row["daily_balances"]]
-        # Every day is in one group, in order: the first and last are cut to the window.
-        inside = [(date.fromisoformat(g["start"]) + timedelta(days=n)).isoformat()
-                  for g in groups
-                  for n in range((date.fromisoformat(g["end"])
-                                  - date.fromisoformat(g["start"])).days + 1)]
-        assert inside == days
-        starts = [date.fromisoformat(g["start"]) for g in groups[1:]]
-        if grouping == "day":
-            assert all(g["start"] == g["end"] for g in groups)
-        else:
-            assert (groups[0]["end"], groups[-1]["start"]) == bounds
-            assert all(d.weekday() == 0 if grouping == "week" else d.day == 1 for d in starts)
+        groups = row["groups"]
+        assert [(g["start"], g["end"]) for g in groups] == expected
+        assert [d["date"] for d in row["daily_balances"]] == [d.isoformat() for d in calendar]
         for g in groups:
             moved = [e["amount"] for e in row["events"] if g["start"] <= e["date"] <= g["end"]]
             assert g["money_in"] == round(sum(a for a in moved if a > 0), 2)
@@ -289,9 +294,10 @@ def short(sw_client, sw_people, monkeypatch):
                        transfer_to_account_id=target, **extra)
 
     planned("Small", 100, "2026-12-22")
-    planned("Tie one", 300, "2026-12-23")
-    planned("Tie two", 300, "2026-12-24")
-    planned("Early pay", 400, "2026-12-24", "credit")
+    planned("Tie Z", 300, "2026-12-23")  # equal, the same day, against the alphabet
+    planned("Tie M", 300, "2026-12-23")
+    planned("Tie A", 300, "2026-12-23")
+    planned("Early pay", 700, "2026-12-24", "credit")
     planned("Middle", 200, "2026-12-25")
     moved("Top up", 950, "2026-12-25", bank, wallet)  # larger than any bill, but no bill
     planned("Last straw", 250, "2026-12-26")
@@ -313,12 +319,12 @@ def test_shortfall_facts(short, sw_client):
         "2026-12-26", "Last straw", -200.0)
     # No income left: the wallet's transfer brings cash in, and isn't income.
     assert first["days_until_income"] is None
-    # At most three, largest first, the tie in timeline order; never the top-up of 950
-    # nor what comes after the shortfall.
+    # At most three, largest first, the tie in the reply's own order; never the top-up
+    # of 950 nor what comes after the shortfall.
+    tied = [e["name"] for e in row["events"] if e["amount"] == -300.0]
+    assert tied == ["Tie Z", "Tie M", "Tie A"]
     assert first["bills"] == [
-        {"date": "2026-12-23", "name": "Tie one", "amount": 300.0},
-        {"date": "2026-12-24", "name": "Tie two", "amount": 300.0},
-        {"date": "2026-12-26", "name": "Last straw", "amount": 250.0}]
+        {"date": "2026-12-23", "name": name, "amount": 300.0} for name in tied]
 
     # The next income, past the transfer in; then a recurring one; then one the same day.
     planned("Late pay", 5, "2027-01-02", "credit")
@@ -332,7 +338,7 @@ def test_shortfall_facts(short, sw_client):
 
     # Card and loan payments count, whether planned as a transfer or worked out as due.
     card = _account(sw_client, me, "Card", 0, "credit", billing_cycle_start=1,
-                    days_until_due_date=22, payment_account_id=short["bank"])
+                    days_until_due_date=21, payment_account_id=short["bank"])
     loan = _account(sw_client, me, "Loan", -9_000, "loan", loan_kind="auto",
                     loan_amortization="fixed", loan_annual_rate=12, loan_term_months=12,
                     loan_payment_amount=310, loan_first_payment_date="2026-12-23",
@@ -358,7 +364,7 @@ def test_facts_of_an_account_or_a_tag(short, sw_client):
     facts = _facts(sw_client, me, account_id=bank)
     # The bank alone runs out on the 23rd; the transfer out is still no bill.
     assert (facts["first"]["date"], facts["first"]["days_until_income"]) == ("2026-12-23", 1)
-    assert _bills(facts) == [("Tie one", 300.0), ("Small", 100.0)]
+    assert _bills(facts) == [("Tie Z", 300.0), ("Small", 100.0)]
     assert _facts(sw_client, me, account_id=savings) == {"status": "no_shortfall"}
     # A tag's timeline starts from today's balances, moved by the tagged events alone.
     row = _php(_get(sw_client, me, horizon="30d", tag=tag))
@@ -443,6 +449,26 @@ def test_facts_paired_books(sw, sw_client, sw_db, monkeypatch):
     sw_db.get(Transaction, food).description = "Feast"
     sw_db.commit()
     assert _bills(_php(reply()["30d"])["shortfall_facts"])[1] == ("Feast", 1_800.0)
+
+
+def test_a_viewer_of_the_card_sees_its_payment_as_a_transfer(sw, sw_client, sw_db, monkeypatch):
+    """A limited row is judged by its ``kind`` alone: a payment into a card the viewer can
+    see reads "transfer", so it is no bill of theirs, though it is one of the owner's."""
+    _today(monkeypatch, "2026-12-22")
+    a, v, joint = sw["a"], sw["v"], sw["joint"]
+    card = _account(sw_client, a, "Shared card", 0, "credit", billing_cycle_start=15,
+                    days_until_due_date=21, payment_account_id=sw["a_private"])
+    sw_share(sw_db, card, v["id"], "viewer", a["id"])
+    _planned(sw_client, a, joint, "Pay the card", 9_000, "2026-12-23", "transfer",
+             transfer_from_account_id=joint, transfer_to_account_id=card)
+    _planned(sw_client, a, joint, "Food", 1_800, "2026-12-26")
+
+    row = _php(_get(sw_client, v, horizon="30d"))
+    (paid,) = [e for e in row["events"] if e["display_name"] == "Pay the card"]
+    assert (paid["view"], paid["kind"], paid["cash_delta"]) == ("limited", "transfer", -9_000.0)
+    assert _bills(row["shortfall_facts"]) == [("Food", 1_800.0)]
+    owner = _facts(sw_client, a, account_id=joint)
+    assert _bills(owner) == [("Pay the card", 9_000.0), ("Food", 1_800.0)]
 
 
 # --- AC9: nothing else changed -------------------------------------------------------------------
