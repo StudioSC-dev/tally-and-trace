@@ -190,6 +190,8 @@ const search = (page: Page): Locator => page.getByTestId('transactions-search')
 async function survivesReload(page: Page, controls: () => Promise<void>): Promise<void> {
   await settled(page)
   await controls()
+  // A list a control just changed may still be on its way.
+  await expect(page.locator('main').getByText('Loading transactions')).toHaveCount(0)
   // Forecast learns the main account's name from its own figures, so under "All cash accounts" a fresh load has none.
   const shown = async () => (await page.locator('main').innerText()).replace(/^Main: .*$/m, '')
   const before = await shown()
@@ -208,9 +210,13 @@ test('back restores the previous entry', async ({ page }) => {
   await open(page, '/')
   await scrollTo(page, 300)
   await goTab(page, 'Transactions')
+  // `goTab` can find the page being left already settled: wait for the new one at its top, then for it to load.
   await expectTop(page, 0)
+  await settled(page)
   await scrollTo(page, 150)
   await goTab(page, 'Allocations')
+  await expectTop(page, 0)
+  await settled(page)
   await scrollTo(page, 80)
   await page.goBack()
   await settled(page)
