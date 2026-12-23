@@ -18,6 +18,9 @@ What it stands for (``Owed``), as the person asking may see it:
 
 Whoever may pay an account holds an edit role on it, which shows them its items.
 
+A recurring transfer that lowers a loan's shown amount only by projection is no payment, so
+changing its schedule doesn't change the marker.
+
 The code is an HMAC over those facts and the person's id, cut to 16 hex digits: it can be
 compared, never read, and one person's says nothing about another's.
 
@@ -76,6 +79,9 @@ class Owed:
     items: List[Item]
     total: Decimal
     payments: List[Transaction]
+    # A loan's first open due date before its planned payments: what is owed next when
+    # those cover every item. None on a card, and once nothing is owed.
+    first: Optional[Item] = None
 
     def marker(self, uid: int) -> str:
         facts = [
@@ -102,21 +108,23 @@ def _card_owed(closed: List[dict]) -> Tuple[List[Item], Decimal]:
 
 
 def _loan_owed(db: Session, loan: Account, payments: List[Transaction], moved,
-               fx) -> Tuple[List[Item], Decimal]:
-    """A loan's open due dates after its planned payments, on their forced dates."""
+               fx) -> Tuple[List[Item], Decimal, Optional[Item]]:
+    """A loan's open due dates after its planned payments, on their forced dates, what they
+    come to, and the first of them before those payments (``Owed.first``)."""
     left = loan_svc.owed(loan)
     if left <= 0:
-        return [], _ZERO
+        return [], _ZERO, None
     posted = [t for t in payments if t.is_posted]
     dues = [(day, amount) for _, day, amount in
             loan_svc.due_dates(db, loan, datetime.max, posted)]
     if not dues:
-        return [(None, left)], left
+        return [(None, left)], left, (None, left)
     planned = loan_svc.planned_covers(db, loan, fx, [t for t in payments if not t.is_posted])
     rest = loan_svc.cover_planned(dues, planned)
     items = sorted((effective(moved, day), amount)
                    for (day, _), amount in zip(dues, rest) if amount > 0)
-    return items, sum((amount for _, amount in items), _ZERO)
+    first = min((effective(moved, day), amount) for day, amount in dues)
+    return items, sum((amount for _, amount in items), _ZERO), first
 
 
 def read_owed(db: Session, user, accounts: Sequence[Account], *, redactor: Redactor,
@@ -167,10 +175,11 @@ def read_owed(db: Session, user, accounts: Sequence[Account], *, redactor: Redac
 
     out = {}
     for account in accounts:
-        items, total = (_card_owed(closed[account.id][0]) if account.id in closed else
-                        _loan_owed(db, account, into[account.id], moved.get(account.id), fx))
+        items, total, first = (
+            (*_card_owed(closed[account.id][0]), None) if account.id in closed else
+            _loan_owed(db, account, into[account.id], moved.get(account.id), fx))
         out[account.id] = Owed(account, items, total,
-                               [t for t in into[account.id] if seen(t)])
+                               [t for t in into[account.id] if seen(t)], first)
     return out
 
 
@@ -197,15 +206,17 @@ def due_changed(source: str, source_id: int, name: Optional[str], currency,
 
 def _account_changed(owed: Owed, today: date) -> HTTPException:
     """A card's or loan's 409. A card's items are its unpaid closed statements; a loan's are
-    its due dates through the due list's window, overdue ones included."""
+    its due dates through the due list's window, overdue ones included, else the next one:
+    never none while the loan owes anything."""
     account = owed.account
     source = "loan" if account.account_type == AccountType.LOAN else "statement"
     if source == "statement":
         return due_changed(source, account.id, account.name, account.currency, owed.items,
                            owed.total)
     last = today + timedelta(days=WINDOW_DAYS)
-    return due_changed(source, account.id, account.name, account.currency,
-                       [i for i in owed.items if i[0] is None or i[0] <= last])
+    items = ([i for i in owed.items if i[0] is None or i[0] <= last] or owed.items[:1]
+             or ([owed.first] if owed.first else []))
+    return due_changed(source, account.id, account.name, account.currency, items)
 
 
 def refuse_changed(db: Session, user, account: Account, sent: str,

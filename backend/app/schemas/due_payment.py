@@ -49,7 +49,8 @@ class DueChanged(BaseModel):
     items: List[DueItem] = Field(description=(
         "What is owed now, by due date, as far as this person may see it; empty when nothing "
         "is. A card's unpaid closed statements; a loan's or recurring entry's due dates from "
-        "overdue through 30 days ahead, and the confirmed one if it is later"))
+        "overdue through 30 days ahead, and the confirmed one if it is later. A loan with "
+        "none of those shows its next one, so it is empty only when nothing is owed"))
     total: float = Field(description=(
         "What `items` come to. For a card, what clearing it takes, which a later "
         "statement's credit can make less"))

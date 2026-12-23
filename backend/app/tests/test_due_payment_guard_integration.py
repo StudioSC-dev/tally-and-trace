@@ -987,6 +987,30 @@ def test_conflict_after_full_payment(book, kind):
     assert (detail["items"], detail["total"], detail["currency"]) == ([], 0, "PHP")
 
 
+def test_loan_conflict_shows_the_next_item_after_the_window(book):
+    marker = book.marker(book.loan, book.b)
+    # October and November are paid: the next one is later than the due list looks.
+    _ok(book.pay("loan", 2_000))
+    detail = _changed(book.pay("loan", marker=marker, who=book.b))
+    assert (_items(detail), detail["total"]) == ([("2026-12-20", 1_000)], 1_000)
+    _ok(book.pay("loan", 10_000))
+    detail = _changed(book.pay("loan", marker=marker, who=book.b))
+    assert (_items(detail), detail["total"]) == ([], 0)
+
+
+def test_loan_conflict_when_planned_payments_cover_it_all(book):
+    """Nothing is paid until they are posted, so what is due first still shows."""
+    small = book.new_loan(-1_500, "Small")
+    planned = book.transfer(small, 1_500, "2026-11-08")
+    marker = book.marker(small)
+    book.transfer(small, 100, "2026-11-09")
+    detail = _changed(book.post_planned(planned, marker))
+    assert (_items(detail), detail["total"]) == ([("2026-10-20", 1_000)], 1_000)
+    _ok(book.post_planned(planned, book.marker(small)))
+    detail = _changed(book.pay("loan", 1, "0" * 16, account=small))
+    assert (_items(detail), detail["total"]) == ([], 0)
+
+
 @pytest.mark.parametrize("way", WAYS)
 @pytest.mark.parametrize("lost", ["before", "while waiting"])
 @pytest.mark.parametrize("kind", KINDS)
