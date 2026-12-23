@@ -133,8 +133,11 @@ class Budget(NamedTuple):
 # STU-977 budgets the owner's timeline over a full year at what ``days=365`` measured on
 # that book and clock before named horizons (47 statements, 271,873 bytes, 237
 # statement_day, 1 collect_events, 325 instances) plus 10%, rounded up.
+# STU-982 added ``due_marker`` to every row a card or loan can be paid from (``,"due_marker":
+# "0123456789abcdef"``, 32 bytes each): the snapshot byte ceilings rose
+# by exactly those bytes (4,288, 134 rows). No statement ceiling moved.
 BUDGETS: Dict[Tuple[str, str], Budget] = {
-    ("owner", "snapshot"): Budget(66, 111_178, 328, 1, 929),
+    ("owner", "snapshot"): Budget(66, 115_466, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_956, 0, 0, 29),
@@ -389,8 +392,9 @@ def test_owner_cpu_is_not_a_catastrophe(measured, endpoint):
 # --- STU-789 (AC15): the snapshot with a populated wishlist and goals -------------------------
 
 # The measured figures for the populated fixture, set by owner ruling on 2026-11-26; the
-# bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966).
-WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=111_956)
+# bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966) and
+# the 4,288 of the due markers (STU-982).
+WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=116_244)
 
 
 @needs_db

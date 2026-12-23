@@ -804,6 +804,12 @@ def unposted_summary(months: List[UnpostedMonth]) -> Optional[dict]:
             "oldest_close": oldest.close.isoformat(), "oldest_due": oldest.due.isoformat()}
 
 
+def closed_read(ctx: RequestContext) -> Dict[int, tuple]:
+    """``{card id: (closed statements, card rows)}`` of the cards ``statements_due`` has
+    read in this request, so the due markers (due_marker.py) read none of them twice."""
+    return ctx.memo("closed_read", dict)
+
+
 def statements_due(ctx: RequestContext) -> List[dict]:
     """``CardStatementDue[]``: each managed credit card (owner or admin, active,
     with or without a limit: a superset of the credit pass) with something to
@@ -845,6 +851,7 @@ def statements_due(ctx: RequestContext) -> List[dict]:
                                    card_rows=card_rows, due_overrides=overrides[card.id],
                                    stored=stored.get(card.id), today=today,
                                    closes=closes[card.id])
+        closed_read(ctx)[card.id] = (closed, card_rows[0][card.id])
         months = unposted_months(db, card, user, due_overrides=overrides[card.id],
                                  today=today, closes=closes[card.id])
         latest_clear = closed[-1]["clear_through"] if closed else _ZERO
