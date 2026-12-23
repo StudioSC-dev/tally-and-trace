@@ -137,6 +137,12 @@ export function keepPlaces(router: AnyRouter): void {
       remember(entryKey(here), window.scrollY, visit)
       remember(viewOf(here), window.scrollY, visit)
     }
+    if (switched) {
+      // Ends a smooth scroll still running on the page being left, which would else carry on onto the next one.
+      const step = window.scrollY > 0 ? -1 : 1
+      window.scrollBy({ top: step, behavior: 'instant' })
+      window.scrollBy({ top: -step, behavior: 'instant' })
+    }
     const moved = location.href !== here.href
     here = location
     visit = currentSessionGeneration()

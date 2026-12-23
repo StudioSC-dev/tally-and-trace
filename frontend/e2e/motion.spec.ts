@@ -571,6 +571,9 @@ test('focus follows', async ({ page }, info) => {
     await rowLink(page).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('account-detail-title')).toBeFocused()
+    // Once it has loaded and opened: the row's focus() above scrolls smoothly, and that scroll must not follow to here.
+    await settled(page)
+    await expectSettled(page)
     expect(await scrollY(page)).toBe(0)
     await leave()
     await expect(rowLink(page)).toBeFocused()
