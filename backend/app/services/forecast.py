@@ -2111,15 +2111,18 @@ def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
     return latest
 
 
-def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False) -> List[tuple]:
+def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
+                 only=None) -> List[tuple]:
     """``[(entry id, day, transaction id, is_posted)]``: ``linked_transactions``
-    with each row's id and whether it is posted, under the same rule."""
+    with each row's id and whether it is posted, under the same rule. ``only``, a
+    condition on ``Transaction``, reads just the rows it allows, outside the
+    request's shared read."""
     entry_ids = list(entry_ids)
     if not entry_ids:
         return []
-    ctx = context_of(db)
+    ctx = context_of(db) if only is None else None
     if ctx is None:
-        rows = _linked_query(db, entry_ids)
+        rows = _linked_query(db, entry_ids, only)
         touched = {acc for row in rows for acc in row[6:9] if acc is not None}
         shared = _shared_accounts(db, touched) if touched else set()
     else:
@@ -2153,7 +2156,7 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False) -> List
     return [(row[0], row[1], row[10], bool(row[11])) for row in rows if counts(row)]
 
 
-def _linked_query(db: Session, entry_ids) -> list:
+def _linked_query(db: Session, entry_ids, only=None) -> list:
     """The rows naming the entries, with what ``_linked_rows`` decides on, by id."""
     return (
         db.query(Transaction.budget_entry_id,
@@ -2165,7 +2168,8 @@ def _linked_query(db: Session, entry_ids) -> list:
                  Transaction.id, Transaction.is_posted)
         .join(BudgetEntry, BudgetEntry.id == Transaction.budget_entry_id)
         .filter(Transaction.budget_entry_id.in_(entry_ids),
-                Transaction.user_id == BudgetEntry.user_id)
+                Transaction.user_id == BudgetEntry.user_id,
+                *(() if only is None else (only,)))
         .order_by(Transaction.id)
         .all()
     )

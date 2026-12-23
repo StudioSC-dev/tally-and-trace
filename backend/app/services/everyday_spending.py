@@ -44,7 +44,7 @@ from types import SimpleNamespace
 from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from pydantic import TypeAdapter
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.access import (
@@ -234,18 +234,12 @@ def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
     """The posted rows of ``months`` in id order, and those the caller sees are
     recurring, the ones within ``REACH`` of a month too (one just outside can fill an
     occurrence just inside)."""
-    def within(margin: timedelta):
-        when = Transaction.transaction_date
-        return or_(*(and_(when >= datetime(y, m, 1) - MANILA_OFFSET - margin,
-                          when < datetime(*shift_month(y, m, 1), 1) - MANILA_OFFSET + margin)
-                     for y, m in months))
-
     found = db.query(Transaction).filter(
         readable_criterion(Transaction, user, viewable_account_ids(db, user),
                            household_grants(db, user)),
         Transaction.is_posted.is_(True),
-        or_(within(timedelta(0)),
-            and_(within(REACH),
+        or_(_within(Transaction.transaction_date, months, timedelta(0)),
+            and_(_within(Transaction.transaction_date, months, REACH),
                  or_(Transaction.budget_entry_id.isnot(None), Transaction.is_recurring.is_(True)))),
     ).order_by(Transaction.id).all()
     categories = {c.id: c for c in db.query(Category.id, Category.name, Category.kind).filter(
@@ -254,6 +248,13 @@ def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
     rows = [_row(view, kinds, categories) for view in views]
     asked = set(months)
     return [r for r in rows if r.month in asked], [r for r in rows if r.recurring]
+
+
+def _within(when, months: Tuple[Month, ...], margin: timedelta):
+    """Criterion: ``when`` is in one of ``months``, or up to ``margin`` outside it."""
+    return or_(*(and_(when >= datetime(y, m, 1) - MANILA_OFFSET - margin,
+                      when < datetime(*shift_month(y, m, 1), 1) - MANILA_OFFSET + margin)
+                 for y, m in months))
 
 
 def _row(view, kinds: Dict[int, str], categories: dict) -> _Row:
@@ -320,7 +321,7 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
 
     for row in rows:
         if _not_spending(row):
-            fee = row.fee if row.target_kind == CARD and not on_wallet(row) else ZERO
+            fee = row.fee if row.target_kind == CARD and row.account_kind != WALLET else ZERO
             out(row, Rule.NOT_SPENDING, **_fee(fee))
         if counts(row) and (row.recurring or row.loan_payment or row.account_kind == LOAN):
             out(row, Rule.LINKED)
@@ -507,9 +508,11 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
     closes = load_close_moves(db, [s.id for s in schedules if not s.limited
                                    and accounts.get(s.account, {}).get("statement_closes")])
     posted: Dict[int, Dict[int, date]] = defaultdict(dict)
-    for entry_id, when, row_id, is_posted in _linked_rows(db, followed, occurrence_match=True):
-        if is_posted:
-            posted[entry_id][row_id] = _naive(when).date()
+    for entry_id, when, row_id, _ in _linked_rows(db, followed, occurrence_match=True, only=and_(
+            Transaction.is_posted.is_(True),
+            _within(func.coalesce(Transaction.occurrence_date, Transaction.transaction_date),
+                    months, REACH))):
+        posted[entry_id][row_id] = _naive(when).date()
     linked: Dict[int, Dict[int, date]] = defaultdict(dict)
     for row in recurring:
         if row.entry_id is not None:
@@ -520,7 +523,7 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
     for s in schedules:
         # A year more, so a linked row at the edge has its occurrences either side.
         nominals = _schedule_days(s, first - YEAR, last + YEAR)
-        upcoming = {d for d in nominals if s.shows_occurrences and d >= s.next_day}
+        upcoming = _walk(s, first - YEAR, last + YEAR) if s.shows_occurrences else set()
         days = {d: effective((moved if d in upcoming else closes).get(s.id), d) for d in nominals}
         recorded = {row_id: d for row_id, d in posted[s.id].items() if d in upcoming}
         filled = set(recorded.values())
@@ -579,8 +582,9 @@ def _schedule(view) -> Optional[SimpleNamespace]:
         final_amount=getattr(view, "final_amount", None),
         next_amount=view.next_occurrence_amount if limited else None,
         shows_occurrences=not limited and view.permissions.can_post,
-        # Whether it still runs: a finished one keeps its last occurrence as its next.
-        runs_on=(view.next_occurrence_amount is not None if limited else bool(view.is_active)))
+        # Whether any follow its next one, which a finished one keeps as its last. A limited
+        # view shows the last one only by an amount of its own, or none.
+        runs_on=(view.next_occurrence_amount == view.amount if limited else bool(view.is_active)))
     s.final_day = final_occurrence_day(s)
     if s.final_day is None and s.end_mode == "after_occurrences" and s.max_occurrences == 0:
         s.final_day = next_day
@@ -597,15 +601,21 @@ def _amount_on(s: SimpleNamespace, nominal: date) -> Decimal:
 
 def _schedule_days(s: SimpleNamespace, first: date, last: date) -> List[date]:
     """The schedule's own days in ``[first, last]``, in order: back from its next
-    occurrence by its cadence, and on from it while it runs (``iter_occurrences``)."""
+    occurrence by its cadence, and on from it while it runs (``_walk``)."""
     days = {d for d in _days_back(s, first) if d <= last}
     if s.runs_on:
-        days.update(occ.date() for occ in iter_occurrences(
-            s, datetime.combine(first, time()), datetime.combine(last + timedelta(days=1), time())))
+        days.update(_walk(s, first, last))
     if s.end_date is not None:
         end = _naive(s.end_date).date()
         days = {d for d in days if d <= end}
     return sorted(days)
+
+
+def _walk(s: SimpleNamespace, first: date, last: date) -> Set[date]:
+    """The days in ``[first, last]`` its occurrences API gives: from its next one on,
+    none when it has finished."""
+    return {occ.date() for occ in iter_occurrences(
+        s, datetime.combine(first, time()), datetime.combine(last + timedelta(days=1), time()))}
 
 
 def _days_back(s: SimpleNamespace, first: date) -> Iterable[date]:

@@ -22,6 +22,7 @@ from app.models.tag import Tag, account_tags, transaction_tags
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.services.everyday_spending import Rule, everyday_spending
+from app.services import forecast
 from app.tests.conftest import (
     API, PRIVATE, hh_household, hh_tag_share, sw_db_reachable, sw_share,
 )
@@ -221,8 +222,7 @@ def test_linked_unlinked_and_deleted_schedules(book, viewer, sw_people):
     # The marked one of 4 May fills its occurrence, so another 60 beside it counts.
     beside = book.buy(60, "05-05")
     # One just before the months fills its occurrence too.
-    book.entry(45, "2027-06-30")
-    book.buy(45, "04-30", budget_entry_id=entry)
+    book.buy(45, "04-30", budget_entry_id=book.entry(45, "2027-06-30"))
     after = book.buy(45, "05-01")
 
     def seen(who, months=MONTHS):
@@ -266,6 +266,12 @@ def test_scheduled_match_boundaries(book, viewer, sw_client, sw_people):
     usual_on_last, last_on_first = book.buy(400, "05-12"), book.buy(401, "04-12")
     assert book.rules(first, last, usual_on_last, last_on_first) == [
         Rule.SCHEDULED, Rule.SCHEDULED, None, None]
+    # A viewer isn't told how many are left, but a next amount of its own is the last one.
+    book.entry(410, "04-12", final_amount=411, end_mode="after_occurrences", max_occurrences=1)
+    final, past_it = book.buy(411, "04-12"), book.buy(410, "05-12")
+    assert book.rules(final, past_it) == [Rule.SCHEDULED, None]
+    seen = {e.transaction_id: e.rule for e in _sorted(db, viewer).entries}
+    assert [seen[i] for i in (final, past_it)] == [Rule.SCHEDULED, None]
     # A finished one keeps its last occurrence as its next.
     book.entry(500, "05-14", final_amount=501, end_mode="after_occurrences", max_occurrences=0,
                is_active=False)
@@ -509,6 +515,10 @@ def test_wallet_paid_card_counts_once(book, sw_people):
     book.move(400, "05-20", card, source=wallet, fee=5)
     book.buy(70, "05-05", other, category_id=book.food)
     assert _totals(book.sorted()) == {("PHP", WALLETS, 5): 1_000, ("PHP", "Food", 5): 70}
+    # That card isn't the wallet: the fee on its own payment to another card counts.
+    book.move(60, "05-21", other, source=card, fee=6)
+    assert _totals(book.sorted()) == {
+        ("PHP", WALLETS, 5): 1_000, ("PHP", "Food", 5): 70, ("PHP", FEES, 5): 6}
     # An editor of the card doesn't see who pays it, nor that the payment came from a
     # wallet, so its purchases and that payment's fee count.
     editor = sw_people("Bea", "Partner")
@@ -652,6 +662,9 @@ def paired(sw_client, sw_db, sw_people, monkeypatch):
     pa, pb = private(a), private(b)
     water, snacks = a.category("Water"), b.category("Snacks")
     a_entry, b_entry = a.entry(75, "07-09"), b.entry(28, "07-11", account_id=joint)
+    # Finished: its occurrences are no longer listed for anyone.
+    finished = a.entry(100, "05-20", end_mode="after_occurrences", max_occurrences=0,
+                       is_active=False)
     rows = {
         "food": a.buy(100, "05-03", category_id=a.food),
         "none": a.buy(40, "05-04"),
@@ -671,7 +684,7 @@ def paired(sw_client, sw_db, sw_people, monkeypatch):
     }
     return {"client": sw_client, "db": db, "people": people, "a": a, "b": b, "pa": pa, "pb": pb,
             "joint": joint, "shared_card": shared_card, "b_card": b_card, "rows": rows,
-            "snacks": snacks, "a_entry": a_entry, "b_entry": b_entry}
+            "snacks": snacks, "a_entry": a_entry, "b_entry": b_entry, "finished": finished}
 
 
 def _replies(world, who):
@@ -684,7 +697,7 @@ def _replies(world, who):
         ("/accounts/", 1000), ("/transactions/", 500), ("/budget-entries/", 200),
         ("/categories/", 100))}
     out["/categories/"][1].sort(key=lambda c: c["id"])  # listed in no set order
-    for entry in ("a_entry", "b_entry"):
+    for entry in ("a_entry", "b_entry", "finished"):
         path = f"/budget-entries/{world[entry]}/occurrences"
         out[path] = get(path)
     return out
@@ -754,6 +767,14 @@ def test_paired_books_per_role(paired):
             return undo
         return change
 
+    def moved_date():
+        paired["a"].forced(paired["finished"], "05-20", "05-04")
+
+        def undo():
+            db.query(PaymentDateOverride).delete()
+            db.commit()
+        return undo
+
     not_alice, not_bea = ("admin", "editor", "viewer", "tag"), ("owner", "admin", "viewer", "tag")
     hidden_facts = [
         ("Alice's category kind", changes(Category, paired["a"].food, kind="income"), not_alice),
@@ -788,6 +809,7 @@ def test_paired_books_per_role(paired):
          ("editor", "viewer", "tag")),
         ("Bea's card's payer", changes(Account, paired["b_card"], payment_account_id=joint),
          ("owner", "admin")),
+        ("a finished bill's moved date", moved_date, ("owner", *not_alice)),
         ("Alice's new card", new_card(paired["a"], pa["bank"]), not_alice),
         ("Bea's new card", new_card(paired["b"], pb["bank"]), not_bea),
     ]
@@ -884,13 +906,19 @@ def test_posted_full_months_only(book, monkeypatch):
     redact = Redactor.transactions
     monkeypatch.setattr(Redactor, "transactions", lambda self, found: (
         read.extend(t.id for t in found), redact(self, found))[1])
+    links = []
+    query = forecast._linked_query
+    monkeypatch.setattr(forecast, "_linked_query", lambda *args: (
+        rows := query(*args), links.extend(row[10] for row in rows))[0])
     january, may = book.buy(1, "01-10"), book.buy(2, "05-10")
     entry = book.entry(3, "06-28")
     near = book.buy(3, "04-28", budget_entry_id=entry)
     book.buy(3, "03-15", budget_entry_id=entry)
+    book.buy(3, "05-28", budget_entry_id=entry, is_posted=False)
     book.buy(4, "02-10")
     result = book.sorted(months=[(2027, 1), (2027, 5)])
     assert read == [last, january, may, near]
+    assert links == [near]  # and of the rows that say which occurrences are posted
     assert [e.transaction_id for e in result.entries] == [last, january, may]
 
 
