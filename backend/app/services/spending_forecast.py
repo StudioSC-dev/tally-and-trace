@@ -13,6 +13,10 @@ Three parts, each kept to itself:
   statement settlement (``statements.statement_settler``) says what of it is paid and
   when: the estimate adds the difference between settling them with it and without it.
 
+**What the caller saved** (STU-980, services/estimate_settings.py): the adjustment used
+when none is sent, the categories and entries chosen for the past months, and the mode,
+which only says whether a currency counts by default.
+
 **Only what the caller sees.** Accounts are read as GET /accounts sends them. A card whose
 payer they aren't shown, or that has none, is paid from no account: cash still leaves on
 the due date, in the card's currency. One whose cycle they aren't shown, or that has
@@ -43,6 +47,7 @@ from app.core.time import manila_day
 from app.models.account import Account
 from app.models.budget_entry import BudgetEntry
 from app.models.transaction import Transaction, TransactionType
+from app.services.estimate_settings import SavedChoices, saved_choices
 from app.services.everyday_spending import (
     CARD, CASH, TRANSFER_FEES, EverydaySpending, Month, Rule, SortedEntry, account_kind,
     everyday_spending, paid_from,
@@ -65,18 +70,23 @@ DAY = timedelta(days=1)
 ROUGH_MONTHS = 2  # up to here the figures are a rough guess
 
 
-def timeline_with_estimate(db: Session, user, *, horizon: Horizon, adjust: int = 0,
+def timeline_with_estimate(db: Session, user, *, horizon: Horizon, adjust: Optional[int] = None,
                            tag_id: Optional[int] = None, fx: Optional[FxRates] = None,
                            account_id: Optional[int] = None) -> dict:
-    """``timeline_by_currency`` for ``horizon``, unchanged, plus ``estimate``."""
+    """``timeline_by_currency`` for ``horizon``, unchanged, plus ``estimate``. A sent
+    ``adjust``, 0 included, is used instead of the saved one and isn't saved."""
+    saved = saved_choices(db, user)
+    if adjust is None:
+        adjust = saved.adjust
     ctx = RequestContext(db, user, fx=fx).bind()  # both halves read much the same
     try:
         def estimated(projection: Projection, rows: List[dict], start: datetime,
                       end: datetime) -> dict:
             if tag_id is not None:
-                return _reply(adjust, [{"currency": row["currency"], "status": "not_available",
-                                        "reason": "tag"} for row in rows])
-            return _Forecast(ctx, projection, rows, start, end, account_id, adjust).reply()
+                return _reply(adjust, [{
+                    "currency": row["currency"], "status": "not_available", "reason": "tag",
+                    "counts_by_default": False} for row in rows])
+            return _Forecast(ctx, projection, rows, start, end, account_id, adjust, saved).reply()
 
         return timeline_by_currency(db, user.id, horizon=horizon, tag_id=tag_id, fx=fx,
                                     account_id=account_id, ctx=ctx, estimated=estimated)
@@ -114,13 +124,15 @@ class _Forecast:
     """One request's estimate, over ``rows``, the planned ``by_currency`` rows."""
 
     def __init__(self, ctx: RequestContext, projection: Projection, rows: List[dict],
-                 start: datetime, end: datetime, account_id: Optional[int], adjust: int):
+                 start: datetime, end: datetime, account_id: Optional[int], adjust: int,
+                 saved: SavedChoices):
         self.ctx, self.db, self.money = ctx, ctx.db, projection.money
         self.projection, self.rows = projection, rows
         self.start, self.end = start, end
         self.first, self.last = start.date(), (end - DAY).date()
         self.days = [self.first + DAY * i for i in range((self.last - self.first).days + 1)]
-        self.account_id, self.adjust = account_id, adjust
+        self.account_id, self.adjust, self.mode = account_id, adjust, saved.mode
+        self.left_out_categories = saved.leave_out_categories
         self.fx = FxCollector()
         # What leaves each balance: {its currency: {source currency: [by day]}}.
         self.leaves: Dict[str, Dict[str, List[Decimal]]] = defaultdict(
@@ -129,7 +141,9 @@ class _Forecast:
         months = [shift_month(self.first.year, self.first.month, -i)
                   for i in range(MAX_MONTHS, 0, -1)]
         self.history = everyday_spending(self.db, ctx.user, months, account_id=account_id,
-                                         today=self.first, planned_before=end)
+                                         today=self.first, planned_before=end, keep=saved.keep,
+                                         leave_out=saved.leave_out,
+                                         leave_out_categories=saved.leave_out_categories)
         self.accounts = self.history.accounts
         self.starts = self._first_months()
         if account_id is None:
@@ -185,13 +199,17 @@ class _Forecast:
         """``{currency: {(category, month): amount}}`` of the unposted outflows that are
         in the planned forecast and would count as everyday spending (on a card, see
         ``_counts_as_planned``). One before today counts as today, as it does there; one
-        stored on the last day may be the next day's in Manila, and isn't in a month here."""
+        stored on the last day may be the next day's in Manila, and isn't in a month here.
+        One in a left-out category isn't listed, whatever group it counts in."""
         moves_cash = {e["origin"][1]: e for e in shared_events(
             self.ctx, self.start, self.end, keep_origin=True, detail=True)
             if e["origin"][0] is Transaction and e["legs"] and e["counts_as_cash"]}
         out: Dict[str, Dict[tuple, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
         for entry in self.history.planned:
             if entry.counted <= 0 or entry.account_id is None or entry.day > self.last:
+                continue
+            # A top-up or fee counts outside its own category, so go by the entry's.
+            if entry.own_group.category_id in self.left_out_categories:
                 continue
             if account_kind(self.accounts[entry.account_id]) == CARD:
                 planned = self._counts_as_planned(entry.account_id)
@@ -418,7 +436,8 @@ class _Forecast:
         if source.estimate is None:
             start = self.starts.get(source.currency)
             return {**out, "status": "not_enough_history", "starts_on": (
-                None if start is None else date(*shift_month(*start, 1), 1).isoformat())}
+                None if start is None else date(*shift_month(*start, 1), 1).isoformat()),
+                "counts_by_default": False}
         found = source.estimate
         used = [e for e in self.history.entries
                 if e.currency == source.currency and _month(e.day) in source.months]
@@ -429,9 +448,11 @@ class _Forecast:
         lowers = cents(source.cash + source.cards)
         later, absorbed = split_cents(total - lowers, [
             source.later, source.on_cards - source.cards - source.later])
+        status = "rough_guess" if found.months <= ROUGH_MONTHS else "ok"
         return {
             **out,
-            "status": "rough_guess" if found.months <= ROUGH_MONTHS else "ok",
+            "status": status,
+            "counts_by_default": self.mode == "on" or (self.mode == "default" and status == "ok"),
             "months_used": found.months,
             "everyday_level": _shown(found.level),
             "one_off_share": _shown(found.share),
@@ -442,6 +463,7 @@ class _Forecast:
             } for p in found.one_offs],
             "categories": _categories(found),
             "left_out": _left_out(used),
+            "monthly_repeats": _monthly_repeats(used),
             "months": source.by_month,
             "purchases": {
                 "total": _shown(total),
@@ -503,6 +525,16 @@ def _categories(found: Estimate) -> List[dict]:
                 parts.items(), key=lambda kv: (-sum(kv[1]), kv[0].kind, kv[0].name,
                                                kv[0].category_id or 0))
             if everyday or one_offs]
+
+
+def _monthly_repeats(entries: List[SortedEntry]) -> List[dict]:
+    """The entries taken out as monthly repeats, oldest first: those a "keep" brings back."""
+    found = [e for e in entries if e.rule == Rule.REPEATED]
+    return [{
+        "transaction_id": e.transaction_id, "date": e.day.isoformat(),
+        "amount": _shown(e.amount), "account_id": e.account_id,
+        "category_id": e.own_group.category_id, "category": e.own_group.name,
+    } for e in sorted(found, key=lambda e: (e.day, e.transaction_id))]
 
 
 def _left_out(entries: List[SortedEntry]) -> List[dict]:

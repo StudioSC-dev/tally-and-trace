@@ -54,6 +54,10 @@ TIMELINE_YEAR_PATH = "/forecast/timeline?horizon=eoy"
 ESTIMATE_PATH = f"{TIMELINE_YEAR_PATH}&estimate=1"
 ESTIMATE_EXTRA_READS = 5
 ESTIMATE_BYTES = 353_724  # 321,567 measured, plus 10%
+# The request's own reads before the saved settings (STU-979), and the most they may
+# add (STU-980): the settings, the left-out categories and the chosen entries.
+ESTIMATE_979_READS = 48
+ESTIMATE_SETTINGS_READS = 3
 NEW_YEAR = datetime(2027, 1, 1, 2, 0)  # naive UTC; Manila's 10:00 on 1 January
 
 
@@ -423,6 +427,7 @@ def test_timeline_estimate_budget(new_year):
     assert timeline.bytes < estimated.bytes <= ESTIMATE_BYTES
     assert sorting > 0
     assert estimated.statements <= timeline.statements + sorting + ESTIMATE_EXTRA_READS
+    assert estimated.statements <= ESTIMATE_979_READS + ESTIMATE_SETTINGS_READS
 
 
 # --- STU-789 (AC15): the snapshot with a populated wishlist and goals -------------------------

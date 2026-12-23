@@ -29,7 +29,8 @@ or 5 counts is still taken out when rule 2, 3 or 6 applies to its entry.
 5. ``OWN_MOVE``: moves between own accounts, and what a wallet pays for. A top-up
    counts once, as "Money to wallets"; money back lowers it; other fees count as
    "Transfer fees".
-6. ``LEFT_OUT``: left out by hand, as an entry or by its category.
+6. ``LEFT_OUT``: left out by hand, as an entry or by its category. It takes the
+   entry's whole effect: what counts, or what money back lowers.
 
 The rest counts in its category. Refunds and money back then lower their own group
 (``_net``). Currencies are never added together, and budgets are never read.
@@ -120,6 +121,7 @@ class SortedEntry:
     negative), 0 with no ``group`` for most. ``counted`` is before refunds are
     netted. ``account_id`` is the account it counts on, None when unseen, and
     ``amount`` is in ``currency``: for money back that counts, what arrived.
+    ``own_group`` is where the row would count whole, whatever the rule.
     """
     transaction_id: int
     day: date
@@ -129,6 +131,7 @@ class SortedEntry:
     rule: Optional[Rule]
     counted: Decimal = ZERO
     group: Optional[Group] = None
+    own_group: Optional[Group] = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -194,7 +197,8 @@ def everyday_spending(
     account, in its currency, and the cards the caller sees are paid from it; one
     they can't see gives what one that doesn't exist does. ``keep`` and
     ``leave_out`` are transaction ids, ``leave_out_categories`` the caller's own
-    category ids. ``planned_before`` also sorts the unposted entries stored with a date
+    category ids; all three apply to the entries of ``months`` only, never to
+    ``planned``. ``planned_before`` also sorts the unposted entries stored with a date
     before it, by the same rules, as if each were posted on its own date in the
     currency it is written in; those of ``account_id`` in any currency. It changes
     nothing else in the result.
@@ -226,13 +230,16 @@ def everyday_spending(
         db, user, redactor, tuple(sorted({*full, *(r.month for r in extra)})), accounts,
         posted_only=planned_before is None)
 
-    def sort(rows: List[_Row], occurrences: List[_Occurrence]) -> List[SortedEntry]:
+    def sort(rows: List[_Row], occurrences: List[_Occurrence], *, keep: Iterable[int] = (),
+             leave_out: Iterable[int] = (),
+             leave_out_categories: Iterable[int] = ()) -> List[SortedEntry]:
         return _sort(rows, occurrences, wallet_paid,
                      {i: _code(a["currency"]) for i, a in accounts.items()},
                      keep=set(keep), leave_out=set(leave_out),
                      leave_out_categories=set(leave_out_categories))
 
-    entries = sort(rows, _occurrences(schedules, full, linked))
+    entries = sort(rows, _occurrences(schedules, full, linked), keep=keep, leave_out=leave_out,
+                   leave_out_categories=leave_out_categories)
     planned: List[SortedEntry] = []
     if planned_ids:
         every = {r.id: r for r in (*rows, *linked, *extra)}
@@ -406,9 +413,11 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
             out(row, Rule.OWN_MOVE, **_fee(row.fee))
         else:
             done[row.id] = _whole(row)
-        if ((done[row.id].rule is None or counts(row))
+        # Whatever still counts, money back's negative amount included. It keeps the
+        # account and currency it counted on.
+        if ((done[row.id].rule is None or done[row.id].counted)
                 and (row.id in leave_out or row.category_id in leave_out_categories)):
-            out(row, Rule.LEFT_OUT)
+            done[row.id] = replace(done[row.id], rule=Rule.LEFT_OUT, counted=ZERO, group=None)
     return [done[row.id] for row in rows]
 
 
@@ -417,7 +426,7 @@ def _whole(row: _Row) -> SortedEntry:
     counted = -row.amount if row.type == TransactionType.CREDIT else row.amount + row.fee
     return SortedEntry(transaction_id=row.id, day=row.day, account_id=row.account,
                        currency=row.currency, amount=row.amount, rule=None, counted=counted,
-                       group=row.group)
+                       group=row.group, own_group=row.group)
 
 
 def _fee(fee: Decimal) -> dict:

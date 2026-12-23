@@ -1020,3 +1020,15 @@ def test_manual_choices(book):
     for choice in (dict(leave_out=moves), dict(leave_out_categories=[travel])):
         assert book.rules(*moves, **choice) == [Rule.LEFT_OUT] * 3
         assert book.sorted(february, **choice).totals == {}
+
+
+def test_money_back_can_be_left_out(book):
+    """It counts as a negative, and leaving it out stops it lowering what it lowered
+    (STU-980), by entry or by category."""
+    wallet, travel = book.wallet(), book.category("Travel")
+    top_up = book.move(1_000, "05-03", wallet)
+    back = book.move(300, "05-10", book.bank, source=wallet, category_id=travel)
+    assert _totals(book.sorted(MAY)) == {("PHP", WALLETS, 5): 700}
+    for choice in (dict(leave_out=[back]), dict(leave_out_categories=[travel])):
+        assert book.rules(top_up, back, months=MAY, **choice) == [Rule.OWN_MOVE, Rule.LEFT_OUT]
+        assert _totals(book.sorted(MAY, **choice)) == {("PHP", WALLETS, 5): 1_000}

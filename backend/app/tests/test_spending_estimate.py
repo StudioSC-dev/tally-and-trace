@@ -275,7 +275,8 @@ def test_months_of_history(sw_client, sw_db, sw_people, monkeypatch):
         source = _source(found)
         assert source["status"] == status, today
         if not months:
-            assert source == {"currency": "PHP", "status": status, "starts_on": "2026-03-01"}
+            assert source == {"currency": "PHP", "status": status, "starts_on": "2026-03-01",
+                              "counts_by_default": False}
             assert found["balances"] == []
             continue
         assert (source["months_used"], source["everyday_level"], source["one_off_share"],
@@ -776,8 +777,9 @@ def test_statuses(home):
     assert (by["PHP"]["months_used"], by["USD"]["months_used"]) == (5, 2)
     assert by["USD"]["everyday_level"] == 25 and by["USD"]["one_offs"] == []
     # June is the first full month in euros: it is complete on 1 July.
-    assert by["EUR"] == {"currency": "EUR", "status": "not_enough_history", "starts_on": "2027-07-01"}
-    assert by["GBP"] == {"currency": "GBP", "status": "not_enough_history", "starts_on": None}
+    unused = {"status": "not_enough_history", "counts_by_default": False}
+    assert by["EUR"] == {"currency": "EUR", **unused, "starts_on": "2027-07-01"}
+    assert by["GBP"] == {"currency": "GBP", **unused, "starts_on": None}
     assert [r["currency"] for r in found["balances"]] == ["PHP", "USD"]
     assert _days(found, currency="USD")["06-30"] == 975
 
@@ -785,7 +787,8 @@ def test_statuses(home):
     for tagged in (tag, 2_000_000_000):
         found = home.ask(tag=tagged)
         assert found["by_currency"] and found["balances"] == []
-        assert all(s == {"currency": s["currency"], "status": "not_available", "reason": "tag"}
+        assert all(s == {"currency": s["currency"], "status": "not_available", "reason": "tag",
+                         "counts_by_default": False}
                    for s in found["by_currency"])
 
 
@@ -851,7 +854,8 @@ def test_explanation_paired_books(paired):  # noqa: F811
             if role != "owner":
                 assert PRIVATE not in json.dumps(base[role]), role
         assert base["none"]["by_currency"] == [
-            {"currency": "PHP", "status": "not_enough_history", "starts_on": None}]
+            {"currency": "PHP", "status": "not_enough_history", "starts_on": None,
+             "counts_by_default": False}]
         for fact, change, hidden_from in (*_hidden_facts(paired), *(
                 (*fact, ("admin", "editor", "viewer", "tag")) for fact in more)):
             undo = change()
