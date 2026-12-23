@@ -20,6 +20,7 @@ from app.core.access import (
     can_edit_account,
     can_view_account,
     get_account_or_404,
+    require_account,
     viewable_account_ids,
     viewable_accounts,
 )
@@ -34,10 +35,12 @@ from app.models.user import User
 from app.schemas.iphone import AccountStatements, LoanSchedule
 from app.schemas.account import AccountCreate, AccountResponse, AccountUpdate, AccountListResponse
 from app.schemas.budget_entry import AutoPostPreview, AutoPostToggle, ForcedDateSet
+from app.schemas.due_payment import DUE_CHANGED_HELP, payment_responses
 from app.schemas.loan import LoanPaymentCreate, LoanPrepaymentCreate
 from app.schemas.minimum_due import MinimumDuePresetOut, MinimumDueRule
 from app.schemas.statement_reconcile import AccountReconcileOut, AccountReconcileRequest
 from app.schemas.transaction import TransactionOut
+from app.services import due_marker as due_marker_svc
 from app.services import loans as loan_svc
 from app.services import payment_dates, posting
 from app.services import statement_reconcile_apply as reconcile
@@ -1177,8 +1180,37 @@ def _cents(value: Optional[Decimal]) -> Optional[Decimal]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _replayed_loan_payment(db: Session, current_user: User, account_id: int, idem) -> Response:
+    """A repeated key's first answer (STU-982), once the caller still holds an edit role on
+    the loan (404 "Account not found") and on the account that paid, as the answer names it
+    (404 "from_account_id account not found"), also when it was the loan's default."""
+    get_account_or_404(db, current_user, account_id, roles=EDIT_ROLES)
+    funding = idem.stored.get("transfer_from_account_id")
+    if funding is None:  # a stored payment always names it: never skip the check
+        raise HTTPException(status_code=404, detail="from_account_id account not found")
+    require_account(db, current_user, funding, "from_account_id account not found")
+    return idem.replay
+
+
+def _refuse_changed_loan(db: Session, current_user: User, loan: Account, funding: Account,
+                         sent: Optional[str]) -> None:
+    """409 ``due_changed`` when ``sent``, the due list's marker, is no longer the loan's
+    (services/due_marker.py). Both accounts are locked. No marker checks nothing."""
+    if sent is None:
+        return
+
+    def still_allowed(access) -> None:
+        roles = access.access_map()
+        if roles.role(loan.id) not in EDIT_ROLES:
+            raise HTTPException(status_code=404, detail="Account not found")
+        if roles.role(funding.id) not in EDIT_ROLES:
+            raise HTTPException(status_code=404, detail="from_account_id account not found")
+
+    due_marker_svc.refuse_changed(db, current_user, loan, sent, still_allowed)
+
+
 def _record(db: Session, current_user: User, loan: Account, funding: Account,
-            principal: Decimal, interest: Decimal, kind: str, body) -> Transaction:
+            principal: Decimal, interest: Decimal, kind: str, body, idem) -> Transaction:
     try:
         txn = loan_svc.record_payment(
             db, user_id=current_user.id, loan=loan, funding=funding,
@@ -1189,26 +1221,36 @@ def _record(db: Session, current_user: User, loan: Account, funding: Account,
     except loan_svc.LoanError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    db.commit()
+    db.flush()
     db.refresh(txn)
     from app.core.redaction import serialize_transaction
-    return serialize_transaction(db, current_user, txn)
+    from app.routers.transactions import transaction_replay_meta
+    return finish(idem, db, serialize_transaction(db, current_user, txn), model=TransactionOut,
+                  meta={"transactions": [transaction_replay_meta(txn)]})
 
 
-@router.post("/{account_id}/loan-payment", response_model=TransactionOut)
+@router.post("/{account_id}/loan-payment", response_model=TransactionOut,
+             responses=payment_responses(DUE_CHANGED_HELP))
 def record_loan_payment(
     account_id: int,
     payment: LoanPaymentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Record a scheduled payment: one transfer, principal as amount, interest as fee.
 
-    The bank's figures (principal / interest) override the proposed split.
+    The bank's figures (principal / interest) override the proposed split. With
+    ``due_marker``, a loan whose due dates or payments changed since the due list was read
+    is a 409 ``due_changed`` and nothing is recorded (services/due_marker.py). A repeated
+    ``Idempotency-Key`` returns the first answer (``_replayed_loan_payment``).
     """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        return _replayed_loan_payment(db, current_user, account_id, idem)
     loan = _loan_or_404(db, current_user, account_id, edit=True)
     funding = _loan_funding(db, current_user, loan, payment.from_account_id)
     _lock(db, loan, funding)
+    _refuse_changed_loan(db, current_user, loan, funding, payment.due_marker)
     total, principal, interest = (
         _cents(payment.amount), _cents(payment.principal), _cents(payment.interest))
     if None not in (total, principal, interest) and principal + interest != total:
@@ -1218,22 +1260,27 @@ def record_loan_payment(
             loan, total=total, principal=principal, interest=interest)
     except loan_svc.LoanError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return _record(db, current_user, loan, funding, principal, interest, loan_svc.SCHEDULED, payment)
+    return _record(db, current_user, loan, funding, principal, interest, loan_svc.SCHEDULED,
+                   payment, idem)
 
 
-@router.post("/{account_id}/loan-prepayment", response_model=TransactionOut)
+@router.post("/{account_id}/loan-prepayment", response_model=TransactionOut,
+             responses=payment_responses(DUE_CHANGED_HELP))
 def record_loan_prepayment(
     account_id: int,
     prepayment: LoanPrepaymentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency_deferred),
 ):
     """Record extra principal (no interest). Refused on a ``fixed`` loan.
 
     The funding account is checked first, so a caller who may not use it gets
     the same 404 whatever the loan's amortisation (which the loan's terms hide
-    from an editor).
+    from an editor). ``due_marker`` and ``Idempotency-Key`` work as on a loan payment.
     """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        return _replayed_loan_payment(db, current_user, account_id, idem)
     loan = _loan_or_404(db, current_user, account_id, edit=True)
     funding = _loan_funding(db, current_user, loan, prepayment.from_account_id)
     if loan_svc.amortization_of(loan) == loan_svc.FIXED:
@@ -1248,8 +1295,9 @@ def record_loan_prepayment(
             status_code=400,
             detail="Prepayment is not available on a fixed loan (its schedule is the bank's)",
         )
+    _refuse_changed_loan(db, current_user, loan, funding, prepayment.due_marker)
     return _record(db, current_user, loan, funding, _cents(prepayment.amount), Decimal("0"),
-                   loan_svc.PREPAYMENT, prepayment)
+                   loan_svc.PREPAYMENT, prepayment, idem)
 
 
 def _locked_loan(db: Session, current_user: User, account_id: int) -> Account:
