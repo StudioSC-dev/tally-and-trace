@@ -351,6 +351,17 @@ def test_estimated_spending_reconciles(home):
             home.ask(horizon, adjust=adjust)
 
 
+def test_surplus_credit_absorbs_it_all(home):
+    card = home.billed()
+    home.charges(3_000, card)
+    home.credit(9_000, "05-25", card, category_id=home.category("Pay", "income"))
+    found = home.ask()
+    assert _source(found)["purchases"] == {
+        "total": 3_000.0, "cash": 0.0, "cards_in_period": 0.0, "still_owed_on_cards": 0.0,
+        "absorbed": 3_000.0, "unconverted": 0.0}
+    assert set(_left(found).values()) == {0.0}
+
+
 # --- AC4 -------------------------------------------------------------------------------------
 
 
@@ -525,6 +536,45 @@ def test_account_scope_and_currency(home):
     assert found["fx"]["unconverted_count"] == 1
     assert "EUR" not in [r["currency"] for r in found["balances"]]
     assert _left(found)["06-30"] == _source(found)["purchases"]["cash"]
+
+
+def test_card_cash_without_a_planned_balance(home, sw_people):
+    """A share of a dollar card alone. Nothing planned on it reaches a dollar balance of
+    theirs, so there is none to take the estimate off: a note says so."""
+    card = home.billed(currency="USD")
+    home.opened(card, "USD")
+    home.charges(20, card, currency="USD")
+    home.buy(7, "06-05", card, currency="USD", is_posted=False)
+    vic = sw_people("Vic", "Viewer")
+    sw_share(home.db, card, vic["id"], "viewer")
+    found = Home(home.db, vic, home.client).ask()
+    assert list(found["planned"]) == ["PHP"] and "USD" not in [
+        r["currency"] for r in found["balances"]]
+    source = _source(found, "USD")
+    assert source["purchases"]["cards_in_period"] == 10
+    assert source["notes"] == [{"kind": "no_planned_balance", "currency": "USD"}]
+
+
+def test_estimated_statement_like_a_planned_one(home, sw_people):
+    """1,500 due on 25 June from 1,000 in the bank, with 5,000 in the overflow account:
+    estimated or planned, every balance is the same."""
+    planned = Home(home.db, sw_people("Bea", "Planner"), home.client)
+    scopes = {}
+    for book in (home, planned):
+        savings = book.account("Savings")
+        book.opened(savings)
+        book.holds(savings, 5_000)
+        book.holds(book.bank, 1_000)
+        card = book.billed(payment_overflow_account_id=savings)
+        scopes[book] = [{}, {"account_id": book.bank}, {"account_id": savings}]
+        if book is home:
+            book.charges(3_000, card)
+        else:
+            book.buy(1_500, "06-05", card, is_posted=False)
+    for estimated, same, at_the_end in zip(scopes[home], scopes[planned], (4_500, -500, 5_000)):
+        days = list(_days(home.ask(**estimated)).values())
+        assert days == planned.ask(**same)["planned"]["PHP"], estimated
+        assert days[-1] == at_the_end
 
 
 # --- AC6 -------------------------------------------------------------------------------------

@@ -18,9 +18,10 @@ payer they aren't shown, or that has none, is paid from no account: cash still l
 the due date, in the card's currency. One whose cycle they aren't shown, or that has
 none, counts on the purchase day, with a note.
 
-The planned figures are STU-977's and are never changed. Figures are exact until they are
-shown: a month's estimate is split into whole cents once, then the parts of a reply are
-rounded so that they add up.
+The planned figures are STU-977's and are never changed. An estimated statement lowers its
+payer as a planned one does; what an overflow account would cover of it isn't shown.
+Figures are exact until they are shown: a month's estimate is split into whole cents once,
+then the parts of a reply are rounded so that they add up.
 """
 from calendar import monthrange
 from collections import defaultdict
