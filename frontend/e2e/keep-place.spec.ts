@@ -158,6 +158,12 @@ const restingScroll = (page: Page): Promise<number> =>
         look()
       }),
   )
+/** How far the top of `target` is below the fixed top bar: negative when the bar covers it. */
+const belowTopBar = async (page: Page, target: Locator): Promise<number> => {
+  const [bar, box] = await Promise.all([page.locator('nav.spine').boundingBox(), target.boundingBox()])
+  if (!bar || !box) throw new Error('the top bar or the target has no box')
+  return Math.round(box.y - (bar.y + bar.height))
+}
 const maxScroll = (page: Page): Promise<number> =>
   page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
 
@@ -386,7 +392,9 @@ test('existing actions still scroll to their targets', async ({ page }) => {
       await expect(pager.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-current', 'page')
       await expect(list.getByTestId('account-transaction')).toHaveCount(rows.length)
       expect(await restingScroll(page)).toBeLessThan(before)
-      await expect(list.getByRole('heading', { level: 2 })).toBeInViewport()
+      const heading = list.getByRole('heading', { level: 2 })
+      await expect(heading).toBeInViewport()
+      expect(await belowTopBar(page, heading), 'the heading is clear of the top bar').toBeGreaterThanOrEqual(0)
     })
   }
 })

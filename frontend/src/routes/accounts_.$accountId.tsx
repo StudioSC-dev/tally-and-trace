@@ -368,7 +368,7 @@ function AccountDetailPage() {
 
       <section className="space-y-3" data-testid="account-transactions">
         <div>
-          <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-ink focus:outline-none">Transactions</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-lg font-semibold text-ink focus:outline-none">Transactions</h2>
           <p className="text-sm text-muted">On or before today, newest first.</p>
         </div>
 
