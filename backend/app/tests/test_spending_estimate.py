@@ -583,6 +583,21 @@ def test_unposted_purchase_after_the_last_day(home, monkeypatch):
         "06": (0.0, 2_100.0), "07": (600.0, 270.97)}  # 3,000 x 9 / 31, less 600
 
 
+def test_reverted_foreign_purchase(home, sw_people):
+    """10 dollars at 58: 580 is planned, whatever the actual figure it once had, which is
+    the only one a viewer's row shows."""
+    home.spends(3_000)
+    home.buy(1_000, "06-10", category_id=home.food, is_posted=False, projected_amount=10,
+             projected_currency="USD")
+    vic = sw_people("Vic", "Viewer")
+    sw_share(home.db, home.bank, vic["id"], "viewer")
+    Home(home.db, vic, home.client)
+    for who in (home.who, vic):
+        found = home.ask(who=who)
+        assert found["planned"]["PHP"][0] - found["planned"]["PHP"][-1] == 580
+        assert _planned_and_left(_source(found)) == {"06": (580.0, 2_420.0)}
+
+
 def test_days_left_this_month(home, monkeypatch):
     home.spends(3_000)
     _today(monkeypatch, "2027-06-21")

@@ -185,7 +185,7 @@ class _Forecast:
         in the planned forecast and would count as everyday spending (on a card, see
         ``_counts_as_planned``). One before today counts as today, as it does there; one
         stored on the last day may be the next day's in Manila, and isn't in a month here."""
-        moves_cash = {e["origin"][1] for e in shared_events(
+        moves_cash = {e["origin"][1]: e for e in shared_events(
             self.ctx, self.start, self.end, keep_origin=True, detail=True)
             if e["origin"][0] is Transaction and e["legs"] and e["counts_as_cash"]}
         out: Dict[str, Dict[tuple, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
@@ -197,7 +197,12 @@ class _Forecast:
             else:
                 planned = entry.transaction_id in moves_cash
             currency = _code(self.accounts[entry.account_id]["currency"])
-            amount = self.money.to(entry.counted, entry.currency, currency)[0]
+            event = moves_cash.get(entry.transaction_id)
+            if event is not None and event["type"] == TransactionType.DEBIT.value:
+                # What the planned balance loses: a limited row's own amount may be another.
+                amount = -event["amount"]
+            else:
+                amount = self.money.to(entry.counted, entry.currency, currency)[0]
             if planned and amount is not None:
                 day = max(entry.day, self.first)
                 out[currency][(entry.group, (day.year, day.month))] += amount
