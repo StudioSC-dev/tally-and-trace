@@ -529,6 +529,35 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await expect(loading(page)).toHaveCount(0)
     file.release()
   })
+
+  test('a page chosen as the verification countdown ends is the one opened', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await signedIn(page, household.user)
+    await mockApi(page, [...householdRoutes(household), ...listRoutes(), apiRoute('POST', '/auth/verify-email', { message: 'Email verified' })])
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
+    await page.goto('/verify-email?token=e2e')
+    const starts = (seconds: string) => page.getByText(`Starting your onboarding in ${seconds}...`)
+    // The clock is stopped, and the reply is put on screen on the next frame: give it frames.
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(50)
+        return starts('5 seconds').count()
+      }, { timeout: READY_MS })
+      .toBe(1)
+    for (const left of ['4 seconds', '3 seconds', '2 seconds', '1 second']) {
+      await page.clock.runFor(1000)
+      await expect(starts(left)).toBeVisible()
+    }
+    const file = await hold(page, 'Accounts')
+    await tab(page, 'Accounts').click()
+    await file.asked
+    await page.clock.runFor(3000)
+    await expect(page).toHaveURL(/\/accounts$/)
+    await page.clock.resume()
+    file.release()
+    await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
+    await expect(page).toHaveURL(/\/accounts$/)
+  })
 })
 
 test.describe('Guards do not wait for the code (STU-985)', () => {
