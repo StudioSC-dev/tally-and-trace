@@ -124,7 +124,9 @@ def test_unposted_summary_with_no_recorded_statements(world):
     assert detail["statements"] == []
     assert detail["unposted"] == {"count": 3, "postable": 3, "oldest_close": "2026-07-24",
                                   "oldest_due": "2026-08-14"}
-    assert _due_rows(w)[w["card"]] == {
+    row = _due_rows(w)[w["card"]]
+    before = row.pop("due_marker")
+    assert row == {
         "account_id": w["card"], "name": "Card C", "currency": "PHP",
         "close_date": "2026-09-24", "due_date": "2026-10-15", "clear_through": 0,
         "statement_count": 3, "oldest_due": "2026-08-14", "overdue": True,
@@ -133,7 +135,9 @@ def test_unposted_summary_with_no_recorded_statements(world):
     assert _backstop(w)["posted"] == 4
 
     assert _detail(w)["unposted"] is None
-    assert _due_rows(w)[w["card"]] == {
+    row = _due_rows(w)[w["card"]]
+    assert row.pop("due_marker") != before
+    assert row == {
         "account_id": w["card"], "name": "Card C", "currency": "PHP",
         "close_date": "2026-09-24", "due_date": "2026-10-15", "clear_through": 15_000,
         "statement_count": 3, "oldest_due": "2026-08-14", "overdue": True,
@@ -278,7 +282,10 @@ def test_unposted_count_is_for_card_managers_only(world):
     row = _due_rows(w)[w["card"]]
     assert row["unposted_installments"] == 3
     assert sw_leaks(row, numbers=[5000]) == []
-    assert _due_rows(w, w["a"])[w["card"]] == row
+    # Each person's marker is their own (STU-982).
+    admins = _due_rows(w, w["a"])[w["card"]]
+    assert admins.pop("due_marker") != row.pop("due_marker")
+    assert admins == row
     for who in (w["e"], w["v"]):
         assert w["card"] not in _due_rows(w, who)
         _detail(w, who, expect=404)
