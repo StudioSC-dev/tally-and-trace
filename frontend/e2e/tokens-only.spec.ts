@@ -126,7 +126,11 @@ const COLOUR_ALLOW = ['src/assets/tokens.css', 'src/utils/palette.ts', CARD_LOGO
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/g
 // Any rgb( or rgba( outside the allow-list; components read tokens through the palette module's helpers.
 const RAW_RGB = /\brgba?\(/g
-const RAW_CLASS = /\b(?:bg|border|text)-(?:black|white)\b/g
+/** The utilities that take a colour. */
+const COLOUR_UTILITY =
+  '(?:bg|text|border(?:-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|from|via|to|shadow|inset-shadow|inset-ring|text-shadow|decoration|caret|accent|placeholder)'
+// Black or white, or a bare word in brackets (`bg-[red]`) that is not one of CSS's keywords.
+const RAW_CLASS = new RegExp(`\\b${COLOUR_UTILITY}-(?:(?:black|white)\\b|\\[(?:color:)?(?!(?:transparent|currentcolor|inherit|none)\\])[a-z]+\\])`, 'gi')
 /** The same, in the stylesheet: there a rule reads a token as `rgb(var(--ink))`. */
 const RAW_RGB_CSS = /\brgba?\((?!var\(--)/g
 /** The other ways to write a colour: another colour function, or a step of Tailwind's own palette. */
@@ -142,7 +146,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
     // The scan is not vacuous: each pattern finds a sample it must reject.
     expect('color: #7c3aed; fill: rgba(0, 0, 0, .5)'.match(RAW_HEX)).toHaveLength(1)
     expect('fill: rgba(0, 0, 0, .5); rgb(var(--ink))'.match(RAW_RGB)).toHaveLength(2)
-    expect('bg-black/60 border-black/10 text-white'.match(RAW_CLASS)).toHaveLength(3)
+    expect('bg-black/60 border-black/10 text-white bg-[red] fill-white'.match(RAW_CLASS)).toHaveLength(5)
     expect(sourceFiles().length).toBeGreaterThan(50)
     expect(COLOUR_ALLOW.every((f) => fs.existsSync(path.join(FRONTEND, f)))).toBe(true)
 
@@ -200,13 +204,13 @@ test.describe('tokens-only sweep (STU-691)', () => {
     'secondary-foreground', 'muted-foreground', 'accent-foreground', 'destructive', 'destructive-foreground', 'border', 'input', 'ring',
   ]
   const LIBRARY_NAME = new RegExp(
-    `(?<![\\w-])(?:bg|text|border(?:-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|from|via|to|shadow|inset-shadow|inset-ring|decoration|caret|accent|placeholder)-(?:${LIBRARY_ONLY.join('|')})(?![\\w-])|--(?:color-)?(?:${LIBRARY_ONLY.join('|')})(?![\\w-])`,
+    `(?<![\\w-])${COLOUR_UTILITY}-(?:${LIBRARY_ONLY.join('|')})(?![\\w-])|--(?:color-)?(?:${LIBRARY_ONLY.join('|')})(?![\\w-])`,
     'g',
   )
 
   test('library names are renamed', async ({ page }) => {
     for (const name of LIBRARY_ONLY) {
-      for (const sample of [`bg-${name}`, `hover:text-${name}/80`, `border-t-${name}`, `var(--${name})`, `--color-${name}: red`]) {
+      for (const sample of [`bg-${name}`, `hover:text-${name}/80`, `border-t-${name}`, `hover:text-shadow-${name}/80`, `var(--${name})`, `--color-${name}: red`]) {
         expect.soft(sample.match(LIBRARY_NAME), `rejects ${sample}`).toHaveLength(1)
       }
     }
