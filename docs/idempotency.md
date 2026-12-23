@@ -71,10 +71,13 @@ changed since the list was read.
 - **Mark paid** also takes `confirmed_due_date` and `confirmed_amount`, what the list showed, together with
   `occurrence_date`; a marker needs all three (422). An occurrence already paid is a 200 with
   `X-Occurrence-Outcome: already_posted`, whatever became of the schedule since.
+  Only a posted row that pays it counts: a transfer needs one between the same two accounts. A payment the caller can't
+  read is a `due_changed` that leaves the day out and doesn't mention it.
 - **The order:** the access check, the repeated key, already paid, `stale_copy`, then `due_changed`. So a repeat with the
   same key gets its first answer even though that payment changed the marker.
 - **Refused:** `{"detail": {"code": "due_changed", "message", "source", "source_id", "name", "currency", "items":
-  [{"due_date", "amount"}], "total"}}`, what is owed now. Nothing is stored, so the same key may be used again.
+  [{"due_date", "amount"}], "total"}}`, what is owed now. A loan with nothing due in the next 30 days shows its next
+  payment. Nothing is stored, so the same key may be used again.
 - Without a marker and a confirmation, nothing is checked.
 
 ## For a route author
