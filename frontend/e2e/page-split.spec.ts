@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse, ScheduledList, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
-import { apiRoute, loginRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
+import { apiRoute, errorRoute, loginRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 
@@ -448,11 +448,12 @@ test.describe('Pages loaded on their own (STU-985)', () => {
   })
 
   const OWN_ERRORS: { when: string; spoil: (code: string) => string }[] = [
-    { when: 'while it renders', spoil: (code) => code.replace('function AccountsPage() {', 'function AccountsPage() { throw new Error("the page itself broke");') },
+    { when: 'while it renders', spoil: (code) => code.replace('function LoginPage() {', 'function LoginPage() { throw new Error("the page itself broke");') },
     { when: 'while its file runs', spoil: (code) => `${code}\nthrow new Error("the page itself broke");\n` },
   ]
   for (const { when, spoil } of OWN_ERRORS) {
-    test(`a page's own error still shows the crash screen: ${when}`, async ({ page }) => {
+    test(`a page's own error still shows the crash screen: ${when}`, async ({ page, baseURL }) => {
+      const TOKEN = 'made-up-verification-token'
       // Test only (see utils/sentry.ts): Sentry's client sends here, and the spec reads what it was sent.
       await page.addInitScript((dsn) => Object.assign(window, { e2eSentryDsn: dsn }), 'https://key@sentry.invalid/1')
       const sent: string[] = []
@@ -460,9 +461,8 @@ test.describe('Pages loaded on their own (STU-985)', () => {
         sent.push(route.request().postData() ?? '')
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
       })
-      await signedInHousehold(page)
-      await openHome(page)
-      await page.route(pageFile('Accounts'), async (route) => {
+      await mockApi(page, [errorRoute('POST', '/auth/verify-email', 400, 'This link has expired.')])
+      await page.route(pageFile('Login'), async (route) => {
         const response = await route.fetch()
         const code = await response.text()
         const spoiled = spoil(code)
@@ -470,11 +470,20 @@ test.describe('Pages loaded on their own (STU-985)', () => {
         await route.fulfill({ response, body: spoiled })
       })
 
-      await tab(page, 'Accounts').click()
+      // The token is in the address of the page, and of the one that led to it.
+      const address = `/verify-email?token=${TOKEN}#${TOKEN}`
+      await page.goto(address, { referer: `${baseURL}${address}` })
+      await page.getByRole('button', { name: 'Go to login' }).click()
       await expect(page.getByText('Something went wrong')).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page)).toHaveCount(0)
-      const reports = () => sent.flatMap((envelope) => envelope.split('\n')).filter((line) => line.includes('"exception"') && line.includes('the page itself broke'))
+
+      const items = () => sent.flatMap((envelope) => envelope.split('\n'))
+      const reports = () => items().filter((line) => line.includes('"exception"') && line.includes('the page itself broke'))
       await expect.poll(() => reports().length, { message: 'Sentry is sent the error' }).toBeGreaterThan(0)
+      // The page load's trace goes a moment after the page settles.
+      await expect.poll(() => items().some((line) => line.includes('"type":"transaction"')), { message: 'and a trace', timeout: READY_MS }).toBe(true)
+      expect(reports(), 'one report of the error').toHaveLength(1)
+      expect(items().filter((line) => line.includes(TOKEN)), 'no token is sent').toEqual([])
     })
   }
 })

@@ -17,11 +17,33 @@ import * as Sentry from '@sentry/react'
 const DSN = (import.meta.env.VITE_E2E ? window.e2eSentryDsn : undefined) ?? import.meta.env.VITE_SENTRY_DSN
 const ENVIRONMENT = import.meta.env.MODE
 
-// Query strings on our API calls can carry date ranges and filters; the
-// token itself lives in a header, but strip search params anyway to be safe.
-function scrubUrl(url: string): string {
-  const queryStart = url.indexOf('?')
-  return queryStart === -1 ? url : url.slice(0, queryStart)
+// A query or a fragment can carry a token (the verification link does), and dates and filters: no address leaves with one.
+const ADDRESS = /((?:https?:\/\/|\/)[^\s"'?#]*)[?#][^\s"']*/g
+/** Where a trace holds them apart from the address. */
+const ADDRESS_PARTS = ['http.query', 'http.fragment', 'url.query', 'url.fragment']
+
+/** `value` with every address in it, at any depth, cut before its query or fragment. */
+function scrub<T>(value: T): T {
+  if (typeof value === 'string') return value.replace(ADDRESS, '$1') as T
+  if (Array.isArray(value)) return value.map(scrub) as T
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).flatMap(([key, held]) => (ADDRESS_PARTS.includes(key) ? [] : [[key, scrub(held)]]))) as T
+}
+
+/** The parts of an event, error or trace, that can name an address. */
+function scrubEvent<T extends Sentry.Event>(event: T): T {
+  if (event.request) {
+    // Bodies of failed fetches would contain transaction amounts.
+    delete event.request.data
+    delete event.request.query_string
+    event.request = scrub(event.request)
+  }
+  event.breadcrumbs = scrub(event.breadcrumbs)
+  event.contexts = scrub(event.contexts)
+  event.spans = scrub(event.spans)
+  event.exception = scrub(event.exception)
+  event.extra = scrub(event.extra)
+  return event
 }
 
 export function initSentry(): boolean {
@@ -32,18 +54,11 @@ export function initSentry(): boolean {
     environment: ENVIRONMENT,
     sendDefaultPii: false,
     integrations: [Sentry.browserTracingIntegration()],
-    tracesSampleRate: Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1),
-    beforeSend(event) {
-      if (event.request?.url) event.request.url = scrubUrl(event.request.url)
-      // Bodies of failed fetches would contain transaction amounts.
-      if (event.request) delete event.request.data
-      return event
-    },
+    // Every trace in the browser tests, so a spec can read one.
+    tracesSampleRate: import.meta.env.VITE_E2E ? 1 : Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1),
+    beforeSend: scrubEvent,
+    beforeSendTransaction: scrubEvent,
     beforeBreadcrumb(breadcrumb) {
-      if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr') {
-        const url = breadcrumb.data?.url
-        if (typeof url === 'string') breadcrumb.data!.url = scrubUrl(url)
-      }
       // Typed input on this app is money and account names — drop it.
       if (breadcrumb.category === 'ui.input') return null
       return breadcrumb
