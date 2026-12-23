@@ -324,7 +324,9 @@ class _Forecast:
             db, list(cards.values()), start, end, fx=self.money.fx,
             viewable_ids=viewable_account_ids(db, self.ctx.user, roles=VIEW_ROLES),
             recurring_payments=_card_recurring_payments(db, cards, start, end, self.money),
-            hides_received=lambda row: self.ctx.redactor.view(row) == LIMITED)
+            hides_received=lambda row: self.ctx.redactor.view(row) == LIMITED,
+            # The timeline has stored what its own cards closed. The others are only read.
+            catch_up=False)
 
         before = _owed(settle(charges))
         for source in self.sources:

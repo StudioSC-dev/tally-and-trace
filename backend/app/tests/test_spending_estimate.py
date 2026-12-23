@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from app.models.account import Account
+from app.models.card_statement import CardStatementState
 from app.models.tag import Tag
 from app.models.transaction import Transaction
 from app.schemas.forecast import SpendingEstimate
@@ -824,3 +825,25 @@ def test_reads_do_not_grow(home):
     fill(6)
     home.opened(day="2026-01-15")
     assert reads("30d") == few == reads("eoy")
+
+
+def test_reads_do_not_grow_with_inactive_cards(home, sw_people):
+    """Cards the timeline skips, whose statements nobody has stored: the first request
+    reads no more for four of them than for one, and stores none."""
+    def first_request(name, inactive):
+        book = Home(home.db, sw_people(name, "Cards"), home.client)
+        cards = [book.billed(f"Card {i}") for i in range(inactive + 1)]
+        for card in cards:
+            book.charges(3_000, card)
+        for card in cards[1:]:
+            _change(home.db, Account, card, is_active=False)
+        body = {}
+        reads = _statements(lambda: body.update(_timeline(
+            home.client, book.who, horizon="30d", estimate=1)))
+        assert _source(body["estimate"])["purchases"]["cards_in_period"] == 1_500 * len(cards)
+        stored = {card_id for card_id, in home.db.query(CardStatementState.card_id).filter(
+            CardStatementState.card_id.in_(cards))}
+        assert stored == {cards[0]}
+        return len(reads)
+
+    assert first_request("Bea", 1) == first_request("Cy", 4)

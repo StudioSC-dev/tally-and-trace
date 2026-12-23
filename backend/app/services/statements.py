@@ -1430,7 +1430,7 @@ def statement_settler(
     db: Session, cards: List[Account], start: datetime, end: datetime, *,
     viewable_ids: Iterable[int], fx=None,
     recurring_payments: Optional[Mapping[int, Sequence[tuple]]] = None,
-    hides_received: Optional[Callable[[Transaction], bool]] = None,
+    hides_received: Optional[Callable[[Transaction], bool]] = None, catch_up: bool = True,
 ) -> Callable[[Optional[dict]], List[dict]]:
     """``get_statement_payables`` as a function of ``projected_charges`` alone: what it
     reads is read once, here, so the same statements can be settled with and without
@@ -1438,7 +1438,8 @@ def statement_settler(
     more; the other arguments as there.
 
     A pending payment whose ``received_amount`` ``hides_received`` says the caller
-    isn't shown is settled as one that has none."""
+    isn't shown is settled as one that has none. Without ``catch_up`` the stored
+    statements are read as they are, and the cycles closed since are replayed."""
     viewable_ids = set(viewable_ids)
 
     # Rows are filtered by card id ALONE, not re-scoped by user: the card itself
@@ -1450,7 +1451,7 @@ def statement_settler(
     from app.services import statements_store
 
     (by_card, unbilled_sources), stored_by_card = statements_store.read_card_rows(
-        db, cards, viewable_ids, start.date())
+        db, cards, viewable_ids, start.date(), catch_up_first=catch_up)
     if hides_received is not None:
         by_card = {card_id: [
             _without_received(row) if (
