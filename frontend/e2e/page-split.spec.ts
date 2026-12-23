@@ -38,7 +38,8 @@ async function signedInHousehold(page: Page): Promise<void> {
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 /** The link to a page in the bar on screen: the top bar on a desktop, the bottom tabs on a phone. */
 const tab = (page: Page, name: string) => page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true })
-const loading = (page: Page) => page.locator('#main-content [role="status"]').filter({ hasText: /^Loading$/, visible: true })
+/** The page area's loading state, by what can be seen of it: the spinner, not the words for screen readers. */
+const loading = (page: Page) => page.locator('#main-content [role="status"] [data-testid="spinner"]').filter({ visible: true })
 const unavailable = (page: Page) => page.getByTestId('page-unavailable')
 const pageFile = (name: string) => `**/assets/${name}-*.js`
 
@@ -72,14 +73,24 @@ async function openHome(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible({ timeout: READY_MS })
 }
 
-/** Records whether the page area was ever without visible content from now on. */
+/** Records whether the page area was ever without anything to see from now on: text for screen readers only is not. */
 async function watchForBlank(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {
     const seen = window as unknown as { blanks: number }
     seen.blanks = 0
     const look = () => {
-      const main = document.getElementById('main-content')
-      if (!main || main.innerText.trim() === '') seen.blanks += 1
+      const drawn = (element: Element) => {
+        const box = element.getBoundingClientRect()
+        return box.width > 1 && box.height > 1 && element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      }
+      const elements = [...(document.getElementById('main-content')?.querySelectorAll('*') ?? [])]
+      const seesSomething = elements.some(
+        (element) =>
+          !element.closest('.sr-only') &&
+          drawn(element) &&
+          (element.getAttribute('data-testid') === 'spinner' || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())),
+      )
+      if (!seesSomething) seen.blanks += 1
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true })
     look()
@@ -344,6 +355,8 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await expect(loading(page)).toHaveCount(0)
   })
 
+  /** An address carrying a filter the household has, and a fragment. */
+  const FILTERED = `/accounts?tag=${household.tags[0].id}#cards`
   const REFUSALS: { how: string; answer: (route: Route) => Promise<void> }[] = [
     { how: 'the file is refused', answer: (route) => route.abort() },
     // What Render sends for a file that is gone after a deploy.
@@ -360,10 +373,12 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       })
       await page.route(pageFile('Accounts'), answer)
 
-      await tab(page, 'Accounts').click()
+      // An address with a filter and a fragment, as a link would open it.
+      await page.evaluate((to) => window.history.pushState({}, '', to), FILTERED)
+      const address = page.url()
       await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page).getByRole('button', { name: 'Reload' })).toBeVisible()
-      await expect(page).toHaveURL(/\/accounts$/)
+      await expect(page).toHaveURL(address)
       await bothBarsStay(page)
       await page.clock.runFor(60_000)
       expect(documents, 'nothing reloads by itself').toBe(0)
@@ -372,7 +387,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       await tab(page, 'Transactions').click()
       await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page)).toHaveCount(0)
-      await tab(page, 'Accounts').click()
+      await page.evaluate((to) => window.history.pushState({}, '', to), FILTERED)
       await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
 
       // Off the tab: a hover still on its way would fetch the page by itself once the file is back.
@@ -380,8 +395,10 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       await page.unroute(pageFile('Accounts'))
       const reloaded = page.waitForRequest((request) => request.resourceType() === 'document')
       await unavailable(page).getByRole('button', { name: 'Reload' }).click()
-      expect(new URL((await reloaded).url()).pathname, 'the same address').toBe('/accounts')
+      // The request carries no fragment, so the address bar is compared too.
+      expect((await reloaded).url(), 'the same path and query').toBe(address.replace('#cards', ''))
       await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
+      expect(page.url(), 'the same address, fragment and all').toBe(address)
       expect(documents).toBe(1)
     })
   }
