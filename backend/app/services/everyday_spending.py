@@ -65,7 +65,9 @@ from app.services.forecast import (
     _code, _linked_rows, _money, _naive, final_occurrence_day, iter_occurrences,
     next_occurrence_amount, occurrence_amount,
 )
-from app.services.payment_dates import OVERRIDE_REACH, effective, load_entry_overrides
+from app.services.payment_dates import (
+    OVERRIDE_REACH, effective, load_close_moves, load_entry_overrides,
+)
 from app.services.recurrence import MONTH_STEP, rule_date, shift_month
 
 Month = Tuple[int, int]  # (year, month), on the Manila calendar
@@ -76,6 +78,7 @@ REPEAT_MONTHS = 3
 # How far outside the months an occurrence, or a linked row that fills one, is read:
 # a moved date reaches 31 days, and the match a few more.
 REACH = OVERRIDE_REACH + timedelta(days=MATCH_DAYS)
+YEAR = timedelta(days=366)  # the longest step between two occurrences
 
 # What an account is to the caller. ``UNSEEN`` is one they get no type for.
 CASH, WALLET, CARD, LOAN, UNSEEN = "cash", "wallet", "card", "loan", "unseen"
@@ -111,7 +114,8 @@ class SortedEntry:
     ``rule`` is None when the whole entry counts in ``group``. With a rule,
     ``counted`` is what that rule still counts (a fee, a top-up, or money back,
     negative), 0 with no ``group`` for most. ``counted`` is before refunds are
-    netted. ``account_id`` is the account it counts on, None when unseen.
+    netted. ``account_id`` is the account it counts on, None when unseen, and
+    ``amount`` is in ``currency``: for money back that counts, what arrived.
     """
     transaction_id: int
     day: date
@@ -202,7 +206,7 @@ def everyday_spending(
     redactor = Redactor(db, user)
     rows, linked = _read_rows(db, user, redactor, full, kinds)
     entries = _sort(
-        rows, _occurrences(db, user, redactor, full, linked), wallet_paid,
+        rows, _occurrences(db, user, redactor, full, linked, accounts), wallet_paid,
         {i: _code(a["currency"]) for i, a in accounts.items()},
         keep=set(keep), leave_out=set(leave_out), leave_out_categories=set(leave_out_categories))
     if account_id is not None:
@@ -228,17 +232,20 @@ def _account_kind(account: dict) -> str:
 def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
                kinds: Dict[int, str]) -> Tuple[List[_Row], List[_Row]]:
     """The posted rows of ``months`` in id order, and those the caller sees are
-    recurring, the ones within ``REACH`` of the months too (one just outside can fill
-    an occurrence just inside)."""
-    start = datetime(*months[0], 1) - MANILA_OFFSET
-    end = datetime(*shift_month(*months[-1], 1), 1) - MANILA_OFFSET
-    when = Transaction.transaction_date
+    recurring, the ones within ``REACH`` of a month too (one just outside can fill an
+    occurrence just inside)."""
+    def within(margin: timedelta):
+        when = Transaction.transaction_date
+        return or_(*(and_(when >= datetime(y, m, 1) - MANILA_OFFSET - margin,
+                          when < datetime(*shift_month(y, m, 1), 1) - MANILA_OFFSET + margin)
+                     for y, m in months))
+
     found = db.query(Transaction).filter(
         readable_criterion(Transaction, user, viewable_account_ids(db, user),
                            household_grants(db, user)),
         Transaction.is_posted.is_(True),
-        or_(and_(when >= start, when < end),
-            and_(when >= start - REACH, when < end + REACH,
+        or_(within(timedelta(0)),
+            and_(within(REACH),
                  or_(Transaction.budget_entry_id.isnot(None), Transaction.is_recurring.is_(True)))),
     ).order_by(Transaction.id).all()
     categories = {c.id: c for c in db.query(Category.id, Category.name, Category.kind).filter(
@@ -381,7 +388,8 @@ def _money_back(row: _Row, currencies: Dict[int, str]) -> dict:
         back = row.amount
     if not back:
         return {}
-    return {"counted": -back, "group": TO_WALLETS, "account_id": row.target, "currency": currency}
+    return {"counted": -back, "group": TO_WALLETS, "account_id": row.target,
+            "amount": back, "currency": currency}
 
 
 def _match_schedules(rows: List[_Row],
@@ -430,13 +438,10 @@ def _monthly_repeats(rows: List[_Row]) -> Set[int]:
 
 
 def _same_day_of_month(days: List[date]) -> bool:
-    """Whether every day is within ``MATCH_DAYS`` of one day of the month (the last
-    day in shorter months), across a month's end too: 31 March is near the 1st."""
-    def near(day: date, of_month: int) -> bool:
-        return any(abs((_clamped(*shift_month(day.year, day.month, k), of_month) - day).days)
-                   <= MATCH_DAYS for k in (-1, 0, 1))
-
-    return any(all(near(day, of_month) for day in days) for of_month in range(1, 32))
+    """Whether every day is within ``MATCH_DAYS`` of one day of the month, taken in its
+    own month (the last day in shorter ones)."""
+    return any(all(abs((day - _clamped(day.year, day.month, of_month)).days) <= MATCH_DAYS
+                   for day in days) for of_month in range(1, 32))
 
 
 def _clamped(year: int, month: int, day: int) -> date:
@@ -473,17 +478,18 @@ def _net(entries: List[SortedEntry], months: Tuple[Month, ...]
 
 
 def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
-                 recurring: List[_Row]) -> List[_Occurrence]:
+                 recurring: List[_Row], accounts: Dict[int, dict]) -> List[_Occurrence]:
     """The occurrences an unlinked row can stand for, near ``months``: those of every
     recurring expense and transfer the caller sees the accounts of, less the ones
     they can see a posted row already fills.
 
     From ``next_occurrence`` on, a caller who can post sees each occurrence's moved
     date and whether a posted row is linked to it (``GET /budget-entries/{id}/
-    occurrences``), so both are read. Before it no view shows either: the dates are
-    the schedule's own, and each of the ``recurring`` rows linked to the entry fills
-    the nearest one left. One marked recurring with its link hidden fills the
-    occurrence it matches as an unlinked row would.
+    occurrences``), so both are read. Before it the dates are the schedule's own, moved
+    only by a statement close the caller sees moved, and each ``recurring`` row linked
+    to the entry fills the nearer one left of the two either side of its own date. One
+    marked recurring with its link hidden stands for the occurrence it matches as an
+    unlinked row would: one shown as posted, else an open one.
     """
     first = date(*months[0], 1) - REACH
     last = date(*shift_month(*months[-1], 1), 1) + REACH
@@ -497,46 +503,57 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
 
     followed = [s.id for s in schedules if s.shows_occurrences]
     moved = load_entry_overrides(db, followed)
+    # Whether a schedule is tied to its card's close isn't in the limited view.
+    closes = load_close_moves(db, [s.id for s in schedules if not s.limited
+                                   and accounts.get(s.account, {}).get("statement_closes")])
     posted: Dict[int, Dict[int, date]] = defaultdict(dict)
     for entry_id, when, row_id, is_posted in _linked_rows(db, followed, occurrence_match=True):
         if is_posted:
             posted[entry_id][row_id] = _naive(when).date()
-    linked: Dict[int, List[Tuple[int, date]]] = defaultdict(list)
+    linked: Dict[int, Dict[int, date]] = defaultdict(dict)
     for row in recurring:
         if row.entry_id is not None:
-            linked[row.entry_id].append((row.id, row.day))
+            linked[row.entry_id][row.id] = row.day
 
-    out: List[_Occurrence] = []
+    still_open: List[_Occurrence] = []
+    posted_unseen: List[_Occurrence] = []  # by a row whose link the caller can't see
     for s in schedules:
-        # Twice the reach, so a linked row at its edge still finds its own occurrence.
-        nominals = _schedule_days(s, first - REACH, last + REACH)
+        # A year more, so a linked row at the edge has its occurrences either side.
+        nominals = _schedule_days(s, first - YEAR, last + YEAR)
         upcoming = {d for d in nominals if s.shows_occurrences and d >= s.next_day}
+        days = {d: effective((moved if d in upcoming else closes).get(s.id), d) for d in nominals}
         recorded = {row_id: d for row_id, d in posted[s.id].items() if d in upcoming}
         filled = set(recorded.values())
-        pairs = sorted((abs((day - nominal).days), row_id, nominal)
-                       for row_id, day in linked[s.id] if row_id not in recorded
-                       for nominal in nominals if nominal not in upcoming)
+        pairs = sorted((abs((day - days[nominal]).days), row_id, nominal)
+                       for row_id, day in linked[s.id].items() if row_id not in recorded
+                       for nominal in _either_side(days, day) if nominal not in upcoming)
         used: Set[int] = set()
         for _, row_id, nominal in pairs:
             if row_id not in used and nominal not in filled:
                 used.add(row_id)
                 filled.add(nominal)
-        for nominal in nominals:
-            if nominal not in filled:
-                day = effective(moved.get(s.id, {}), nominal) if nominal in upcoming else nominal
-                out.append(_Occurrence(day, s.id, nominal,
-                                       (s.account, s.target, s.currency, _amount_on(s, nominal))))
-    filled_unseen = set(_match_schedules([r for r in recurring if r.entry_id is None], out).values())
-    return [occurrence for occurrence in out if occurrence not in filled_unseen]
+        unseen = {d for row_id, d in recorded.items() if row_id not in linked[s.id]}
+        for nominal, day in days.items():
+            if nominal in unseen or nominal not in filled:
+                (posted_unseen if nominal in unseen else still_open).append(_Occurrence(
+                    day, s.id, nominal, (s.account, s.target, s.currency, _amount_on(s, nominal))))
+    marked = [r for r in recurring if r.entry_id is None]
+    settled = _match_schedules(marked, posted_unseen)
+    taken = set(_match_schedules([r for r in marked if r.id not in settled], still_open).values())
+    return [occurrence for occurrence in still_open if occurrence not in taken]
+
+
+def _either_side(days: Dict[date, date], day: date) -> List[date]:
+    """The occurrence on or before ``day`` and the one after it. ``days`` is each
+    one's date by its nominal day, in order."""
+    return ([n for n, on in days.items() if on <= day][-1:]
+            + [n for n, on in days.items() if on > day][:1])
 
 
 def _schedule(view) -> Optional[SimpleNamespace]:
     """A recurring entry as the caller receives it, in the shape the occurrence helpers
     read, or None when it can match nothing: income, no account, an account the
-    caller can't see, or a semi-monthly one whose days they don't get.
-
-    A month-family entry with no day rule shown falls on its next occurrence's day.
-    """
+    caller can't see, or a semi-monthly one whose days they don't get."""
     limited = view.view == LIMITED
     if limited:
         account = view.account.id if view.account is not None else None
@@ -550,16 +567,15 @@ def _schedule(view) -> Optional[SimpleNamespace]:
             or (limited and view.cadence == RecurrenceFrequency.SEMI_MONTHLY)):
         return None
     next_day = _naive(view.next_occurrence).date()
-    anchor, rule = getattr(view, "anchor_day", None), getattr(view, "day_rule", None)
     s = SimpleNamespace(
-        id=view.id, account=account, target=target, currency=_code(view.currency),
+        id=view.id, limited=limited, account=account, target=target, currency=_code(view.currency),
         amount=view.amount, cadence=view.cadence, next_occurrence=_naive(view.next_occurrence),
         next_day=next_day, end_date=view.end_date,
         end_mode=getattr(view, "end_mode", None),
         max_occurrences=getattr(view, "max_occurrences", None),
         semi_monthly_day_1=getattr(view, "semi_monthly_day_1", None),
         semi_monthly_day_2=getattr(view, "semi_monthly_day_2", None),
-        anchor_day=anchor if anchor or rule else next_day.day, day_rule=rule,
+        anchor_day=getattr(view, "anchor_day", None), day_rule=getattr(view, "day_rule", None),
         final_amount=getattr(view, "final_amount", None),
         next_amount=view.next_occurrence_amount if limited else None,
         shows_occurrences=not limited and view.permissions.can_post,
@@ -593,7 +609,8 @@ def _schedule_days(s: SimpleNamespace, first: date, last: date) -> List[date]:
 
 
 def _days_back(s: SimpleNamespace, first: date) -> Iterable[date]:
-    """The next occurrence and the ones before it, newest first, from ``first`` on."""
+    """The next occurrence and the ones before it, newest first, from ``first`` on. A
+    month-family entry with no day rule shown falls on its next occurrence's day."""
     year, month = s.next_day.year, s.next_day.month
     if s.cadence == RecurrenceFrequency.SEMI_MONTHLY:
         while (year, month) >= (first.year, first.month):
@@ -609,6 +626,6 @@ def _days_back(s: SimpleNamespace, first: date) -> Iterable[date]:
         yield day
         if step:
             year, month = shift_month(year, month, -step)
-            day = rule_date(s, year, month)
+            day = rule_date(s, year, month) or _clamped(year, month, s.next_day.day)
         else:
             day -= timedelta(days=7 if s.cadence == RecurrenceFrequency.WEEKLY else 14)

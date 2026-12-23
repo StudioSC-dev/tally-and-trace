@@ -5,15 +5,17 @@ API would refuse to change included. Every figure is made up. The clock is pinne
 10 June 2027 (Manila), so January to May 2027 are full. Skips without a database.
 """
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import event
 
+from app.core.redaction import Redactor
 from app.models.account import Account
 from app.models.allocation import Allocation
 from app.models.budget_entry import BudgetEntry
+from app.models.card_statement_close_override import CardStatementCloseOverride
 from app.models.category import Category
 from app.models.payment_date_override import PaymentDateOverride
 from app.models.tag import Tag, account_tags, transaction_tags
@@ -233,7 +235,7 @@ def test_linked_unlinked_and_deleted_schedules(book, viewer, sw_people):
     assert [rules[i] for i in (linked, varied, beside)] == [Rule.SCHEDULED, None, None]
 
 
-def test_scheduled_match_boundaries(book, viewer):
+def test_scheduled_match_boundaries(book, viewer, sw_client, sw_people):
     db = book.db
     savings = book.account("Savings")
     book.entry(100, "06-10")
@@ -300,8 +302,58 @@ def test_scheduled_match_boundaries(book, viewer):
     ends = [book.buy(930, "04-14"), book.buy(930, "05-14")]
     assert book.rules(*ends) == [Rule.SCHEDULED, None]
 
+    # With no day rule the next occurrence's day dates the ones before it.
+    book.entry(940, "05-31")
+    assert book.rules(book.buy(940, "04-03")) == [Rule.SCHEDULED]
+    # From it on the dates are those the API gives, which stay on the 28th after February.
+    old = book.entry(950, "01-31")
+    listed = sw_client.get(f"{API}/budget-entries/{old}/occurrences", headers=book.who["headers"])
+    days = [date.fromisoformat(o["effective_date"]) for o in listed.json()["occurrences"]]
+    days = [d for d in days if d < date(2027, 6, 1)]
+    assert [(d.month, d.day) for d in days] == [(1, 31), (2, 28), (3, 28), (4, 28), (5, 28)]
 
-def test_one_entry_per_occurrence(book):
+    def beside(days_off):
+        return [book.buy(950, f"{d + timedelta(days=days_off):%m-%d}") for d in days[:4]]
+
+    three_before, four_after = beside(-3), beside(4)
+    assert book.rules(*three_before) == [Rule.SCHEDULED] * 4
+    assert Rule.SCHEDULED not in book.rules(*four_after)
+    book.entry(960, "01-31", final_amount=961, end_mode="after_occurrences", max_occurrences=3)
+    assert book.rules(book.buy(961, "03-25")) == [Rule.SCHEDULED]
+
+    # A card's moved statement close dates its installments, past ones too, for those who
+    # see both the move and that the schedule follows the close.
+    card = book.account("Card", "credit", billing_cycle_start=20)
+    db.add(CardStatementCloseOverride(account_id=card, cycle_month=date(2027, 5, 1),
+                                      close_date=date(2027, 5, 27)))
+    db.commit()
+    plan = dict(account_id=card, anchor_day=20, end_mode="after_occurrences", max_occurrences=3)
+    book.entry(970, "06-20", **plan)
+    book.entry(980, "06-20", account_id=card, anchor_day=20)
+    on_close, on_usual = book.buy(970, "05-29", card), book.buy(970, "05-18", card)
+    untied = book.buy(980, "05-18", card)
+    editor, tagged = sw_people("Bea", "Partner"), sw_people("Tam", "Tagged")
+    sw_share(db, card, viewer["id"], "viewer")
+    sw_share(db, card, editor["id"], "editor")
+    # Tam made one on the card, and sees the card by tag alone now: no closes.
+    household = hh_household(db, book.who)
+    db.execute(account_tags.insert().values(account_id=card, tag_id=household))
+    hh_tag_share(db, book.who, tagged)
+    made = Book(db, tagged)
+    made.entry(990, "06-20", **plan)
+    by_tag = [made.buy(990, "05-29", card), made.buy(990, "05-18", card)]
+
+    def seen_by(who, *ids):
+        found = {e.transaction_id: e.rule for e in _sorted(db, who).entries}
+        return [found[i] for i in ids]
+
+    for who in (book.who, editor):
+        assert seen_by(who, on_close, on_usual, untied) == [Rule.SCHEDULED, None, Rule.SCHEDULED]
+    assert seen_by(viewer, on_close, on_usual, untied) == [None, Rule.SCHEDULED, Rule.SCHEDULED]
+    assert seen_by(tagged, *by_tag) == [None, Rule.SCHEDULED]
+
+
+def test_one_entry_per_occurrence(book, sw_client, sw_people):
     book.entry(100, "06-10")
     near, far = book.buy(100, "05-11"), book.buy(100, "05-08")
     assert book.rules(near, far) == [Rule.SCHEDULED, None]
@@ -336,6 +388,36 @@ def test_one_entry_per_occurrence(book):
     by_hand = book.buy(700, "05-10")
     assert book.rules(by_hand) == [None]
 
+    # A linked entry fills only the occurrence before or after its own date.
+    twice = book.entry(800, "06-10")
+    for day in ("05-10", "05-11"):
+        book.buy(790, day, budget_entry_id=twice)
+    april = book.buy(800, "04-10")
+    assert book.rules(april) == [Rule.SCHEDULED]
+    # The nearer one is taken, so the earlier of the two is.
+    book.buy(790, "05-06", budget_entry_id=twice)
+    march = book.buy(800, "03-10")
+    assert book.rules(april, march) == [None, Rule.SCHEDULED]
+
+    # An editor sees the first bill's occurrence is posted, and an entry marked recurring
+    # that matches it. That is one entry, so the second bill's is still open.
+    first_bill = book.entry(900, "05-10")
+    book.entry(900, "06-10")
+    book.buy(900, "05-10", budget_entry_id=first_bill, occurrence_date=datetime(2027, 5, 10))
+    ordinary = book.buy(900, "05-11")
+    # One posted at another amount is shown as posted too, so nothing else fills it.
+    third_bill = book.entry(910, "05-10")
+    book.buy(905, "05-10", budget_entry_id=third_bill, occurrence_date=datetime(2027, 5, 10))
+    extra = book.buy(910, "05-11")
+    editor = sw_people("Bea", "Partner")
+    sw_share(book.db, book.bank, editor["id"], "editor")
+    shown = sw_client.get(f"{API}/budget-entries/{first_bill}/occurrences",
+                          headers=editor["headers"]).json()["occurrences"][0]
+    assert (shown["occurrence_date"], shown["linked"]) == ("2027-05-10", "posted")
+    for who in (book.who, editor):
+        found = {e.transaction_id: e.rule for e in _sorted(book.db, who).entries}
+        assert (found[ordinary], found[extra]) == (Rule.SCHEDULED, None)
+
 
 def test_monthly_repeat_boundaries(book, viewer):
     def rules(amount, *days, **extra):
@@ -351,9 +433,9 @@ def test_monthly_repeat_boundaries(book, viewer):
     # Three days either side of one day, and one more.
     assert rules(16, "02-10", "03-16", "04-13") == [out] * 3
     assert rules(17, "02-10", "03-17", "04-13") == [None] * 3
-    # Across a month's end: all near the 1st.
-    assert rules(18, "02-02", "03-31", "04-30") == [out] * 3
-    assert rules(19, "01-31", "02-01", "03-02") == [out] * 3
+    # Each is compared with that day in its own month, never across a month's end.
+    assert rules(18, "02-02", "03-31", "04-30") == [None] * 3
+    assert rules(19, "01-31", "02-01", "03-02") == [None] * 3
     # Another account, currency or type is another run.
     savings = book.account("Savings")
     mixed = [book.buy(20, "02-10"), book.buy(20, "03-10", savings), book.buy(20, "04-10"),
@@ -403,12 +485,16 @@ def test_wallet_counts_once(book, viewer):
     book.move(5_800, "04-03", dollars, received_amount=100)
     returned = book.move(20, "04-04", book.bank, source=dollars, currency="USD",
                          received_amount=1_160)
-    assert _totals(book.sorted(months=[(2027, 4)])) == {("PHP", WALLETS, 4): 4_640}
+    result = book.sorted(months=[(2027, 4)])
+    assert _totals(result) == {("PHP", WALLETS, 4): 4_640}
+    entry = next(e for e in result.entries if e.transaction_id == returned)
+    assert (entry.currency, entry.amount, entry.counted) == ("PHP", 1_160, -1_160)
     # A viewer of both sees the move but not what arrived: nothing is taken away.
     sw_share(db, dollars, viewer["id"], "viewer")
     seen = _sorted(db, viewer, [(2027, 4)])
     assert _totals(seen) == {("PHP", WALLETS, 4): 5_800}
-    assert {e.transaction_id: e.counted for e in seen.entries}[returned] == 0
+    entry = next(e for e in seen.entries if e.transaction_id == returned)
+    assert (entry.currency, entry.amount, entry.counted) == ("USD", 20, 0)
 
 
 def test_wallet_paid_card_counts_once(book, sw_people):
@@ -750,10 +836,12 @@ def test_one_account_selected(book, viewer):
     assert _totals(book.sorted(account_id=book.bank))[("PHP", WALLETS, 5)] == 500
     assert _totals(book.sorted(account_id=wallet)) == {}
 
-    # A viewer isn't told who pays the card, so it joins only with all accounts.
+    # A viewer of the bank and the card isn't told who pays the card, so it joins only
+    # with all accounts. The bank's own spending stays.
     sw_share(db, paid, viewer["id"], "viewer")
     assert _totals(_sorted(db, viewer))[("PHP", "Clothes", 5)] == 50
-    assert ("PHP", "Clothes", 5) not in _totals(_sorted(db, viewer, account_id=book.bank))
+    assert _totals(_sorted(db, viewer, account_id=book.bank)) == {
+        ("PHP", "Food", 5): 100, ("PHP", SHARED, 5): 500}
 
 
 def test_each_currency_alone(book):
@@ -770,7 +858,7 @@ def test_each_currency_alone(book):
 # --- AC8 -------------------------------------------------------------------------------------
 
 
-def test_posted_full_months_only(book):
+def test_posted_full_months_only(book, monkeypatch):
     card = book.account("Card", "credit")
     # Midnight in Manila on 1 April, and a minute before it.
     first = book.buy(10, datetime(2027, 3, 31, 16, 0))
@@ -790,6 +878,20 @@ def test_posted_full_months_only(book):
     # At a past date only the months full by then are.
     assert book.sorted(today=date(2027, 5, 31)).months == tuple(MONTHS[:4])
     assert book.sorted(today=date(2027, 6, 1)).months == tuple(MONTHS)
+
+    # Of the months between, only a recurring entry near one asked for is even read.
+    read = []
+    redact = Redactor.transactions
+    monkeypatch.setattr(Redactor, "transactions", lambda self, found: (
+        read.extend(t.id for t in found), redact(self, found))[1])
+    january, may = book.buy(1, "01-10"), book.buy(2, "05-10")
+    entry = book.entry(3, "06-28")
+    near = book.buy(3, "04-28", budget_entry_id=entry)
+    book.buy(3, "03-15", budget_entry_id=entry)
+    book.buy(4, "02-10")
+    result = book.sorted(months=[(2027, 1), (2027, 5)])
+    assert read == [last, january, may, near]
+    assert [e.transaction_id for e in result.entries] == [last, january, may]
 
 
 def test_empty_history(book):
