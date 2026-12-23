@@ -172,6 +172,7 @@ function TransactionsLink({ account }: { account: Account }) {
       <Link
         to="/accounts/$accountId"
         params={{ accountId: String(account.id) }}
+        state={{ viaRow: true }}
         aria-label={`View transactions for ${account.name}`}
         className="text-sm font-medium text-ink hover:underline focus-ring"
         data-testid={`account-detail-link-${account.id}`}
@@ -1372,6 +1373,7 @@ export function AccountsPage() {
               <Link
                 to="/accounts/$accountId"
                 params={{ accountId: String(actionAccount.id) }}
+                state={{ viaRow: true }}
                 className={buttonClass('secondary', 'flex py-3 sm:col-span-2')}
                 data-variant="secondary"
                 data-testid="view-account-transactions"

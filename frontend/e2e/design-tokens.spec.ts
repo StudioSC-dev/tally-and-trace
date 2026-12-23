@@ -148,6 +148,15 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'icon size').toMatch(/Phosphor.*Regular weight, 20px/)
     expect.soft(doc, 'motion').toContain('cubic-bezier(.3,0,.2,1)')
     expect.soft(doc, 'motion durations').toMatch(/100ms[\s\S]*160ms/)
+    // The two moves between pages (STU-972): the rule allows them, and gives the lengths the code uses.
+    const motion = doc.slice(doc.indexOf('\n## Motion\n'), doc.indexOf('\n## Focus\n')).replace(/\s+/g, ' ')
+    const moves = readRepo('frontend/src/store/pageMoves.ts')
+    expect.soft(doc, 'rule 7 allows the two moves').toMatch(/^7\. \*\*Motion answers an action\.\*\*[^*]*slide the way you went[^*]*opens out of its row/m)
+    for (const [name, ms] of [['SLIDE_MS', 200], ['GROW_MS', 260]] as const) {
+      const sentence = name === 'SLIDE_MS' ? /Between tab pages the new page slides [^.]*\./ : /An account opens out of its row [^.]*\./
+      expect.soft(sentence.exec(motion)?.[0].match(/\d+ms/g), `the length in the sentence of ${name}`).toEqual([`${ms}ms`])
+      expect.soft(moves, `${name} is ${ms}`).toContain(`const ${name} = ${ms}\n`)
+    }
 
     for (const name of ['Button', 'SegmentedControl` / `Tabs', 'ListSheet` and `Row', 'StatusText', 'EmptyState', 'Icon']) {
       const line = doc.split('\n').find((l) => l.startsWith(`| \`${name}\``))

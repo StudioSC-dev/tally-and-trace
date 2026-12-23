@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 interface PageHeaderProps {
-  /** The page title, set as the page's one `h1`. */
+  /** The page title, set as the page's one `h1`. Focus goes to it when the page opens (STU-972). */
   title: ReactNode
   /** Shown in the title's place, with no `h1`, while the title is still loading. */
   placeholder?: ReactNode
@@ -25,7 +25,7 @@ export function PageHeader({ title, placeholder, titleTestId, children, stackOnP
     <header className="page-header" data-testid="page-header">
       <div className="page-title">
         {placeholder ?? (
-          <h1 className="text-2xl font-semibold text-ink" data-testid={titleTestId}>
+          <h1 tabIndex={-1} className="text-2xl font-semibold text-ink focus:outline-none" data-testid={titleTestId}>
             {title}
           </h1>
         )}

@@ -2008,7 +2008,8 @@ export const wishlistOutlookFor = (item: WishlistItem): WishlistOutlook => ({
 export const householdWishlistRoutes = (items: WishlistItem[] = householdWishlist): ApiRoute[] => [
   queryRoute<WishlistItem[]>('GET', '/wishlist/', (q) => {
     only(q, ['is_purchased'])
-    return q.get('is_purchased') === 'false' ? items.filter((i) => !i.is_purchased) : items
+    const purchased = q.get('is_purchased')
+    return purchased === null ? items : items.filter((i) => String(i.is_purchased) === purchased)
   }),
   apiRoute<WishlistPlan>('GET', '/wishlist/plan', { monthly_disposable: 0, savings_rate: 0, items: [], installments: [] }),
   apiRoute<WishlistItem>('POST', '/wishlist/', { id: 803, user_id: householdUser.id, name: 'New item', estimated_cost: 1, currency: 'PHP', priority: 'medium', is_purchased: false, payment_plan: 'full', created_at: '2026-03-12T09:00:00Z' }, 201),

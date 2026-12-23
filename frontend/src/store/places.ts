@@ -9,9 +9,10 @@ import { recall, remember, viewKey } from './visitCache'
 
 /** How long a saved position is waited for once nothing is loading and the page is still shorter than it. */
 const SETTLE_MS = 10_000
-const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-/** The pages a navigation tab leads to. */
-const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
+/** What counts as the reader acting. */
+export const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+/** The pages a navigation tab leads to, in the bar's order: pages slide by it (STU-972). */
+export const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -150,14 +151,14 @@ export function keepPlaces(router: AnyRouter): void {
       // A push within a section (the account pager) leaves the scroll to the control that made it.
       target = switched ? (recall<number>(view) ?? 0) : undefined
     } else {
-      // Another page starts at the top at once: the top needs no content, and a later scroll would undo the page's own
-      // (the row a save message's View highlights).
-      target = undefined
-      window.scrollTo({ top: 0, behavior: 'instant' })
+      target = 0
     }
   })
 
-  router.subscribe('onResolved', () => {
+  // `onLoad` comes as the new page is put on screen, before the page's own effects: the page left never jumps, and the row
+  // a save message's View highlights is scrolled to after this. On a slow device `onResolved` can be a frame later, which
+  // would show the page out of its place first and undo that scroll.
+  router.subscribe('onLoad', () => {
     if (target === undefined) return
     cancel = scrollWhenRendered(target)
     target = undefined

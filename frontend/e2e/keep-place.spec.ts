@@ -485,6 +485,8 @@ test.describe('address keeps search, filters and section', () => {
       await pressed(button(page.locator('main'), 'Wishlist'))
       await expect(purchased).toBeChecked()
       await expect(desk.first()).toBeVisible()
+      // Show purchased lists the unpurchased items too.
+      await expect(page.getByText(laptop.name, { exact: true }).first()).toBeVisible()
     })
     await purchased.uncheck()
     await page.reload()

@@ -967,7 +967,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'account, not found': {
-    headings: [],
+    headings: ["This account doesn't exist or isn't shared with you."],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos'],
     phone: {
