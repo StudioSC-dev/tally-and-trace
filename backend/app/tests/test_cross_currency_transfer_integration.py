@@ -115,9 +115,9 @@ def test_posted_create_moves_each_side_by_its_own_figure(sw_client, sw_db, xc):
 
 
 def test_mobile_cross_currency_transfer_payload(sw_client, sw_db, xc):
-    """STU-632: the exact body the mobile transfer form builds is accepted and stored."""
+    """STU-632: a transfer body as a native client sends it is accepted and stored."""
     client, db, a = sw_client, sw_db, xc["a"]
-    payload = {  # as mobile/app/(tabs)/transactions.tsx builds it for PHP -> USD (an unset category is omitted)
+    payload = {  # a PHP -> USD transfer (an unset category is omitted)
         "description": "send to savings",
         "amount": 5800,
         "transaction_type": "transfer",

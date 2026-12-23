@@ -1,5 +1,5 @@
 import type {
-  Account, BudgetEntry, CashflowTimelineEvent, LimitedTimelineEvent, OverflowMove, TimelineEventAccount,
+  Account, CashflowTimelineEvent, LimitedTimelineEvent, OverflowMove, TimelineEventAccount,
   Transaction, UpcomingItemOrEvent,
 } from '../types/api'
 
@@ -18,11 +18,6 @@ export function transactionDate(transaction: Transaction): string {
 export function transactionDescription(transaction: Transaction): string | null {
   const text = transaction.view === 'limited' ? transaction.display_description : transaction.description
   return text ?? null
-}
-
-/** The name to show for a recurring entry. Limited entries use the neutral display name. */
-export function entryName(entry: BudgetEntry): string | null {
-  return entry.view === 'limited' ? entry.display_name : entry.name
 }
 
 /** The name to show for a timeline event, whether full or limited. */

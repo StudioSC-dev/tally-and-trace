@@ -1,16 +1,4 @@
 /**
- * Format an ISO date string to a human-readable short date (e.g. "Jan 15, 2025")
- */
-export function formatDate(isoString: string): string {
-  const date = new Date(isoString)
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
-/**
  * Format an ISO date string to a short date without year (e.g. "Jan 15")
  */
 export function formatShortDate(isoString: string): string {
@@ -19,21 +7,6 @@ export function formatShortDate(isoString: string): string {
     month: 'short',
     day: 'numeric',
   })
-}
-
-/**
- * Format an ISO date string to a relative label like "Today", "Yesterday", or a short date
- */
-export function formatRelativeDate(isoString: string): string {
-  const date = new Date(isoString)
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const yesterday = new Date(today.getTime() - 86_400_000)
-  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-
-  if (target.getTime() === today.getTime()) return 'Today'
-  if (target.getTime() === yesterday.getTime()) return 'Yesterday'
-  return formatDate(isoString)
 }
 
 /**
