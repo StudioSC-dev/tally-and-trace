@@ -123,6 +123,8 @@ const navTab = (page: Page, name: string): Locator =>
 
 async function goTab(page: Page, name: string): Promise<void> {
   await navTab(page, name).click()
+  // The page being left is settled too: wait for the chosen page's own heading.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name === 'Forecast' ? 'Cash-flow timeline' : name, { timeout: READY_MS })
   await settled(page)
 }
 
@@ -210,13 +212,9 @@ test('back restores the previous entry', async ({ page }) => {
   await open(page, '/')
   await scrollTo(page, 300)
   await goTab(page, 'Transactions')
-  // `goTab` can find the page being left already settled: wait for the new one at its top, then for it to load.
   await expectTop(page, 0)
-  await settled(page)
   await scrollTo(page, 150)
   await goTab(page, 'Allocations')
-  await expectTop(page, 0)
-  await settled(page)
   await scrollTo(page, 80)
   await page.goBack()
   await settled(page)
@@ -1185,6 +1183,8 @@ test('an old history entry gives its choices but not its position after signing 
 test('session expiry clears places', async ({ page }) => {
   await session(page)
   await leavePlaces(page)
+  // Home's first read of its balances is in: the focus below then makes a second one.
+  await expect(page.getByTestId('quick-balance-tile').first()).toBeVisible({ timeout: READY_MS })
   const expired = { status: 401, json: { detail: 'Session ended' } }
   await page.route('**/api/v1/dashboard/quick-balances', (route) =>
     route.request().headers()['authorization'] === 'Bearer e2e-second-token' ? route.fallback() : route.fulfill(expired),
