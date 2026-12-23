@@ -12,16 +12,18 @@ field, so two books that look the same to the caller give the same result. When
 the evidence for a rule is hidden the rule is skipped, and what no other rule
 takes out counts.
 
-**The rules, in order; the first match decides.**
+**The rules, in order; the first match decides**, except that a fee or top-up rule 1
+or 5 counts is still taken out when rule 2, 3 or 6 applies to its entry.
 
 1. ``NOT_SPENDING``: income, money arriving from an account the caller can't see,
    card payments (a fee they see still counts, unless a wallet paid) and loan
    payments. A credit is a refund, not income, when its category is visibly an
    expense one, or on a card unless its category is visibly another kind.
-2. ``LINKED``: visibly linked to a recurring entry or loan, or made on a loan.
+2. ``LINKED``: visibly linked to a recurring entry or loan, marked recurring (an
+   editor sees the mark but not the link), or made on a loan.
 3. ``SCHEDULED``: matches an occurrence of a recurring entry (``_match_schedules``).
 4. ``REPEATED``: the same amount every month (``_monthly_repeats``). An entry kept
-   by hand skips this rule alone.
+   by hand skips this rule alone. A card payment's fee never reaches it.
 5. ``OWN_MOVE``: moves between own accounts, and what a wallet pays for. A top-up
    counts once, as "Money to wallets"; money back lowers it; other fees count as
    "Transfer fees".
@@ -145,6 +147,7 @@ class _Row:
     target: Optional[int]  # a transfer's destination
     target_kind: Optional[str]
     entry_id: Optional[int]
+    recurring: bool  # linked, or marked so with the link hidden
     loan_payment: bool
     category_id: Optional[int]
     category_kind: Optional[CategoryKind]  # None when the caller can't see it
@@ -197,9 +200,9 @@ def everyday_spending(
                    and kinds.get(a.get("payment_account_id")) == WALLET}
 
     redactor = Redactor(db, user)
-    rows, links = _read_rows(db, user, redactor, full, kinds)
+    rows, linked = _read_rows(db, user, redactor, full, kinds)
     entries = _sort(
-        rows, _occurrences(db, user, redactor, full, links), wallet_paid,
+        rows, _occurrences(db, user, redactor, full, linked), wallet_paid,
         {i: _code(a["currency"]) for i, a in accounts.items()},
         keep=set(keep), leave_out=set(leave_out), leave_out_categories=set(leave_out_categories))
     if account_id is not None:
@@ -223,10 +226,10 @@ def _account_kind(account: dict) -> str:
 
 
 def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
-               kinds: Dict[int, str]) -> Tuple[List[_Row], List[Tuple[int, int, date]]]:
-    """The posted rows of ``months`` in id order, and ``(row id, entry id, day)`` for
-    each the caller sees linked to their recurring entry, those within ``REACH`` of
-    the months too (one just outside can fill an occurrence just inside)."""
+               kinds: Dict[int, str]) -> Tuple[List[_Row], List[_Row]]:
+    """The posted rows of ``months`` in id order, and those the caller sees are
+    recurring, the ones within ``REACH`` of the months too (one just outside can fill
+    an occurrence just inside)."""
     start = datetime(*months[0], 1) - MANILA_OFFSET
     end = datetime(*shift_month(*months[-1], 1), 1) - MANILA_OFFSET
     when = Transaction.transaction_date
@@ -236,15 +239,14 @@ def _read_rows(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
         Transaction.is_posted.is_(True),
         or_(and_(when >= start, when < end),
             and_(when >= start - REACH, when < end + REACH,
-                 Transaction.budget_entry_id.isnot(None), owned_criterion(Transaction, user))),
+                 or_(Transaction.budget_entry_id.isnot(None), Transaction.is_recurring.is_(True)))),
     ).order_by(Transaction.id).all()
     categories = {c.id: c for c in db.query(Category.id, Category.name, Category.kind).filter(
         owned_criterion(Category, user))}
     views = TypeAdapter(List[TransactionOut]).validate_python(redactor.transactions(found))
     rows = [_row(view, kinds, categories) for view in views]
     asked = set(months)
-    return ([r for r in rows if r.month in asked],
-            [(r.id, r.entry_id, r.day) for r in rows if r.entry_id is not None])
+    return [r for r in rows if r.month in asked], [r for r in rows if r.recurring]
 
 
 def _row(view, kinds: Dict[int, str], categories: dict) -> _Row:
@@ -267,13 +269,14 @@ def _row(view, kinds: Dict[int, str], categories: dict) -> _Row:
     else:
         group = Group("category", view.category_name) if view.category_name else OTHER_SHARED
     received = getattr(view, "received_amount", None)
+    entry_id = getattr(view, "budget_entry_id", None)
     return _Row(
         id=view.id, day=manila_day(when), type=view.transaction_type, amount=_money(view.amount),
         fee=_money(view.transfer_fee or 0) if transfer else ZERO,
         received=None if received is None else _money(received),
         currency=_code(view.currency), account=account, account_kind=account_kind,
         target=target, target_kind=target_kind if transfer else None,
-        entry_id=getattr(view, "budget_entry_id", None),
+        entry_id=entry_id, recurring=entry_id is not None or getattr(view, "is_recurring", False),
         loan_payment=getattr(view, "loan_payment_kind", None) is not None,
         category_id=category_id, category_kind=category.kind if category is not None else None,
         group=group)
@@ -301,6 +304,10 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
     def out(row: _Row, rule: Rule, **counted) -> None:
         done[row.id] = replace(_whole(row), rule=rule, **{"counted": ZERO, "group": None, **counted})
 
+    def counts(row: _Row) -> bool:
+        """Whether no rule has decided the row, or one did and still counts part of it."""
+        return row.id not in done or done[row.id].counted > 0
+
     def on_wallet(row: _Row) -> bool:
         return row.account_kind == WALLET or row.account in wallet_paid
 
@@ -308,10 +315,10 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
         if _not_spending(row):
             fee = row.fee if row.target_kind == CARD and not on_wallet(row) else ZERO
             out(row, Rule.NOT_SPENDING, **_fee(fee))
-        elif row.entry_id is not None or row.loan_payment or row.account_kind == LOAN:
+        if counts(row) and (row.recurring or row.loan_payment or row.account_kind == LOAN):
             out(row, Rule.LINKED)
 
-    matched = _match_schedules([r for r in rows if r.id not in done], occurrences)
+    matched = _match_schedules([r for r in rows if counts(r)], occurrences)
     for row in rows:
         if row.id in matched:
             out(row, Rule.SCHEDULED)
@@ -323,17 +330,18 @@ def _sort(rows: List[_Row], occurrences: List[_Occurrence], wallet_paid: Set[int
 
     for row in rows:
         if row.id in done:
-            continue
-        if on_wallet(row):
+            pass
+        elif on_wallet(row):
             out(row, Rule.OWN_MOVE, **_money_back(row, currencies))
         elif row.is_transfer and row.target_kind == WALLET and row.account_kind == CASH:
             out(row, Rule.OWN_MOVE, counted=row.amount + row.fee, group=TO_WALLETS)
         elif row.is_transfer and row.target_kind != UNSEEN:
             out(row, Rule.OWN_MOVE, **_fee(row.fee))
-        elif row.id in leave_out or row.category_id in leave_out_categories:
-            out(row, Rule.LEFT_OUT)
         else:
             done[row.id] = _whole(row)
+        if ((done[row.id].rule is None or counts(row))
+                and (row.id in leave_out or row.category_id in leave_out_categories)):
+            out(row, Rule.LEFT_OUT)
     return [done[row.id] for row in rows]
 
 
@@ -376,7 +384,8 @@ def _money_back(row: _Row, currencies: Dict[int, str]) -> dict:
     return {"counted": -back, "group": TO_WALLETS, "account_id": row.target, "currency": currency}
 
 
-def _match_schedules(rows: List[_Row], occurrences: List[_Occurrence]) -> Set[int]:
+def _match_schedules(rows: List[_Row],
+                     occurrences: List[_Occurrence]) -> Dict[int, _Occurrence]:
     """Rule 3: the rows that stand for an occurrence, each for one at most, taken by
     smallest gap, then lowest row id, earliest occurrence and lowest entry id."""
     by_key: Dict[tuple, List[_Occurrence]] = defaultdict(list)
@@ -391,23 +400,24 @@ def _match_schedules(rows: List[_Row], occurrences: List[_Occurrence]) -> Set[in
             gap = abs((row.day - occurrence.day).days)
             if gap <= MATCH_DAYS:
                 pairs.append((gap, row.id, occurrence))
-    matched: Set[int] = set()
+    matched: Dict[int, _Occurrence] = {}
     used = set()
     for _, row_id, occurrence in sorted(pairs):
         if row_id not in matched and occurrence not in used:
-            matched.add(row_id)
+            matched[row_id] = occurrence
             used.add(occurrence)
     return matched
 
 
 def _monthly_repeats(rows: List[_Row]) -> Set[int]:
     """Rule 4: the rows of every run of ``REPEAT_MONTHS`` or more months in a row with
-    exactly one row each of the same account, type, currency and amount, all near
-    one day of the month. A longer run is made of overlapping shortest ones."""
+    exactly one row each of the same account, type, currency, amount and (a transfer's,
+    when seen) destination, all near one day of the month. A longer run is made of
+    overlapping shortest ones."""
     series: Dict[tuple, Dict[int, List[_Row]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
         if row.account is not None:
-            series[(row.account, row.type, row.currency, row.amount)][
+            series[(row.account, row.target, row.type, row.currency, row.amount)][
                 row.day.year * 12 + row.day.month].append(row)
     found: Set[int] = set()
     for by_month in series.values():
@@ -463,7 +473,7 @@ def _net(entries: List[SortedEntry], months: Tuple[Month, ...]
 
 
 def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...],
-                 links: List[Tuple[int, int, date]]) -> List[_Occurrence]:
+                 recurring: List[_Row]) -> List[_Occurrence]:
     """The occurrences an unlinked row can stand for, near ``months``: those of every
     recurring expense and transfer the caller sees the accounts of, less the ones
     they can see a posted row already fills.
@@ -471,8 +481,9 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
     From ``next_occurrence`` on, a caller who can post sees each occurrence's moved
     date and whether a posted row is linked to it (``GET /budget-entries/{id}/
     occurrences``), so both are read. Before it no view shows either: the dates are
-    the schedule's own, and each row visibly linked to the entry (``links``) fills
-    the nearest one left.
+    the schedule's own, and each of the ``recurring`` rows linked to the entry fills
+    the nearest one left. One marked recurring with its link hidden fills the
+    occurrence it matches as an unlinked row would.
     """
     first = date(*months[0], 1) - REACH
     last = date(*shift_month(*months[-1], 1), 1) + REACH
@@ -491,8 +502,9 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
         if is_posted:
             posted[entry_id][row_id] = _naive(when).date()
     linked: Dict[int, List[Tuple[int, date]]] = defaultdict(list)
-    for row_id, entry_id, day in links:
-        linked[entry_id].append((row_id, day))
+    for row in recurring:
+        if row.entry_id is not None:
+            linked[row.entry_id].append((row.id, row.day))
 
     out: List[_Occurrence] = []
     for s in schedules:
@@ -514,7 +526,8 @@ def _occurrences(db: Session, user, redactor: Redactor, months: Tuple[Month, ...
                 day = effective(moved.get(s.id, {}), nominal) if nominal in upcoming else nominal
                 out.append(_Occurrence(day, s.id, nominal,
                                        (s.account, s.target, s.currency, _amount_on(s, nominal))))
-    return out
+    filled_unseen = set(_match_schedules([r for r in recurring if r.entry_id is None], out).values())
+    return [occurrence for occurrence in out if occurrence not in filled_unseen]
 
 
 def _schedule(view) -> Optional[SimpleNamespace]:

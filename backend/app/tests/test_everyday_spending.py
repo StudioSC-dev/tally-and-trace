@@ -67,7 +67,9 @@ class Book:
         return self.add(Transaction, **{
             "transaction_type": kind, "amount": Decimal(str(amount)),
             "transaction_date": _at(day), "account_id": account or self.bank,
-            "currency": currency, "is_posted": True, "description": "Made up", **extra})
+            "currency": currency, "is_posted": True, "description": "Made up",
+            # As the app keeps it on every row.
+            "is_recurring": extra.get("budget_entry_id") is not None, **extra})
 
     def buy(self, amount, day, account=None, **extra):
         return self.row("debit", amount, day, account, **extra)
@@ -169,28 +171,34 @@ def test_first_rule_decides(book):
     book.entry(90, "06-15")
     book.entry(45, "06-20", account_id=wallet)
     one_two = book.buy(60, "05-04", category_id=pay, budget_entry_id=entry)
+    book.entry(310, "06-22", transfer_to_account_id=card)
     card_linked = book.move(300, "05-02", card, fee=9, budget_entry_id=entry)
+    card_scheduled = book.move(310, "05-22", card, fee=8)
+    card_repeats = [book.move(320, f"{m:02}-27", card, fee=2) for m in (3, 4, 5)]
     two_three = book.buy(60, "05-05", budget_entry_id=entry)
     three_four = [book.buy(90, f"{m:02}-15") for m in (3, 4, 5)]
     three_five = book.move(70, "05-08", savings, fee=3)
     three_wallet = book.buy(45, "05-20", wallet)
     four_five = [book.buy(20, f"{m:02}-25", wallet) for m in (3, 4, 5)]
     five_six = book.move(1_000, "05-12", wallet, fee=10)
-    choices = dict(leave_out=[one_two, card_linked, two_three, *three_four, three_five,
+    choices = dict(leave_out=[one_two, card_linked, card_scheduled, two_three, *three_four, three_five,
                               *four_five, five_six])
     assert book.rules(one_two, card_linked, two_three, **choices) == [
-        Rule.NOT_SPENDING, Rule.NOT_SPENDING, Rule.LINKED]
+        Rule.NOT_SPENDING, Rule.LINKED, Rule.LINKED]
     assert book.rules(*three_four, three_five, three_wallet, **choices) == [Rule.SCHEDULED] * 5
-    assert book.rules(*four_five, five_six, **choices) == [Rule.REPEATED] * 3 + [Rule.OWN_MOVE]
-    # A fee or top-up that an earlier rule counts isn't reached by rule 2 or 6.
-    assert _totals(book.sorted(**choices)) == {
-        ("PHP", FEES, 5): 9, ("PHP", WALLETS, 5): 1_010}
+    assert book.rules(*four_five, five_six, **choices) == [Rule.REPEATED] * 3 + [Rule.LEFT_OUT]
+    # The fee rule 1 counts and the top-up rule 5 counts are still taken out by rules 2,
+    # 3 and 6. Rule 4 never reaches a card payment's fee.
+    assert book.rules(card_scheduled, *card_repeats, **choices) == [
+        Rule.SCHEDULED, *[Rule.NOT_SPENDING] * 3]
+    assert _totals(book.sorted(**choices)) == {("PHP", FEES, m): 2 for m in (3, 4, 5)}
+    assert _totals(book.sorted())[("PHP", WALLETS, 5)] == 1_010
 
 
 # --- AC2 -------------------------------------------------------------------------------------
 
 
-def test_linked_unlinked_and_deleted_schedules(book):
+def test_linked_unlinked_and_deleted_schedules(book, viewer, sw_people):
     entry = book.entry(60, "06-04")
     linked = book.buy(60, "05-04", budget_entry_id=entry)
     unlinked = book.buy(60, "04-05")
@@ -202,6 +210,27 @@ def test_linked_unlinked_and_deleted_schedules(book):
         (linked, Rule.LINKED), (unlinked, Rule.SCHEDULED), *((g, Rule.REPEATED) for g in gone),
         (on_loan, Rule.LINKED)]
     assert result.totals == {}
+
+    # An editor sees the recurring mark but not the link: enough, whatever the amount.
+    # A viewer gets neither, so only the amount and date can tell.
+    editor = sw_people("Bea", "Partner")
+    sw_share(book.db, book.bank, editor["id"], "editor")
+    varied = book.buy(66, "03-20", budget_entry_id=entry)
+    # The marked one of 4 May fills its occurrence, so another 60 beside it counts.
+    beside = book.buy(60, "05-05")
+    # One just before the months fills its occurrence too.
+    book.entry(45, "2027-06-30")
+    book.buy(45, "04-30", budget_entry_id=entry)
+    after = book.buy(45, "05-01")
+
+    def seen(who, months=MONTHS):
+        return {e.transaction_id: e.rule for e in _sorted(book.db, who, months).entries}
+
+    rules = seen(editor)
+    assert [rules[i] for i in (linked, varied, beside)] == [Rule.LINKED, Rule.LINKED, None]
+    assert seen(editor, MAY)[after] is None
+    rules = seen(viewer)
+    assert [rules[i] for i in (linked, varied, beside)] == [Rule.SCHEDULED, None, None]
 
 
 def test_scheduled_match_boundaries(book, viewer):
@@ -308,7 +337,7 @@ def test_one_entry_per_occurrence(book):
     assert book.rules(by_hand) == [None]
 
 
-def test_monthly_repeat_boundaries(book):
+def test_monthly_repeat_boundaries(book, viewer):
     def rules(amount, *days, **extra):
         return book.rules(*(book.buy(amount, day, **extra) for day in days))
 
@@ -330,6 +359,17 @@ def test_monthly_repeat_boundaries(book):
     mixed = [book.buy(20, "02-10"), book.buy(20, "03-10", savings), book.buy(20, "04-10"),
              book.buy(20, "03-10", currency="USD"), book.credit(20, "03-10", category_id=book.food)]
     assert book.rules(*mixed) == [None] * 5
+    # Transfers to two accounts are two runs. A viewer who sees neither account can't tell
+    # them apart, so there are two a month, which is no run.
+    second = book.account("Second")
+    pairs = [book.move(21, f"{m:02}-10", to, fee=1) for m in (2, 3, 4) for to in (savings, second)]
+    single = [book.move(22, f"{m:02}-10", savings, fee=1) for m in (2, 3, 4)]
+    changing = [book.move(23, day, to, fee=1) for day, to in (
+        ("02-10", savings), ("03-10", second), ("04-10", savings))]
+    assert book.rules(*pairs, *single) == [out] * 9
+    assert book.rules(*changing) == [Rule.OWN_MOVE] * 3
+    seen = {e.transaction_id: e.rule for e in _sorted(book.db, viewer).entries}
+    assert [seen[i] for i in (*pairs, *single, *changing)] == [None] * 6 + [out] * 6
 
 
 # --- AC3 -------------------------------------------------------------------------------------
@@ -533,12 +573,10 @@ def paired(sw_client, sw_db, sw_people, monkeypatch):
         "a_loan": a.move(1_000, "05-06", pa["loan"], fee=200, loan_payment_kind="scheduled"),
         "a_card": a.move(300, "05-07", pa["card"], fee=10),
         "credit": a.credit(30, "05-08", category_id=a.food),
-        "a_linked": a.buy(70, "05-09", category_id=water, budget_entry_id=a_entry,
-                          is_recurring=True),
+        "a_linked": a.buy(70, "05-09", category_id=water, budget_entry_id=a_entry),
         "on_card": a.buy(60, "05-10", shared_card, category_id=a.food),
         "b_buy": b.buy(25, "05-11", joint, category_id=snacks),
-        "b_linked": b.buy(26, "05-12", joint, category_id=snacks, budget_entry_id=b_entry,
-                          is_recurring=True),
+        "b_linked": b.buy(26, "05-12", joint, category_id=snacks, budget_entry_id=b_entry),
         "b_move": b.move(80, "05-13", pb["bank"], source=joint, fee=1, category_id=pb["category"]),
         "b_loan": b.move(400, "05-14", pb["loan"], source=joint, fee=50,
                          loan_payment_kind="scheduled"),
@@ -593,11 +631,11 @@ def test_paired_books_per_role(paired):
     # What each sees: all accounts, then the joint account alone (the card it pays
     # joins it only where the payer is shown).
     expected = {
-        "owner": (_figures(130, 114, snacks=51, none=40, fees=15),
-                  _figures(130, 81, snacks=51, none=40, fees=15)),
-        "admin": (_figures(160, 659, water=70, snacks=51), _figures(160, 626, water=70, snacks=51)),
-        "editor": (_figures(160, 545, water=70, snacks=25, none=33, fees=3),
-                   _figures(100, 545, water=70, snacks=25, fees=3)),
+        "owner": (_figures(130, 114, snacks=25, none=40, fees=15),
+                  _figures(130, 81, snacks=25, none=40, fees=15)),
+        "admin": (_figures(160, 659, snacks=25), _figures(160, 626, snacks=25)),
+        "editor": (_figures(160, 545, snacks=25, none=33, fees=3),
+                   _figures(100, 545, snacks=25, fees=3)),
         "viewer": (_figures(160, 626, water=70, snacks=51), _figures(100, 626, water=70, snacks=51)),
         "tag": (_figures(160, 545, water=70), _figures(100, 545, water=70)),
         "none": ({}, {}),
@@ -648,9 +686,11 @@ def test_paired_books_per_role(paired):
         ("Alice's card fee",
          changes(Transaction, rows["a_card"], amount=310, transfer_fee=0), not_alice),
         ("Alice's recurring link",
-         changes(Transaction, rows["a_linked"], budget_entry_id=None), not_alice),
+         changes(Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False),
+         ("viewer", "tag")),
         ("Bea's recurring link",
-         changes(Transaction, rows["b_linked"], budget_entry_id=None), not_bea),
+         changes(Transaction, rows["b_linked"], budget_entry_id=None, is_recurring=False),
+         ("viewer", "tag")),
         ("Alice's wallet", changes(Account, pa["bank"], is_spending_wallet=True), not_alice),
         ("Bea's wallet", changes(Account, pb["bank"], is_spending_wallet=True), not_bea),
         ("the joint account a wallet", changes(Account, joint, is_spending_wallet=True), ("tag",)),
@@ -671,6 +711,13 @@ def test_paired_books_per_role(paired):
             assert _replies(paired, people[role]) == base[role][0], (fact, role)
             assert results(role) == base[role][1], (fact, role)
         undo()
+    # The recurring mark an admin or editor receives is no hidden fact: without it the
+    # entry counts for them.
+    undo = changes(Transaction, rows["a_linked"], budget_entry_id=None, is_recurring=False)()
+    for role in ("admin", "editor"):
+        assert _replies(paired, people[role]) != base[role][0]
+        assert _totals(results(role)[0]) == {**expected[role][0], ("PHP", "Water", 5): 70}
+    undo()
     assert {role: results(role) for role in people} == {r: found for r, (_, found) in base.items()}
 
 
@@ -783,3 +830,14 @@ def test_manual_choices(book):
     assert _totals(book.sorted(leave_out_categories=[clothes])) == {("PHP", "Food", 5): 12}
     assert book.rules(shirt, shoes, back, lunch, leave_out_categories=[clothes]) == [
         Rule.LEFT_OUT, Rule.LEFT_OUT, Rule.LEFT_OUT, None]
+
+    # A top-up and a counted fee can be left out too, by entry or by category.
+    february, travel = [(2027, 2)], book.category("Travel")
+    card, savings = book.account("Card", "credit"), book.account("Savings")
+    moves = [book.move(700, "02-03", wallet, fee=7, category_id=travel),
+             book.move(300, "02-04", card, fee=4, category_id=travel),
+             book.move(200, "02-05", savings, fee=2, category_id=travel)]
+    assert _totals(book.sorted(february)) == {("PHP", WALLETS, 2): 707, ("PHP", FEES, 2): 6}
+    for choice in (dict(leave_out=moves), dict(leave_out_categories=[travel])):
+        assert book.rules(*moves, **choice) == [Rule.LEFT_OUT] * 3
+        assert book.sorted(february, **choice).totals == {}
