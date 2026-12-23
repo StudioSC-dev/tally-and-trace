@@ -158,9 +158,13 @@ class TimelineAccount(BaseModel):
 
 class ForecastTimeline(TimelineFigures):
     """``GET /forecast/timeline``: the first currency's figures, then every
-    currency's in ``by_currency``."""
+    currency's in ``by_currency``.
+
+    ``ends_today`` is there with ``?horizon=`` only: today is the period's last day
+    (on eoy, the year ends today)."""
     window_start: Day
     window_end: Day
+    ends_today: bool = absent()
     by_currency: List[TimelineCurrency]
     currencies: List[str]
     fx: FxBlock
