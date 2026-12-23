@@ -20,10 +20,11 @@ from sqlalchemy.orm import Session
 from app.core.database import make_engine
 from app.core.time import manila_today
 from app.models.user import User
+from app.services import spending_forecast
 from app.services.everyday_spending import EverydaySpending, Month, everyday_spending
 from app.services.recurrence import shift_month
 from app.services.spending_estimate import LEVEL_MONTHS, MAX_MONTHS, T80, ZERO, cents
-from app.services.spending_forecast import _estimate, _Forecast, _Source
+from app.services.spending_forecast import _Forecast, _Source
 
 LENGTHS = (1, 3, 6)  # months ahead
 NEEDED_MONTHS = 9  # the fewest full months that hold one six-month case
@@ -69,7 +70,8 @@ def score(history: EverydaySpending, currency: str, months: Sequence[Month],
           ahead: Sequence[Month], spent: Decimal, start: int = 0) -> Case:
     """One case: from ``history``'s ``months`` (at least three, oldest first), the months
     ``ahead``, in which ``spent`` (not zero) was spent."""
-    found = _estimate(history, _Source(currency, list(months)))
+    # Through the module, so this is whatever the forecast serves.
+    found = spending_forecast._estimate(history, _Source(currency, list(months)))
     h = len(ahead)
     total = sum((found.month(month) for _, month in ahead), ZERO)
     totals = monthly_totals(history, currency, months)

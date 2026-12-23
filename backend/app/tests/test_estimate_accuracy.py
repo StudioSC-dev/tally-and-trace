@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
+from dataclasses import fields
 from datetime import date, datetime, time
 from decimal import Decimal as D
 from functools import lru_cache
@@ -19,7 +20,7 @@ from app import estimate_check
 from app.core.database import Base
 from app.core.time import manila_today
 from app.models.transaction import Transaction
-from app.services import spending_estimate
+from app.services import spending_estimate, spending_forecast
 from app.services.everyday_spending import EverydaySpending, Group, SortedEntry
 from app.services.recurrence import shift_month
 from app.services.spending_estimate import Purchase, cents, estimate
@@ -169,10 +170,18 @@ def test_runs_served_code(home, monkeypatch):
         return served, [x for x in lines if x.startswith("    plain average")]
 
     before, told = made_up(), real()
-    month = spending_estimate.Estimate.month
-    # The monthly estimate alone: the range's width is as it was.
-    monkeypatch.setattr(spending_estimate.Estimate, "month",
-                        lambda self, calendar_month: 3 * month(self, calendar_month))
+    served = spending_forecast._estimate
+
+    class Tripled(spending_estimate.Estimate):
+        def month(self, calendar_month):
+            return 3 * super().month(calendar_month)
+
+    def tripled(history, source):
+        found = served(history, source)
+        return Tripled(**{f.name: getattr(found, f.name) for f in fields(found)})
+
+    # The forecast's estimator, and the monthly figure alone: the width is as it was.
+    monkeypatch.setattr(spending_forecast, "_estimate", tripled)
     after, now = made_up(), real()
     assert after[0] != before[0] and after[1] != before[1]
     assert len(told[0]) == 3 and all(x != y for x, y in zip(now[0], told[0]))
@@ -190,7 +199,7 @@ def test_never_looks_ahead(home, monkeypatch):
 
     def spy(history, currency, months, ahead, total, start=0):
         # The estimate, by the month it starts in.
-        made[ahead[0]] = estimate_check._estimate(history, _Source(currency, list(months)))
+        made[ahead[0]] = spending_forecast._estimate(history, _Source(currency, list(months)))
         return served(history, currency, months, ahead, total, start)
 
     def estimates():
