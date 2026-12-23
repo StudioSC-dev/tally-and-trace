@@ -42,7 +42,7 @@ copy, and a test fails when it differs.
   - Tabular figures everywhere, and a peso sign (₱) from the same face as the digits.
   - Open-licence, self-hosted fonts.
   - Light and dark themes.
-  - The house bans, except the one on a single radius (the owner chose one, STU-963).
+  - The house bans.
   - Free tier, and no new runtime services.
 
 ## Shared rules
