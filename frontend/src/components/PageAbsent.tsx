@@ -1,8 +1,6 @@
 // What stands in the page area until a page's code is there, or when it can't be fetched (STU-985).
 import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useAuth } from '../contexts/AuthContext'
-import { turnedAway } from '../store/pageCode'
 import type { Visitors } from '../store/pageCode'
 import { EmptyState } from './EmptyState'
 import { PageLoader } from './Loading'
@@ -19,10 +17,9 @@ function Unavailable() {
   )
 }
 
-export function PageAbsent({ failed, visitors }: { failed: boolean; visitors?: Visitors }) {
-  const { isAuthenticated, isLoading } = useAuth()
+/** `away`: this reader is not one the page is for. */
+export function PageAbsent({ failed, away, visitors }: { failed: boolean; away: boolean; visitors?: Visitors }) {
   const navigate = useNavigate()
-  const away = !isLoading && turnedAway(visitors, isAuthenticated)
 
   useEffect(() => {
     if (!away) return

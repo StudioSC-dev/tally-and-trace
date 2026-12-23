@@ -486,6 +486,49 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       expect(items().filter((line) => line.includes(TOKEN)), 'no token is sent').toEqual([])
     })
   }
+
+  test('a signed-in reader whose sign-in page file is broken is sent home', async ({ page }) => {
+    await signedInHousehold(page)
+    let release: () => void = () => undefined
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/v1/auth/me', async (route) => {
+      await released
+      await route.fallback()
+    })
+    await page.route(pageFile('Login'), async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, body: `${await response.text()}\nthrow new Error("the page itself broke");\n` })
+    })
+    const arrived = page.waitForResponse(/\/assets\/Login-[^/]*\.js$/)
+    await page.goto('/login', { waitUntil: 'domcontentloaded' })
+    const url = (await arrived).url()
+    await page.evaluate(async (file) => void (await import(file).catch(() => undefined)), url)
+    release()
+    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+  })
+
+  test('signing out while the first page is on its way brings back the sign-in form', async ({ page }) => {
+    await mockApi(page, [
+      loginRoute({ access_token: 'e2e-access-token', token_type: 'bearer', expires_in: 3600 }),
+      meRoute(household.user),
+      apiRoute('POST', '/auth/logout', {}),
+      ...householdRoutes(household),
+    ])
+    await page.goto('/login')
+    await page.getByLabel('Email address').fill(household.user.email)
+    await page.getByLabel('Password').fill('correct-password')
+    const file = await hold(page, 'Home')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await file.asked
+    await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: READY_MS })
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(loading(page)).toHaveCount(0)
+    file.release()
+  })
 })
 
 test.describe('Guards do not wait for the code (STU-985)', () => {

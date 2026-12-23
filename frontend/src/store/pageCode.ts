@@ -63,10 +63,12 @@ export function pageCode<T>(load: () => Promise<T>): PageCode<T> {
 export type Visitors = 'signedIn' | 'signedOut'
 
 let signedIn = false
+const sessionChanges = new Set<() => void>()
 
 /** AuthContext says, each time it changes who is here. */
 export function noteSignedIn(value: boolean): void {
   signedIn = value
+  sessionChanges.forEach((changed) => changed())
 }
 
 export const turnedAway = (visitors: Visitors | undefined, isSignedIn: boolean): boolean =>
@@ -101,27 +103,43 @@ export function watchPages(watched: AnyRouter): void {
 }
 
 /** The page the router is on its way to, while its file is neither here nor refused. */
-function missingPage(): PageCode<unknown> | undefined {
+function missingPage(): { code: PageCode<unknown>; visitors?: Visitors } | undefined {
   for (const match of router?.state.pendingMatches ?? []) {
     const page = opened.get(match.routeId)
     if (!page || turnedAway(page.visitors, signedIn)) continue
     const { page: here, failure } = page.code.snapshot()
-    if (here === undefined && !failure) return page.code
+    if (here === undefined && !failure) return page
   }
   return undefined
+}
+
+/** `arriving`, or sooner: as soon as the session changes so that the reader would be turned away from the page. */
+function whileAllowed(arriving: Promise<void>, visitors?: Visitors): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      sessionChanges.delete(look)
+      resolve()
+    }
+    const look = () => {
+      if (turnedAway(visitors, signedIn)) done()
+    }
+    sessionChanges.add(look)
+    void arriving.then(done)
+  })
 }
 
 /**
  * A load another has overtaken still goes on, and puts the router's newest destination on screen. So it waits until
  * that page's file is here too. The yield lets that page's own load finish first.
  */
-async function arrive(arriving: Promise<void>, overtaken: AbortSignal): Promise<void> {
-  await arriving
+async function arrive(arriving: Promise<void>, overtaken: AbortSignal, visitors?: Visitors): Promise<void> {
+  await whileAllowed(arriving, visitors)
   while (overtaken.aborted) {
     await new Promise((resolve) => setTimeout(resolve, 0))
     const next = missingPage()
     if (!next) return
-    await next.ask()
+    const asked = next.code.ask()
+    if (asked) await whileAllowed(asked, next.visitors)
   }
 }
 
@@ -145,5 +163,5 @@ export function openPage<T>(code: PageCode<T>, { location, routeId, abortControl
   const showNow = !router.state.matches.length || turnedAway(visitors, signedIn)
   if (!showNow) code.forget()
   const arriving = code.ask()
-  return showNow || !arriving ? undefined : arrive(arriving, abortController.signal)
+  return showNow || !arriving ? undefined : arrive(arriving, abortController.signal, visitors)
 }
