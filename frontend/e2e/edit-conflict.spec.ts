@@ -532,6 +532,53 @@ test('load the latest', async ({ page }) => {
   }
 })
 
+const addForm = (page: Page): Locator =>
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
+
+test('load the latest waits for an open form', async ({ page }) => {
+  const server = await makeStale(page, 'edit')
+  server.holdNextRead()
+  const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Load the latest')
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const notes = addForm(page).getByPlaceholder('Add notes about this transaction')
+  await notes.fill('Typed while reading')
+  server.release()
+  await answered
+  await page.waitForTimeout(500)
+  await expect(notes).toHaveValue('Typed while reading')
+  await expect(editForm(page)).toHaveCount(0)
+  await expect(failedToast(page)).toContainText(WARNING)
+
+  // Changed once more before the form is closed: what opens is the entry as it is then.
+  server.changeElsewhere({ amount: 650 })
+  await addForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('650')
+  await expect(failedToast(page)).toHaveCount(0)
+  expect(server.sent).toHaveLength(1)
+})
+
+test('load the latest waits for the save of the open form', async ({ page }) => {
+  const server = await makeStale(page, 'delete')
+  await comeBack(page)
+  await openForm(page)
+  await editForm(page).locator('#transaction-amount').fill('1200')
+  const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
+  await press(page, 'Load the latest')
+  await answered
+  await page.waitForTimeout(500)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('1200')
+  server.holdNextChange()
+  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  await expect(editForm(page)).toHaveCount(0)
+  server.release()
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('1200')
+  await expect(failedToast(page)).toHaveCount(0)
+  expect(amountOf(server.row())).toBe(1200)
+})
+
 test('load the latest stays on the account page', async ({ page }) => {
   const server = await startServer(page, [row({ permissions: RESOLVER })])
   await page.goto(`/accounts/${PAYROLL}`)

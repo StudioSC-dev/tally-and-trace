@@ -2166,7 +2166,11 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   // The toast's Load the latest (STU-973): the row just read opens here, on the page the outdated change was made on,
   // and that change is dropped.
-  const latestRequest = useSelector((state: RootState) => state.outbox.latestRequest)
+  const latestRequest = useSelector((state: RootState) => {
+    const request = state.outbox.latestRequest
+    // Sent again or superseded before a page could open it: there is nothing to open.
+    return request && state.outbox.entries.some((e) => e.clientId === request.clientId && e.error?.stale) ? request : null
+  })
   useEffect(() => {
     if (latestRequest === null || (latestRequest.accountId ?? undefined) !== openerAccountId) return
     if (!formShown || isAccountsLoading || isCategoriesLoading) return

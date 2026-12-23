@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useNavigate, useRouter } from '@tanstack/react-router'
+import { pendingTargets } from '@tally-trace/shared'
 import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/shared'
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
 import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId } from '../store/outboxForms'
 import type { OutboxEditTarget } from '../store/outboxForms'
+import { formIsOpen } from '../store/pageMoves'
 import { readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
@@ -78,6 +80,7 @@ function savedMessage(completion: OutboxCompletion): string {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const dispatch = useDispatch<AppDispatch>()
+  const store = useStore<RootState>()
   const navigate = useNavigate()
   const router = useRouter()
   const entries = useSelector((state: RootState) => state.outbox.entries)
@@ -105,6 +108,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // Outdated changes whose row is being read again, and why the last read of each did nothing (STU-973).
   const [readingLatest, setReadingLatest] = useState<ReadonlySet<string>>(new Set())
   const [latestNotes, setLatestNotes] = useState<ReadonlyMap<string, string>>(new Map())
+  // The outdated change whose Load the latest waits for an open form to close, by client id.
+  const [heldLatest, setHeldLatest] = useState<string | null>(null)
 
   const show = useCallback((message: string) => {
     nextSeq.current += 1
@@ -191,13 +196,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setReadingLatest((prev) => new Set([...prev].filter((id) => id !== clientId)))
     note('error' in read ? read.error : use(read.transaction))
   }
+  // Not over an open form, nor while a save of the same row is on its way: what was read would be outdated again.
+  const mustWait = (entry: OutboxEntry) =>
+    formIsOpen() || (entry.targetId !== undefined && pendingTargets(store.getState().outbox, entry.form).has(entry.targetId))
   const loadLatest = (entry: OutboxEntry, path: string) =>
     withLatest(entry, (transaction) => {
+      if (mustWait(entry)) {
+        setHeldLatest(entry.clientId)
+        return null
+      }
       const accountId = entryOpenerAccountId(entry)
       dispatch(outboxActions.latestRequested({ clientId: entry.clientId, accountId, transaction }))
       goToForm(path, accountId === null ? null : accountTarget(accountId))
       return null
     })
+  // A held Load the latest goes on once nothing is in its way, and reads the row again.
+  useEffect(() => {
+    if (heldLatest === null) return
+    const entry = entries.find((e) => e.clientId === heldLatest)
+    const path = entry && OUTBOX_FORMS[entry.form]?.path
+    // Discarded, sent again or superseded meanwhile: there is nothing left to open.
+    if (!entry?.error?.stale || path === undefined) {
+      setHeldLatest(null)
+      return
+    }
+    const goOn = () => {
+      if (mustWait(entry)) return
+      watcher.disconnect()
+      setHeldLatest(null)
+      void loadLatest(entry, path)
+    }
+    const watcher = new MutationObserver(goOn)
+    watcher.observe(document.body, { childList: true, subtree: true })
+    goOn()
+    return () => watcher.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers are read as they are
+  }, [heldLatest, entries])
   const saveAnyway = (entry: OutboxEntry) =>
     withLatest(entry, (transaction) => {
       // The version is left out only of a row the reader may no longer change. A delete checks its own right too: the
