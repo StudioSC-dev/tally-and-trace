@@ -1,4 +1,5 @@
-// STU-985: what showing Home downloads. A normal production build into its own folder, measured from its manifest.
+// STU-985: what showing Home downloads. A normal production build into a folder of its own run, measured from its manifest.
+import { mkdtemp, rm } from 'node:fs/promises'
 import { build } from 'vite'
 import type { Manifest, Rollup } from 'vite'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -12,22 +13,26 @@ const PAGES = Object.keys(import.meta.glob('./pages/*.tsx')).map((path) => path.
 
 let manifest: Manifest
 let chunks: Map<string, Rollup.OutputChunk>
+/** This run's build, so runs side by side in one checkout leave each other alone. */
+let outDir: string
 
 beforeAll(async () => {
   // Vitest sets NODE_ENV to `test`, which would build React's development copy.
   vi.stubEnv('NODE_ENV', 'production')
+  outDir = await mkdtemp(`${ROOT}node_modules/.bundle-size-`)
   const built = (await build({
     root: ROOT,
     logLevel: 'silent',
-    build: { manifest: true, outDir: 'node_modules/.bundle-size', emptyOutDir: true },
+    build: { manifest: true, outDir, emptyOutDir: true },
   })) as Rollup.RollupOutput
   chunks = new Map(built.output.flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file] as const] : [])))
   const listed = built.output.find((file) => file.fileName === '.vite/manifest.json')
   manifest = JSON.parse(String((listed as Rollup.OutputAsset).source)) as Manifest
 }, 180_000)
 
-afterAll(() => {
+afterAll(async () => {
   vi.unstubAllEnvs()
+  await rm(outDir, { recursive: true, force: true })
 })
 
 /** The `.js` files of these entries and of everything they import straight away. */
