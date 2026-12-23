@@ -198,6 +198,32 @@ def test_first_rule_decides(book):
     assert _totals(book.sorted())[("PHP", WALLETS, 5)] == 1_010
 
 
+def test_unposted_entries_sorted_by_the_same_rules(book):
+    """``planned_before`` (STU-979): what the forecast still has to come, sorted too."""
+    card = book.account("Card", "credit")
+    posted = book.buy(120, "05-10", category_id=book.food)
+    repeats = [book.buy(90, f"{m:02}-15") for m in (4, 5)]
+    book.entry(80, "06-20")
+    before = book.sorted()
+    unposted = dict(is_posted=False)
+    plain = book.buy(50, "06-12", category_id=book.food, **unposted)
+    overdue = book.buy(7, "05-20", **unposted)
+    scheduled = book.buy(80, "06-20", **unposted)
+    third = book.buy(90, "06-15", **unposted)
+    payment = book.move(300, "06-25", card, fee=5, **unposted)
+    book.buy(60, "07-01", **unposted)  # stored on the first day not asked for
+
+    # Unasked for, or as a part of the months' own result, they are not there.
+    assert book.sorted() == before and before.planned == ()
+    found = book.sorted(planned_before=datetime(2027, 7, 1))
+    assert (found.months, found.totals, found.entries) == (
+        before.months, before.totals, before.entries)
+    assert [e.transaction_id for e in found.entries] == [posted, *repeats]
+    assert [(e.transaction_id, e.rule, e.counted) for e in found.planned] == [
+        (plain, None, 50), (overdue, None, 7), (scheduled, Rule.SCHEDULED, 0),
+        (third, Rule.REPEATED, 0), (payment, Rule.NOT_SPENDING, 5)]
+
+
 # --- AC2 -------------------------------------------------------------------------------------
 
 
