@@ -15,6 +15,9 @@
 // STU-687 reorders the Transactions page (a collapsed Due banner, one filter toolbar), so the entries for the surfaces
 // on /transactions were re-recorded at that change: only the page's visible button list and text moved; every
 // recorded request, dialog and row effect stayed the same.
+//
+// STU-1003 re-recorded only the boxes it moves on purpose: the close buttons and colour swatches at 44px on a touch screen,
+// the controls those push along, and Transactions' controls below its "Updating..." line, which moved to the card's top.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -716,7 +719,7 @@ interface Control {
   selection: boolean
   /** A selection control's look, which the migration must leave alone. */
   look: string
-  /** Whether STU-682's 44px coarse-pointer floor applies to it (`.button`, `.seg`, `.tap-target`). Not in the baseline. */
+  /** Whether STU-682's 44px coarse-pointer floor applies to it (`.button`, `.seg`, `.tap-target`, and since STU-1003 `.swatch`). Not in the baseline. */
   floored?: boolean
 }
 
@@ -738,7 +741,7 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
             look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, cs.borderTopColor, fill.borderRadius].join(' | ') : '',
-            floored: e.matches('.button, .seg, .tap-target'),
+            floored: e.matches('.button, .seg, .tap-target, .swatch'),
           }
         }),
     SELECTION,
