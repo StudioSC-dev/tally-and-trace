@@ -20,8 +20,8 @@ const snapshot = {
       { id: 8, name: 'Household Savings', balance: 0.0, currency: 'USD' },
     ],
     by_currency: [
-      { currency: 'PHP', total: 7000.0, available_cash: 7000.0 },
-      { currency: 'USD', total: 0.0, available_cash: 0.0 },
+      { currency: 'PHP', total: 7000.0, available_cash: 7000.0, liquidity: 7000.0 },
+      { currency: 'USD', total: 0.0, available_cash: 0.0, liquidity: 0.0 },
     ],
   },
   upcoming_this_month: [
