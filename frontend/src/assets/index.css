@@ -282,6 +282,7 @@
   /* Motion: short, and only in answer to an action. */
   --dur-fast: 100ms; /* colour */
   --dur-base: 160ms; /* dialog fade */
+  --dur-fill: 320ms; /* a choice's fill; this and --ease equal the list in utils/motion.ts */
   --ease: cubic-bezier(.3,0,.2,1);
 
   /* One face (design-system rule 10): the serif and mono names stay so existing classes resolve, as aliases. */
@@ -779,7 +780,7 @@ select.select-field {
   background-color: rgb(var(--pill));
   box-shadow: inset 0 0 0 1px rgb(var(--line-strong));
   transition-property: translate;
-  transition-duration: var(--dur-base);
+  transition-duration: var(--dur-fill);
   transition-timing-function: var(--ease);
 }
 
