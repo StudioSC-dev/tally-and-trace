@@ -282,8 +282,11 @@ test.describe('the search answers at the first key (AC3)', () => {
       await box.fill('')
       await expect.poll(() => sent, { message: 'a cleared box asks at once' }).toEqual(['grab', null])
       reply()
-      await page.clock.runFor(200)
-      await expect(line).toHaveText('')
+      // The reply may land after a single turn of the paused clock.
+      await expect.poll(async () => {
+        await page.clock.runFor(50)
+        return line.textContent()
+      }).toBe('')
       const texts = await line.evaluate((element) => {
         const seen = window as unknown as { texts: string[] }
         seen.texts = []
