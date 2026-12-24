@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ordinalDay } from '@tally-trace/shared'
 import type { CloseDayReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { focusOpenDialog } from './openDialogs'
 import { useChangeCloseDayMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
 import { apiErrorMessage } from '../utils/apiError'
@@ -155,7 +156,6 @@ interface Props {
  */
 export function CloseDayDialog({ accountId, newDay, onApplied, onPlain, onCancel }: Props) {
   const titleId = useId()
-  const dialogRef = useRef<HTMLElement>(null)
   const [change] = useChangeCloseDayMutation()
   const [phase, setPhase] = useState<CloseDayPhase>({ kind: 'checking' })
   const [ack, setAck] = useState(false)
@@ -166,8 +166,6 @@ export function CloseDayDialog({ accountId, newDay, onApplied, onPlain, onCancel
   onAppliedRef.current = onApplied
   const onPlainRef = useRef(onPlain)
   onPlainRef.current = onPlain
-  const onCancelRef = useRef(onCancel)
-  onCancelRef.current = onCancel
   // A quick check that ends in the form's plain save shows nothing: the step appears only
   // when the check is slow or it has something to show.
   const [slow, setSlow] = useState(false)
@@ -181,29 +179,9 @@ export function CloseDayDialog({ accountId, newDay, onApplied, onPlain, onCancel
   }, [phase.kind])
   const hidden = phase.kind === 'checking' && !slow
 
-  // While nothing shows, the form behind is switched off and Escape cancels. The dialog takes over when it shows, so the
-  // form's button has the focus again by then.
-  useLayoutEffect(() => {
-    if (!hidden) return
-    const opener = document.activeElement
-    const root = document.getElementById('root')
-    root?.setAttribute('inert', '')
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      onCancelRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      root?.removeAttribute('inert')
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
-    }
-  }, [hidden])
-
-  // A phase change can disable the focused button: focus stays inside the dialog.
+  // The step takes the focus once it shows, and keeps it when a phase change disables the button in use.
   useEffect(() => {
-    if (!hidden && !dialogRef.current?.contains(document.activeElement)) dialogRef.current?.focus()
+    if (!hidden) focusOpenDialog()
   }, [phase.kind, hidden])
 
   const apply = async (report: CloseDayReport | null) => {
@@ -270,11 +248,10 @@ export function CloseDayDialog({ accountId, newDay, onApplied, onPlain, onCancel
   const reviewed = phase.kind === 'review' ? phase.report : null
   const retryReport = phase.kind === 'error' ? phase.report : null
 
-  if (hidden) return null
-
   return (
     <Dialog
       onClose={onCancel}
+      unseen={hidden}
       busy={phase.kind === 'applying'}
       initialFocus="panel"
       aria-labelledby={titleId}

@@ -19,6 +19,8 @@ type DialogProps = Named & {
   busy?: boolean
   /** What a form holds. Once the person has changed any of it, Escape does nothing, so a stray press loses nothing. */
   values?: unknown
+  /** Open but not shown yet: what is behind is switched off and Escape works, with nothing on the screen. */
+  unseen?: boolean
   /** The control that takes focus when it opens: the first enabled one when left out, `panel` for the panel itself. */
   initialFocus?: RefObject<HTMLElement | null> | 'panel'
   /** What takes focus when it closes. The element that had it when the dialog opened is used when this gives nothing. */
@@ -97,7 +99,7 @@ function OnLeave({ onLeave }: { onLeave: RefObject<(() => void) | null> }) {
  * (the library's skips the parts of a date field), and Escape while focus is on a toast or nowhere.
  */
 export function Dialog({
-  onClose, closesOutside = false, busy = false, values, initialFocus, returnFocus, role = 'dialog', question = false,
+  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false,
   width = 'max-w-md', className = 'space-y-4 p-5 sm:p-6', overlayTestId, 'aria-busy': ariaBusy, children, ...panelProps
 }: DialogProps) {
   const panel = useRef<HTMLElement>(null)
@@ -190,7 +192,7 @@ export function Dialog({
     <ModalOverlay
       isOpen
       onOpenChange={onEscape}
-      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60`}
+      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''}`}
       onClick={onOutside}
       data-testid={overlayTestId}
     >
