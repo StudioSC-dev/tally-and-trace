@@ -1,13 +1,13 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useId, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
 import { BANKS, groupAccounts, manilaToday, ordinalDay, hasCreditLimit, joinNames, sharedLimitTargets } from '@tally-trace/shared'
 import type { Bank, CardCredit, CardNetwork, MinimumDuePreset, MinimumDueRule, QueryPhase } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
-import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
+import { Dialog } from '../components/Dialog'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useAuth } from '../contexts/AuthContext'
@@ -550,9 +550,8 @@ export function AccountsPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [isActionModalOpen, setIsActionModalOpen] = useState(false)
-  // Each modal's overlay host (STU-818): an account list opens over its modal, inside it.
-  const actionOverlayHost = useOverlayHostSurface()
-  const formOverlayHost = useOverlayHostSurface()
+  const actionsTitleId = useId()
+  const formTitleId = useId()
   const [actionAccount, setActionAccount] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const statusMoved = useRef<number | null>(null)
@@ -1011,6 +1010,16 @@ export function AccountsPage() {
     setIsActionModalOpen(true)
   }
 
+  const closeForm = () => {
+    setIsCreateModalOpen(false)
+    setEditingAccount(null)
+    setFormData(blankForm(defaultCurrency))
+    setAmortizationTouched(false)
+    setRuleDraft(null)
+    setShowCreditSettings(false)
+    setSaveError(null)
+  }
+
   const dismissActionModal = () => {
     if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
     // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
@@ -1257,22 +1266,13 @@ export function AccountsPage() {
       )}
 
       {isActionModalOpen && actionAccount && (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60"
-          onClick={dismissActionModal}
-        >
-          <div className="min-h-full flex items-center justify-center">
-          <div
-            className="w-full max-w-2xl bg-surface p-6 border border-line"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <OverlayHostContext.Provider value={actionOverlayHost.value}>
+        <Dialog onClose={dismissActionModal} closesOutside aria-labelledby={actionsTitleId} width="max-w-2xl" className="p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
                 <div className="flex min-w-0 items-center gap-2" data-account-name-line>
                   <AccountMark account={actionAccount} />
-                  <h2 className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
+                  <h2 id={actionsTitleId} className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
                   <AccountNetworkMark account={actionAccount} className="ml-auto shrink-0" />
                 </div>
                 <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
@@ -1416,33 +1416,18 @@ export function AccountsPage() {
                 {actionError}
               </p>
             )}
-            <div ref={actionOverlayHost.hostRef} className="contents" data-overlay-host="" />
-            </OverlayHostContext.Provider>
-          </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Create/Edit Modal */}
       {isCreateModalOpen && (
-        <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
-          <div className="min-h-full flex items-center justify-center">
-          <div className="bg-surface p-6 w-full max-w-md border border-line">
-            <OverlayHostContext.Provider value={formOverlayHost.value}>
+        <Dialog onClose={closeForm} values={[formData, ruleDraft]} aria-labelledby={formTitleId} className="p-6">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-ink">
+              <h2 id={formTitleId} className="text-xl font-semibold text-ink">
                 {editingAccount ? 'Edit account' : 'Create account'}
               </h2>
               <button
-                onClick={() => {
-                  setIsCreateModalOpen(false)
-                  setEditingAccount(null)
-                  setFormData(blankForm(defaultCurrency))
-                  setAmortizationTouched(false)
-                  setRuleDraft(null)
-                  setShowCreditSettings(false)
-                  setSaveError(null)
-                }}
+                onClick={closeForm}
                 className="text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
                 aria-label="Close account modal"
               >
@@ -1962,25 +1947,14 @@ export function AccountsPage() {
                 </Button>
                 <Button
                   variant="quiet"
-                  onClick={() => {
-                    setIsCreateModalOpen(false)
-                    setEditingAccount(null)
-                    setFormData(blankForm(defaultCurrency))
-                    setAmortizationTouched(false)
-                    setRuleDraft(null)
-                    setSaveError(null)
-                  }}
+                  onClick={closeForm}
                   className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
                 >
                   Cancel
                 </Button>
               </div>
             </form>
-            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
-            </OverlayHostContext.Provider>
-          </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {closeDayStep && (
