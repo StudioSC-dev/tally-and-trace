@@ -291,6 +291,9 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 
 ## Motion
 
+What may move, and why, follows `docs/interaction-principles.md`. This section is the full list of
+approved motion: anything not on it is instant.
+
 - **Durations:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
   (dialog fade; `duration-base`).
 - **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
