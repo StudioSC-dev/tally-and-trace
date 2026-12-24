@@ -1123,6 +1123,23 @@ test('leaving closes the form: a save already sent goes on', async ({ page }) =>
 
 // ─── Behind a dialog ────────────────────────────────────────────────────────────────────────────
 
+/** The dialog and its dimmed backdrop are drawn over Add and every tab. */
+async function barIsCovered(page: Page): Promise<void> {
+  const above = await page.evaluate(() => {
+    // The page behind is inert, so a point on the bar would find the backdrop even if the bar were drawn over it.
+    const inert = [...document.querySelectorAll('[inert]')]
+    for (const el of inert) el.removeAttribute('inert')
+    const controls = [...document.querySelectorAll<HTMLElement>('nav.spine a, nav.spine button')].filter((el) => el.getClientRects().length > 0)
+    const found = controls.filter((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect()
+      return !document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.modal-backdrop')
+    })
+    for (const el of inert) el.setAttribute('inert', '')
+    return found.map((el) => el.textContent)
+  })
+  expect(above, 'nothing in the bar is drawn over the dialog').toEqual([])
+}
+
 /** Neither a press where they are nor Tab reaches Add or a tab. `within` holds the focus. */
 async function barIsOutOfReach(page: Page, within: string): Promise<void> {
   const reached = await page.evaluate(() => {
@@ -1150,9 +1167,11 @@ test('the bar is out of reach behind a dialog: the entry form, which covers it',
   await page.goto('/forecast')
   await addButton(page).click({ timeout: 15_000 })
   await expect(outline(page)).toBeVisible()
+  await barIsCovered(page)
   await barIsOutOfReach(page, '.modal-backdrop')
   await release()
   await expect(formOf(page)).toHaveCount(1)
+  await barIsCovered(page)
   await barIsOutOfReach(page, '.modal-backdrop')
   const covered = await anyForm(page).boundingBox()
   const size = page.viewportSize()
@@ -1165,6 +1184,7 @@ test('the bar is out of reach behind a dialog: a page\'s own, and a question ove
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Add category', exact: true }).click({ timeout: 15_000 })
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+  await barIsCovered(page)
   await barIsOutOfReach(page, '.modal-backdrop')
   await page.keyboard.press('Escape')
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
@@ -1175,6 +1195,7 @@ test('the bar is out of reach behind a dialog: a page\'s own, and a question ove
   await openAvatarMenu(page)
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
+  await barIsCovered(page)
   await barIsOutOfReach(page, '.modal-backdrop')
 })
 
