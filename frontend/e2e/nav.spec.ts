@@ -908,7 +908,9 @@ test('the documents describe the bar', () => {
     'as tall as the top inset',
   ]) expect.soft(doc, `design-system.md says "${said}"`).toContain(said)
   for (const gone of ['on-spine underline', 'Top bar (the spine)', 'theme button', 'theme toggle', 'plan 3.2', 'kept for Add']) expect.soft(doc, `design-system.md no longer says "${gone}"`).not.toContain(gone)
-  const principles = path.join(FRONTEND, '../docs/interaction-principles.md')
-  // STU-1003 brings this file. Its row about Add is PR C's.
-  if (fs.existsSync(principles)) expect(fs.readFileSync(principles, 'utf8')).not.toMatch(/active-page underline|top bar's underline/)
+  const rules = read('../docs/interaction-principles.md')
+  expect(rules).not.toMatch(/active-page underline|top bar's underline/)
+  const reach = rules.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith('| 8 |'))!
+  expect(reach.split('|')[2], 'Add is among what already complies').toContain('Add is in the bar on every page: at the top from 768px, and by the thumb on a phone, where it is 48 by 48 px')
+  expect(reach.split('|')[3], 'and not among what is to change').not.toMatch(/\bAdd\b/)
 })

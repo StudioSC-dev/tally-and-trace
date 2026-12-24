@@ -229,7 +229,8 @@ test('the documents hold the rules', () => {
   expect(principles.match(/^\d+\. \*\*.+?\*\*/gm), 'the ten').toHaveLength(10)
   const row = (rule: number): string => principles.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith(`| ${rule} |`))!
   expect(row(8)).toContain('menu items, the Close button in dialogs and the text buttons')
-  expect(row(8)).toContain('On a phone Add is at the top of the page')
+  expect(row(8)).toContain('Add is in the bar on every page')
+  expect(row(8)).not.toMatch(/at the top of the page|not on every page/)
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
   // What is left is named, not claimed done: these send with no working words yet.
