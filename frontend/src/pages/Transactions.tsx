@@ -785,7 +785,7 @@ export function TransactionsPage() {
   })
   const {
     isCreateModalOpen,
-    setIsCreateModalOpen,
+    openNew,
     isActionModalOpen,
     writableAccounts,
     openActionModal,
@@ -1199,7 +1199,7 @@ export function TransactionsPage() {
       {canAddTransactions && (
         <Button
           variant="primary"
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={openNew}
           className="w-full sm:w-auto mx-auto"
         >
           Add transaction
@@ -1278,7 +1278,7 @@ export function TransactionsPage() {
         {canAddTransactions && (
           <Button
             variant="primary"
-            onClick={() => setIsCreateModalOpen(true)}
+            onClick={openNew}
             className="w-full sm:w-auto justify-center"
           >
             Add transaction

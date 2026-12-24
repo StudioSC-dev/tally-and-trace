@@ -319,8 +319,8 @@ export type TransactionDialogMeta = {
  * The Transaction actions modal and the Add/Edit transaction form, as one opener's state: which is open and for
  * which row, the form's fields, errors, Repeat and Installment, the receipt, the posting form, and every save, which
  * goes through the save outbox (STU-605). Open a row with `openTransaction` (the form when it can be edited, else the
- * actions modal), `openActionModal` or `handleEdit`, and render `TransactionActionsModal` and `TransactionFormModal`
- * with what this returns.
+ * actions modal), `openActionModal` or `handleEdit`, a new entry with `openNew`, and render `TransactionActionsModal`
+ * and `TransactionFormModal` with what this returns.
  */
 export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const {
@@ -1781,6 +1781,18 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, after the reopened form renders
   }, [pendingRefusal, isCreateModalOpen])
 
+  /** Opens an empty form for a new entry, dated the day it is opened on. */
+  const openNew = () => {
+    resetForm()
+    setIsCreateModalOpen(true)
+  }
+
+  /** Closes the form and drops what is typed in it. */
+  const closeForm = () => {
+    setIsCreateModalOpen(false)
+    resetForm()
+  }
+
   const handleEdit = (transaction: Transaction) => {
     // A Limited row has no fields to edit.
     if (isLimited(transaction)) {
@@ -2279,7 +2291,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   return {
     isCreateModalOpen,
-    setIsCreateModalOpen,
+    openNew,
+    closeForm,
     editingTransaction,
     isActionModalOpen,
     actionTransaction,
@@ -2371,7 +2384,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     handleUploadReceipt,
     handleViewReceipt,
     setPostedState,
-    resetForm,
     handleInvalidCapture,
     handleSubmit,
     handleEdit,
