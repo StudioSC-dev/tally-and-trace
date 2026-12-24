@@ -1,0 +1,25 @@
+/** One open `Dialog`: its panel, and how to put focus back inside it. */
+interface OpenDialog {
+  panel: HTMLElement
+  focusInside: () => void
+}
+
+const open: OpenDialog[] = []
+
+/** Adds a dialog on top of those already open. Returns what takes it out. */
+export function addOpenDialog(dialog: OpenDialog): () => void {
+  open.push(dialog)
+  return () => {
+    open.splice(open.indexOf(dialog), 1)
+  }
+}
+
+/** The dialog on top, if any is open. */
+export const topDialog = (): OpenDialog | undefined => open[open.length - 1]
+
+/** Puts focus back on a control of the dialog on top when none has it, such as after the button in use left with its toast. */
+export function focusOpenDialog(): void {
+  const top = topDialog()
+  const active = document.activeElement
+  if (active === null || active === document.body || active === top?.panel) top?.focusInside()
+}

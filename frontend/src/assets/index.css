@@ -1109,6 +1109,18 @@ select.select-field {
   box-shadow: var(--shadow-overlay);
 }
 
+/*
+  On a touch screen the library hides a dialog for up to 0.6 seconds as it opens, while it waits to see whether the
+  keyboard comes up (inline styles, set on the overlay and the panel). Ours shows at once.
+*/
+.modal-backdrop,
+.modal-backdrop > .min-h-full > * {
+  opacity: 1 !important;
+  clip: auto !important;
+  clip-path: none !important;
+  mask-image: none !important;
+}
+
 /* The panel shadow lifts a panel off the page. Inside another panel or a dialog, a panel is flat. */
 :is(.card, .stat-card, .fixed.inset-0.overflow-y-auto.bg-scrim\/60) :is(.card, .stat-card, .shadow-panel) {
   box-shadow: none;
