@@ -8,6 +8,8 @@ import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/ho
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import { SAVE_ACTIONS } from './support/saveActions'
 import type { Opened, SaveAction } from './support/saveActions'
+import { TARGETS } from './support/targets'
+import { DESKTOP_BOXES } from './support/desktopBoxes'
 import { signedIn } from './support/signedIn'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { openPage } from './support/dialogs'
@@ -621,6 +623,82 @@ test.describe('questions say they are working (AC6)', () => {
       await expect.poll(() => held.counted.sent).toBe(2)
       held.reply()
       await expect(box).toBeHidden()
+    })
+  }
+})
+
+/** The smallest side a finger can rely on. */
+const TOUCH = 44
+
+test.describe('touch targets in dialogs and menus (AC8)', () => {
+  test.skip(({ hasTouch }) => !hasTouch, 'touch only')
+
+  for (const target of TARGETS) {
+    test(`touch targets in dialogs and menus: ${target.name}`, async ({ page }) => {
+      const found = await target.reach(page)
+      await expect(found.first()).toBeVisible()
+      for (const control of await found.all()) {
+        await control.scrollIntoViewIfNeeded()
+        // Each edge's middle belongs to the control, so a press there works it; nothing lies over it.
+        await expect
+          .poll(() =>
+            control.evaluate((element, min) => {
+              const box = element.getBoundingClientRect()
+              const points = [
+                [box.left + 2, box.top + box.height / 2],
+                [box.right - 2, box.top + box.height / 2],
+                [box.left + box.width / 2, box.top + 2],
+                [box.left + box.width / 2, box.bottom - 2],
+              ]
+              const missed = points.filter(([x, y]) => !element.contains(document.elementFromPoint(x, y)))
+              return { wide: box.width >= min - 0.5, tall: box.height >= min - 0.5, missed: missed.length }
+            }, TOUCH),
+          )
+          .toEqual({ wide: true, tall: true, missed: 0 })
+      }
+    })
+  }
+})
+
+/** The base this ticket started from, where `DESKTOP_BOXES` was measured with a mouse. */
+const BASE_COMMIT = '7108ff0f'
+/**
+ * Each control's size, and where it sits in its dialog, menu or page: `[left, top, width, height]`. A show and hide
+ * arrow is left out of the width: its glyph is 5px or 7px wide by which fallback font the browser has at hand.
+ */
+function boxesOf(controls: Locator): Promise<number[][]> {
+  return controls.evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect()
+      const around = element.closest('[role="dialog"], [role="menu"]')?.getBoundingClientRect()
+      const left = around ? box.left - around.left : box.left + window.scrollX
+      const top = around ? box.top - around.top : box.top + window.scrollY
+      const arrow = [...element.querySelectorAll('[aria-hidden="true"]')].find((part) => /^[▸▾]$/.test(part.textContent ?? ''))
+      return [left, top, box.width - (arrow?.getBoundingClientRect().width ?? 0), box.height].map((n) => Math.round(n * 10) / 10)
+    }),
+  )
+}
+
+test.describe('mouse sizes unchanged (AC9)', () => {
+  test.skip(({ hasTouch }) => hasTouch, 'mouse only')
+
+  for (const target of TARGETS) {
+    test(`mouse sizes unchanged: ${target.name}`, async ({ page }) => {
+      const found = await target.reach(page)
+      await expect(found.first()).toBeVisible()
+      // Text settles in the app's own face before anything is measured.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const base = DESKTOP_BOXES[target.name]
+      expect(base, `${target.name}: boxes recorded at ${BASE_COMMIT}`).toBeDefined()
+      // The slow page's Reload moved with its line, which now sits at the head of the list's card (AC3): size only.
+      const from = target.name === 'reload on a slow page' ? 2 : 0
+      await expect
+        .poll(async () => {
+          const now = await boxesOf(found)
+          const same = now.length === base.length && now.every((box, i) => box.every((n, k) => k < from || Math.abs(n - base[i][k]) <= 1))
+          return same ? 'unchanged' : JSON.stringify(now)
+        })
+        .toBe('unchanged')
     })
   }
 })

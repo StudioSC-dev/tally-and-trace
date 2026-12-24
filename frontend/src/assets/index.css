@@ -999,6 +999,12 @@ select.select-field {
   .row-more {
     margin-block: -10px;
   }
+
+  /* A link in a row's title is padded out to 44px; the truncating title must not clip it (STU-1003). */
+  [data-row-title]:has(.row-title-link) {
+    margin-block: -12px;
+    padding-block: 12px;
+  }
 }
 
 /*

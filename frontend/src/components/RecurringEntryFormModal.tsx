@@ -547,7 +547,7 @@ export function RecurringEntryFormModal({
           </div>
           <button
             onClick={onClose}
-            className="text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-200"
             aria-label="Close allocation modal"
           >
             <Icon name="close" />
@@ -887,7 +887,7 @@ export function RecurringEntryFormModal({
                         is_active: !prev.is_active,
                       }))
                     }
-                    className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                    className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                   >
                     <Icon name={subscriptionForm.is_active ? 'pause' : 'play'} />
                     <span>{subscriptionForm.is_active ? 'Active' : 'Paused'}</span>

@@ -445,7 +445,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
         <Dialog onClose={closeModal} closesOutside values={form} aria-labelledby={formTitleId} className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
-                <button onClick={closeModal} className="text-muted hover:text-body" aria-label="Close wishlist modal">
+                <button onClick={closeModal} className="tap-target text-muted hover:text-body" aria-label="Close wishlist modal">
                   <Icon name="close" />
                 </button>
               </div>

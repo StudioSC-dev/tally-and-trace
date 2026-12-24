@@ -488,7 +488,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
               </span>
               <button
                 onClick={handleSkip}
-                className="text-xs text-muted hover:text-body transition-colors"
+                className="tap-target text-xs text-muted hover:text-body transition-colors"
               >
                 Skip
               </button>

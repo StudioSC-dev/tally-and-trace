@@ -1220,7 +1220,7 @@ export function AccountsPage() {
         <div className="space-y-3" data-testid="accounts-inactive">
           <button
             type="button"
-            className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+            className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
             aria-expanded={inactiveOpen}
             aria-controls={inactiveOpen ? 'accounts-inactive-list' : undefined}
             data-testid="accounts-inactive-toggle"
@@ -1291,7 +1291,7 @@ export function AccountsPage() {
               </div>
                 <button
                 onClick={dismissActionModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close account actions modal"
               >
                 <Icon name="close" />
@@ -1434,7 +1434,7 @@ export function AccountsPage() {
               </h2>
               <button
                 onClick={closeForm}
-                className="text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
+                className="tap-target text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
                 aria-label="Close account modal"
               >
                 <Icon name="close" />
@@ -1611,7 +1611,7 @@ export function AccountsPage() {
                     <button
                       type="button"
                       onClick={() => setShowCreditSettings((prev) => !prev)}
-                      className="inline-flex h-4 items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
+                      className="tap-target inline-flex h-4 items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
                     >
                       <Icon name={showCreditSettings ? 'caret-up' : 'caret-down'} />
                       {showCreditSettings ? 'Hide details' : 'Show details'}

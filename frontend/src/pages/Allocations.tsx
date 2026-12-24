@@ -1754,7 +1754,7 @@ export function AllocationsPage() {
             <button
               type="button"
               onClick={() => handleDeleteBudgetEntry(entry)}
-              className="text-sm text-danger hover:underline"
+              className="tap-target text-sm text-danger hover:underline"
             >
               Delete recurring entry
             </button>
@@ -1985,7 +1985,7 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleDeleteBudgetEntry(entry)
                   }}
-                  className="text-sm text-danger hover:underline"
+                  className="tap-target text-sm text-danger hover:underline"
                 >
                   Delete recurring entry
                 </button>
@@ -2331,7 +2331,7 @@ export function AllocationsPage() {
                 <div className="space-y-3" data-testid={`${key}-archived`}>
                   <button
                     type="button"
-                    className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                    className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
                     aria-expanded={state.archivedOpen}
                     aria-controls={state.archivedOpen ? `${key}-archived-list` : undefined}
                     data-testid={`${key}-archived-toggle`}
@@ -2554,7 +2554,7 @@ export function AllocationsPage() {
               </div>
                   <button
                 onClick={closeActionModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation actions modal"
                   >
                 <Icon name="close" />
@@ -2695,7 +2695,7 @@ export function AllocationsPage() {
               </div>
               <button
                 onClick={closeModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation modal"
               >
                 <Icon name="close" />
@@ -3147,7 +3147,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>

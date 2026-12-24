@@ -436,7 +436,7 @@ export function SettingsPage() {
               <div className="border-t border-line/50 p-4 sm:px-6 space-y-3" data-testid="tags-archived">
                 <button
                   type="button"
-                  className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                  className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
                   aria-expanded={archivedOpen}
                   aria-controls={archivedOpen ? 'tags-archived-list' : undefined}
                   data-testid="tags-archived-toggle"
