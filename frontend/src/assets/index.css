@@ -997,6 +997,11 @@ select.select-field {
   box-shadow: 0 0 0 2px rgb(var(--on-spine));
 }
 
+/* Add keeps its glow around that ring. (`.spine` twice, to outweigh the rule above.) */
+.spine.spine [data-add-entry]:focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--on-spine)), var(--shadow-glow);
+}
+
 /* ── Touch devices ────────────────────────────────────────────────────────── */
 
 /*
@@ -1135,12 +1140,18 @@ a:active > .nav-press {
 }
 
 /*
-  The phone's row of tabs. The right end is Add's: 48px and its gaps, in px like the 11px names, so a larger text size
-  takes nothing from the tabs.
+  The phone's row of tabs, then Add. Its size and the gaps are in px like the 11px names, so a larger text size takes
+  nothing from the tabs.
 */
 .tab-row {
-  padding-left: 8px;
-  padding-right: 60px;
+  padding-inline: 8px;
+}
+
+.tab-add {
+  width: 48px;
+  height: 48px;
+  margin-left: 4px;
+  align-self: center;
 }
 
 .tab-mark {

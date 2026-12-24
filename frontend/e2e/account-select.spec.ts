@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, CardCreditDetail, CardPaymentInput, TransactionInput } from '@tally-trace/shared'
 import { accountListOf, accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { acct, household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { apiRoute, mockApi } from './support/mockApi'
@@ -84,7 +85,7 @@ const formOf = (page: Page): Locator => page.locator('form').filter({ has: page.
 
 async function openForm(page: Page, data: HouseholdData = world): Promise<{ api: ApiMock; form: Locator }> {
   const api = await openTransactions(page, data)
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return { api, form: formOf(page) }
 }
@@ -711,7 +712,7 @@ test.describe('The Recent group', () => {
     await page.keyboard.press('Escape')
     // Closing the form without a save writes no recent.
     await page.getByRole('button', { name: 'Close transaction modal' }).click()
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    await addButton(page).click()
     list = await openAccountList(formOf(page), 'account_id')
     expect(await recentIds(list)).toEqual([maya.id])
     await page.keyboard.press('Escape')
@@ -721,7 +722,7 @@ test.describe('The Recent group', () => {
     await save(formOf(page), api, 'Recent')
     const stored = await page.evaluate((id) => window.localStorage.getItem(`tt:recent:${id}:account`), pinned.user.id)
     expect(JSON.parse(stored ?? '[]')).toEqual([bpiPlatinum.id])
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    await addButton(page).click()
     list = await openAccountList(formOf(page), 'account_id')
     expect(await recentIds(list)).toEqual([bpiPlatinum.id, maya.id])
   })

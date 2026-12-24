@@ -44,6 +44,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const { expandDueCard, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -185,7 +186,7 @@ const formModal = (page, heading) =>
 
 async function openAddForm(page) {
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await waitQuiet(page)

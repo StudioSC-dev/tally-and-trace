@@ -22,6 +22,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -59,13 +60,13 @@ async function openTransactions(browser) {
   const log = h.logRequests(page)
   await h.uiLogin(page, stack, owner)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native, log }
 }
 
 async function openAddForm(page) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -618,7 +619,7 @@ async function scenarioI(browser) {
       is_posted: false,
     })
     await page.reload()
-    await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+    await addButton(page).waitFor()
     await h.waitQuiet(page)
     const bareActions = await openActions(page, 'Dialog I bare')
     await bareActions.getByRole('button', { name: 'Edit transaction', exact: true }).click()

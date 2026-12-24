@@ -164,6 +164,120 @@ for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
   })
 }
 
+/** Add is whole, inside the bar at its end, a fingertip both ways, and touches no tab. */
+async function addIsInReach(page: Page, width: number, where: string): Promise<void> {
+  const { bar } = barsAt(page, width)
+  const phone = width < 768
+  const add = bar.getByRole('button', { name: phone ? 'Add entry' : 'Add', exact: true })
+  const found = await add.evaluate((el) => {
+    const nav = el.closest('nav')
+    if (!nav) throw new Error('Add is not in a bar')
+    const box = (e: Element) => {
+      const { left, right, top, bottom, width: w, height: h } = e.getBoundingClientRect()
+      return { left, right, top, bottom, width: w, height: h }
+    }
+    const { left, top, width: w, height: h } = el.getBoundingClientRect()
+    return {
+      add: box(el),
+      bar: box(nav),
+      tabs: [...nav.querySelectorAll('a')].filter((a) => a.querySelector('.nav-label')).map(box),
+      avatar: [...nav.querySelectorAll('button')].filter((b) => b !== el).map(box),
+      onTop: el.contains(document.elementFromPoint(left + w / 2, top + h / 2)),
+    }
+  })
+  expect(found.onTop, `nothing covers Add ${where}`).toBe(true)
+  expect(found.add.left, `Add is after the tabs ${where}`).toBeGreaterThanOrEqual(Math.max(...found.tabs.map((t) => t.right)))
+  expect(found.add.top, `Add is inside the bar ${where}`).toBeGreaterThanOrEqual(found.bar.top)
+  expect(found.add.bottom, `Add is inside the bar ${where}`).toBeLessThanOrEqual(found.bar.bottom)
+  if (phone) {
+    expect([found.add.width, found.add.height], `Add's size ${where}`).toEqual([48, 48])
+    expect(width - found.add.right, `Add is at the right end ${where}`).toBe(8)
+  } else {
+    expect(found.avatar, `the avatar is in the bar ${where}`).toHaveLength(1)
+    expect(found.add.right, `Add is before the avatar ${where}`).toBeLessThanOrEqual(found.avatar[0].left)
+    expect(found.add.height, `Add's height ${where}`).toBe(44)
+    expect(found.add.width, `Add's width ${where}`).toBeGreaterThanOrEqual(44)
+  }
+}
+
+test('add within reach', async ({ page }, testInfo) => {
+  await mockEveryPage(page)
+  for (const width of widthsOf(testInfo.project.name)) {
+    await at(page, width)
+    await openEveryPage(page, EVERY_PAGE[0])
+    await addIsInReach(page, width, `at ${width}px`)
+    // As far down the page as it goes, the bar and Add stay.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await addIsInReach(page, width, `at ${width}px, scrolled to the end`)
+  }
+})
+
+test('add on every page', async ({ page }, testInfo) => {
+  test.setTimeout(180_000)
+  const phone = testInfo.project.name === 'phone'
+  await mockEveryPage(page)
+  /** Everything drawn with a coloured or wide shadow of its own: the panels' and the overlays' are black or the ink. */
+  const glowing = (): Promise<string[]> =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('body *')]
+        .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).boxShadow.includes('18px -4px'))
+        .map((el) => `${el.getAttribute('aria-label') ?? el.textContent ?? ''}: ${getComputedStyle(el).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')}`),
+    )
+  const name = phone ? 'Add entry' : 'Add'
+  const isThere = async (where: string) => {
+    const add = page.getByRole('button', { name, exact: true })
+    await expect(add, `${where}: one Add`).toHaveCount(1)
+    await expect(add, where).toBeInViewport({ ratio: 1 })
+    await expect(add.locator('svg'), where).toHaveAttribute('data-icon', 'add')
+    const box = await add.boundingBox()
+    if (!box) throw new Error(`${where}: Add has no place`)
+    return box
+  }
+  for (const p of EVERY_PAGE) {
+    await test.step(p.name, async () => {
+      await openEveryPage(page, p)
+      const place = await isThere(p.name)
+      for (const [theme, colour, text] of [['light', 'rgb(169, 221, 188)', 'rgb(15, 35, 26)'], ['dark', 'rgb(147, 205, 169)', 'rgb(17, 25, 21)']] as const) {
+        await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+        await expect.poll(glowing, `${p.name}: only Add glows, ${theme}`).toEqual([`${name}: ${colour} 0px 0px 18px -4px`])
+        const add = page.getByRole('button', { name, exact: true })
+        await expect(add).toHaveCSS('background-color', colour)
+        await expect(add).toHaveCSS('color', text)
+        expect(contrast(colour, text)).toBeGreaterThanOrEqual(4.5)
+        await viewportShot(page, `add-${p.name.replace(/ /g, '-')}-${theme}`)
+      }
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
+      // From the first paint, before any answer from the server but who this is, and nothing moves when they come.
+      let release: () => void = () => undefined
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const data = (url: URL): boolean => url.pathname.startsWith('/api/v1/') && !url.pathname.endsWith('/auth/me')
+      await page.route(data, async (route) => {
+        await held
+        await route.fallback()
+      })
+      await page.goto(p.url)
+      await expect(avatarButton(page)).toBeVisible()
+      expect(await isThere(`${p.name} while it loads`)).toEqual(place)
+      release()
+      await expect(page.locator('main h1').first()).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      expect(await isThere(`${p.name} once it has loaded`)).toEqual(place)
+      await page.unroute(data)
+    })
+  }
+})
+
+test('add keeps its glow and shows its ring with the keyboard', async ({ page }) => {
+  await open(page, '/')
+  const add = page.locator('[data-add-entry]').filter({ visible: true })
+  await add.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(add).toBeFocused()
+  await expect(add).toHaveCSS('outline-style', 'solid')
+  expect(await css(add, 'box-shadow')).toBe('rgb(232, 239, 232) 0px 0px 0px 2px, rgb(169, 221, 188) 0px 0px 18px -4px')
+})
+
 test('five tabs', async ({ page }, testInfo) => {
   test.setTimeout(90_000)
   await open(page, '/')
@@ -224,9 +338,7 @@ test('five tabs', async ({ page }, testInfo) => {
   expect(large.strip, 'and nothing scrolls sideways').toEqual([])
   expect(new Set(large.tabs.map((t) => t.top)).size, 'and still one row').toBe(1)
   expect(large.tabs.filter((t) => t.width < 44 || t.height < 44), 'and every tab a fingertip').toEqual([])
-  // The end of the row is kept for Add: 48px and its gaps.
-  const last = await tabBar(page).locator('a').last().boundingBox()
-  expect(360 - ((last?.x ?? 0) + (last?.width ?? 0)), "Add's room").toBeGreaterThanOrEqual(48 + 8)
+  await addIsInReach(page, 360, 'with the text doubled')
   await viewportShot(page, 'five-tabs-360-large-text')
 })
 
@@ -784,6 +896,10 @@ test('the documents describe the bar', () => {
     'Home, Accounts, Activity, Plans, Forecast',
     'From 768px it is a band across the top',
     'Below 768px it is a band across the bottom',
+    '**Add** (`AddButton`) opens the form for a new entry over any page',
+    'a 48 by 48px plus named "Add entry"',
+    'That is Add in the bar, which has `--shadow-glow`',
+    "Add's icon is `add`, a plus",
     'white at 17%',
     'white at 28%',
     'weight 600',
@@ -791,7 +907,7 @@ test('the documents describe the bar', () => {
     "at the end of the page's title line",
     'as tall as the top inset',
   ]) expect.soft(doc, `design-system.md says "${said}"`).toContain(said)
-  for (const gone of ['on-spine underline', 'Top bar (the spine)', 'theme button', 'theme toggle']) expect.soft(doc, `design-system.md no longer says "${gone}"`).not.toContain(gone)
+  for (const gone of ['on-spine underline', 'Top bar (the spine)', 'theme button', 'theme toggle', 'plan 3.2', 'kept for Add']) expect.soft(doc, `design-system.md no longer says "${gone}"`).not.toContain(gone)
   const principles = path.join(FRONTEND, '../docs/interaction-principles.md')
   // STU-1003 brings this file. Its row about Add is PR C's.
   if (fs.existsSync(principles)) expect(fs.readFileSync(principles, 'utf8')).not.toMatch(/active-page underline|top bar's underline/)

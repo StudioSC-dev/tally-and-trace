@@ -12,6 +12,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -230,7 +231,7 @@ const SURFACES: Surface[] = [
     key: 'transaction create picker',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
       await pickAccount(p, SAVINGS_ACCOUNT)
       // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
       const list = await openAccountList(dialogOf(p), 'account_id')
@@ -243,7 +244,7 @@ const SURFACES: Surface[] = [
     key: 'saved toast',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
       await dialogOf(p).getByPlaceholder('Add notes about this transaction').fill('Icon check')
       await pickAccount(p, household.accounts[0].name)
       await dialogOf(p).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
@@ -728,7 +729,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openDialog(page, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+    await openDialog(page, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
     // STU-818: the transaction form's account field is the account dropdown.
     await pickAccount(page, SAVINGS_ACCOUNT)
     const list = await openAccountList(dialogOf(page), 'account_id')

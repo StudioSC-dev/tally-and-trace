@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
 import { chooseAccount, clearAccounts } from './support/accountSelect'
+import { addButton } from './support/add'
 import { household, mockHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
@@ -413,12 +414,10 @@ test('transaction filters and add action retain their behavior: no match', async
 
 test('transaction filters and add action retain their behavior: add transaction', async ({ page }) => {
   await open(page)
-  const header = page.getByTestId('page-header')
-  const primaries = header.locator('[data-variant="primary"]')
-  await expect(primaries).toHaveCount(1)
-  await expect(primaries).toHaveText('Add transaction')
-  expect(await page.locator('main [data-variant="primary"]:visible').count(), 'Add transaction is the only primary on the page').toBe(1)
-  await primaries.click()
+  await expect(page.getByTestId('page-header').getByRole('button', { name: /^Add/ }), 'the header leaves adding to the bar').toHaveCount(0)
+  expect(await page.locator('main [data-variant="primary"]:visible').count(), 'no primary competes with Add').toBe(0)
+  await addButton(page).click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  await expect(page.locator('#transaction-amount')).toBeVisible()
   await shot(page, 'add-transaction')
 })

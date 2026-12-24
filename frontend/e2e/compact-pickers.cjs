@@ -39,6 +39,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick, openAccountList, accountShown } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -106,9 +107,9 @@ async function openAddForm(browser, contextOptions = {}) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page)
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -471,7 +472,7 @@ async function scenario7(browser) {
     const native = d.trackNativeDialogs(page)
     await h.uiLogin(page, stack, user)
     await page.goto(`${stack.webUrl}/transactions`)
-    await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+    await addButton(page).waitFor()
     await h.waitQuiet(page)
     return { ctx, page, native }
   })

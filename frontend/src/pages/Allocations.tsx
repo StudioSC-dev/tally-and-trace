@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterSaves } from '../hooks/useAfterSaves'
 import {
   useLazyGetAllocationsQuery,
   useLazyGetAllocationQuery,
@@ -715,8 +716,9 @@ export function AllocationsPage() {
     [choose, resetSectionPages]
   )
 
+  // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
-    async (reset = false) => {
+    async (reset = false, keepRows = false) => {
       if (!isAuthenticated) {
         return
       }
@@ -725,10 +727,11 @@ export function AllocationsPage() {
       // reset begins before it lands.
       const isCurrent = beginAllocationsRequest(reset)
       const nextOffset = reset ? 0 : offsetRef.current
+      const rows = keepRows ? Math.min(Math.max(limit, offsetRef.current), 1000) : limit
       // The ranked goals have their own section; the paged list holds the rest, so its pages and totals add up.
       const params = {
         ranked: false,
-        limit,
+        limit: rows,
         offset: nextOffset,
       }
 
@@ -847,6 +850,10 @@ export function AllocationsPage() {
     }
   }, [isAuthenticated, triggerBudgetEntries, beginBudgetEntriesRequest, selectedTag])
   const loadBudgetEntriesRef = useLatestRef(loadBudgetEntries)
+  useAfterSaves(() => {
+    void loadAllocations(true, true)
+    void loadBudgetEntries()
+  })
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {

@@ -17,6 +17,7 @@ import { apiRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
 import { expandDue } from './transactions'
+import { addButton } from './add'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -361,7 +362,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: titled('Add transaction'),
     outside: false,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
-    opener: (page) => page.getByRole('button', { name: 'Add transaction', exact: true }).first(),
+    opener: (page) => addButton(page),
     starts: close,
     form: { text: (panel) => panel.getByPlaceholder('Add notes about this transaction'), ...accountChoice },
   },

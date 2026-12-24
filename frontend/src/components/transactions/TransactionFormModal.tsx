@@ -39,7 +39,11 @@ function FieldErrorText({ field, message }: { field: TransactionField; message: 
  * Its save is queued in the save outbox and the form closes, or clears for the next entry. Renders nothing while it
  * is closed.
  */
-export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs }) {
+export function TransactionFormModal({ dialogs, returnFocus }: {
+  dialogs: TransactionDialogs
+  /** As `Dialog`'s. */
+  returnFocus?: () => HTMLElement | null | undefined
+}) {
   const { user } = useAuth()
   const titleId = useId()
   const {
@@ -114,7 +118,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
   } = dialogs
   if (!dialogs.isCreateModalOpen) return null
   return (
-    <Dialog onClose={close} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
+    <Dialog onClose={close} returnFocus={returnFocus} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
           <div>
             <h2 id={titleId} className="text-xl font-semibold text-ink">

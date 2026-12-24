@@ -30,6 +30,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick, chipOf, accountShown } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -166,7 +167,7 @@ function watchCreates(page) {
 
 async function openAddForm(page) {
   await h.waitQuiet(page)
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = createModal(page)
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -193,7 +194,7 @@ async function openPage(browser, user, scenario, { dialog = true } = {}) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   const modal = dialog ? await openAddForm(page) : null
   await h.waitQuiet(page)
@@ -990,7 +991,7 @@ async function scenarioI1(browser) {
     await hold.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const again = createModal(page)
     await again.waitFor()
     await control(again, 'description').fill('Fresh')
@@ -1042,7 +1043,7 @@ async function scenarioI2(browser) {
     await hold.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const again = createModal(page)
     await again.waitFor()
     await control(again, 'description').fill('Fresh')
@@ -1099,7 +1100,7 @@ async function scenarioJ(browser) {
       return (got.dialog === 0 && got.earlier > 0 && got.overlay === false) || JSON.stringify(got)
     })
     await h.check('j.page-takes-input', 'B', async () => {
-      await page.getByRole('button', { name: 'Add transaction' }).first().click()
+      await addButton(page).click()
       const ok = await createModal(page).waitFor({ timeout: 3000 }).then(() => true, () => false)
       if (ok) await cancelOf(createModal(page)).click()
       return ok || 'the Create dialog did not open while the refresh was held'
@@ -1133,7 +1134,7 @@ async function scenarioK(browser) {
     await postGate.waitHits(1)
     await cancelOf(modal).click()
     await modal.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const again = createModal(page)
     await again.waitFor()
     await fillEntry(again, 'Fresh', 25)

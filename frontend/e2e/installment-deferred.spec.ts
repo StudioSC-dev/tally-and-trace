@@ -30,6 +30,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
@@ -415,7 +416,7 @@ const dialogOf = (page: Page): Locator => page.locator('.modal-backdrop').last()
 /** Opens Add Transaction on the Transactions page. */
 async function openAdd(page: Page): Promise<Locator> {
   if (!page.url().endsWith('/transactions')) await page.goto('/transactions')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const dialog = dialogOf(page)
   await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return dialog

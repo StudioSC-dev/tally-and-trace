@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { AddButton } from './AddButton'
 import { Icon } from './Icon'
 import { lastChoices } from '../store/places'
 import { NAV_TABS } from './navTabs'
@@ -32,6 +33,7 @@ export function BottomNav() {
             )}
           </Link>
         ))}
+        <AddButton iconOnly />
       </div>
     </nav>
   )

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Allocation, DashboardSnapshot, WishlistFreeFlow, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
+import { addButton } from './support/add'
 import {
   createAccountRoute,
   createdAccount,
@@ -529,7 +530,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
   test('AC10: a transaction write refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page, householdCreateRoutes(household).filter((r) => r.path === '/transactions/'))
     await goTo(page, 'nav-transactions', 'Activity')
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    await addButton(page).click()
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
     await dialog.getByPlaceholder('Add notes about this transaction').fill('Desk deposit')

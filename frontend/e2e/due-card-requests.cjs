@@ -28,6 +28,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -112,7 +113,7 @@ const dueCard = (page) => page.locator(tid('due-and-overdue'))
 
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
 }
 /** The card opens collapsed, its rows, tabs and counts unmounted (STU-687). Opens it without waiting for a count, since scenarios hold them. */
 async function openCard(page) {
@@ -126,7 +127,7 @@ const dueRows = (page) => page.locator(tid('due-row'))
 
 /** Fills the Create dialog with an expense; returns the form. */
 async function fillCreate(page, { accountName, amount, description }) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = formOf(page)
   await form.waitFor()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)
@@ -175,7 +176,7 @@ async function scenarioA(browser) {
     await h.check('a.tags-read-only-with-add-dialog', 'B', async () => {
       if (seen.some((r) => pathOf(r.url) === '/tags')) return 'opening Transactions sent GET /tags'
       const opened = await record(page, async () => {
-        await page.getByRole('button', { name: 'Add transaction' }).first().click()
+        await addButton(page).click()
         await page.locator('[data-testid="tag-picker"]').waitFor()
       })
       const tags = opened.filter((r) => pathOf(r.url) === '/tags')
@@ -401,7 +402,7 @@ async function scenarioC3(browser) {
     page.on('request', (r) => { if (isPageOpenPost(r)) stalePosts++ })
     const seen = await record(page, async () => {
       await page.goto(`${stack.webUrl}/transactions`)
-      await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+      await addButton(page).waitFor()
       await h.sleep(1500)
     })
     await h.check('c3.due-read', 'S', async () => seen.some((r) => isDue(r.url)) || `no /dashboard/due request: ${show(seen)}`)

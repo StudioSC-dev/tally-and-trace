@@ -41,6 +41,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick, chipOf, openAccountList, accountShown, accountOptions, accountsShown, clearAccounts } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -128,13 +129,13 @@ async function openTransactions(browser, user = owner, contextOptions = {}) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native, creates }
 }
 
 async function openAddForm(page) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -187,7 +188,7 @@ async function scenario3(browser) {
       await modal.getByRole('button', { name: 'Cancel', exact: true }).click()
       await client.post(small.user.token, '/accounts/', accountBody('S Ninth', 'cash'))
       await page.reload()
-      await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+      await addButton(page).waitFor()
       await h.waitQuiet(page)
       modal = await openAddForm(page)
       group = control(modal, 'account_id')
@@ -286,7 +287,7 @@ async function scenario4(browser) {
   try {
     await writeRecent(page, 'account', [acct['P Maya'].id, acct['P Cash'].id])
     await page.reload()
-    await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+    await addButton(page).waitFor()
     await h.waitQuiet(page)
     const modal = await openAddForm(page)
     const group = control(modal, 'account_id')

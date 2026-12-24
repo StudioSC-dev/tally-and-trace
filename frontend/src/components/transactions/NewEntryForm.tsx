@@ -1,13 +1,11 @@
 // The Add transaction form as the app's frame shows it (STU-990). Loaded by components/EntryForm.tsx, and by nothing else.
-import { useEffect } from 'react'
-import { useGetAccountsQuery, useGetCategoriesQuery } from '../../store/api'
+import { useLayoutEffect } from 'react'
 import { useManilaDay } from '../../hooks/useManilaDay'
 import { useOnLeave } from '../../hooks/useOnLeave'
 import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useToday } from '../../hooks/useToday'
-import type { EntryFormRequest } from '../EntryForm'
-import { focusOpenDialog, topDialog } from '../openDialogs'
+import { focusOpenDialog } from '../openDialogs'
 import { TransactionFormModal } from './TransactionFormModal'
 import { useTransactionDialogs } from './useTransactionDialogs'
 import type { TransactionDialogsOptions } from './useTransactionDialogs'
@@ -29,22 +27,19 @@ const NO_ROWS = {
 } satisfies Partial<TransactionDialogsOptions>
 
 interface NewEntryFormProps {
-  /** What to open with, until it is answered by `onOpened` (or, for a draft, by the outbox) or `onFailed`. */
-  request: EntryFormRequest | null
+  /** Add was pressed and is to be answered now, until `onOpened`. A draft is asked for through the outbox. */
+  opensNew: boolean
+  /** The accounts and the categories are here. */
+  ready: boolean
   onOpened: () => void
-  /** The accounts or the categories could not be read. */
-  onFailed: () => void
+  returnFocus: () => HTMLElement | null | undefined
 }
 
-export function NewEntryForm({ request, onOpened, onFailed }: NewEntryFormProps) {
+export function NewEntryForm({ opensNew, ready, onOpened, returnFocus }: NewEntryFormProps) {
   const partitionDay = useManilaDay()
   const today = useToday()
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
-  // The same reads as the form's own, so they are asked for once.
-  const accounts = useGetAccountsQuery({ is_active: true, limit: 100, forSelector: true })
-  const categories = useGetCategoriesQuery({ is_active: true })
-  const ready = accounts.data !== undefined && categories.data !== undefined
 
   // Before the dialogs' own effects: a draft they reopen on the page arrived at is kept.
   useOnLeave(() => leave.current())
@@ -61,28 +56,13 @@ export function NewEntryForm({ request, onOpened, onFailed }: NewEntryFormProps)
   })
   const leave = useLatestRef(dialogs.closeForm)
 
-  const reads = useLatestRef([accounts, categories])
-  const failed = useLatestRef(onFailed)
-  const waiting = request !== null && !ready
-  useEffect(() => {
-    if (!waiting) return
-    let current = true
-    // Joins a read on its way, and asks again for one that failed before.
-    void Promise.all(reads.current.map((read) => (read.data === undefined ? read.refetch() : read))).then((answers) => {
-      if (current && answers.some((answer) => answer.isError)) failed.current()
-    })
-    return () => {
-      current = false
-    }
-  }, [waiting, reads, failed])
-
-  const openNew = useLatestRef(dialogs.openNew)
-  useEffect(() => {
-    if (request !== 'new' || !ready) return
-    // Whoever has opened something else meanwhile, this form included, is left to it.
-    if (topDialog() === undefined) openNew.current()
+  // Before the screen is drawn again, so nothing shows between this and the dialog that held its place.
+  const { openNew } = dialogs
+  useLayoutEffect(() => {
+    if (!opensNew) return
+    openNew()
     onOpened()
-  }, [request, ready, openNew, onOpened])
+  }, [opensNew, openNew, onOpened])
 
-  return <TransactionFormModal dialogs={dialogs} />
+  return <TransactionFormModal dialogs={dialogs} returnFocus={returnFocus} />
 }

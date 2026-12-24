@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterSaves } from '../hooks/useAfterSaves'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useId, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
@@ -783,6 +784,7 @@ export function AccountsPage() {
     [triggerAccounts, beginAccountsRequest, isAuthenticated, selectedTag]
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
+  useAfterSaves(() => void loadAccounts())
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return

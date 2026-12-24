@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, RecordPermissions, Transaction } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -552,7 +553,7 @@ test('load the latest waits for an open form', async ({ page }) => {
   server.holdNextRead()
   const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
   await press(page, 'Load the latest')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const notes = addForm(page).getByPlaceholder('Add notes about this transaction')
   await notes.fill('Typed while reading')
   server.release()
@@ -658,7 +659,7 @@ for (const kind of ['edit', 'delete'] as const) {
   const { anyway } = KINDS[kind]
   test(`${anyway.toLowerCase()} cancels a load the latest that waits`, async ({ page }) => {
     const server = await makeStale(page, kind)
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    await addButton(page).click()
     const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
     await press(page, 'Load the latest')
     await answered
@@ -758,7 +759,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await page.route('**/api/v1/transactions/', (route) =>
     route.request().method() === 'POST' ? json(route, 422, { detail: 'Made-up refusal' }) : route.fallback(),
   )
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   const text = form.getByPlaceholder('Add notes about this transaction')
   await text.fill('Lunch')

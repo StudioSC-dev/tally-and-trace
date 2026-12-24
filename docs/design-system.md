@@ -75,8 +75,8 @@ copy, and a test fails when it differs.
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
-11. **Glow only on the primary action.** It is reserved for the Add button of the new
-    navigation (plan 3.2). Nothing else glows, and nothing does yet.
+11. **Glow only on the primary action.** That is Add in the bar, which has `--shadow-glow`.
+    Nothing else glows.
 12. **The key number leads.** Each page has one figure that answers its question, and it is
     the largest and first thing on the page.
 13. **Every page handles empty, loading and error,** each with its own designed state, never a
@@ -106,7 +106,7 @@ copy, and a test fails when it differs.
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
 | Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
-| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
+| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (Add in the bar) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
 | Red pencil | `#AE2A20` | `danger` (in the red only) | 4.9:1 on gutter |
@@ -249,6 +249,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 |---|---|---|---|
 | `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
 | `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+| `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
 dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
@@ -272,7 +273,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   words. A separator that reads "to" (a transfer's accounts, a date range) is the word
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
-  page's icon differs by colour only, never by a different weight or shape.
+  page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
 - **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
@@ -343,10 +344,13 @@ One bar holds the pages, in this order: Home, Accounts, Activity, Plans, Forecas
 the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/components/`) draw it from one
 list, `NAV_TABS`, and only one shows at a time.
 
-- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs and the avatar menu. Its
+- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs, Add and the avatar menu. Its
   contents line up with the page under it.
 - **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
-  tab has its icon over its name in 11px. The last 60px of the row are kept for Add.
+  tab has its icon over its name in 11px. Add is at the right end of the row.
+- **Add** (`AddButton`) opens the form for a new entry over any page. It is in the bar on every page from the first paint, for everyone,
+  in `add` with `on-add` text and the glow. On top it is a plus and the word "Add", 44px tall. On a phone it is a 48 by 48px
+  plus named "Add entry", in px so a larger text size takes nothing from the tabs. While it has the focus it keeps the glow around its ring.
 - Everything that leaves room for a bar changes at the same 768px: the page's padding, the toasts and where a scroll stops.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
@@ -411,6 +415,9 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Adding an entry** is one form, in the app's frame (`EntryForm`, `useEntryForm`), so it opens over any page and the
   page under it stays: a button spreads `useEntryForm()`. Edit on a refused new entry reopens it there too. A change of
   an entry opens on Activity or on the account it was opened from. Only one of them shows at a time.
+  A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
+  are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
+  message with a link to Accounts (`EntryFormWait`).
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -585,6 +592,6 @@ Home (desktop)
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
-| elevation | `--shadow-panel`, `--shadow-overlay` | `shadow-panel`, `shadow-overlay` |
+| elevation | `--shadow-panel`, `--shadow-overlay`, `--shadow-glow` | `shadow-panel`, `shadow-overlay`, `shadow-glow` |
 | motion | `--dur-fast`, `--dur-base`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
 | type | (Tailwind scale) | `text-xs` … `text-3xl` |

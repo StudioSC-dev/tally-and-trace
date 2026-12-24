@@ -27,6 +27,7 @@ import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { PiggyBankIcon } from '@phosphor-icons/react/dist/csr/PiggyBank'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
@@ -44,6 +45,7 @@ import { XCircleIcon } from '@phosphor-icons/react/dist/csr/XCircle'
  */
 const ICONS = {
   accounts: BankIcon,
+  add: PlusIcon,
   allocations: WalletIcon,
   archived: ArchiveIcon,
   budget: EnvelopeIcon,
