@@ -49,11 +49,11 @@ function play(root: HTMLElement, duration: number, page: Keyframe[] | null, box?
     sheet?.remove()
     main?.style.removeProperty('overflow-x')
   }
-  // A page being moved would misplace a dialog opened inside it, so the move gives way before the dialog is painted.
+  // A move gives way to a dialog, before the dialog is painted.
   const watcher = new MutationObserver(() => {
-    if (root.querySelector(OVERLAY)) end()
+    if (document.querySelector(OVERLAY)) end()
   })
-  watcher.observe(root, { childList: true, subtree: true })
+  watcher.observe(document.body, { childList: true, subtree: true })
   // The few pixels past the right edge must not make the document scroll sideways.
   main?.style.setProperty('overflow-x', 'clip')
   if (page) running.push(root.animate(page, timing))

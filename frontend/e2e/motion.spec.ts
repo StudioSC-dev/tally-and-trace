@@ -503,7 +503,7 @@ test('dialog after a move', async ({ page }) => {
   /** The dialog fills the window and nothing of the page, the fixed bars included, is above it. */
   const onTop = (): Promise<{ rect: number[]; above: string[]; moving: number }> =>
     page.evaluate(() => {
-      const overlay = document.querySelector('main .fixed.inset-0')
+      const overlay = document.querySelector('.modal-backdrop')
       if (!overlay) throw new Error('no dialog')
       const { left, top, width } = overlay.getBoundingClientRect()
       const above: string[] = []
@@ -518,10 +518,10 @@ test('dialog after a move', async ({ page }) => {
   const width = page.viewportSize()?.width ?? 0
   await navTab(page, 'Accounts').click()
   await page.getByRole('button', { name: 'Add account', exact: true }).click()
-  await expect(page.locator('main .fixed.inset-0')).toBeVisible()
+  await expect(page.locator('.modal-backdrop')).toBeVisible()
   await expectSlide(page, 'right')
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
-  await page.locator('main .fixed.inset-0').getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 
   // Opened while the page is still moving: the move gives way before the dialog is drawn.
   await navTab(page, 'Dashboard').click()
@@ -533,8 +533,8 @@ test('dialog after a move', async ({ page }) => {
     ;[...document.querySelectorAll<HTMLElement>('nav a[href="/accounts"]')].find((a) => a.getClientRects().length > 0)?.click()
     while (!sliding()) await frame()
     ;[...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent?.trim() === 'Add account')?.click()
-    while (!document.querySelector('main .fixed.inset-0')) await frame()
-    return { sliding: sliding(), left: document.querySelector('main .fixed.inset-0')?.getBoundingClientRect().left }
+    while (!document.querySelector('.modal-backdrop')) await frame()
+    return { sliding: sliding(), left: document.querySelector('.modal-backdrop')?.getBoundingClientRect().left }
   })
   expect(drawn).toEqual({ sliding: false, left: 0 })
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
