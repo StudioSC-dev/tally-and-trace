@@ -639,6 +639,7 @@ test('one extra read per refresh', async ({ page }) => {
   await settle(page)
   expect(asked(), 'a period or currency change sends neither').toEqual([2, 2])
   await page.getByTestId('tag-filter').selectOption('41')
+  await expect.poll(asked, { message: 'a tag reads its own snapshot' }).toEqual([3, 2])
   await settle(page)
   expect(asked(), 'a tag reads its own snapshot and no comparison').toEqual([3, 2])
 
@@ -650,12 +651,22 @@ test('one extra read per refresh', async ({ page }) => {
   await noLines(page)
 })
 
+/** Fills Activity's Add transaction form and submits it. */
+async function submitEntry(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const form = page.locator('.modal-backdrop form')
+  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+  await form.locator('input[type="number"][placeholder="0.00"]').first().fill('100')
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+}
+
 /** Starts a save on Activity, held on its way, and comes to Home; the returned function lets the save through. */
-async function saveFromActivity(page: Page): Promise<{ finish: () => void; served: { snapshot: Served; comparison: Served } }> {
+async function saveFromActivity(page: Page, comparisons: Bodies = [reply(household)]): Promise<{ finish: () => void; served: { snapshot: Served; comparison: Served } }> {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await mockHousehold(page, household)
   await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household)])
-  const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
+  const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', comparisons) }
   let release = (): void => undefined
   const held = new Promise<void>((resolve) => {
     release = resolve
@@ -668,23 +679,109 @@ async function saveFromActivity(page: Page): Promise<{ finish: () => void; serve
     await route.fallback()
   })
   await page.goto('/transactions')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
-  const form = page.locator('.modal-backdrop form')
-  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
-  await form.locator('input[type="number"][placeholder="0.00"]').first().fill('100')
-  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await submitEntry(page)
   await expect.poll(() => saves).toBe(1)
   await barLink(page, 'Home').click()
-  await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
-  await expect(netLine(page)).toBeVisible()
-  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([served.snapshot.urls.length, served.comparison.urls.length])
+  await expect(figure(page)).toBeVisible({ timeout: READY_MS })
+  await expect.poll(() => served.snapshot.answered() === served.snapshot.urls.length && served.comparison.answered() === served.comparison.urls.length).toBe(true)
   // No stepping here: the held save would reach its time limit and fail.
   return { served, finish: release }
 }
 
+test('one extra read per refresh: after a save from Home', async ({ page }) => {
+  // The pair stays apart throughout.
+  const { served, finish } = await saveFromActivity(page, [reply(MOVED)])
+  const asked = (): number[] => [served.snapshot.urls.length, served.comparison.urls.length]
+  await expect.poll(asked, { message: 'the visit and its one extra read' }).toEqual([2, 2])
+  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([2, 2])
+  await noLines(page)
+  // The save lands while Home is up.
+  finish()
+  await expect.poll(asked, { message: 'the save and exactly one more extra read' }).toEqual([4, 4])
+  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([4, 4])
+  await settle(page)
+  expect(asked()).toEqual([4, 4])
+  await noLines(page)
+})
+
+for (const outcome of ['held', 'failed'] as const) {
+  test(`a kept copy never replaces newer balances: ${outcome}`, async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await mockHousehold(page, household)
+    await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household)])
+    const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
+    const tag = page.getByTestId('tag-filter')
+    const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
+    const newest = async (): Promise<void> => {
+      await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
+      await expect(netWorth(page)).toHaveText(peso(BALANCES.total + 100))
+    }
+    await page.goto('/')
+    await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
+    // The tag is viewed once, then cleared, so the visit keeps a copy of it from before the save.
+    await tag.selectOption('41')
+    await expect.poll(() => served.snapshot.urls.length).toBe(2)
+    await landed()
+    await tag.selectOption('')
+    await expect.poll(() => served.snapshot.urls.length).toBe(3)
+    await landed()
+
+    await barLink(page, 'Activity').click()
+    served.snapshot.set(MOVED.snapshot)
+    served.comparison.set(reply(MOVED))
+    await submitEntry(page)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await barLink(page, 'Home').click()
+    await newest()
+    await expect(liquidityLine(page)).toBeVisible()
+    await landed()
+    await settle(page)
+    const before = [served.snapshot.urls.length, served.comparison.urls.length]
+
+    let release = (): void => undefined
+    if (outcome === 'held') release = served.snapshot.hold()
+    else served.snapshot.set({ detail: 'boom' }, 500)
+    await tag.selectOption('41')
+    await expect.poll(() => served.snapshot.urls.length).toBe(before[0] + 1)
+    if (outcome === 'failed') await landed()
+    await page.clock.runFor(1_000)
+    await newest()
+    await expect(liquidityLine(page)).toBeVisible()
+    await expect(netLine(page)).toBeVisible()
+    expect([served.snapshot.urls.length, served.comparison.urls.length], 'the tag reads its snapshot and nothing extra').toEqual([before[0] + 1, before[1]])
+    release()
+    if (outcome === 'held') await landed()
+
+    // A return shows the kept balances at once, with its own read still out.
+    const again = served.snapshot.hold()
+    await barLink(page, 'Accounts').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+    await barLink(page, 'Home').click()
+    await newest()
+    again()
+  })
+}
+
+test('one extra read per refresh: after a save from Home', async ({ page }) => {
+  // The pair stays apart throughout.
+  const { served, finish } = await saveFromActivity(page, [reply(MOVED)])
+  const asked = (): number[] => [served.snapshot.urls.length, served.comparison.urls.length]
+  await expect.poll(asked, { message: 'the visit and its one extra read' }).toEqual([2, 2])
+  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([2, 2])
+  await noLines(page)
+  // The save lands while Home is up.
+  finish()
+  await expect.poll(asked, { message: 'the save and exactly one more extra read' }).toEqual([4, 4])
+  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([4, 4])
+  await settle(page)
+  expect(asked()).toEqual([4, 4])
+  await noLines(page)
+})
+
 test('no old line beside a new figure', async ({ page }) => {
   const { served, finish } = await saveFromActivity(page)
+  await expect(liquidityLine(page)).toBeVisible()
+  await expect(netLine(page)).toBeVisible()
   const before = [served.snapshot.urls.length, served.comparison.urls.length]
   const old = [await comparisonText(liquidityLine(page)), await comparisonText(netLine(page))]
   // Every state Home passes through from here: the two figures and the two lines.
