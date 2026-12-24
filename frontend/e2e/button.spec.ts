@@ -1623,14 +1623,14 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
     const create = dialogOf(page).getByTestId('account-form-submit')
     const boxBefore = await create.boundingBox()
-    // What is announced, each time it is.
+    // What is announced, each time it is. The library adds its empty region first and speaks in one of its logs 100 ms later.
     await page.evaluate(() => {
       const w = window as unknown as { announced: string[] }
       w.announced = []
       new MutationObserver((changes) => {
         for (const change of changes)
           for (const node of change.addedNodes)
-            if (node instanceof Element && node.closest('[data-live-announcer]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
+            if (node instanceof Element && node.parentElement?.closest('[data-live-announcer] [role="log"]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
       }).observe(document.body, { subtree: true, childList: true })
     })
     await create.focus()
