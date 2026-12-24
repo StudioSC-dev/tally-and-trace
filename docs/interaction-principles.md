@@ -68,6 +68,6 @@ the approved drawing, which waits for the owner's pick.
 | 5 | Loading outlines are still, and content replaces them at once | Forecast's line and rows opened in place, if approved |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and the entry form are instant. Panels never move on hover | Changing tab, the sliding choice and opening an account are used often and move: the owner picks each beside an instant version |
-| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch | Menu items (about 36 px), the Close button in several dialogs, and four kinds of text button: Delete recurring entry, a budget's Active or Paused, the links in a card's statement panel, and Reload on a slow page. On a phone Add is at the top of the page, and not on every page |
+| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons | On a phone Add is at the top of the page, and not on every page |
 | 9 | Row actions, the user menu and most strips have three or fewer | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
-| 10 | Transactions, payments, sign-in and filters answer at once | A page change can show nothing for 1 second. Search shows nothing for 450 ms. The account, recurring entry, budget, wishlist, tag and category forms give no sign while saving |
+| 10 | Transactions, payments, sign-in and filters answer at once. A slow page change says "Opening…", search says "Updating..." at the first key, and saves, shares and changes say they are working | Nothing |

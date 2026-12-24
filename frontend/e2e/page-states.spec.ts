@@ -218,3 +218,20 @@ test('the rule checks catch a bad page', async ({ page }) => {
   expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
 })
+
+test('the documents hold the rules', ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the documents do not differ by screen')
+  const principles = documentAt('interaction-principles.md')
+  expect(principles.match(/^\d+\. \*\*.+?\*\*/gm), 'the ten').toHaveLength(10)
+  const row = (rule: number): string => principles.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith(`| ${rule} |`))!
+  expect(row(8)).toContain('menu items, the Close button in dialogs and the text buttons')
+  expect(row(8)).toContain('On a phone Add is at the top of the page')
+  expect(row(10)).toContain('"Opening…"')
+  expect(row(10)).toContain('"Updating..."')
+  expect(row(10)).toMatch(/\| Nothing \|$/)
+  const design = documentAt('design-system.md')
+  expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
+  expect(design).toContain('**Page label:**')
+  expect(design).toContain('**`pending`:**')
+  expect(design).toMatch(/a text button, an icon button, a menu item/)
+})
