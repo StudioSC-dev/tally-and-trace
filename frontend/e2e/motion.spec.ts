@@ -322,7 +322,8 @@ test('the bar fill does not slide', async ({ page }) => {
       }
       requestAnimationFrame(look)
     }
-    requestAnimationFrame(look)
+    // The first look is at once: on a busy machine the press can come before the next frame.
+    look()
   })
   for (const name of ['Accounts', 'Forecast', 'Home']) {
     await navTab(page, name).click()
