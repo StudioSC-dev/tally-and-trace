@@ -36,6 +36,7 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterSaves } from '../hooks/useAfterSaves'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
@@ -718,14 +719,7 @@ export function TransactionsPage() {
     await loadTransactions()
   }, [loadTransactions, resetLookups])
   const refreshListsRef = useLatestRef(refreshLists)
-
-  // Background saves (STU-605): once the outbox drains, the main list is fetched once again.
-  const seenDrain = useRef(outbox.drainSeq)
-  useEffect(() => {
-    if (outbox.drainSeq === seenDrain.current) return
-    seenDrain.current = outbox.drainSeq
-    void refreshListsRef.current()
-  }, [outbox.drainSeq, refreshListsRef])
+  useAfterSaves(() => void refreshLists())
 
   // The success toast's View: once the list is current, its row is scrolled to and marked.
   const [highlightedId, setHighlightedId] = useState<number | null>(null)
