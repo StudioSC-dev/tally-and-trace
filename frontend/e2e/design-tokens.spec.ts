@@ -22,6 +22,7 @@ const LIGHT: Record<string, string> = {
   paper: '#E4EAE2',
   surface: '#FAFCF9',
   sunken: '#D9E1D6',
+  pill: '#FAFCF9',
   line: '#BCC9B8',
   'line-strong': '#748870',
   ink: '#16241C',
@@ -46,6 +47,7 @@ const DARK: Record<string, string> = {
   paper: '#111915',
   surface: '#1A261F',
   sunken: '#24332A',
+  pill: '#3B5246',
   line: '#2E4036',
   'line-strong': '#5C7563',
   ink: '#E5EEE7',
@@ -184,7 +186,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const hex of [...hexes, ...IPHONE]) expect.soft(doc.toUpperCase(), `${hex} appears`).toContain(hex)
     // Each value sits on its own token's row, not only somewhere in the file.
     const palette = (theme: string): string => doc.slice(doc.indexOf(`\n### ${theme}\n`), doc.indexOf('\n### ', doc.indexOf(`\n### ${theme}\n`) + 5))
-    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['add', LIGHT.add, DARK.add]]) {
+    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['pill', LIGHT.pill, DARK.pill], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['add', LIGHT.add, DARK.add]]) {
       expect.soft(palette('Light').split('\n').find((l) => l.includes(`\`${token}\``)), `the light row of ${token}`).toContain(light)
       expect.soft(palette('Dark').split('\n').find((l) => new RegExp(`\\b${token}\\b`).test(l)), `the dark row of ${token}`).toContain(dark)
     }
@@ -223,15 +225,13 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const name of ['Button', 'SegmentedControl` / `Tabs', 'ListSheet` and `Row', 'StatusText', 'EmptyState', 'Icon']) {
       const line = doc.split('\n').find((l) => l.startsWith(`| \`${name}\``))
       // STU-678 built the Button, STU-681 landed ListSheet and Row, STU-692 StatusText and EmptyState and STU-690 built
-      // the Icon; the rest stay planned until their tickets land.
+      // the Icon. STU-989 drew the selection rule's parts with the library.
       const status =
-        name === 'Button' || name === 'Icon'
-          ? /\| built \|/
-          : name === 'ListSheet` and `Row'
-            ? /\| landed \(STU-681\) \|/
-            : name === 'StatusText' || name === 'EmptyState'
-              ? /\| landed \(STU-692\) \|/
-              : /\| planned \|/
+        name === 'ListSheet` and `Row'
+          ? /\| landed \(STU-681\) \|/
+          : name === 'StatusText' || name === 'EmptyState'
+            ? /\| landed \(STU-692\) \|/
+            : /\| built \|/
       expect.soft(line, `component inventory row for ${name}`).toMatch(status)
     }
 
@@ -307,6 +307,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const surfaces = ['paper', 'surface', 'sunken']
     const pairs: [string, string][] = [
       ...['ink', 'body', 'muted', 'info', 'ok', 'warn', 'danger', 'accent'].flatMap((text) => surfaces.map((on): [string, string] => [text, on])),
+      ['ink', 'pill'],
       ['on-accent', 'accent'],
       ['on-spine', 'spine'],
       ['on-spine-muted', 'spine'],

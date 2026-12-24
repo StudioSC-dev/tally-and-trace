@@ -48,7 +48,7 @@ copy, and a test fails when it differs.
 ## Shared rules
 
 1. **Tokens only.**
-   - Components use the semantic names (`paper`, `surface`, `sunken`, `line`,
+   - Components use the semantic names (`paper`, `surface`, `sunken`, `pill`, `line`,
      `line-strong`, `ink`, `body`, `muted`, `accent`, `on-accent`, `spine`, `on-spine`,
      `on-spine-muted`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
      shape, motion and type tokens below. No raw hex, no palette steps (`slate-900`).
@@ -59,7 +59,7 @@ copy, and a test fails when it differs.
    - `danger` (red) means only overdue, negative balance or failed.
    - Classes: `amount-out`, `amount-in`, `amount-negative`.
 3. **Selection is not an action.** A selected tab, segment or page marker never shares
-   the primary button's fill.
+   the primary button's fill (see "Selection rule").
 4. **Labels are sentence case** in the text face, 13px medium, `muted`. There are no
    tracked capitals, no mono labels, no "A • B • C" meta strings, and no "→" on links.
 5. **One radius.** Every box with corners has the same 12px (see Radius).
@@ -70,7 +70,7 @@ copy, and a test fails when it differs.
    every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
-   in `index.css`. `Button`, segments and tabs, the pager, fields and `.tap-target` (a link used as an
+   in `index.css`. `Button`, segments and tabs, switches, the pager, fields and `.tap-target` (a link used as an
    action, an icon button) carry it; a ListSheet row keeps its pitch. Links inside a sentence are exempt.
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
@@ -80,7 +80,8 @@ copy, and a test fails when it differs.
 12. **The key number leads.** Each page has one figure that answers its question, and it is
     the largest and first thing on the page.
 13. **Every page handles empty, loading and error,** each with its own designed state, never a
-    blank area.
+    blank area. `frontend/e2e/page-states.spec.ts` holds one test for this, the sideways scroll, the
+   touch floor and the leading figure: a page joins by adding its case.
 
 ## Palette
 
@@ -90,13 +91,14 @@ copy, and a test fails when it differs.
 |---|---|---|---|
 | Pad | `#E4EAE2` | `paper` (page) | pale ledger green-grey |
 | Leaf | `#FAFCF9` | `surface` (panels, list sheets) | lighter than the page |
-| Gutter | `#D9E1D6` | `sunken` (wells, tracks, chips) | darker than the page |
+| Gutter | `#D9E1D6` | `sunken` (wells, tracks, chips, a choice on its own) | darker than the page |
+| Pill | `#FAFCF9` | `pill` (the chosen part of a strip) | leaf's colour, on gutter |
 | Rule | `#BCC9B8` | `line` (row rules) | |
-| Rule strong | `#748870` | `line-strong` (control borders, field underline) | 3.7:1 on leaf |
+| Rule strong | `#748870` | `line-strong` (control borders, field underline, the edge of a choice) | 3.7:1 on leaf |
 | Ledger ink | `#16241C` | `ink` (headings, figures) | 15.6:1 on leaf |
 | Body | `#2D3B33` | `body` | 8.7:1 on gutter |
 | Graphite | `#4A5950` | `muted`, `info` | 5.5:1 on gutter |
-| Spine | `#22483A` | `accent`, `spine` (primary button, selection rule, top band) | |
+| Spine | `#22483A` | `accent`, `spine` (primary button, top band) | |
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
 | Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
@@ -112,6 +114,7 @@ copy, and a test fails when it differs.
 | paper | `#111915` |
 | surface | `#1A261F` |
 | sunken | `#24332A` (lighter than the panel) |
+| pill | `#3B5246` (lighter than the strip) |
 | line | `#2E4036` |
 | line-strong | `#5C7563` |
 | ink | `#E5EEE7` |
@@ -126,9 +129,10 @@ copy, and a test fails when it differs.
 | scrim | `#0C130F` |
 
 Every text colour is at least 4.5:1 on `paper`, `surface` and `sunken` in both themes, and so
-is `ink` on each tag swatch.
+is `ink` on each tag swatch and on `pill`. `muted` is only 3.6:1 on the dark `pill`, so a count in a
+chosen tab takes `ink`.
 
-`sunken` marks a pressed item and a row that is not posted. It is darker than the panel in
+`sunken` marks a choice on its own, a pressed item and a row that is not posted. It is darker than the panel in
 light and lighter than it in dark.
 
 ### iPhone
@@ -225,7 +229,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
 - **Fully round** (`rounded-full`) is only for what is a circle or a bar by nature: dots,
   avatars, spinners, switches, radio buttons and progress bars.
-- **Square:** rows inside a sheet, the selection rule, and fields. A field has no box. It is
+- **Square:** rows inside a sheet, an account list's rows, and fields. A field has no box. It is
   written on a ruled line (an underline in `line-strong`).
 - **A sheet's first and last row** follow its corners. A box nested in a border may take the
   border's width off the radius (11px inside a 1px border).
@@ -241,7 +245,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
 dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
-empty outlines are flat too. Nothing else has a shadow. Selection underlines, focus rings and
+empty outlines are flat too. Nothing else has a shadow. The edge of a choice, focus rings and
 state rings are also drawn with `box-shadow`, and are not elevation.
 
 ## Icons
@@ -293,8 +297,8 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 - **Where:** no hover changes on panels, and no scale or slide except two moves between
   pages. Between tab pages the new page slides 28px in 200ms, from the right for a later
   tab and from the left for an earlier one. An account opens out of its row on the
-  Accounts page, and closes back into it, as a plain box in 260ms. The selection rule
-  moves under the new tab at `dur-fast`.
+  Accounts page, and closes back into it, as a plain box in 260ms. The fill of a
+  strip's choice slides to the new one at `dur-base`; reduced motion stops that slide.
 - **Page load:** nothing animates on a direct load or a reload, and a page outside those
   two moves just appears. There is no entrance fade on a page, and a loading
   `Skeleton` is a still block (no pulse); a spinner is the one thing that turns.
@@ -327,7 +331,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 - **Top bar (the spine):**
   - Solid `spine` background.
   - Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
-  - The user menu, a leaf inside the band, gets document values back.
+  - The user menu opens on `<body>`, outside the band, so it has the document's values.
   - The active page is an on-spine underline.
 - **Button, four variants:**
   - **primary:** spine fill (`accent`), `on-accent` text, 600.
@@ -336,19 +340,39 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   - **danger:** red-pencil outline.
   - The one radius. Height 44px on coarse pointers.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
-- **Selection rule (tabs and segments):** selected is a leaf background, ink 600, and a
-  2px spine rule underneath. Never a fill.
-  - Selected (`.seg.is-selected`): `background: surface; color: ink; font-weight: 600;
-    box-shadow: inset 0 -2px 0 accent; border-radius: 0`.
-  - Unselected (`.seg`): transparent background, `body` colour, weight 500, square; hover
-    turns the text `ink`.
-  - `SegmentedControl` (a single-select `role="group"` of `aria-pressed` buttons), `Segment`
-    (one pressable choice, also used for multi-select toggles such as tags) and `Tabs` /
-    `Tab` (`role="tab"`, `aria-selected`) in `frontend/src/components/` apply it. A control
-    that marks its choice another way uses `selectionClass` from
-    `frontend/src/utils/selection.ts`: the pager's current page (`aria-current="page"`) and
-    the Add Account Active switch (`role="switch"`, selected when on).
-  - The rule is keyed on the class, never on an ARIA attribute selector.
+- **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
+  weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a
+  shadow or a glow.
+  - **In a strip** (`.seg-strip`: `sunken`, the radius): the choice is filled with `pill`, which slides
+    to the new choice (`SelectionPill`, `.seg-pill`). For a few choices that belong together, such as
+    Month and Year, and for tabs. The due list's strip spans its card, so it has no corners of its own.
+  - **On its own** (tag and filter chips, the pager's current page, a chosen account row): filled with
+    `sunken`, since `pill` is the colour of a light panel.
+  - Unselected (`.seg`): transparent, `body` text; hover turns the text `ink`.
+  - Corners are the radius; account rows are square. The edge is an inset shadow, so it takes no room.
+    A choice with a border of its own turns that border `line-strong` instead.
+  - The rule is keyed on the class `.seg.is-selected`, never on an ARIA attribute.
+- **Parts that mark a choice (`frontend/src/components/`):**
+  - `SegmentedControl`: one choice of a few, a `role="group"` of `Segment`s. `strip` puts them in a strip.
+  - `Segment`: one pressable choice (`aria-pressed`), also for toggles that allow several, such as tags.
+  - `Tabs` and `Tab`: a strip of `role="tab"`. One Tab stop; Left, Right, Home and End move and show the
+    tab at once.
+  - `Swatch`: a colour choice. It keeps its own fill and is ringed in `ink`.
+  - `selectionClass` (`frontend/src/utils/selection.ts`): for a control that marks its choice another
+    way, the pager's current page (`aria-current="page"`) and the account list's rows.
+- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a round track:
+  Space turns it, Enter does not. While it saves it is read-only and keeps its focus.
+- **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
+  It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
+  A choice runs once the menu has closed, so a dialog it opens keeps the focus.
+- **Shared dialog (planned, STU-989 PR B):** every pop-up moves to one part. Its rules:
+  - It has a role and a name. Focus goes in, stays in and returns to what opened it.
+  - Escape acts on the top layer only, once. In a form, the first change the person makes stops Escape from
+    closing it. A question that is working ignores Escape and an outside press.
+  - Whether an outside press closes it is set for each pop-up.
+  - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
+  - Layers: dialogs above the tab bar, toasts above dialogs, a question above both. A toast stays readable and
+    pressable over a dialog.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -422,9 +446,9 @@ state rings are also drawn with `box-shadow`, and are not elevation.
     line with the bank name and type (`muted`, 12px), a credit card's network logo, the
     currency (`muted`), and a check in the last slot on the chosen row. Same-named rows
     get "(1)", "(2)" on their second line.
-  - Selected: the selection rule (`selectionClass`: leaf, ink 600, the spine rule) and the
+  - Selected: the selection rule on its own (`selectionClass`: `sunken`, the edge, ink 600), square, and the
     check. Focused (the active row the arrow keys move, which Enter picks): a 2px `accent`
-    outline inside the row (`.account-option.is-active`), so a selected row keeps its rule.
+    outline inside the row (`.account-option.is-active`), so a selected row keeps its fill.
   - Desktop: a popup under the trigger (over it when there is more room above),
     with the radius and the overlay shadow. Phone (a coarse pointer under 640px): a bottom sheet
     with the field's name, the search box, the rows and a full-width Done.
@@ -464,6 +488,20 @@ state rings are also drawn with `box-shadow`, and are not elevation.
     entries match") is a result, not an empty list, and keeps its own line.
   - Hook: `data-testid="empty-state"`.
 
+### The library
+
+Buttons, tabs, segments, switches and menus are drawn with React Aria (`react-aria-components`, Apache-2.0,
+pinned to an exact version), which gives them their keyboard, focus and screen-reader behaviour. The pop-ups follow.
+
+- Pages use our parts in `frontend/src/components/`, never the package. A part imports from its own path,
+  such as `react-aria-components/Button`, so a page loads only what it shows.
+- shadcn/ui's React Aria versions are the starting point, changed to our classes and names (see "Library
+  names"). Its helper packages (`clsx`, `tailwind-merge`, `class-variance-authority`, `tw-animate-css`), its icons and its
+  font are not used.
+- Our class names carry the look, never the library's own attributes, except to show focus and a disabled switch.
+- A press on one of these controls does not reach React handlers on the elements around it. A parent that must hear
+  it listens in the capture phase.
+
 ### Component inventory
 
 The shared components later tickets add. Each is marked planned until its ticket lands.
@@ -471,7 +509,10 @@ The shared components later tickets add. Each is marked planned until its ticket
 | Component | Status | What it is |
 |---|---|---|
 | `Button` | built | the four variants above, one component for every action: `frontend/src/components/Button.tsx` (`buttonClass` styles a link as a button) |
-| `SegmentedControl` / `Tabs` | planned | the selection rule, shared by every tab and segment |
+| `SegmentedControl` / `Tabs` | built | the selection rule, shared by every tab and segment (see above) |
+| `Switch` | built | an on or off setting (see above) |
+| `Menu` | built | a button and its list of actions (see above) |
+| Shared dialog | planned | one part for every pop-up (see its rules above) |
 | `PageHeader` and `.page` | landed (STU-685) | every page's title row and container (see Page, under Spacing) |
 | `ListSheet` and `Row` | landed (STU-681) | one leaf sheet with ruled rows, figures on one right edge (see below) |
 | `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
@@ -502,7 +543,7 @@ Dashboard (desktop)
 
 | Token | CSS variable | Tailwind |
 |---|---|---|
-| colours | `--paper` … `--danger`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
+| colours | `--paper` … `--danger`, `--pill`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
