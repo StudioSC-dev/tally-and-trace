@@ -1,6 +1,7 @@
 // STU-635 in the Playwright suite: at phone width the bottom tab bar never covers an open dialog's fields or
 // action buttons. The API is faked in the browser; there is no backend. The original proof is dialog-tabbar.cjs.
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type {
@@ -25,6 +26,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { DIALOGS, openCase } from './support/dialogs'
 import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
@@ -475,4 +477,100 @@ test.describe('dialogs and the phone tab bar', () => {
     }
     await savedViewport(page, calls, 'transaction')
   })
+})
+
+// STU-989 AC11: a pop-up moved to the shared dialog keeps where its controls are and what it sends. Both were recorded
+// at 2ade730c, before any had moved: `DIALOG_RECORD=1`, one worker, with this file and its support files copied there.
+const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
+const RECORD = process.env.DIALOG_RECORD === '1'
+/** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */
+const movedTolerance = (name: string): number => (name === 'envelope history' ? 2 : 1)
+
+/** What each pop-up is asked to do, for the ones that send something. */
+const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
+  question: (panel) => panel.getByTestId('confirm-dialog-confirm').click(),
+  'closing day': (panel) => panel.getByTestId('close-day-confirm').click(),
+  'statement dates': async (panel) => {
+    await panel.getByTestId('statement-dates-close').fill('2026-02-21')
+    await panel.getByTestId('statement-dates-confirm').click()
+  },
+  'card payment': async (panel) => {
+    await panel.getByTestId('card-pay-amount').fill('750')
+    await panel.getByTestId('card-pay-submit').click()
+  },
+  'mark paid': (panel) => panel.locator('[data-testid="mark-paid-submit"]').click(),
+  'change date': async (panel) => {
+    await panel.getByTestId('force-date-input').fill('2026-03-18')
+    await panel.getByTestId('force-date-save').click()
+  },
+  'installment review': (panel) => panel.getByTestId('installment-review-submit').click(),
+  'share account': async (panel) => {
+    await panel.getByTestId('share-email').fill('lia@example.com')
+    // Pressed from script: at the recorded version the account's actions covered this pop-up.
+    await panel.getByTestId('share-lookup').dispatchEvent('click')
+    await panel.getByTestId('share-submit').dispatchEvent('click')
+  },
+}
+
+/** A control: its name, then its left, top, width and height on the screen. */
+type Box = [name: string, left: number, top: number, width: number, height: number]
+interface Moved {
+  boxes: Box[]
+  sent: string[]
+}
+
+const boxesOf = (panel: Locator): Promise<Box[]> =>
+  panel.evaluate((root) =>
+    [root, ...root.querySelectorAll('h2, button, a, input, select, textarea')]
+      .filter((el) => (el as HTMLElement).offsetParent !== null)
+      .map((el): Box => {
+        const box = el.getBoundingClientRect()
+        const name = el === root ? 'the pop-up' : el.getAttribute('aria-label') ?? (el.matches('select, input, textarea') ? el.tagName : (el.textContent ?? '').trim())
+        return [name, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)]
+      }),
+  )
+
+test.describe('migrated dialogs keep their requests and layout', () => {
+  test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
+  for (const d of DIALOGS) {
+    test(`migrated dialogs keep their requests and layout: ${d.name}`, async ({ page }, info) => {
+      await d.ready(page)
+      const panel = await openCase(page, d)
+      await page.mouse.move(0, 0)
+      // Read once it has stopped changing: what it reads may still be on its way.
+      let boxes = await boxesOf(panel)
+      await expect
+        .poll(async () => {
+          const before = JSON.stringify(boxes)
+          await page.waitForTimeout(400)
+          boxes = await boxesOf(panel)
+          return JSON.stringify(boxes) === before
+        })
+        .toBe(true)
+      const sent: string[] = []
+      page.on('request', (request) => {
+        const { pathname, search } = new URL(request.url())
+        if (pathname.startsWith('/api/v1/') && request.method() !== 'GET') sent.push(`${request.method()} ${pathname}${search} ${request.postData() ?? ''}`)
+      })
+      const act = ACTIONS[d.name]
+      if (act) {
+        await act(panel)
+        await expect.poll(() => sent.length, 'it sends something').toBeGreaterThan(0)
+        await page.waitForTimeout(500)
+        await page.waitForLoadState('networkidle')
+      }
+      const all = fs.existsSync(MOVED) ? (JSON.parse(fs.readFileSync(MOVED, 'utf8')) as Record<string, Moved>) : {}
+      const key = `${info.project.name} | ${d.name}`
+      if (RECORD) {
+        all[key] = { boxes, sent }
+        fs.writeFileSync(MOVED, `${JSON.stringify(all, null, 1)}\n`)
+        return
+      }
+      const was = all[key]
+      expect(sent, 'the same requests, in the same order').toEqual(was.sent)
+      expect(boxes.map(([name]) => name), 'the same controls').toEqual(was.boxes.map(([name]) => name))
+      const moved = boxes.filter((box, i) => was.boxes[i].some((value, j) => typeof value === 'number' && Math.abs(value - Number(box[j])) > movedTolerance(d.name)))
+      expect(moved, 'controls that moved or changed size').toEqual([])
+    })
+  }
 })
