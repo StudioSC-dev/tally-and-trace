@@ -114,7 +114,7 @@ export function HouseholdPage() {
 
       {current && (
         <>
-          <Tabs value={tab} onChange={(id) => choose({ tab: id === 'dashboard' ? undefined : id })} className="flex space-x-1 rounded bg-sunken p-1">
+          <Tabs value={tab} onChange={(id) => choose({ tab: id === 'dashboard' ? undefined : id })} className="flex space-x-1 p-1">
             {TABS.map(({ id, label }) => (
               <Tab
                 key={id}

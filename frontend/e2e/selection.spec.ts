@@ -1,6 +1,7 @@
 // STU-679: selection is not an action. Every selectable control (segments, toggle chips, tabs, the pagers' current
-// page and the Add account Active switch) carries the selection rule from docs/design-system.md: a leaf background,
-// ink 600 text and a 2px spine rule underneath, square, never the primary button's fill. The API is faked in the
+// page and the Add account Active switch) carries the selection rule from docs/design-system.md (option B, STU-989): a
+// quiet fill with a 1px edge and ink 600 text, never the primary button's fill. In a strip the fill is a pill that
+// slides to the new choice. The API is faked in the
 // browser with the shared household fixture; there is no backend.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,6 +11,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountInput, BudgetEntryInput, TransactionInput } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { contrast } from './support/contrast'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
@@ -35,16 +37,21 @@ import { trackOf } from './support/switch'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 
-/** docs/design-system.md, light: leaf `surface` #FAFCF9, `ink` #16241C, `body` #2D3B33, spine `accent` #22483A. */
+/** docs/design-system.md, light: `surface` #FAFCF9, `ink` #16241C, `body` #2D3B33, `accent` #22483A. */
 const LEAF = 'rgb(250, 252, 249)'
-/** A switch keeps full corners (docs/design-system.md, 'Radius'), where every other selected control is square. */
+/** The fill of a choice on its own (`sunken` #D9E1D6), and of one in a sunken strip (`pill` #FAFCF9). */
+const SUNKEN = 'rgb(217, 225, 214)'
+const PILL = 'rgb(250, 252, 249)'
+/** A switch keeps full corners (docs/design-system.md, 'Radius'); every other selected control but an account row has 12px. */
 const SWITCH_RADIUS = '9999px'
 const INK = 'rgb(22, 36, 28)'
 const BODY = 'rgb(45, 59, 51)'
 const ACCENT = 'rgb(34, 72, 58)'
 const LINE_STRONG = 'rgb(116, 136, 112)'
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
-/** The spine rule as getComputedStyle reports `inset 0 -2px 0 rgb(var(--accent))`. */
+/** The 1px `line-strong` edge, as getComputedStyle reports it. */
+const EDGE = 'rgb(116, 136, 112) 0px 0px 0px 1px inset'
+/** The accent rule under a switch that is on, its track's look since before STU-989. */
 const SPINE_RULE = /rgb\(34, 72, 58\) 0px -2px 0px 0px inset/
 /** Dark: the primary's fill is the dark accent #93CDA9 and `ink` is #E5EEE7. */
 const DARK_PRIMARY = 'rgb(147, 205, 169)'
@@ -71,7 +78,7 @@ interface Group {
   multi?: 'toggle'
   /**
    * The group is colour swatches: each keeps its own fill and the chosen one is ringed in the ink token, so the
-   * leaf background and spine rule do not apply to it.
+   * selection fill and edge do not apply to it.
    */
   swatch?: true
   /** The group is inside a dialog: screenshots are of the viewport. */
@@ -1099,21 +1106,39 @@ const INVENTORY: Group[] = [
   },
 ]
 
+/** The groups that sit in a sunken strip. Every other group's choices stand on their own. */
+const STRIPS = [
+  'due-tabs', 'dashboard-period', 'dashboard-currency', 'breakdown-currency', 'recurring-entry-type',
+  'forecast-scope', 'forecast-days', 'forecast-currency', 'household-tabs',
+]
+/** The sliding fill of a strip's chosen segment. */
+const pillOf = (el: Locator): Locator => el.getByTestId('selection-pill')
+
 /** Light-theme computed styles a selected control must have (supplementary to the direct checks in AC1). */
-async function expectSelected(el: Locator, swatch?: true): Promise<void> {
-  if (swatch) {
+async function expectSelected(el: Locator, g: Group): Promise<void> {
+  if (g.swatch) {
     await expect(el).toHaveClass(/\bis-selected\b/)
     await expect(el).toHaveCSS('border-top-width', '2px')
     await expect(el).toHaveCSS('border-top-color', INK)
     await expect(el).toHaveCSS('box-shadow', 'none')
     return
   }
-  await expect(el).toHaveCSS('background-color', LEAF)
   await expect(el).toHaveCSS('color', INK)
   await expect(el).toHaveCSS('font-weight', '600')
-  await expect(el).toHaveCSS('box-shadow', SPINE_RULE)
+  const strip = STRIPS.includes(g.key)
+  await expect(pillOf(el), strip ? 'the pill is in the chosen part' : 'no pill outside a strip').toHaveCount(strip ? 1 : 0)
+  if (strip) {
+    // The part itself stays clear, so the fill and edge are drawn once, by the pill that covers it.
+    await expect(el).toHaveCSS('background-color', TRANSPARENT)
+    await expect(el).toHaveCSS('box-shadow', 'none')
+    // Once it has slid there.
+    await expect.poll(async () => JSON.stringify(await pillOf(el).boundingBox()) === JSON.stringify(await el.boundingBox()), 'the pill covers the chosen part').toBe(true)
+  }
+  const fill = strip ? pillOf(el) : el
+  await expect(fill).toHaveCSS('background-color', strip ? PILL : SUNKEN)
+  await expect(fill).toHaveCSS('box-shadow', EDGE)
   for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-    await expect(el).toHaveCSS(`border-${corner}-radius`, '0px')
+    await expect(fill).toHaveCSS(`border-${corner}-radius`, g.kind === 'option' ? '0px' : '12px')
   }
 }
 
@@ -1129,6 +1154,7 @@ async function expectQuiet(el: Locator, swatch?: true): Promise<void> {
   await expect(el).toHaveCSS('color', BODY)
   await expect(el).toHaveCSS('font-weight', /^(400|500)$/)
   await expect(el).toHaveCSS('box-shadow', 'none')
+  await expect(pillOf(el), 'no pill in a part that is not chosen').toHaveCount(0)
 }
 
 /** The look of a switch's track, the label around its checkbox: marked when on, clear when off, always round. */
@@ -1277,7 +1303,7 @@ const accountCreated = (page: Page) => page.waitForResponse((r) => r.request().m
 
 test.describe('Selection is not an action (STU-679)', () => {
   for (const g of INVENTORY) {
-    test(`selected controls use the spine rule: ${g.key}`, async ({ page }) => {
+    test(`selected controls use the selection rule: ${g.key}`, async ({ page }) => {
       await g.open(page)
       await settle(page)
       const selected = optionOf(page, g, g.selected)
@@ -1285,23 +1311,17 @@ test.describe('Selection is not an action (STU-679)', () => {
       if (g.kind === 'switch') {
         await expect(selected).toBeChecked()
         await expectSwitch(selected, true)
-        await evidence(page, g, `spine-${g.key}`, selected)
+        await evidence(page, g, `selected-${g.key}`, selected)
         return
       }
       if (g.swatch) {
-        await expectSelected(selected, g.swatch)
-        await expect(selected).not.toHaveCSS('background-color', LEAF)
+        await expectSelected(selected, g)
+        await expect(selected).not.toHaveCSS('background-color', SUNKEN)
         await evidence(page, g, `ring-${g.key}`, selected)
         return
       }
-      await expect(selected).toHaveCSS('background-color', LEAF)
-      await expect(selected).toHaveCSS('color', INK)
-      await expect(selected).toHaveCSS('font-weight', '600')
-      await expect(selected).toHaveCSS('box-shadow', SPINE_RULE)
-      for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-        await expect(selected).toHaveCSS(`border-${corner}-radius`, '0px')
-      }
-      await evidence(page, g, `spine-${g.key}`, selected)
+      await expectSelected(selected, g)
+      await evidence(page, g, `selected-${g.key}`, selected)
     })
 
     test(`unselected controls are quiet: ${g.key}`, async ({ page }) => {
@@ -1363,9 +1383,9 @@ test.describe('Selection is not an action (STU-679)', () => {
         // Clicking an unselected option selects it; the option already selected stays selected.
         await choose(page, g, g.other)
         await expect(second).toHaveAttribute('aria-pressed', 'true')
-        await expectSelected(second)
+        await expectSelected(second, g)
         await expect(first).toHaveAttribute('aria-pressed', 'true')
-        await expectSelected(first)
+        await expectSelected(first, g)
         expect(await pressedStates(itemsOf(page, g))).toEqual(initial.map((s) => (s === `${secondText}=false` ? `${secondText}=true` : s)).sort())
         await evidence(page, g, `follows-add-${g.key}`, second)
         // Clicking a selected option unselects it; the others keep their state.
@@ -1373,7 +1393,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         await expect(first).toHaveAttribute('aria-pressed', 'false')
         await expectQuiet(first)
         await expect(second).toHaveAttribute('aria-pressed', 'true')
-        await expectSelected(second)
+        await expectSelected(second, g)
         expect(await pressedStates(itemsOf(page, g))).toEqual(
           initial.map((s) => (s === `${secondText}=false` ? `${secondText}=true` : s === `${firstText}=true` ? `${firstText}=false` : s)).sort(),
         )
@@ -1385,7 +1405,7 @@ test.describe('Selection is not an action (STU-679)', () => {
       await choose(page, g, g.other)
       await expectAriaChoice(page, g, g.other)
       await expect(itemsOf(page, g).and(page.locator('.is-selected'))).toHaveCount(1)
-      await expectSelected(second, g.swatch)
+      await expectSelected(second, g)
       await expectQuiet(first, g.swatch)
       await evidence(page, g, `follows-${g.key}`, second)
     })
@@ -1488,10 +1508,111 @@ test.describe('Selection is not an action (STU-679)', () => {
         // Every chosen control on the page, and the group's own (a pager's current page is marked by aria-current).
         const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], label:has([role="switch"]:checked)').or(optionOf(page, g, g.selected))
         await expect(optionOf(page, g, g.selected)).toBeVisible()
-        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e).backgroundColor}`))
+        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill') ?? e).backgroundColor}`))
         expect(fills.length, 'chosen controls on the page').toBeGreaterThan(0)
         expect(fills.filter((f) => f.endsWith(`: ${primary}`) || f.endsWith(`: ${ink}`)), `no chosen control is filled with the primary (${primary}) or ink (${ink})`).toEqual([])
         await evidence(page, g, `primary-${g.key}-${theme}`, optionOf(page, g, g.selected))
+      })
+    }
+  }
+
+  /** One of each part that marks a choice, in a strip and on its own. */
+  const LOOKS = ['forecast-days', 'household-tabs', 'due-tabs', 'transactions-entered-by', 'transactions-list-pager', 'transaction-dialog-account'].map((key) => {
+    const g = INVENTORY.find((x) => x.key === key)
+    if (!g) throw new Error(`no group ${key}`)
+    return g
+  })
+  const OPTION_B = {
+    light: { strip: PILL, own: SUNKEN, edge: EDGE, ink: INK, track: SUNKEN },
+    dark: { strip: 'rgb(59, 82, 70)', own: 'rgb(36, 51, 42)', edge: 'rgb(92, 117, 99) 0px 0px 0px 1px inset', ink: DARK_INK, track: 'rgb(36, 51, 42)' },
+  } as const
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const g of LOOKS) {
+      test(`option B selection in a strip and on its own: ${g.key} (${theme})`, async ({ page }) => {
+        await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+        await g.open(page)
+        await settle(page)
+        const want = OPTION_B[theme]
+        const strip = STRIPS.includes(g.key)
+        const [chosen, other] = [optionOf(page, g, g.selected), optionOf(page, g, g.other)]
+        const fill = strip ? pillOf(chosen) : chosen
+        await expect(fill).toHaveCSS('background-color', strip ? want.strip : want.own)
+        // The edge is the only thing drawn: no underline, no elevation.
+        await expect(fill).toHaveCSS('box-shadow', want.edge)
+        await expect(fill).toHaveCSS('border-top-width', '0px')
+        await expect(chosen).toHaveCSS('color', want.ink)
+        await expect(chosen).toHaveCSS('font-weight', '600')
+        await expect(other).toHaveCSS('font-weight', '500')
+        await expect(chosen).toHaveCSS('text-decoration-line', 'none')
+        await expect(chosen).toHaveCSS('border-bottom-width', '0px')
+        if (strip) await expect(g.group(page)).toHaveCSS('background-color', want.track)
+        // The edge takes no room: the chosen part is as tall as one that is not chosen.
+        const [a, b] = [await chosen.boundingBox(), await other.boundingBox()]
+        if (g.kind !== 'option') expect(a?.height).toBe(b?.height)
+        await evidence(page, g, `option-b-${g.key}-${theme}`, chosen)
+      })
+
+      test(`selected text contrast: ${g.key} (${theme})`, async ({ page }) => {
+        await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+        await g.open(page)
+        await settle(page)
+        // Every colour text is drawn in inside the chosen part, on the nearest fill behind it.
+        const texts = await optionOf(page, g, g.selected).evaluate((root) => {
+          const fillBehind = (el: Element): string => {
+            for (let up: Element | null = el; up; up = up.parentElement) {
+              const pill = up === root ? up.querySelector('.seg-pill') : null
+              const colour = getComputedStyle(pill ?? up).backgroundColor
+              if (colour !== 'rgba(0, 0, 0, 0)') return colour
+            }
+            return 'none'
+          }
+          return [root, ...Array.from(root.querySelectorAll('*'))]
+            .filter((el) => !el.matches('.sr-only') && Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+            .map((el) => ({ text: el.textContent?.trim() ?? '', colour: getComputedStyle(el).color, fill: fillBehind(el) }))
+        })
+        expect(texts.length, 'the chosen part has text').toBeGreaterThan(0)
+        for (const t of texts) expect.soft(contrast(t.colour, t.fill), `"${t.text}": ${t.colour} on ${t.fill}`).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
+
+  for (const g of LOOKS.filter((x) => STRIPS.includes(x.key))) {
+    for (const motion of ['no-preference', 'reduce'] as const) {
+      test(`strip selection slides only with motion enabled: ${g.key} (${motion})`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: motion })
+        await g.open(page)
+        await settle(page)
+        const [from, to] = [await optionOf(page, g, g.selected).boundingBox(), await optionOf(page, g, g.other).boundingBox()]
+        // Holds the slide half-way as it starts and notes where the pill is then, so no frame has to be caught in time.
+        await page.evaluate(() => {
+          const w = window as unknown as { __half: number[] }
+          w.__half = []
+          document.addEventListener('transitionrun', (event) => {
+            const pill = event.target as Element
+            if (!pill.matches('.seg-pill') || event.propertyName !== 'translate') return
+            const slide = pill.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
+            const length = Number(slide?.effect?.getComputedTiming().duration)
+            if (!slide || !(length > 1)) return
+            slide.pause()
+            slide.currentTime = length / 2
+            w.__half.push(pill.getBoundingClientRect().left)
+            slide.play()
+          })
+        })
+        await optionOf(page, g, g.other).click()
+        // Both read together: the part itself widens a little as its text turns bold.
+        const apart = (): Promise<number> =>
+          optionOf(page, g, g.other).evaluate((el) => Math.abs((el.querySelector('.seg-pill')?.getBoundingClientRect().left ?? Infinity) - el.getBoundingClientRect().left))
+        await expect.poll(apart, 'the pill ends under the new choice').toBe(0)
+        const half = await page.evaluate(() => (window as unknown as { __half: number[] }).__half)
+        if (motion === 'reduce') {
+          expect(half, 'nothing slides').toEqual([])
+          return
+        }
+        expect(half, 'it slides once').toHaveLength(1)
+        expect(half[0]).toBeGreaterThan(Math.min(from?.x ?? 0, to?.x ?? 0) + 1)
+        expect(half[0]).toBeLessThan(Math.max(from?.x ?? 0, to?.x ?? 0) - 1)
       })
     }
   }
@@ -1542,7 +1663,7 @@ test.describe('Selection is not an action (STU-679)', () => {
     expect(selectors.some((s) => s.includes('.seg.is-selected')), 'the selection rule is a class').toBe(true)
 
     // Every source file under frontend/src: no `bg-ink text-paper` in a conditional, and the ARIA selection markup
-    // lives in the two shared components only.
+    // lives in the shared components only, where React Aria writes it.
     const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'src'], { cwd: FRONTEND, encoding: 'utf8' })
     expect(listed.status, listed.stderr).toBe(0)
     const files = listed.stdout.split('\n').filter((f) => /\.(tsx?|css)$/.test(f))
@@ -1555,12 +1676,12 @@ test.describe('Selection is not an action (STU-679)', () => {
         .split('\n')
         .forEach((line, i) => {
           if (conditional.test(line)) hits.push(`${rel}:${i + 1}`)
-          if (/aria-pressed=|role="tab"/.test(line) && !/^\s*(\*|\/\/)/.test(line)) ariaSites.push(`${rel}:${i + 1}`)
+          if (/aria-pressed=|role="tab"|react-aria-components\/(ToggleButton|Tabs)'/.test(line) && !/^\s*(\*|\/\/)/.test(line)) ariaSites.push(`${rel}:${i + 1}`)
         })
     }
     expect(files.length, 'source files were read').toBeGreaterThan(50)
     expect(hits, 'bg-ink text-paper conditionals in frontend/src').toEqual([])
-    expect([...new Set(ariaSites.map((s) => s.split(':')[0]))].sort(), 'aria-pressed and role="tab" are rendered by the shared components only').toEqual([
+    expect([...new Set(ariaSites.map((s) => s.split(':')[0]))].sort(), 'only the shared components render aria-pressed and role="tab", or import the parts that do').toEqual([
       'components/SegmentedControl.tsx',
       'components/Tabs.tsx',
     ])

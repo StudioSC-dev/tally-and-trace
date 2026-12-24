@@ -676,17 +676,17 @@ select.select-field {
 /*
   The selection rule (docs/design-system.md, "Selection rule"): selection is
   not an action, so a selected tab or segment is never filled like the primary
-  button. Selected is a leaf background, ink 600 and a 2px spine rule
-  underneath, square. Unselected is quiet: transparent, body text, 500. The
-  rule moves under the new choice at dur-fast. Keyed on a class that
-  `SegmentedControl` and `Tabs` (and `selectionClass`) set, never on an ARIA
-  attribute.
+  button. Selected is a quiet fill with a 1px edge, ink 600: `sunken` for a
+  choice on its own, and in a `sunken` strip the lighter `pill`, which slides to
+  the new choice. Unselected is transparent, body text, 500. The edge is an
+  inset shadow, so it takes no room. Keyed on a class that `SegmentedControl`
+  and `Tabs` (and `selectionClass`) set, never on an ARIA attribute.
 */
 .seg {
   background-color: transparent;
   color: rgb(var(--body));
   font-weight: 500;
-  border-radius: 0;
+  border-radius: var(--radius);
   transition-property: color, background-color, box-shadow;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease);
@@ -697,11 +697,49 @@ select.select-field {
 }
 
 .seg.is-selected {
-  background-color: rgb(var(--surface));
+  background-color: rgb(var(--sunken));
   color: rgb(var(--ink));
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 rgb(var(--accent));
-  border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgb(var(--line-strong));
+}
+
+/* A choice that has a border of its own takes the edge there, so it has one edge and not two. */
+.seg.is-selected.border {
+  border-color: rgb(var(--line-strong));
+  box-shadow: none;
+}
+
+.seg-strip {
+  background-color: rgb(var(--sunken));
+  border-radius: var(--radius);
+}
+
+.seg-strip .seg {
+  position: relative;
+  isolation: isolate;
+}
+
+/* In a strip the fill and edge are the pill's (SelectionPill.tsx), behind the label. */
+.seg-strip .seg.is-selected {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* `muted` is too faint on the dark pill (3.6 to 1), so a count in the chosen tab takes the tab's ink. */
+.seg-strip .seg.is-selected .badge {
+  color: inherit;
+}
+
+.seg-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius);
+  background-color: rgb(var(--pill));
+  box-shadow: inset 0 0 0 1px rgb(var(--line-strong));
+  transition-property: translate;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease);
 }
 
 /* A tab is a `div`, so it takes the hand, the centred label and the unselectable text a button has of its own. */
@@ -736,8 +774,13 @@ select.select-field {
 
 /*
   The account dropdown's active option (the one Enter picks, STU-818): an
-  accent outline inside the row, so a selected row keeps its leaf and spine.
+  accent outline inside the row, so a selected row keeps its fill and edge.
+  Rows of a list are square.
 */
+.account-option {
+  border-radius: 0;
+}
+
 .account-option.is-active {
   outline: 2px solid rgb(var(--accent));
   outline-offset: -2px;
@@ -745,7 +788,7 @@ select.select-field {
 
 /*
   A colour swatch (the Settings colour pickers) keeps its own fill, so its
-  selection is a ring in the ink token rather than the leaf and spine.
+  selection is a ring in the ink token rather than the selection fill.
 */
 .swatch {
   @apply h-7 w-7 rounded-full border-2 border-transparent;
@@ -855,7 +898,8 @@ select.select-field {
 /*
   Reduced motion: every animation and transition takes 1ms and runs once, and
   smooth scrolling stops. A spinner does not turn at all (the Spinner component
-  already sets motion-reduce:animate-none; the bare animate-spin rings follow).
+  already sets motion-reduce:animate-none; the bare animate-spin rings follow),
+  and the pill of a strip appears under the new choice without sliding.
 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -870,6 +914,10 @@ select.select-field {
   .animate-spin,
   .loading-spinner {
     animation: none !important;
+  }
+
+  .seg-pill {
+    transition-property: none;
   }
 }
 

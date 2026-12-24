@@ -571,7 +571,8 @@ export function RecurringEntryFormModal({
               <div>
                 <label className="block text-sm font-medium text-body">Entry type</label>
                 <SegmentedControl
-                  className="mt-1 inline-flex rounded bg-sunken p-1"
+                  strip
+                  className="mt-1 inline-flex p-1"
                   aria-label="Entry type"
                   options={[
                     { value: 'expense' as const, label: 'Expense' },

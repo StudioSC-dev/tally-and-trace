@@ -249,7 +249,7 @@ for (const h of HOVER_TARGETS) {
 
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('reduced motion stops motion: button, dialog panel and selection rule', async ({ page }) => {
+test('reduced motion stops motion: button, dialog panel, selection rule and strip pill', async ({ page }) => {
   await open(page, '/transactions', 'Transactions', { reducedMotion: 'reduce' })
   const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
   await expect(add).toBeVisible()
@@ -257,6 +257,9 @@ test('reduced motion stops motion: button, dialog panel and selection rule', asy
   const selection = page.locator('.seg.is-selected').first()
   await expect(selection).toBeVisible()
   expect(await longestTransition(selection), 'selection rule transition-duration (s)').toBeLessThanOrEqual(0.001)
+  const pill = page.getByTestId('selection-pill').first()
+  await expect(pill).toBeVisible()
+  await expect(pill).toHaveCSS('transition-property', 'none')
   await add.click()
   const panel = page.locator('.modal-backdrop').last().locator('.bg-surface').first()
   await expect(panel).toBeVisible()

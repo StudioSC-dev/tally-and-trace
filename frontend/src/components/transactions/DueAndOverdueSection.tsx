@@ -1702,7 +1702,7 @@ export function DueAndOverdueSection({
         </Button>
       </div>
       {open && (
-        <Tabs value={tab} onChange={selectTab} aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto border-t border-line bg-sunken p-1" data-testid="due-tabs">
+        <Tabs value={tab} onChange={selectTab} aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto rounded-none border-t border-line p-1" data-testid="due-tabs">
           {TABS.map(({ id, label, slug, badgeTestId }) => {
             const badge = badges[id]
             return (

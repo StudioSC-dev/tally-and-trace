@@ -1,7 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 import { ToggleButton } from 'react-aria-components/ToggleButton'
 import type { ToggleButtonProps } from 'react-aria-components/ToggleButton'
-import { swatchClass, withSelection } from '../utils/selection'
+import { stripClass, swatchClass, withSelection } from '../utils/selection'
+import { SelectionPill, SelectionStrip } from './SelectionPill'
 
 type ToggleProps = Omit<ToggleButtonProps, 'isSelected' | 'defaultSelected' | 'onChange' | 'isDisabled' | 'className' | 'children' | 'render' | 'slot' | 'style'> & {
   selected: boolean
@@ -33,6 +34,7 @@ export function Segment({ selected, disabled = false, className, title, onKeyDow
       }
       {...rest}
     >
+      {selected && <SelectionPill />}
       {children}
     </ToggleButton>
   )
@@ -64,6 +66,8 @@ type SegmentedControlProps<T extends string | number> = Omit<HTMLAttributes<HTML
   onChange: (value: T) => void
   /** Layout classes for each segment (padding, size); the selection rule supplies the colours. */
   segmentClassName?: string
+  /** The segments share one sunken strip, and the chosen one's fill slides along it. */
+  strip?: boolean
 }
 
 /**
@@ -75,22 +79,25 @@ export function SegmentedControl<T extends string | number>({
   value,
   onChange,
   segmentClassName,
+  strip = false,
+  className,
   ...group
 }: SegmentedControlProps<T>) {
+  const segments = options.map((option) => (
+    <Segment
+      key={String(option.value)}
+      selected={option.value === value}
+      disabled={option.disabled}
+      data-testid={option.testId}
+      onClick={() => onChange(option.value)}
+      className={segmentClassName}
+    >
+      {option.label}
+    </Segment>
+  ))
   return (
-    <div role="group" {...group}>
-      {options.map((option) => (
-        <Segment
-          key={String(option.value)}
-          selected={option.value === value}
-          disabled={option.disabled}
-          data-testid={option.testId}
-          onClick={() => onChange(option.value)}
-          className={segmentClassName}
-        >
-          {option.label}
-        </Segment>
-      ))}
+    <div role="group" className={strip ? stripClass(className) : className} {...group}>
+      {strip ? <SelectionStrip>{segments}</SelectionStrip> : segments}
     </div>
   )
 }

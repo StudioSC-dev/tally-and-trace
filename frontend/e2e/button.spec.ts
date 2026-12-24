@@ -720,13 +720,15 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
         .map((e) => {
           const cs = getComputedStyle(e)
           const isSelection = (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) !== null
+          // In a strip the fill, edge and corners are the pill's.
+          const fill = getComputedStyle(e.querySelector('.seg-pill') ?? e)
           return {
             name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
-            look: isSelection ? [cs.backgroundColor, cs.color, cs.fontWeight, cs.boxShadow, cs.borderTopColor, cs.borderRadius].join(' | ') : '',
+            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, cs.borderTopColor, fill.borderRadius].join(' | ') : '',
             floored: e.matches('.button, .seg, .tap-target'),
           }
         }),

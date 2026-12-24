@@ -253,8 +253,8 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
 
 /** The shadows and the two colours the checks below need, as the browser computes them. */
 const LOOK = {
-  light: { panel: 'rgba(12, 19, 15, 0.14) 0px 1px 2px 0px', overlay: 'rgba(12, 19, 15, 0.28) 0px 12px 40px 0px', accent: 'rgb(34, 72, 58)', surface: 'rgb(250, 252, 249)', sunken: 'rgb(217, 225, 214)' },
-  dark: { panel: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', overlay: 'rgba(0, 0, 0, 0.6) 0px 12px 40px 0px', accent: 'rgb(147, 205, 169)', surface: 'rgb(26, 38, 31)', sunken: 'rgb(36, 51, 42)' },
+  light: { panel: 'rgba(12, 19, 15, 0.14) 0px 1px 2px 0px', overlay: 'rgba(12, 19, 15, 0.28) 0px 12px 40px 0px', accent: 'rgb(34, 72, 58)', surface: 'rgb(250, 252, 249)', sunken: 'rgb(217, 225, 214)', edge: 'rgb(116, 136, 112)' },
+  dark: { panel: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', overlay: 'rgba(0, 0, 0, 0.6) 0px 12px 40px 0px', accent: 'rgb(147, 205, 169)', surface: 'rgb(26, 38, 31)', sunken: 'rgb(36, 51, 42)', edge: 'rgb(92, 117, 99)' },
 } as const
 const SCHEMES = ['light', 'dark'] as const
 
@@ -322,7 +322,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
         const bar = box.height <= 12 && box.width > box.height
         if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
-      else if (is('.seg')) check('selection rule', el, got, all('0px'))
+      else if (is('.seg, .seg-pill')) check('selection rule', el, got, all('12px'))
       else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
       else if (is('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) check('panel', el, got, all('12px'))
       else if (is('.button')) check('button', el, got, all('12px'))
@@ -381,13 +381,13 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
       if (box.width === 0 || box.height === 0) return []
       const what = isPanel(el)
         ? isNested(el) ? 'nested' : 'panel'
-        : el.matches('.seg.is-selected, .switch.is-selected')
+        : el.matches('.seg-pill, .seg.is-selected:not(.seg-strip *)')
           ? 'selected'
-          : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
+          : el.matches('.switch.is-selected') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
       const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
       const drawn = shadow === 'none' || shadow === '' ? '' : shadow
-      return drawn || glow || ['panel', 'nested', 'selected'].includes(what) ? [{ what, shadow: `${drawn}${glow}` }] : []
+      return drawn || glow || ['panel', 'nested', 'selected', 'switch'].includes(what) ? [{ what, shadow: `${drawn}${glow}` }] : []
     })
   })
 
@@ -399,11 +399,11 @@ for (const p of [...PAGES, { name: 'household', url: '/household', title: 'House
     await openLook(page, p)
     for (const scheme of SCHEMES) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
-      const { panel, accent } = LOOK[scheme]
+      const { panel, edge } = LOOK[scheme]
       const found = await shadowsOf(page)
       expect(found.filter((f) => f.what === 'panel').length, 'the panels on the page background').toBeGreaterThanOrEqual(PANELS[p.name])
-      const wanted: Record<string, string> = { panel, nested: '', selected: `${accent} 0px -2px 0px 0px inset` }
-      // The rule moves under a choice at 100ms, and a theme change moves its colour the same way.
+      const wanted: Record<string, string> = { panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset` }
+      // A theme change moves the edge's colour at 100ms.
       await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
     }
   })
@@ -418,7 +418,7 @@ for (const scheme of SCHEMES) {
         return { shadow: s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ') }
       })
     const onlyOverlays = async (count: number): Promise<void> => {
-      const others = (await shadowsOf(page)).filter((f) => !['panel', 'nested', 'selected'].includes(f.what))
+      const others = (await shadowsOf(page)).filter((f) => !['panel', 'nested', 'selected', 'switch'].includes(f.what))
       expect(others.map((f) => f.shadow), 'the open overlays, and nothing else').toEqual(new Array<string>(count).fill(overlay))
     }
     await openLook(page, PAGES[1], scheme)
@@ -473,11 +473,11 @@ for (const scheme of SCHEMES) {
   })
 
   test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
-    const { accent, surface } = LOOK[scheme]
+    const { accent, edge, sunken } = LOOK[scheme]
     await openLook(page, PAGES[4], scheme)
     const tab = page.locator('main .seg.is-selected').filter({ hasText: 'Recurring' })
-    await expect(tab).toHaveCSS('box-shadow', `${accent} 0px -2px 0px 0px inset`)
-    await expect(tab).toHaveCSS('background-color', surface)
+    await expect(tab).toHaveCSS('box-shadow', `${edge} 0px 0px 0px 1px inset`)
+    await expect(tab).toHaveCSS('background-color', sunken)
     await expect(tab).toHaveCSS('font-weight', '600')
     const add = page.getByRole('button', { name: 'Add recurring entry' })
     // Reached with the keyboard, which is what shows the ring.

@@ -2184,7 +2184,8 @@ export function AllocationsPage() {
           </select>
         </label>
         <SegmentedControl
-          className="flex rounded bg-sunken p-1"
+          strip
+          className="flex p-1"
           aria-label={`Sort order for ${label}`}
           data-testid={`${key}-direction`}
           options={DIRECTION_OPTIONS}
@@ -2194,7 +2195,8 @@ export function AllocationsPage() {
         />
         {key !== 'shared' && (
           <SegmentedControl
-            className="flex rounded bg-sunken p-1"
+            strip
+            className="flex p-1"
             aria-label={`Status of ${label}`}
             data-testid={`${key}-status`}
             options={STATUS_OPTIONS}
