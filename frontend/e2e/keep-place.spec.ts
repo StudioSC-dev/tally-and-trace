@@ -1474,6 +1474,32 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await expectTop(page, 0)
   })
 
+  test('Edit of a new entry opens over the Dashboard, which stays where it was', async ({ page }) => {
+    await shortWindow(page)
+    await open(page, '/transactions')
+    await page.route('**/api/v1/transactions/', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback(),
+    )
+    await page.getByTestId('page-header').getByRole('button', { name: 'Add transaction', exact: true }).click()
+    const form = page.locator('.modal-backdrop form')
+    await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
+    await chooseAccount(form, 'account_id', 'BPI Payroll')
+    await form.getByPlaceholder('0.00').first().fill('250')
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await goTab(page, 'Home')
+    await scrollTo(page, 300)
+    await page.getByTestId('save-toast-edit').click()
+    await expect(form).toHaveCount(1)
+    await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Typed before the refusal')
+    expect(path(page)).toBe('/')
+    await page.getByRole('button', { name: 'Close transaction modal' }).click()
+    await expect(form).toHaveCount(0)
+    await settled(page)
+    expect(path(page)).toBe('/')
+    await expectTop(page, 300)
+  })
+
   test('View', async ({ page }) => {
     const row = await saveThenScrollTheDashboard(page, 200)
     await page.getByTestId('save-toast-view').click()

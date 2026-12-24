@@ -5,7 +5,7 @@ import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
-  /** The page that lists the saved row (View) and hosts the form (Edit, unless `editTarget` names another). */
+  /** The page that lists the saved row (View) and hosts the form (Edit, unless `editTarget` names another or it `isNewEntry`). */
   path: '/transactions'
   /** The page Edit reopens the draft on, read from the draft, when it is not `path`. */
   editTarget?: (draft: unknown) => OutboxEditTarget | null
@@ -39,6 +39,15 @@ export function draftOpenerAccountId(draft: unknown): number | null {
 /** The account page a queued change was made on (its draft's, or its own for a Post or delete), or null for Transactions. */
 export function entryOpenerAccountId(entry: OutboxEntry): number | null {
   return draftOpenerAccountId(entry.draft) ?? entry.openerAccountId ?? null
+}
+
+/**
+ * Whether Edit reopens this entry in the app's own form (STU-990): a new transaction, repeating entry or installment
+ * plan, which belong to no page. A change of a row reopens on the page it was made on. The one rule for it: the toast
+ * and every opener of the form follow it, so one form, and only one, answers each Edit.
+ */
+export function isNewEntry(entry: OutboxEntry): boolean {
+  return entry.targetId === undefined && (entry.form === 'transaction' || entry.form === INSTALLMENT_PLAN_FORM)
 }
 
 /** Tags a transaction save invalidates (as the mutations it replaces did). */
@@ -129,7 +138,7 @@ export function dueAction(
 /**
  * The outbox form of a card installment saved as a plan only (buy now, pay later, STU-805): one
  * `POST /budget-entries/` and no transaction, so its success offers no View or Undo of a
- * transaction row. Edit reopens Add Transaction with the draft.
+ * transaction row. Edit reopens Add transaction with the draft (`isNewEntry`).
  */
 export const INSTALLMENT_PLAN_FORM = 'installment-plan' as const
 
@@ -140,7 +149,7 @@ export const INSTALLMENT_PLAN_FORM = 'installment-plan' as const
 export const INSTALLMENT_PLAN_TAGS = ['BudgetEntry', 'Transaction', 'Allocation', 'Due']
 
 export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
-  // A transaction from either page: Edit reopens a draft saved on an account page there, and any other on Transactions.
+  // A change from either page: Edit reopens a draft saved on an account page there, and any other on Transactions.
   transaction: {
     path: '/transactions',
     editTarget: (draft) => {

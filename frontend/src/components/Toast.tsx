@@ -7,7 +7,7 @@ import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/sh
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
-import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId } from '../store/outboxForms'
+import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId, isNewEntry } from '../store/outboxForms'
 import type { OutboxEditTarget } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
 import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
@@ -306,7 +306,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         testId: 'save-toast-edit',
         onClick: () => {
           dispatch(outboxActions.editRequested(entry.clientId))
-          goToForm(handlers.path, handlers.editTarget?.(entry.draft) ?? null)
+          // A new entry's form opens over the page on screen (EntryForm.tsx).
+          if (!isNewEntry(entry)) goToForm(handlers.path, handlers.editTarget?.(entry.draft) ?? null)
         },
       })
     }

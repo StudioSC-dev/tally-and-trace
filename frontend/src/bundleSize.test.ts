@@ -8,6 +8,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const LIMIT = 995_940
 const ROOT = new URL('..', import.meta.url).pathname
 const HOME = 'src/pages/Home.tsx'
+/** The form for a new entry (STU-990), and what it is made of. */
+const ENTRY_FORM = 'src/components/transactions/NewEntryForm.tsx'
+const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModal.tsx', 'src/components/transactions/useTransactionDialogs.ts']
 /** Every page, as the manifest names it. */
 const PAGES = Object.keys(import.meta.glob('./pages/*.tsx')).map((path) => path.replace('./', 'src/'))
 
@@ -63,5 +66,14 @@ describe('what Home loads (STU-985)', () => {
     for (const page of PAGES) expect(manifest[page]?.isDynamicEntry, `${page} is loaded on demand`).toBe(true)
     const inside = filesFor('index.html', HOME).flatMap((file) => chunks.get(file)!.moduleIds)
     expect(inside.filter((id) => id.includes('/src/pages/')).map((id) => id.slice(ROOT.length))).toEqual([HOME])
+  })
+  it('Home does not load the entry form', () => {
+    const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
+    // The names are right: the form's own file brings all of them.
+    expect(modulesOf(ENTRY_FORM)).toEqual(expect.arrayContaining(FORM_PARTS))
+    expect(modulesOf('index.html', HOME).filter((id) => FORM_PARTS.includes(id))).toEqual([])
+    // It is a file of its own that the frame and the pages ask for, and never bring along.
+    expect(manifest[ENTRY_FORM].isDynamicEntry).toBe(true)
+    expect(modulesOf('index.html', ...PAGES)).not.toContain(ENTRY_FORM)
   })
 })
