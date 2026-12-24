@@ -35,8 +35,9 @@ durations, sizes and components. The iPhone app follows the same ten.
 - An animation never hides or delays anything, and never blocks typing, tapping or scrolling.
 - Rubber banding is only for pieces the app draws itself. The page's own scrolling stays with the browser, and the
   iPhone app uses the system's scrolling.
-- **1 to 5 are animations.** Each is drawn as a live example and approved by the owner before it is built. None of
-  the five is approved yet, so `docs/design-system.md` "Motion" is still the full list of what may move.
+- **1 to 5 are animations.** The owner saw each as a live example and approved all five on 25 December 2026, at the
+  slower pace. `docs/design-system.md` "Motion" has their final times and is the full list of what may move. Each is
+  built by the first page that needs it.
 - **6 to 10 are rules.** They need no drawing. Every screen is checked against them.
 
 ## The five rules, as checks
@@ -44,7 +45,7 @@ durations, sizes and components. The iPhone app follows the same ten.
 | # | Rule | Check |
 |---|---|---|
 | 6 | A dialog or sheet dims what is behind it. A menu, picker list or tooltip doesn't: it is quick, and what it belongs to must stay readable | Every pop-up built on `Dialog` or a sheet has the scrim |
-| 7 | Nothing moves that isn't in the approved list. Search, typing, filters, sorting, paging and opening the entry form are instant | A list of what may animate, and for how long. Anything else that moves fails |
+| 7 | Nothing moves that isn't in the approved list. Search, typing, filters, sorting, paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up: it takes the focus, typing and presses from the start | A list of what may animate, and for how long. Anything else that moves fails |
 | 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too, and a form's main button is within reach without scrolling back up. Add goes in the bar on every page with the new navigation | Each page on the shared list, and each dialog and menu it opens |
 | 9 | About three choices in a menu. Four or five are allowed. More than five needs a reason written here | Counts each menu's items against the list below |
 | 10 | Within 400 ms of an action, the result or a sign of work is on screen. A button that is saving says so and can't be pressed twice | Each action with its reply held back |
@@ -62,12 +63,12 @@ the approved drawing, which waits for the owner's pick.
 | # | Already complies | To change |
 |---|---|---|
 | 1 | Saved entries show a message, and the row says "Saving…" | No button confirms success with a pulse |
-| 2 | An account opens out of its row, but as a plain box, not the row itself | Budget cards and accounts, if approved |
-| 3 | | Icons swap at once: theme, pin and other two-state icons |
-| 4 | | No sheet or list can be dragged yet |
-| 5 | Loading outlines are still, and content replaces them at once | Forecast's line and rows opened in place, if approved |
+| 2 | An account opens out of its row, but as a plain box, not the row itself | An account's name and balance staying on screen, with one account's new page. Budget cards, with Plans. More bills, with Home's |
+| 3 | "Show password" and "Hide password" on sign-up turn into each other | "Pin to Home" swaps at once, until one account's new page |
+| 4 | | No sheet or list can be dragged yet. Goals come with Plans, and sheets with their own step |
+| 5 | Loading outlines are still, and content replaces them at once | Forecast's line, the first time it shows, and more bills on Home |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
-| 7 | Search, filters, menus, dialogs and the entry form are instant. Panels never move on hover | Changing tab, the sliding choice and opening an account are used often and move: the owner picks each beside an instant version |
+| 7 | Search, filters, menus, dialogs and changing tab are instant. The entry form's move and the sliding choice hold nothing up. Panels never move on hover, and Settings has a switch that turns every move off | Opening an account still moves as a plain box, until its new page |
 | 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links | On a phone Add is at the top of the page, and not on every page. Some standalone links are under 44 px on touch: an account card's "Transactions", "Your household" and "Manage household sharing" on Accounts, "Pin a main account in Settings" on Forecast, "Manage recurring entries", Home's closing-balance account names, a card's "Review or Mark paid them in Installments" and a wishlist item's "Link" |
 | 9 | Row actions, the user menu and most strips have three or fewer | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
 | 10 | Transactions, payments, sign-in and filters answer at once. A slow page change says "Opening…", search says "Updating..." at the first key, and most saves, shares and changes say they are working | "Pause allocation", "Resume allocation" and a wishlist item's "Mark as purchased" show no sign and can be pressed twice, and so do the tour's "Skip" and "Get started". "Archive" and "Unarchive" on a finished installment, "Turn off" auto-post, "Switch to manual", "Turn on autopay" and "Mark as not posted" only grey out. The "Account active" switch in an account's actions shows nothing until the reply |

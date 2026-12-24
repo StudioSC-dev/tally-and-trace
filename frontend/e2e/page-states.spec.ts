@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
+import { MOTION } from '../src/utils/motion'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
@@ -258,7 +259,32 @@ test('the documents hold the rules', () => {
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
   for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Manage recurring entries', 'Review or Mark paid them in Installments', 'Link'])
     expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  expect(principles).toContain('approved all five on 25 December 2026')
+  expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
+  expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
+  expect(row(7)).toContain('The entry form\'s move and the sliding choice hold nothing up')
   const design = documentAt('design-system.md')
+  // The table of times says what the code has.
+  const times = design.split('\n## Motion\n')[1].split('\n## ')[0]
+  const easing = { standard: MOTION.fill.easing, spring: MOTION.pull.easing, 'in and out': MOTION.form.easing }
+  for (const [name, move] of [
+    ['The fill sliding to the new choice', MOTION.fill],
+    ['The entry form opening or closing', MOTION.form],
+    ['The dim behind the entry form', MOTION.formDim],
+    ['One icon turning into another', MOTION.icon],
+    ['A card opening or closing in place', MOTION.card],
+    ['A pull past the end springing back', MOTION.pull],
+    ['The other rows moving aside', MOTION.aside],
+    ['A sheet opening', MOTION.sheetOpen],
+    ['A sheet closing', MOTION.sheetClose],
+    ['Content wiped in', MOTION.wipe],
+    ['An account opening into its page', MOTION.account],
+  ] as const) {
+    const [, , time, ease] = times.split('\n').find((line) => line.trim().startsWith(`| ${name}`))?.split('|').map((cell) => cell.trim()) ?? []
+    expect([time, easing[ease as keyof typeof easing]], name).toEqual([`${move.ms}ms`, move.easing])
+  }
+  expect(times).toContain('**The Animations setting,** a switch on Settings, turns every move off on this device')
+  expect(times).toContain('Changing tab is instant')
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
