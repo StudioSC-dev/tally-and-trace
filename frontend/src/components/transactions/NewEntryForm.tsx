@@ -7,7 +7,7 @@ import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useToday } from '../../hooks/useToday'
 import type { EntryFormRequest } from '../EntryForm'
-import { topDialog } from '../openDialogs'
+import { focusOpenDialog, topDialog } from '../openDialogs'
 import { TransactionFormModal } from './TransactionFormModal'
 import { useTransactionDialogs } from './useTransactionDialogs'
 import type { TransactionDialogsOptions } from './useTransactionDialogs'
@@ -56,6 +56,8 @@ export function NewEntryForm({ request, onOpened, onFailed }: NewEntryFormProps)
     recentCategories,
     newEntries: true,
     formShown: ready,
+    // Opened from a toast that is gone since, over a dialog of the page: that one has the focus again.
+    onClose: focusOpenDialog,
   })
   const leave = useLatestRef(dialogs.closeForm)
 
