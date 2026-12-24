@@ -23,4 +23,18 @@ describe('Button', () => {
   it('is disabled when the caller says so', () => {
     expect(attributesOf(renderToStaticMarkup(<Button variant="primary" type="submit" disabled>Save</Button>))).toMatchObject({ type: 'submit', disabled: '' })
   })
+
+  it('keeps the pending attributes when the caller passes none, and stays enabled', () => {
+    const got = attributesOf(renderToStaticMarkup(<Button variant="primary" type="submit" pending>Save</Button>))
+    // No longer a submit, so a press sends nothing.
+    expect(got).toMatchObject({ type: 'button', 'aria-disabled': 'true', 'data-pending': 'true' })
+    expect(got).not.toHaveProperty('disabled')
+  })
+
+  it('reads the words it is given while pending, over its own', () => {
+    const html = renderToStaticMarkup(<Button variant="primary" pending pendingLabel="Sharing...">Share</Button>)
+    expect(html).toContain('invisible contents">Share</span>')
+    expect(html).toContain('>Sharing...</span>')
+    expect(renderToStaticMarkup(<Button variant="primary" pending>Save</Button>)).toContain('>Saving…</span>')
+  })
 })
