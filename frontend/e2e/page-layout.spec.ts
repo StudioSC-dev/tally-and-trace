@@ -23,14 +23,14 @@ const DOC = fs.readFileSync(path.join(FRONTEND, '..', 'docs', 'design-system.md'
 
 /** The eight routes the ticket names. `/household` and `/wishlist` redirect; each case checks the page it lands on. */
 const ROUTES = [
-  { name: 'dashboard', path: '/', title: 'Dashboard', lands: '/' },
-  { name: 'transactions', path: '/transactions', title: 'Transactions', lands: '/transactions' },
-  { name: 'allocations', path: '/allocations', title: 'Allocations', lands: '/allocations' },
+  { name: 'dashboard', path: '/', title: 'Home', lands: '/' },
+  { name: 'transactions', path: '/transactions', title: 'Activity', lands: '/transactions' },
+  { name: 'allocations', path: '/allocations', title: 'Plans', lands: '/allocations' },
   { name: 'accounts', path: '/accounts', title: 'Accounts', lands: '/accounts' },
   { name: 'settings', path: '/settings', title: 'Settings', lands: '/settings' },
-  { name: 'forecast', path: '/forecast', title: 'Cash-flow timeline', lands: '/forecast' },
+  { name: 'forecast', path: '/forecast', title: 'Forecast', lands: '/forecast' },
   { name: 'household', path: '/household', title: 'Your household', lands: '/accounts/household' },
-  { name: 'wishlist', path: '/wishlist', title: 'Allocations', lands: '/allocations' },
+  { name: 'wishlist', path: '/wishlist', title: 'Plans', lands: '/allocations' },
 ] as const
 type PageCase = (typeof ROUTES)[number]
 
@@ -709,7 +709,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
 })
 
 test('allocation header actions preserve create flows: leaving Wishlist closes the form', async ({ page }) => {
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, POPULATED_WISHLIST)
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, POPULATED_WISHLIST)
   const overlay = page.locator('.modal-backdrop')
   await page.getByTestId('page-actions').getByRole('button', { name: 'Add wishlist item', exact: true }).click()
   await expect(overlay).toHaveCount(1)
@@ -730,7 +730,7 @@ test('allocation header actions preserve create flows: a late save does not touc
   // The first save is held; its form is cancelled and a new one opened and filled before the reply comes.
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => { release = resolve })
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, POPULATED_WISHLIST)
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, POPULATED_WISHLIST)
   await page.route('**/api/v1/wishlist/', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     await held
@@ -754,7 +754,7 @@ test('allocation header actions preserve create flows: a late save does not touc
 
 test('allocation header actions preserve create flows: an empty wishlist', async ({ page }) => {
   const refusal = { body: { detail: 'That card cannot take this installment.' }, status: 422 }
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, [
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, [
     sequenceRoute<unknown>('POST', '/wishlist/', [refusal, refusal, refusal, refusal]),
   ])
   const header = page.getByTestId('page-actions')

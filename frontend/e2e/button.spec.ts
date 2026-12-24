@@ -400,14 +400,14 @@ const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
 const BUDGET = household.allocations.find((a) => a.allocation_type === 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Dashboard'), migrated: ['Edit'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: ['Edit'] },
   {
     key: 'transactions',
     dialog: false,
     // STU-687: the Due card opens collapsed, so it is expanded to show its row actions; the list's controls are the
     // view switch with Spending breakdown, then one toolbar row ending in Filters.
     open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Transactions')
+      const api = await openPage(p, '/transactions', 'Activity')
       await expandDue(p)
       return api
     },
@@ -429,7 +429,7 @@ const PAGES: Surface[] = [
     key: 'allocations-recurring',
     dialog: false,
     open: async (p) => {
-      const api = await openPage(p, '/allocations', 'Allocations')
+      const api = await openPage(p, '/allocations', 'Plans')
       await expect(p.getByRole('button', { name: 'Recurring', exact: true })).toHaveAttribute('aria-pressed', 'true')
       return api
     },
@@ -459,7 +459,7 @@ const PAGES: Surface[] = [
     key: 'allocations-wishlist',
     dialog: false,
     open: async (p) => {
-      const api = await openPage(p, '/allocations?tab=wishlist', 'Allocations')
+      const api = await openPage(p, '/allocations?tab=wishlist', 'Plans')
       await expect(p.getByText(householdWishlist[0].name, { exact: true })).toBeVisible()
       await settle(p)
       return api
@@ -474,7 +474,7 @@ const STATES: Surface[] = [
     key: 'quick-balances-editor',
     dialog: false,
     open: async (p) => {
-      const api = await openPage(p, '/', 'Dashboard')
+      const api = await openPage(p, '/', 'Home')
       await p.getByTestId('quick-balances-edit').click()
       await expect(p.getByTestId('quick-balances-save')).toBeVisible()
       await settle(p)
@@ -486,7 +486,7 @@ const STATES: Surface[] = [
     key: 'quick-balances-editor-pinned',
     dialog: false,
     open: async (p) => {
-      const api = await openPage(p, '/', 'Dashboard', [], PINNED)
+      const api = await openPage(p, '/', 'Home', [], PINNED)
       await p.getByTestId('quick-balances-edit').click()
       await expect(p.getByTestId('quick-balances-reset')).toBeVisible()
       await settle(p)
@@ -501,7 +501,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-create',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction'),
     migrated: ['Add transaction', 'Save and add another', 'Cancel'],
     fill: { 'Add transaction': fillTransaction, 'Save and add another': fillTransaction },
     saved: { 'Add transaction': SAVED_TRANSACTION, 'Save and add another': SAVED_TRANSACTION },
@@ -527,14 +527,14 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-actions',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
     migrated: ['Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   {
     key: 'transaction-delete-confirm',
     dialog: true,
     open: async (p) => {
-      const api = await openDialog(p, '/transactions', 'Transactions', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions')
+      const api = await openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions')
       await dialogOf(p).getByRole('button', { name: 'Delete transaction' }).click()
       await expect(p.getByRole('alertdialog')).toBeVisible()
       await settle(p)
@@ -545,31 +545,31 @@ const DIALOGS: Surface[] = [
   {
     key: 'spending-breakdown',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i),
     migrated: ['Close'],
   },
   {
     key: 'due-mark-paid',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
+    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
     migrated: ['Close', 'Mark paid', 'Cancel'],
   },
   {
     key: 'due-pay',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
+    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
     migrated: ['Close', 'Pay', 'Cancel'],
   },
   {
     key: 'due-change-date',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
+    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
     migrated: ['Close', 'Save'],
   },
   {
     key: 'recurring-create',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations', 'Allocations', (q) => q.getByRole('button', { name: 'Add recurring entry', exact: true }), 'Add recurring entry'),
+    open: (p) => openDialog(p, '/allocations', 'Plans', (q) => q.getByRole('button', { name: 'Add recurring entry', exact: true }), 'Add recurring entry'),
     migrated: ['Save recurring entry', 'Cancel'],
     fill: { 'Save recurring entry': fillRecurring },
     saved: { 'Save recurring entry': SAVED_ENTRY },
@@ -577,7 +577,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'recurring-charged',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations', 'Allocations', (q) => q.getByTestId('entry-charged-button').first(), /./),
+    open: (p) => openDialog(p, '/allocations', 'Plans', (q) => q.getByTestId('entry-charged-button').first(), /./),
     migrated: ['Close', 'Charged', 'Posted', 'Cancel'],
   },
   {
@@ -626,7 +626,7 @@ const DIALOGS: Surface[] = [
     key: 'installment-review',
     dialog: true,
     open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Transactions', [], withInstallmentReview(household))
+      const api = await openPage(p, '/transactions', 'Activity', [], withInstallmentReview(household))
       await expandDue(p)
       await p.getByRole('tab', { name: /^Installments/ }).click()
       await p.getByTestId('due-review').first().click()
@@ -671,7 +671,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'wishlist-item',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Allocations', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
+    open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Plans', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
     migrated: ['Add', 'Cancel'],
     fill: { Add: fillWishlist },
     saved: { Add: SAVED_WISH },
@@ -679,7 +679,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'allocation-create',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Allocations', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
     migrated: ['Create budget envelope', 'Cancel'],
     fill: { 'Create budget envelope': fillAllocation },
     saved: { 'Create budget envelope': SAVED_ALLOCATION },
@@ -687,13 +687,13 @@ const DIALOGS: Surface[] = [
   {
     key: 'allocation-actions',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Allocations', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
     migrated: ['View period history', 'Pause allocation', 'Edit allocation', 'Delete allocation'],
   },
   {
     key: 'payable-detail',
     dialog: true,
-    open: (p) => openDialog(p, '/', 'Dashboard', (q) => q.getByTestId('payable-open').first(), /./),
+    open: (p) => openDialog(p, '/', 'Home', (q) => q.getByTestId('payable-open').first(), /./),
     migrated: ['Close'],
   },
 ]
@@ -958,14 +958,14 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
   {
     variant: 'primary',
     open: async (p) => {
-      await openPage(p, '/transactions', 'Transactions')
+      await openPage(p, '/transactions', 'Activity')
       return p.getByRole('button', { name: 'Add transaction', exact: true }).first()
     },
   },
   {
     variant: 'secondary',
     open: async (p) => {
-      await openPage(p, '/transactions', 'Transactions')
+      await openPage(p, '/transactions', 'Activity')
       await expandDue(p)
       return p.getByTestId('due-mark-paid').first()
     },
@@ -1072,7 +1072,7 @@ test.describe('AC3: row actions are secondary', () => {
 
   test('row actions are secondary: Due card Hide, Mark paid and Change date', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     // STU-687: the Due card opens collapsed; its row actions show once it is expanded.
     await expandDue(page)
     for (const id of ['due-section-toggle', 'due-mark-paid', 'row-change-date']) {
@@ -1265,14 +1265,14 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
 
   /** The pages with a strip that the surfaces above do not show, and the open form for a loan's payment. */
   const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
-    { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Cash-flow timeline') },
+    { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Forecast') },
     { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
-    { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Allocations') },
+    { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Plans') },
     {
       key: 'transactions-due-open',
       dialog: false,
       open: async (p) => {
-        const api = await openPage(p, '/transactions', 'Transactions')
+        const api = await openPage(p, '/transactions', 'Activity')
         await expandDue(p)
         await settle(p)
         return api
@@ -1338,7 +1338,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         doc: { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth },
       }
     })
-    // It fits beside "Allocations" on both projects, so it sits on the title's row: its centre y lies within the h1.
+    // It fits beside "Plans" on both projects, so it sits on the title's row: its centre y lies within the h1.
     expect(m.centreY, `Add recurring entry's centre y (${m.centreY}) is at or below the title's top (${m.title.top})`).toBeGreaterThanOrEqual(m.title.top)
     expect(m.centreY, `Add recurring entry's centre y (${m.centreY}) is at or above the title's bottom (${m.title.bottom})`).toBeLessThanOrEqual(m.title.bottom)
     expect(m.left, `Add recurring entry starts inside the page content (left ${m.left}, content left ${m.contentLeft})`).toBeGreaterThanOrEqual(m.contentLeft)
@@ -1390,7 +1390,7 @@ test.describe('AC7: source has one button path', () => {
     expect(scan(/\.btn-[\w-]+/, [CSS_FILE]), '.btn-* rules in index.css').toEqual([])
     const variantFiles = [...new Set(scan(/\bbutton-(primary|secondary|quiet|danger)\b/).map((h) => h.split(':')[0]))].sort()
     expect(variantFiles, 'the variant classes are set only in Button.tsx and defined only in index.css').toEqual([CSS_FILE, BUTTON_FILE].sort())
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     await shot(page, 'one-path')
   })
 })
@@ -1428,7 +1428,7 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: Button', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     // React Aria marks every element it draws with `data-rac`.
     const buttons = page.locator('button[data-variant]')
     expect(await buttons.count(), 'Buttons on Transactions').toBeGreaterThan(3)
@@ -1449,7 +1449,7 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: Segment and Swatch', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/forecast', 'Cash-flow timeline')
+    await openPage(page, '/forecast', 'Forecast')
     await drawnByLibrary(page.getByRole('group', { name: 'Days ahead' }).locator('button.seg[aria-pressed]'), 'segments', 3)
     await surface('settings-tag').open(page)
     const form = dialogOf(page)
@@ -1471,7 +1471,7 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: Menu', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/', 'Dashboard')
+    await openPage(page, '/', 'Home')
     await page.locator('nav.spine button[aria-haspopup]').click()
     await drawnByLibrary(page.getByRole('menu'), 'the user menu', 1)
     await drawnByLibrary(page.getByRole('menuitem'), 'its items', 2)
@@ -1482,7 +1482,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
     await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     await expandDue(page)
     await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
     await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)
@@ -1495,7 +1495,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     await expect(remove).toHaveAttribute('title', 'The Household tag cannot be deleted')
     await expect(remove).toBeDisabled()
     // The first savings goal cannot move up: its button says so with aria-disabled and still takes focus.
-    await openPage(page, '/allocations?tab=savings', 'Allocations')
+    await openPage(page, '/allocations?tab=savings', 'Plans')
     const up = page.getByTestId('ranked-goal-up').first()
     await expect(up).toHaveAttribute('aria-disabled', 'true')
     await expect(up).toHaveJSProperty('disabled', false)
@@ -1555,7 +1555,7 @@ test.describe('AC8: button preserves native interaction semantics', () => {
 
   test('button preserves native interaction semantics: an enabled Button runs its handler once', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     // STU-687: one Filters button whose aria-expanded says whether the filters are open.
     const toggle = page.getByRole('button', { name: 'Filters', exact: true })
     await expect(toggle).toHaveAttribute('data-variant', 'secondary')
@@ -1569,7 +1569,7 @@ test.describe('AC8: button preserves native interaction semantics', () => {
 
   test('button preserves native interaction semantics: a disabled Button runs neither its handler nor a submit', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    const api = await openPage(page, '/transactions', 'Transactions')
+    const api = await openPage(page, '/transactions', 'Activity')
     // An app-disabled Button: the month cannot move past this one.
     const next = page.getByRole('button', { name: 'View next month' })
     await expect(next).toHaveAttribute('data-variant', 'secondary')

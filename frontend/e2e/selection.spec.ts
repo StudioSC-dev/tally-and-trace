@@ -144,7 +144,7 @@ async function openPage(page: Page, route: string, heading: Name, data: Househol
 }
 
 async function openFilters(page: Page, data: HouseholdData = household): Promise<ApiMock> {
-  const api = await openPage(page, '/transactions', 'Transactions', data)
+  const api = await openPage(page, '/transactions', 'Activity', data)
   // STU-687: one Filters button opens the filter disclosure.
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Entered by' })).toBeVisible()
@@ -154,7 +154,7 @@ async function openFilters(page: Page, data: HouseholdData = household): Promise
 const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
 
 async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
-  const api = await openPage(page, '/transactions', 'Transactions', data, householdCreateRoutes(data))
+  const api = await openPage(page, '/transactions', 'Activity', data, householdCreateRoutes(data))
   await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
@@ -190,7 +190,7 @@ const changeOf = (page: Page, field: string): Locator => dialogOf(page).locator(
 const lineOf = (page: Page, field: string): Locator => dialogOf(page).locator(`[data-field="${field}"] [data-picker-value]`)
 
 async function openAllocations(page: Page): Promise<ApiMock> {
-  return openPage(page, '/allocations', 'Allocations', household, householdCreateRoutes(household))
+  return openPage(page, '/allocations', 'Plans', household, householdCreateRoutes(household))
 }
 
 async function openRecurringDialog(page: Page): Promise<ApiMock> {
@@ -295,7 +295,7 @@ const duePager = (slug: string, tab: string, range: string, firstOnPage2: string
   what: `Due card ${tab} pager's current page (Pager.tsx, aria-current)`,
   kind: 'current',
   open: async (page) => {
-    const api = await openPage(page, '/transactions', 'Transactions', withLongDueLists(household))
+    const api = await openPage(page, '/transactions', 'Activity', withLongDueLists(household))
     await expandDue(page)
     await page.getByTestId(`due-tab-${slug}`).click()
     await expect(visiblePager(page)).toBeVisible()
@@ -326,7 +326,7 @@ const INVENTORY: Group[] = [
     route: '/transactions',
     what: 'List view: To date / Scheduled (SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/transactions', 'Transactions'),
+    open: (page) => openPage(page, '/transactions', 'Activity'),
     group: (page) => page.getByRole('group', { name: 'List view' }),
     selected: 'To date',
     other: 'Scheduled',
@@ -442,7 +442,7 @@ const INVENTORY: Group[] = [
     kind: 'tab',
     // STU-687: the Due card opens collapsed; its tabs show once it is expanded.
     open: async (page) => {
-      const api = await openPage(page, '/transactions', 'Transactions')
+      const api = await openPage(page, '/transactions', 'Activity')
       await expandDue(page)
       return api
     },
@@ -467,7 +467,7 @@ const INVENTORY: Group[] = [
     what: "Due card Upcoming pager's current page (Pager.tsx, aria-current)",
     kind: 'current',
     open: async (page) => {
-      const api = await openPage(page, '/transactions', 'Transactions')
+      const api = await openPage(page, '/transactions', 'Activity')
       await expandDue(page)
       await page.getByTestId('due-tab-upcoming').click()
       await expect(visiblePager(page)).toBeVisible()
@@ -706,7 +706,7 @@ const INVENTORY: Group[] = [
     route: '/',
     what: 'Dashboard: Period for actual totals, week / month / year (SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/', 'Dashboard'),
+    open: (page) => openPage(page, '/', 'Home'),
     group: (page) => page.getByRole('group', { name: 'Period for actual totals' }),
     selected: 'month',
     other: 'week',
@@ -725,7 +725,7 @@ const INVENTORY: Group[] = [
     route: '/',
     what: 'Dashboard: Currency (CurrencyControl, SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/', 'Dashboard', withDollars(household)),
+    open: (page) => openPage(page, '/', 'Home', withDollars(household)),
     group: (page) => page.getByRole('group', { name: 'Currency' }),
     selected: 'PHP',
     other: 'USD',
@@ -744,7 +744,7 @@ const INVENTORY: Group[] = [
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
-      const api = await openPage(page, '/transactions', 'Transactions', withDollars(household))
+      const api = await openPage(page, '/transactions', 'Activity', withDollars(household))
       await page.getByRole('button', { name: /Spending breakdown/ }).click()
       await expect(page.getByRole('dialog').getByRole('group', { name: 'Currency' })).toBeVisible()
       return api
@@ -992,7 +992,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Accounts, Main / All cash accounts (SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline', withMainAccount(household)),
+    open: (page) => openPage(page, '/forecast', 'Forecast', withMainAccount(household)),
     group: (page) => page.getByRole('group', { name: 'Accounts' }),
     selected: /^Main:/,
     other: 'All cash accounts',
@@ -1009,7 +1009,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Days ahead, 30 / 60 / 90 days (SegmentedControl; had no aria-pressed)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline'),
+    open: (page) => openPage(page, '/forecast', 'Forecast'),
     group: (page) => page.getByRole('group', { name: 'Days ahead' }),
     selected: '60 days',
     other: '30 days',
@@ -1026,7 +1026,7 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Currency (CurrencyControl, SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Cash-flow timeline', withDollarTimeline(household)),
+    open: (page) => openPage(page, '/forecast', 'Forecast', withDollarTimeline(household)),
     group: (page) => page.getByRole('group', { name: 'Currency' }),
     selected: 'PHP',
     other: 'USD',
@@ -1486,7 +1486,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   for (const { theme, primary, ink } of themes) {
     test(`selected never looks like the primary: transactions To date vs Add transaction (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
-      await openPage(page, '/transactions', 'Transactions')
+      await openPage(page, '/transactions', 'Activity')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await settle(page)
       const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
@@ -1624,7 +1624,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   }
 
   test('a press on a choice the slide is crossing picks that choice', async ({ page }) => {
-    await openPage(page, '/forecast', 'Cash-flow timeline')
+    await openPage(page, '/forecast', 'Forecast')
     const days = (n: number): Locator => page.getByRole('group', { name: 'Days ahead' }).getByRole('button', { name: `${n} days`, exact: true })
     await days(30).click()
     await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
@@ -1664,7 +1664,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   })
 
   test('due tabs keep their keyboard behaviour', async ({ page }) => {
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     await expandDue(page)
     const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('due-tab-due') }).getByRole('tab')
     await expect(tabs).toHaveCount(5)
@@ -1687,7 +1687,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   })
 
   test('selection is a component, not a selector shim', async ({ page }) => {
-    await openPage(page, '/transactions', 'Transactions')
+    await openPage(page, '/transactions', 'Activity')
     const selectors = await page.evaluate(() => {
       const out: string[] = []
       const walk = (list: CSSRuleList) => {

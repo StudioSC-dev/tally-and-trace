@@ -256,7 +256,7 @@ test.describe('Tag summary', () => {
 
     // From Transactions: no link until a tag is picked, and the summary ignores the page's date range and account filter.
     await page.goto('/transactions')
-    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
     await openTransactionFilters(page)
     await expect(page.getByTestId('tag-filter')).toBeVisible()
     await expect(viewSummary(page)).toHaveCount(0)

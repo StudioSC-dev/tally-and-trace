@@ -28,9 +28,9 @@ const MIN_TARGET = 44
 const PHONE_WIDTH = 390
 
 const PAGES = [
-  { key: 'dashboard', path: '/', title: 'Dashboard' },
-  { key: 'transactions', path: '/transactions', title: 'Transactions' },
-  { key: 'allocations', path: '/allocations', title: 'Allocations' },
+  { key: 'dashboard', path: '/', title: 'Home' },
+  { key: 'transactions', path: '/transactions', title: 'Activity' },
+  { key: 'allocations', path: '/allocations', title: 'Plans' },
 ] as const
 type PageKey = (typeof PAGES)[number]['key']
 type PageCase = (typeof PAGES)[number]
@@ -179,11 +179,11 @@ const BASE_COMMIT = 'bf2f991'
 const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])[]> = {
   dashboard: [
     ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
+    ['a "Home"', 115, 38],
     ['a "Forecast"', 103, 38],
     ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
+    ['a "Activity"', 128, 38],
+    ['a "Plans"', 119, 38],
     ['button "Toggle theme"', 36, 36],
     ['button "MS Mara Santos"', 164, 48],
     ['select#tag-filter', 113, 40],
@@ -204,11 +204,11 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
   ],
   transactions: [
     ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
+    ['a "Home"', 115, 38],
     ['a "Forecast"', 103, 38],
     ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
+    ['a "Activity"', 128, 38],
+    ['a "Plans"', 119, 38],
     ['button "Toggle theme"', 36, 36],
     ['button "MS Mara Santos"', 164, 48],
     // 136 (was 138 at bf2f991): STU-710's sentence-case text is narrower, not a sizing change.
@@ -261,11 +261,11 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
   ],
   allocations: [
     ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
+    ['a "Home"', 115, 38],
     ['a "Forecast"', 103, 38],
     ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
+    ['a "Activity"', 128, 38],
+    ['a "Plans"', 119, 38],
     ['button "Toggle theme"', 36, 36],
     ['button "MS Mara Santos"', 164, 48],
     ['button "Add recurring entry"', 160, 38],
@@ -459,7 +459,7 @@ async function openDueTab(page: Page, tab: DueTab): Promise<void> {
   await mockHousehold(page, data)
   await addRoutes(page, [...householdViewRoutes(data), ...wishlistRoutes(data), ...dueRowRoutes(data)])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await page.getByTestId(`due-tab-${tab}`).click()

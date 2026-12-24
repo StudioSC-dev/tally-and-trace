@@ -133,7 +133,7 @@ async function probe(page: Page, className: string): Promise<Locator> {
 async function openDashboard(page: Page, data: HouseholdData = household): Promise<void> {
   await mockHousehold(page, data)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await page.waitForLoadState('networkidle')
 }
 
@@ -253,7 +253,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
 
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background is paper').toBe(rgb(LIGHT.paper))
     expect.soft(await style(await probe(page, 'stat-card'), 'background-color'), '.stat-card background is surface').toBe(rgb(LIGHT.surface))
-    const h1 = page.getByRole('heading', { level: 1, name: 'Dashboard' })
+    const h1 = page.getByRole('heading', { level: 1, name: 'Home' })
     expect.soft(await style(h1, 'color'), 'dashboard h1 is ink').toBe(rgb(LIGHT.ink))
     for (const status of ['ok', 'warn', 'danger'] as const) {
       const text = page.locator(`.text-${status}:visible`).first()
@@ -289,7 +289,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       expect.soft(await token(page, name), `--${name} is ${hex}`).toBe(channels(hex))
     }
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background').toBe('rgb(17, 25, 21)')
-    expect.soft(await style(page.getByRole('heading', { level: 1, name: 'Dashboard' }), 'color'), 'h1 colour').toBe('rgb(229, 238, 231)')
+    expect.soft(await style(page.getByRole('heading', { level: 1, name: 'Home' }), 'color'), 'h1 colour').toBe('rgb(229, 238, 231)')
     await shot(page, 'dark-dashboard')
 
     // The toggle stored the choice, so the next page opens dark too.
@@ -559,9 +559,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
   })
 
   const pages = [
-    { name: 'dashboard', path: '/', heading: 'Dashboard' },
-    { name: 'transactions', path: '/transactions', heading: 'Transactions' },
-    { name: 'allocations', path: '/allocations', heading: 'Allocations' },
+    { name: 'dashboard', path: '/', heading: 'Home' },
+    { name: 'transactions', path: '/transactions', heading: 'Activity' },
+    { name: 'allocations', path: '/allocations', heading: 'Plans' },
   ]
   const variants: [string, HouseholdData][] = [
     ['household', household],
@@ -640,7 +640,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
   async function dashboardFor(page: Page, data: HouseholdData): Promise<void> {
     await mockHousehold(page, data)
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await page.waitForLoadState('networkidle')
   }
 

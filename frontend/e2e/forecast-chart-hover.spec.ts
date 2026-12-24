@@ -92,7 +92,7 @@ const EMPTY = withEvents(household, [])
 async function openForecast(page: Page, data: HouseholdData = DATA): Promise<void> {
   await mockHousehold(page, data)
   await page.goto('/forecast')
-  await expect(page.getByRole('heading', { level: 1, name: 'Cash-flow timeline' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: READY_MS })
   await expect(page.getByTestId('chart-box')).toBeVisible({ timeout: READY_MS })
 }
 
@@ -168,7 +168,7 @@ test('hover one item shows name amount and balance', async ({ page }) => {
   expect(await tipItem(items.first())).toEqual({ name: row.name, amount: row.amount, balance: row.balance })
   await expect(page.getByTestId('chart-guide')).toHaveCount(1)
   await shot(page, 'hover-one-item', { fullPage: false })
-  await page.getByRole('heading', { level: 1, name: 'Cash-flow timeline' }).hover()
+  await page.getByRole('heading', { level: 1, name: 'Forecast' }).hover()
   await expect(tooltip(page)).toHaveCount(0)
   await expect(page.getByTestId('chart-guide')).toHaveCount(0)
 })

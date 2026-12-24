@@ -492,7 +492,7 @@ const SURFACES: Surface[] = [
 const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -539,7 +539,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   // STU-687: the Due card opens collapsed behind its Show toggle (Hide once open, on the filters-shown surface), Spending
   // breakdown sits beside the view switch and Filters ends the one toolbar row; an empty household has no Due card.
   'transactions': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -617,7 +617,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, filters shown': {
-    headings: ['Transactions', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
+    headings: ['Activity', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -747,7 +747,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, scheduled view': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -785,7 +785,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, recurring': {
-    headings: ['Allocations', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
+    headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -858,7 +858,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, budgets': {
-    headings: ['Allocations', 'Budget envelopes'],
+    headings: ['Plans', 'Budget envelopes'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
     phone: {
@@ -867,7 +867,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, savings': {
     // STU-803: the tab's intro is its one heading; the ranked list has none of its own.
-    headings: ['Allocations', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings & investment targets'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
     phone: {
@@ -875,7 +875,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, wishlist': {
-    headings: ['Allocations', 'Wishlist'],
+    headings: ['Plans', 'Wishlist'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -1015,7 +1015,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'forecast': {
-    headings: ['Cash-flow timeline', 'Scheduled items'],
+    headings: ['Forecast', 'Scheduled items'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', '30 days', '60 days', '90 days'],
     phone: {
@@ -1066,7 +1066,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'dashboard, empty': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1084,7 +1084,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, empty': {
-    headings: ['Transactions', 'No transactions found'],
+    headings: ['Activity', 'No transactions found'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -1117,7 +1117,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, recurring, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Recurring entries'],
+    headings: ['Plans', 'Recurring entries'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
     phone: {
@@ -1126,7 +1126,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, budgets, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Budget envelopes'],
+    headings: ['Plans', 'Budget envelopes'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
     phone: {
@@ -1135,7 +1135,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, savings, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings & investment targets'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
     phone: {
@@ -1153,7 +1153,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'dashboard, loading': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1172,7 +1172,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   // STU-970: the header and controls stay while the list loads.
   'transactions, loading': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
     phone: {
@@ -1189,7 +1189,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   // STU-970: only the section whose request failed says so, and the rest of the page shows.
   'dashboard, error': {
-    headings: ['Dashboard', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
+    headings: ['Home', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
     titles: [],
     buttons: ['Toggle theme', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     phone: {
@@ -1197,7 +1197,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, error': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
       'Toggle theme',
@@ -1234,7 +1234,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'dashboard, quick balances editor': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1331,8 +1331,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Go to login'],
   },
   'onboarding, step 1': {
-    headings: ['Welcome to your dashboard'],
-    titles: ['Welcome to your dashboard'],
+    headings: ['Welcome to Home'],
+    titles: ['Welcome to Home'],
     buttons: ['Skip', 'Previous', 'Next'],
   },
   'onboarding, step 2': {
@@ -1444,7 +1444,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
   },
   'add transaction, refused save': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
       'Toggle theme',

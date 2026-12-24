@@ -308,7 +308,7 @@ export function Dashboard() {
   return (
     <div className="page">
       {/* The title, then its filters grouped on the right; on a phone the filters take the next row. */}
-      <PageHeader title="Dashboard" stackOnPhone>
+      <PageHeader title="Home" stackOnPhone>
         <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-0 flex-1 sm:flex-none" compact />
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-1.5 py-1.5 text-sm sm:px-4" compactOnPhone />
         <SegmentedControl

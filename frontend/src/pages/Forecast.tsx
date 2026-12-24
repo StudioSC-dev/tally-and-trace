@@ -128,7 +128,7 @@ export function ForecastPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Cash-flow timeline">
+      <PageHeader title="Forecast">
         <TagFilter value={selectedTag} onChange={setSelectedTag} />
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl

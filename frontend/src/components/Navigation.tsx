@@ -7,6 +7,7 @@ import type { RootState } from '../store'
 import { getCurrencyLogoSymbol } from '../utils/currency'
 import { Icon } from './Icon'
 import { Menu, MenuAction, MenuLink } from './Menu'
+import { NAV_TABS } from './navTabs'
 import { lastChoices } from '../store/places'
 
 export function Navigation() {
@@ -61,26 +62,12 @@ export function Navigation() {
               </Link>
             </div>
             <div className="hidden sm:ml-6 sm:flex sm:space-x-0.5 min-w-0 overflow-x-auto">
-              <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} data-onboarding="nav-home" activeOptions={{ exact: true, includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="home" />
-                Dashboard
-              </Link>
-              <Link to="/forecast" search={() => lastChoices('/forecast')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="forecast" />
-                Forecast
-              </Link>
-              <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-accounts" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="accounts" />
-                Accounts
-              </Link>
-              <Link to="/transactions" search={() => lastChoices('/transactions')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-transactions" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="transactions" />
-                Transactions
-              </Link>
-              <Link to="/allocations" search={() => lastChoices('/allocations')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-allocations" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="allocations" />
-                Allocations
-              </Link>
+              {NAV_TABS.map(({ to, label, icon, onboarding }) => (
+                <Link key={to} to={to} search={() => lastChoices(to)} state={{ fromTab: true }} data-onboarding={onboarding} activeOptions={{ exact: to === '/', includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
+                  <Icon name={icon} />
+                  {label}
+                </Link>
+              ))}
             </div>
           </div>
 

@@ -15,7 +15,7 @@ import { expandDue } from './support/transactions'
 const READY_MS = 15_000
 
 /** The four phone tab labels at the PR base (BottomNav.tsx): exact text, in order. */
-const TAB_LABELS = ['Dashboard', 'Accounts', 'Transactions', 'Allocations']
+const TAB_LABELS = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
 /** The bar's height at the PR base (`h-16`). */
 const BAR_HEIGHT = 64
 
@@ -61,21 +61,21 @@ const rows = (page: Page): Locator => page.locator('article[data-transaction-id]
 
 test('tab labels have room', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
-  await open(page, '/', page.getByRole('heading', { level: 1, name: 'Dashboard' }))
+  await open(page, '/', page.getByRole('heading', { level: 1, name: 'Home' }))
   const labels = page.locator('nav.safe-area-bottom span.label')
-  await expect(labels).toHaveCount(4)
-  expect((await labels.allInnerTexts()).map((t) => t.trim()), 'the labels keep their text and order from the PR base').toEqual(TAB_LABELS)
+  await expect(labels).toHaveCount(TAB_LABELS.length)
+  expect((await labels.allInnerTexts()).map((t) => t.trim()), 'the names of the pages, in order').toEqual(TAB_LABELS)
   const boxes = []
-  for (let i = 0; i < 4; i += 1) boxes.push(await boxOf(labels.nth(i)))
+  for (let i = 0; i < TAB_LABELS.length; i += 1) boxes.push(await boxOf(labels.nth(i)))
   testInfo.annotations.push({ type: 'boxes', description: JSON.stringify(boxes.map((b) => [Math.round(b.x), Math.round(b.width)])) })
-  for (let i = 1; i < 4; i += 1) {
+  for (let i = 1; i < TAB_LABELS.length; i += 1) {
     const gap = boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)
     expect(gap, `labels ${TAB_LABELS[i - 1]} and ${TAB_LABELS[i]} are at least 8px apart`).toBeGreaterThanOrEqual(8)
   }
   expect(boxes[0].x, 'the first label is at least 8px from the left edge').toBeGreaterThanOrEqual(8)
-  expect(390 - (boxes[3].x + boxes[3].width), 'the last label is at least 8px from the right edge').toBeGreaterThanOrEqual(8)
+  expect(390 - (boxes[4].x + boxes[4].width), 'the last label is at least 8px from the right edge').toBeGreaterThanOrEqual(8)
   const lines = await labels.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))))
-  expect(lines, 'each label is one line').toEqual([1, 1, 1, 1])
+  expect(lines, 'each label is one line').toEqual([1, 1, 1, 1, 1])
   const bar = await boxOf(page.locator('nav.safe-area-bottom > div'))
   expect(Math.abs(bar.height - BAR_HEIGHT), 'the bar height is unchanged from the base').toBeLessThanOrEqual(2)
   await viewportShot(page, 'tab-labels')
@@ -261,13 +261,13 @@ const SCHEMES = ['light', 'dark'] as const
 const lookData = withUnpostedRide(household)
 const cardId = household.accounts.find((a) => a.account_type === 'credit')?.id ?? 0
 const PAGES: { name: string; url: string; title: string | RegExp; act?: (page: Page) => Promise<unknown> }[] = [
-  { name: 'home', url: '/', title: 'Dashboard' },
+  { name: 'home', url: '/', title: 'Home' },
   { name: 'accounts', url: '/accounts', title: 'Accounts' },
   { name: 'one account', url: `/accounts/${cardId}`, title: /HSBC Red/ },
-  { name: 'transactions', url: '/transactions', title: 'Transactions', act: expandDue },
-  { name: 'allocations', url: '/allocations', title: 'Allocations' },
-  { name: 'budgets', url: '/allocations?tab=budgets', title: 'Allocations' },
-  { name: 'forecast', url: '/forecast', title: 'Cash-flow timeline' },
+  { name: 'transactions', url: '/transactions', title: 'Activity', act: expandDue },
+  { name: 'allocations', url: '/allocations', title: 'Plans' },
+  { name: 'budgets', url: '/allocations?tab=budgets', title: 'Plans' },
+  { name: 'forecast', url: '/forecast', title: 'Forecast' },
   { name: 'settings', url: '/settings', title: 'Settings' },
 ]
 

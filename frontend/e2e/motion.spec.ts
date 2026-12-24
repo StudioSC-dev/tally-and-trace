@@ -242,8 +242,8 @@ async function openFromRow(page: Page): Promise<Rect> {
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('tabs slide by order', async ({ page }, info) => {
-  const order = info.project.name === 'phone' ? ['Dashboard', 'Accounts', 'Transactions', 'Allocations'] : ['Dashboard', 'Forecast', 'Accounts', 'Transactions', 'Allocations']
+test('tabs slide by order', async ({ page }) => {
+  const order = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
   await open(page, '/')
   // On a slow device too, the page must not be drawn once at rest before it moves.
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -256,7 +256,7 @@ test('tabs slide by order', async ({ page }, info) => {
     await expectSlide(page, 'left')
   }
   // Not only neighbours.
-  await navTab(page, 'Allocations').click()
+  await navTab(page, 'Plans').click()
   await expectSlide(page, 'right')
   await navTab(page, 'Accounts').click()
   await expectSlide(page, 'left')
@@ -272,18 +272,18 @@ test('links, back and forward slide too', async ({ page }) => {
   await expectSlide(page, 'right')
 
   // A page is back in its place before it moves, and stays there.
-  await navTab(page, 'Transactions').click()
-  await expectSlide(page, 'right', 0)
+  await navTab(page, 'Activity').click()
+  await expectSlide(page, 'left', 0)
   await settled(page)
   await scrollTo(page, 150)
-  await navTab(page, 'Allocations').click()
+  await navTab(page, 'Plans').click()
   await expectSlide(page, 'right', 0)
   await page.goBack()
   await expectSlide(page, 'left', 150)
   expect(await scrollY(page)).toBe(150)
-  await navTab(page, 'Dashboard').click()
+  await navTab(page, 'Home').click()
   await expectSlide(page, 'left')
-  await navTab(page, 'Transactions').click()
+  await navTab(page, 'Activity').click()
   await expectSlide(page, 'right', 150)
   expect(await scrollY(page)).toBe(150)
 })
@@ -390,7 +390,7 @@ test('direct link just appears', async ({ page }) => {
   await expectNoMove(page, ACCOUNT_PATH)
   await page.goBack()
   await expectNoMove(page, '/accounts')
-  await navTab(page, 'Transactions').click()
+  await navTab(page, 'Activity').click()
   await expectSlide(page, 'right')
   await go(page, ACCOUNT_PATH)
   await expectNoMove(page, ACCOUNT_PATH)
@@ -418,9 +418,9 @@ test('from a scrolled list it grows from where the row was', async ({ page }) =>
 test('reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, '/')
-  await navTab(page, 'Transactions').click()
+  await navTab(page, 'Activity').click()
   await expectNoMove(page, '/transactions')
-  await expect(heading(page)).toHaveText('Transactions')
+  await expect(heading(page)).toHaveText('Activity')
   await navTab(page, 'Accounts').click()
   await expectNoMove(page, '/accounts')
   await expect(heading(page)).toHaveText('Accounts')
@@ -476,7 +476,7 @@ test('fast taps settle', async ({ page }) => {
     )
   for (const gap of [0, 40, 90]) {
     await tap(['/accounts', '/transactions', '/', '/allocations', '/transactions'], gap)
-    await expect(heading(page)).toHaveText('Transactions')
+    await expect(heading(page)).toHaveText('Activity')
     expect(new URL(page.url()).pathname).toBe('/transactions')
     await expectSettled(page)
   }
@@ -487,14 +487,14 @@ test('fast taps settle', async ({ page }) => {
   await navTab(page, 'Accounts').click()
   await settled(page)
   expect(await cutShort(page, ACCOUNT_PATH, '/transactions')).toEqual({ ran: true, boxes: 0 })
-  await expect(heading(page)).toHaveText('Transactions')
+  await expect(heading(page)).toHaveText('Activity')
   await expectSettled(page)
   await navTab(page, 'Accounts').click()
   await openFromRow(page)
   await settled(page)
   await expectSettled(page)
   expect(await cutShort(page, '/accounts', '/')).toEqual({ ran: true, boxes: 0 })
-  await expect(heading(page)).toHaveText('Dashboard')
+  await expect(heading(page)).toHaveText('Home')
   await expectSettled(page)
 })
 
@@ -524,7 +524,7 @@ test('dialog after a move', async ({ page }) => {
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 
   // Opened while the page is still moving: the move gives way before the dialog is drawn.
-  await navTab(page, 'Dashboard').click()
+  await navTab(page, 'Home').click()
   await settled(page)
   await expectSettled(page)
   const drawn = await page.evaluate(async () => {
@@ -542,22 +542,22 @@ test('dialog after a move', async ({ page }) => {
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('focus follows', async ({ page }, info) => {
+test('focus follows', async ({ page }) => {
   await open(page, '/')
   await expect(heading(page), 'a load leaves focus alone').not.toBeFocused()
-  const tabs = ['Accounts', 'Transactions', 'Allocations', 'Dashboard', ...(info.project.name === 'phone' ? [] : ['Forecast'])]
+  const tabs = ['Accounts', 'Activity', 'Plans', 'Home', 'Forecast']
   for (const name of tabs) {
     await navTab(page, name).click()
-    await expect(heading(page)).toHaveText(name === 'Forecast' ? 'Cash-flow timeline' : name)
+    await expect(heading(page)).toHaveText(name)
     await expect(heading(page)).toBeFocused()
     expect(await heading(page).evaluate((el) => getComputedStyle(el).outlineColor), 'a heading shows no ring').toBe('rgba(0, 0, 0, 0)')
   }
 
   // Focus does not scroll a page away from its place.
-  await navTab(page, 'Transactions').click()
+  await navTab(page, 'Activity').click()
   await settled(page)
   await scrollTo(page, 300)
-  await navTab(page, 'Allocations').click()
+  await navTab(page, 'Plans').click()
   await settled(page)
   await page.goBack()
   await expect(heading(page)).toBeFocused()
@@ -620,7 +620,7 @@ test('focus waits for the account, unless the reader acts first', async ({ page 
   const cases: { id: number; acts?: () => Promise<void>; focused: Locator | null }[] = [
     { id: 11, focused: heading(page) },
     { id: 12, acts: () => page.keyboard.press('Shift'), focused: null },
-    { id: 14, acts: () => navTab(page, 'Transactions').focus(), focused: navTab(page, 'Transactions') },
+    { id: 14, acts: () => navTab(page, 'Activity').focus(), focused: navTab(page, 'Activity') },
   ]
   for (const { id, acts, focused } of cases) {
     let answer = (): void => undefined

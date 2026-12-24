@@ -22,12 +22,13 @@ const TOKENS = {
   dark: { spine: 'rgb(31, 59, 45)', onSpine: 'rgb(232, 239, 232)', surface: 'rgb(26, 38, 31)', ink: 'rgb(229, 238, 231)', body: 'rgb(196, 209, 199)', muted: 'rgb(155, 174, 160)', line: 'rgb(46, 64, 54)' },
 } as const
 
-/** The four destinations both navs carry, the tour marker their links share, and the page's title. */
+/** The five pages both bars carry, in order, the tour marker a link of both bars shares, and the page's title. */
 const DESTINATIONS = [
-  { path: '/', marker: 'nav-home', title: 'Dashboard' },
+  { path: '/', marker: 'nav-home', title: 'Home' },
   { path: '/accounts', marker: 'nav-accounts', title: 'Accounts' },
-  { path: '/transactions', marker: 'nav-transactions', title: 'Transactions' },
-  { path: '/allocations', marker: 'nav-allocations', title: 'Allocations' },
+  { path: '/transactions', marker: 'nav-transactions', title: 'Activity' },
+  { path: '/allocations', marker: 'nav-allocations', title: 'Plans' },
+  { path: '/forecast', marker: undefined, title: 'Forecast' },
 ] as const
 
 /**
@@ -144,15 +145,15 @@ for (const d of DESTINATIONS) {
     expect(rules.filter((r) => r.rule !== 'none none').map((r) => `${r.name}: ${r.rule}`), 'inactive links have no rule').toEqual([])
     // The wordmark links home too, so the router marks it current on the dashboard; it is not a page link.
     expect(rules.filter((r) => r.current === 'page' && !r.name.endsWith('Tally & Trace')).map((r) => r.name), 'no other page link is current').toEqual([])
-    await viewportShot(page, `active-${d.marker}`)
-    // Hovering an inactive link draws no rule either (Forecast is never one of the four destinations).
-    const forecast = bar.getByRole('link', { name: 'Forecast', exact: true })
-    await forecast.hover()
+    await viewportShot(page, `active-${d.title.toLowerCase()}`)
+    // Hovering an inactive link draws no rule either.
+    const inactive = bar.getByRole('link', { name: d.title === 'Forecast' ? 'Plans' : 'Forecast', exact: true })
+    await inactive.hover()
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)))
-    expect(await forecast.evaluate((e) => e.matches(':hover')), 'the pointer is on the Forecast link').toBe(true)
-    expect(await ruleOf(forecast), 'a hovered inactive link has no bottom rule').toBe('none')
-    expect(await css(forecast, 'box-shadow'), 'a hovered inactive link has no shadow rule').toBe('none')
-    await viewportShot(page, `active-${d.marker}-hover`)
+    expect(await inactive.evaluate((e) => e.matches(':hover')), 'the pointer is on it').toBe(true)
+    expect(await ruleOf(inactive), 'a hovered inactive link has no bottom rule').toBe('none')
+    expect(await css(inactive, 'box-shadow'), 'a hovered inactive link has no shadow rule').toBe('none')
+    await viewportShot(page, `active-${d.title.toLowerCase()}-hover`)
   })
 }
 
@@ -192,7 +193,7 @@ for (const d of DESTINATIONS) {
     await open(page, d.path)
     const desktop = testInfo.project.name === 'desktop'
     // The top bar's page links show on desktop; the tab bar shows on a phone.
-    const link = (desktop ? topBar(page) : tabBar(page)).locator(`a[data-onboarding="${d.marker}"]`)
+    const link = (desktop ? topBar(page) : tabBar(page)).getByRole('link', { name: d.title, exact: true })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', d.path)
     const label = ((await link.textContent()) ?? '').trim()
@@ -201,7 +202,7 @@ for (const d of DESTINATIONS) {
     const title = ((await h1.textContent()) ?? '').trim()
     expect(title, `the ${d.path} page title`).toBe(d.title)
     expect(label, `the ${desktop ? 'top bar' : 'tab bar'} label for ${d.path} is the page title`).toBe(title)
-    await viewportShot(page, `label-${d.marker}`)
+    await viewportShot(page, `label-${d.title.toLowerCase()}`)
   })
 }
 

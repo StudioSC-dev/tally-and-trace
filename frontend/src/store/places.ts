@@ -12,7 +12,7 @@ const SETTLE_MS = 10_000
 /** What counts as the reader acting. */
 export const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 /** The pages a navigation tab leads to, in the bar's order: pages slide by it (STU-972). */
-export const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
+export const TAB_PAGES: readonly string[] = ['/', '/accounts', '/transactions', '/allocations', '/forecast']
 
 declare module '@tanstack/react-router' {
   interface HistoryState {

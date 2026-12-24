@@ -135,11 +135,11 @@ async function openWorld(page: Page, path: string, seed: Seed = {}): Promise<Wor
 
 // ─── Locators ───────────────────────────────────────────────────────────────────────────────────
 
-const navLink = (page: Page, name: 'Accounts' | 'Transactions' | 'Allocations'): Locator =>
+const navLink = (page: Page, name: 'Accounts' | 'Activity' | 'Plans'): Locator =>
   page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
 const goTransactions = async (page: Page): Promise<void> => {
-  await navLink(page, 'Transactions').click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await navLink(page, 'Activity').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
 }
 const goSettings = async (page: Page): Promise<void> => {
   await page.locator('nav.spine').getByRole('button', { name: /MS/ }).click()
@@ -171,7 +171,7 @@ const openAddTransaction = async (page: Page): Promise<Locator> => {
 const closeForm = (form: Locator): Promise<void> => form.getByRole('button', { name: 'Cancel', exact: true }).click()
 /** Transactions with its rows listed and its Filters panel open, so the tag filter is mounted and subscribed. */
 const transactionsReady = async (page: Page): Promise<void> => {
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
   const toggle = page.getByRole('button', { name: 'Filters', exact: true })
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
@@ -395,8 +395,8 @@ test.describe('Archived tags on records', () => {
     await closeForm(accountForm)
 
     // Recurring entry: the same on its edit form.
-    await navLink(page, 'Allocations').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: READY_MS })
+    await navLink(page, 'Plans').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
     await page.goto('/allocations?tab=recurring')
     const entryRow = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Taiwan fund', { exact: true }) })
     await entryRow.click({ position: { x: 8, y: 8 } })
@@ -536,8 +536,8 @@ test.describe('Archived tags on records', () => {
     await closeForm(accountForm)
 
     // Recurring entry form: the same.
-    await navLink(page, 'Allocations').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: READY_MS })
+    await navLink(page, 'Plans').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
     await page.goto('/allocations?tab=recurring')
     await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
     const entryForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })

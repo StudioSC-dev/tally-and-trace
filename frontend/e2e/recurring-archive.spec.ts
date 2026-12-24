@@ -128,7 +128,7 @@ async function open(page: Page, entries: BudgetEntry[]): Promise<Fake> {
     },
   )
   await page.goto('/allocations?tab=recurring')
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
   return fake
 }

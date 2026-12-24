@@ -161,7 +161,7 @@ async function fail(page: Page, path: string, status: number): Promise<{ mend: (
   return { mend: () => (failing = false) }
 }
 
-const TITLES: Record<string, string> = { '/': 'Dashboard', '/forecast': 'Cash-flow timeline', '/allocations': 'Allocations' }
+const TITLES: Record<string, string> = { '/': 'Home', '/forecast': 'Forecast', '/allocations': 'Plans' }
 
 /**
  * Moves within the app, as a link does: no reload. A page's code is its own file (STU-985), so the page being left

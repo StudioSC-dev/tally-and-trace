@@ -33,7 +33,7 @@ async function open(page: Page, route: string, heading: string, extra: ApiRoute[
 const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
 
 async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
-  const api = await open(page, '/transactions', 'Transactions')
+  const api = await open(page, '/transactions', 'Activity')
   await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
   const form = page.locator('.modal-backdrop form')
   await expect(form).toBeVisible()
@@ -86,7 +86,7 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
 
     /** Forecast with a day's card open, and the ranges it asks for from then on. */
     async function openCard(page: Page): Promise<{ tip: Locator; days: Locator; asked: string[] }> {
-      await open(page, '/forecast', 'Cash-flow timeline')
+      await open(page, '/forecast', 'Forecast')
       const target = page.getByTestId('chart-target').first()
       await expect(target).toBeVisible()
       await target.hover()
@@ -143,7 +143,7 @@ async function openMenuByKey(page: Page, key: 'Enter' | 'Space' | 'ArrowDown'): 
 }
 
 test('user menu', async ({ page }) => {
-  await open(page, '/', 'Dashboard')
+  await open(page, '/', 'Home')
   for (const key of ['Enter', 'Space', 'ArrowDown'] as const) {
     await openMenuByKey(page, key)
     await page.keyboard.press('Escape')
@@ -211,13 +211,13 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
 })
 
 test('user menu closes when the page changes', async ({ page }) => {
-  await open(page, '/transactions', 'Transactions')
+  await open(page, '/transactions', 'Activity')
   await page.locator('nav.spine').locator('a[href="/"]').first().click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await openMenuByKey(page, 'Enter')
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(page.locator('[inert]')).toHaveCount(0)
   // The page can be focused and scrolled.
@@ -233,7 +233,7 @@ test('user menu closes when the page changes', async ({ page }) => {
 })
 
 test('user menu closes when only the query changes', async ({ page }) => {
-  await open(page, '/transactions', 'Transactions')
+  await open(page, '/transactions', 'Activity')
   await expandDue(page)
   await page.getByRole('tab', { name: /^Upcoming/ }).click()
   await page.getByTestId('see-scheduled-link').click()
@@ -285,7 +285,7 @@ test('Household tabs', async ({ page }) => {
 })
 
 test('due tabs', async ({ page }) => {
-  await open(page, '/transactions', 'Transactions')
+  await open(page, '/transactions', 'Activity')
   await expandDue(page)
   const list = page.getByTestId('due-tabs')
   const tabs = list.getByRole('tab')
@@ -313,7 +313,7 @@ test('due tabs', async ({ page }) => {
 // ─── AC2: segments and switches ─────────────────────────────────────────────────────────────────
 
 test('segments and switches: Space and Enter choose a segment', async ({ page }) => {
-  await open(page, '/forecast', 'Cash-flow timeline')
+  await open(page, '/forecast', 'Forecast')
   const group = page.getByRole('group', { name: 'Days ahead' })
   const days = (n: number): Locator => group.getByRole('button', { name: `${n} days`, exact: true })
   await expect(days(60)).toHaveAttribute('aria-pressed', 'true')
@@ -380,7 +380,7 @@ test('segments and switches: Space turns the account status and Enter leaves it'
 })
 
 test('segments and switches: Space turns carry over and Enter leaves it', async ({ page }) => {
-  const api = await open(page, '/allocations?tab=budgets', 'Allocations')
+  const api = await open(page, '/allocations?tab=budgets', 'Plans')
   await page.getByRole('button', { name: 'Add budget', exact: true }).click()
   const form = page.locator('.modal-backdrop form')
   const control = form.getByRole('switch', { name: 'Carry over to next period' })
@@ -824,9 +824,9 @@ test.describe('leaving frees the page', () => {
 
   /** Opens Card payment on a page scrolled down a little, from another page, and returns where the page was. */
   async function openScrolled(page: Page): Promise<number> {
-    await openPage(page, '/', 'Dashboard')
-    await page.locator('nav').getByRole('link', { name: 'Transactions', exact: true }).filter({ visible: true }).first().click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+    await openPage(page, '/', 'Home')
+    await page.locator('nav').getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
     await page.waitForLoadState('networkidle')
     await expandDue(page)
     await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }))
@@ -875,7 +875,7 @@ test.describe('leaving frees the page', () => {
   test('leaving frees the page: browser Back', async ({ page }) => {
     await openScrolled(page)
     await page.goBack()
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: READY_MS })
     await pageWorks(page)
   })
 
@@ -994,7 +994,7 @@ test('toast over a dialog: one that was there before it opened', async ({ page }
 
 test('question blocks toast actions', async ({ page }) => {
   const d = dialogCase('question')
-  await openPage(page, '/transactions', 'Transactions')
+  await openPage(page, '/transactions', 'Activity')
   const { refuse } = await withWaitingSave(page)
   await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
   const question = await openCase(page, d)
@@ -1016,7 +1016,7 @@ test('question blocks toast actions', async ({ page }) => {
 
 test('Edit on a refused save reopens the draft', async ({ page }) => {
   const d = dialogCase('question')
-  await openPage(page, '/transactions', 'Transactions')
+  await openPage(page, '/transactions', 'Activity')
   const { refuse, form } = await withWaitingSave(page)
   refuse()
   // A question was asked and answered in between.

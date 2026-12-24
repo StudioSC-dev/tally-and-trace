@@ -854,7 +854,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   // credit figure shown later comes from a refetch, not from the first read.
   await page.goto(`/accounts/${CARD_ID}`)
   await expect(page.getByTestId('credit-available')).toHaveText('Available ₱100,000.00')
-  await page.getByRole('link', { name: 'Transactions', exact: true }).filter({ visible: true }).first().click()
+  await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
   await expect(page).toHaveURL(/\/transactions$/)
   await expandDue(page)
   await page.getByTestId('due-tab-installments').click()

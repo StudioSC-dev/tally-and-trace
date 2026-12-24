@@ -40,7 +40,7 @@ const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').fil
 
 async function expectDashboard(page: Page): Promise<void> {
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toHaveCount(0)
 }
 
 test('dashboard edit link returns on close', async ({ page }) => {
