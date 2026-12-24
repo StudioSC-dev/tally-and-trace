@@ -499,6 +499,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // STU-989 AC11: a pop-up moved to the shared dialog keeps where its controls are and what it sends. Both were recorded
 // at 2ade730c, before any had moved: `DIALOG_RECORD=1`, one worker, with this file and its support files copied there.
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
+// STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */

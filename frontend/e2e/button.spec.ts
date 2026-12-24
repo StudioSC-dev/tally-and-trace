@@ -18,6 +18,7 @@
 //
 // STU-1003 re-recorded only the boxes it moves on purpose: the close buttons and colour swatches at 44px on a touch screen,
 // the controls those push along, and Transactions' controls below its "Updating..." line, which moved to the card's top.
+// STU-990 did so for the entry form on a phone, where Mark as posted is 44px tall: what is below it moves by 24px.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
