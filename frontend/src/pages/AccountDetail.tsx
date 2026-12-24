@@ -161,6 +161,9 @@ export function AccountDetailPage() {
       void refetchAccount()
     },
     onClose: onDialogsClosed,
+    onReplaced: () => {
+      openedRow.current = null
+    },
     // Saved under the Transactions page's own form, so a later save of the row from either page supersedes a failed
     // one; the draft names this account, so a refusal's Edit comes back here.
     openerAccountId: id ?? undefined,

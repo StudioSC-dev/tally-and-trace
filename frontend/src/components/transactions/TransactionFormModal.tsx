@@ -35,7 +35,7 @@ function FieldErrorText({ field, message }: { field: TransactionField; message: 
 }
 
 /**
- * The Add/Edit transaction form `dialogs` has open (`handleEdit` for a row, `setIsCreateModalOpen(true)` for Add).
+ * The Add/Edit transaction form `dialogs` has open (`handleEdit` for a row, `openNew` for Add).
  * Its save is queued in the save outbox and the form closes, or clears for the next entry. Renders nothing while it
  * is closed.
  */
@@ -43,7 +43,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
   const { user } = useAuth()
   const titleId = useId()
   const {
-    setIsCreateModalOpen,
+    closeForm: close,
     editingTransaction,
     postedTouched,
     setPostedTouched,
@@ -106,7 +106,6 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
     applyAutofill,
     handleTypeChange,
     setPostedState,
-    resetForm,
     handleInvalidCapture,
     handleSubmit,
     handleBudgetEntrySelect,
@@ -114,10 +113,6 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
     recentCategories,
   } = dialogs
   if (!dialogs.isCreateModalOpen) return null
-  const close = () => {
-    setIsCreateModalOpen(false)
-    resetForm()
-  }
   return (
     <Dialog onClose={close} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">

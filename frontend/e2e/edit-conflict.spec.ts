@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, RecordPermissions, Transaction } from '@tally-trace/shared'
+import { chooseAccount } from './support/accountSelect'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -750,6 +751,44 @@ test('load the latest stays on the account page', async ({ page }) => {
   await expect(toast(page)).toHaveCount(0)
   expect(new URL(page.url()).pathname).toBe(`/accounts/${PAYROLL}`)
   await expect(page.getByTestId('account-transactions')).toContainText('Groceries and rice')
+})
+
+test('load the latest gives way to a new entry reopened since', async ({ page }) => {
+  await makeStale(page, 'edit')
+  await page.route('**/api/v1/transactions/', (route) =>
+    route.request().method() === 'POST' ? json(route, 422, { detail: 'Made-up refusal' }) : route.fallback(),
+  )
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const form = page.locator('.modal-backdrop form')
+  const text = form.getByPlaceholder('Add notes about this transaction')
+  await text.fill('Lunch')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await form.getByPlaceholder('0.00').first().fill('250')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await expect(failedToast(page)).toHaveCount(2)
+  // From Home, with Activity's code still to come.
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const code = /\/assets\/Transactions-[^/]+\.js$/
+  await page.route(code, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/')
+  const latest = failedToast(page).getByRole('button', { name: 'Load the latest', exact: true })
+  await latest.click({ timeout: 15_000 })
+  await expect(page).toHaveURL(/\/transactions$/)
+  await failedToast(page).getByTestId('save-toast-edit').click()
+  await text.fill('Lunch with Lia')
+  release()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+  await expect(text).toHaveValue('Lunch with Lia')
+  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await latest.click()
+  await expect(editForm(page)).toHaveCount(1)
 })
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────

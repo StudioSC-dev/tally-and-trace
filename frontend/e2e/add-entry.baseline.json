@@ -1,0 +1,310 @@
+{
+  "an expense": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 13,
+        "amount": 420.5,
+        "currency": "PHP",
+        "description": "Lunch with Lia",
+        "transaction_type": "debit",
+        "transaction_date": "2026-03-12T00:00:00.000Z",
+        "posting_date": "2026-03-12T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 0,
+        "transfer_from_account_id": null,
+        "transfer_to_account_id": null,
+        "category_id": 23,
+        "tag_ids": [],
+        "projected_amount": 420.5,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 13,
+        "amount": 420.5,
+        "currency": "PHP",
+        "description": "Lunch with Lia",
+        "transaction_type": "debit",
+        "transaction_date": "2026-03-12T00:00:00.000Z",
+        "posting_date": "2026-03-12T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 0,
+        "transfer_from_account_id": null,
+        "transfer_to_account_id": null,
+        "category_id": 23,
+        "tag_ids": [],
+        "projected_amount": 420.5,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"d980c97c-ef24-432d-b808-174184b49819\",\"kind\":\"create\",\"form\":\"transaction\",\"draft\":{\"formData\":{\"account_id\":13,\"category_id\":23,\"amount\":420.5,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"description\":\"Lunch with Lia\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12\",\"posting_date\":\"2026-03-12\",\"is_posted\":true,\"tag_ids\":[]},\"repeatOn\":false,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":false,\"total\":\"\",\"months\":\"\",\"deferred\":false,\"firstCharge\":null,\"basis\":null},\"editing\":null,\"postedTouched\":false,\"postingDateTouched\":false},\"label\":\"Saving ₱420.50 to GCash…\",\"description\":\"Lunch with Lia\",\"request\":{\"method\":\"POST\",\"url\":\"transactions/\",\"body\":{\"account_id\":13,\"amount\":420.5,\"currency\":\"PHP\",\"description\":\"Lunch with Lia\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"category_id\":23,\"tag_ids\":[],\"projected_amount\":420.5,\"projected_currency\":\"PHP\",\"exchange_rate\":1}},\"idempotencyKey\":\"d980c97c-ef24-432d-b808-174184b49819\",\"tags\":[\"Transaction\",\"Balance\",\"Allocation\",\"Due\"],\"display\":{\"date\":\"2026-03-12\",\"description\":\"Lunch with Lia\",\"amount\":\"₱420.50\",\"account\":\"GCash\",\"transactionType\":\"debit\"},\"viewable\":true,\"undoable\":true,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  },
+  "an income": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 11,
+        "amount": 1500,
+        "currency": "PHP",
+        "description": "Sold the old desk",
+        "transaction_type": "credit",
+        "transaction_date": "2026-03-10T00:00:00.000Z",
+        "posting_date": "2026-03-10T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 0,
+        "transfer_from_account_id": null,
+        "transfer_to_account_id": null,
+        "tag_ids": [],
+        "projected_amount": 1500,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 11,
+        "amount": 1500,
+        "currency": "PHP",
+        "description": "Sold the old desk",
+        "transaction_type": "credit",
+        "transaction_date": "2026-03-10T00:00:00.000Z",
+        "posting_date": "2026-03-10T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 0,
+        "transfer_from_account_id": null,
+        "transfer_to_account_id": null,
+        "tag_ids": [],
+        "projected_amount": 1500,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"e9c54458-6a6f-4744-8d8f-9486ad397ece\",\"kind\":\"create\",\"form\":\"transaction\",\"draft\":{\"formData\":{\"account_id\":11,\"amount\":1500,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"description\":\"Sold the old desk\",\"transaction_type\":\"credit\",\"transaction_date\":\"2026-03-10\",\"posting_date\":\"2026-03-10\",\"is_posted\":true,\"tag_ids\":[]},\"repeatOn\":false,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":false,\"total\":\"\",\"months\":\"\",\"deferred\":false,\"firstCharge\":null,\"basis\":null},\"editing\":null,\"postedTouched\":true,\"postingDateTouched\":false},\"label\":\"Saving ₱1,500.00 to BPI Payroll…\",\"description\":\"Sold the old desk\",\"request\":{\"method\":\"POST\",\"url\":\"transactions/\",\"body\":{\"account_id\":11,\"amount\":1500,\"currency\":\"PHP\",\"description\":\"Sold the old desk\",\"transaction_type\":\"credit\",\"transaction_date\":\"2026-03-10T00:00:00.000Z\",\"posting_date\":\"2026-03-10T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":1500,\"projected_currency\":\"PHP\",\"exchange_rate\":1}},\"idempotencyKey\":\"e9c54458-6a6f-4744-8d8f-9486ad397ece\",\"tags\":[\"Transaction\",\"Balance\",\"Allocation\",\"Due\"],\"display\":{\"date\":\"2026-03-10\",\"description\":\"Sold the old desk\",\"amount\":\"₱1,500.00\",\"account\":\"BPI Payroll\",\"transactionType\":\"credit\"},\"viewable\":true,\"undoable\":true,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  },
+  "a transfer": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 11,
+        "amount": 2000,
+        "currency": "PHP",
+        "description": "Top up",
+        "transaction_type": "transfer",
+        "transaction_date": "2026-03-12T00:00:00.000Z",
+        "posting_date": "2026-03-12T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 15,
+        "transfer_from_account_id": 11,
+        "transfer_to_account_id": 13,
+        "tag_ids": [],
+        "projected_amount": 2000,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/transactions/",
+      "body": {
+        "account_id": 11,
+        "amount": 2000,
+        "currency": "PHP",
+        "description": "Top up",
+        "transaction_type": "transfer",
+        "transaction_date": "2026-03-12T00:00:00.000Z",
+        "posting_date": "2026-03-12T00:00:00.000Z",
+        "is_posted": true,
+        "transfer_fee": 15,
+        "transfer_from_account_id": 11,
+        "transfer_to_account_id": 13,
+        "tag_ids": [],
+        "projected_amount": 2000,
+        "projected_currency": "PHP",
+        "exchange_rate": 1
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"13ba90b1-1668-4219-917f-71fe55468358\",\"kind\":\"create\",\"form\":\"transaction\",\"draft\":{\"formData\":{\"account_id\":11,\"amount\":2000,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"transfer_fee\":15,\"description\":\"Top up\",\"transaction_type\":\"transfer\",\"transaction_date\":\"2026-03-12\",\"posting_date\":\"2026-03-12\",\"is_posted\":true,\"transfer_from_account_id\":11,\"transfer_to_account_id\":13,\"tag_ids\":[]},\"repeatOn\":false,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":false,\"total\":\"\",\"months\":\"\",\"deferred\":false,\"firstCharge\":null,\"basis\":null},\"editing\":null,\"postedTouched\":false,\"postingDateTouched\":false},\"label\":\"Saving ₱2,000.00 to BPI Payroll…\",\"description\":\"Top up\",\"request\":{\"method\":\"POST\",\"url\":\"transactions/\",\"body\":{\"account_id\":11,\"amount\":2000,\"currency\":\"PHP\",\"description\":\"Top up\",\"transaction_type\":\"transfer\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":15,\"transfer_from_account_id\":11,\"transfer_to_account_id\":13,\"tag_ids\":[],\"projected_amount\":2000,\"projected_currency\":\"PHP\",\"exchange_rate\":1}},\"idempotencyKey\":\"13ba90b1-1668-4219-917f-71fe55468358\",\"tags\":[\"Transaction\",\"Balance\",\"Allocation\",\"Due\"],\"display\":{\"date\":\"2026-03-12\",\"description\":\"Top up\",\"amount\":\"₱2,000.00\",\"account\":\"BPI Payroll\",\"transactionType\":\"transfer\"},\"viewable\":true,\"undoable\":true,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  },
+  "a repeating entry": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/transactions/repeating",
+      "body": {
+        "transaction": {
+          "account_id": 11,
+          "amount": 1800,
+          "currency": "PHP",
+          "description": "Gym membership",
+          "transaction_type": "debit",
+          "transaction_date": "2026-03-12T00:00:00.000Z",
+          "posting_date": "2026-03-12T00:00:00.000Z",
+          "is_posted": true,
+          "transfer_fee": 0,
+          "transfer_from_account_id": null,
+          "transfer_to_account_id": null,
+          "tag_ids": [],
+          "projected_amount": 1800,
+          "projected_currency": "PHP",
+          "exchange_rate": 1
+        },
+        "repeat": {
+          "cadence": "monthly",
+          "anchor_day": 12,
+          "day_rule": null,
+          "end_mode": "indefinite",
+          "billing_kind": null,
+          "settlement": "manual"
+        }
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/transactions/repeating",
+      "body": {
+        "transaction": {
+          "account_id": 11,
+          "amount": 1800,
+          "currency": "PHP",
+          "description": "Gym membership",
+          "transaction_type": "debit",
+          "transaction_date": "2026-03-12T00:00:00.000Z",
+          "posting_date": "2026-03-12T00:00:00.000Z",
+          "is_posted": true,
+          "transfer_fee": 0,
+          "transfer_from_account_id": null,
+          "transfer_to_account_id": null,
+          "tag_ids": [],
+          "projected_amount": 1800,
+          "projected_currency": "PHP",
+          "exchange_rate": 1
+        },
+        "repeat": {
+          "cadence": "monthly",
+          "anchor_day": 12,
+          "day_rule": null,
+          "end_mode": "indefinite",
+          "billing_kind": null,
+          "settlement": "manual"
+        }
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"ccdd7184-7755-4d7a-8e28-f599436ba50d\",\"kind\":\"repeat\",\"form\":\"transaction\",\"draft\":{\"formData\":{\"account_id\":11,\"amount\":1800,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"description\":\"Gym membership\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12\",\"posting_date\":\"2026-03-12\",\"is_posted\":true,\"tag_ids\":[]},\"repeatOn\":true,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":false,\"total\":\"\",\"months\":\"\",\"deferred\":false,\"firstCharge\":null,\"basis\":null},\"editing\":null,\"postedTouched\":false,\"postingDateTouched\":false},\"label\":\"Saving ₱1,800.00 to BPI Payroll…\",\"description\":\"Gym membership\",\"request\":{\"method\":\"POST\",\"url\":\"transactions/repeating\",\"body\":{\"transaction\":{\"account_id\":11,\"amount\":1800,\"currency\":\"PHP\",\"description\":\"Gym membership\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":1800,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"anchor_day\":12,\"day_rule\":null,\"end_mode\":\"indefinite\",\"billing_kind\":null,\"settlement\":\"manual\"}}},\"idempotencyKey\":\"ccdd7184-7755-4d7a-8e28-f599436ba50d\",\"tags\":[\"Transaction\",\"Balance\",\"Allocation\",\"Due\",\"BudgetEntry\"],\"display\":{\"date\":\"2026-03-12\",\"description\":\"Gym membership\",\"amount\":\"₱1,800.00\",\"account\":\"BPI Payroll\",\"transactionType\":\"debit\"},\"viewable\":true,\"undoable\":false,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  },
+  "an installment plan": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/transactions/repeating",
+      "body": {
+        "transaction": {
+          "account_id": 15,
+          "amount": 1666.67,
+          "currency": "PHP",
+          "description": "Washing machine",
+          "transaction_type": "debit",
+          "transaction_date": "2026-03-12T00:00:00.000Z",
+          "posting_date": "2026-03-12T00:00:00.000Z",
+          "is_posted": true,
+          "transfer_fee": 0,
+          "transfer_from_account_id": null,
+          "transfer_to_account_id": null,
+          "tag_ids": [],
+          "projected_amount": 1666.67,
+          "projected_currency": "PHP",
+          "exchange_rate": 1
+        },
+        "repeat": {
+          "cadence": "monthly",
+          "end_mode": "after_occurrences",
+          "max_occurrences": 6,
+          "billing_kind": null,
+          "settlement": "manual",
+          "amount": 1666.67,
+          "final_amount": 1666.65
+        }
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/transactions/repeating",
+      "body": {
+        "transaction": {
+          "account_id": 15,
+          "amount": 1666.67,
+          "currency": "PHP",
+          "description": "Washing machine",
+          "transaction_type": "debit",
+          "transaction_date": "2026-03-12T00:00:00.000Z",
+          "posting_date": "2026-03-12T00:00:00.000Z",
+          "is_posted": true,
+          "transfer_fee": 0,
+          "transfer_from_account_id": null,
+          "transfer_to_account_id": null,
+          "tag_ids": [],
+          "projected_amount": 1666.67,
+          "projected_currency": "PHP",
+          "exchange_rate": 1
+        },
+        "repeat": {
+          "cadence": "monthly",
+          "end_mode": "after_occurrences",
+          "max_occurrences": 6,
+          "billing_kind": null,
+          "settlement": "manual",
+          "amount": 1666.67,
+          "final_amount": 1666.65
+        }
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"83b6e82f-9f45-4531-98fd-4bb7b3e2e339\",\"kind\":\"repeat\",\"form\":\"transaction\",\"draft\":{\"formData\":{\"account_id\":15,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"description\":\"Washing machine\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12\",\"posting_date\":\"2026-03-12\",\"is_posted\":true,\"tag_ids\":[]},\"repeatOn\":false,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":true,\"total\":\"10000\",\"months\":\"6\",\"deferred\":false,\"firstCharge\":null,\"basis\":null},\"editing\":null,\"postedTouched\":false,\"postingDateTouched\":false},\"label\":\"Saving ₱1,666.67 to HSBC Red Mastercard…\",\"description\":\"Washing machine\",\"request\":{\"method\":\"POST\",\"url\":\"transactions/repeating\",\"body\":{\"transaction\":{\"account_id\":15,\"amount\":1666.67,\"currency\":\"PHP\",\"description\":\"Washing machine\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":1666.67,\"projected_currency\":\"PHP\",\"exchange_rate\":1},\"repeat\":{\"cadence\":\"monthly\",\"end_mode\":\"after_occurrences\",\"max_occurrences\":6,\"billing_kind\":null,\"settlement\":\"manual\",\"amount\":1666.67,\"final_amount\":1666.65}}},\"idempotencyKey\":\"83b6e82f-9f45-4531-98fd-4bb7b3e2e339\",\"tags\":[\"Transaction\",\"Balance\",\"Allocation\",\"Due\",\"BudgetEntry\"],\"display\":{\"date\":\"2026-03-12\",\"description\":\"Washing machine\",\"amount\":\"₱1,666.67\",\"account\":\"HSBC Red Mastercard\",\"transactionType\":\"debit\"},\"viewable\":true,\"undoable\":false,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  },
+  "an installment plan that starts later": {
+    "first": {
+      "method": "POST",
+      "address": "/api/v1/budget-entries/",
+      "body": {
+        "name": "Air conditioner",
+        "entry_type": "expense",
+        "amount": 3333.33,
+        "final_amount": 3333.34,
+        "currency": "PHP",
+        "cadence": "monthly",
+        "next_occurrence": "2026-04-20T00:00:00Z",
+        "anchor_day": 20,
+        "end_mode": "after_occurrences",
+        "max_occurrences": 3,
+        "account_id": 15,
+        "tag_ids": []
+      }
+    },
+    "second": {
+      "method": "POST",
+      "address": "/api/v1/budget-entries/",
+      "body": {
+        "name": "Air conditioner",
+        "entry_type": "expense",
+        "amount": 3333.33,
+        "final_amount": 3333.34,
+        "currency": "PHP",
+        "cadence": "monthly",
+        "next_occurrence": "2026-04-20T00:00:00Z",
+        "anchor_day": 20,
+        "end_mode": "after_occurrences",
+        "max_occurrences": 3,
+        "account_id": 15,
+        "tag_ids": []
+      }
+    },
+    "stored": "{\"v\":1,\"entries\":[{\"clientId\":\"c278a0dd-f731-4c57-a730-314b9556ed7a\",\"kind\":\"create\",\"form\":\"installment-plan\",\"draft\":{\"formData\":{\"account_id\":15,\"currency\":\"PHP\",\"projected_currency\":\"PHP\",\"description\":\"Air conditioner\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12\",\"posting_date\":\"2026-03-12\",\"is_posted\":true,\"tag_ids\":[]},\"repeatOn\":false,\"repeatDraft\":{\"cadence\":\"monthly\",\"day\":{\"kind\":\"same_as_date\"},\"end_mode\":\"indefinite\",\"kind_choice\":\"automatic\",\"bank_kind\":\"other\",\"settlement\":\"manual\"},\"installment\":{\"on\":true,\"total\":\"10000\",\"months\":\"3\",\"deferred\":true,\"firstCharge\":\"2026-04-20\",\"basis\":{\"accountId\":15,\"purchaseDay\":\"2026-03-12\",\"currency\":\"PHP\",\"cycle\":{\"billing_cycle_start\":20,\"days_until_due_date\":21},\"choices\":[\"2026-04-20\",\"2026-05-20\",\"2026-06-20\"]}},\"editing\":null,\"postedTouched\":false,\"postingDateTouched\":false},\"label\":\"Saving the installment plan for ₱10,000.00 on HSBC Red Mastercard…\",\"description\":\"Air conditioner\",\"request\":{\"method\":\"POST\",\"url\":\"budget-entries/\",\"body\":{\"name\":\"Air conditioner\",\"entry_type\":\"expense\",\"amount\":3333.33,\"final_amount\":3333.34,\"currency\":\"PHP\",\"cadence\":\"monthly\",\"next_occurrence\":\"2026-04-20T00:00:00Z\",\"anchor_day\":20,\"end_mode\":\"after_occurrences\",\"max_occurrences\":3,\"account_id\":15,\"tag_ids\":[]}},\"idempotencyKey\":\"c278a0dd-f731-4c57-a730-314b9556ed7a\",\"tags\":[\"BudgetEntry\",\"Transaction\",\"Allocation\",\"Due\"],\"viewable\":false,\"undoable\":false,\"status\":\"failed\",\"error\":{\"message\":\"Made-up refusal\",\"retryable\":false,\"raw\":{\"status\":422,\"data\":{\"detail\":\"Made-up refusal\"}}}}]}"
+  }
+}

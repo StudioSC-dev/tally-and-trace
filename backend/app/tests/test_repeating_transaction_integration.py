@@ -446,3 +446,81 @@ def test_repeat_amount_refused(world, amount):
                 end_mode="after_occurrences", max_occurrences=3, amount=amount, expect=422)
     assert [e["loc"] for e in r["detail"]] == [["body", "repeat", "amount"]]
     assert _written(db, me) == (0, 0)
+
+
+# --- 12 (STU-1002) ----------------------------------------------------------------------------
+
+def _stored_amount(db, table, row_id):
+    db.expire_all()
+    return db.execute(text(f"SELECT amount FROM {table} WHERE id = :i"),
+                      {"i": row_id}).scalar_one()
+
+
+def _repeat_three(client, who, account_id, amount, projected_amount):
+    """A posted PHP row carrying a planned amount too, repeated for 3 runs, as the Add
+    form sends it (``add-repeat.spec.ts``)."""
+    return _repeat(client, who, _txn(account_id, amount=amount, currency="PHP",
+                                     projected_amount=projected_amount, projected_currency="PHP",
+                                     exchange_rate=0.3333333333333333),
+                   end_mode="after_occurrences", max_occurrences=3)
+
+
+@pytest.mark.parametrize("account", ["checking", "card"])
+def test_repeat_lowered_amount_sets_plan_amount(world, account):
+    client, db, me = world["client"], world["db"], world["me"]
+    body = _repeat_three(client, me, world[account], 2_519.70, 7_559.10)
+    entry, txn = body["entry"], body["transaction"]
+    assert (entry["amount"], entry["currency"], entry["max_occurrences"]) == (2_519.70, "PHP", 2)
+    assert _stored_amount(db, "budget_entries", entry["id"]) == Decimal("2519.70")
+    assert _stored_amount(db, "transactions", txn["id"]) == Decimal("2519.70")
+
+
+def test_repeat_raised_amount_sets_plan_amount(world):
+    client, db, me = world["client"], world["db"], world["me"]
+    entry = _repeat_three(client, me, world["checking"], 7_559.10, 2_519.70)["entry"]
+    assert (entry["amount"], entry["currency"], entry["max_occurrences"]) == (7_559.10, "PHP", 2)
+    assert _stored_amount(db, "budget_entries", entry["id"]) == Decimal("7559.10")
+
+
+def test_repeat_face_from_currency(world):
+    client, me, checking = world["client"], world["me"], world["checking"]
+    body = _repeat(client, me, _txn(checking, description="iCloud", amount=580, currency="USD",
+                                    projected_amount=10))
+    assert (body["entry"]["amount"], body["entry"]["currency"]) == (10, "USD")
+
+
+def test_repeat_refusal_names_the_amount_used(world):
+    from app.models.account import Account
+    from app.schemas.transaction import TransactionCreate
+    from app.services.repeat import _request_loc, _source_from_create
+
+    checking = world["checking"]
+    account = world["db"].get(Account, checking)
+    for currency, prefix in (("PHP", ""), ("USD", "projected_")):
+        txn_in = TransactionCreate(**_txn(checking, projected_amount=10,
+                                          projected_currency=currency))
+        source = _source_from_create(txn_in, account)
+        for field in ("amount", "currency"):
+            assert _request_loc((field,), source) == ("body", "transaction", prefix + field)
+
+
+def test_repeat_other_amounts_unchanged(world):
+    client, me, checking = world["client"], world["me"], world["checking"]
+    savings = _account(client, me, "Savings", "savings")
+
+    def plan(transaction, **repeat):
+        entry = _repeat(client, me, transaction, **repeat)["entry"]
+        return entry["amount"], entry["currency"]
+
+    # Unposted: the projected amount.
+    assert plan(_txn(checking, amount=2_519.70, projected_amount=7_559.10,
+                     posted=False)) == (7_559.10, "PHP")
+    # Posted with equal amounts.
+    assert plan(_txn(checking, amount=2_519.70, projected_amount=2_519.70)) == (2_519.70, "PHP")
+    # A transfer: ``amount``.
+    assert plan(_txn(checking, kind="transfer", amount=2_519.70, projected_amount=7_559.10,
+                     transfer_from_account_id=checking,
+                     transfer_to_account_id=savings)) == (2_519.70, "PHP")
+    # An explicit ``repeat.amount``.
+    assert plan(_txn(checking, amount=2_519.70, projected_amount=7_559.10),
+                amount=100) == (100, "PHP")

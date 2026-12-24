@@ -413,6 +413,9 @@ list, `NAV_TABS`, and only one shows at a time.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the bar, toasts above dialogs, a question above both. A toast stays readable and
     pressable over a dialog, and dismissing it gives the focus back to the dialog.
+- **Adding an entry** is one form, in the app's frame (`EntryForm`, `useEntryForm`), so it opens over any page and the
+  page under it stays: a button spreads `useEntryForm()`. Edit on a refused new entry reopens it there too. A change of
+  an entry opens on Activity or on the account it was opened from. Only one of them shows at a time.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
