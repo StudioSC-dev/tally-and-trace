@@ -1121,6 +1121,11 @@ select.select-field {
   mask-image: none !important;
 }
 
+/* 24px from the edge of a dialog to its content, the 1px border included. */
+.dialog-pad {
+  padding: calc(1.5rem - 1px);
+}
+
 /* The panel shadow lifts a panel off the page. Inside another panel or a dialog, a panel is flat. */
 :is(.card, .stat-card, .fixed.inset-0.overflow-y-auto.bg-scrim\/60) :is(.card, .stat-card, .shadow-panel) {
   box-shadow: none;
