@@ -7,9 +7,10 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { openPage } from './support/dialogs'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, household, withBalance } from './support/fixtures/household'
+import { accountDetailRoutes, acct, editorPerms, household, noAccountsHousehold, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -23,7 +24,6 @@ const RECORD = process.env.ADD_ENTRY_RECORD === '1'
 const DESCRIPTION = 'Add notes about this transaction'
 const formOf = (page: Page): Locator => page.locator('.modal-backdrop form').filter({ has: page.getByPlaceholder(DESCRIPTION) })
 const saveButton = (form: Locator): Locator => form.getByRole('button', { name: 'Add transaction', exact: true })
-const addButton = (page: Page): Locator => page.getByTestId('page-header').getByRole('button', { name: 'Add transaction', exact: true })
 
 async function openForm(page: Page): Promise<Locator> {
   await addButton(page).click()
@@ -306,8 +306,26 @@ const navTab = (page: Page, name: string): Locator =>
 const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
 /** The Add or Edit transaction form, whoever opened it. */
 const anyForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+/** What Add shows until its form is there. */
+const outline = (page: Page): Locator => anyForm(page).getByTestId('entry-form-outline')
 const focusIsIn = (page: Page): Promise<boolean> => anyForm(page).evaluate((el) => el.contains(document.activeElement))
 const addressOf = (page: Page): string => page.url().replace(/^https?:\/\/[^/]+/, '')
+
+/** Holds what the browser asks for at `address`. Returns what lets it through, once it has been answered. */
+async function hold(page: Page, address: RegExp): Promise<() => Promise<void>> {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(address, async (route) => {
+    await held
+    await route.fallback()
+  })
+  return async () => {
+    const answered = page.waitForResponse(address)
+    release()
+    await answered
+    await page.waitForLoadState('networkidle')
+  }
+}
 
 /** Leaves the unsent saves an earlier visit stored on this device. A reload later finds what the app stored since. */
 async function storeDraft(page: Page, stored: string): Promise<void> {
@@ -415,22 +433,6 @@ test.describe('one form answers Edit', () => {
     await expect(editForm(page)).toHaveCount(1)
     return editForm(page).getByPlaceholder(DESCRIPTION)
   }
-  /** Holds what the browser asks for at `address`. Returns what lets it through, once it has been answered. */
-  async function hold(page: Page, address: RegExp): Promise<() => Promise<void>> {
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route(address, async (route) => {
-      await held
-      await route.fallback()
-    })
-    return async () => {
-      const answered = page.waitForResponse(address)
-      release()
-      await answered
-      await page.waitForLoadState('networkidle')
-    }
-  }
-
   test('in place of what is being typed', async ({ page }) => {
     await withDraft(page)
     await page.goto('/transactions')
@@ -602,7 +604,8 @@ test.describe('one form answers Edit', () => {
       if (last === 'Edit') await addButton(page).click({ timeout: 15_000 })
       await change.click({ timeout: 15_000 })
       if (last === 'Add') await addButton(page).click()
-      await expect(anyForm(page)).toHaveCount(0)
+      await expect(formOf(page)).toHaveCount(0)
+      await expect(outline(page), 'only Add shows that it is waiting').toHaveCount(last === 'Add' ? 1 : 0)
       await release()
       await expect(anyForm(page)).toHaveCount(1)
       if (last === 'Add') {
@@ -722,7 +725,8 @@ test.describe('a linked row leaves the entry form alone', () => {
     const answer = await openLink(page)
     await addButton(page).click()
     await answer()
-    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await expect(outline(page)).toBeVisible()
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
     release()
     await expect(formOf(page)).toHaveCount(1)
     await expect(page.locator('.modal-backdrop')).toHaveCount(1)
@@ -744,6 +748,238 @@ test('signing out closes the form and drops what was typed', async ({ page }) =>
   await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
   await page.getByLabel('Email address').click()
   await expect(page.getByLabel('Email address')).toBeFocused()
+})
+
+// ─── Until the form is there ────────────────────────────────────────────────────────────────────
+
+/** What the form waits for, and where the browser asks for it. */
+const NEEDS = [
+  ['its file', FORM_FILE],
+  ['the accounts', /\/api\/v1\/accounts\/\?is_active=true&limit=100$/],
+  ['the categories', /\/api\/v1\/categories\/\?is_active=true$/],
+] as const
+
+/** How long the outline takes to show from the next press, in ms. */
+const untilOutline = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const onPress = () => {
+          const at = performance.now()
+          const look = () => (document.querySelector('[data-testid="entry-form-outline"]') ? resolve(performance.now() - at) : void requestAnimationFrame(look))
+          look()
+        }
+        window.addEventListener('click', onPress, { once: true, capture: true })
+      }),
+  )
+
+/** The dialog and its title, so that nothing seems to move when the form takes the outline's place. */
+const titlePlace = async (page: Page) => {
+  const box = await anyForm(page).getByRole('heading', { level: 2, name: 'Add transaction' }).boundingBox()
+  if (!box) throw new Error('the dialog has no title')
+  return box
+}
+
+for (const [what, address] of NEEDS) {
+  test(`opens at once: ${what} held back`, async ({ page }) => {
+    await mockEveryPage(page)
+    const release = await hold(page, address)
+    await page.goto('/transactions')
+    await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+    const took = untilOutline(page)
+    await addButton(page).click()
+    expect(await took).toBeLessThan(400)
+    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    await expect(dialog).toHaveCount(1)
+    await expect(dialog).toHaveAttribute('aria-busy', 'true')
+    await expect(dialog.getByRole('status')).toHaveText('Loading')
+    await expect(dialog.getByRole('button', { name: 'Close transaction modal' })).toBeFocused()
+    await expect(formOf(page)).toHaveCount(0)
+    const place = await titlePlace(page)
+    await release()
+    await expect(formOf(page)).toHaveCount(1)
+    await expect(outline(page)).toHaveCount(0)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+    expect(await titlePlace(page)).toEqual(place)
+    await expect.poll(() => focusIsIn(page)).toBe(true)
+  })
+
+  for (const [how, close] of [
+    ['Close', closeForm],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+  ] as const) {
+    test(`closing while it loads: ${how}, ${what} held back`, async ({ page }) => {
+      await mockEveryPage(page)
+      const release = await hold(page, address)
+      await page.goto('/transactions')
+      await addButton(page).click({ timeout: 15_000 })
+      await expect(outline(page)).toBeVisible()
+      await close(page)
+      await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+      await expect(addButton(page)).toBeFocused()
+      await release()
+      // Everything it waited for is here, and it stays closed until it is asked for again.
+      await page.waitForTimeout(300)
+      await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+      await openForm(page)
+    })
+  }
+}
+
+test('closing while it loads: pressed twice, one dialog closes', async ({ page }) => {
+  await mockEveryPage(page)
+  const release = await hold(page, FORM_FILE)
+  await page.goto('/transactions')
+  await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+  // Both presses in one go, before anything is drawn over the button.
+  await addButton(page).evaluate((button: HTMLElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(outline(page)).toHaveCount(1)
+  await addButton(page).evaluate((button: HTMLElement) => button.click())
+  await release()
+  await expect(formOf(page)).toHaveCount(1)
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Typed once')
+  await addButton(page).evaluate((button: HTMLElement) => button.click())
+  await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'a press behind it does not clear it').toHaveValue('Typed once')
+  await closeForm(page)
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+})
+
+test('offers a way on when loading fails: its file', async ({ page }) => {
+  await mockEveryPage(page)
+  await page.route(FORM_FILE, (route) => route.abort())
+  await page.goto('/transactions')
+  await addButton(page).click({ timeout: 15_000 })
+  const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+  await expect(dialog.getByRole('alert')).toContainText('The form could not be loaded. Check your connection, then reload.')
+  await expect(outline(page)).toHaveCount(0)
+  await expect(formOf(page)).toHaveCount(0)
+  await page.unroute(FORM_FILE)
+  await page.evaluate(() => Object.assign(window, { sameLoad: true }))
+  await dialog.getByRole('button', { name: 'Reload', exact: true }).click()
+  await page.waitForFunction(() => !('sameLoad' in window))
+  await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await openForm(page)
+})
+
+for (const [what, path] of [
+  ['the accounts', '/accounts/'],
+  ['the categories', '/categories/'],
+] as const) {
+  test(`offers a way on when loading fails: ${what}`, async ({ page }) => {
+    await mockEveryPage(page)
+    let broken = true
+    await page.route(
+      (url) => url.pathname === `/api/v1${path}`,
+      (route) => (broken ? route.fulfill({ status: 500, json: { detail: 'Down' } }) : route.fallback()),
+    )
+    await page.goto('/transactions')
+    await addButton(page).click({ timeout: 15_000 })
+    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    const failed = dialog.getByRole('alert').filter({ hasText: 'Your accounts and categories could not be loaded. Check your connection, then try again.' })
+    await expect(failed).toBeVisible()
+    await expect(formOf(page)).toHaveCount(0)
+    // Still down, then back.
+    const again = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1${path}`)
+    await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+    await again
+    await expect(failed).toBeVisible()
+    await expect.poll(() => focusIsIn(page), 'the focus stays in the dialog').toBe(true)
+    broken = false
+    await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+    await expect(formOf(page)).toHaveCount(1)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+    await expect.poll(() => focusIsIn(page)).toBe(true)
+  })
+}
+
+test('offers a way on when loading fails: a draft asked for instead is not refused for it', async ({ page }) => {
+  await mockEveryPage(page)
+  await storeDraft(page, baseline['an expense'].stored)
+  let broken = true
+  await page.route(
+    (url) => url.pathname === '/api/v1/categories/',
+    (route) => (broken ? route.fulfill({ status: 500, json: { detail: 'Down' } }) : route.fallback()),
+  )
+  await page.goto('/transactions')
+  await addButton(page).click({ timeout: 15_000 })
+  await expect(anyForm(page).getByRole('alert')).toBeVisible()
+  broken = false
+  await editToast(page).click()
+  await expect(formOf(page)).toHaveCount(1)
+  await KINDS[0].typed(formOf(page))
+  await expect(page.getByText('Your accounts and categories could not be loaded.')).toHaveCount(0)
+})
+
+// ─── Nobody to add for ──────────────────────────────────────────────────────────────────────────
+
+const NOBODY = 'You have no account you can add to yet. You can create one in Accounts.'
+
+for (const [who, data] of [
+  ['a viewer', viewerEmptyHousehold],
+  ['someone with no accounts', noAccountsHousehold],
+] as const) {
+  test(`no account to add to: ${who}`, async ({ page }) => {
+    await mockEveryPage(page, data)
+    const sent = watchWrites(page)
+    const seen = watchForm(page)
+    await page.goto('/forecast')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast', { timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    expect(seen.reads, 'no page asks because of Add').toEqual([])
+    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    // Each press looks again. Closing by Escape gives the focus back.
+    for (const press of [1, 2]) {
+      await addButton(page).click()
+      await expect(dialog.getByRole('alert')).toContainText(NOBODY)
+      await expect(page.locator('.modal-backdrop'), `press ${press}`).toHaveCount(1)
+      await expect(dialog.locator('form, input')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(addButton(page)).toBeFocused()
+    }
+    await addButton(page).click()
+    await dialog.getByRole('link', { name: 'Go to Accounts', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+    await expect(dialog).toHaveCount(0)
+    // On Accounts itself the link just closes it.
+    await addButton(page).click()
+    await dialog.getByRole('link', { name: 'Go to Accounts', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+    expect(addressOf(page)).toBe('/accounts')
+    expect(sent, 'nothing is sent').toEqual([])
+    // The empty list says so without a button.
+    await page.goto('/transactions')
+    await expect(page.locator('#main-content').getByText('No transactions found', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('#main-content').getByRole('button', { name: 'Add transaction' })).toHaveCount(0)
+  })
+}
+
+test('no account to add to: one was shared since the page was opened', async ({ page }) => {
+  await mockEveryPage(page, viewerEmptyHousehold)
+  await page.goto('/forecast')
+  await addButton(page).click({ timeout: 15_000 })
+  await expect(anyForm(page).getByRole('alert')).toContainText(NOBODY)
+  await closeForm(page)
+  await changeEveryPage(page, household, '1234.00')
+  await addButton(page).click()
+  await expect(formOf(page)).toHaveCount(1)
+})
+
+test('no account to add to: one among the viewed is the only one offered', async ({ page }) => {
+  const [first, ...others] = viewerEmptyHousehold.accounts
+  await mockEveryPage(page, { ...viewerEmptyHousehold, accounts: [{ ...first, permissions: editorPerms }, ...others] })
+  await page.goto('/forecast')
+  await addButton(page).click({ timeout: 15_000 })
+  const list = await openAccountList(formOf(page), 'account_id')
+  await expect(list.locator('[data-account-id]')).toHaveCount(1)
+  await expect(list.locator('[data-account-id]')).toContainText(first.name)
 })
 
 // ─── The page behind ────────────────────────────────────────────────────────────────────────────

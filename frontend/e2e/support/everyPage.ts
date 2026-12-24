@@ -53,13 +53,14 @@ const tagReport: TagSummaryReport = {
 
 const everyPageRoutes = (data: HouseholdData): ApiRoute[] => [
   ...householdViewRoutes(data),
-  ...accountDetailRoutes(data, ACCOUNT_ID),
+  // Someone with no accounts can't open one.
+  ...(data.accounts.some((a) => a.id === ACCOUNT_ID) ? accountDetailRoutes(data, ACCOUNT_ID) : []),
   apiRoute<TagSummaryReport>('GET', `/tags/${tripTag.id}/summary`, tagReport),
 ]
 
-/** Answers every page above from `data` from now on, with `spent` on the tag: what a save has changed. */
+/** Answers every page above from `data` from now on, with one entry of `spent` on the tag: what a save has changed. */
 export async function changeEveryPage(page: Page, data: HouseholdData, spent: string): Promise<void> {
-  const tag = apiRoute<TagSummaryReport>('GET', `/tags/${tripTag.id}/summary`, { ...tagReport, spent })
+  const tag = apiRoute<TagSummaryReport>('GET', `/tags/${tripTag.id}/summary`, { ...tagReport, transaction_count: 1, spent })
   await addRoutes(page, [...householdRoutes(data), ...everyPageRoutes(data), tag])
 }
 

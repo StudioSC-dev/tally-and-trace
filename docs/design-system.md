@@ -407,6 +407,9 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Adding an entry** is one form, in the app's frame (`EntryForm`, `useEntryForm`), so it opens over any page and the
   page under it stays: a button spreads `useEntryForm()`. Edit on a refused new entry reopens it there too. A change of
   an entry opens on Activity or on the account it was opened from. Only one of them shows at a time.
+  A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
+  are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
+  message with a link to Accounts (`EntryFormWait`).
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
