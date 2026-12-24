@@ -566,7 +566,8 @@ test.describe('amount classes', () => {
       const total = page.getByTestId('period-expenses')
       await expect(total).toBeVisible()
       await expect(total).toHaveClass(/amount-out/)
-      expect(await colourOf(total), `Total expenses in ${theme}`).toBe(want.ink)
+      // STU-994: the panel has the bars' dark ground in both themes, so its ink is `on-spine`.
+      expect(await colourOf(total), `Total expenses in ${theme}`).toBe('rgb(232, 239, 232)')
       await shot(page, `expenses-dashboard-${theme}`)
     })
 

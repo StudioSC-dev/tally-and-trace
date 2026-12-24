@@ -31,7 +31,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'show and hide: archived tags': [[129, 1619.8, 83, 20]],
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
   'show and hide: inactive accounts': [[104, 1622, 139, 20]],
-  'show and hide: more payables': [[749, 2333, 158, 16]],
+  'show and hide: more payables': [[749, 2301, 158, 16]],
   'show and hide: review notice': [[121, 277, 255, 20]],
   'skip onboarding': [[280, 17, 23, 16]],
   'spending breakdown rows': [[269, 87, 378, 36], [269, 124, 378, 36], [269, 161, 378, 36], [269, 198, 378, 36], [269, 235, 378, 36], [269, 272, 378, 36], [269, 309, 378, 36], [269, 346, 378, 36]],

@@ -55,7 +55,7 @@ async function onHome(page: Page): Promise<void> {
   await signedInHousehold(page)
   await page.goto('/')
   await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
-  await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { name: 'Current liquidity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await page.clock.runFor(1000)
 }
