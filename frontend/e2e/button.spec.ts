@@ -38,6 +38,8 @@ import {
   householdViewRoutes,
   householdWishlist,
   householdWishlistRoutes,
+  housingLoan,
+  loanScheduleRoute,
   WISHLIST_PAY_FROM_OPTIONS,
   installmentReviewRoutes,
   mockHousehold,
@@ -47,6 +49,7 @@ import {
   savedTransaction,
   sharedWithMatch,
   withInstallmentReview,
+  withLoan,
   LONG_LIVED_TAG_FIELDS,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -220,8 +223,9 @@ async function openDialog(
   trigger: (page: Page) => Locator | Promise<Locator>,
   title: string | RegExp,
   extra: ApiRoute[] = [],
+  data?: HouseholdData,
 ): Promise<ApiMock> {
-  const api = await openPage(page, route, heading, extra)
+  const api = await openPage(page, route, heading, extra, data)
   // Tracked from before the click, so a lookup the dialog starts as it opens is counted until it finishes.
   const requests = trackRequests(page)
   try {
@@ -772,6 +776,14 @@ interface Effect {
   rows: string[]
 }
 
+/**
+ * An effect as one pop-up on `<body>` is compared with one inside the page (STU-989). `DIALOG` finds a pop-up's dark area
+ * and its panel, and at the base a form had no role, so a form counted once and any other twice: `popUps` turns the count
+ * into pop-ups. The controls keep their names, but not their order: the pop-up now comes after the phone's navigation.
+ */
+const onBody = (effect: Effect, popUps: (count: number) => number): Effect =>
+  effect.dialogs === 0 ? effect : { ...effect, dialogs: popUps(effect.dialogs), buttons: [...effect.buttons].sort() }
+
 /** The visible screen after a click: the URL, the open dialogs, the headings, every button and link, and the form. */
 async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'requests'>> {
   const url = new URL(page.url())
@@ -1243,14 +1255,15 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
           return
         }
         const recorded = readBaseline()[project]?.effects[c.key]
-        const base = recorded && isWishlist(s.key) ? { ...recorded, fields: recorded.fields.filter((f) => !PRIORITY_SELECT.test(f)) } : recorded
+        const kept = recorded && isWishlist(s.key) ? { ...recorded, fields: recorded.fields.filter((f) => !PRIORITY_SELECT.test(f)) } : recorded
+        const base = kept && onBody(kept, (n) => Math.ceil(n / 2))
         expect(effect === null, `${c.name} is disabled now as it was at the base`).toBe(base === undefined)
-        expect(effect, `activating ${c.name} does what it did at the base`).toEqual(base ?? null)
+        expect(effect && onBody(effect, (n) => n / 2), `activating ${c.name} does what it did at the base`).toEqual(base ?? null)
       })
     }
   }
 
-  /** The pages with a strip that the surfaces above do not show. */
+  /** The pages with a strip that the surfaces above do not show, and the open form for a loan's payment. */
   const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
     { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Cash-flow timeline') },
     { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
@@ -1261,6 +1274,17 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
       open: async (p) => {
         const api = await openPage(p, '/transactions', 'Transactions')
         await expandDue(p)
+        await settle(p)
+        return api
+      },
+    },
+    {
+      key: 'loan-payment-form',
+      dialog: true,
+      open: async (p) => {
+        const api = await openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: new RegExp(housingLoan.name) }).first(), housingLoan.name, [loanScheduleRoute()], withLoan(household))
+        await dialogOf(p).getByRole('button', { name: 'Record payment', exact: true }).click()
+        await expect(p.getByTestId('loan-payment-date')).toBeVisible()
         await settle(p)
         return api
       },
