@@ -347,7 +347,7 @@ export function Dashboard() {
         tagged={selectedTag !== undefined}
       >
         <div className="md:flex md:items-center md:gap-9">
-          <h3 className="label leading-5 md:mr-auto">{periodHeadingLabel}</h3>
+          <h2 className="label leading-5 md:mr-auto">{periodHeadingLabel}</h2>
           <div className="mt-2 md:mt-0 md:w-2/3" aria-busy={totalsPending}>
             {totalsPending && <span role="status" className="sr-only">Loading actual totals</span>}
             {summaryPhase === 'error' ? (
