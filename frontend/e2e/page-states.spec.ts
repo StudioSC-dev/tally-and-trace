@@ -219,8 +219,8 @@ test('the rule checks catch a bad page', async ({ page }) => {
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
 })
 
-test('the documents hold the rules', ({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'the documents do not differ by screen')
+test('the documents hold the rules', () => {
+  test.skip(test.info().project.name !== 'desktop', 'the documents do not differ by screen')
   const principles = documentAt('interaction-principles.md')
   expect(principles.match(/^\d+\. \*\*.+?\*\*/gm), 'the ten').toHaveLength(10)
   const row = (rule: number): string => principles.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith(`| ${rule} |`))!
