@@ -46,7 +46,7 @@ durations, sizes and components. The iPhone app follows the same ten.
 |---|---|---|
 | 6 | A dialog or sheet dims what is behind it. A menu, picker list or tooltip doesn't: it is quick, and what it belongs to must stay readable | Every pop-up built on `Dialog` or a sheet has the scrim |
 | 7 | Nothing moves that isn't in the approved list. Search, typing, filters, sorting, paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up: it takes the focus, typing and presses from the start | A list of what may animate, and for how long. Anything else that moves fails |
-| 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too, and a form's main button is within reach without scrolling back up. Add goes in the bar on every page with the new navigation | Each page on the shared list, and each dialog and menu it opens |
+| 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too, and a form's main button is within reach without scrolling back up. Add is in the bar on every page | Each page on the shared list, and each dialog and menu it opens |
 | 9 | About three choices in a menu. Four or five are allowed. More than five needs a reason written here | Counts each menu's items against the list below |
 | 10 | Within 400 ms of an action, the result or a sign of work is on screen. A button that is saving says so and can't be pressed twice | Each action with its reply held back |
 
@@ -58,7 +58,7 @@ fewer items.
 None is accepted yet. Two sets are over five: a wishlist row, which is due to be cut, and the menu on a due row in
 the approved drawing, which waits for the owner's pick.
 
-## Where the app stands (24 December 2026)
+## Where the app stands (25 December 2026)
 
 | # | Already complies | To change |
 |---|---|---|
@@ -69,6 +69,6 @@ the approved drawing, which waits for the owner's pick.
 | 5 | Loading outlines are still, and content replaces them at once | Forecast's line, the first time it shows, and more bills on Home |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and changing tab are instant. The entry form's move and the sliding choice hold nothing up. Panels never move on hover, and Settings has a switch that turns every move off | Opening an account still moves as a plain box, until its new page |
-| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links | On a phone Add is at the top of the page, and not on every page. Some standalone links are under 44 px on touch: an account card's "Transactions", "Your household" and "Manage household sharing" on Accounts, "Pin a main account in Settings" on Forecast, "Manage recurring entries", Home's closing-balance account names, a card's "Review or Mark paid them in Installments" and a wishlist item's "Link" |
+| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links. Add is in the bar on every page: at the top from 768px, and by the thumb on a phone, where it is 48 by 48 px | Some standalone links are under 44 px on touch: an account card's "Transactions", "Your household" and "Manage household sharing" on Accounts, "Pin a main account in Settings" on Forecast, "Manage recurring entries", Home's closing-balance account names, a card's "Review or Mark paid them in Installments" and a wishlist item's "Link" |
 | 9 | Row actions, the user menu and most strips have three or fewer | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
 | 10 | Transactions, payments, sign-in and filters answer at once. A slow page change says "Opening…", search says "Updating..." at the first key, and most saves, shares and changes say they are working | "Pause allocation", "Resume allocation" and a wishlist item's "Mark as purchased" show no sign and can be pressed twice, and so do the tour's "Skip" and "Get started". "Archive" and "Unarchive" on a finished installment, "Turn off" auto-post, "Switch to manual", "Turn on autopay" and "Mark as not posted" only grey out. The "Account active" switch in an account's actions shows nothing until the reply |

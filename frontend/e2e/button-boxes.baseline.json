@@ -531,7 +531,8 @@
 ["Full",521,674,56],
 ["Installments",585,674,114],
 ["Add",521,941,193],
-["Cancel",726,941,193]]},"phone":{
+["Cancel",726,941,193]]},
+"phone":{
 "account-actions":[["Close account actions modal",305,167,44],
 ["View transactions",41,379,308],
 ["Account active",288,450,44],

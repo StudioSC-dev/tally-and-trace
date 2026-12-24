@@ -66,7 +66,7 @@ export function EntryFormWait({ step, onClose, onTryAgain, returnFocus }: EntryF
           <h2 id={titleId} className="text-xl font-semibold text-ink">Add transaction</h2>
           {step === 'loading' && <p className="mt-1 text-sm text-muted">Log income, expenses, and projections to keep budgets on track.</p>}
         </div>
-        <button type="button" onClick={onClose} className="text-muted transition-colors duration-200 hover:text-body" aria-label="Close transaction modal">
+        <button type="button" onClick={onClose} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close transaction modal">
           <Icon name="close" />
         </button>
       </div>

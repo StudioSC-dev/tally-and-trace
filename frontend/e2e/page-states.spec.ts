@@ -12,6 +12,8 @@ import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
 import { actionProblems, popUpProblems, recordMotion } from './support/pageRules'
 import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageRules'
+import { addButton } from './support/add'
+import { withAdd } from './support/addRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -53,6 +55,7 @@ for (const c of CASES) {
         const problems = await problemsOf(page, c, state, { touch })
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'a touch screen').toBe(touch)
+        await expect(addButton(page), 'Add shows in every state, and is one of the tap targets').toBeVisible()
         await shot(page, `${c.name}-${state}-${theme}`)
         expect(problems).toEqual([])
       })
@@ -114,7 +117,8 @@ test('the checks catch a bad page', async ({ page }) => {
   expect(await check(madeUp({ ...GOOD, lead: unseen })), 'a figure that takes room but is not drawn').toEqual(['the page has 0 leading figures'])
 })
 
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES]
+/** Every page's own list, and what Add in the bar brings to all of them. */
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -251,7 +255,8 @@ test('the documents hold the rules', () => {
   expect(principles.match(/^\d+\. \*\*.+?\*\*/gm), 'the ten').toHaveLength(10)
   const row = (rule: number): string => principles.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith(`| ${rule} |`))!
   expect(row(8)).toContain('menu items, the Close button in dialogs and the text buttons')
-  expect(row(8)).toContain('On a phone Add is at the top of the page')
+  expect(row(8)).toContain('Add is in the bar on every page')
+  expect(row(8)).not.toMatch(/at the top of the page|not on every page/)
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
   // What is left is named, not claimed done: these send with no working words yet.

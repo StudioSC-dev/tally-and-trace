@@ -1483,11 +1483,12 @@ test.describe('Focus refresh during a pending account list read', () => {
     const tiles = (): number => api.mock.count('GET', '/dashboard/quick-balances')
     const reads = tiles()
 
-    // The first focus reads the list again; that read takes the account as it was, then waits.
-    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/dashboard/quick-balances')
+    // The first focus reads the list again; that read takes the account as it was, then waits. The refreshed tiles carry
+    // a new balance: once it shows, the store has their answer, and the next focus asks for them again.
+    await addRoutes(page, [apiRoute('GET', '/dashboard/quick-balances', { pinned: true, max_tiles: 6, tiles: [{ ...tileOf(bdoSavings), balance: 61234 }, tileOf(payroll)] })])
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect.poll(held.arrived, { message: 'the first focus read the list' }).toBe(1)
-    await answered
+    await expect(tile.getByTestId('quick-balance-figures'), 'the refreshed tiles are shown').toContainText('61,234')
 
     // The account is edited elsewhere, and a second focus arrives while the first list read is still out.
     api.set({ ...bdoSavings, bank: 'bpi' })
