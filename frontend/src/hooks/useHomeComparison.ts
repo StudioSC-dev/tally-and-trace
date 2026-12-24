@@ -22,15 +22,14 @@ function agrees(headline: DashboardComparison['headline'], rows: readonly Balanc
 
 /** The snapshot's read, as this needs to know it. */
 interface SnapshotRead {
-  /** The current snapshot's rows; `undefined` while there is none to judge by. */
-  rows: readonly BalanceCurrencyRow[] | undefined
   isFetching: boolean
   args: { tag?: number }
   refetch: () => unknown
 }
 
 /**
- * The comparison, if it agrees with `shown` (the rows behind the figures on screen); else `undefined`. When the two
+ * The comparison, if it agrees with `shown` (the rows behind the figures on screen, `undefined` while there are none
+ * to judge by); else `undefined`. When the two
  * replies disagree and neither is being read, both are read once more. Only an ordinary refresh, which gives the
  * comparison a request of its own, allows that again.
  */
@@ -48,8 +47,7 @@ export function useHomeComparison(shown: readonly BalanceCurrencyRow[] | undefin
       seen.current = query.requestId
       if (query.requestId !== extra.current) used.current = false
     }
-    const { rows } = snapshot
-    if (used.current || !reply || !rows || agrees(reply.headline, rows)) return
+    if (used.current || !reply || !shown || agrees(reply.headline, shown)) return
     if (query.isFetching || snapshot.isFetching) return
     // On the first pass of a return the hooks still report the kept replies as settled, after the new requests have left.
     const state = store.getState()

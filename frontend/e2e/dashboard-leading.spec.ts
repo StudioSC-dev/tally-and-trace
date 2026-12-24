@@ -778,6 +778,64 @@ test('one extra read per refresh: after a save from Home', async ({ page }) => {
   await noLines(page)
 })
 
+for (const outcome of ['held', 'failed'] as const) {
+  test(`a kept copy never replaces newer balances: ${outcome}`, async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await mockHousehold(page, household)
+    await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household)])
+    const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
+    const tag = page.getByTestId('tag-filter')
+    const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
+    const newest = async (): Promise<void> => {
+      await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
+      await expect(netWorth(page)).toHaveText(peso(BALANCES.total + 100))
+    }
+    await page.goto('/')
+    await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
+    // The tag is viewed once, then cleared, so the visit keeps a copy of it from before the save.
+    await tag.selectOption('41')
+    await expect.poll(() => served.snapshot.urls.length).toBe(2)
+    await landed()
+    await tag.selectOption('')
+    await expect.poll(() => served.snapshot.urls.length).toBe(3)
+    await landed()
+
+    await barLink(page, 'Activity').click()
+    served.snapshot.set(MOVED.snapshot)
+    served.comparison.set(reply(MOVED))
+    await submitEntry(page)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await barLink(page, 'Home').click()
+    await newest()
+    await expect(liquidityLine(page)).toBeVisible()
+    await landed()
+    await settle(page)
+    const before = [served.snapshot.urls.length, served.comparison.urls.length]
+
+    let release = (): void => undefined
+    if (outcome === 'held') release = served.snapshot.hold()
+    else served.snapshot.set({ detail: 'boom' }, 500)
+    await tag.selectOption('41')
+    await expect.poll(() => served.snapshot.urls.length).toBe(before[0] + 1)
+    if (outcome === 'failed') await landed()
+    await page.clock.runFor(1_000)
+    await newest()
+    await expect(liquidityLine(page)).toBeVisible()
+    await expect(netLine(page)).toBeVisible()
+    expect([served.snapshot.urls.length, served.comparison.urls.length], 'the tag reads its snapshot and nothing extra').toEqual([before[0] + 1, before[1]])
+    release()
+    if (outcome === 'held') await landed()
+
+    // A return shows the kept balances at once, with its own read still out.
+    const again = served.snapshot.hold()
+    await barLink(page, 'Accounts').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+    await barLink(page, 'Home').click()
+    await newest()
+    again()
+  })
+}
+
 test('no old line beside a new figure', async ({ page }) => {
   const { served, finish } = await saveFromActivity(page)
   await expect(liquidityLine(page)).toBeVisible()

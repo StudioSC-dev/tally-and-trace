@@ -31,10 +31,11 @@ import { SegmentedControl } from '../components/SegmentedControl'
 import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 import { fullCardChargeKeys, isLimitedEvent, isOtherUpcoming, loggedDays, localToday, statusFromDate, upcomingItemAmount } from '@tally-trace/shared'
-import type { DashboardSnapshot, LimitedEvent, Payable, Settlement } from '@tally-trace/shared'
+import type { LimitedEvent, Payable, Settlement } from '@tally-trace/shared'
 import { Icon } from '../components/Icon'
 import { LeadPanel } from '../components/home/LeadPanel'
 import { useHomeComparison } from '../hooks/useHomeComparison'
+import { useNewestBalances } from '../hooks/useNewestBalances'
 import { readHome } from '../addresses/home'
 
 const MAX_PAYABLES_SHOWN = 6
@@ -153,7 +154,8 @@ export function Dashboard() {
 
   // Refreshed on every return; the last figures of the same tag and period show meanwhile (STU-970).
   const revalidate = { skip: !isAuthenticated, refetchOnMountOrArgChange: true }
-  const snapshotView = useKept(viewKey('dashboard/snapshot', tagParam), useGetDashboardSnapshotQuery(tagParam, revalidate))
+  const snapshotQuery = useGetDashboardSnapshotQuery(tagParam, revalidate)
+  const snapshotView = useKept(viewKey('dashboard/snapshot', tagParam), snapshotQuery)
   const summaryArgs = { ...dateRange, ...tagParam }
   const summaryView = useKept(viewKey('transactions/summary', summaryArgs), useGetTransactionSummaryQuery(summaryArgs, revalidate))
   const allocationsArgs = { limit: 1000, offset: 0 }
@@ -173,14 +175,12 @@ export function Dashboard() {
   // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
-  // The balances are whole under every tag, so they stay while another tag's snapshot loads.
-  const balancesRef = useRef<DashboardSnapshot['balances'] | undefined>(undefined)
-  if (snapshot) balancesRef.current = snapshot.balances
-  if (snapshotFailed) balancesRef.current = undefined
-  const balances = snapshot?.balances ?? balancesRef.current
+  // The balances are whole under every tag, so the newest ones stay while another tag's snapshot loads or fails.
+  const newestBalances = useNewestBalances(snapshotQuery, snapshotView)
+  const balances = snapshotFailed ? undefined : newestBalances
   const comparison = useHomeComparison(
     balances?.by_currency,
-    { rows: snapshot?.balances.by_currency, isFetching: snapshotView.retrying, args: tagParam, refetch: snapshotView.retry },
+    { isFetching: snapshotView.retrying, args: tagParam, refetch: snapshotView.retry },
     !isAuthenticated,
   )
   // The currency control stays while another tag's snapshot loads.
