@@ -1,6 +1,7 @@
 import { Outlet } from '@tanstack/react-router'
 import { Navigation } from './Navigation'
 import { BottomNav } from './BottomNav'
+import { AvatarMenu } from './AvatarMenu'
 import { useAuth } from '../contexts/AuthContext'
 import { OnboardingFlow } from './onboarding/OnboardingFlow'
 import { ConfirmProvider } from './ConfirmDialog'
@@ -10,6 +11,7 @@ import { PageLoader } from './Loading'
 import { usePageWait } from '../store/pageCode'
 import { useEffect, useState } from 'react'
 import { useTagDayRefresh } from '../hooks/useTagDayRefresh'
+import { useTopBar } from '../hooks/useTopBar'
 
 /**
  * Where pages show (STU-985). The page on screen stays while the next one's code is fetched, for a while: after that a
@@ -39,6 +41,7 @@ function PageArea({ routeRoot }: { routeRoot?: boolean }) {
 export function Layout() {
   const { isAuthenticated, isLoading, user } = useAuth()
   const [showOnboarding, setShowOnboarding] = useState(false)
+  const topBar = useTopBar()
   useTagDayRefresh()
 
   useEffect(() => {
@@ -64,15 +67,25 @@ export function Layout() {
         <ToastProvider>
           {user && <OutboxHost key={user.id} userId={user.id} />}
           <div className="min-h-screen" data-app-shell>
-            <Navigation />
-            {/* below-nav clears the fixed top nav including its status-bar inset: a flat pt-20
-                leaves 16px of slack over the 64px bar, which the ~59px inset on a notched phone
-                in standalone mode swallows. pb-20 sm:pb-8 clears the fixed bottom tab bar; --toast-room
-                 (Toast.tsx, STU-629) lifts the bottom padding over the toast stack. */}
-            <main id="main-content" tabIndex={-1} className="below-nav pb-[max(5rem,var(--toast-room,0px))] sm:pb-[max(2rem,var(--toast-room,0px))]">
-              {/* No entrance animation (no .fade-in): a page load moves nothing. Going to another page may (store/pageMoves.ts). */}
-              <PageArea routeRoot />
-            </main>
+            <Navigation avatar={topBar} />
+            {/* A phone has no top bar. In the installed app the page runs under the phone's white clock, so a strip as
+                tall as that inset stays dark behind it. It has no height in a browser tab. */}
+            <div aria-hidden className="spine safe-area-top fixed inset-x-0 top-0 z-50 md:hidden" data-status-strip="" />
+            <div className="relative">
+              {/* On the title line of whatever page is up, once for all of them, so it is there while a page loads or
+                  fails. It scrolls with the page, and is outside the part that slides between pages. */}
+              {!topBar && (
+                <div className="avatar-spot absolute z-10" data-testid="page-avatar">
+                  <AvatarMenu />
+                </div>
+              )}
+              {/* below-nav clears the top bar (or the strip) with its status-bar inset. The bottom padding clears the
+                  phone's bar and its inset; --toast-room (Toast.tsx, STU-629) lifts it over the toast stack. */}
+              <main id="main-content" tabIndex={-1} className="below-nav pb-[max(calc(5rem+env(safe-area-inset-bottom,0px)),var(--toast-room,0px))] md:pb-[max(2rem,var(--toast-room,0px))]">
+                {/* No entrance animation (no .fade-in): a page load moves nothing. Going to another page may (store/pageMoves.ts). */}
+                <PageArea routeRoot />
+              </main>
+            </div>
             <BottomNav />
             {showOnboarding && (
               <OnboardingFlow

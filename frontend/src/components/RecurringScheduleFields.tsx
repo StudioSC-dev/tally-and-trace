@@ -382,7 +382,7 @@ export function RecurringScheduleFields({
                   </select>
                   {renderControlError?.('kind')}
                   <p className="mt-1 text-xs text-muted">
-                    A subscription is listed under Subscriptions on Transactions; anything else, such as rent, stays in Due and overdue.
+                    A subscription is listed under Subscriptions on Activity; anything else, such as rent, stays in Due and overdue.
                   </p>
                 </div>
               )}

@@ -155,7 +155,7 @@ async function open(page: Page, extra: Allocation[] = []): Promise<Fake> {
   await addRoutes(page, [...householdViewRoutes(household), ...householdWishlistRoutes()])
   const fake = await fakeRanking(page, extra)
   await page.goto('/allocations?tab=savings')
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('ranked-goals')).toBeVisible()
   await expect(page.getByTestId('ranked-goal')).toHaveCount(START.length)
   await page.waitForLoadState('networkidle')

@@ -7,6 +7,7 @@ import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/ho
 import { apiRoute, errorRoute, loginRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
+import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
 const PAGE_FILES = /\/assets\/(Home|Accounts|AccountDetail|Household|TagSummary|Allocations|Transactions|Forecast|Settings|Login|Register|VerifyEmail)-[^/]*\.js$/
@@ -69,7 +70,7 @@ async function hold(page: Page, name: string): Promise<{ asked: Promise<void>; r
 
 async function openHome(page: Page): Promise<void> {
   await page.goto('/')
-  await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+  await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
   await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible({ timeout: READY_MS })
 }
 
@@ -98,8 +99,8 @@ async function watchForBlank(page: Page): Promise<() => Promise<number>> {
   return () => page.evaluate(() => (window as unknown as { blanks: number }).blanks)
 }
 
-async function bothBarsStay(page: Page): Promise<void> {
-  await expect(page.locator('nav.spine')).toBeVisible()
+async function theBarStays(page: Page): Promise<void> {
+  await expect(avatarButton(page)).toBeVisible()
   await expect(tab(page, 'Accounts')).toBeVisible()
 }
 
@@ -112,13 +113,13 @@ test.describe('Pages loaded on their own (STU-985)', () => {
 
     await tab(page, 'Accounts').hover()
     await expect.poll(() => asked).toEqual(['Home', 'Accounts'])
-    await tab(page, 'Transactions').focus()
+    await tab(page, 'Activity').focus()
     await expect.poll(() => asked).toEqual(['Home', 'Accounts', 'Transactions'])
-    await tab(page, 'Allocations').dispatchEvent('touchstart')
+    await tab(page, 'Plans').dispatchEvent('touchstart')
     await expect.poll(() => asked).toEqual(['Home', 'Accounts', 'Transactions', 'Allocations'])
 
     // All three on one link, then the click: still once.
-    for (const name of ['Accounts', 'Transactions', 'Allocations']) {
+    for (const name of ['Accounts', 'Activity', 'Plans']) {
       await tab(page, name).hover()
       await tab(page, name).focus()
       await tab(page, name).dispatchEvent('touchstart')
@@ -139,21 +140,21 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await tab(page, 'Accounts').click()
     await file.asked
     await page.clock.runFor(900)
-    await expect(heading(page, 'Dashboard'), 'the page you are on stays').toBeVisible()
+    await expect(heading(page, 'Home'), 'the page you are on stays').toBeVisible()
     await expect(loading(page)).toHaveCount(0)
-    await bothBarsStay(page)
+    await theBarStays(page)
 
     await page.clock.runFor(200)
     await expect(loading(page), 'after a second, a loading state').toBeVisible()
-    await expect(heading(page, 'Dashboard')).toBeHidden()
-    await bothBarsStay(page)
+    await expect(heading(page, 'Home')).toBeHidden()
+    await theBarStays(page)
 
     await page.clock.resume()
     file.release()
     await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
     await expect(loading(page)).toHaveCount(0)
     await expect(heading(page, 'Accounts'), 'focus follows to the new page').toBeFocused()
-    await bothBarsStay(page)
+    await theBarStays(page)
     expect(await blanks(), 'the page area was never blank').toBe(0)
   })
 
@@ -166,7 +167,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.goto('/accounts', { waitUntil: 'domcontentloaded' })
     await file.asked
     await expect(loading(page)).toBeVisible()
-    await bothBarsStay(page)
+    await theBarStays(page)
 
     await page.clock.resume()
     file.release()
@@ -184,7 +185,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
     await tab(page, 'Accounts').click()
     await first.asked
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await second.asked
 
     const arrived = page.waitForResponse(PAGE_FILES)
@@ -193,12 +194,12 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     // The app's own import of the file is done by the time this one is.
     await page.evaluate(async (file) => void (await import(file)), url)
     await page.clock.runFor(100)
-    await expect(heading(page, 'Dashboard'), 'the page you are on stays for the page asked for last').toBeVisible()
+    await expect(heading(page, 'Home'), 'the page you are on stays for the page asked for last').toBeVisible()
     await expect(heading(page, 'Accounts')).toHaveCount(0)
 
     await page.clock.resume()
     second.release()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     await expect(loading(page)).toHaveCount(0)
     expect(await blanks(), 'the page area was never blank').toBe(0)
   })
@@ -214,25 +215,25 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
     await tab(page, 'Accounts').click()
     await first.asked
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await second.asked
     const arrived = page.waitForResponse(PAGE_FILES)
     first.release()
     const url = (await arrived).url()
     await page.evaluate(async (file) => void (await import(file)), url)
     second.release()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
 
     // No time has passed since the second page arrived.
-    await tab(page, 'Allocations').click()
+    await tab(page, 'Plans').click()
     await third.asked
     await page.clock.runFor(100)
-    await expect(heading(page, 'Transactions'), 'the page you are on stays').toBeVisible()
+    await expect(heading(page, 'Activity'), 'the page you are on stays').toBeVisible()
     expect(await blanks(), 'the page area was never blank').toBe(0)
 
     await page.clock.resume()
     third.release()
-    await expect(heading(page, 'Allocations')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Plans')).toBeVisible({ timeout: READY_MS })
   })
 
   test('the same page opened twice while its file is on the way', async ({ page }) => {
@@ -256,8 +257,8 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.clock.install({ time: HOUSEHOLD_NOW })
     await signedInHousehold(page)
     await page.goto('/nowhere')
-    await tab(page, 'Dashboard').click()
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await tab(page, 'Home').click()
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     const file = await hold(page, 'Accounts')
     await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 60_000))
     await tab(page, 'Accounts').click()
@@ -284,7 +285,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     const second = await hold(page, 'Transactions')
     await page.goto('/accounts', { waitUntil: 'domcontentloaded' })
     await first.asked
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await second.asked
     const arrived = page.waitForResponse(/\/assets\/Accounts-[^/]*\.js$/)
     first.release()
@@ -294,7 +295,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.waitForTimeout(500)
     await expect(loading(page)).toBeVisible()
     second.release()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     expect(await page.evaluate(() => (window as unknown as { titles: string[] }).titles), 'the page left was never drawn').not.toContain('Accounts')
   })
 
@@ -321,17 +322,17 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.evaluate(() => window.scrollTo(0, 300))
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300)
     const file = await hold(page, 'Transactions')
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await file.asked
     // Gone elsewhere while Home, scrolled, is still on screen.
     await tab(page, 'Accounts').click()
     await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
     file.release()
-    await tab(page, 'Transactions').click()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await tab(page, 'Activity').click()
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     await expect(page.locator('#main-content [aria-busy="true"]')).toHaveCount(0, { timeout: READY_MS })
     expect(await page.evaluate(() => window.scrollY), "Transactions was never left, so it opens at the top").toBe(0)
-    await tab(page, 'Dashboard').click()
+    await tab(page, 'Home').click()
     await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'Home is still where it was left' }).toBe(300)
   })
 
@@ -347,11 +348,11 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await file.asked
     // The sign-in page has nothing left to show, so the loading state does not wait its second.
     await expect(loading(page)).toBeVisible()
-    await bothBarsStay(page)
+    await theBarStays(page)
 
     await page.clock.resume()
     file.release()
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     await expect(loading(page)).toHaveCount(0)
   })
 
@@ -379,13 +380,13 @@ test.describe('Pages loaded on their own (STU-985)', () => {
       await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page).getByRole('button', { name: 'Reload' })).toBeVisible()
       await expect(page).toHaveURL(address)
-      await bothBarsStay(page)
+      await theBarStays(page)
       await page.clock.runFor(60_000)
       expect(documents, 'nothing reloads by itself').toBe(0)
 
       // The bar still works.
-      await tab(page, 'Transactions').click()
-      await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+      await tab(page, 'Activity').click()
+      await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
       await expect(unavailable(page)).toHaveCount(0)
       await page.evaluate((to) => window.history.pushState({}, '', to), FILTERED)
       await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
@@ -408,7 +409,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.route(pageFile('Accounts'), (route) => route.abort())
     await page.goto('/accounts')
     await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
-    await bothBarsStay(page)
+    await theBarStays(page)
   })
 
   test('a failed hover is silent', async ({ page }) => {
@@ -418,7 +419,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     const failed = page.waitForEvent('requestfailed', (request) => PAGE_FILES.test(request.url()))
     await tab(page, 'Accounts').hover()
     await failed
-    await expect(heading(page, 'Dashboard')).toBeVisible()
+    await expect(heading(page, 'Home')).toBeVisible()
     await expect(unavailable(page)).toHaveCount(0)
     await expect(loading(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/$/)
@@ -438,13 +439,13 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
     await page.route('**/assets/**', (route) => route.abort())
 
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await expect(unavailable(page)).toBeVisible({ timeout: READY_MS })
     await tab(page, 'Accounts').click()
     await expect(heading(page, 'Accounts')).toBeVisible()
     await expect(unavailable(page)).toHaveCount(0)
-    await tab(page, 'Dashboard').click()
-    await expect(heading(page, 'Dashboard')).toBeVisible()
+    await tab(page, 'Home').click()
+    await expect(heading(page, 'Home')).toBeVisible()
   })
 
   const OWN_ERRORS: { when: string; spoil: (code: string) => string }[] = [
@@ -498,7 +499,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     })
     const other = await hold(page, 'Transactions')
     await page.goto('/accounts', { waitUntil: 'domcontentloaded' })
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await other.asked
     const arrived = page.waitForResponse(/\/assets\/Accounts-[^/]*\.js$/)
     release()
@@ -508,7 +509,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
     other.release()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
   })
 
@@ -529,7 +530,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     const url = (await arrived).url()
     await page.evaluate(async (file) => void (await import(file).catch(() => undefined)), url)
     release()
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
   })
@@ -547,7 +548,7 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     const file = await hold(page, 'Home')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await file.asked
-    await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+    await avatarButton(page).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: READY_MS })
     await expect(page).toHaveURL(/\/login$/)
@@ -612,7 +613,7 @@ test.describe('Guards do not wait for the code (STU-985)', () => {
     await page.evaluate(() => window.history.pushState({}, '', '/accounts'))
     await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
     await page.evaluate(() => window.history.pushState({}, '', '/login'))
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     await expect(page).toHaveURL(/\/$/)
     file.release()
   })
@@ -621,7 +622,7 @@ test.describe('Guards do not wait for the code (STU-985)', () => {
     await signedInHousehold(page)
     const file = await hold(page, 'Login')
     await page.goto('/login')
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     file.release()
   })
 })

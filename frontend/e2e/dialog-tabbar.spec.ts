@@ -355,6 +355,21 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
   })()
 }
 
+/**
+ * Whether the dialog is drawn over the bar. The page behind an open dialog is `inert`, which a hit test looks straight
+ * through, so the probe above can't see a bar drawn on top: this asks with `inert` off for a moment.
+ */
+const drawnOverBar = (overlay: Locator): Promise<boolean> =>
+  overlay.evaluate((el) => {
+    const bar = document.querySelector('nav.safe-area-bottom')?.getBoundingClientRect()
+    if (!bar || bar.height === 0) return false
+    const inert = [...document.querySelectorAll('[inert]')]
+    inert.forEach((node) => node.removeAttribute('inert'))
+    const top = document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2)
+    inert.forEach((node) => node.setAttribute('inert', ''))
+    return top !== null && el.contains(top)
+  })
+
 /** Controls the dialog must have that the probe did not see. */
 const missingControls = (probe: Probe, dialog: DialogCase): string[] =>
   dialog.controls.filter((name) => !probe.fieldLabels.includes(name))
@@ -399,6 +414,7 @@ test.describe('dialogs and the phone tab bar', () => {
     const posts: Record<string, number> = {}
     for (const dialog of otherDialogs) {
       const overlay = await openDialog(page, dialog)
+      expect(await drawnOverBar(overlay), `${dialog.name} is drawn over the bar`).toBe(true)
       const probe = await overlay.evaluate(probeOverlay)
       covered[dialog.name] = [...probe.coveredFields, ...probe.coveredActions]
       missing[dialog.name] = missingControls(probe, dialog)

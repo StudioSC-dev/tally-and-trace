@@ -18,7 +18,8 @@ interface PageHeaderProps {
 
 /**
  * The first block of every page inside `.page` (docs/design-system.md, "Page"): the title on the left in
- * `text-2xl` 600, on a 44px line, with the page's controls grouped on the right.
+ * `text-2xl` 600, on a 44px line, with the page's controls grouped on the right. On a phone the end of that line is the
+ * avatar's (`Layout`), so the header stops short of it.
  */
 export function PageHeader({ title, placeholder, titleTestId, children, stackOnPhone = false }: PageHeaderProps) {
   return (
@@ -31,7 +32,7 @@ export function PageHeader({ title, placeholder, titleTestId, children, stackOnP
         )}
       </div>
       {children && (
-        <div className={stackOnPhone ? 'page-actions basis-full sm:basis-auto' : 'page-actions'} data-testid="page-actions">
+        <div className={stackOnPhone ? 'page-actions page-actions-row' : 'page-actions'} data-testid="page-actions">
           {children}
         </div>
       )}

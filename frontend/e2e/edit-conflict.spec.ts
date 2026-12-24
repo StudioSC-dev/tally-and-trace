@@ -482,7 +482,7 @@ async function comeBack(page: Page): Promise<void> {
   const link = (name: string): Locator => page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
   await link('Accounts').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
-  await link('Transactions').click()
+  await link('Activity').click()
   await expect(listRow(page)).toBeVisible()
 }
 
@@ -766,7 +766,7 @@ async function expectResent(page: Page, server: Server): Promise<void> {
   expect(second.key).not.toBe(first.key)
   expect(server.writes()).toBe(1)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await expect(toast(page)).toHaveCount(0)
 }
 

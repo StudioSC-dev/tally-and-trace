@@ -395,9 +395,11 @@ export function AccountDetailPage() {
 /** Returns to the Accounts page as it was last left, so an account opened from its row closes back into it. */
 function BackLink() {
   return (
-    <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true, viaRow: true }} className="text-sm text-muted hover:text-ink focus-ring" data-testid="account-detail-back">
-      &larr; Accounts
-    </Link>
+    <div className="top-line">
+      <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true, viaRow: true }} activeOptions={{ exact: true }} className="text-sm text-muted hover:text-ink focus-ring" data-testid="account-detail-back">
+        &larr; Accounts
+      </Link>
+    </div>
   )
 }
 

@@ -1055,7 +1055,7 @@ describe('dueTodayLines', () => {
       installment_auto_post: [apRow({ entry_id: 1, name: 'Phone', due_count: 1 })],
     })
     const [line] = dueTodayLines(s)
-    expect(line?.text).toBe('Phone · 1 due today · Auto-posts when you open Transactions')
+    expect(line?.text).toBe('Phone · 1 due today · Auto-posts when you open Activity')
     expect(line?.canPost).toBe(true)
   })
   it('leaves out an entry a missed row already shows', () => {
@@ -1521,7 +1521,7 @@ describe('STU-511: Due loses subscription and installment rows', () => {
       expect(view.review).toBe(false)
       expect(view.autoPostLabel).toBe('Auto-posts each morning')
       expect(installmentPlanView(plan({ auto_post: 'on', recordable: false }), TODAY, false).autoPostLabel).toBe(
-        'Auto-posts when you open Transactions',
+        'Auto-posts when you open Activity',
       )
     })
 

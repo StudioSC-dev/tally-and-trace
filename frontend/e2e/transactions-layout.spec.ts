@@ -44,7 +44,7 @@ async function viewportShot(page: Page, name: string): Promise<void> {
 async function open(page: Page, data: HouseholdData = household): Promise<void> {
   await mockHousehold(page, data)
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await expect(rows(page).first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)

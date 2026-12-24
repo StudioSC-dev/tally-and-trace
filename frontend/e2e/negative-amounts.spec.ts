@@ -26,6 +26,7 @@ import type { ApiRoute } from './support/mockApi'
 import type { CardStatements } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { switchTheme } from './support/avatarMenu'
 
 /** The one negative format: a minus sign, the peso sign, grouped digits and two decimals. */
 const NEGATIVE_PESOS = /^−₱[0-9,]+\.[0-9]{2}$/
@@ -46,8 +47,7 @@ const CARD = household.accounts.find((a) => a.account_type === 'credit')
 const valueOf = (text: string): number => Number(text.replace(/[−-]/, '-').replace(/[₱,]/g, ''))
 
 async function toggleDark(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Toggle theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await switchTheme(page, 'dark')
 }
 
 /** The dashboard, once its actual totals and quick balances have landed. */

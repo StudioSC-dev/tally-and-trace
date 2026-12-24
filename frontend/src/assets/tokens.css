@@ -15,6 +15,7 @@
   --color-spine: rgb(var(--spine));
   --color-on-spine: rgb(var(--on-spine));
   --color-on-spine-muted: rgb(var(--on-spine-muted));
+  --color-spine-mark: rgb(var(--spine-mark));
   --color-add: rgb(var(--add));
   --color-on-add: rgb(var(--on-add));
   --color-ok: rgb(var(--ok));
@@ -61,6 +62,7 @@
   --spine: 34 72 58; /* #22483A */
   --on-spine: 232 239 232; /* #E8EFE8 */
   --on-spine-muted: 181 203 190; /* #B5CBBE */
+  --spine-mark: 255 255 255; /* #FFFFFF */
   --add: 169 221 188; /* #A9DDBC */
   --on-add: 15 35 26; /* #0F231A */
   --ok: 42 100 64; /* #2A6440 */
@@ -107,6 +109,7 @@
   --spine: 31 59 45; /* #1F3B2D */
   --on-spine: 232 239 232; /* #E8EFE8 */
   --on-spine-muted: 169 192 178; /* #A9C0B2 */
+  --spine-mark: 255 255 255; /* #FFFFFF */
   --add: 147 205 169; /* #93CDA9 */
   --on-add: 17 25 21; /* #111915 */
   --ok: 140 198 160; /* #8CC6A0 */
@@ -150,6 +153,7 @@
     --spine: 31 59 45; /* #1F3B2D */
     --on-spine: 232 239 232; /* #E8EFE8 */
     --on-spine-muted: 169 192 178; /* #A9C0B2 */
+    --spine-mark: 255 255 255; /* #FFFFFF */
     --add: 147 205 169; /* #93CDA9 */
     --on-add: 17 25 21; /* #111915 */
     --ok: 140 198 160; /* #8CC6A0 */

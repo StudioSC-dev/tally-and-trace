@@ -15,7 +15,7 @@ import { expandDue } from './support/transactions'
 const READY_MS = 15_000
 
 /** The four phone tab labels at the PR base (BottomNav.tsx): exact text, in order. */
-const TAB_LABELS = ['Dashboard', 'Accounts', 'Transactions', 'Allocations']
+const TAB_LABELS = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
 /** The bar's height at the PR base (`h-16`). */
 const BAR_HEIGHT = 64
 
@@ -61,21 +61,21 @@ const rows = (page: Page): Locator => page.locator('article[data-transaction-id]
 
 test('tab labels have room', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
-  await open(page, '/', page.getByRole('heading', { level: 1, name: 'Dashboard' }))
-  const labels = page.locator('nav.safe-area-bottom span.label')
-  await expect(labels).toHaveCount(4)
-  expect((await labels.allInnerTexts()).map((t) => t.trim()), 'the labels keep their text and order from the PR base').toEqual(TAB_LABELS)
+  await open(page, '/', page.getByRole('heading', { level: 1, name: 'Home' }))
+  const labels = page.locator('nav.safe-area-bottom span.nav-label')
+  await expect(labels).toHaveCount(TAB_LABELS.length)
+  expect((await labels.allInnerTexts()).map((t) => t.trim()), 'the names of the pages, in order').toEqual(TAB_LABELS)
   const boxes = []
-  for (let i = 0; i < 4; i += 1) boxes.push(await boxOf(labels.nth(i)))
+  for (let i = 0; i < TAB_LABELS.length; i += 1) boxes.push(await boxOf(labels.nth(i)))
   testInfo.annotations.push({ type: 'boxes', description: JSON.stringify(boxes.map((b) => [Math.round(b.x), Math.round(b.width)])) })
-  for (let i = 1; i < 4; i += 1) {
+  for (let i = 1; i < TAB_LABELS.length; i += 1) {
     const gap = boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)
     expect(gap, `labels ${TAB_LABELS[i - 1]} and ${TAB_LABELS[i]} are at least 8px apart`).toBeGreaterThanOrEqual(8)
   }
   expect(boxes[0].x, 'the first label is at least 8px from the left edge').toBeGreaterThanOrEqual(8)
-  expect(390 - (boxes[3].x + boxes[3].width), 'the last label is at least 8px from the right edge').toBeGreaterThanOrEqual(8)
+  expect(390 - (boxes[4].x + boxes[4].width), 'the last label is at least 8px from the right edge').toBeGreaterThanOrEqual(8)
   const lines = await labels.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))))
-  expect(lines, 'each label is one line').toEqual([1, 1, 1, 1])
+  expect(lines, 'each label is one line').toEqual([1, 1, 1, 1, 1])
   const bar = await boxOf(page.locator('nav.safe-area-bottom > div'))
   expect(Math.abs(bar.height - BAR_HEIGHT), 'the bar height is unchanged from the base').toBeLessThanOrEqual(2)
   await viewportShot(page, 'tab-labels')
@@ -261,13 +261,13 @@ const SCHEMES = ['light', 'dark'] as const
 const lookData = withUnpostedRide(household)
 const cardId = household.accounts.find((a) => a.account_type === 'credit')?.id ?? 0
 const PAGES: { name: string; url: string; title: string | RegExp; act?: (page: Page) => Promise<unknown> }[] = [
-  { name: 'home', url: '/', title: 'Dashboard' },
+  { name: 'home', url: '/', title: 'Home' },
   { name: 'accounts', url: '/accounts', title: 'Accounts' },
   { name: 'one account', url: `/accounts/${cardId}`, title: /HSBC Red/ },
-  { name: 'transactions', url: '/transactions', title: 'Transactions', act: expandDue },
-  { name: 'allocations', url: '/allocations', title: 'Allocations' },
-  { name: 'budgets', url: '/allocations?tab=budgets', title: 'Allocations' },
-  { name: 'forecast', url: '/forecast', title: 'Cash-flow timeline' },
+  { name: 'transactions', url: '/transactions', title: 'Activity', act: expandDue },
+  { name: 'allocations', url: '/allocations', title: 'Plans' },
+  { name: 'budgets', url: '/allocations?tab=budgets', title: 'Plans' },
+  { name: 'forecast', url: '/forecast', title: 'Forecast' },
   { name: 'settings', url: '/settings', title: 'Settings' },
 ]
 
@@ -472,7 +472,7 @@ for (const scheme of SCHEMES) {
     await viewportShot(page, `overlay-toast-${scheme}`)
   })
 
-  test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
+  test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }, testInfo) => {
     const { accent, edge, sunken } = LOOK[scheme]
     await openLook(page, PAGES[4], scheme)
     const tab = page.locator('main .seg.is-selected').filter({ hasText: 'Recurring' })
@@ -486,10 +486,18 @@ for (const scheme of SCHEMES) {
     await expect(add).toBeFocused()
     await expect(add).toHaveCSS('outline', `2px solid ${accent}`)
     await expect(add).toHaveCSS('outline-offset', '2px')
-    const theme = page.getByRole('button', { name: 'Toggle theme' })
-    for (let i = 0; i < 40 && !(await theme.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
-    await expect(theme).toBeFocused()
-    await expect(theme, 'the ring inside the outline on the top band').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
+    const avatar = page.getByRole('button', { name: /^MS/ })
+    for (let i = 0; i < 40 && !(await avatar.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
+    await expect(avatar).toBeFocused()
+if (testInfo.project.name === 'phone') {
+      // The avatar is on the page there, with the page's ring. The bar's own controls are its tabs.
+      await expect(avatar).toHaveCSS('outline', `2px solid ${accent}`)
+      const home = page.locator('nav.safe-area-bottom').getByRole('link', { name: 'Home', exact: true })
+      await home.focus()
+      await expect(home, 'the ring inside the outline on the bar').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
+      return
+    }
+    await expect(avatar, 'the ring inside the outline on the bar').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
   })
 }
 
@@ -596,19 +604,25 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   expect(await fillOf(page.getByTestId('list-sheet').first()), 'the sheet').toBe(surface)
   await shot(page, 'sunken-row')
 
-  // The bar is the phone's; on a wide screen the row is the only one of the two to see.
-  if (testInfo.project.name !== 'phone') return
-  const bar = page.locator('nav.safe-area-bottom')
-  expect(await fillOf(bar), 'the bar').toBe(surface)
-  const item = bar.getByRole('link', { name: 'Accounts' })
+  // A tab held down is filled where the current one is, more faintly. On a phone that is behind the icon.
+  const phone = testInfo.project.name === 'phone'
+  const bar = page.locator(phone ? 'nav.safe-area-bottom' : 'nav.safe-area-top')
+  expect(await fillOf(bar), 'the bar').toBe('rgb(31, 59, 45)')
+  const filled = (name: string): Locator => {
+    const link = bar.getByRole('link', { name, exact: true })
+    return phone ? link.locator('.tab-mark') : link
+  }
+  const item = filled('Accounts')
   expect(await fillOf(item), 'a resting item shows the bar').toBe('rgba(0, 0, 0, 0)')
   const box = await boxOf(item)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  await expect.poll(() => fillOf(item), { message: 'a pressed item is sunken' }).toBe(sunken)
-  await viewportShot(page, 'sunken-pressed')
+  expect(await fillOf(item), 'a pressed item is filled at once').toBe('rgba(255, 255, 255, 0.08)')
+  expect(await fillOf(filled('Activity')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
+  await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()
+  expect(await fillOf(item), 'and let go, it shows the bar again').toBe('rgba(0, 0, 0, 0)')
 })
 
 for (const p of PAGES) {

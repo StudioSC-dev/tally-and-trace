@@ -10,6 +10,7 @@ function Unavailable() {
     <div className="page" data-testid="page-unavailable">
       <EmptyState
         role="alert"
+        className="top-block"
         message="This page could not be loaded. Check your connection, then reload."
         action={{ label: 'Reload', onClick: () => window.location.reload() }}
       />

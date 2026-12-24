@@ -105,19 +105,26 @@ def _source_from_create(txn_in: TransactionCreate,
     )
 
 
-def _source_from_row(db: Session, txn: Transaction, owner: User) -> _EntrySource:
+def _source_from_row(db: Session, txn: Transaction, owner: User,
+                     account: Account) -> _EntrySource:
     """The source of the entry a saved debit or credit starts, read from the row
     as edited: its stripped description, its face (``projected_*`` when set,
     else ``amount`` and ``currency``), its account, category and envelope, and
     only the owner's own tags on it (anyone else's stay off the entry) that are
     not archived (STU-903: the row keeps its archived tags, the entry starts
-    without them)."""
+    without them).
+
+    A posted row whose projected currency is ``account``'s own (or absent)
+    takes ``amount`` and ``currency``: its ``projected_amount`` may predate an
+    edit of ``amount`` (STU-1001). ``account`` is read because an edit stores
+    the ``currency`` it is sent, so the row's own label does not say."""
     tags = (db.query(Tag)
             .join(transaction_tags, Tag.id == transaction_tags.c.tag_id)
             .filter(transaction_tags.c.transaction_id == txn.id, Tag.user_id == owner.id)
             .order_by(Tag.id).all())
     tag_ids = [t.id for t in annotate_tags(db, tags) if not t.archived]
-    projected = txn.projected_amount is not None
+    projected = txn.projected_amount is not None and not (
+        txn.is_posted and (txn.projected_currency or account.currency) == account.currency)
     return _EntrySource(
         description=(txn.description or "").strip(),
         transaction_type=txn.transaction_type,
@@ -293,7 +300,8 @@ def make_repeat(db: Session, actor: User, txn: Transaction, edits: RepeatEdits,
 
     txn = apply_transaction_update(db, actor, txn, edits)
     account = db.get(Account, txn.account_id)
-    entry = add_budget_entry(db, actor, _entry_in(_source_from_row(db, txn, actor), repeat))
+    source = _source_from_row(db, txn, actor, account)
+    entry = add_budget_entry(db, actor, _entry_in(source, repeat))
     _link_first_occurrence(db, entry, txn, account)
     # A second write to the row: left to the column's default, it would save the
     # database transaction's start time, which can be older than the version just set.

@@ -28,9 +28,9 @@ const MIN_TARGET = 44
 const PHONE_WIDTH = 390
 
 const PAGES = [
-  { key: 'dashboard', path: '/', title: 'Dashboard' },
-  { key: 'transactions', path: '/transactions', title: 'Transactions' },
-  { key: 'allocations', path: '/allocations', title: 'Allocations' },
+  { key: 'dashboard', path: '/', title: 'Home' },
+  { key: 'transactions', path: '/transactions', title: 'Activity' },
+  { key: 'allocations', path: '/allocations', title: 'Plans' },
 ] as const
 type PageKey = (typeof PAGES)[number]['key']
 type PageCase = (typeof PAGES)[number]
@@ -171,6 +171,17 @@ const NAMED: readonly { key: string; page: PageKey; find: (page: Page) => Locato
   { key: 'Cash-flow card Details link', page: 'dashboard', find: (p) => p.locator('[data-onboarding="cashflow-timeline"]').getByRole('link', { name: 'Details' }) },
 ]
 
+/** The bar's own controls, the same on every page: recorded at STU-990, which drew the bar again. */
+const DESKTOP_BAR: readonly (readonly [string, number, number])[] = [
+  ['a "₱ Tally & Trace"', 142, 28],
+  ['a "Home"', 96, 44],
+  ['a "Accounts"', 117, 44],
+  ['a "Activity"', 106, 44],
+  ['a "Plans"', 94, 44],
+  ['a "Forecast"', 115, 44],
+  ['button "MS Mara Santos"', 158, 44],
+]
+
 /**
  * Every tap target's desktop size on the three pages at the PR base, `origin/main` bf2f991, before this ticket's
  * sizing changes: `[identity, width, height]` in CSS px. Recorded with `TOUCH_RECORD` (see the header).
@@ -178,14 +189,7 @@ const NAMED: readonly { key: string; page: PageKey; find: (page: Page) => Locato
 const BASE_COMMIT = 'bf2f991'
 const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])[]> = {
   dashboard: [
-    ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
-    ['a "Forecast"', 103, 38],
-    ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
-    ['button "Toggle theme"', 36, 36],
-    ['button "MS Mara Santos"', 164, 48],
+    ...DESKTOP_BAR,
     ['select#tag-filter', 113, 40],
     ['button "Week"', 69, 32],
     ['button "Month"', 72, 32],
@@ -203,14 +207,7 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button#payable-open (6)', 248, 60],
   ],
   transactions: [
-    ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
-    ['a "Forecast"', 103, 38],
-    ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
-    ['button "Toggle theme"', 36, 36],
-    ['button "MS Mara Santos"', 164, 48],
+    ...DESKTOP_BAR,
     // 136 (was 138 at bf2f991): STU-710's sentence-case text is narrower, not a sizing change.
     ['button "Add transaction"', 136, 38],
     ['button#due-section-toggle', 47, 26],
@@ -260,14 +257,7 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['select "25 50 100"', 41, 26],
   ],
   allocations: [
-    ['a "₱ Tally & Trace"', 142, 28],
-    ['a "Dashboard"', 115, 38],
-    ['a "Forecast"', 103, 38],
-    ['a "Accounts"', 107, 38],
-    ['a "Transactions"', 128, 38],
-    ['a "Allocations"', 119, 38],
-    ['button "Toggle theme"', 36, 36],
-    ['button "MS Mara Santos"', 164, 48],
+    ...DESKTOP_BAR,
     ['button "Add recurring entry"', 160, 38],
     ['button "Recurring"', 96, 36],
     ['button "Budgets"', 85, 36],
@@ -459,7 +449,7 @@ async function openDueTab(page: Page, tab: DueTab): Promise<void> {
   await mockHousehold(page, data)
   await addRoutes(page, [...householdViewRoutes(data), ...wishlistRoutes(data), ...dueRowRoutes(data)])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await page.getByTestId(`due-tab-${tab}`).click()

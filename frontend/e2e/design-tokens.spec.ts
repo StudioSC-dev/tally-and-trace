@@ -11,6 +11,7 @@ import { expandDue } from './support/transactions'
 import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT_IDS, transactionsFor } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import type { BudgetEntry, CashflowTimelineEvent, PaginatedResponse, Transaction } from '@tally-trace/shared'
+import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -34,6 +35,7 @@ const LIGHT: Record<string, string> = {
   spine: '#22483A',
   'on-spine': '#E8EFE8',
   'on-spine-muted': '#B5CBBE',
+  'spine-mark': '#FFFFFF',
   add: '#A9DDBC',
   'on-add': '#0F231A',
   ok: '#2A6440',
@@ -59,6 +61,7 @@ const DARK: Record<string, string> = {
   spine: '#1F3B2D',
   'on-spine': '#E8EFE8',
   'on-spine-muted': '#A9C0B2',
+  'spine-mark': '#FFFFFF',
   add: '#93CDA9',
   'on-add': '#111915',
   ok: '#8CC6A0',
@@ -131,14 +134,13 @@ async function probe(page: Page, className: string): Promise<Locator> {
 async function openDashboard(page: Page, data: HouseholdData = household): Promise<void> {
   await mockHousehold(page, data)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   await page.waitForLoadState('networkidle')
 }
 
-/** Dark, set the way the theme toggle sets it: a click on the nav's toggle writes `data-theme` on <html>. */
+/** Dark, set the way a reader does: the avatar menu's theme switch writes `data-theme` on <html>. */
 async function toggleDark(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Toggle theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await switchTheme(page, 'dark')
 }
 
 test.describe('Columnar pad design tokens (STU-675)', () => {
@@ -186,7 +188,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const hex of [...hexes, ...IPHONE]) expect.soft(doc.toUpperCase(), `${hex} appears`).toContain(hex)
     // Each value sits on its own token's row, not only somewhere in the file.
     const palette = (theme: string): string => doc.slice(doc.indexOf(`\n### ${theme}\n`), doc.indexOf('\n### ', doc.indexOf(`\n### ${theme}\n`) + 5))
-    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['pill', LIGHT.pill, DARK.pill], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['add', LIGHT.add, DARK.add]]) {
+    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['pill', LIGHT.pill, DARK.pill], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['spine-mark', LIGHT['spine-mark'], DARK['spine-mark']], ['add', LIGHT.add, DARK.add]]) {
       expect.soft(palette('Light').split('\n').find((l) => l.includes(`\`${token}\``)), `the light row of ${token}`).toContain(light)
       expect.soft(palette('Dark').split('\n').find((l) => new RegExp(`\\b${token}\\b`).test(l)), `the dark row of ${token}`).toContain(dark)
     }
@@ -251,7 +253,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
 
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background is paper').toBe(rgb(LIGHT.paper))
     expect.soft(await style(await probe(page, 'stat-card'), 'background-color'), '.stat-card background is surface').toBe(rgb(LIGHT.surface))
-    const h1 = page.getByRole('heading', { level: 1, name: 'Dashboard' })
+    const h1 = page.getByRole('heading', { level: 1, name: 'Home' })
     expect.soft(await style(h1, 'color'), 'dashboard h1 is ink').toBe(rgb(LIGHT.ink))
     for (const status of ['ok', 'warn', 'danger'] as const) {
       const text = page.locator(`.text-${status}:visible`).first()
@@ -287,7 +289,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       expect.soft(await token(page, name), `--${name} is ${hex}`).toBe(channels(hex))
     }
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background').toBe('rgb(17, 25, 21)')
-    expect.soft(await style(page.getByRole('heading', { level: 1, name: 'Dashboard' }), 'color'), 'h1 colour').toBe('rgb(229, 238, 231)')
+    expect.soft(await style(page.getByRole('heading', { level: 1, name: 'Home' }), 'color'), 'h1 colour').toBe('rgb(229, 238, 231)')
     await shot(page, 'dark-dashboard')
 
     // The toggle stored the choice, so the next page opens dark too.
@@ -557,9 +559,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
   })
 
   const pages = [
-    { name: 'dashboard', path: '/', heading: 'Dashboard' },
-    { name: 'transactions', path: '/transactions', heading: 'Transactions' },
-    { name: 'allocations', path: '/allocations', heading: 'Allocations' },
+    { name: 'dashboard', path: '/', heading: 'Home' },
+    { name: 'transactions', path: '/transactions', heading: 'Activity' },
+    { name: 'allocations', path: '/allocations', heading: 'Plans' },
   ]
   const variants: [string, HouseholdData][] = [
     ['household', household],
@@ -638,7 +640,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
   async function dashboardFor(page: Page, data: HouseholdData): Promise<void> {
     await mockHousehold(page, data)
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await page.waitForLoadState('networkidle')
   }
 

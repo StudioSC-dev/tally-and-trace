@@ -21,13 +21,13 @@ const BLOCKED_LABELS: Record<InstallmentBlockReason, string> = {
   no_statement_cycle: "Doesn't auto-post: the card has no statement cycle · Mark paid",
   creator_no_access: "Doesn't auto-post: its creator can no longer edit this card",
   ambiguous:
-    "Doesn't auto-post: a month has more than one linked transaction · resolve them on the Transactions page",
+    "Doesn't auto-post: a month has more than one linked transaction · resolve them on the Activity page",
 }
 
 /**
  * The label for one installment's auto-post state; null when it has none (not a card
  * installment). `scheduled` is the snapshot's `auto_post_scheduled`: with the daily job set
- * up an installment posts each morning, otherwise when Transactions opens.
+ * up an installment posts each morning, otherwise when Activity opens.
  */
 export function autoPostLabel(
   state: InstallmentAutoPostState | null,
@@ -40,7 +40,7 @@ export function autoPostLabel(
     case 'unreviewed':
       return 'Review to auto-post'
     case 'on':
-      return scheduled ? 'Auto-posts each morning' : 'Auto-posts when you open Transactions'
+      return scheduled ? 'Auto-posts each morning' : 'Auto-posts when you open Activity'
     case 'held':
       return 'Possible duplicate · Review'
     case 'off':

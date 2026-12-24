@@ -68,7 +68,7 @@ test.describe('sign-in', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0)
     expect(api.count('POST', '/auth/login')).toBe(1)
     expect(await page.evaluate(() => window.localStorage.getItem('access_token'))).toBe(token.access_token)

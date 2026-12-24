@@ -404,7 +404,7 @@ async function openDashboard(page: Page, world: World): Promise<Api> {
 async function openTransactions(page: Page, world: World): Promise<Api> {
   const api = await fake(page, world)
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   return api

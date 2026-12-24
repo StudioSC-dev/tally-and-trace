@@ -59,7 +59,7 @@ async function open(page: Page): Promise<URLSearchParams[]> {
   await signedIn(page, household.user)
   await mockApi(page, householdRoutes(household))
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   return seen
 }
@@ -105,7 +105,7 @@ test('AC1 month is selected on load, and a chosen year survives a reload', async
   await expectPressed(page, 'Year')
   // STU-971: the address holds the choice, so a reload keeps Year. The bare address opens Month again.
   await expectMainAfter(seen, async () => void (await page.reload()), wire('2026-01-01', TODAY), 'after the reload')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   await expectPressed(page, 'Year')
   await expectMainAfter(seen, async () => void (await page.goto('/transactions')), wire('2026-06-01', TODAY), 'the bare address')
   await expectPressed(page, 'Month')
@@ -438,7 +438,7 @@ test('AC6 at a fraction of a pixel below 640 px the switch follows the sm layout
     document.body.replaceChildren(frame)
   })
   const inner = page.frameLocator('iframe')
-  await expect(inner.getByRole('heading', { level: 1, name: 'Transactions' })).toBeAttached({ timeout: 15_000 })
+  await expect(inner.getByRole('heading', { level: 1, name: 'Activity' })).toBeAttached({ timeout: 15_000 })
   const frame = page.frames().find((f) => f !== page.mainFrame())
   if (!frame) throw new Error('the iframe has no frame')
   const media = await frame.evaluate(() => ({

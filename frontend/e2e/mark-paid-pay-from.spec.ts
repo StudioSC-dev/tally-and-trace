@@ -217,7 +217,7 @@ async function openAllocations(page: Page, extra: (data: HouseholdData) => ApiRo
     ...extra(data),
   ])
   await page.goto('/allocations?tab=recurring')
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
   return { api, data }
 }
@@ -316,7 +316,9 @@ test.describe('Mark paid: Pay from', () => {
     }
     // More than one linked transaction blocks the occurrence: no Pay from either.
     await rowOf(page, AMBIGUOUS.name).getByTestId('entry-posted-button').click()
-    await expect(dialogOf(page).getByTestId('mark-paid-linked')).toBeVisible()
+    await expect(dialogOf(page).getByTestId('mark-paid-linked')).toHaveText(
+      'More than one transaction is linked to this occurrence. Resolve them on the Activity page.',
+    )
     await expect(payFrom(dialogOf(page))).toHaveCount(0)
   })
 
@@ -616,7 +618,7 @@ async function openDue(page: Page, server: Server, refuse: ApiRoute): Promise<{ 
     refuse,
   ])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await page.getByTestId('due-tab-upcoming').click()

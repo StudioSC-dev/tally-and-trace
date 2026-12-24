@@ -20,6 +20,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
 /** Longer than RTK Query keeps an entry nothing reads, so what a return shows comes from the page's own memory. */
@@ -161,7 +162,7 @@ async function fail(page: Page, path: string, status: number): Promise<{ mend: (
   return { mend: () => (failing = false) }
 }
 
-const TITLES: Record<string, string> = { '/': 'Dashboard', '/forecast': 'Cash-flow timeline', '/allocations': 'Allocations' }
+const TITLES: Record<string, string> = { '/': 'Home', '/forecast': 'Forecast', '/allocations': 'Plans' }
 
 /**
  * Moves within the app, as a link does: no reload. A page's code is its own file (STU-985), so the page being left
@@ -762,7 +763,7 @@ test.describe('failed first load says so', () => {
       await expect(retryButtons(page).first()).toBeVisible({ timeout: READY_MS })
       await expect(covered.figures(page)).toHaveCount(0)
       // The rest of the page shows.
-      await expect(page.locator('nav').first()).toBeVisible()
+      await expect(avatarButton(page)).toBeVisible()
       if (covered.path === '/') await expect(page.getByTestId('period-income')).toBeVisible()
       await tryAgain(page)
       await expect(covered.figures(page)).toBeVisible()
@@ -891,7 +892,7 @@ async function signInAgain(page: Page): Promise<void> {
 }
 
 async function signOut(page: Page): Promise<void> {
-  await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+  await avatarButton(page).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
 

@@ -23,14 +23,14 @@ const DOC = fs.readFileSync(path.join(FRONTEND, '..', 'docs', 'design-system.md'
 
 /** The eight routes the ticket names. `/household` and `/wishlist` redirect; each case checks the page it lands on. */
 const ROUTES = [
-  { name: 'dashboard', path: '/', title: 'Dashboard', lands: '/' },
-  { name: 'transactions', path: '/transactions', title: 'Transactions', lands: '/transactions' },
-  { name: 'allocations', path: '/allocations', title: 'Allocations', lands: '/allocations' },
+  { name: 'dashboard', path: '/', title: 'Home', lands: '/' },
+  { name: 'transactions', path: '/transactions', title: 'Activity', lands: '/transactions' },
+  { name: 'allocations', path: '/allocations', title: 'Plans', lands: '/allocations' },
   { name: 'accounts', path: '/accounts', title: 'Accounts', lands: '/accounts' },
   { name: 'settings', path: '/settings', title: 'Settings', lands: '/settings' },
-  { name: 'forecast', path: '/forecast', title: 'Cash-flow timeline', lands: '/forecast' },
+  { name: 'forecast', path: '/forecast', title: 'Forecast', lands: '/forecast' },
   { name: 'household', path: '/household', title: 'Your household', lands: '/accounts/household' },
-  { name: 'wishlist', path: '/wishlist', title: 'Allocations', lands: '/allocations' },
+  { name: 'wishlist', path: '/wishlist', title: 'Plans', lands: '/allocations' },
 ] as const
 type PageCase = (typeof ROUTES)[number]
 
@@ -45,10 +45,11 @@ const GUTTER: Record<string, number> = { phone: 12, desktop: 24 }
 const SECTION_GAP = 32
 
 /**
- * Where every page's title sits. <main> starts below the 64px spine band with 16px of air (`.below-nav`, 80px), the
- * page pads its top by 24px, and the title's 44px line centres the 32px h1: 80 + 24 + 6 = 110. The same on every page.
+ * Where every page's title sits. On desktop <main> starts below the 64px bar with 16px of air (`.below-nav`, 80px), the
+ * page pads its top by 24px, and the title's 44px line centres the 32px h1: 80 + 24 + 6 = 110. On a phone the bar is at
+ * the bottom (STU-990), so the 64px are the page's: 46. The same on every page.
  */
-const TITLE_TOP = 80 + 24 + (44 - 32) / 2
+const TITLE_TOP: Record<string, number> = { phone: 16 + 24 + (44 - 32) / 2, desktop: 80 + 24 + (44 - 32) / 2 }
 /** From the title's bottom to the next block below it: the rest of the 44px title line, then one section gap. */
 const TITLE_TO_NEXT = (44 - 32) / 2 + SECTION_GAP
 /** The desktop title's left edge: the 1280px page centred in the 1440px viewport, plus the 24px gutter. */
@@ -189,10 +190,11 @@ for (const r of ROUTES) {
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
 
 for (const r of ROUTES) {
-  test(`page containers share one rhythm: ${r.name}`, async ({ page }) => {
+  test(`page containers share one rhythm: ${r.name}`, async ({ page }, testInfo) => {
+    const titleTop = TITLE_TOP[testInfo.project.name]
     await open(page, r)
     const title = await boxOf(page.locator('main h1'))
-    expect(Math.abs(top(title) - TITLE_TOP), `the ${r.name} title's top y (${top(title)}) is ${TITLE_TOP}, as on every page`).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(top(title) - titleTop), `the ${r.name} title's top y (${top(title)}) is ${titleTop}, as on every page`).toBeLessThanOrEqual(0.5)
     const next = await nextBlockTop(page)
     expect(next, `a block follows the ${r.name} title`).not.toBeNull()
     const gap = (next ?? 0) - bottom(title)
@@ -710,7 +712,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
 })
 
 test('allocation header actions preserve create flows: leaving Wishlist closes the form', async ({ page }) => {
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, POPULATED_WISHLIST)
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, POPULATED_WISHLIST)
   const overlay = page.locator('.modal-backdrop')
   await page.getByTestId('page-actions').getByRole('button', { name: 'Add wishlist item', exact: true }).click()
   await expect(overlay).toHaveCount(1)
@@ -731,7 +733,7 @@ test('allocation header actions preserve create flows: a late save does not touc
   // The first save is held; its form is cancelled and a new one opened and filled before the reply comes.
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => { release = resolve })
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, POPULATED_WISHLIST)
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, POPULATED_WISHLIST)
   await page.route('**/api/v1/wishlist/', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     await held
@@ -755,7 +757,7 @@ test('allocation header actions preserve create flows: a late save does not touc
 
 test('allocation header actions preserve create flows: an empty wishlist', async ({ page }) => {
   const refusal = { body: { detail: 'That card cannot take this installment.' }, status: 422 }
-  await open(page, { path: '/allocations?tab=wishlist', title: 'Allocations', lands: '/allocations' }, household, [
+  await open(page, { path: '/allocations?tab=wishlist', title: 'Plans', lands: '/allocations' }, household, [
     sequenceRoute<unknown>('POST', '/wishlist/', [refusal, refusal, refusal, refusal]),
   ])
   const header = page.getByTestId('page-actions')

@@ -12,7 +12,7 @@ const SETTLE_MS = 10_000
 /** What counts as the reader acting. */
 export const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 /** The pages a navigation tab leads to, in the bar's order: pages slide by it (STU-972). */
-export const TAB_PAGES: readonly string[] = ['/', '/forecast', '/accounts', '/transactions', '/allocations']
+export const TAB_PAGES: readonly string[] = ['/', '/accounts', '/transactions', '/allocations', '/forecast']
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -56,18 +56,26 @@ export function lastChoices<T>(pathname: string): T {
  * still loading is waited for however long it takes (a cold server is slow); the reader acting or leaving ends it.
  */
 function scrollWhenRendered(top: number): () => void {
+  const root = document.documentElement
+  // Chrome holds the end of a short page in view as the page grows, which would look like the reader moving it.
+  const anchor = root.style.overflowAnchor
+  root.style.overflowAnchor = 'none'
+  let done = false
   // Where this left the page last, to notice anything else moving it.
   let left: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
+    // Once only: a later call would write over the next restore's own setting.
+    if (done) return
+    done = true
     observer.disconnect()
     mutations.disconnect()
     clearTimeout(timer)
     for (const type of USER_INPUT) window.removeEventListener(type, stop, true)
-    document.body.style.overflowAnchor = ''
+    root.style.overflowAnchor = anchor
   }
   const apply = () => {
-    const limit = document.documentElement.scrollHeight - window.innerHeight
+    const limit = root.scrollHeight - window.innerHeight
     // Moved since, and not by the page getting shorter (a dragged scrollbar, say): leave it there.
     if (left !== undefined && left <= limit && Math.abs(window.scrollY - left) >= 1) return stop()
     window.scrollTo({ top, behavior: 'instant' })
@@ -77,8 +85,6 @@ function scrollWhenRendered(top: number): () => void {
     clearTimeout(timer)
     if (!busy) timer = setTimeout(stop, SETTLE_MS)
   }
-  // Content arriving above the foot of a short page would otherwise drag the position along with it (STU-1003).
-  document.body.style.overflowAnchor = 'none'
   const observer = new ResizeObserver(apply)
   for (const type of USER_INPUT) window.addEventListener(type, stop, true)
   // A finished load need not change the size.

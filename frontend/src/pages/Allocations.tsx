@@ -2378,7 +2378,7 @@ export function AllocationsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Allocations">
+      <PageHeader title="Plans">
         <Button
           variant="primary"
           onClick={activeTab === 'wishlist' ? () => setWishlistCreateOpen(true) : openCreateModal}

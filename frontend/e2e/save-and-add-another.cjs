@@ -1,4 +1,4 @@
-// Browser checks for STU-475 on Transactions: "Save and add another" in the Create
+// Browser checks for STU-475 on Activity: "Save and add another" in the Create
 // Transaction dialog. (a) the happy path and the final primary save; (b) what is cleared
 // and kept, including the recurring link, tags and posting date (STU-836: a manual posting
 // date is dropped and the next one follows the kept transaction date); (c) a transfer between
@@ -174,7 +174,7 @@ async function openAddForm(page) {
 }
 
 /**
- * A fresh signed-in page on Transactions with the Create dialog open, its native dialogs
+ * A fresh signed-in page on Activity with the Create dialog open, its native dialogs
  * tracked and its requests logged. A probe installed before login sets `__overlaySeen` if a
  * busy overlay element ever appears (STU-605: none may); `overlaySeen(page)` reads it.
  */

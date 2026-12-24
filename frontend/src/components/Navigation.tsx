@@ -1,128 +1,55 @@
-import { Link } from '@tanstack/react-router'
+import type { AnchorHTMLAttributes, Ref } from 'react'
+import { Link, createLink } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
-import { useTheme } from '../hooks/useTheme'
-import { useSelector } from 'react-redux'
-import { useConfirm } from '../hooks/useConfirm'
-import type { RootState } from '../store'
 import { getCurrencyLogoSymbol } from '../utils/currency'
-import { Icon } from './Icon'
-import { Menu, MenuAction, MenuLink } from './Menu'
 import { lastChoices } from '../store/places'
+import { AvatarMenu } from './AvatarMenu'
+import { Icon } from './Icon'
+import { NAV_TABS } from './navTabs'
 
-export function Navigation() {
-  const { user, logout: signOut } = useAuth()
-  const askConfirm = useConfirm()
-  const queued = useSelector((state: RootState) => state.outbox.entries.length)
-  // Saves still queued or failed are asked about first (STU-605); they stay on this device,
-  // under this user, and come back at the next sign-in as "not confirmed".
-  const logout = () => {
-    if (queued === 0) {
-      signOut()
-      return
-    }
-    void askConfirm({
-      title: 'Sign out with unsaved changes?',
-      message: `${queued === 1 ? 'One save is' : `${queued} saves are`} not confirmed yet. They are kept on this device and come back when you sign in again.`,
-      confirmLabel: 'Sign out',
-      tone: 'default',
-    }).then((accepted) => {
-      if (accepted) signOut()
-    })
-  }
-  const { theme, toggleTheme } = useTheme()
-  const symbol = getCurrencyLogoSymbol(user?.default_currency)
+/** The wordmark goes to Home but never says it is the current page: the Home tab does. The router sets that last, so it is taken off here. */
+const WordmarkLink = createLink(function Wordmark({ ref, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { ref?: Ref<HTMLAnchorElement> }) {
+  return <a ref={ref} {...props} aria-current={undefined} />
+})
 
-  // The bar is the spine band (the `spine` class, index.css): inside it ink, body,
-  // muted and line resolve to the on-spine values. Every page link is on-spine
-  // text, and the active page is a 2px on-spine underline, never a fill.
-  //
-  // The router joins className, activeProps.className and inactiveProps.className,
-  // so the base holds only layout; the state classes live in the active/inactive
-  // props so an active link never carries the inactive colours as well.
-  const navLinkBase = "inline-flex items-center gap-2 border-b-2 px-2.5 py-2 text-sm transition-colors duration-200"
-  const navLinkInactive = "border-transparent text-body"
-  const navLinkActive = "border-ink text-ink"
+/** The bar from 768px (`md`). Below it `BottomNav` is the bar, and the frame puts the avatar on the page (`Layout`). */
+export function Navigation({ avatar }: { avatar: boolean }) {
+  const { user } = useAuth()
 
   return (
-    // safe-area-top: index.html asks for a translucent status bar, so when the
-    // app is installed to the Home Screen the page owns the full height and a
-    // `top-0` bar would render under the clock. Resolves to 0 in a browser tab.
-    <nav className="safe-area-top spine fixed left-0 right-0 top-0 z-50">
-      <div className="w-full px-3 sm:px-4 lg:px-6">
-        <div className="flex justify-between h-16 gap-2">
-          {/* Logo + Desktop Nav Links */}
-          <div className="flex items-center min-w-0">
-            <div className="shrink-0 flex items-center">
-              <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex items-center gap-2.5 text-ink transition-colors hover:text-body">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line font-mono text-xs">
-                  {symbol}
-                </span>
-                <span className="hidden text-lg font-semibold md:inline">Tally &amp; Trace</span>
-              </Link>
-            </div>
-            <div className="hidden sm:ml-6 sm:flex sm:space-x-0.5 min-w-0 overflow-x-auto">
-              <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} data-onboarding="nav-home" activeOptions={{ exact: true, includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="home" />
-                Dashboard
-              </Link>
-              <Link to="/forecast" search={() => lastChoices('/forecast')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="forecast" />
-                Forecast
-              </Link>
-              <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-accounts" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="accounts" />
-                Accounts
-              </Link>
-              <Link to="/transactions" search={() => lastChoices('/transactions')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-transactions" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="transactions" />
-                Transactions
-              </Link>
-              <Link to="/allocations" search={() => lastChoices('/allocations')} state={{ fromTab: true }} activeOptions={{ includeSearch: false }} data-onboarding="nav-allocations" className={navLinkBase} activeProps={{ className: navLinkActive }} inactiveProps={{ className: navLinkInactive }}>
-                <Icon name="allocations" />
-                Allocations
-              </Link>
-            </div>
-          </div>
-
-          {/* Right side: theme toggle + user menu */}
-          <div className="flex items-center space-x-2 shrink-0">
-            {/* Theme Toggle */}
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="tap-target flex items-center justify-center p-2 text-muted transition-colors duration-200 hover:text-ink"
+    // The bar is the spine band (the `spine` class, index.css): inside it ink, body, muted and line resolve to the
+    // on-spine values. safe-area-top pads it by the notch, since index.html asks for a translucent status bar.
+    <nav className="safe-area-top spine fixed left-0 right-0 top-0 z-50 hidden md:block">
+      <div className="nav-row flex h-16 items-center gap-4 lg:gap-6">
+        <WordmarkLink to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex shrink-0 items-center gap-2.5 text-ink hover:text-body">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line font-mono text-xs">
+            {getCurrencyLogoSymbol(user?.default_currency)}
+          </span>
+          <span className="hidden text-lg font-semibold lg:inline">Tally &amp; Trace</span>
+        </WordmarkLink>
+        {/* The strip fits from 768px. It scrolls only if the reader's own text size makes it wider than its room. */}
+        <div className="-mx-1 flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1">
+          {NAV_TABS.map(({ to, label, icon, onboarding }) => (
+            // The router joins className with the active or inactive one, so the base holds only what both share. No
+            // transition: the fill appears at once.
+            <Link
+              key={to}
+              to={to}
+              // The page as it was last left (STU-971).
+              search={() => lastChoices(to)}
+              state={{ fromTab: true }}
+              data-onboarding={onboarding}
+              activeOptions={{ exact: to === '/', includeSearch: false }}
+              className="flex h-11 shrink-0 items-center gap-2 rounded border px-2.5 text-sm lg:px-3.5"
+              activeProps={{ className: 'nav-mark font-semibold text-ink' }}
+              inactiveProps={{ className: 'nav-press border-transparent font-medium text-muted hover:text-ink' }}
             >
-              <Icon name={theme === 'dark' ? 'theme-light' : 'theme-dark'} />
-            </button>
-
-            {/* User Menu */}
-            <Menu
-              aria-label="User menu"
-              triggerClassName="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-hidden"
-              trigger={
-                <>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full border border-line">
-                    <span className="font-mono text-xs text-body">
-                      {user?.first_name?.[0]}{user?.last_name?.[0]}
-                    </span>
-                  </div>
-                  <span className="hidden lg:block">{user?.first_name} {user?.last_name}</span>
-                  <Icon name="caret-down" />
-                </>
-              }
-              header={
-                <>
-                  <div className="font-medium text-ink">{user?.first_name} {user?.last_name}</div>
-                  <div className="mt-0.5 text-xs text-muted">{user?.email}</div>
-                  <div className="label mt-1.5">Default {user?.default_currency}</div>
-                </>
-              }
-            >
-              <MenuLink to="/settings" icon="settings">Settings</MenuLink>
-              <MenuAction onAction={logout} icon="sign-out">Sign out</MenuAction>
-            </Menu>
-          </div>
+              <Icon name={icon} />
+              <span className="nav-label" data-label={label}>{label}</span>
+            </Link>
+          ))}
         </div>
+        {avatar && <AvatarMenu onBar />}
       </div>
     </nav>
   )

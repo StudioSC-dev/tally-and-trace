@@ -37,6 +37,8 @@ export const colours = {
   spine: { light: '#22483A', dark: '#1F3B2D' },
   'on-spine': { light: '#E8EFE8', dark: '#E8EFE8' },
   'on-spine-muted': { light: '#B5CBBE', dark: '#A9C0B2' },
+  // The current page on the spine: laid on it at 17% as a fill and 28% as its edge, the same in both themes.
+  'spine-mark': { light: '#FFFFFF', dark: '#FFFFFF' },
 
   // The Add button.
   add: { light: '#A9DDBC', dark: '#93CDA9' },

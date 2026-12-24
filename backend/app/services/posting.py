@@ -931,12 +931,12 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
         raise HTTPException(
             status_code=409,
             detail="This occurrence has more than one linked transaction; "
-                   "resolve them on the Transactions page")
+                   "resolve them on the Activity page")
     if links and not payload.is_posted:
         raise HTTPException(
             status_code=409,
             detail="This occurrence is already recorded" if links[0][1]
-            else "This occurrence is already charged; post it on the Transactions page")
+            else "This occurrence is already charged; post it on the Activity page")
     if links and links[0][1]:
         if not payload.advance:
             raise HTTPException(status_code=409, detail="This occurrence is already recorded")

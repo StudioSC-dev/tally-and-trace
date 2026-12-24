@@ -6,10 +6,10 @@ component follows it. Its colours, radius, spacing and shadows come from one fil
 `frontend/e2e/design-tokens.spec.ts` checks the running app against this document.
 
 **Feels like:** the accountant's green ledger pad. Ruled panels lifted a little off the page,
-with a bottle-green spine across the top and a red pencil that comes out only when something
-is in the red.
+with one bottle-green spine that holds the pages (across the top, or across the bottom on a
+phone) and a red pencil that comes out only when something is in the red.
 
-**Boldness spent on:** the spine band (the top bar). Everything else is quiet tone and rules.
+**Boldness spent on:** the spine band (the bar). Everything else is quiet tone and rules.
 
 ## The one file
 
@@ -50,7 +50,7 @@ copy, and a test fails when it differs.
 1. **Tokens only.**
    - Components use the semantic names (`paper`, `surface`, `sunken`, `pill`, `line`,
      `line-strong`, `ink`, `body`, `muted`, `accent`, `on-accent`, `spine`, `on-spine`,
-     `on-spine-muted`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
+     `on-spine-muted`, `spine-mark`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
      shape, motion and type tokens below. No raw hex, no palette steps (`slate-900`).
    - Colour tokens are RGB channels, so a utility can add an opacity (`bg-scrim/60`).
    - Themes swap values under `data-theme` on `<html>`. There are no `dark:` variants.
@@ -103,9 +103,10 @@ copy, and a test fails when it differs.
 | Ledger ink | `#16241C` | `ink` (headings, figures) | 15.6:1 on leaf |
 | Body | `#2D3B33` | `body` | 8.7:1 on gutter |
 | Graphite | `#4A5950` | `muted`, `info` | 5.5:1 on gutter |
-| Spine | `#22483A` | `accent`, `spine` (primary button, top band) | |
+| Spine | `#22483A` | `accent`, `spine` (primary button, the bar) | |
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
+| Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
 | Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
@@ -127,6 +128,7 @@ copy, and a test fails when it differs.
 | muted, info | `#9BAEA0` |
 | accent | `#93CDA9` (on-accent `#111915`, 9.8:1) |
 | spine | `#1F3B2D` (on-spine `#E8EFE8`, 10.4:1; on-spine-muted `#A9C0B2`, 6.3:1) |
+| spine-mark | `#FFFFFF` |
 | add | `#93CDA9` (on-add `#111915`, 9.8:1) |
 | ok | `#8CC6A0` |
 | warn | `#E4B062` |
@@ -219,8 +221,9 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
 - **Header:** the first block is `PageHeader` (`frontend/src/components/`). The title is the page's one
   `h1`, `text-2xl` 600 in `ink`, on a 44px line. The page's controls (filters, its main action) sit
   grouped on the right of the same row, 12px apart (8px on a phone). When they do not fit beside the
-  title they wrap under it, one section gap (32) down; the dashboard's filters always take that
-  second row on a phone. A page's lead sentence is its own section under the header, not part of it.
+  title they wrap under it, one section gap (32) down; Home's filters always take that
+  second row on a phone. Below 768px the end of the title's line is the avatar menu's (see "The bar
+  (the spine)"), so the header, a page's back link and a message with no title stop 56px short of it. A page's lead sentence is its own section under the header, not part of it.
 - **Tabbed pages:** a page's main action sits in `PageHeader` on every tab, and a tab never adds its own header
   row. Each tab opens with one `SectionIntro` (`frontend/src/components/`): a `text-xl` heading and a one-line
   description, directly under the tab nav, then the tab's search or filter toolbar. A tab's own note, such as
@@ -269,8 +272,8 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   (`⚠ ✕ ✓ ○ × ‹ › ▾ ↗`). A `<select>` option cannot hold an icon, so its label is plain
   words. A separator that reads "to" (a transfer's accounts, a date range) is the word
   "to".
-- **Navigation:** the top bar and the tab bar use the same icon for a page. The active
-  page differs by colour only, never by a different weight or shape.
+- **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
+  page's icon differs by colour only, never by a different weight or shape.
 - **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
@@ -279,7 +282,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
   not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
-  (cards, the account dialog and the account page header), the dashboard's quick
+  (cards, the account dialog and the account page header), Home's quick
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
   exempt this one file and these rendered marks, nothing else. On cards, headers and
@@ -328,7 +331,7 @@ approved motion: anything not on it is instant.
   `.focus-ring` carries the same ring for the shared components that name it. A
   `focus:outline-none` utility cannot hide it. A `tabindex="-1"` target (`<main>`, a
   dialog panel) is focused by script, not by Tab, and gets no ring.
-- **On the spine:** the light accent is the band's own colour, so a control in the top
+- **On the spine:** the light accent is the band's own colour, so a control in the
   bar also gets a 2px `on-spine` ring inside the outline.
 - A `ListSheet` clips nothing, so a focused row's ring shows in full on every
   engine; its first and last rows round their own outer corners instead (see
@@ -336,11 +339,32 @@ approved motion: anything not on it is instant.
 
 ## Components
 
-- **Top bar (the spine):**
-  - Solid `spine` background.
-  - Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
-  - The user menu opens on `<body>`, outside the band, so it has the document's values.
-  - The active page is an on-spine underline.
+### The bar (the spine)
+
+One bar holds the pages, in this order: Home, Accounts, Activity, Plans, Forecast. Each tab is a link with
+the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/components/`) draw it from one
+list, `NAV_TABS`, and only one shows at a time.
+
+- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs and the avatar menu. Its
+  contents line up with the page under it.
+- **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
+  tab has its icon over its name in 11px. The last 60px of the row are kept for Add.
+- Everything that leaves room for a bar changes at the same 768px: the page's padding, the toasts and where a scroll stops.
+- **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
+- **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
+  weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow, and the fill appears at once: it
+  doesn't slide. The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
+  wordmark goes to Home and is never marked.
+- **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
+  whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it
+  at the end of the page's title line, once for every page, so it is there while a page loads or fails; it scrolls with
+  the page. On Settings it has the current tab's fill, and says so to a screen reader. The menu opens on `<body>`,
+  outside the band, so it has the document's values.
+- **Behind the clock.** The installed app runs under the phone's status bar, so on a phone a strip of `spine` stays at the
+  top, as tall as the top inset. It has no height in a browser tab.
+
+### The rest
+
 - **Button, four variants:**
   - **primary:** spine fill (`accent`), `on-accent` text, 600.
   - **secondary:** transparent background, `line-strong` outline, ink text.
@@ -384,7 +408,7 @@ approved motion: anything not on it is instant.
     opening a list don't count. Close, Cancel and the outside rule still work. A question that is working ignores Escape and an outside press.
   - Whether an outside press closes it is set for each pop-up.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
-  - Layers: dialogs above the tab bar, toasts above dialogs, a question above both. A toast stays readable and
+  - Layers: dialogs above the bar, toasts above dialogs, a question above both. A toast stays readable and
     pressable over a dialog, and dismissing it gives the focus back to the dialog.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
@@ -419,7 +443,7 @@ approved motion: anything not on it is instant.
     `row-amount`. What a row lists is
     `data-row-kind` (`limited-entry`, `pending-row`). Click, keyboard and ARIA
     attributes pass through to the `<article>`.
-  - Used by Transactions and the Allocations Recurring tab (one sheet per kind
+  - Used by Activity and the Recurring tab of Plans (one sheet per kind
     section). Budget and savings allocations stay `.card` panels: each is a goal with
     its own progress, not a list line.
   - A Recurring section pages its sheet five rows at a time with `Pager`, under a row of its
@@ -429,7 +453,7 @@ approved motion: anything not on it is instant.
     "Clear filters". A paused entry's row is muted with a "Paused" mark on its title line;
     a full, active entry due today or within seven days says so in the row's status slot
     (`StatusText`), and an overdue one reads "Overdue" (`danger`, as in the states below).
-  - The dashboard's quick balances are account lines on their panel, ruled with
+  - Home's quick balances are account lines on their panel, ruled with
     `line`, figures right-aligned, with no tile fill; their editor's controls are
     outlined, and its Add account list sits under a rule, not on a fill.
 - **Status, as a dot and a word (`StatusText`, `frontend/src/components/StatusText.tsx`):**
@@ -471,7 +495,7 @@ approved motion: anything not on it is instant.
     `data-account-select-sheet`, `data-account-option`, `data-account-id`,
     `data-account-group`, `data-account-group-heading`.
 - **Account filter (`AccountMultiSelect`, `frontend/src/components/AccountMultiSelect.tsx`):**
-  - Picks several accounts (the Transactions Accounts filter, a savings tracker's accounts
+  - Picks several accounts (Activity's Accounts filter, a savings tracker's accounts
     and a budget's accounts). The closed trigger is the same field, showing up to three
     stacked logos of the chosen accounts and their count ("3 accounts"), or the caller's
     empty text ("All accounts", or a muted prompt for a field that needs one).
@@ -539,9 +563,9 @@ The shared components later tickets add. Each is marked planned until its ticket
 Left-aligned, with figures right-aligned on one column edge per list.
 
 ```
-Dashboard (desktop)
-████████████████████████████████████████  ← spine band (nav)
- Dashboard                 [Tag] [W|M|Y]
+Home (desktop)
+████████████████████████████████████████  ← spine band (the bar)
+ Home                      [Tag] [W|M|Y]
 ┌──────────────────────────────────────┐
 │ Available cash          ₱296,850.40  │ leaf, panel shadow
 │ In  59,750.00   Out  45,921.20   Net │
@@ -556,7 +580,7 @@ Dashboard (desktop)
 
 | Token | CSS variable | Tailwind |
 |---|---|---|
-| colours | `--paper` … `--danger`, `--pill`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
+| colours | `--paper` … `--danger`, `--pill`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--spine-mark`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |

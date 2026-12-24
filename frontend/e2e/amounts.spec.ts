@@ -12,6 +12,7 @@ import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, CardStatementsResponse, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -52,8 +53,7 @@ async function open(page: Page, url: string, data: HouseholdData = household): P
 }
 
 async function toggleDark(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Toggle theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await switchTheme(page, 'dark')
 }
 
 /** Transactions, once its rows are listed. */

@@ -35,6 +35,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -135,17 +136,17 @@ interface Surface {
   target: (page: Page) => Locator
 }
 
-const topBar = (page: Page): Locator => page.locator('nav.spine')
+const topBar = (page: Page): Locator => page.locator('nav.safe-area-top')
 const tabBar = (page: Page): Locator => page.locator('nav.fixed.bottom-0')
 /** The top bar's page links on desktop, the tab bar's on a phone: the navigation the project shows. */
-const navIcons = (page: Page): Locator => page.locator('nav.spine a[data-onboarding] svg:visible, nav.fixed.bottom-0 a svg:visible')
+const navIcons = (page: Page): Locator => page.locator('nav.safe-area-top .nav-row a svg:visible, nav.fixed.bottom-0 a svg:visible')
 
 const SURFACES: Surface[] = [
-  { key: 'dashboard', page: true, open: (p) => openPage(p, '/', 'Dashboard'), target: (p) => p.getByTestId('payable-status').locator('svg') },
-  { key: 'transactions', page: true, open: (p) => openPage(p, '/transactions', 'Transactions'), target: (p) => p.getByRole('button', { name: 'View previous month' }).locator('svg') },
-  { key: 'allocations', page: true, open: (p) => openPage(p, '/allocations', 'Allocations'), target: navIcons },
+  { key: 'dashboard', page: true, open: (p) => openPage(p, '/', 'Home'), target: (p) => p.getByTestId('payable-status').locator('svg') },
+  { key: 'transactions', page: true, open: (p) => openPage(p, '/transactions', 'Activity'), target: (p) => p.getByRole('button', { name: 'View previous month' }).locator('svg') },
+  { key: 'allocations', page: true, open: (p) => openPage(p, '/allocations', 'Plans'), target: navIcons },
   { key: 'accounts', page: true, open: (p) => openPage(p, '/accounts', 'Accounts'), target: navIcons },
-  { key: 'settings', page: true, open: (p) => openPage(p, '/settings', 'Settings'), target: (p) => topBar(p).getByRole('button', { name: 'Toggle theme' }).locator('svg') },
+  { key: 'settings', page: true, open: (p) => openPage(p, '/settings', 'Settings'), target: navIcons },
   { key: 'sign-up', page: true, open: openSignUp, target: (p) => p.getByRole('button', { name: 'Show password' }).locator('svg') },
   {
     key: 'sign-up requirements',
@@ -178,15 +179,15 @@ const SURFACES: Surface[] = [
   {
     key: 'dashboard shortfall',
     page: false,
-    open: (p) => openPage(p, '/', 'Dashboard', withShortfalls(household)),
+    open: (p) => openPage(p, '/', 'Home', withShortfalls(household)),
     target: (p) => p.getByTestId('shortfall-banner').locator('svg').or(p.getByText(/funding shortfall/).locator('xpath=..').locator('svg[data-icon="warning"]')),
   },
-  { key: 'dashboard fx notice', page: false, open: (p) => openPage(p, '/', 'Dashboard', withFxNotice(household)), target: (p) => p.getByTestId('unconverted-banner').locator('svg') },
+  { key: 'dashboard fx notice', page: false, open: (p) => openPage(p, '/', 'Home', withFxNotice(household)), target: (p) => p.getByTestId('unconverted-banner').locator('svg') },
   {
     key: 'quick balances editor',
     page: false,
     open: async (p) => {
-      await openPage(p, '/', 'Dashboard')
+      await openPage(p, '/', 'Home')
       await p.getByTestId('quick-balances-edit').click()
       await expect(p.getByTestId('quick-balances-save')).toBeVisible()
       await settle(p)
@@ -197,18 +198,18 @@ const SURFACES: Surface[] = [
     key: 'user menu',
     page: false,
     open: async (p) => {
-      await openPage(p, '/', 'Dashboard')
-      await topBar(p).getByRole('button', { name: /MS/ }).click()
+      await openPage(p, '/', 'Home')
+      await avatarButton(p).click()
       await expect(p.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
       await settle(p)
     },
-    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
+    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="theme-dark"], svg[data-icon="sign-out"]'),
   },
   {
     key: 'transaction filters',
     page: false,
     open: async (p) => {
-      await openPage(p, '/transactions', 'Transactions')
+      await openPage(p, '/transactions', 'Activity')
       await p.getByRole('button', { name: 'Filters', exact: true }).click()
       await p.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine' }).click()
       await p.getByRole('button', { name: /^All \d+ categories/ }).click()
@@ -220,14 +221,14 @@ const SURFACES: Surface[] = [
   {
     key: 'transaction actions',
     page: false,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
     target: (p) => dialogOf(p).locator('svg'),
   },
   {
     key: 'transaction create picker',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
       await pickAccount(p, SAVINGS_ACCOUNT)
       // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
       const list = await openAccountList(dialogOf(p), 'account_id')
@@ -240,7 +241,7 @@ const SURFACES: Surface[] = [
     key: 'saved toast',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
       await dialogOf(p).getByPlaceholder('Add notes about this transaction').fill('Icon check')
       await pickAccount(p, household.accounts[0].name)
       await dialogOf(p).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
@@ -255,7 +256,7 @@ const SURFACES: Surface[] = [
     key: 'spending breakdown',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i)
+      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i)
       await expect(p.getByText('Total of the categories shown')).toBeVisible()
     },
     target: (p) => p.getByRole('button', { name: 'Spending breakdown' }).locator('svg'),
@@ -291,26 +292,26 @@ const SURFACES: Surface[] = [
   {
     key: 'recurring create',
     page: false,
-    open: (p) => openDialog(p, '/allocations', 'Allocations', (q) => q.getByRole('button', { name: 'Add recurring entry', exact: true }), 'Add recurring entry'),
+    open: (p) => openDialog(p, '/allocations', 'Plans', (q) => q.getByRole('button', { name: 'Add recurring entry', exact: true }), 'Add recurring entry'),
     target: (p) => dialogOf(p).locator('svg[data-icon="close"], svg[data-icon="pause"]'),
   },
   {
     key: 'allocation create',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Allocations', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
     target: (p) => dialogOf(p).locator('svg[data-icon="close"], svg[data-icon="pause"]'),
   },
   {
     key: 'allocation actions',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Allocations', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
     target: (p) => dialogOf(p).locator('svg'),
   },
   {
     key: 'wishlist',
     page: false,
     open: async (p) => {
-      await openPage(p, '/allocations?tab=wishlist', 'Allocations', household, householdWishlistRoutes(householdWishlistWithLink))
+      await openPage(p, '/allocations?tab=wishlist', 'Plans', household, householdWishlistRoutes(householdWishlistWithLink))
       await expect(p.getByText(householdWishlistWithLink[0].name, { exact: true })).toBeVisible()
       await settle(p)
     },
@@ -319,7 +320,7 @@ const SURFACES: Surface[] = [
   {
     key: 'wishlist item',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Allocations', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
+    open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Plans', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
     target: (p) => p.getByRole('button', { name: 'Close wishlist modal' }).locator('svg'),
   },
 ]
@@ -579,15 +580,16 @@ test.describe('AC5: source has one icon path', () => {
 
 /** The navigation items: the top bar's on desktop, the tab bar's on a phone. */
 const NAV: { project: 'desktop' | 'phone'; label: string; route: string; heading: string; other: string; otherHeading: string }[] = [
-  { project: 'desktop', label: 'Dashboard', route: '/', heading: 'Dashboard', other: '/accounts', otherHeading: 'Accounts' },
-  { project: 'desktop', label: 'Forecast', route: '/forecast', heading: 'Cash-flow timeline', other: '/', otherHeading: 'Dashboard' },
-  { project: 'desktop', label: 'Accounts', route: '/accounts', heading: 'Accounts', other: '/', otherHeading: 'Dashboard' },
-  { project: 'desktop', label: 'Transactions', route: '/transactions', heading: 'Transactions', other: '/', otherHeading: 'Dashboard' },
-  { project: 'desktop', label: 'Allocations', route: '/allocations', heading: 'Allocations', other: '/', otherHeading: 'Dashboard' },
-  { project: 'phone', label: 'Dashboard', route: '/', heading: 'Dashboard', other: '/accounts', otherHeading: 'Accounts' },
-  { project: 'phone', label: 'Accounts', route: '/accounts', heading: 'Accounts', other: '/', otherHeading: 'Dashboard' },
-  { project: 'phone', label: 'Transactions', route: '/transactions', heading: 'Transactions', other: '/', otherHeading: 'Dashboard' },
-  { project: 'phone', label: 'Allocations', route: '/allocations', heading: 'Allocations', other: '/', otherHeading: 'Dashboard' },
+  { project: 'desktop', label: 'Home', route: '/', heading: 'Home', other: '/accounts', otherHeading: 'Accounts' },
+  { project: 'desktop', label: 'Accounts', route: '/accounts', heading: 'Accounts', other: '/', otherHeading: 'Home' },
+  { project: 'desktop', label: 'Activity', route: '/transactions', heading: 'Activity', other: '/', otherHeading: 'Home' },
+  { project: 'desktop', label: 'Plans', route: '/allocations', heading: 'Plans', other: '/', otherHeading: 'Home' },
+  { project: 'desktop', label: 'Forecast', route: '/forecast', heading: 'Forecast', other: '/', otherHeading: 'Home' },
+  { project: 'phone', label: 'Home', route: '/', heading: 'Home', other: '/accounts', otherHeading: 'Accounts' },
+  { project: 'phone', label: 'Accounts', route: '/accounts', heading: 'Accounts', other: '/', otherHeading: 'Home' },
+  { project: 'phone', label: 'Activity', route: '/transactions', heading: 'Activity', other: '/', otherHeading: 'Home' },
+  { project: 'phone', label: 'Plans', route: '/allocations', heading: 'Plans', other: '/', otherHeading: 'Home' },
+  { project: 'phone', label: 'Forecast', route: '/forecast', heading: 'Forecast', other: '/', otherHeading: 'Home' },
 ]
 const navLink = (page: Page, project: string, label: string): Locator =>
   (project === 'desktop' ? topBar(page) : tabBar(page)).getByRole('link', { name: label, exact: true })
@@ -661,8 +663,8 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: the user menu opens Settings', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/', 'Dashboard')
-    await topBar(page).getByRole('button', { name: /MS/ }).click()
+    await openPage(page, '/', 'Home')
+    await avatarButton(page).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: 15_000 })
     await viewportShot(page, 'user-menu-settings')
@@ -671,16 +673,19 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: the theme toggle switches the theme', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/', 'Dashboard')
-    const toggle = topBar(page).getByRole('button', { name: 'Toggle theme' })
-    const before = await page.locator('html').getAttribute('data-theme')
-    const iconBefore = await toggle.locator('svg').getAttribute('data-icon')
-    await toggle.click()
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', before ?? '')
+    await openPage(page, '/', 'Home')
+    // The switch is an item of the avatar menu (STU-990): its words and its icon are the theme it turns on.
+    await openAvatarMenu(page)
+    const toDark = page.getByRole('menuitem', { name: 'Dark theme', exact: true })
+    await expect(toDark.locator('svg[data-icon="theme-dark"]')).toBeVisible()
+    await toDark.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await viewportShot(page, 'theme-toggled')
-    const after = await page.locator('html').getAttribute('data-theme')
-    expect([before, after].sort(), 'the toggle swaps light and dark').toEqual(['dark', 'light'])
-    expect(await toggle.locator('svg').getAttribute('data-icon'), 'the icon shows the theme the toggle goes to').not.toBe(iconBefore)
+    await openAvatarMenu(page)
+    const toLight = page.getByRole('menuitem', { name: 'Light theme', exact: true })
+    await expect(toLight.locator('svg[data-icon="theme-light"]')).toBeVisible()
+    await toLight.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
   test('icon replacement preserves existing behaviour: quick balance controls move and remove', async ({ page }) => {
@@ -699,7 +704,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: month arrows and filter chips', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    const api = await openPage(page, '/transactions', 'Transactions')
+    const api = await openPage(page, '/transactions', 'Activity')
     // The month the arrows step through sits between them.
     const month = page.getByRole('button', { name: 'View previous month' }).locator('xpath=following-sibling::span[1]')
     await expect(month).toHaveText('March 2026')
@@ -721,7 +726,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openDialog(page, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+    await openDialog(page, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
     // STU-818: the transaction form's account field is the account dropdown.
     await pickAccount(page, SAVINGS_ACCOUNT)
     const list = await openAccountList(dialogOf(page), 'account_id')
@@ -832,7 +837,7 @@ function surface(key: string): Surface {
 /** Opens the transaction row's actions dialog from the page already open. */
 async function transactionRowActions(page: Page): Promise<void> {
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await settle(page)
   await transactionRow(page, ROW_TRANSACTION).click()
   await expect(dialogOf(page).getByRole('heading', { name: 'Transaction actions' })).toBeVisible()

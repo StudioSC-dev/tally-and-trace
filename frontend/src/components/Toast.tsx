@@ -380,7 +380,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               onBlurCapture={(event) => {
                 if (event.relatedTarget) focused.current = false
               }}
-              className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
+              className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 md:bottom-6 md:left-auto md:right-6 md:w-96"
             >
               {hiddenCount > 0 && (
                 <Button
