@@ -473,8 +473,8 @@ the older CI run, and Render deploys the newer commit after its checks pass.
 
 2. **Verify functionality:**
    - User registration and login
-   - Dashboard loads with account summaries
-   - Navigation between pages (Accounts, Transactions, Allocations, Wishlist)
+   - Home loads with account summaries
+   - Navigation between pages (Home, Accounts, Activity, Plans, Forecast)
    - Responsive design on mobile devices
    - Dark mode toggle
 

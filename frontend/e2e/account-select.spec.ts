@@ -75,7 +75,7 @@ async function openTransactions(page: Page, data: HouseholdData = world): Promis
   const api = await mockHousehold(page, data)
   await mockApi(page, [...householdCreateRoutes(data), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, cardCredit)])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   return api
 }

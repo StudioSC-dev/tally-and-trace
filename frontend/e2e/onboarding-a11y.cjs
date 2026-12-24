@@ -40,7 +40,7 @@ let stack
 // The tour on main 2d8eb26: step order, copy, spotlight target and the route each step opens. Step 5 is
 // STU-688's: it points at the dashboard's leading figure, where the period's totals moved.
 const STEPS = [
-  { title: 'Welcome to your dashboard', description: 'This is your home overview where you can see all your financial information at a glance.', target: 'nav-home', path: '/' },
+  { title: 'Welcome to Home', description: 'This is your overview, where you can see all your financial information at a glance.', target: 'nav-home', path: '/' },
   { title: 'Manage your accounts', description: 'Track all your accounts - cash, savings, checking, and credit cards - in one place.', target: 'nav-accounts', path: '/accounts' },
   { title: 'Record transactions', description: 'Add and categorize your income and expenses to keep track of your spending.', target: 'nav-transactions', path: '/transactions' },
   { title: 'Set financial goals', description: 'Create budgets, savings goals, and track your progress toward financial milestones.', target: 'nav-allocations', path: '/allocations' },

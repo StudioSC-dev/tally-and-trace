@@ -62,7 +62,7 @@ async function openFilter(page: Page, data: HouseholdData = world): Promise<{ ap
   const seen = recordFilters(page)
   const api = await mockHousehold(page, data)
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await expect(filterTrigger(page)).toBeVisible()
@@ -77,7 +77,7 @@ async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurri
   const api = await mockHousehold(page, data)
   await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...householdCreateRoutes(data), ...householdSaveRoutes(data)])
   await page.goto(`/allocations?tab=${tab}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   return api
 }
@@ -813,7 +813,7 @@ test('AC9 the category pickers still pick by chip in the budget envelope and the
     if (r.method() === 'GET' && url.pathname === '/api/v1/transactions/') names.push(url.searchParams.getAll('category_names'))
   })
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await page.locator('[data-field="filter_categories"]').getByRole('button', { name: 'Groceries', exact: true }).first().click()
   await expect.poll(() => names[names.length - 1] ?? []).toEqual(['Groceries'])

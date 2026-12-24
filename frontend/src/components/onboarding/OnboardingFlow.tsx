@@ -224,8 +224,8 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   const steps: OnboardingStep[] = useMemo(() => [
     {
       id: 1,
-      title: 'Welcome to your dashboard',
-      description: 'This is your home overview where you can see all your financial information at a glance.',
+      title: 'Welcome to Home',
+      description: 'This is your overview, where you can see all your financial information at a glance.',
       targetSelector: '[data-onboarding="nav-home"]',
       navigateTo: '/',
     },

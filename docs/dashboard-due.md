@@ -1,6 +1,6 @@
 # `GET /dashboard/due`: the Due card's one request (STU-599, PERF-4)
 
-The Transactions page's "Due and overdue" card (`frontend/src/components/transactions/DueAndOverdueSection.tsx`)
+The Activity page's "Due and overdue" card (`frontend/src/components/transactions/DueAndOverdueSection.tsx`)
 used to read the whole dashboard snapshot, then fire a second round for the pending rows its
 missed rows link, plus two upcoming-occurrence requests and 1,000-row batches of unposted rows.
 `/dashboard/due` returns all of that in one response, built from one request context with one

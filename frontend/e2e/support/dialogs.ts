@@ -200,7 +200,7 @@ const pressChoice = (button: (panel: Locator) => Locator): Pick<FormCase, 'choos
 const firstText = (panel: Locator): Locator => panel.locator('input[type="text"]').first()
 
 const transactionsPage = async (page: Page, data?: HouseholdData): Promise<ApiMock> => {
-  const api = await openPage(page, '/transactions', 'Transactions', data)
+  const api = await openPage(page, '/transactions', 'Activity', data)
   await expandDue(page)
   return api
 }
@@ -215,7 +215,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('confirm-dialog-overlay'),
     outside: true,
     ready: async (page) => {
-      const api = await openPage(page, '/transactions', 'Transactions')
+      const api = await openPage(page, '/transactions', 'Activity')
       await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
       return api
     },
@@ -269,7 +269,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /./,
     overlay: byId('payable-dialog-overlay'),
     outside: true,
-    ready: (page) => openPage(page, '/', 'Dashboard'),
+    ready: (page) => openPage(page, '/', 'Home'),
     opener: (page) => page.getByTestId('payable-open').first(),
     starts: close,
   },
@@ -280,7 +280,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Spending/,
     overlay: byId('spending-breakdown-dialog'),
     outside: true,
-    ready: (page) => openPage(page, '/transactions', 'Transactions'),
+    ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByRole('button', { name: 'Spending breakdown' }),
     starts: close,
   },
@@ -329,7 +329,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: `.modal-backdrop:has(${byId('budget-detail')})`,
     outside: true,
     ready: async (page) => {
-      const api = await openPage(page, '/allocations', 'Allocations')
+      const api = await openPage(page, '/allocations', 'Plans')
       await page.getByRole('button', { name: 'Budgets', exact: true }).click()
       await page.locator('article[data-allocation-id="66"]').click()
       return api
@@ -360,7 +360,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add transaction',
     overlay: titled('Add transaction'),
     outside: false,
-    ready: (page) => openPage(page, '/transactions', 'Transactions'),
+    ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByRole('button', { name: 'Add transaction', exact: true }).first(),
     starts: close,
     form: { text: (panel) => panel.getByPlaceholder('Add notes about this transaction'), ...accountChoice },
@@ -372,7 +372,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add recurring entry',
     overlay: titled('Add recurring entry'),
     outside: false,
-    ready: (page) => openPage(page, '/allocations', 'Allocations'),
+    ready: (page) => openPage(page, '/allocations', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add recurring entry', exact: true }),
     starts: close,
     form: { text: firstText, ...accountChoice },
@@ -396,7 +396,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Create budget envelope',
     overlay: titled('Create budget envelope'),
     outside: false,
-    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Allocations'),
+    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add budget', exact: true }),
     starts: close,
     form: { text: firstText, ...pressChoice((panel) => panel.getByRole('button', { name: 'Dining out', exact: true })) },
@@ -432,7 +432,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add item',
     overlay: titled('Add item'),
     outside: true,
-    ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Allocations'),
+    ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add wishlist item', exact: true }),
     starts: close,
     form: { text: firstText, ...selectChoice((panel) => panel.getByLabel('Currency'), 'USD') },
@@ -444,7 +444,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Transaction actions',
     overlay: titled('Transaction actions'),
     outside: true,
-    ready: (page) => openPage(page, '/transactions', 'Transactions'),
+    ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.locator(`article[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first(),
     starts: close,
   },
@@ -466,7 +466,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Dining out',
     overlay: titled('Dining out'),
     outside: true,
-    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Allocations'),
+    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Plans'),
     opener: (page) => page.locator('article[data-allocation-id="66"]'),
     starts: close,
   },

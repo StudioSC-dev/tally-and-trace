@@ -43,7 +43,7 @@ async function open(page: Page, query: string | null): Promise<void> {
   await mockHousehold(page, household)
   await addRoutes(page, [...householdViewRoutes(household), ...householdWishlistRoutes()])
   await page.goto(query === null ? '/allocations' : `/allocations?tab=${query}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(0, 0)

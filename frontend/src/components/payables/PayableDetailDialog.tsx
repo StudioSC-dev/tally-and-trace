@@ -73,7 +73,7 @@ export function PayableDetailDialog({ payable, display, onClose }: Props) {
 
       {(target.kind === 'budget_entry' || target.kind === 'transaction') && (
         <p className="text-sm text-muted" data-testid="payable-edit-hint">
-          Edit recurring entries in Allocations and transactions on the Transactions page.
+          Edit recurring entries in Plans and transactions on the Activity page.
         </p>
       )}
 

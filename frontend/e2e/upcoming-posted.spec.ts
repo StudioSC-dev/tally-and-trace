@@ -61,7 +61,7 @@ async function openDue(page: Page, data: HouseholdData, tab: Tab = 'upcoming', e
   const api = await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data), ...extraRoutes])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await expandDue(page)
   const button = page.getByTestId(`due-tab-${tab}`)
   await button.click()
@@ -204,7 +204,7 @@ test('A posted-only window with nothing else due hides the whole card', async ({
     return url.pathname === '/api/v1/transactions/' && url.searchParams.get('start_date') === WINDOW_START && url.searchParams.get('is_posted') === 'false'
   })
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await answered
   await page.waitForLoadState('networkidle')
   await expect(page.getByTestId('due-section')).toHaveCount(0)

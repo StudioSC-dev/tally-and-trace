@@ -46,7 +46,7 @@ describe('autoPostLabel', () => {
   })
   it('reads on by whether the daily job is set up', () => {
     expect(autoPostLabel('on', true, null)).toBe('Auto-posts each morning')
-    expect(autoPostLabel('on', false, null)).toBe('Auto-posts when you open Transactions')
+    expect(autoPostLabel('on', false, null)).toBe('Auto-posts when you open Activity')
   })
   it('words each blocked reason', () => {
     const text = (r: InstallmentBlockReason) => autoPostLabel('blocked', false, r)
@@ -54,7 +54,7 @@ describe('autoPostLabel', () => {
     expect(text('no_statement_cycle')).toBe("Doesn't auto-post: the card has no statement cycle · Mark paid")
     expect(text('creator_no_access')).toBe("Doesn't auto-post: its creator can no longer edit this card")
     expect(text('ambiguous')).toBe(
-      "Doesn't auto-post: a month has more than one linked transaction · resolve them on the Transactions page",
+      "Doesn't auto-post: a month has more than one linked transaction · resolve them on the Activity page",
     )
   })
   it('is null with no state', () => {

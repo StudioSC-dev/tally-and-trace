@@ -34,7 +34,7 @@ async function open(page: Page, data: HouseholdData, tab: Tab): Promise<ApiMock>
   const api = await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
   await expandDue(page)
@@ -118,7 +118,7 @@ async function dismiss(page: Page, target: Target, tab: Tab): Promise<void> {
       break
     case 'account':
       await page.goBack()
-      await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
       await expandDue(page)
       await showTab(page, tab)
       break
@@ -719,7 +719,7 @@ test('Due rows without a usable target have no opener: the edit-only transfer wh
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
   const lookup = await hold(page, /^\/accounts\/99$/)
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await expandDue(page)
   await showTab(page, 'not-posted')
   await lookup.reached
@@ -826,7 +826,7 @@ test('Due rows without a usable target have no opener: while the older API’s o
     }),
   ])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await showTab(page, 'upcoming')
@@ -839,9 +839,9 @@ test('Due rows without a usable target have no opener: while the older API’s o
   await page.getByRole('navigation').locator('a[href="/"]').first().click()
   await expect(page).toHaveURL(/\/$/)
   // Home's code is its own file (STU-985): Transactions is only left once Home is on screen.
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   await refetch.reached
   await expandDue(page)
   // The Due lists have settled: Not posted yet's row, gated on them alone, opens again.
@@ -1045,7 +1045,7 @@ test('Due summary, review notice and Today status keep their existing controls',
   await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   const section = page.getByTestId('due-section')
   const plain = (el: Locator): Promise<boolean> => el.evaluate((e) => e.closest('button, a, [role="button"], [role="link"]') === null)

@@ -142,7 +142,7 @@ const KEPT_GREYS = ['#e5e7eb', '#9ca3af']
 test.describe('tokens-only sweep (STU-691)', () => {
   test('no raw colour in source', async ({ page }) => {
     await open(page, '/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     // The scan is not vacuous: each pattern finds a sample it must reject.
     expect('color: #7c3aed; fill: rgba(0, 0, 0, .5)'.match(RAW_HEX)).toHaveLength(1)
     expect('fill: rgba(0, 0, 0, .5); rgb(var(--ink))'.match(RAW_RGB)).toHaveLength(2)
@@ -215,7 +215,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
 
     // Ours keep their meaning: a text colour and the action colour, in both themes.
     await open(page, '/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     const drawn = async (): Promise<string[]> =>
       page.evaluate(() => {
         const probe = document.createElement('i')
@@ -289,7 +289,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
 
   test('no arbitrary pixel sizes', async ({ page }) => {
     await open(page, '/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     expect(PX_ALLOW.length).toBeLessThanOrEqual(3)
     expect(PX_ALLOW.every((a) => a.reason.length > 0 && !SCOPED.includes(a.token))).toBe(true)
     expect('h-[150px] min-h-[44px]'.match(ARBITRARY_PX)).toHaveLength(2)

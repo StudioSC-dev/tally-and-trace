@@ -72,13 +72,13 @@ async function open(page: Page, url: string, heading: string, options: OpenOptio
 
 /** The covered routes: the four pages, with Allocations on each of its four tabs. */
 const ROUTES = [
-  { name: 'Dashboard', url: '/', heading: 'Dashboard' },
-  { name: 'Transactions', url: '/transactions', heading: 'Transactions' },
+  { name: 'Dashboard', url: '/', heading: 'Home' },
+  { name: 'Transactions', url: '/transactions', heading: 'Activity' },
   { name: 'Accounts', url: '/accounts', heading: 'Accounts' },
-  { name: 'Allocations Recurring', url: '/allocations?tab=recurring', heading: 'Allocations' },
-  { name: 'Allocations Budgets', url: '/allocations?tab=budgets', heading: 'Allocations' },
-  { name: 'Allocations Savings', url: '/allocations?tab=savings', heading: 'Allocations' },
-  { name: 'Allocations Wishlist', url: '/allocations?tab=wishlist', heading: 'Allocations' },
+  { name: 'Allocations Recurring', url: '/allocations?tab=recurring', heading: 'Plans' },
+  { name: 'Allocations Budgets', url: '/allocations?tab=budgets', heading: 'Plans' },
+  { name: 'Allocations Savings', url: '/allocations?tab=savings', heading: 'Plans' },
+  { name: 'Allocations Wishlist', url: '/allocations?tab=wishlist', heading: 'Plans' },
 ] as const
 
 /** Every running animation or transition that is not a spinner, as "kind name on tag.classes". */
@@ -202,13 +202,13 @@ const HOVER_TARGETS: HoverTarget[] = [
   {
     name: 'budget envelope card',
     url: '/allocations?tab=budgets',
-    heading: 'Allocations',
+    heading: 'Plans',
     target: (p) => p.locator('main article.card').first(),
     fill: (p) => p.locator('main article.card').first(),
   },
-  { name: 'transactions list panel', url: '/transactions', heading: 'Transactions', target: (p) => p.getByTestId('list-sheet').first() },
-  { name: 'transaction list row', url: '/transactions', heading: 'Transactions', target: (p) => p.locator('article[data-transaction-id]').first() },
-  { name: 'recurring list row', url: '/allocations?tab=recurring', heading: 'Allocations', target: (p) => p.locator('[data-testid^="kind-section-"] article').first() },
+  { name: 'transactions list panel', url: '/transactions', heading: 'Activity', target: (p) => p.getByTestId('list-sheet').first() },
+  { name: 'transaction list row', url: '/transactions', heading: 'Activity', target: (p) => p.locator('article[data-transaction-id]').first() },
+  { name: 'recurring list row', url: '/allocations?tab=recurring', heading: 'Plans', target: (p) => p.locator('[data-testid^="kind-section-"] article').first() },
 ]
 
 for (const h of HOVER_TARGETS) {
@@ -250,7 +250,7 @@ for (const h of HOVER_TARGETS) {
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
 
 test('reduced motion stops motion: button, dialog panel, selection rule and strip pill', async ({ page }) => {
-  await open(page, '/transactions', 'Transactions', { reducedMotion: 'reduce' })
+  await open(page, '/transactions', 'Activity', { reducedMotion: 'reduce' })
   const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
   await expect(add).toBeVisible()
   expect(await longestTransition(add), 'Add transaction button transition-duration (s)').toBeLessThanOrEqual(0.001)
@@ -383,8 +383,8 @@ for (const scheme of SCHEMES) {
 /** Buttons a mouse click focuses without moving focus elsewhere. */
 const CLICKED = [
   // STU-687: one Filters button; the click flips its aria-expanded.
-  { name: 'Transactions filter toggle', url: '/transactions', heading: 'Transactions', button: (p: Page) => p.getByRole('button', { name: 'Filters', exact: true }) },
-  { name: 'Allocations tab', url: '/allocations?tab=recurring', heading: 'Allocations', button: (p: Page) => p.getByRole('button', { name: 'Budgets', exact: true }) },
+  { name: 'Transactions filter toggle', url: '/transactions', heading: 'Activity', button: (p: Page) => p.getByRole('button', { name: 'Filters', exact: true }) },
+  { name: 'Allocations tab', url: '/allocations?tab=recurring', heading: 'Plans', button: (p: Page) => p.getByRole('button', { name: 'Budgets', exact: true }) },
 ] as const
 
 for (const c of CLICKED) {
@@ -400,7 +400,7 @@ for (const c of CLICKED) {
 }
 
 test('every control shows a keyboard focus ring: no .focus-ring:focus rule', async ({ page }) => {
-  await open(page, '/transactions', 'Transactions')
+  await open(page, '/transactions', 'Activity')
   const selectors = await page.evaluate(() => {
     const out: string[] = []
     const walk = (list: CSSRuleList): void => {
@@ -423,9 +423,9 @@ test('every control shows a keyboard focus ring: no .focus-ring:focus rule', asy
  * focus there: the row's title, which is the row's control (STU-683).
  */
 const SHEET_ROWS = [
-  { name: 'first transaction row', url: '/transactions', heading: 'Transactions', which: 'first', focus: 'title' },
-  { name: 'last transaction row', url: '/transactions', heading: 'Transactions', which: 'last', focus: 'title' },
-  { name: 'first recurring row', url: '/allocations?tab=recurring', heading: 'Allocations', which: 'first', focus: 'title' },
+  { name: 'first transaction row', url: '/transactions', heading: 'Activity', which: 'first', focus: 'title' },
+  { name: 'last transaction row', url: '/transactions', heading: 'Activity', which: 'last', focus: 'title' },
+  { name: 'first recurring row', url: '/allocations?tab=recurring', heading: 'Plans', which: 'first', focus: 'title' },
 ] as const
 
 for (const c of SHEET_ROWS) {
@@ -474,7 +474,7 @@ const EMPTY_STATES = [
   {
     state: 'Budgets',
     url: '/allocations?tab=budgets',
-    heading: 'Allocations',
+    heading: 'Plans',
     data: noEnvelopesHousehold,
     extra: [],
     sentence: 'No budget envelopes yet. Create one to keep monthly spending in check.',
@@ -483,7 +483,7 @@ const EMPTY_STATES = [
   {
     state: 'Savings',
     url: '/allocations?tab=savings',
-    heading: 'Allocations',
+    heading: 'Plans',
     data: noEnvelopesHousehold,
     extra: [],
     sentence: 'No savings or goal envelopes yet. Create one to start building your future plans.',
@@ -492,7 +492,7 @@ const EMPTY_STATES = [
   {
     state: 'Recurring',
     url: '/allocations?tab=recurring',
-    heading: 'Allocations',
+    heading: 'Plans',
     data: emptyHousehold,
     extra: [],
     sentence: 'No recurring entries yet. Add your regular income, bills and subscriptions to stay ahead.',
@@ -501,7 +501,7 @@ const EMPTY_STATES = [
   {
     state: 'Wishlist',
     url: '/allocations?tab=wishlist',
-    heading: 'Allocations',
+    heading: 'Plans',
     data: emptyHousehold,
     extra: householdWishlistRoutes([]),
     sentence: 'Nothing on your wishlist yet.',
@@ -618,33 +618,33 @@ for (const s of ACCOUNT_GATED) {
 // ─── AC6 and AC7 ────────────────────────────────────────────────────────────────────────────────
 
 const STATES = [
-  { state: 'Overdue', url: '/', heading: 'Dashboard', colour: DANGER, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Overdue$/ }).first() },
-  { state: 'Due today', url: '/', heading: 'Dashboard', colour: WARN, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Due today$/ }).first() },
+  { state: 'Overdue', url: '/', heading: 'Home', colour: DANGER, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Overdue$/ }).first() },
+  { state: 'Due today', url: '/', heading: 'Home', colour: WARN, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Due today$/ }).first() },
   {
     state: 'Pending',
     url: '/transactions',
-    heading: 'Transactions',
+    heading: 'Activity',
     colour: MUTED,
     find: (p: Page) => p.locator(`article[data-transaction-id="${STATUS_STATE_IDS.pendingTransaction}"]`).getByTestId('transaction-status'),
   },
   {
     state: 'Paid',
     url: '/allocations?tab=recurring',
-    heading: 'Allocations',
+    heading: 'Plans',
     colour: OK,
     find: (p: Page) => p.getByTestId('installment-paid').first(),
   },
   {
     state: 'Posted',
     url: '/transactions',
-    heading: 'Transactions',
+    heading: 'Activity',
     colour: OK,
     find: (p: Page) => p.getByTestId('transaction-status').filter({ hasText: /^Posted$/ }).first(),
   },
   {
     state: 'Charged (completed)',
     url: '/transactions',
-    heading: 'Transactions',
+    heading: 'Activity',
     colour: OK,
     find: (p: Page) => p.locator(`[data-testid="due-row"][data-source="transaction:${STATUS_STATE_IDS.chargedTransaction}"]`).getByTestId('due-pending-state'),
     // STU-687: the Due card opens collapsed; its rows show once it is expanded.
@@ -653,21 +653,21 @@ const STATES = [
   {
     state: 'Auto-post on',
     url: '/allocations?tab=recurring',
-    heading: 'Allocations',
+    heading: 'Plans',
     colour: OK,
     find: (p: Page) => p.locator('[data-testid="installment-auto-post-state"][data-state="on"]').first(),
   },
   {
     state: 'Auto-post off',
     url: '/allocations?tab=recurring',
-    heading: 'Allocations',
+    heading: 'Plans',
     colour: MUTED,
     find: (p: Page) => p.locator('[data-testid="installment-auto-post-state"][data-state="off"]').first(),
   },
   {
     state: 'Not reviewed',
     url: '/allocations?tab=recurring',
-    heading: 'Allocations',
+    heading: 'Plans',
     colour: WARN,
     find: (p: Page) => p.locator('[data-testid="installment-auto-post-state"][data-state="unreviewed"]').first(),
   },
@@ -831,7 +831,7 @@ for (const a of ACTIONS) {
   test(`status actions stay secondary: ${a.label} on ${a.name}`, async ({ page }) => {
     const entry = household.entries.find((e) => e.view !== 'limited' && e.name === a.name)
     if (!entry) throw new Error(`no entry ${a.name} in the fixture`)
-    const api = await open(page, '/allocations?tab=recurring', 'Allocations', { extra: [...householdDialogRoutes(household), ...householdSaveRoutes(household)] })
+    const api = await open(page, '/allocations?tab=recurring', 'Plans', { extra: [...householdDialogRoutes(household), ...householdSaveRoutes(household)] })
     // STU-799: a section lists 5 entries a page, so the entry is reached through the page search.
     await page.getByLabel('Search recurring entries').fill(a.name)
     const row = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(a.name, { exact: true }) })
@@ -852,7 +852,7 @@ for (const a of ACTIONS) {
 // ─── AC9 ────────────────────────────────────────────────────────────────────────────────────────
 
 test('recurring search no match unchanged', async ({ page }) => {
-  await open(page, '/allocations?tab=recurring', 'Allocations')
+  await open(page, '/allocations?tab=recurring', 'Plans')
   await expect(page.locator('[data-testid^="kind-section-"] article').first()).toBeVisible()
   await page.getByTestId('recurring-search').fill('zzz no such entry')
   const none = page.getByTestId('recurring-search-empty')

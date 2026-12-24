@@ -492,7 +492,7 @@ const SURFACES: Surface[] = [
 const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -506,7 +506,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Week',
       'Month',
@@ -521,7 +520,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Week',
         'Month',
@@ -539,10 +537,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   // STU-687: the Due card opens collapsed behind its Show toggle (Hide once open, on the filters-shown surface), Spending
   // breakdown sits beside the view switch and Filters ends the one toolbar row; an empty household has no Due card.
   'transactions': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'Show',
@@ -579,7 +576,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'Show',
@@ -617,10 +613,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, filters shown': {
-    headings: ['Transactions', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
+    headings: ['Activity', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'Hide',
@@ -683,7 +678,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'Hide',
@@ -747,10 +741,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'transactions, scheduled view': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'Show',
@@ -767,7 +760,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'Show',
@@ -785,10 +777,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, recurring': {
-    headings: ['Allocations', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
+    headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add recurring entry',
       'Recurring',
@@ -822,7 +813,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add recurring entry',
         'Recurring',
@@ -858,27 +848,26 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, budgets': {
-    headings: ['Allocations', 'Budget envelopes'],
+    headings: ['Plans', 'Budget envelopes'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
+    buttons: ['MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
+      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
     },
   },
   'allocations, savings': {
     // STU-803: the tab's intro is its one heading; the ranked list has none of its own.
-    headings: ['Allocations', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings & investment targets'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
+    buttons: ['MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
+      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
     },
   },
   'allocations, wishlist': {
-    headings: ['Allocations', 'Wishlist'],
+    headings: ['Plans', 'Wishlist'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add wishlist item',
       'Recurring',
@@ -893,7 +882,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add wishlist item',
         'Recurring',
@@ -922,7 +910,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add account',
       'BPI Payroll Checking PHP Active Balance ₱84,250.40',
@@ -935,7 +922,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add account',
         'BPI Payroll Checking PHP Active Balance ₱84,250.40',
@@ -952,40 +938,39 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'account, checking': {
     headings: ['BPI Payroll', 'Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
+    buttons: ['MS Mara Santos', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
+      buttons: ['MS', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
     },
   },
   'account, credit card': {
     headings: ['HSBC Red Mastercard', 'Credit and statements', 'Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
+    buttons: ['MS Mara Santos', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
+      buttons: ['MS', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
     },
   },
   'account, not found': {
     headings: ["This account doesn't exist or isn't shared with you."],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos'],
+    buttons: ['MS Mara Santos'],
     phone: {
-      buttons: ['Toggle theme', 'MS'],
+      buttons: ['MS'],
     },
   },
   'household, dashboard': {
     headings: ['Your household', 'Accounts', 'March 2026', 'Next 30 days'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     },
   },
   'household, transactions': {
     headings: ['Your household', 'Transactions'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Dashboard',
       'Transactions',
@@ -995,31 +980,31 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Next',
     ],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Previous', 'Next'],
+      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Previous', 'Next'],
     },
   },
   'household, upcoming': {
     headings: ['Your household', 'Next 30 days'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     },
   },
   'household, monthly': {
     headings: ['Your household', 'March 2026'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     },
   },
   'forecast': {
-    headings: ['Cash-flow timeline', 'Scheduled items'],
+    headings: ['Forecast', 'Scheduled items'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', '30 days', '60 days', '90 days'],
+    buttons: ['MS Mara Santos', '30 days', '60 days', '90 days'],
     phone: {
-      buttons: ['Toggle theme', 'MS', '30 days', '60 days', '90 days'],
+      buttons: ['MS', '30 days', '60 days', '90 days'],
     },
   },
   'settings': {
@@ -1035,8 +1020,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     titles: [],
     buttons: [
-      'Toggle theme',
-      'MS Mara Santos',
+      'MS Mara Santos Settings is the current page',
       // STU-819: the Main account dropdown's trigger shows its leading row.
       'None (all cash accounts)',
       'JSON',
@@ -1050,8 +1034,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
-        'MS',
+        'MS Settings is the current page',
         'None (all cash accounts)',
         'JSON',
         'CSV (ZIP)',
@@ -1066,7 +1049,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'dashboard, empty': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1078,16 +1061,15 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Upcoming payables',
     ],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Edit'],
+    buttons: ['MS Mara Santos', 'Week', 'Month', 'Year', 'Edit'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Week', 'Month', 'Year', 'Edit'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'Edit'],
     },
   },
   'transactions, empty': {
-    headings: ['Transactions', 'No transactions found'],
+    headings: ['Activity', 'No transactions found'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'To date',
@@ -1101,7 +1083,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'To date',
@@ -1117,43 +1098,43 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, recurring, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Recurring entries'],
+    headings: ['Plans', 'Recurring entries'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
+    buttons: ['MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
+      buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
     },
   },
   'allocations, budgets, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Budget envelopes'],
+    headings: ['Plans', 'Budget envelopes'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
+    buttons: ['MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
+      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
     },
   },
   'allocations, savings, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Allocations', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings & investment targets'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
+    buttons: ['MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
+      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
     },
   },
   'accounts, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
     headings: ['Accounts'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add account', 'Add your first account'],
+    buttons: ['MS Mara Santos', 'Add account', 'Add your first account'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add account', 'Add your first account'],
+      buttons: ['MS', 'Add account', 'Add your first account'],
     },
   },
   'dashboard, loading': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1165,42 +1146,41 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Upcoming payables',
     ],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Edit'],
+    buttons: ['MS Mara Santos', 'Week', 'Month', 'Year', 'Edit'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Week', 'Month', 'Year', 'Edit'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'Edit'],
     },
   },
   // STU-970: the header and controls stay while the list loads.
   'transactions, loading': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
+    buttons: ['MS Mara Santos', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Month', 'Year', 'Spending breakdown', 'View previous month', 'View next month', 'Filters'],
+      buttons: ['MS', 'Add transaction', 'Show', 'To date', 'Scheduled', 'Month', 'Year', 'Spending breakdown', 'View previous month', 'View next month', 'Filters'],
     },
   },
   'account, loading': {
     headings: ['BPI Payroll', 'Transactions'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos'],
+    buttons: ['MS Mara Santos'],
     phone: {
-      buttons: ['Toggle theme', 'MS'],
+      buttons: ['MS'],
     },
   },
   // STU-970: only the section whose request failed says so, and the rest of the page shows.
   'dashboard, error': {
-    headings: ['Dashboard', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
+    headings: ['Home', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
     titles: [],
-    buttons: ['Toggle theme', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
+    buttons: ['MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     phone: {
-      buttons: ['Toggle theme', 'MS', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     },
   },
   'transactions, error': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'Show',
@@ -1216,7 +1196,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'Show',
@@ -1234,7 +1213,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'dashboard, quick balances editor': {
     headings: [
-      'Dashboard',
+      'Home',
       'Available cash',
       'Month to date',
       'Quick balances',
@@ -1248,7 +1227,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Week',
       'Month',
@@ -1274,7 +1252,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Week',
         'Month',
@@ -1331,8 +1308,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Go to login'],
   },
   'onboarding, step 1': {
-    headings: ['Welcome to your dashboard'],
-    titles: ['Welcome to your dashboard'],
+    headings: ['Welcome to Home'],
+    titles: ['Welcome to Home'],
     buttons: ['Skip', 'Previous', 'Next'],
   },
   'onboarding, step 2': {
@@ -1444,10 +1421,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
   },
   'add transaction, refused save': {
-    headings: ['Transactions'],
+    headings: ['Activity'],
     titles: [],
     buttons: [
-      'Toggle theme',
       'MS Mara Santos',
       'Add transaction',
       'Show',
@@ -1486,7 +1462,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
     phone: {
       buttons: [
-        'Toggle theme',
         'MS',
         'Add transaction',
         'Show',

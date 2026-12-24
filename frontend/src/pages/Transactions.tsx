@@ -1274,7 +1274,7 @@ export function TransactionsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Transactions">
+      <PageHeader title="Activity">
         {canAddTransactions && (
           <Button
             variant="primary"

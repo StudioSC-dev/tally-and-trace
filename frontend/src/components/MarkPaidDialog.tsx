@@ -514,7 +514,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
               {ambiguous && (
                 <p className="mt-1 text-xs text-warn" role="alert" data-testid="mark-paid-linked">
                   More than one transaction is linked to this occurrence. Resolve them on the{' '}
-                  <Link to="/transactions" className="underline underline-offset-2 focus-ring">Transactions page</Link>.
+                  <Link to="/transactions" className="underline underline-offset-2 focus-ring">Activity page</Link>.
                 </p>
               )}
             </div>

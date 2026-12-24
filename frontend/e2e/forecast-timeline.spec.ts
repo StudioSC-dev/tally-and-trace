@@ -115,7 +115,7 @@ const DATA = withDestinations(household)
 async function openTimeline(page: Page): Promise<void> {
   await mockHousehold(page, DATA)
   await page.goto('/forecast')
-  await expect(page.getByRole('heading', { level: 1, name: 'Cash-flow timeline' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: READY_MS })
   await expect(page.getByTestId('timeline-account').first()).toBeVisible({ timeout: READY_MS })
 }
 

@@ -194,13 +194,13 @@ async function expectOnAccount(page: Page, accountId: number): Promise<void> {
 }
 
 /** A link of the app's own navigation (the top bar on desktop, the tab bar on a phone): an in-app move, no reload. */
-const navLink = (page: Page, name: 'Accounts' | 'Transactions'): Locator =>
+const navLink = (page: Page, name: 'Accounts' | 'Activity'): Locator =>
   page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
 
 /** Moves in-app to Transactions. */
 async function goToTransactions(page: Page): Promise<void> {
-  await navLink(page, 'Transactions').click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: 15_000 })
+  await navLink(page, 'Activity').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
 }
 
 /** Moves in-app to an account's page, through Accounts and the account's Transactions link. */

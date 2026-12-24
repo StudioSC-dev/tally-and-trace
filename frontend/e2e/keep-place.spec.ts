@@ -17,6 +17,7 @@ import {
 import { addRoutes, apiRoute, errorRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { expandDue, openTransactionFilters } from './support/transactions'
+import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -124,7 +125,7 @@ const navTab = (page: Page, name: string): Locator =>
 async function goTab(page: Page, name: string): Promise<void> {
   await navTab(page, name).click()
   // The page being left is settled too: wait for the chosen page's own heading.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name === 'Forecast' ? 'Cash-flow timeline' : name, { timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: READY_MS })
   await settled(page)
 }
 
@@ -160,11 +161,11 @@ const restingScroll = (page: Page): Promise<number> =>
         look()
       }),
   )
-/** How far the top of `target` is below the fixed top bar: negative when the bar covers it. */
+/** How far the top of `target` is below what stays at the top (the bar, or nothing on a phone): negative when it is covered. */
 const belowTopBar = async (page: Page, target: Locator): Promise<number> => {
-  const [bar, box] = await Promise.all([page.locator('nav.spine').boundingBox(), target.boundingBox()])
-  if (!bar || !box) throw new Error('the top bar or the target has no box')
-  return Math.round(box.y - (bar.y + bar.height))
+  const [bar, box] = await Promise.all([page.locator('nav.safe-area-top').boundingBox(), target.boundingBox()])
+  if (!box) throw new Error('the target has no box')
+  return Math.round(box.y - (bar ? bar.y + bar.height : 0))
 }
 const maxScroll = (page: Page): Promise<number> =>
   page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
@@ -211,10 +212,10 @@ test('back restores the previous entry', async ({ page }) => {
   await shortWindow(page)
   await open(page, '/')
   await scrollTo(page, 300)
-  await goTab(page, 'Transactions')
+  await goTab(page, 'Activity')
   await expectTop(page, 0)
   await scrollTo(page, 150)
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Plans')
   await scrollTo(page, 80)
   await page.goBack()
   await settled(page)
@@ -234,16 +235,16 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await transactionsPeriod(page, 'Year').click()
   await settled(page)
   await scrollTo(page, 200)
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Plans')
   await button(page.locator('main'), 'Budgets').click()
   await pressed(button(page.locator('main'), 'Budgets'))
   await settled(page)
   await scrollTo(page, 60)
-  await goTab(page, 'Transactions')
+  await goTab(page, 'Activity')
   await expect(search(page)).toHaveValue('a')
   await pressed(transactionsPeriod(page, 'Year'))
   await expectTop(page, 200)
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Plans')
   await pressed(button(page.locator('main'), 'Budgets'))
   await expectTop(page, 60)
   // The Accounts tab returns to the Accounts list and its tag, not to the account that was opened from it.
@@ -261,11 +262,11 @@ test('two visits to one view each keep their own position', async ({ page }) => 
   await shortWindow(page)
   await open(page, '/transactions')
   await scrollTo(page, 150)
-  await goTab(page, 'Dashboard')
-  await goTab(page, 'Transactions')
+  await goTab(page, 'Home')
+  await goTab(page, 'Activity')
   await expectTop(page, 150)
   await scrollTo(page, 300)
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await page.goBack()
   await settled(page)
   await expectTop(page, 300)
@@ -319,7 +320,7 @@ test('a position is waited for however long the page takes to load', async ({ pa
   await settled(page)
   const bottom = await maxScroll(page)
   await scrollTo(page, bottom)
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   // The next day the list is another request, so Back has to load it, and it is slow to answer.
   await page.clock.setSystemTime(new Date(HOUSEHOLD_NOW.getTime() + 24 * 60 * 60 * 1000))
   let answer: () => void = () => undefined
@@ -344,7 +345,7 @@ test('new and shorter views use the available position', async ({ page }) => {
   const bottom = await scrollY(page)
   expect(bottom).toBeGreaterThan(200)
   // A view with no saved position starts at the top.
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await expectTop(page, 0)
   // The list is shorter on the way back: the nearest position once it has rendered.
   await page.route('**/api/v1/transactions/?*', (route) =>
@@ -607,8 +608,8 @@ test.describe('address keeps search, filters and section', () => {
       await showsRows(page, 'subscription', ['Music plan'])
     }
     await survivesReload(page, kept)
-    await goTab(page, 'Dashboard')
-    await goTab(page, 'Allocations')
+    await goTab(page, 'Home')
+    await goTab(page, 'Plans')
     await kept()
 
     // Clearing one section leaves the other's, and clearing the last leaves nothing behind in the address.
@@ -1050,7 +1051,7 @@ test('unavailable edit links keep their existing fallback', async ({ page }) => 
   await expect.poll(() => query(page).has('edit')).toBe(false)
   expect(query(page).get('q')).toBe('a')
   expect(query(page).get('view')).toBe('scheduled')
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await page.goto('/transactions?edit=999999&from=dashboard')
   await expect.poll(() => path(page)).toBe('/')
   await expect(page.getByText('This transaction is no longer available.').first()).toBeVisible({ timeout: READY_MS })
@@ -1113,15 +1114,15 @@ async function leavePlaces(page: Page): Promise<void> {
   await search(page).fill('a')
   await settled(page)
   await scrollTo(page, 120)
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Plans')
   await button(page.locator('main'), 'Budgets').click()
   await settled(page)
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await scrollTo(page, 200)
 }
 
 async function signOut(page: Page): Promise<void> {
-  await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+  await avatarButton(page).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
 
@@ -1135,13 +1136,13 @@ async function signIn(page: Page): Promise<void> {
 }
 
 async function expectDefaults(page: Page): Promise<void> {
-  await goTab(page, 'Transactions')
+  await goTab(page, 'Activity')
   await expectTop(page, 0)
   await expect(search(page)).toHaveValue('')
   await pressed(transactionsPeriod(page, 'Month'))
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Plans')
   await pressed(button(page.locator('main'), 'Recurring'))
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await expectTop(page, 0)
 }
 
@@ -1166,7 +1167,7 @@ test('an old history entry gives its choices but not its position after signing 
   await scrollTo(page, 120)
   const index = () => page.evaluate(() => (window.history.state as { __TSR_index: number }).__TSR_index)
   const old = await index()
-  await goTab(page, 'Dashboard')
+  await goTab(page, 'Home')
   await page.evaluate(() => Object.assign(window, { sameDocument: true }))
   await signOut(page)
   await signIn(page)
@@ -1290,8 +1291,8 @@ test('Allocations sections keep their own positions', async ({ page }) => {
   await choose(page, tab('Wishlist'))
   await expectTop(page, 120)
   // The navigation tab and Back land on the last section at its position.
-  await goTab(page, 'Dashboard')
-  await goTab(page, 'Allocations')
+  await goTab(page, 'Home')
+  await goTab(page, 'Plans')
   await pressed(tab('Wishlist'))
   await expectTop(page, 120)
   await page.goBack()
@@ -1352,6 +1353,54 @@ test('Transactions list views keep their own positions', async ({ page }) => {
   await expectTop(page, 30)
 })
 
+const anchoring = (page: Page): Promise<string> => page.evaluate(() => document.documentElement.style.overflowAnchor)
+
+test('a short page that grows while it loads returns to its place', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  // A value of the page's own, to be put back.
+  await page.evaluate(() => (document.documentElement.style.overflowAnchor = 'auto'))
+  const view = (name: string) => button(page.locator('main'), name)
+  await choose(page, view('Scheduled'))
+  // Further down than the page goes without its list, and short of its end, where the browser's anchoring would put it.
+  const top = await page.evaluate(() => Math.round((document.documentElement.scrollHeight - window.innerHeight) / 2))
+  await scrollTo(page, top)
+  await choose(page, view('To date'))
+  // The browser takes the short page's end as what to hold in view when it had to cut the last position down to it.
+  await scrollTo(page, 220)
+
+  let release: () => void = () => undefined
+  let held = Promise.resolve()
+  const hold = (): void => {
+    held = new Promise<void>((resolve) => (release = resolve))
+  }
+  await page.route('**/api/v1/transactions/scheduled*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  hold()
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => scrollY(page), 'the page is too short for its place while the list loads').toBeLessThan(top)
+  expect.soft(await anchoring(page), 'only the app moves the page meanwhile').toBe('none')
+  release()
+  await settled(page)
+  await expectTop(page, top)
+  expect(await anchoring(page), 'the value is put back').toBe('auto')
+
+  // Left for another section while still waiting, and come back to: one restore ends another.
+  await choose(page, view('To date'))
+  hold()
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => anchoring(page)).toBe('none')
+  await view('To date').dispatchEvent('click')
+  await expect.poll(() => anchoring(page), 'put back by the restore that was cut short').toBe('auto')
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => anchoring(page)).toBe('none')
+  release()
+  await settled(page)
+  await expect.poll(() => anchoring(page), 'and by the last one').toBe('auto')
+})
+
 test('a filter or search change leaves the scroll where it is', async ({ page }) => {
   await shortWindow(page)
   await open(page, '/allocations')
@@ -1410,7 +1459,7 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await editForm(page).locator('#transaction-amount').fill('1000')
     await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
-    await goTab(page, 'Dashboard')
+    await goTab(page, 'Home')
     await scrollTo(page, 300)
     answer()
     return row

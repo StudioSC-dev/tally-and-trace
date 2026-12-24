@@ -497,7 +497,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     await open(page, '/')
     await page.getByRole('link', { name: 'Details', exact: true }).click()
     await expect.soft(page, 'Details opens the forecast').toHaveURL(/\/forecast$/)
-    await expect.soft(page.getByRole('heading', { level: 1, name: 'Cash-flow timeline' }), 'the forecast page shows').toBeVisible()
+    await expect.soft(page.getByRole('heading', { level: 1, name: 'Forecast' }), 'the forecast page shows').toBeVisible()
     await shot(page, 'facts-details')
   })
 

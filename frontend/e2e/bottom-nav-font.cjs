@@ -1,7 +1,7 @@
 // Browser checks for STU-214: the mobile bottom nav stays inside a 390px viewport when the root
 // font size is doubled, and does not change at the default size.
 //
-// (a) fits-200: at 390x844 with the root font size at 200%, all four tabs sit inside the viewport
+// (a) fits-200: at 390x844 with the root font size at 200%, all five tabs sit inside the viewport
 //     and document.documentElement.scrollWidth <= 390 (Chromium and WebKit);
 // (b) default-same: at the default root font size the nav's tab positions and its pixels match the
 //     baseline taken from main 06a95a9 (before the change), in the same engine;
@@ -49,9 +49,9 @@ const ENGINES = ['chromium', 'webkit']
 const VIEWPORT = { width: 390, height: 844 }
 const BASELINE_DIR = path.join(__dirname, 'bottom-nav-font.baseline')
 const FRONTEND = path.resolve(__dirname, '..')
-// STU-684 renamed Home and Goals to the page titles. Both (b) baselines carry the new labels; to retake one, run
+// STU-990 renamed the pages, added Forecast and made the bar the spine. Both (b) baselines are from before it; to retake one, run
 // BASELINE=write ENGINES=<engine> node frontend/e2e/bottom-nav-font.cjs b.
-const LABELS = ['Dashboard', 'Accounts', 'Transactions', 'Allocations']
+const LABELS = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
 const TOL = 0.5
 let stack
 
@@ -77,7 +77,7 @@ async function openHome(browser, user, { big }) {
 }
 
 const tabRects = (page) =>
-  page.locator('nav.fixed.bottom-0 [data-onboarding^="nav-"]').evaluateAll((els) =>
+  page.locator('nav.fixed.bottom-0 a').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect()
       return { name: (el.textContent || '').trim(), x: r.x, y: r.y, w: r.width, h: r.height }
@@ -90,7 +90,7 @@ const CLEAN_PAGES = ['/accounts', '/allocations']
 const OTHER_PAGES = ['/', '/transactions']
 
 async function scenarioA(browser, engine) {
-  console.log(`\n=== (a) ${engine}: four tabs fit at 390px, 200% root font`)
+  console.log(`\n=== (a) ${engine}: five tabs fit at 390px, 200% root font`)
   const user = await h.makeUser(stack, `a${engine.slice(0, 2)}`)
   const { ctx, page } = await openHome(browser, user, { big: true })
   try {
@@ -106,7 +106,7 @@ async function scenarioA(browser, engine) {
       }
       await h.check(`a.${engine}.fits-200${route === '/' ? '' : route.replace('/', '-')}`, 'B', async () => {
         const rects = await tabRects(page)
-        if (rects.length !== 4) return `${rects.length} tabs found`
+        if (rects.length !== 5) return `${rects.length} tabs found`
         const out = rects.filter((r) => r.x < -TOL || r.x + r.w > VIEWPORT.width + TOL)
         if (out.length) return `outside the viewport: ${JSON.stringify(out.map((r) => [r.name, Math.round(r.x), Math.round(r.x + r.w)]))}`
         const navWidth = await page.locator('nav.fixed.bottom-0').evaluate((el) => el.scrollWidth)

@@ -54,7 +54,7 @@ async function open(page: Page, ...routes: ApiRoute[]): Promise<ApiMock> {
   await mockHousehold(page, data)
   const api = await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...routes])
   await page.goto('/allocations?tab=savings')
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('ranked-goal')).toHaveCount(ALL.length)
   await page.waitForLoadState('networkidle')
   return api

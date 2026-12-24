@@ -168,7 +168,7 @@ async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {
   if (options.credit) await addRoutes(page, [apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [CARD_CREDIT] })])
   const fake = await installEntries(page, entries, options.hook)
   await page.goto(`/allocations${options.query ?? '?tab=recurring'}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Allocations' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   // The Recurring tab shows its sections once the first load has settled.
   if (options.query === undefined && options.hook === undefined && entries.length > 0) await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
   return fake
@@ -243,8 +243,8 @@ test.describe('Recurring sections', () => {
     const held = gate()
     const fake = await open(page, cashEntries(430), { hook: async (n) => (n === 2 ? held.wait.then(() => undefined) : undefined) })
     await expect.poll(() => fake.gets.length, { message: 'the second page is asked for and held' }).toBe(2)
-    await page.getByRole('link', { name: 'Dashboard', exact: true }).first().click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await page.getByRole('link', { name: 'Home', exact: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     held.open()
     await settle(page)
     expect(fake.gets, 'no third page once the route is left').toHaveLength(2)

@@ -14,7 +14,7 @@ async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
   const api = await mockHousehold(page, household)
   await mockApi(page, householdCreateRoutes(household))
   await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()

@@ -1610,8 +1610,8 @@ def materialize_budget_entry(
     With ``is_posted`` False (Charged, a card expense only: 400 for any other
     entry) the occurrence gets one new pending debit linked to it (201,
     ``created``) and the card balance does not move; it is posted later on the
-    Transactions page. An occurrence already linked is a 409: "This occurrence
-    is already charged; post it on the Transactions page" for a pending row,
+    Activity page. An occurrence already linked is a 409: "This occurrence
+    is already charged; post it on the Activity page" for a pending row,
     "This occurrence is already recorded" for a posted one.
 
     The body is the transaction. Headers report what was recorded:

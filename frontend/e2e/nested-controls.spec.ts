@@ -93,7 +93,7 @@ async function open(page: Page, url: string, heading: string, data: HouseholdDat
 
 /** Allocations on its Recurring tab, once every entry, full and limited, is listed. */
 async function openRecurring(page: Page): Promise<ApiMock> {
-  const api = await open(page, '/allocations?tab=recurring', 'Allocations')
+  const api = await open(page, '/allocations?tab=recurring', 'Plans')
   const rows = page.locator('[data-testid^="kind-section-"]').getByTestId('row')
   await expect(rows.first()).toBeVisible()
   // STU-799: the headers count every entry (the tab has loaded them all); a section lists 5 of them a page.
@@ -234,12 +234,12 @@ test('keyboard order is title then actions', async ({ page }) => {
 
 /** The main pages: the dashboard, Transactions (its rows and Due card) and Allocations on each of its four tabs. */
 const PAGES = [
-  { name: 'Dashboard', url: '/', heading: 'Dashboard', ready: (p: Page) => p.locator('main') },
-  { name: 'Transactions', url: '/transactions', heading: 'Transactions', ready: (p: Page) => p.getByTestId('due-section') },
-  { name: 'Allocations Recurring', url: '/allocations?tab=recurring', heading: 'Allocations', ready: (p: Page) => p.locator('[data-testid^="kind-section-"]').first() },
-  { name: 'Allocations Budgets', url: '/allocations?tab=budgets', heading: 'Allocations', ready: (p: Page) => p.locator('main') },
-  { name: 'Allocations Savings', url: '/allocations?tab=savings', heading: 'Allocations', ready: (p: Page) => p.locator('main') },
-  { name: 'Allocations Wishlist', url: '/allocations?tab=wishlist', heading: 'Allocations', ready: (p: Page) => p.locator('main') },
+  { name: 'Dashboard', url: '/', heading: 'Home', ready: (p: Page) => p.locator('main') },
+  { name: 'Transactions', url: '/transactions', heading: 'Activity', ready: (p: Page) => p.getByTestId('due-section') },
+  { name: 'Allocations Recurring', url: '/allocations?tab=recurring', heading: 'Plans', ready: (p: Page) => p.locator('[data-testid^="kind-section-"]').first() },
+  { name: 'Allocations Budgets', url: '/allocations?tab=budgets', heading: 'Plans', ready: (p: Page) => p.locator('main') },
+  { name: 'Allocations Savings', url: '/allocations?tab=savings', heading: 'Plans', ready: (p: Page) => p.locator('main') },
+  { name: 'Allocations Wishlist', url: '/allocations?tab=wishlist', heading: 'Plans', ready: (p: Page) => p.locator('main') },
 ] as const
 
 for (const p of PAGES) {
@@ -266,7 +266,7 @@ const overflowing: HouseholdData = withTagOverflow(withStatusStates(household))
 
 /** The Transactions list, once its rows and the overflowing row's "+N" are drawn. */
 async function openTransactions(page: Page): Promise<ApiMock> {
-  const api = await open(page, '/transactions', 'Transactions', overflowing)
+  const api = await open(page, '/transactions', 'Activity', overflowing)
   await expect(txRow(page, TAG_OVERFLOW.id).getByTestId('row-tags-more')).toBeVisible()
   await page.mouse.move(0, 0)
   return api
@@ -632,7 +632,7 @@ const DUE_TABS = ['due', 'not-posted', 'upcoming', 'subscriptions', 'installment
 for (const tab of DUE_TABS) {
   test(`Due card tabs pass nested-control and axe checks: ${tab}`, async ({ page }) => {
     const data = withDueRowOpeners(household)
-    await open(page, '/transactions', 'Transactions', data)
+    await open(page, '/transactions', 'Activity', data)
     await addRoutes(page, dueRowRoutes(data))
     await expandDue(page)
     await page.getByTestId(`due-tab-${tab}`).click()

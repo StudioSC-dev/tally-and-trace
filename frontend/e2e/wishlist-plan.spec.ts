@@ -486,7 +486,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -512,7 +512,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -528,7 +528,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC10: a transaction write refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page, householdCreateRoutes(household).filter((r) => r.path === '/transactions/'))
-    await goTo(page, 'nav-transactions', 'Transactions')
+    await goTo(page, 'nav-transactions', 'Activity')
     await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
@@ -540,7 +540,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -568,7 +568,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -593,7 +593,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -615,7 +615,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -639,7 +639,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -660,7 +660,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
     // readiness query, so there is nothing to refresh or assert for readiness.
-    await goTo(page, 'nav-home', 'Dashboard')
+    await goTo(page, 'nav-home', 'Home')
     await expect.poll(() => api.count('GET', SNAPSHOT_PATH)).toBeGreaterThanOrEqual(2)
     await expect(leadingFigure(page)).toHaveText('₱73,210.50')
     await visitWishlistTab(page)
@@ -717,7 +717,7 @@ async function openEverything(page: Page, extra: ApiRoute[] = []): Promise<ApiMo
   ])
   await page.goto('/')
   await expect(leadingFigure(page)).toHaveText('₱48,200.00', { timeout: 15_000 })
-  await goTo(page, 'nav-allocations', 'Allocations')
+  await goTo(page, 'nav-allocations', 'Plans')
   await page.getByRole('button', { name: 'Savings', exact: true }).click()
   await expect(page.getByTestId('ranked-goal-pace').first()).toBeVisible()
   await page.getByRole('button', { name: 'Wishlist', exact: true }).click()
@@ -732,7 +732,7 @@ async function openEverything(page: Page, extra: ApiRoute[] = []): Promise<ApiMo
 
 /** Back on the Wishlist tab by following links, so what the store holds is kept. */
 async function visitWishlistTab(page: Page): Promise<void> {
-  await goTo(page, 'nav-allocations', 'Allocations')
+  await goTo(page, 'nav-allocations', 'Plans')
   await page.getByRole('button', { name: 'Wishlist', exact: true }).click()
 }
 

@@ -88,9 +88,11 @@ function periodText(period: NonNullable<TagSummaryReport['period']>): string {
 
 function BackLink() {
   return (
-    <Link to="/settings" className="text-sm text-muted hover:text-ink focus-ring" data-testid="tag-summary-back">
-      &larr; Settings
-    </Link>
+    <div className="top-line">
+      <Link to="/settings" className="text-sm text-muted hover:text-ink focus-ring" data-testid="tag-summary-back">
+        &larr; Settings
+      </Link>
+    </div>
   )
 }
 
