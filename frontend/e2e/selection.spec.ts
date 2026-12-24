@@ -1653,8 +1653,11 @@ test.describe('Selection is not an action (STU-679)', () => {
     })
     await days(90).click()
     await expect(days(90)).toHaveAttribute('aria-pressed', 'true')
-    const pill = await pillOf(days(90)).boundingBox()
-    expect(pill !== null && pill.x <= middle.x && middle.x <= pill.x + pill.width, 'the pill is over the middle choice').toBe(true)
+    // The slide starts a frame after the choice is marked, so wait for it to be stopped.
+    await expect.poll(async () => {
+      const pill = await pillOf(days(90)).boundingBox()
+      return pill !== null && pill.x <= middle.x && middle.x <= pill.x + pill.width
+    }, { message: 'the pill is over the middle choice' }).toBe(true)
     await page.mouse.click(middle.x, middle.y)
     await expect(days(60)).toHaveAttribute('aria-pressed', 'true')
     await expect(days(90)).toHaveAttribute('aria-pressed', 'false')
