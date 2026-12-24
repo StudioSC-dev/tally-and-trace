@@ -92,10 +92,15 @@ test('the checks catch a bad page', async ({ page }) => {
   const short = madeUp({ ...GOOD, control: '<button style="width: 60px; height: 30px">Add</button>' })
   expect(await check(short)).toEqual(['tap target "Add" is 60 by 30'])
   expect(await check(madeUp({ ...GOOD, control: '<a href="#" class="tap-target" style="display: block; width: 30px; height: 60px">Go</a>' }))).toEqual(['tap target "Go" is 30 by 60'])
+  const tiny = 'position: absolute; padding: 0; border: 0; overflow: hidden; width: 1px; height: 1px'
+  expect(await check(madeUp({ ...GOOD, control: `<button style="${tiny}">Add</button>` })), 'a tiny control still counts').toEqual(['tap target "Add" is 1 by 1'])
+  expect(await check(madeUp({ ...GOOD, control: `<button class="sr-only" style="${tiny}">Add</button>` })), 'one hidden on purpose is exempt').toEqual([])
   expect(await check(short, 'empty', false), 'a mouse has no floor').toEqual([])
   expect(await check(madeUp({ ...GOOD, control: '<p>Read <a href="#">more</a>.</p>' })), 'a link in a sentence is exempt').toEqual([])
 
   expect(await check(madeUp(GOOD, ['other', 'lead', 'control', 'wide']))).toEqual(['the leading figure is not first'])
   expect(await check(madeUp({ ...GOOD, lead: '<p class="lead" style="font-size: 18px">₱500</p>' }))).toEqual(['the leading figure is not the largest'])
   expect(await check(madeUp({ ...GOOD, lead: '' }))).toEqual(['the page has 0 leading figures'])
+  const unseen = '<p class="lead" style="font-size: 32px; visibility: hidden">₱500</p>'
+  expect(await check(madeUp({ ...GOOD, lead: unseen })), 'a figure that takes room but is not drawn').toEqual(['the page has 0 leading figures'])
 })

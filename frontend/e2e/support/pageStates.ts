@@ -21,13 +21,16 @@ const MIN_TARGET = 44
 /** What rule 9 covers. A link used as an action carries `.tap-target`; a ListSheet row keeps its pitch. */
 const TOUCHED = 'button, select, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], .button, .seg, .tap-target'
 
-/** The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped. */
+/**
+ * The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped. Only
+ * a control hidden on purpose (`.sr-only`, or not visible at all) is left out: a tiny one still counts.
+ */
 const smallTargets = (page: Page): Promise<string[]> =>
   page.evaluate(
     ({ touched, min }) =>
       [...new Set(Array.from(document.querySelectorAll(touched)).map((e) => (e.matches('input[type="checkbox"], input[type="radio"]') ? (e.closest('label') ?? e) : e)))].flatMap((e) => {
         const box = e.getBoundingClientRect()
-        if (e.closest('[data-testid="row"], .sr-only') || !e.checkVisibility({ checkVisibilityCSS: true }) || (box.width <= 1 && box.height <= 1)) return []
+        if (e.closest('[data-testid="row"], .sr-only') || !e.checkVisibility({ checkVisibilityCSS: true })) return []
         const name = (e.getAttribute('aria-label') ?? e.textContent ?? '').trim() || e.getAttribute('id') || e.tagName.toLowerCase()
         // Half a pixel, for a layout that rounds.
         return box.width < min - 0.5 || box.height < min - 0.5 ? [`tap target "${name}" is ${Math.round(box.width)} by ${Math.round(box.height)}`] : []
@@ -63,7 +66,7 @@ export async function problemsOf(page: Page, c: PageCase, state: PageState, { to
   if (c.figures) {
     const { leading, others } = c.figures(page)
     const read = (el: Locator): Promise<{ size: number; top: number }[]> =>
-      el.evaluateAll((els) => els.filter((e) => e.checkVisibility()).map((e) => ({ size: parseFloat(getComputedStyle(e).fontSize), top: e.getBoundingClientRect().top })))
+      el.evaluateAll((els) => els.filter((e) => e.checkVisibility({ checkVisibilityCSS: true })).map((e) => ({ size: parseFloat(getComputedStyle(e).fontSize), top: e.getBoundingClientRect().top })))
     const [lead, ...extra] = await read(leading)
     const rest = await read(others)
     if (!lead || extra.length > 0) problems.push(`the page has ${lead ? extra.length + 1 : 0} leading figures`)
