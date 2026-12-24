@@ -1362,10 +1362,12 @@ test('a short page that grows while it loads returns to its place', async ({ pag
   await page.evaluate(() => (document.documentElement.style.overflowAnchor = 'auto'))
   const view = (name: string) => button(page.locator('main'), name)
   await choose(page, view('Scheduled'))
-  // As far down as the page goes with its list, and further than it goes without.
-  const top = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+  // Further down than the page goes without its list, and short of its end, where the browser's anchoring would put it.
+  const top = await page.evaluate(() => Math.round((document.documentElement.scrollHeight - window.innerHeight) / 2))
   await scrollTo(page, top)
   await choose(page, view('To date'))
+  // The browser takes the short page's end as what to hold in view when it had to cut the last position down to it.
+  await scrollTo(page, 220)
 
   let release: () => void = () => undefined
   let held = Promise.resolve()
