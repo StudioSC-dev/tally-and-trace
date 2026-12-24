@@ -467,6 +467,28 @@ test('long figures fit: a figure too long for its place gets smaller', async ({ 
   await shot(page, 'longer-figures')
 })
 
+/** A sentence's own size, and whether any of it sticks out of its place. */
+const sentence = (text: Locator): Promise<{ size: number; over: number; height: number }> =>
+  text.evaluate((e) => ({ size: parseFloat(getComputedStyle(e).fontSize), over: e.scrollWidth - e.clientWidth, height: e.getBoundingClientRect().height }))
+/** The words of a change line, without its arrow. */
+const words = (line: Locator): Locator => line.locator('.tnum')
+
+test('a shrunk change line takes its size back as a sentence', async ({ page }) => {
+  const data = withDollars(household)
+  const rows = (row: Balances[number]) =>
+    row.currency === 'PHP'
+      ? { liquidity: compared(row.liquidity, row.liquidity + 9_000_000_000_000), net_worth: compared(row.total, row.total - 1) }
+      : { liquidity: compared(row.liquidity, row.liquidity - 1, ['currency_changed']), net_worth: compared(row.total, row.total - 1, ['currency_changed']) }
+  await page.setViewportSize({ width: 360, height: 900 })
+  await open(page, data, () => serve(page, 'comparison', [reply(data, { rows })]))
+  const text = words(liquidityLine(page))
+  await expect(text).toContainText('Down ₱9,000,000,000,000')
+  await expect.poll(async () => (await sentence(text)).size, 'the long line is made smaller').toBeLessThan(14)
+  await chooseCurrency(page, 'USD')
+  await expect(text).toContainText("Can't compare with")
+  expect((await sentence(text)).size).toBe(14)
+})
+
 test('comparison names its date', async ({ page }) => {
   const served = await openServed(page, household, [reply(household)])
   await expect.poll(() => comparisonText(liquidityLine(page))).toMatch(/ since Mar 12, 2025$/)

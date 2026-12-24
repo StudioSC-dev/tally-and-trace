@@ -31,7 +31,8 @@ function Moved({ line, arrow, testId }: { line: ChangeLine | null; arrow: boolea
         <p data-testid={testId}>
           <span className="flex items-start gap-1">
             {arrow && line.direction && <Icon name={line.direction} />}
-            <span className="tnum min-w-0 flex-1 data-fit:whitespace-nowrap" data-fit={line.blocked ? undefined : 'line'}>{line.text}</span>
+            {/* A new node when it becomes a sentence, so a size given to the figures does not stay on it. */}
+            <span key={line.blocked ? 'sentence' : 'figures'} className="tnum min-w-0 flex-1 data-fit:whitespace-nowrap" data-fit={line.blocked ? undefined : 'line'}>{line.text}</span>
           </span>
           {line.householdLeftOut && <span className="block">Household-only accounts not included</span>}
         </p>
