@@ -306,6 +306,7 @@ const navTab = (page: Page, name: string): Locator =>
 const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
 /** The Add or Edit transaction form, whoever opened it. */
 const anyForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+const focusIsIn = (page: Page): Promise<boolean> => anyForm(page).evaluate((el) => el.contains(document.activeElement))
 const addressOf = (page: Page): string => page.url().replace(/^https?:\/\/[^/]+/, '')
 
 /** Leaves the unsent saves an earlier visit stored on this device. A reload later finds what the app stored since. */
@@ -479,6 +480,21 @@ test.describe('one form answers Edit', () => {
     await expect(anyForm(page)).toHaveCount(1)
     await expect(edited.locator('#transaction-amount')).toHaveValue('77')
     expect(new URL(page.url()).pathname).toBe('/transactions')
+  })
+
+  test('in place of a change open on an account, and the page stays', async ({ page }) => {
+    await withDraft(page)
+    await page.goto(`/accounts/${row.account_id}`)
+    await page.getByTestId('account-transactions').locator(`[data-transaction-id="${row.id}"]`).getByTestId('account-transaction-open').click({ timeout: 15_000 })
+    await expect(editForm(page)).toHaveCount(1)
+    await editToast(page).click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+    await expect.poll(() => focusIsIn(page)).toBe(true)
+    await closeForm(page)
+    await expect(anyForm(page), 'the row is not opened again').toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    expect(addressOf(page)).toBe(`/accounts/${row.account_id}`)
   })
 
   test('over another dialog, which is still there afterwards', async ({ page }) => {
