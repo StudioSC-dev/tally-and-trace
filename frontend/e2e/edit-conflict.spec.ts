@@ -548,6 +548,30 @@ test('load the latest', async ({ page }) => {
 const addForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
 
+test('load the latest does not wait for a form that is fading away', async ({ page }) => {
+  await makeStale(page, 'edit')
+  const picture = page.locator('[data-form-picture]')
+  await expect(picture, 'the saved form has faded').toHaveCount(0)
+  // Every scripted move stays at its first frame, so the picture a closed form leaves stays too.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      animation.pause()
+      animation.currentTime = 0
+      return animation
+    }
+  })
+  await addButton(page).click()
+  await expect(addForm(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await expect(addForm(page)).toHaveCount(0)
+  await expect(picture.locator('input').first(), 'its fields are still in the picture').toBeAttached()
+  await press(page, 'Load the latest')
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+})
+
 test('load the latest waits for an open form', async ({ page }) => {
   const server = await makeStale(page, 'edit')
   server.holdNextRead()

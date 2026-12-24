@@ -843,6 +843,7 @@ test('leaving by another way than closing shows no picture', async ({ page }) =>
     await page.goBack()
     await expect(heading(page)).toHaveText('Forecast')
     await expect(entryForm(page)).toHaveCount(0)
+    await expect(heading(page), 'the focus goes on to the new page').toBeFocused()
     await page.goForward()
     await settled(page)
   }

@@ -51,8 +51,9 @@ function takePicture({ panel, fade, dim }: Parts): Picture {
   shade.dataset.formPicture = ''
   shade.setAttribute('aria-hidden', 'true')
   shade.inert = true
-  shade.className = 'pointer-events-none fixed inset-0 z-[60] overflow-hidden'
-  shade.style.backgroundColor = getComputedStyle(dim).backgroundColor
+  shade.className = 'pointer-events-none z-[60] overflow-hidden'
+  // Placed by style: the classes that place a dialog's overlay are how an open one is found (pageMoves.ts).
+  Object.assign(shade.style, { position: 'fixed', inset: '0', backgroundColor: getComputedStyle(dim).backgroundColor })
   shade.append(card)
   dim.after(shade)
   return { dim: shade, card }
