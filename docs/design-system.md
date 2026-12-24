@@ -75,8 +75,8 @@ copy, and a test fails when it differs.
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
-11. **Glow only on the primary action.** It is reserved for the Add button of the new
-    navigation (plan 3.2). Nothing else glows, and nothing does yet.
+11. **Glow only on the primary action.** That is Add in the bar, which has `--shadow-glow`.
+    Nothing else glows.
 12. **The key number leads.** Each page has one figure that answers its question, and it is
     the largest and first thing on the page.
 13. **Every page handles empty, loading and error,** each with its own designed state, never a
@@ -102,7 +102,7 @@ copy, and a test fails when it differs.
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
 | Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
-| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
+| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (Add in the bar) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
 | Red pencil | `#AE2A20` | `danger` (in the red only) | 4.9:1 on gutter |
@@ -269,7 +269,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   words. A separator that reads "to" (a transfer's accounts, a date range) is the word
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
-  page's icon differs by colour only, never by a different weight or shape.
+  page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
 - **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
@@ -338,10 +338,13 @@ One bar holds the pages, in this order: Home, Accounts, Activity, Plans, Forecas
 the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/components/`) draw it from one
 list, `NAV_TABS`, and only one shows at a time.
 
-- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs and the avatar menu. Its
+- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs, Add and the avatar menu. Its
   contents line up with the page under it.
 - **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
-  tab has its icon over its name in 11px. The last 60px of the row are kept for Add.
+  tab has its icon over its name in 11px. Add is at the right end of the row.
+- **Add** (`AddButton`) opens the form for a new entry over any page. It is in the bar on every page from the first paint, for everyone,
+  in `add` with `on-add` text and the glow. On top it is a plus and the word "Add", 44px tall. On a phone it is a 48 by 48px
+  plus named "Add entry", in px so a larger text size takes nothing from the tabs. While it has the focus it keeps the glow around its ring.
 - Everything that leaves room for a bar changes at the same 768px: the page's padding, the toasts and where a scroll stops.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and

@@ -3,6 +3,7 @@ import { Link, createLink } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { getCurrencyLogoSymbol } from '../utils/currency'
 import { lastChoices } from '../store/places'
+import { AddButton } from './AddButton'
 import { AvatarMenu } from './AvatarMenu'
 import { Icon } from './Icon'
 import { NAV_TABS } from './navTabs'
@@ -20,7 +21,7 @@ export function Navigation({ avatar }: { avatar: boolean }) {
     // The bar is the spine band (the `spine` class, index.css): inside it ink, body, muted and line resolve to the
     // on-spine values. safe-area-top pads it by the notch, since index.html asks for a translucent status bar.
     <nav className="safe-area-top spine fixed left-0 right-0 top-0 z-50 hidden md:block">
-      <div className="nav-row flex h-16 items-center gap-4 lg:gap-6">
+      <div className="nav-row flex h-16 items-center gap-3 lg:gap-6">
         <WordmarkLink to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex shrink-0 items-center gap-2.5 text-ink hover:text-body">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line font-mono text-xs">
             {getCurrencyLogoSymbol(user?.default_currency)}
@@ -49,6 +50,7 @@ export function Navigation({ avatar }: { avatar: boolean }) {
             </Link>
           ))}
         </div>
+        <AddButton />
         {avatar && <AvatarMenu onBar />}
       </div>
     </nav>
