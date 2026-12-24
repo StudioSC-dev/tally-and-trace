@@ -4,7 +4,7 @@
 // STU-1003: each listed page also passes the five rules of docs/interaction-principles.md: its case in RULE_CASES.
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
 import { avatarButton } from './support/avatarMenu'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
@@ -21,18 +21,47 @@ const SETTINGS_LISTS = ['/categories/', '/tags/'] as const
 /** Everything Home's first view reads: held for its loading state, failed for its error state. */
 const HOME_READS = ['/dashboard/snapshot', '/dashboard/comparison', '/dashboard/quick-balances', '/transactions/summary/period', '/allocations/', '/forecast/timeline'] as const
 
+const openHome = async (page: Page): Promise<void> => {
+  await mockHousehold(page, withDollars(household))
+  await page.goto('/')
+  await page.getByTestId('leading-figure-amount').waitFor()
+  await page.getByTestId('quick-balance-tile').first().waitFor()
+  await page.waitForLoadState('networkidle')
+}
+
+/** A pick on Home: the reads it sends are held, and the leading panel stays still. */
+const homePick = (name: string, path: RegExp, sends: number, picker: (page: Page) => Locator, press?: (page: Page) => Promise<void>): ActionRule => ({
+  name,
+  method: 'GET',
+  path,
+  sends,
+  still: (page) => page.getByTestId('leading-figure'),
+  open: async (page) => {
+    await openHome(page)
+    return picker(page)
+  },
+  press,
+})
+
+const periodPicker = (page: Page): Locator => page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name: 'year' })
+const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
+const currencyPicker = (page: Page): Locator => page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ })
+
 /** STU-994: Home, with its tag, currency and period pickers. */
 const HOME_RULES: RuleCase = {
   name: 'home',
-  open: async (page) => {
-    await mockHousehold(page, withDollars(household))
-    await page.goto('/')
-    await page.getByTestId('leading-figure-amount').waitFor()
-    await page.getByTestId('quick-balance-tile').first().waitFor()
-  },
+  open: openHome,
   dialogs: [],
   menus: [{ name: 'User menu', button: avatarButton }],
-  actions: [],
+  actions: [
+    homePick('period', /\/transactions\/summary\/period$/, 1, periodPicker),
+    // The tag's snapshot, totals and timeline.
+    homePick('tag', /\/(dashboard\/snapshot|transactions\/summary\/period|forecast\/timeline)$/, 3, tagPicker, async (page) => {
+      await tagPicker(page).selectOption('41')
+    }),
+    // A currency is picked from figures already read: it sends nothing.
+    homePick('currency', /\/api\/v1\//, 0, currencyPicker),
+  ],
 }
 
 const CASES: PageCase[] = [
