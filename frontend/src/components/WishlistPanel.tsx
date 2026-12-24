@@ -36,6 +36,7 @@ import { SectionIntro } from './SectionIntro'
 import { SegmentedControl } from './SegmentedControl'
 import { StatusText } from './StatusText'
 import type { StatusTone } from './StatusText'
+import { useSaving } from '../hooks/useSaving'
 
 /** A row's icon action: 2px padding and the Button's 1px border around the 20px icon (26px), held at 28px square as before. */
 const ICON_ACTION = 'p-0.5 min-h-7 min-w-7'
@@ -211,6 +212,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     }
   }
   const isModalOpen = createOpen || editing !== null
+  const formSave = useSaving(isModalOpen)
   const formTitleId = useId()
   // Each time the form opens or closes starts a new session; a save that finishes after its session ended changes nothing.
   const sessionRef = useRef(0)
@@ -243,8 +245,12 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     })
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void formSave.save(saveItem)
+  }
+
+  const saveItem = async () => {
     const payload: Partial<WishlistItem> = {
       name: form.name,
       estimated_cost: form.estimated_cost,
@@ -283,6 +289,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
           : `"${item.name}" goes back on your wishlist.`,
         link: item.installment_entry_id ? RECURRING_LINK : undefined,
         confirmLabel: 'Mark as not purchased',
+        pendingLabel: 'Saving…',
         tone: 'default',
         action: async () => {
           const saved = await updateItem({ id: item.id, data: { is_purchased: false } }).unwrap()
@@ -439,7 +446,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
         <Dialog onClose={closeModal} closesOutside values={form} aria-labelledby={formTitleId} className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
-                <button onClick={closeModal} className="text-muted hover:text-body" aria-label="Close wishlist modal">
+                <button onClick={closeModal} className="tap-target text-muted hover:text-body" aria-label="Close wishlist modal">
                   <Icon name="close" />
                 </button>
               </div>
@@ -570,7 +577,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                 </div>
                 {saveError && <p role="alert" className="text-sm text-danger" data-testid="wishlist-save-error">{saveError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
-                  <Button variant="primary" type="submit" className="flex-1 py-3 px-4 text-base">{editing ? 'Update' : 'Add'}</Button>
+                  <Button variant="primary" type="submit" pending={formSave.saving} className="flex-1 py-3 px-4 text-base">{editing ? 'Update' : 'Add'}</Button>
                   <Button variant="quiet" onClick={closeModal} className="flex-1 py-3 px-4 text-base">Cancel</Button>
                 </div>
               </form>

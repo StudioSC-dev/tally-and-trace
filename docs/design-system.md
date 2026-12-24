@@ -70,8 +70,9 @@ copy, and a test fails when it differs.
    every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
-   in `index.css`. `Button`, segments and tabs, switches, the pager, fields and `.tap-target` (a link used as an
-   action, an icon button) carry it; a ListSheet row keeps its pitch. Links inside a sentence are exempt.
+   in `index.css`. `Button`, segments and tabs, switches, colour choices, the pager, fields and `.tap-target` (a link
+   used as an action, a text button, an icon button, a menu item, a row in a pop-up) carry it; a ListSheet row keeps
+   its pitch. Links inside a sentence are exempt.
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
@@ -82,6 +83,10 @@ copy, and a test fails when it differs.
 13. **Every page handles empty, loading and error,** each with its own designed state, never a
     blank area. `frontend/e2e/page-states.spec.ts` holds one test for this, the sideways scroll, the
    touch floor and the leading figure: a page joins by adding its case.
+14. **The interaction rules hold.** `docs/interaction-principles.md` sets rules 6 to 10 (dimming, motion, reach,
+    choices, answering within 400 ms) and the same test holds each listed page to them.
+    - **Page label:** a page change still waiting at 300 ms says "Opening…" (a `role="status"` line, never animated),
+      until the page or its loading state arrives.
 
 ## Palette
 
@@ -295,6 +300,9 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 
 ## Motion
 
+What may move, and why, follows `docs/interaction-principles.md`. This section is the full list of
+approved motion: anything not on it is instant.
+
 - **Durations:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
   (dialog fade; `duration-base`).
 - **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
@@ -367,6 +375,8 @@ list, `NAV_TABS`, and only one shows at a time.
   - **quiet:** text only.
   - **danger:** red-pencil outline.
   - The one radius. Height 44px on coarse pointers.
+  - **`pending`:** the button's request is running. It shows `pendingLabel` ("Saving…") in the same width, keeps
+    focus, and takes no press (`aria-disabled`, not `disabled`).
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
   weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a

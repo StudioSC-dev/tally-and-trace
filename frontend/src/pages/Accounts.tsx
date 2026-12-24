@@ -48,6 +48,7 @@ import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../components/cardNetwork/net
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
 import { AccountMark } from '../components/bankLogo/BankMark'
 import { readAccounts } from '../addresses/accounts'
+import { useSaving } from '../hooks/useSaving'
 
 /** Marks a spending wallet: its balance is shown but not counted in available cash. */
 function NotCountedTag() {
@@ -578,6 +579,7 @@ export function AccountsPage() {
   const [ruleDraft, setRuleDraft] = useState<MinimumDueRule | null>(null)
   // Why the last save failed, shown in the form until the next attempt or close.
   const [saveError, setSaveError] = useState<string | null>(null)
+  const formSave = useSaving(isCreateModalOpen)
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
 
@@ -847,7 +849,9 @@ export function AccountsPage() {
 
   // Saves the form. `editing` is the account being edited: after the closing-day step it is the
   // account as it now stands, so the PUT carries the new day as its stored one.
-  const saveAccount = async (editing: Account | null, afterCloseDay = false) => {
+  const saveAccount = (editing: Account | null, afterCloseDay = false) => formSave.save(() => sendAccount(editing, afterCloseDay))
+
+  const sendAccount = async (editing: Account | null, afterCloseDay: boolean) => {
     try {
       const isLoan = formData.account_type === 'loan'
       // Loan terms are accepted on loans only: drop them from every other type.
@@ -935,6 +939,8 @@ export function AccountsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    // Enter in a field still sends the form while the button is pending.
+    if (formSave.isSaving()) return
     setSaveError(null)
     // A changed closing day is dry-run first. A card with installments, printed dues or minimum
     // dues to move goes through the confirm step (the PUT refuses it); any other card saves
@@ -1216,7 +1222,7 @@ export function AccountsPage() {
         <div className="space-y-3" data-testid="accounts-inactive">
           <button
             type="button"
-            className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+            className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
             aria-expanded={inactiveOpen}
             aria-controls={inactiveOpen ? 'accounts-inactive-list' : undefined}
             data-testid="accounts-inactive-toggle"
@@ -1287,7 +1293,7 @@ export function AccountsPage() {
               </div>
                 <button
                 onClick={dismissActionModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close account actions modal"
               >
                 <Icon name="close" />
@@ -1430,7 +1436,7 @@ export function AccountsPage() {
               </h2>
               <button
                 onClick={closeForm}
-                className="text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
+                className="tap-target text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
                 aria-label="Close account modal"
               >
                 <Icon name="close" />
@@ -1607,7 +1613,7 @@ export function AccountsPage() {
                     <button
                       type="button"
                       onClick={() => setShowCreditSettings((prev) => !prev)}
-                      className="inline-flex h-4 items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
+                      className="tap-target inline-flex h-4 items-center gap-1 text-xs font-semibold text-ink hover:text-ink"
                     >
                       <Icon name={showCreditSettings ? 'caret-up' : 'caret-down'} />
                       {showCreditSettings ? 'Hide details' : 'Show details'}
@@ -1943,6 +1949,8 @@ export function AccountsPage() {
                 <Button
                   variant="primary"
                   type="submit"
+                  pending={formSave.saving}
+                  data-testid="account-form-submit"
                   className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
                 >
                   {editingAccount ? 'Update account' : 'Create account'}

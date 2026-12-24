@@ -1025,10 +1025,17 @@ select.select-field {
   .seg,
   .switch,
   .tap-target,
+  .swatch,
   .input-field,
   .select-field {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* The colour input fills the inside of its bordered box. */
+  .custom-colour {
+    min-height: 46px;
+    min-width: 46px;
   }
 
   .row-actions {
@@ -1042,6 +1049,12 @@ select.select-field {
 
   .row-more {
     margin-block: -10px;
+  }
+
+  /* A link in a row's title is padded out to 44px; the truncating title must not clip it (STU-1003). */
+  [data-row-title]:has(.row-title-link) {
+    margin-block: -12px;
+    padding-block: 12px;
   }
 }
 
@@ -1139,6 +1152,17 @@ a:active > .nav-press {
 */
 .below-nav {
   padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+}
+
+/* The sign of a slow page change, just below the top bar: from 768px there is one, on a phone it is the top of the screen. */
+.page-sign {
+  top: calc(0.5rem + env(safe-area-inset-top, 0px));
+}
+
+@media (width >= 768px) {
+  .page-sign {
+    top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  }
 }
 
 /* The same offset for an element the page scrolls to, so it stops below the bar and not behind it. */

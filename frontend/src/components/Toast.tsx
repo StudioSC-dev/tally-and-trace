@@ -427,7 +427,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                         <button
                           type="button"
                           onClick={item.onDismiss}
-                          className="text-muted hover:text-ink focus-ring px-1"
+                          className="tap-target text-muted hover:text-ink focus-ring px-1"
                           aria-label="Dismiss"
                           data-testid="save-toast-dismiss"
                         >

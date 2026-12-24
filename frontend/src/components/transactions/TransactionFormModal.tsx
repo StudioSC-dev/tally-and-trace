@@ -132,7 +132,7 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
           </div>
           <button
             onClick={close}
-            className="text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-200"
             aria-label="Close transaction modal"
           >
             <Icon name="close" />
@@ -299,7 +299,7 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
                         markChanged('transaction_type')
                         handleTypeChange('transfer')
                       }}
-                      className="font-semibold text-ink underline-offset-2 hover:underline"
+                      className="tap-target font-semibold text-ink underline-offset-2 hover:underline"
                     >
                       Switch to transfer
                     </button>

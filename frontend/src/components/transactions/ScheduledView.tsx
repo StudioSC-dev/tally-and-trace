@@ -32,6 +32,8 @@ interface Props {
   onOpenTransaction: (transaction: Transaction) => void
   /** After an occurrence is recorded or changed: refresh the page's lists. */
   onChanged: () => void
+  /** The search whose rows (or failure, or outline) are now on screen. */
+  onSearchAnswered: (search: string) => void
   accountCurrencies?: ReadonlyMap<number, CurrencyCode> | undefined
   /** Whether a search or filter is on, for the empty line. */
   filtered: boolean
@@ -56,6 +58,7 @@ export function ScheduledView({
   localDay,
   onOpenTransaction,
   onChanged,
+  onSearchAnswered,
   accountCurrencies,
   filtered,
 }: Props) {
@@ -86,6 +89,15 @@ export function ScheduledView({
   const view = useKept(viewKey('scheduled', args), result)
   const data = view.data
   const busy = result.isFetching
+
+  const search = filters.search ?? ''
+  const unanswered = busy && view.phase !== 'pending'
+  // A moment late, so a kept answer that is about to be read again does not count as the reply.
+  useEffect(() => {
+    if (unanswered) return
+    const timer = setTimeout(() => onSearchAnswered(search))
+    return () => clearTimeout(timer)
+  }, [unanswered, search, onSearchAnswered])
 
   // A page emptied by a post or a move (it was the last row of a later page): go back one page.
   const emptied = result.currentData !== undefined && result.currentData.items.length === 0 && cursors.length > 0

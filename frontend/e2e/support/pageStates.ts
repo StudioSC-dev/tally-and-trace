@@ -19,18 +19,20 @@ export interface PageCase {
 const MIN_TARGET = 44
 
 /** What rule 9 covers. A link used as an action carries `.tap-target`; a ListSheet row keeps its pitch. */
-const TOUCHED = 'button, select, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], .button, .seg, .tap-target'
+const TOUCHED = 'button, select, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], [role="menuitem"], .button, .seg, .tap-target'
 
 /**
  * The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped. Only
- * a control hidden on purpose (`.sr-only`, or not visible at all) is left out: a tiny one still counts.
+ * a control hidden on purpose (`.sr-only`, inside a visually hidden wrapper such as the sheet's own Dismiss for a
+ * screen reader, or not visible at all) is left out: a tiny one still counts.
  */
-const smallTargets = (page: Page): Promise<string[]> =>
+export const smallTargets = (page: Page): Promise<string[]> =>
   page.evaluate(
     ({ touched, min }) =>
       [...new Set(Array.from(document.querySelectorAll(touched)).map((e) => (e.matches('input[type="checkbox"], input[type="radio"]') ? (e.closest('label') ?? e) : e)))].flatMap((e) => {
         const box = e.getBoundingClientRect()
         if (e.closest('[data-testid="row"], .sr-only') || !e.checkVisibility({ checkVisibilityCSS: true })) return []
+        for (let wrap = e.parentElement; wrap; wrap = wrap.parentElement) if (getComputedStyle(wrap).clipPath === 'inset(50%)') return []
         const name = (e.getAttribute('aria-label') ?? e.textContent ?? '').trim() || e.getAttribute('id') || e.tagName.toLowerCase()
         // Half a pixel, for a layout that rounds.
         return box.width < min - 0.5 || box.height < min - 0.5 ? [`tap target "${name}" is ${Math.round(box.width)} by ${Math.round(box.height)}`] : []

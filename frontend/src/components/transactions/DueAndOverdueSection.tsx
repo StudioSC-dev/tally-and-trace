@@ -855,6 +855,7 @@ export function DueAndOverdueSection({
       title: 'Turn on auto-post',
       message: batchConfirmMessage(items.length),
       confirmLabel: 'Turn on auto-post',
+      pendingLabel: 'Saving…',
       tone: 'default',
       action: async () => {
         setBatching(true)
@@ -1340,7 +1341,7 @@ export function DueAndOverdueSection({
               type="button"
               onClick={() => setNoticeOpen((prev) => !prev)}
               aria-expanded={noticeOpen}
-              className="text-sm font-medium text-warn underline underline-offset-2 focus-ring"
+              className="tap-target text-sm font-medium text-warn underline underline-offset-2 focus-ring"
               data-testid="due-review-notice-toggle"
             >
               {reviewNotice.text}

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   useGetReceivedHouseholdSharesQuery,
@@ -7,7 +6,6 @@ import {
   useLeaveShareMutation,
 } from '../store/api'
 import type { ReceivedHouseholdShare, ReceivedShare, ShareRole } from '../store/api'
-import { apiErrorMessage } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { Button, buttonClass } from './Button'
 import { LoadFailed, RefreshNotice } from './Kept'
@@ -31,43 +29,37 @@ export function SharedWithMe({ onLeft }: { onLeft?: () => void }) {
   const failedFirst = [sharesView, householdView].filter((view) => view.phase === 'error')
   const [leaveShare] = useLeaveShareMutation()
   const [leaveHouseholdShare] = useLeaveHouseholdShareMutation()
-  const [error, setError] = useState<string | null>(null)
   const askConfirm = useConfirm()
 
-  if (shares.length === 0 && householdShares.length === 0 && !error && failedFirst.length === 0) return null
+  if (shares.length === 0 && householdShares.length === 0 && failedFirst.length === 0) return null
 
+  // Leaving runs in the question, which stays open until the reply and shows a refusal.
   const handleLeave = async (share: ReceivedShare) => {
     const owner = share.owner_name ?? 'the owner'
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Leave this share?',
       message: `Leave ${share.account_name}? You lose access to it and to everything you can see through it.`,
       confirmLabel: 'Leave',
+      errorFallback: `Could not leave ${share.account_name} (shared by ${owner}). Try again.`,
+      action: async () => {
+        await leaveShare(share.id).unwrap()
+        onLeft?.()
+      },
     })
-    if (!accepted) return
-    setError(null)
-    try {
-      await leaveShare(share.id).unwrap()
-      onLeft?.()
-    } catch (err) {
-      setError(apiErrorMessage(err) || `Could not leave ${share.account_name} (shared by ${owner}). Try again.`)
-    }
   }
 
   const handleLeaveHousehold = async (share: ReceivedHouseholdShare) => {
     const sharer = share.sharer_name ?? 'this person'
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Leave this household?',
       message: `Leave ${sharer}'s Household? You lose sight of their Household accounts and records.`,
       confirmLabel: 'Leave',
+      errorFallback: `Could not leave ${sharer}'s Household. Try again.`,
+      action: async () => {
+        await leaveHouseholdShare(share.id).unwrap()
+        onLeft?.()
+      },
     })
-    if (!accepted) return
-    setError(null)
-    try {
-      await leaveHouseholdShare(share.id).unwrap()
-      onLeft?.()
-    } catch (err) {
-      setError(apiErrorMessage(err) || `Could not leave ${sharer}'s Household. Try again.`)
-    }
   }
 
   return (
@@ -138,11 +130,6 @@ export function SharedWithMe({ onLeft }: { onLeft?: () => void }) {
           </li>
         ))}
       </ul>
-      {error && (
-        <p className="text-sm text-danger" role="alert" data-testid="shared-with-me-error">
-          {error}
-        </p>
-      )}
     </section>
   )
 }

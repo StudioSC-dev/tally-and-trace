@@ -111,6 +111,7 @@ import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 import { readAllocations } from '../addresses/allocations'
 import type { AllocationsSearch } from '../addresses/allocations'
+import { useSaving } from '../hooks/useSaving'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
 
@@ -488,6 +489,7 @@ export function AllocationsPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AllocationFieldKey>>({})
   // A refusal with no single field to fix, or a control the form does not wire.
   const [formError, setFormError] = useState('')
+  const formSave = useSaving(isCreateModalOpen)
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
   const actionsTitleId = useId()
   const formTitleId = useId()
@@ -1187,8 +1189,12 @@ export function AllocationsPage() {
   const budgetHasLimit = allocationForm.target_amount !== undefined
   const carrySwitchOn = budgetHasLimit && allocationForm.carry_over
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void formSave.save(saveAllocation)
+  }
+
+  const saveAllocation = async () => {
     setFieldErrors({})
     setFormError('')
     try {
@@ -1355,10 +1361,7 @@ export function AllocationsPage() {
     } catch (error) {
       console.error('Error saving allocation data:', error)
       // The form stays open with what was typed; the list changes only after a save the API accepted.
-      // Only a budget shows the refusal; savings and goals keep their behaviour.
-      if (allocationForm.allocation_type === 'budget') {
-        setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
-      }
+      setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
     }
   }
 
@@ -1758,7 +1761,7 @@ export function AllocationsPage() {
             <button
               type="button"
               onClick={() => handleDeleteBudgetEntry(entry)}
-              className="text-sm text-danger hover:underline"
+              className="tap-target text-sm text-danger hover:underline pointer-coarse:-my-3"
             >
               Delete recurring entry
             </button>
@@ -1989,7 +1992,7 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleDeleteBudgetEntry(entry)
                   }}
-                  className="text-sm text-danger hover:underline"
+                  className="tap-target text-sm text-danger hover:underline pointer-coarse:-my-3"
                 >
                   Delete recurring entry
                 </button>
@@ -2335,7 +2338,7 @@ export function AllocationsPage() {
                 <div className="space-y-3" data-testid={`${key}-archived`}>
                   <button
                     type="button"
-                    className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                    className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
                     aria-expanded={state.archivedOpen}
                     aria-controls={state.archivedOpen ? `${key}-archived-list` : undefined}
                     data-testid={`${key}-archived-toggle`}
@@ -2558,7 +2561,7 @@ export function AllocationsPage() {
               </div>
                   <button
                 onClick={closeActionModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation actions modal"
                   >
                 <Icon name="close" />
@@ -2699,7 +2702,7 @@ export function AllocationsPage() {
               </div>
               <button
                 onClick={closeModal}
-                className="text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation modal"
               >
                 <Icon name="close" />
@@ -3151,7 +3154,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>
@@ -3169,6 +3172,7 @@ export function AllocationsPage() {
                 <Button
                   variant="primary"
                   type="submit"
+                  pending={formSave.saving}
                   className="flex-1 min-h-10 py-1.5 px-4 text-base"
                 >
                   {submitButtonLabel}

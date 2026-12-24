@@ -66,7 +66,8 @@ const BASE_TOTALS = {
   'net-worth': '₱329,764.35',
   'available-cash': '₱343,230.90',
 }
-const BASE_TRANSACTIONS_SECTIONS = ['due-section', 'transactions-list-card', 'role:status', 'holds:list-sheet']
+// STU-1003 moved the "Updating..." status line into the list card, above the choice between the two views.
+const BASE_TRANSACTIONS_SECTIONS = ['due-section', 'transactions-list-card', 'holds:list-sheet']
 /**
  * The Allocations tabs, in order, with each tab's create button (in the page header) and its `SectionIntro` heading
  * (STU-796: one layout on every tab).

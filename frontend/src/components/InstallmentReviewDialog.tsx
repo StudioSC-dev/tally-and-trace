@@ -247,7 +247,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
                 type="button"
                 onClick={onEdit}
                 disabled={submitting}
-                className="underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
+                className="tap-target underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
                 data-testid="installment-review-move-date"
               >
                 Move the next date instead
