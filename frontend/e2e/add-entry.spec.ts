@@ -8,8 +8,8 @@ import type { Locator, Page, Request } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { openPage } from './support/dialogs'
-import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, household } from './support/fixtures/household'
+import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
+import { accountDetailRoutes, acct, household, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -745,6 +745,50 @@ test('signing out closes the form and drops what was typed', async ({ page }) =>
   await page.getByLabel('Email address').click()
   await expect(page.getByLabel('Email address')).toBeFocused()
 })
+
+// ─── The page behind ────────────────────────────────────────────────────────────────────────────
+
+/** The household once a save has landed: a figure or a row on every page that the page didn't have before. */
+const NEW_BALANCE = 77_777.77
+const saved = withBalance(household, 11, NEW_BALANCE)
+const afterSave: HouseholdData = {
+  ...saved,
+  allocations: saved.allocations.map((a) => (a.name === 'Dining out' ? { ...a, current_amount: 2_920.5 } : a)),
+  entries: saved.entries.map((e) => (e.view !== 'limited' && e.name === 'Netflix Standard' ? { ...e, name: 'Netflix for two' } : e)),
+}
+
+/** What each page shows only after the save, by the kind saved when it differs. */
+const SHOWS: readonly { name: string; url: string; text: string }[] = [
+  { name: 'Accounts', url: '/accounts', text: '77,777.77' },
+  { name: 'Plans, Recurring', url: '/allocations', text: 'Netflix for two' },
+  { name: 'Plans, Budgets', url: '/allocations?tab=budgets', text: '2,920.50' },
+]
+
+for (const { name, url, text } of SHOWS) {
+  for (const kind of KINDS.filter((k) => ['an expense', 'a repeating entry'].includes(k.name))) {
+    test(`a save updates the page behind: ${name}, ${kind.name}`, async ({ page }) => {
+      await mockEveryPage(page)
+      await storeDraft(page, baseline[kind.name].stored)
+      await page.route(
+        (at) => at.pathname === `/api/v1${kind.url}`,
+        async (route) => {
+          if (route.request().method() !== 'POST') return route.fallback()
+          await changeEveryPage(page, afterSave, '5678.00')
+          await route.fulfill({ status: 201, json: savedRow })
+        },
+      )
+      await page.goto(url)
+      const shown = page.locator('#main-content').getByText(text).filter({ visible: true }).first()
+      await editToast(page).click({ timeout: 15_000 })
+      await expect(formOf(page)).toHaveCount(1)
+      await page.waitForLoadState('networkidle')
+      await expect(shown, 'not there before the save').toHaveCount(0)
+      await saveButton(formOf(page)).click()
+      await expect(shown).toBeVisible()
+      expect(addressOf(page), 'the page stays').toBe(url)
+    })
+  }
+}
 
 // ─── One entry for one save ─────────────────────────────────────────────────────────────────────
 
