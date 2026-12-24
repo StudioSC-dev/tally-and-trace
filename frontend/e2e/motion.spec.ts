@@ -295,43 +295,114 @@ test('same tab moves nothing', async ({ page }) => {
   await expectNoMove(page)
 })
 
-test('the bar fill does not slide', async ({ page }) => {
-  await open(page, '/')
-  /** Every bar's mark, frame by frame, from before the press until the page has settled. */
-  await page.evaluate(() => {
-    const seen: { page: string; left: number; running: number }[] = []
-    Object.assign(window, { __marks: seen })
-    const look = (): void => {
-      const marks = [...document.querySelectorAll('nav .nav-mark')].filter((el) => el.getClientRects().length > 0)
-      for (const el of marks) {
-        const { left } = el.getBoundingClientRect()
-        const bar = el.closest('nav')
-        const running = document.getAnimations().filter((a) => {
-          const on = a.effect instanceof KeyframeEffect ? a.effect.target : null
-          // A name's colour may fade. The fill, its edge and its place must not.
-          const moves = a instanceof CSSTransition ? !['color', 'fill', 'stroke'].includes(a.transitionProperty) : true
-          return moves && on !== null && bar !== null && bar.contains(on)
-        }).length
-        seen.push({ page: marks.length === 1 ? (el.closest('a')?.getAttribute('href') ?? '') : `${marks.length} marks`, left, running })
+// ─── The fill of a choice ───────────────────────────────────────────────────────────────────────
+
+interface Slide {
+  ms: number
+  easing: string
+  frames: string[]
+  /** The fill's left edge as it sets off, and half-way. */
+  start: number
+  half: number
+}
+type WithSlides = Window & { __slides: Slide[] }
+
+/** Stops every fill half-way as it starts to slide, until `letGo`. */
+const holdSlides = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const slides: Slide[] = []
+    ;(window as unknown as WithSlides).__slides = slides
+    document.addEventListener('transitionrun', (event) => {
+      const fill = event.target as Element
+      const slide = fill.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
+      if (event.propertyName !== 'translate' || !fill.matches('.seg-pill') || !slide) return
+      const effect = slide.effect as KeyframeEffect
+      const { duration, easing } = effect.getTiming()
+      const at = (part: number): number => {
+        slide.currentTime = Number(duration) * part
+        return fill.getBoundingClientRect().left
       }
-      requestAnimationFrame(look)
-    }
-    // The first look is at once: on a busy machine the press can come before the next frame.
-    look()
+      slide.pause()
+      slides.push({ ms: Number(duration), easing: easing ?? '', frames: effect.getKeyframes().map((frame) => String(frame.translate)), start: at(0), half: at(0.5) })
+    })
   })
-  for (const name of ['Accounts', 'Forecast', 'Home']) {
+/** The slides since the last call, once there is one if `one` is expected. */
+async function slides(page: Page, one: boolean): Promise<Slide[]> {
+  if (one) await expect.poll(() => page.evaluate(() => (window as unknown as WithSlides).__slides.length)).toBeGreaterThan(0)
+  return page.evaluate(() => (window as unknown as WithSlides).__slides.splice(0))
+}
+const letGo = (page: Page): Promise<void> => page.evaluate(() => document.getAnimations().forEach((a) => a.playState === 'paused' && a.finish()))
+/** The current tab's fill, in whichever bar is on screen. */
+const barFill = (page: Page): Locator => page.locator('nav .seg-pill').filter({ visible: true })
+const leftOf = (box: Locator): Promise<number> => box.evaluate((el) => el.getBoundingClientRect().left)
+
+test('choice', async ({ page }, testInfo) => {
+  await open(page, '/')
+  await holdSlides(page)
+  // The bar. (Strips are in selection.spec.ts, "strip selection slides only with motion enabled".)
+  for (const name of ['Forecast', 'Accounts', 'Home']) {
+    const before = await leftOf(barFill(page))
     await navTab(page, name).click()
+    const ran = await slides(page, true)
+    // Held on its way: all but the picture is done.
+    await expect(heading(page)).toHaveText(name)
     await expect(navTab(page, name)).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('nav a[aria-current="page"]').filter({ visible: true })).toHaveCount(1)
+    await expect(navTab(page, name)).toHaveCSS('font-weight', '600')
+    expect(ran, 'it slides once').toHaveLength(1)
+    const [slide] = ran
+    expect(slide.ms).toBe(320)
+    expect(slide.easing.replaceAll(' ', '')).toBe('cubic-bezier(0.3,0,0.2,1)')
+    for (const frame of slide.frames) expect(frame, 'only sideways').toMatch(/^(none|-?[\d.]+(e-\d+)?px)$/)
+    expect(Math.abs(slide.start - before), 'from the last tab').toBeLessThanOrEqual(1)
+    await letGo(page)
+    const after = await leftOf(barFill(page))
+    expect(slide.half).toBeGreaterThan(Math.min(before, after) + 1)
+    expect(slide.half).toBeLessThan(Math.max(before, after) - 1)
+    const box = testInfo.project.name === 'phone' ? navTab(page, name).locator('.tab-mark') : navTab(page, name)
+    expect(await barFill(page).boundingBox(), 'and ends under the new one').toEqual(await box.boundingBox())
     await settled(page)
   }
-  const marks = await page.evaluate(() => (window as unknown as { __marks: { page: string; left: number; running: number }[] }).__marks)
-  const order = marks.map((m) => m.page).filter((p, i, all) => p !== all[i - 1])
-  expect(order, 'it goes from tab to tab, one at a time').toEqual(['/', '/accounts', '/forecast', '/'])
-  // One place for each tab: it is never drawn between two.
-  for (const path of ['/', '/accounts', '/forecast']) {
-    expect(new Set(marks.filter((m) => m.page === path).map((m) => Math.round(m.left))).size, `one place for the mark on ${path}`).toBe(1)
+
+  // To and from Settings there is nothing to slide to, or from.
+  await openSettings(page)
+  await expect(barFill(page)).toHaveCount(0)
+  await navTab(page, 'Forecast').click()
+  await expect(heading(page)).toHaveText('Forecast')
+  await expect(barFill(page)).toHaveCount(1)
+  await settled(page)
+  expect(await slides(page, false)).toEqual([])
+  // And from there it slides again.
+  await navTab(page, 'Home').click()
+  expect(await slides(page, true)).toHaveLength(1)
+})
+
+test('interrupted: the fill', async ({ page }) => {
+  await open(page, '/forecast')
+  await holdSlides(page)
+  /** Presses a choice, stops its fill half-way, presses the next, and so on: each sets off from where the last one was. */
+  const chain = async (press: ((page: Page) => Locator)[], fill: (page: Page) => Locator): Promise<void> => {
+    await press[0](page).click()
+    let [last] = await slides(page, true)
+    for (const next of press.slice(1)) {
+      await next(page).click()
+      const [slide, ...more] = await slides(page, true)
+      expect(more, 'one fill').toEqual([])
+      expect(Math.abs(slide.start - last.half), 'from what is on screen').toBeLessThanOrEqual(1)
+      last = slide
+    }
+    await letGo(page)
+    const end = press[press.length - 1](page)
+    await expect(end.locator('.seg-pill')).toHaveCount(1)
+    await expect(fill(page)).toHaveCount(1)
+    expect(await fill(page).evaluate((el) => getComputedStyle(el).translate), 'and ends under the choice asked for last').toBe('none')
   }
-  expect(marks.filter((m) => m.running > 0), 'nothing on the bar moves or fades but a name').toEqual([])
+  const days = (n: number) => (p: Page): Locator => daysAhead(p, n)
+  await chain([days(90), days(30), days(60), days(90), days(30)], (p) => p.getByRole('group', { name: 'Days ahead' }).locator('.seg-pill'))
+  const tab = (name: string) => (p: Page): Locator => navTab(p, name)
+  await chain([tab('Home'), tab('Plans'), tab('Accounts'), tab('Forecast')], barFill)
+  await settled(page)
+  await expect(heading(page)).toHaveText('Forecast')
 })
 
 test('other pages just appear', async ({ page }) => {

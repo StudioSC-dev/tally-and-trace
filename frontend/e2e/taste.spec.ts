@@ -384,7 +384,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
         ? 'add'
         : isPanel(el)
         ? isNested(el) ? 'nested' : 'panel'
-        : el.matches('.seg-pill, .seg.is-selected:not(.seg-strip *)')
+        : el.matches('.seg-pill:not(.nav-mark), .seg.is-selected:not(.seg-strip *)')
           ? 'selected'
           : el.matches('.switch.is-selected') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
@@ -622,7 +622,7 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   expect(await fillOf(item), 'a pressed item is filled at once').toBe('rgba(255, 255, 255, 0.08)')
-  expect(await fillOf(filled('Activity')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
+  expect(await fillOf(filled('Activity').locator('.nav-mark')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
   await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()

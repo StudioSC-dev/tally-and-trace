@@ -364,7 +364,14 @@ for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
         const link = bar.getByRole('link', { name: d.title, exact: true })
         const on = d.title === p.marked
         const where = `${p.name}: ${d.title}`
-        expect(await markOf(fillOf(link, phone)), `${where} ${on ? 'has the fill and its edge' : 'has none'}`).toEqual(on ? mark(FILL, EDGE) : mark(CLEAR, CLEAR))
+        const box = fillOf(link, phone)
+        expect(await markOf(box), `${where}: its own box is clear`).toEqual(mark(CLEAR, CLEAR))
+        const fill = box.locator('.nav-mark')
+        await expect(fill, `${where} ${on ? 'has the fill' : 'has none'}`).toHaveCount(on ? 1 : 0)
+        if (on) {
+          expect(await markOf(fill), `${where}: the fill and its edge`).toEqual(mark(FILL, EDGE))
+          expect(await fill.boundingBox(), `${where}: the fill is all of its box`).toEqual(await box.boundingBox())
+        }
         const label = link.locator('.nav-label')
         expect(await css(label, 'font-weight'), `${where} weight`).toBe(on ? '600' : '500')
         expect(await css(label, 'color'), `${where} colour`).toBe(on ? t.onSpine : t.onSpineMuted)

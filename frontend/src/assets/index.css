@@ -783,7 +783,7 @@ select.select-field {
   color: inherit;
 }
 
-/* It crosses other choices as it slides, so a press goes through it to the choice underneath. */
+/* The fill of a strip's choice. It crosses other choices as it slides, so a press goes through it to the choice underneath. */
 .seg-pill {
   position: absolute;
   inset: 0;
@@ -1112,12 +1112,19 @@ select.select-field {
 }
 
 /*
-  Where you are: the soft fill and edge of the current tab, and of the avatar on Settings. Only on the spine. It
-  appears at once, so nothing that carries it has a transition.
+  Where you are: the soft fill and edge of the current tab, and of the avatar on Settings. Only on the spine. The tab's
+  is a strip's fill (`.seg-pill`), and slides like one.
 */
 .nav-mark {
   background-color: rgb(var(--spine-mark) / 0.17);
   border-color: rgb(var(--spine-mark) / 0.28);
+}
+
+/* Over the tab's own clear edge. */
+.nav-mark.seg-pill {
+  inset: -1px;
+  border-width: 1px;
+  box-shadow: none;
 }
 
 /* A tab held down that isn't the current one: the same fill, fainter, and as sudden. */
