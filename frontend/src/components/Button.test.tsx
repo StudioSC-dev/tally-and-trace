@@ -33,7 +33,7 @@ describe('Button', () => {
 
   it('reads the words it is given while pending, over its own', () => {
     const html = renderToStaticMarkup(<Button variant="primary" pending pendingLabel="Sharing...">Share</Button>)
-    expect(html).toContain('invisible contents">Share</span>')
+    expect(html).toContain('gap-[inherit]">Share</span>')
     expect(html).toContain('>Sharing...</span>')
     expect(renderToStaticMarkup(<Button variant="primary" pending>Save</Button>)).toContain('>Saving…</span>')
   })
