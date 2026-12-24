@@ -118,7 +118,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose, restoreFocu
         kind="counted-transaction"
         data-missing-rate={missingRate ? 'true' : undefined}
         title={
-          <Link to="/transactions" search={{ edit: transaction.id }} className="underline-offset-2 hover:underline focus-ring">
+          <Link to="/transactions" search={{ edit: transaction.id }} className="row-title-link underline-offset-2 hover:underline focus-ring pointer-coarse:inline-block pointer-coarse:py-3">
             {description}
           </Link>
         }

@@ -145,7 +145,7 @@ export function SpendingBreakdownDialog({
                   <button
                     type="button"
                     onClick={() => onSelectCategory(rowDrill)}
-                    className="focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
+                    className="tap-target focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
                   >
                     {cells}
                   </button>
@@ -192,7 +192,7 @@ export function SpendingBreakdownDialog({
                       <button
                         type="button"
                         onClick={() => onSelectCategory(rowDrill)}
-                        className="focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
+                        className="tap-target focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
                       >
                         {cells}
                       </button>

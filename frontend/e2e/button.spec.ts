@@ -15,6 +15,9 @@
 // STU-687 reorders the Transactions page (a collapsed Due banner, one filter toolbar), so the entries for the surfaces
 // on /transactions were re-recorded at that change: only the page's visible button list and text moved; every
 // recorded request, dialog and row effect stayed the same.
+//
+// STU-1003 re-recorded only the boxes it moves on purpose: the close buttons and colour swatches at 44px on a touch screen,
+// the controls those push along, and Transactions' controls below its "Updating..." line, which moved to the card's top.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -717,7 +720,7 @@ interface Control {
   selection: boolean
   /** A selection control's look, which the migration must leave alone. */
   look: string
-  /** Whether STU-682's 44px coarse-pointer floor applies to it (`.button`, `.seg`, `.tap-target`). Not in the baseline. */
+  /** Whether STU-682's 44px coarse-pointer floor applies to it (`.button`, `.seg`, `.tap-target`, and since STU-1003 `.swatch`). Not in the baseline. */
   floored?: boolean
 }
 
@@ -739,7 +742,7 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
             look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, cs.borderTopColor, fill.borderRadius].join(' | ') : '',
-            floored: e.matches('.button, .seg, .tap-target'),
+            floored: e.matches('.button, .seg, .tap-target, .swatch'),
           }
         }),
     SELECTION,
@@ -1598,5 +1601,43 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     expect(await submits(page), 'submits from a disabled submit Button').toBe(0)
     expect(created.count('POST', '/accounts/'), 'accounts saved').toBe(0)
     await viewportShot(page, 'native-disabled')
+  })
+
+  test('pending keeps width and focus', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openCreateAccount(page)
+    let reply: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (reply = resolve))
+    await page.route('**/api/v1/accounts/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await held
+      return route.fallback()
+    })
+    await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
+    const create = dialogOf(page).getByTestId('account-form-submit')
+    const boxBefore = await create.boundingBox()
+    // What is announced, each time it is.
+    await page.evaluate(() => {
+      const w = window as unknown as { announced: string[] }
+      w.announced = []
+      new MutationObserver((changes) => {
+        for (const change of changes)
+          for (const node of change.addedNodes)
+            if (node instanceof Element && node.closest('[data-live-announcer]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
+      }).observe(document.body, { subtree: true, childList: true })
+    })
+    await create.focus()
+    await create.press('Enter')
+    await expect(create).toHaveAttribute('aria-disabled', 'true')
+    await expect(create).not.toHaveAttribute('disabled', /.*/)
+    await expect(create).toBeFocused()
+    await expect(create).toHaveAccessibleName('Saving…')
+    const box = await create.boundingBox()
+    expect([box?.width, box?.height], 'the same width and height').toEqual([boxBefore?.width, boxBefore?.height])
+    expect(await create.evaluate((element) => element.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation).length), 'no new animation').toBe(0)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { announced: string[] }).announced.length), { message: 'announced' }).toBe(1)
+    reply()
+    await expect(create).toBeHidden()
+    expect(await page.evaluate(() => (window as unknown as { announced: string[] }).announced.length), 'announced once').toBe(1)
   })
 })

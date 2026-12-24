@@ -43,6 +43,7 @@ import { TagPicker } from './TagPicker'
 import { SegmentedControl } from './SegmentedControl'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { useSaving } from '../hooks/useSaving'
 
 const toLocalDateTimeInput = (value: Date | string) => {
   const date = typeof value === 'string' ? new Date(value) : value
@@ -178,6 +179,7 @@ export function RecurringEntryFormModal({
   const [updateBudgetEntry] = useUpdateBudgetEntryMutation()
   // The server's reason for a refused save (a stale copy, a final-month rule), shown above Save.
   const [saveError, setSaveError] = useState('')
+  const formSave = useSaving()
   const deleteRecurringEntry = useDeleteRecurringEntry()
   // One inline message per field, shown under it in place of a browser popup (STU-410).
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<RecurringFieldKey>>({})
@@ -387,8 +389,12 @@ export function RecurringEntryFormModal({
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void formSave.save(saveEntry)
+  }
+
+  const saveEntry = async () => {
     if (savedNote !== null) return
     setSaveError('')
     setFieldErrors({})
@@ -541,7 +547,7 @@ export function RecurringEntryFormModal({
           </div>
           <button
             onClick={onClose}
-            className="text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-200"
             aria-label="Close allocation modal"
           >
             <Icon name="close" />
@@ -881,7 +887,7 @@ export function RecurringEntryFormModal({
                         is_active: !prev.is_active,
                       }))
                     }
-                    className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                    className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                   >
                     <Icon name={subscriptionForm.is_active ? 'pause' : 'play'} />
                     <span>{subscriptionForm.is_active ? 'Active' : 'Paused'}</span>
@@ -937,6 +943,7 @@ export function RecurringEntryFormModal({
             <Button
               variant="primary"
               type="submit"
+              pending={formSave.saving}
               className="flex-1 min-h-10 py-1.5 px-4 text-base"
             >
               {editingBudgetEntry ? 'Update recurring entry' : 'Save recurring entry'}

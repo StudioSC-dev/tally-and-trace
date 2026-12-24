@@ -616,7 +616,7 @@ export function Dashboard() {
                     type="button"
                     onClick={() => setShowAllPayables((shown) => !shown)}
                     aria-expanded={showAllPayables}
-                    className="text-xs text-muted hover:text-ink underline-offset-2 hover:underline focus-ring"
+                    className="tap-target text-xs text-muted hover:text-ink underline-offset-2 hover:underline focus-ring"
                     data-testid="payables-more"
                   >
                     {showAllPayables ? 'Show fewer' : `+${payableRows.length - MAX_PAYABLES_SHOWN} more in the next 30 days`}

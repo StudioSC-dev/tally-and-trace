@@ -1,12 +1,17 @@
 // STU-989: one test every page takes. A case says how to put its page in the empty, loading and error states, what
 // proves each, and which figure leads. The page is checked at 1440px (desktop) and at 360px on a touch screen (phone),
 // light and dark. A later page adds its own case to CASES. The API is faked in the browser; there is no backend.
+// STU-1003: each listed page also passes the five rules of docs/interaction-principles.md: its case in RULE_CASES.
+import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { household, mockHousehold } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
+import { actionProblems, popUpProblems, recordMotion } from './support/pageRules'
+import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageRules'
+import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
 /** The lists Settings loads: its two states each. */
@@ -106,4 +111,131 @@ test('the checks catch a bad page', async ({ page }) => {
   expect(await check(madeUp({ ...GOOD, lead: '' }))).toEqual(['the page has 0 leading figures'])
   const unseen = '<p class="lead" style="font-size: 32px; visibility: hidden">₱500</p>'
   expect(await check(madeUp({ ...GOOD, lead: unseen })), 'a figure that takes room but is not drawn').toEqual(['the page has 0 leading figures'])
+})
+
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES]
+
+const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
+/** The reasons the document accepts for a menu of more than five. */
+const accepted = (): string => documentAt('interaction-principles.md').split('### More than five choices, and why')[1].split('\n## ')[0]
+
+for (const c of RULE_CASES) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${c.name}: the five rules, ${theme}`, async ({ page, context }, testInfo) => {
+      test.setTimeout(150_000)
+      const touch = testInfo.project.name === 'phone'
+      await page.setViewportSize(sizeOf(testInfo.project.name))
+      await context.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+      await recordMotion(page)
+      expect(await popUpProblems(page, c, { touch, accepted: accepted() })).toEqual([])
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      expect(await actionProblems(page, c, HOUSEHOLD_NOW)).toEqual([])
+    })
+  }
+}
+
+/** A made-up page for the rules that passes, in parts, so a test can swap one part for a bad one. */
+const FINE = {
+  fill: 'rgb(0 0 0 / .5)',
+  press: '',
+  item: 'min-height: 44px',
+  main: '',
+  choices: '3',
+  extra: '',
+  answer: "save.setAttribute('aria-disabled', 'true'); save.textContent = 'Saving…'",
+  again: 'if (save.dataset.sent) return; save.dataset.sent = "1"',
+}
+type Made = typeof FINE
+
+const madeUpHtml = (p: Made): string => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin: 0">
+<style>button, input { min-height: 44px; min-width: 44px } #back { position: fixed; inset: 0; background: ${p.fill} } #panel { position: absolute; inset: 40px 20px auto; max-height: 300px; overflow: auto; background: white } #save { ${p.press} }</style>
+<button id="open">Open</button><button id="menu" aria-haspopup="true" aria-label="Actions">Actions</button>${p.extra}<button id="save">Save</button><p role="status"></p>
+<div id="back" hidden><div id="panel" role="dialog"><form><input aria-label="Name"><div style="${p.main}"></div><button type="button" id="done">Done</button></form></div></div>
+<div id="items" hidden></div>
+<script>
+  const by = (id) => document.getElementById(id)
+  const save = by('save')
+  by('open').onclick = () => (by('back').hidden = false)
+  by('done').onclick = () => (by('back').hidden = true)
+  by('menu').onclick = () => {
+    by('items').innerHTML = Array.from({ length: ${p.choices} }, (_, i) => '<div role="menuitem" style="${p.item}">Choice ' + i + '</div>').join('')
+    by('items').hidden = false
+  }
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') by('items').hidden = true })
+  save.onclick = () => {
+    ${p.again}
+    save.style.transform = 'translateX(8px)'
+    fetch('/save', { method: 'POST' })
+    ${p.answer}
+  }
+</script>`
+
+async function madeUpRules(page: Page, parts: Made): Promise<void> {
+  await page.route('http://made.up/**', (route) => route.fulfill({ contentType: 'text/html', body: madeUpHtml(parts) }))
+  await page.goto('http://made.up/')
+}
+
+function madeUpCase(parts: Made): RuleCase {
+  const open = (page: Page) => madeUpRules(page, parts)
+  const dialog: DialogRule = {
+    name: 'form',
+    open,
+    show: (page) => page.locator('#open').click(),
+    panel: (page) => page.locator('#panel'),
+    close: (page) => page.locator('#done').click(),
+    form: { last: (page) => page.getByLabel('Name'), main: (page) => page.locator('#done') },
+  }
+  const menu: MenuRule = { name: 'Actions', button: (page) => page.locator('#menu') }
+  const action: ActionRule = {
+    name: 'save',
+    method: 'POST',
+    path: /^\/save$/,
+    open: async (page) => {
+      await open(page)
+      return page.locator('#save')
+    },
+  }
+  return { name: 'made up', open, dialogs: [dialog], menus: [menu], actions: [action] }
+}
+
+test('the rule checks catch a bad page', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 360, height: 780 })
+  await recordMotion(page)
+  const check = async (parts: Partial<Made>): Promise<string[]> => {
+    const c = madeUpCase({ ...FINE, ...parts })
+    await page.unrouteAll()
+    return [...(await popUpProblems(page, c, { touch: true, accepted: '' })), ...(await actionProblems(page, c, HOUSEHOLD_NOW))]
+  }
+  expect(await check({}), 'a good page').toEqual([])
+
+  expect(await check({ fill: 'transparent' }), 'rule 6').toEqual(['form: nothing dims the page behind it'])
+  expect(await check({ press: 'transition: transform 300ms' }), 'rule 7').toEqual(['save: transition:transform runs 300ms'])
+  expect(await check({ item: 'height: 30px; width: 200px' }), 'rule 8, a menu item').toEqual(['tap target "Choice 0" is 200 by 30', 'tap target "Choice 1" is 200 by 30', 'tap target "Choice 2" is 200 by 30'])
+  expect(await check({ main: 'height: 900px' }), 'rule 8, a form').toEqual(['form: its main button is off the screen with the last field at the top'])
+  expect(await check({ choices: '6' }), 'rule 9').toEqual(['menu "Actions" has 6 choices and no reason'])
+  expect(await check({ extra: '<button aria-haspopup="menu">More</button>' }), 'rule 9, an unlisted menu').toEqual(['menu button "More" is not on the list'])
+  expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
+  expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
+})
+
+test('the documents hold the rules', () => {
+  test.skip(test.info().project.name !== 'desktop', 'the documents do not differ by screen')
+  const principles = documentAt('interaction-principles.md')
+  expect(principles.match(/^\d+\. \*\*.+?\*\*/gm), 'the ten').toHaveLength(10)
+  const row = (rule: number): string => principles.split('## Where the app stands')[1].split('\n').find((line) => line.startsWith(`| ${rule} |`))!
+  expect(row(8)).toContain('menu items, the Close button in dialogs and the text buttons')
+  expect(row(8)).toContain('On a phone Add is at the top of the page')
+  expect(row(10)).toContain('"Opening…"')
+  expect(row(10)).toContain('"Updating..."')
+  // What is left is named, not claimed done: these send with no working words yet.
+  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Switch to manual', 'Turn on autopay', 'Mark as not posted', 'Account active'])
+    expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
+  for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Manage recurring entries', 'Review or Mark paid them in Installments', 'Link'])
+    expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  const design = documentAt('design-system.md')
+  expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
+  expect(design).toContain('**Page label:**')
+  expect(design).toContain('**`pending`:**')
+  expect(design).toMatch(/a text button, an icon button, a menu item/)
 })

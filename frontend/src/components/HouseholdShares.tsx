@@ -10,6 +10,7 @@ import type { HouseholdShare, UserMatch } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { Button } from './Button'
+import { useSaving } from '../hooks/useSaving'
 
 const lookupErrorMessage = (error: unknown): string => {
   if (apiErrorStatus(error) === 429) return 'Too many lookups, try again shortly'
@@ -25,8 +26,10 @@ const lookupErrorMessage = (error: unknown): string => {
  */
 export function HouseholdShares() {
   const { data, isLoading, error: loadError } = useGetHouseholdSharesQuery()
-  const [lookupUser, { isFetching: isLooking }] = useLazyLookupUserQuery()
-  const [createShare, { isLoading: isCreating }] = useCreateHouseholdShareMutation()
+  const [lookupUser] = useLazyLookupUserQuery()
+  const lookup = useSaving()
+  const sharing = useSaving()
+  const [createShare] = useCreateHouseholdShareMutation()
   const [deleteShare] = useDeleteHouseholdShareMutation()
   const askConfirm = useConfirm()
 
@@ -40,6 +43,8 @@ export function HouseholdShares() {
 
   const handleLookup = async (event: React.FormEvent) => {
     event.preventDefault()
+    // Enter in the field still sends the form while the button is pending.
+    if (lookup.isSaving()) return
     setMatch(null)
     setLookupError(null)
     setActionError(null)
@@ -49,16 +54,20 @@ export function HouseholdShares() {
       setLookupError('Enter the email address of the person to share with.')
       return
     }
-    try {
-      const found = await lookupUser(trimmed).unwrap()
-      setMatch(found)
-      setMatchedEmail(trimmed)
-    } catch (error) {
-      setLookupError(lookupErrorMessage(error))
-    }
+    await lookup.save(async () => {
+      try {
+        const found = await lookupUser(trimmed).unwrap()
+        setMatch(found)
+        setMatchedEmail(trimmed)
+      } catch (error) {
+        setLookupError(lookupErrorMessage(error))
+      }
+    })
   }
 
-  const handleShare = async () => {
+  const handleShare = () => sharing.save(shareWithMatch)
+
+  const shareWithMatch = async () => {
     if (!match) return
     setActionError(null)
     try {
@@ -78,19 +87,18 @@ export function HouseholdShares() {
 
   const handleRemove = async (share: HouseholdShare) => {
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    // The removal runs in the question, which stays open until the reply and shows a refusal.
+    await askConfirm({
       title: 'Stop sharing your household?',
       message: `Stop sharing your Household with ${name}? They lose sight of your Household accounts and records straight away.`,
       confirmLabel: 'Stop sharing',
+      errorFallback: 'Could not remove the share. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return deleteShare(share.id).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await deleteShare(share.id).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not remove the share. Try again.')
-    }
   }
 
   return (
@@ -162,10 +170,11 @@ export function HouseholdShares() {
               <Button
                 variant="secondary"
                 type="submit"
-                disabled={isLooking}
+                pending={lookup.saving}
+                pendingLabel="Looking…"
                 data-testid="household-share-lookup"
               >
-                {isLooking ? 'Looking up...' : 'Look up'}
+                Look up
               </Button>
             </div>
             {lookupError && (
@@ -183,11 +192,12 @@ export function HouseholdShares() {
                 </p>
                 <Button
                   variant="primary"
-                  onClick={handleShare}
-                  disabled={isCreating}
+                  onClick={() => void handleShare()}
+                  pending={sharing.saving}
+                  pendingLabel="Sharing..."
                   data-testid="household-share-submit"
                 >
-                  {isCreating ? 'Sharing...' : `Share Household with ${match.display_name}`}
+                  {`Share Household with ${match.display_name}`}
                 </Button>
               </div>
             )}

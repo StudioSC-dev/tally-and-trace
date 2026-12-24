@@ -71,7 +71,7 @@ export function Menu({ trigger, triggerClassName, 'aria-label': label, header, c
   )
 }
 
-const ITEM = 'flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink'
+const ITEM = 'tap-target flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink'
 
 /** An item that opens a page. The router's own `Link` answers the press. */
 export function MenuLink({ to, icon, children }: { to: LinkProps['to']; icon: IconName; children: string }) {

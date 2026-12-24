@@ -141,7 +141,8 @@ const expectSettled = (page: Page): Promise<void> =>
         }
         return {
           pages: document.querySelectorAll('main > [data-route-root]').length,
-          inMain: document.querySelector('main')?.children.length,
+          // The sign of a slow page change is always there, empty, beside the page (STU-1003).
+          inMain: document.querySelectorAll('main > :not(.page-sign)').length,
           contents: root?.children.length,
           headings: document.querySelectorAll('h1').length,
           boxes: document.querySelectorAll('[data-page-box]').length,

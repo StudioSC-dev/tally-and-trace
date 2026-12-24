@@ -47,7 +47,7 @@ export function StatementsPanel({ account }: { account: Account }) {
       <h3 className="text-sm font-semibold text-body">Statements</h3>
       {statements.map((statement) => (
         <details key={statement.close_date} className="rounded border border-line p-3" data-testid="statement">
-          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
+          <summary className="tap-target flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
             <span className="text-ink">
               Closes {formatDay(statement.close_date)} · due {formatDay(statement.due_date)}
             </span>
