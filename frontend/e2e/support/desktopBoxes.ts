@@ -16,6 +16,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'close: share account': [[467, 25, 20, 24]],
   'close: transaction actions': [[628, 24, 20, 24]],
   'close: transaction form': [[532, 24, 20, 24]],
+  // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
+  'close: transaction form on its way': [[532, 24, 20, 24]],
   'close: wishlist item form': [[403, 27, 20, 24]],
   'delete recurring entry: card': [[1097, 528, 138, 20]],
   'delete recurring entry: limited': [[121, 578, 138, 20]],

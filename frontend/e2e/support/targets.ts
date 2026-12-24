@@ -1,5 +1,6 @@
 // STU-1003: the controls of the ticket's "44 px on touch" list, each with how to reach it in its own dialog, menu or
 // page. `principles.spec.ts` measures them by touch (AC8) and by mouse (AC9).
+import { addButton } from './add'
 import { avatarButton } from './avatarMenu'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetPeriod } from '@tally-trace/shared'
@@ -90,6 +91,17 @@ export const TARGETS: readonly Target[] = [
   closeCross('share account', 'Close share dialog'),
   closeCross('wishlist item form', 'Close wishlist modal'),
   closeCross('transaction form', 'Close transaction modal'),
+  {
+    // The outline that holds the form's place, its file never answered.
+    name: 'close: transaction form on its way',
+    reach: async (page) => {
+      await page.route('**/assets/NewEntryForm-*.js', () => undefined)
+      await openPage(page, '/', 'Home')
+      await addButton(page).click()
+      await page.getByTestId('entry-form-outline').waitFor()
+      return named(page, 'Close transaction modal')
+    },
+  },
   closeCross('transaction actions', 'Close actions modal'),
   closeCross('recurring entry form', 'Close allocation modal'),
   closeCross('account form', 'Close account modal'),
