@@ -110,37 +110,34 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
   const handleRoleChange = async (share: AccountShare, next: ShareRole) => {
     if (next === share.role) return
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    // The change runs in the question, which stays open until the reply and shows a refusal.
+    await askConfirm({
       title: 'Change role?',
       message: `Change ${name} from ${ROLE_LABELS[share.role].toLowerCase()} to ${ROLE_LABELS[next].toLowerCase()}?`,
       confirmLabel: 'Change role',
       tone: 'default',
+      errorFallback: 'Could not change the role. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return updateShare({ accountId: account.id, shareId: share.id, data: { role: next } }).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await updateShare({ accountId: account.id, shareId: share.id, data: { role: next } }).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not change the role. Try again.')
-    }
   }
 
   const handleRemove = async (share: AccountShare) => {
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Stop sharing?',
       message: `Stop sharing ${account.name} with ${name}? They lose access to it straight away.`,
       confirmLabel: 'Stop sharing',
+      errorFallback: 'Could not remove the share. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return deleteShare({ accountId: account.id, shareId: share.id }).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await deleteShare({ accountId: account.id, shareId: share.id }).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not remove the share. Try again.')
-    }
   }
 
   // An admin can't change or remove the owner or another admin.

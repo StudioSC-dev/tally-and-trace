@@ -87,19 +87,18 @@ export function HouseholdShares() {
 
   const handleRemove = async (share: HouseholdShare) => {
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    // The removal runs in the question, which stays open until the reply and shows a refusal.
+    await askConfirm({
       title: 'Stop sharing your household?',
       message: `Stop sharing your Household with ${name}? They lose sight of your Household accounts and records straight away.`,
       confirmLabel: 'Stop sharing',
+      errorFallback: 'Could not remove the share. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return deleteShare(share.id).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await deleteShare(share.id).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not remove the share. Try again.')
-    }
   }
 
   return (

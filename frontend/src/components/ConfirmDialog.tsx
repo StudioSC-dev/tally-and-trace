@@ -46,7 +46,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     flow.cancel()
   }, [pathname, flow])
 
-  // A running action disables both buttons, which drops focus to the body; when a refusal
+  // A running action disables Cancel and leaves the confirm button pending; a disabled button's focus drops to the body; when a refusal
   // re-enables them, focus goes back inside the dialog (to Cancel).
   const open = view.open
   const pending = open && view.pending
@@ -83,7 +83,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           {view.request.link && (
             <a
               href={view.request.link.to}
-              className="inline-block text-sm text-ink underline"
+              className="tap-target inline-block text-sm text-ink underline pointer-coarse:inline-flex pointer-coarse:items-center"
               data-testid="confirm-dialog-link"
               onClick={(event) => {
                 event.preventDefault()
@@ -114,7 +114,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <Button
               variant={view.request.tone === 'default' ? 'primary' : 'danger'}
               onClick={() => flow.accept()}
-              disabled={view.pending}
+              pending={view.pending}
               data-testid="confirm-dialog-confirm"
             >
               {view.request.confirmLabel}

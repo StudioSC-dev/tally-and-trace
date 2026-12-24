@@ -3,7 +3,7 @@
 // to stand still.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { BudgetEntry, PaginatedResponse, ScheduledList, Transaction } from '@tally-trace/shared'
+import type { BudgetEntry, HouseholdShares, PaginatedResponse, ReceivedHouseholdShare, ReceivedShare, ScheduledList, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import { SAVE_ACTIONS } from './support/saveActions'
@@ -498,6 +498,129 @@ test.describe('a failed save recovers (AC7)', () => {
         if (field) await expect(field).toHaveValue(typed!)
         await picked?.()
       }
+    })
+  }
+})
+
+interface Question {
+  name: string
+  method: 'PATCH' | 'DELETE'
+  path: RegExp
+  /** Where the person is asked from; returns what asks. */
+  open: (page: Page) => Promise<() => Promise<unknown>>
+}
+
+const signedShares = async (page: Page): Promise<void> => {
+  await openPage(page, '/accounts', 'Accounts')
+  await page.getByRole('button', { name: /BPI Payroll/ }).first().click()
+  await page.getByRole('button', { name: 'Share account', exact: true }).click()
+  await expect(page.getByTestId('share-row')).toBeVisible()
+}
+
+/** Accounts with a shared account and a Household to leave. */
+const received = async (page: Page): Promise<void> => {
+  await openPage(page, '/accounts', 'Accounts')
+  await mockApi(page, [
+    apiRoute<ReceivedShare[]>('GET', '/shares/received', [{ id: 501, account_id: 90, account_name: 'Ana Savings', owner_name: 'Ana', role: 'viewer', created_at: null }]),
+    apiRoute<ReceivedHouseholdShare[]>('GET', '/shares/received/household', [{ id: 502, tag_id: 1, sharer_id: 7, sharer_name: 'Ben', created_at: null }]),
+    apiRoute('DELETE', '/shares/received/501', {}),
+    apiRoute('DELETE', '/shares/received/household/502', {}),
+  ])
+  await page.reload()
+  await expect(page.getByTestId('shared-with-me')).toBeVisible({ timeout: READY_MS })
+}
+
+const QUESTIONS: readonly Question[] = [
+  {
+    name: 'change a role',
+    method: 'PATCH',
+    path: /\/accounts\/\d+\/shares\/\d+$/,
+    open: async (page) => {
+      await signedShares(page)
+      await mockApi(page, [apiRoute('PATCH', '/accounts/11/shares/311', {})])
+      return () => page.getByTestId('share-row-role').selectOption('viewer')
+    },
+  },
+  {
+    name: 'remove a share',
+    method: 'DELETE',
+    path: /\/accounts\/\d+\/shares\/\d+$/,
+    open: async (page) => {
+      await signedShares(page)
+      await mockApi(page, [apiRoute('DELETE', '/accounts/11/shares/311', {})])
+      return () => page.getByTestId('share-remove').click()
+    },
+  },
+  {
+    name: 'remove a Household share',
+    method: 'DELETE',
+    path: /\/tags\/household\/shares\/\d+$/,
+    open: async (page) => {
+      await openPage(page, '/settings', 'Settings')
+      await mockApi(page, [
+        apiRoute<HouseholdShares>('GET', '/tags/household/shares', { tag_id: 1, shares: [{ id: 601, tag_id: 1, user_id: 2, display_name: 'Jun R.', created_at: null }] }),
+        apiRoute('DELETE', '/tags/household/shares/601', {}),
+      ])
+      await page.reload()
+      return () => page.getByTestId('household-share-remove').click()
+    },
+  },
+  {
+    name: 'leave a share',
+    method: 'DELETE',
+    path: /\/shares\/received\/501$/,
+    open: async (page) => {
+      await received(page)
+      return () => page.getByTestId('shared-with-me-leave').click()
+    },
+  },
+  {
+    name: 'leave a Household',
+    method: 'DELETE',
+    path: /\/shares\/received\/household\/502$/,
+    open: async (page) => {
+      await received(page)
+      return () => page.getByTestId('shared-with-me-household-leave').click()
+    },
+  },
+  {
+    name: 'delete a tag',
+    method: 'DELETE',
+    path: /\/tags\/42$/,
+    open: async (page) => {
+      await openPage(page, '/settings', 'Settings')
+      await mockApi(page, [apiRoute('DELETE', '/tags/42', {})])
+      return () => page.getByRole('button', { name: 'Delete tag Japan trip', exact: true }).click()
+    },
+  },
+]
+
+test.describe('questions say they are working (AC6)', () => {
+  for (const question of QUESTIONS) {
+    test(`questions say they are working: ${question.name}`, async ({ page }) => {
+      const ask = await question.open(page)
+      const held = await holdSaves(page, { ...question, open: () => Promise.reject(new Error('not a button')) })
+      await ask()
+      const box = page.getByTestId('confirm-dialog')
+      const confirm = box.getByTestId('confirm-dialog-confirm')
+      await confirm.click()
+      await expect(confirm).toHaveText('Saving…', { useInnerText: true })
+      await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+      await expect(box.getByTestId('confirm-dialog-cancel')).toBeDisabled()
+      await confirm.click({ force: true })
+      await page.keyboard.press('Escape')
+      await expect(box, 'the question stays until the reply').toBeVisible()
+      await expect.poll(() => held.counted.sent).toBe(1)
+
+      held.reply('refused')
+      await expect(box.getByTestId('confirm-dialog-error')).toHaveText(/Refused by the test/)
+      await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+      expect(held.counted.sent).toBe(1)
+      // And it works when tried again.
+      await confirm.click()
+      await expect.poll(() => held.counted.sent).toBe(2)
+      held.reply()
+      await expect(box).toBeHidden()
     })
   }
 })

@@ -198,14 +198,17 @@ export function SettingsPage() {
     })
   }
   const removeTag = async (t: Tag) => {
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Delete tag?',
       message: `Delete tag "${t.name}"? It is removed from every record that has it.`,
       confirmLabel: 'Delete tag',
+      // The delete runs in the question, which stays open until the reply and shows a refusal.
+      errorFallback: 'Could not delete the tag.',
+      action: () => {
+        setTagListError(null)
+        return deleteTag(t.id).unwrap()
+      },
     })
-    if (!accepted) return
-    setTagListError(null)
-    try { await deleteTag(t.id).unwrap() } catch (err) { setTagListError(apiErrorMessage(err, 'Could not delete the tag.')) }
   }
 
   // Archive and Unarchive run from the row. A refusal (a stale click after midnight) shows in the list's alert,
