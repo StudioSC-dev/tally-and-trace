@@ -1546,7 +1546,13 @@ test.describe('Selection is not an action (STU-679)', () => {
         await expect(other).toHaveCSS('font-weight', '500')
         await expect(chosen).toHaveCSS('text-decoration-line', 'none')
         await expect(chosen).toHaveCSS('border-bottom-width', '0px')
-        if (strip) await expect(g.group(page)).toHaveCSS('background-color', want.track)
+        if (strip) {
+          await expect(g.group(page)).toHaveCSS('background-color', want.track)
+          // The due list's strip runs edge to edge in its card, so it is square; every other strip has the radius.
+          await expect(g.group(page)).toHaveCSS('border-radius', g.key === 'due-tabs' ? '0px' : '12px')
+          await expect(fill).toHaveCSS('border-radius', '12px')
+          await expect(other).toHaveCSS('border-radius', '12px')
+        }
         // The edge takes no room: the chosen part is as tall as one that is not chosen.
         const [a, b] = [await chosen.boundingBox(), await other.boundingBox()]
         if (g.kind !== 'option') expect(a?.height).toBe(b?.height)

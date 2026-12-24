@@ -345,7 +345,8 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   shadow or a glow.
   - **In a strip** (`.seg-strip`: `sunken`, the radius): the choice is filled with `pill`, which slides
     to the new choice (`SelectionPill`, `.seg-pill`). For a few choices that belong together, such as
-    Month and Year, and for tabs. The due list's strip spans its card, so it has no corners of its own.
+    Month and Year, and for tabs. The due list's strip stays square, because it runs edge to edge inside
+    its card and has no corners of its own. The tabs in it keep the radius.
   - **On its own** (tag and filter chips, the pager's current page, a chosen account row): filled with
     `sunken`, since `pill` is the colour of a light panel.
   - Unselected (`.seg`): transparent, `body` text; hover turns the text `ink`.
