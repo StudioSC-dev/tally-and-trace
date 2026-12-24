@@ -1,10 +1,8 @@
-// How pages move (STU-972): tab pages slide by their order, an account opens out of its row and closes back into it, and
-// focus follows to the new page. Plain animations on the one page in <main>, never the browser's View Transitions.
+// How pages move: an account opens out of its row and closes back into it (STU-972), any other page is just there
+// (STU-1004), and focus follows to the new page. Plain animations, never the browser's View Transitions.
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
-import { TAB_PAGES, USER_INPUT } from './places'
+import { USER_INPUT } from './places'
 
-const SLIDE_MS = 200
-const SLIDE_PX = 28
 const GROW_MS = 260
 const ROOT = '[data-route-root]'
 /** Every dialog, sheet and backdrop: some have no dialog role. */
@@ -37,44 +35,38 @@ function returnedTo(from: ParsedLocation, to: ParsedLocation): string | undefine
 
 const nothing = (): void => undefined
 
-/** Runs one move and returns what ends it at once. It ends by itself too, leaving no style and no box behind. */
-function play(root: HTMLElement, duration: number, page: Keyframe[] | null, box?: { rect: DOMRect; opens: boolean }): () => void {
-  const main = root.parentElement
-  const timing = { duration, easing: getComputedStyle(root).getPropertyValue('--ease').trim() || 'ease' }
+/**
+ * Grows a plain box from an account's row to the page, or shrinks one back into it, and returns what ends that at once.
+ * It ends by itself too, leaving no box behind.
+ */
+function moveBox(root: HTMLElement, row: DOMRect, opens: boolean): () => void {
+  const timing = { duration: GROW_MS, easing: getComputedStyle(root).getPropertyValue('--ease').trim() || 'ease' }
   const running: Animation[] = []
-  let sheet: HTMLElement | undefined
+  const sheet = document.createElement('div')
   const end = () => {
     watcher.disconnect()
     for (const animation of running) animation.cancel()
-    sheet?.remove()
-    main?.style.removeProperty('overflow-x')
+    sheet.remove()
   }
   // A move gives way to a dialog, before the dialog is painted.
   const watcher = new MutationObserver(() => {
     if (document.querySelector(OVERLAY)) end()
   })
   watcher.observe(document.body, { childList: true, subtree: true })
-  // The few pixels past the right edge must not make the document scroll sideways.
-  main?.style.setProperty('overflow-x', 'clip')
-  if (page) running.push(root.animate(page, timing))
-  if (box) {
-    // As wide as the page and as tall as the window, under the fixed bars; scaled down to the row at the other end.
-    const area = (root.firstElementChild ?? root).getBoundingClientRect()
-    const row = {
-      transform: `translate(${box.rect.left - area.left}px, ${box.rect.top}px) scale(${box.rect.width / area.width}, ${box.rect.height / window.innerHeight})`,
-    }
-    const open = { transform: 'none' }
-    sheet = document.createElement('div')
-    sheet.setAttribute('aria-hidden', 'true')
-    sheet.dataset.pageBox = ''
-    sheet.className = 'pointer-events-none fixed top-0 z-40 origin-top-left rounded border border-line bg-surface opacity-0'
-    sheet.style.left = `${area.left}px`
-    sheet.style.width = `${area.width}px`
-    sheet.style.height = `${window.innerHeight}px`
-    document.body.append(sheet)
-    const [first, last] = box.opens ? [row, open] : [open, row]
-    running.push(sheet.animate([{ ...first, opacity: 1 }, { opacity: 1, offset: 0.6 }, { ...last, opacity: 0 }], timing))
-  }
+  if (opens) running.push(root.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], timing))
+  // As wide as the page and as tall as the window, under the fixed bars; scaled down to the row at the other end.
+  const area = (root.firstElementChild ?? root).getBoundingClientRect()
+  const small = { transform: `translate(${row.left - area.left}px, ${row.top}px) scale(${row.width / area.width}, ${row.height / window.innerHeight})` }
+  const large = { transform: 'none' }
+  sheet.setAttribute('aria-hidden', 'true')
+  sheet.dataset.pageBox = ''
+  sheet.className = 'pointer-events-none fixed top-0 z-40 origin-top-left rounded border border-line bg-surface opacity-0'
+  sheet.style.left = `${area.left}px`
+  sheet.style.width = `${area.width}px`
+  sheet.style.height = `${window.innerHeight}px`
+  document.body.append(sheet)
+  const [first, last] = opens ? [small, large] : [large, small]
+  running.push(sheet.animate([{ ...first, opacity: 1 }, { opacity: 1, offset: 0.6 }, { ...last, opacity: 0 }], timing))
   running[0].onfinish = end
   return end
 }
@@ -134,16 +126,9 @@ export function movePages(router: AnyRouter): void {
 
     const returned = returnedTo(from, to)
     if (!document.querySelector(OVERLAY) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const [was, is] = [TAB_PAGES.indexOf(from.pathname), TAB_PAGES.indexOf(to.pathname)]
       const row = returned === undefined ? undefined : rowOf(returned)
-      if (was >= 0 && is >= 0) {
-        const start = is > was ? SLIDE_PX : -SLIDE_PX
-        endMove = play(root, SLIDE_MS, [{ transform: `translateX(${start}px)` }, { transform: 'none' }])
-      } else if (opened) {
-        endMove = play(root, GROW_MS, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { rect: opened, opens: true })
-      } else if (row) {
-        endMove = play(root, GROW_MS, null, { rect: row.getBoundingClientRect(), opens: false })
-      }
+      if (opened) endMove = moveBox(root, opened, true)
+      else if (row) endMove = moveBox(root, row.getBoundingClientRect(), false)
     }
     endFocus = focusWhenRendered(() => {
       const link = returned === undefined ? null : rowOf(returned)?.querySelector<HTMLElement>(`a[href="/accounts/${returned}"]`)

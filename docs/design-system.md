@@ -64,10 +64,9 @@ copy, and a test fails when it differs.
    tracked capitals, no mono labels, no "A • B • C" meta strings, and no "→" on links.
 5. **One radius.** Every box with corners has the same 12px (see Radius).
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
-7. **Motion answers an action.** Going to another page is one, and has two moves: tabs
-   slide the way you went, and an account opens out of its row. A page load has no
-   entrance choreography. `prefers-reduced-motion` turns both moves off and reduces
-   every other duration to 1ms.
+7. **Motion answers an action.** Going to another page is instant, except that an
+   account opens out of its row. A page load has no entrance choreography.
+   `prefers-reduced-motion` turns every move off and reduces every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
    in `index.css`. `Button`, segments and tabs, switches, colour choices, the pager, fields and `.tap-target` (a link
@@ -305,13 +304,12 @@ approved motion: anything not on it is instant.
 - **Durations:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
   (dialog fade; `duration-base`).
 - **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
-- **Where:** no hover changes on panels, and no scale or slide except two moves between
-  pages. Between tab pages the new page slides 28px in 200ms, from the right for a later
-  tab and from the left for an earlier one. An account opens out of its row on the
+- **Where:** no hover changes on panels. Changing tab is instant, whether by a tab, a link, the
+  wordmark, Back or Forward: the new page is just there. An account opens out of its row on the
   Accounts page, and closes back into it, as a plain box in 260ms. The fill of a
-  strip's choice slides to the new one at `dur-base`; reduced motion stops that slide.
-- **Page load:** nothing animates on a direct load or a reload, and a page outside those
-  two moves just appears. There is no entrance fade on a page, and a loading
+  strip's choice slides to the new one in 320ms; reduced motion stops that slide.
+- **Page load:** nothing animates on a direct load or a reload, and any other page
+  just appears. There is no entrance fade on a page, and a loading
   `Skeleton` is a still block (no pulse); a spinner is the one thing that turns.
   `.fade-in`, for an element that appears in answer to an action, is an opacity fade
   at `dur-base` with no transform.

@@ -1,5 +1,5 @@
-// STU-972: tabs slide the way you went, an account opens out of its row and closes back into it, and focus follows.
-// Lengths and directions are read from the browser's own animations. The API is faked in the browser.
+// STU-972, STU-1004: what moves and what doesn't. Tab pages are just there, an account opens out of its row and closes back
+// into it, and focus follows. Lengths and directions are read from the browser's own animations. The API is faked.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
@@ -8,7 +8,6 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 
 const READY_MS = 15_000
-const SLIDE_MS = 200
 const GROW_MS = 260
 const TAG = household.tags[0] as Tag
 const ACCOUNT_ID = 13
@@ -33,10 +32,15 @@ interface Move {
   box: Rect
   scrollY: number
 }
+interface Drawn {
+  path: string
+  left: number
+  top: number
+}
 interface Recorder {
   moves: Move[]
-  /** Addresses whose new page was first drawn with no move running. */
-  still: string[]
+  /** New pages first drawn with no move running, each with its left edge and the scroll place on that frame. */
+  still: Drawn[]
   /** Addresses for which the page being left was scrolled, while it was still the one on screen. */
   jumped: string[]
   /** Every effect begun on the page or the box, by a script or by CSS, however short. */
@@ -87,7 +91,7 @@ function record(): void {
     }
     const page = document.querySelector('[data-route-root] > *')
     if (page !== shown && location.pathname !== path) {
-      if (running.length === 0) recorder.still.push(location.pathname)
+      if (running.length === 0) recorder.still.push({ path: location.pathname, left: page?.getBoundingClientRect().left ?? NaN, top: Math.round(window.scrollY) })
       path = location.pathname
     }
     shown = page
@@ -157,33 +161,27 @@ const expectSettled = (page: Page): Promise<void> =>
 const started = (page: Page): Promise<void> =>
   expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.moves.length), 'a move ran').toBeGreaterThan(0)
 
-/** One slide ran, the way asked, within its time, from the first frame of the new page. */
-async function expectSlide(page: Page, from: 'left' | 'right', top?: number): Promise<void> {
-  await started(page)
-  await expectSettled(page)
-  const { moves: ran, still, jumped } = await moves(page)
-  expect(ran, 'one move').toHaveLength(1)
-  const [slide] = ran
-  expect(slide.on).toBe('page')
-  expect(slide.duration).toBeGreaterThan(1)
-  expect(slide.duration).toBeLessThanOrEqual(SLIDE_MS)
-  const start = Number(/^translateX\((-?[\d.]+)px\)$/.exec(slide.from.transform ?? '')?.[1])
-  if (from === 'right') expect(start).toBeGreaterThan(0)
-  else expect(start).toBeLessThan(0)
-  expect(slide.to.transform).toBe('none')
-  expect(still, 'the page is never drawn before it moves').toEqual([])
-  expect(jumped, 'the page being left stays where it was').toEqual([])
-  if (top !== undefined) expect(slide.scrollY, 'in its place before it moves').toBe(top)
-}
-
 /** Nothing moved: within a page, or once the page at `path` was drawn. */
 async function expectNoMove(page: Page, path?: string): Promise<void> {
-  if (path) await expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.still)).toEqual([path])
+  if (path) await expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.still.map((drawn) => drawn.path))).toEqual([path])
   await settled(page)
   await expectSettled(page)
   const { moves: ran, begun } = await moves(page)
   expect(ran).toEqual([])
   expect(begun, 'nothing began on the page or a box').toEqual([])
+}
+
+/** The page at `path` was there the first time it was drawn, scrolled to `top`, and it is still there. */
+async function expectThere(page: Page, path: string, top = 0): Promise<void> {
+  const recorded = (): Promise<Drawn[]> => page.evaluate(() => (window as unknown as WithRecorder).__pages.still)
+  await expect.poll(async () => (await recorded()).map((drawn) => drawn.path)).toEqual([path])
+  const [first] = await recorded()
+  const jumped = await page.evaluate(() => (window as unknown as WithRecorder).__pages.jumped)
+  await expectNoMove(page)
+  expect(jumped, 'the page being left stays where it was').toEqual([])
+  const now = await page.evaluate(() => ({ left: document.querySelector('[data-route-root] > *')?.getBoundingClientRect().left, top: Math.round(window.scrollY) }))
+  expect({ left: first.left, top: first.top }, 'in its place on its first frame').toEqual({ left: now.left, top })
+  expect(now.top).toBe(top)
 }
 
 /** What the box covers at a keyframe. */
@@ -243,50 +241,42 @@ async function openFromRow(page: Page): Promise<Rect> {
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('tabs slide by order', async ({ page }) => {
-  const order = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
+test('tabs', async ({ page }, testInfo) => {
   await open(page, '/')
-  // On a slow device too, the page must not be drawn once at rest before it moves.
+  // On a slow device too, the page must be in its place the first time it is drawn.
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  for (const name of order.slice(1)) {
+  const paths: Record<string, string> = { Home: '/', Accounts: '/accounts', Activity: '/transactions', Plans: '/allocations', Forecast: '/forecast' }
+  const tab = async (name: string, top = 0): Promise<void> => {
     await navTab(page, name).click()
-    await expectSlide(page, 'right')
+    await expectThere(page, paths[name], top)
+    await expect(navTab(page, name)).toHaveAttribute('aria-current', 'page')
   }
-  for (const name of order.slice(0, -1).reverse()) {
-    await navTab(page, name).click()
-    await expectSlide(page, 'left')
-  }
-  // Not only neighbours.
-  await navTab(page, 'Plans').click()
-  await expectSlide(page, 'right')
-  await navTab(page, 'Accounts').click()
-  await expectSlide(page, 'left')
-})
-
-test('links, back and forward slide too', async ({ page }) => {
-  await open(page, '/')
-  await page.locator('main a[href="/forecast"]').first().click()
-  await expectSlide(page, 'right')
+  // One after the other, there and back, and not only neighbours.
+  for (const name of ['Accounts', 'Activity', 'Plans', 'Forecast', 'Plans', 'Activity', 'Accounts', 'Home', 'Plans', 'Accounts']) await tab(name)
+  // The wordmark, on the bar that has one.
+  if (testInfo.project.name === 'desktop') {
+    await page.locator('nav').getByRole('link', { name: 'Tally & Trace' }).click()
+    await expectThere(page, '/')
+  } else await tab('Home')
+  // A link, Back and Forward.
+  const link = page.locator('main a[href="/forecast"]').first()
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const top = await scrollY(page)
+  await link.click()
+  await expectThere(page, '/forecast')
   await page.goBack()
-  await expectSlide(page, 'left')
+  await expectThere(page, '/', top)
   await page.goForward()
-  await expectSlide(page, 'right')
+  await expectThere(page, '/forecast')
 
-  // A page is back in its place before it moves, and stays there.
-  await navTab(page, 'Activity').click()
-  await expectSlide(page, 'left', 0)
-  await settled(page)
+  // A page is back at its place the first time it is drawn, and stays there.
+  await tab('Activity')
   await scrollTo(page, 150)
-  await navTab(page, 'Plans').click()
-  await expectSlide(page, 'right', 0)
+  await tab('Plans')
   await page.goBack()
-  await expectSlide(page, 'left', 150)
-  expect(await scrollY(page)).toBe(150)
-  await navTab(page, 'Home').click()
-  await expectSlide(page, 'left')
-  await navTab(page, 'Activity').click()
-  await expectSlide(page, 'right', 150)
-  expect(await scrollY(page)).toBe(150)
+  await expectThere(page, '/transactions', 150)
+  await tab('Home', top)
+  await tab('Activity', 150)
 })
 
 test('same tab moves nothing', async ({ page }) => {
@@ -297,7 +287,7 @@ test('same tab moves nothing', async ({ page }) => {
   await page.getByTestId('tag-filter').selectOption(String(TAG.id))
   await expectNoMove(page)
   await go(page, '/allocations?tab=budget')
-  await expectSlide(page, 'right')
+  await expectNoMove(page, '/allocations')
   await page.locator('main').getByRole('button', { name: 'Savings', exact: true }).click()
   await expectNoMove(page)
 })
@@ -431,7 +421,7 @@ test('direct link just appears', async ({ page }) => {
   await page.goBack()
   await expectNoMove(page, '/accounts')
   await navTab(page, 'Activity').click()
-  await expectSlide(page, 'right')
+  await expectNoMove(page, '/transactions')
   await go(page, ACCOUNT_PATH)
   await expectNoMove(page, ACCOUNT_PATH)
   await back(page).click()
@@ -520,10 +510,9 @@ test('fast taps settle', async ({ page }) => {
     expect(new URL(page.url()).pathname).toBe('/transactions')
     await expectSettled(page)
   }
-  const ran = await moves(page)
-  expect(ran.moves.length, 'moves were cut short, not skipped').toBeGreaterThan(5)
+  expect((await moves(page)).moves).toEqual([])
 
-  // A box is cleared away too, growing or shrinking, before the next page is first drawn.
+  // A box is cleared away, growing or shrinking, before the next page is first drawn.
   await navTab(page, 'Accounts').click()
   await settled(page)
   expect(await cutShort(page, ACCOUNT_PATH, '/transactions')).toEqual({ ran: true, boxes: 0 })
@@ -559,24 +548,24 @@ test('dialog after a move', async ({ page }) => {
   await navTab(page, 'Accounts').click()
   await page.getByRole('button', { name: 'Add account', exact: true }).click()
   await expect(page.locator('.modal-backdrop')).toBeVisible()
-  await expectSlide(page, 'right')
+  await expectNoMove(page, '/accounts')
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 
-  // Opened while the page is still moving: the move gives way before the dialog is drawn.
-  await navTab(page, 'Home').click()
+  // Opened while the box is still moving: it gives way before the dialog is drawn.
+  await openFromRow(page)
   await settled(page)
   await expectSettled(page)
   const drawn = await page.evaluate(async () => {
     const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const sliding = () => document.getAnimations().some((a) => (a.effect as KeyframeEffect).target instanceof Element && ((a.effect as KeyframeEffect).target as Element).matches('[data-route-root]'))
-    ;[...document.querySelectorAll<HTMLElement>('nav a[href="/accounts"]')].find((a) => a.getClientRects().length > 0)?.click()
-    while (!sliding()) await frame()
+    const box = () => document.querySelector('[data-page-box]')
+    document.querySelector<HTMLElement>('[data-testid="account-detail-back"]')?.click()
+    while (!box()) await frame()
     ;[...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent?.trim() === 'Add account')?.click()
     while (!document.querySelector('.modal-backdrop')) await frame()
-    return { sliding: sliding(), left: document.querySelector('.modal-backdrop')?.getBoundingClientRect().left }
+    return { box: box() !== null, left: document.querySelector('.modal-backdrop')?.getBoundingClientRect().left }
   })
-  expect(drawn).toEqual({ sliding: false, left: 0 })
+  expect(drawn).toEqual({ box: false, left: 0 })
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
 })
 
