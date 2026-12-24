@@ -227,6 +227,25 @@ test('user menu closes when the page changes', async ({ page }) => {
   await openMenuByKey(page, 'Enter')
 })
 
+test('user menu closes when only the query changes', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await expandDue(page)
+  await page.getByRole('tab', { name: /^Upcoming/ }).click()
+  await page.getByTestId('see-scheduled-link').click()
+  await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
+  await expect(page.getByTestId('scheduled-view')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await openMenuByKey(page, 'Enter')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/transactions$/)
+  await expect(page.getByTestId('scheduled-view')).toHaveCount(0)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  await add.focus()
+  await expect(add).toBeFocused()
+})
+
 // ─── AC2: tabs ──────────────────────────────────────────────────────────────────────────────────
 
 /** Presses `key` on the focused tab, then checks that `to` alone is chosen and focused, and that its panel shows. */

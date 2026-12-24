@@ -46,15 +46,15 @@ interface MenuProps {
 /**
  * A button that opens a list of actions, from React Aria. Arrows, Home and End move along it, Enter or Space picks,
  * and Escape, a press outside or a pick closes it and puts focus back on the button. The panel hangs under the
- * button's right end, on `<body>`, so it takes the page's colours wherever the button sits. Moving to another page
+ * button's right end, on `<body>`, so it takes the page's colours wherever the button sits. Any change of location
  * closes it (the browser's Back does so without a pick), because an open menu keeps the page behind it switched off.
  */
 export function Menu({ trigger, triggerClassName, 'aria-label': label, header, children }: MenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const picked = useRef<Action | null>(null)
   const [isOpen, setOpen] = useState(false)
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  useEffect(() => setOpen(false), [pathname])
+  const href = useRouterState({ select: (s) => s.location.href })
+  useEffect(() => setOpen(false), [href])
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={setOpen}>
       <Button ref={button} className={triggerClassName}>{trigger}</Button>
