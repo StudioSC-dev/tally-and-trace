@@ -313,10 +313,11 @@ export function LoanActions({
   }
 
   // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
-  // on the Save press, before the browser's. Only a field above it that fails its own check still goes first.
-  const checkFromFirst = (event: React.MouseEvent<HTMLButtonElement>) => {
+  // on the Save press, before the browser's. Only a field above it that fails its own check still goes first. It hears the
+  // click itself (`onClickCapture`): with Enter, React Aria calls `onClick` after the browser's check.
+  const checkFromFirst = (event: React.MouseEvent) => {
     if (fromAccountId !== undefined) return
-    const formEl = event.currentTarget.form
+    const formEl = event.currentTarget.closest('form')
     const from = formEl?.querySelector<HTMLElement>('[data-field="from_account_id"]')
     if (!formEl || !from) return
     const earlierInvalid = Array.from(formEl.elements).some(
@@ -462,7 +463,7 @@ export function LoanActions({
           </label>
           {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           <div className="flex gap-3">
-            <Button variant="primary" type="submit" disabled={isPaying || isPrepaying} className="flex-1" onClick={checkFromFirst}>
+            <Button variant="primary" type="submit" disabled={isPaying || isPrepaying} className="flex-1" onClickCapture={checkFromFirst}>
               {isPaying || isPrepaying ? 'Saving...' : 'Save'}
             </Button>
             <Button variant="quiet" onClick={() => setMode(null)} className="flex-1">

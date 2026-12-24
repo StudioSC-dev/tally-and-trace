@@ -19,6 +19,8 @@ export const colours = {
   paper: { light: '#E4EAE2', dark: '#111915' },
   surface: { light: '#FAFCF9', dark: '#1A261F' },
   sunken: { light: '#D9E1D6', dark: '#24332A' },
+  // The chosen part of a sunken strip, lighter than the strip in both themes.
+  pill: { light: '#FAFCF9', dark: '#3B5246' },
 
   // Rules: row rules, then control borders.
   line: { light: '#BCC9B8', dark: '#2E4036' },

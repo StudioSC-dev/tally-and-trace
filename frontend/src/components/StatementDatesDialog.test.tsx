@@ -72,7 +72,7 @@ const render = (phase: Phase, ack = false, over: Partial<Draft> = {}) =>
     />,
   )
 
-const confirmDisabled = (html: string) => /<button[^>]*data-testid="statement-dates-confirm"/.exec(html)?.[0].includes('disabled') ?? null
+const confirmDisabled = (html: string) => /<button[^>]*data-testid="statement-dates-confirm"[^>]*>/.exec(html)?.[0].includes(' disabled=""') ?? null
 
 describe('StatementDatesView', () => {
   it('preview lists moved rows and totals', () => {

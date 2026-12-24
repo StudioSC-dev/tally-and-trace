@@ -78,7 +78,8 @@ export function InstallmentSection({
   const [changing, setChanging] = useState(false)
   const [typing, setTyping] = useState(false)
   // A press inside the section (a pick): the custom box's blur it causes must not fold the
-  // section before the press is a tap. Safari gives the blur no `relatedTarget`, so the press is noted instead.
+  // section before the press is a tap. Safari gives the blur no `relatedTarget`, so the press is noted instead, in the
+  // capture phase because a React Aria button stops its press from travelling up.
   const pressInside = useRef(false)
   const fieldsetRef = useRef<HTMLFieldSetElement>(null)
   const stopListening = useRef<(() => void) | null>(null)
@@ -134,7 +135,7 @@ export function InstallmentSection({
           className="min-w-0 space-y-4 border-l-2 border-line pl-3"
           data-testid="installment-fields"
           ref={fieldsetRef}
-          onPointerDown={onPress}
+          onPointerDownCapture={onPress}
         >
           <legend className="sr-only">Installment</legend>
           {collapsed ? (

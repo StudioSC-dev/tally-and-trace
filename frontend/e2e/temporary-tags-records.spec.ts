@@ -143,7 +143,7 @@ const goTransactions = async (page: Page): Promise<void> => {
 }
 const goSettings = async (page: Page): Promise<void> => {
   await page.locator('nav.spine').getByRole('button', { name: /MS/ }).click()
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: READY_MS })
 }
 const txRow = (page: Page, description: string): Locator =>

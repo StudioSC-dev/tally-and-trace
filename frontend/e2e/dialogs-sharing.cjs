@@ -381,7 +381,7 @@ async function scenarioG(browser) {
   try {
     await openAccountActions(page, account.name)
     fail = await h.failWith(page, isMethod('PUT', new RegExp(`/accounts/${account.id}$`)), 500, { times: 1 })
-    await page.getByRole('switch', { name: 'Account active' }).click()
+    await page.getByTestId('account-active-switch').click()
     await error.waitFor({ timeout: 5000 }).catch(() => null)
     await h.check('g.error-shown', 'B', async () => {
       const text = (await error.textContent().catch(() => null)) || ''
@@ -391,7 +391,7 @@ async function scenarioG(browser) {
       (await error.getAttribute('role').catch(() => null)) === 'alert' || 'error line is not role=alert')
     await h.check('g.modal-stays', 'B', async () =>
       (await page.locator(tid('share-account')).isVisible()) || 'the actions modal closed')
-    await page.getByRole('switch', { name: 'Account active' }).click()
+    await page.getByTestId('account-active-switch').click()
     await h.waitQuiet(page)
     await h.check('g.error-clears-on-retry', 'B', async () =>
       (await error.count()) === 0 || 'the error is still shown after a good retry')

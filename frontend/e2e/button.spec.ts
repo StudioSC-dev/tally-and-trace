@@ -8,6 +8,10 @@
 // change: `BUTTON_RECORD=1 pnpm exec playwright test button -g "preserves surrounding" --workers=1`. A recording run
 // only writes the baseline; it asserts nothing about the buttons.
 //
+// `button-boxes.baseline.json` holds where every control on those surfaces sat, and how wide it was, at 2ade730c. It is
+// recorded with this spec on that commit: `BUTTON_RECORD_BOXES=1 pnpm exec playwright test button -g "positions and
+// widths" --workers=1`.
+//
 // STU-687 reorders the Transactions page (a collapsed Due banner, one filter toolbar), so the entries for the surfaces
 // on /transactions were re-recorded at that change: only the page's visible button list and text moved; every
 // recorded request, dialog and row effect stayed the same.
@@ -31,6 +35,7 @@ import {
   householdDialogRoutes,
   householdRoutes,
   householdSaveRoutes,
+  householdViewRoutes,
   householdWishlist,
   householdWishlistRoutes,
   WISHLIST_PAY_FROM_OPTIONS,
@@ -52,6 +57,9 @@ const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 const SRC = path.join(FRONTEND, 'src')
 const BASELINE = fileURLToPath(new URL('./button.baseline.json', import.meta.url))
 const RECORD = process.env.BUTTON_RECORD === '1'
+/** Where each control sat and how wide it was at 2ade730c, before the shared parts came from the library (STU-989). */
+const BOXES = fileURLToPath(new URL('./button-boxes.baseline.json', import.meta.url))
+const RECORD_BOXES = process.env.BUTTON_RECORD_BOXES === '1'
 
 // The baseline holds clock-derived values, such as a new recurring entry's default start (a `datetime-local` field),
 // so every page runs in the time zone the baseline was recorded in, whatever the host's own zone is.
@@ -695,7 +703,7 @@ const surface = (key: string): Surface => {
   if (!s) throw new Error(`no surface ${key}`)
   return s
 }
-const scopeOf = (page: Page, s: Surface): Locator => (s.dialog ? dialogOf(page) : page.locator('body'))
+const scopeOf = (page: Page, s: Pick<Surface, 'dialog'>): Locator => (s.dialog ? dialogOf(page) : page.locator('body'))
 const capture = (page: Page, s: Surface, name: string): Promise<string> => (s.dialog ? viewportShot(page, name) : shot(page, name))
 
 /** One visible `button` or `a` in a scope, as the layout check compares it with the base. */
@@ -715,22 +723,40 @@ interface Control {
 const controlsIn = (scope: Locator): Promise<Control[]> =>
   scope.evaluate(
     (root, selection) =>
-      Array.from(root.querySelectorAll('button, a'))
+      Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .map((e) => {
           const cs = getComputedStyle(e)
-          const isSelection = e.closest(selection) !== null
+          const isSelection = (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) !== null
+          // In a strip the fill, edge and corners are the pill's.
+          const fill = getComputedStyle(e.querySelector('.seg-pill') ?? e)
           return {
-            name: (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
+            name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
-            look: isSelection ? [cs.backgroundColor, cs.color, cs.fontWeight, cs.boxShadow, cs.borderTopColor, cs.borderRadius].join(' | ') : '',
+            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, cs.borderTopColor, fill.borderRadius].join(' | ') : '',
             floored: e.matches('.button, .seg, .tap-target'),
           }
         }),
     SELECTION,
+  )
+
+/** A control's name, its left and top on the page (a dialog's on the screen) and its width, in px. */
+type Box = [name: string, left: number, top: number, width: number]
+const readBoxes = (): Record<string, Record<string, Box[]>> => (fs.existsSync(BOXES) ? (JSON.parse(fs.readFileSync(BOXES, 'utf8')) as Record<string, Record<string, Box[]>>) : {})
+
+/** The box of every visible control in the scope, in document order. */
+const boxesIn = (scope: Locator): Promise<Box[]> =>
+  scope.evaluate((root) =>
+    Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+      .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
+      .map((e): Box => {
+        const box = e.getBoundingClientRect()
+        const name = (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()
+        return [name, Math.round(box.left + window.scrollX), Math.round(box.top + window.scrollY), Math.round(box.width)]
+      }),
   )
 
 /** The scope's text, whitespace collapsed: labels, status words and figures, independent of layout. */
@@ -756,7 +782,7 @@ async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'reques
   const fields = await page.locator(DIALOG).evaluateAll((roots) =>
     roots.length === 0
       ? []
-      : Array.from(roots[roots.length - 1].querySelectorAll('input, select, textarea'))
+      : Array.from(roots[roots.length - 1].querySelectorAll('input:not([role="switch"]), select, textarea'))
           .filter((e) => (e as HTMLElement).offsetParent !== null)
           .map((e) => {
             const el = e as HTMLInputElement
@@ -894,17 +920,17 @@ function record(project: string, update: (b: ProjectBaseline) => void): void {
 async function controlAt(scope: Locator, name: string, nth: number): Promise<Locator> {
   const index = await scope.evaluate(
     (root, { want, n }) => {
-      const every = Array.from(root.querySelectorAll('button, a'))
+      const every = Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
       const named = every
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-        .filter((e) => (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
+        .filter((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
       const el = named[n]
       return el ? every.indexOf(el) : -1
     },
     { want: name, n: nth },
   )
   expect(index, `the control "${name}" #${nth + 1} is on the surface`).toBeGreaterThanOrEqual(0)
-  return scope.locator('button, a').nth(index)
+  return scope.locator('button, a, [role="tab"], label:has([role="switch"])').nth(index)
 }
 
 /** Each migrated control once, with its occurrence among controls of the same name (and its test id when pinned). */
@@ -1010,12 +1036,12 @@ test.describe('AC2: no hand-rolled fills remain', () => {
       await s.open(page)
       const found = await scopeOf(page, s).evaluate(
         (root, { selection, green, ink, clear }) =>
-          Array.from(root.querySelectorAll('button, a'))
+          Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
             .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-            .filter((e) => e.closest(selection) === null)
+            .filter((e) => (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) === null)
             .map((e) => {
               const bg = getComputedStyle(e).backgroundColor
-              const name = (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().slice(0, 40)
+              const name = (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().slice(0, 40)
               return {
                 control: `${e.tagName.toLowerCase()} "${name}"`,
                 oldFill: bg === green || bg === ink,
@@ -1227,6 +1253,44 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     }
   }
 
+  /** The pages with a strip that the surfaces above do not show. */
+  const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
+    { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Cash-flow timeline') },
+    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
+    { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Allocations') },
+    {
+      key: 'transactions-due-open',
+      dialog: false,
+      open: async (p) => {
+        const api = await openPage(p, '/transactions', 'Transactions')
+        await expandDue(p)
+        await settle(p)
+        return api
+      },
+    },
+  ]
+  for (const s of [...SURFACES, ...STRIP_PAGES]) {
+    test(`button migration preserves surrounding behavior and layout: ${s.key} positions and widths`, async ({ page }, testInfo) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      await s.open(page)
+      const boxes = await boxesIn(scopeOf(page, s))
+      const project = testInfo.project.name
+      if (RECORD_BOXES) {
+        const all = readBoxes()
+        all[project] = byKey({ ...all[project], [s.key]: boxes })
+        fs.writeFileSync(BOXES, `${JSON.stringify(byKey(all)).replace(/(\{|\],)("|\[)/g, '$1\n$2')}\n`)
+        return
+      }
+      const base = readBoxes()[project]?.[s.key] ?? []
+      expect(boxes.map(([name]) => name), 'the same controls, in order').toEqual(base.map(([name]) => name))
+      const moved = boxes.flatMap(([name, ...now], i) => {
+        const [, ...was] = base[i]
+        return now.some((v, k) => Math.abs(v - was[k]) > 1) ? [`${name}: left, top and width ${now.join(', ')}, was ${was.join(', ')}`] : []
+      })
+      expect(moved, 'controls more than 1px off their place or width at the base').toEqual([])
+    })
+  }
+
   test('button migration preserves surrounding behavior and layout: the page-header primary width', async ({ page }, testInfo) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await surface('allocations-recurring').open(page)
@@ -1310,6 +1374,115 @@ test.describe('AC7: source has one button path', () => {
   })
 })
 
+test.describe('STU-989: shared controls come from the library', () => {
+  /** Each shared part that is React Aria's: its file, the library's part it draws, and that part's path in the library. */
+  const MIGRATED = [
+    { name: 'Button', file: 'src/components/Button.tsx', draws: 'AriaButton', imported: 'Button as AriaButton', from: 'Button' },
+    { name: 'Segment', file: 'src/components/SegmentedControl.tsx', draws: 'ToggleButton', imported: 'ToggleButton', from: 'ToggleButton' },
+    { name: 'Swatch', file: 'src/components/SegmentedControl.tsx', draws: 'ToggleButton', imported: 'ToggleButton', from: 'ToggleButton' },
+    { name: 'Switch', file: 'src/components/Switch.tsx', draws: 'AriaSwitch', imported: 'Switch as AriaSwitch', from: 'Switch' },
+    { name: 'Menu', file: 'src/components/Menu.tsx', draws: 'AriaMenu', imported: 'Menu as AriaMenu', from: 'Menu' },
+    { name: 'MenuLink', file: 'src/components/Menu.tsx', draws: 'MenuItem', imported: 'MenuItem', from: 'Menu' },
+    { name: 'MenuAction', file: 'src/components/Menu.tsx', draws: 'MenuItem', imported: 'MenuItem', from: 'Menu' },
+    { name: 'Tabs', file: 'src/components/Tabs.tsx', draws: 'AriaTabs', imported: 'Tabs as AriaTabs', from: 'Tabs' },
+    { name: 'Tab', file: 'src/components/Tabs.tsx', draws: 'AriaTab', imported: 'Tab as AriaTab', from: 'Tabs' },
+  ] as const
+  /** The parts and links that keep their own code. */
+  const OURS = ['src/components/ListSheet.tsx', 'src/components/EmptyState.tsx', 'src/components/Pager.tsx', 'src/components/StatusText.tsx']
+  const read = (file: string): string => fs.readFileSync(path.join(FRONTEND, file), 'utf8')
+
+  test('shared controls use their specified parts: source', async () => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    for (const m of MIGRATED) {
+      const source = read(m.file)
+      const names = [...source.matchAll(new RegExp(`^import \\{ ([^}]*) \\} from 'react-aria-components/${m.from}'$`, 'gm'))].flatMap((found) => found[1].split(', '))
+      expect.soft(names, `${m.file} imports ${m.imported}`).toContain(m.imported)
+      // The part's own code, up to the next one in the file.
+      const own = source.split(/^(?=export )/m).find((code) => new RegExp(`^export (function|const) ${m.name}\\b`).test(code)) ?? ''
+      expect.soft(own, `${m.name} draws React Aria's part`).toMatch(new RegExp(`<${m.draws}\\b`))
+    }
+    for (const file of ['src/components/AccountStatusSwitch.tsx', 'src/pages/Allocations.tsx']) expect.soft(read(file), `${file} uses the shared switch`).toMatch(/^import \{ Switch \} from '[./\w]+\/Switch'$/m)
+    for (const file of OURS) expect.soft(read(file), `${file} keeps its own code`).not.toContain('react-aria')
+  })
+
+  test('shared controls use their specified parts: Button', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/transactions', 'Transactions')
+    // React Aria marks every element it draws with `data-rac`.
+    const buttons = page.locator('button[data-variant]')
+    expect(await buttons.count(), 'Buttons on Transactions').toBeGreaterThan(3)
+    await expect(page.locator('button[data-variant]:not([data-rac])'), 'Buttons drawn without the library').toHaveCount(0)
+    // A link styled as a button stays a plain link.
+    await openPage(page, '/settings', 'Settings')
+    const links = page.locator('a[data-variant]')
+    expect(await links.count(), 'button links on Settings').toBeGreaterThan(0)
+    await expect(page.locator('a[data-variant][data-rac]'), 'links drawn by the library').toHaveCount(0)
+  })
+
+  /** Every one of these is on screen and drawn by the library, which marks each element it draws with `data-rac`. */
+  async function drawnByLibrary(what: Locator, name: string, count?: number): Promise<void> {
+    await expect(what.first(), `${name} shows`).toBeVisible()
+    if (count !== undefined) await expect(what, name).toHaveCount(count)
+    expect(await what.evaluateAll((els) => els.filter((e) => !e.hasAttribute('data-rac')).map((e) => e.outerHTML.slice(0, 120))), `${name} drawn without the library`).toEqual([])
+  }
+
+  test('shared controls use their specified parts: Segment and Swatch', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/forecast', 'Cash-flow timeline')
+    await drawnByLibrary(page.getByRole('group', { name: 'Days ahead' }).locator('button.seg[aria-pressed]'), 'segments', 3)
+    await surface('settings-tag').open(page)
+    const form = dialogOf(page)
+    await drawnByLibrary(form.locator('button.swatch[aria-pressed]'), 'swatches')
+    expect(await form.locator('button.swatch').count(), 'the tag form offers colours').toBeGreaterThan(3)
+    await drawnByLibrary(form.getByRole('button', { name: /^(Long-lived|Temporary)$/ }), 'the tag kinds', 2)
+  })
+
+  for (const c of [
+    { name: 'the account form', key: 'account-create', control: 'Account active' },
+    { name: 'the budget form', key: 'allocation-create', control: 'Carry over to next period' },
+  ]) {
+    test(`shared controls use their specified parts: Switch in ${c.name}`, async ({ page }) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      await surface(c.key).open(page)
+      await drawnByLibrary(dialogOf(page).locator('label.switch').filter({ has: page.getByRole('switch', { name: c.control, exact: true }) }), c.control, 1)
+    })
+  }
+
+  test('shared controls use their specified parts: Menu', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/', 'Dashboard')
+    await page.locator('nav.spine button[aria-haspopup]').click()
+    await drawnByLibrary(page.getByRole('menu'), 'the user menu', 1)
+    await drawnByLibrary(page.getByRole('menuitem'), 'its items', 2)
+  })
+
+  test('shared controls use their specified parts: Tabs', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+    await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
+    await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
+    await openPage(page, '/transactions', 'Transactions')
+    await expandDue(page)
+    await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
+    await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)
+  })
+
+  test('button keeps its attributes', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/settings', 'Settings')
+    const remove = page.getByRole('button', { name: 'Delete tag Household', exact: true })
+    await expect(remove).toHaveAttribute('title', 'The Household tag cannot be deleted')
+    await expect(remove).toBeDisabled()
+    // The first savings goal cannot move up: its button says so with aria-disabled and still takes focus.
+    await openPage(page, '/allocations?tab=savings', 'Allocations')
+    const up = page.getByTestId('ranked-goal-up').first()
+    await expect(up).toHaveAttribute('aria-disabled', 'true')
+    await expect(up).toHaveJSProperty('disabled', false)
+    await up.focus()
+    await expect(up).toBeFocused()
+  })
+})
+
 test.describe('AC8: button preserves native interaction semantics', () => {
   /** Counts the document's submit events in `window.__submits` (capture phase, so every form is seen). */
   const countSubmits = (page: Page): Promise<void> =>
@@ -1339,21 +1512,25 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await shot(page, 'native-omitted-type')
   })
 
-  test('button preserves native interaction semantics: type submit submits once', async ({ page }) => {
-    test.skip(RECORD, 'a recording run only writes the baseline')
-    const api = await openCreateAccount(page)
-    await countSubmits(page)
-    const create = dialogOf(page).getByRole('button', { name: 'Create account', exact: true })
-    await expect(create).toHaveAttribute('data-variant', 'primary')
-    await expect(create).toHaveAttribute('type', 'submit')
-    await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
-    await create.click()
-    await expect.poll(() => api.count('POST', '/accounts/'), { message: 'accounts saved' }).toBe(1)
-    await settle(page)
-    expect(await submits(page), 'form submits').toBe(1)
-    expect(api.count('POST', '/accounts/'), 'accounts saved once the page settles').toBe(1)
-    await shot(page, 'native-submit')
-  })
+  for (const by of ['click', 'Enter', 'Enter in a field'] as const) {
+    test(`button preserves native interaction semantics: type submit submits once, by ${by}`, async ({ page }) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      const api = await openCreateAccount(page)
+      await countSubmits(page)
+      const create = dialogOf(page).getByRole('button', { name: 'Create account', exact: true })
+      await expect(create).toHaveAttribute('data-variant', 'primary')
+      await expect(create).toHaveAttribute('type', 'submit')
+      const name = dialogOf(page).getByPlaceholder('Enter account name')
+      await name.fill(newAccountInput.name)
+      if (by === 'click') await create.click()
+      else await (by === 'Enter' ? create : name).press('Enter')
+      await expect.poll(() => api.count('POST', '/accounts/'), { message: 'accounts saved' }).toBe(1)
+      await settle(page)
+      expect(await submits(page), 'form submits').toBe(1)
+      expect(api.count('POST', '/accounts/'), 'accounts saved once the page settles').toBe(1)
+      await shot(page, `native-submit-${by.replaceAll(' ', '-').toLowerCase()}`)
+    })
+  }
 
   test('button preserves native interaction semantics: an enabled Button runs its handler once', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')

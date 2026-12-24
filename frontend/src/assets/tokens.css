@@ -4,6 +4,7 @@
   --color-paper: rgb(var(--paper));
   --color-surface: rgb(var(--surface));
   --color-sunken: rgb(var(--sunken));
+  --color-pill: rgb(var(--pill));
   --color-line: rgb(var(--line));
   --color-line-strong: rgb(var(--line-strong));
   --color-ink: rgb(var(--ink));
@@ -49,6 +50,7 @@
   --paper: 228 234 226; /* #E4EAE2 */
   --surface: 250 252 249; /* #FAFCF9 */
   --sunken: 217 225 214; /* #D9E1D6 */
+  --pill: 250 252 249; /* #FAFCF9 */
   --line: 188 201 184; /* #BCC9B8 */
   --line-strong: 116 136 112; /* #748870 */
   --ink: 22 36 28; /* #16241C */
@@ -94,6 +96,7 @@
   --paper: 17 25 21; /* #111915 */
   --surface: 26 38 31; /* #1A261F */
   --sunken: 36 51 42; /* #24332A */
+  --pill: 59 82 70; /* #3B5246 */
   --line: 46 64 54; /* #2E4036 */
   --line-strong: 92 117 99; /* #5C7563 */
   --ink: 229 238 231; /* #E5EEE7 */
@@ -136,6 +139,7 @@
     --paper: 17 25 21; /* #111915 */
     --surface: 26 38 31; /* #1A261F */
     --sunken: 36 51 42; /* #24332A */
+    --pill: 59 82 70; /* #3B5246 */
     --line: 46 64 54; /* #2E4036 */
     --line-strong: 92 117 99; /* #5C7563 */
     --ink: 229 238 231; /* #E5EEE7 */

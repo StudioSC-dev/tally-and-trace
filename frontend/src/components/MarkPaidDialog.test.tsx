@@ -31,10 +31,11 @@ vi.mock('../store/api', () => ({
   useMaterializeDueBudgetEntryMutation: () => [vi.fn(), { isLoading: false }],
 }))
 
-// The portal's target is read on render; the stubbed portal ignores it.
-vi.stubGlobal('document', { body: {} })
-
 const { MarkPaidDialog } = await import('./MarkPaidDialog')
+
+// The portal's target is read on render; the stubbed portal ignores it. Stubbed after the import, since React Aria
+// listens on a document it finds while loading.
+vi.stubGlobal('document', { body: {} })
 
 /** A cash semi-monthly expense on days 1/15, stored off its days on `next`. */
 const entry = (next: string, extra: Partial<FullBudgetEntry> = {}): FullBudgetEntry => ({

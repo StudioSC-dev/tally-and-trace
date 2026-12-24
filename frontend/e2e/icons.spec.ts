@@ -199,10 +199,10 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openPage(p, '/', 'Dashboard')
       await topBar(p).getByRole('button', { name: /MS/ }).click()
-      await expect(p.getByRole('link', { name: 'Settings' })).toBeVisible()
+      await expect(p.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
       await settle(p)
     },
-    target: (p) => topBar(p).locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
+    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
   },
   {
     key: 'transaction filters',
@@ -328,9 +328,11 @@ const bodyText = (page: Page): Promise<string> => page.locator('body').evaluate(
 /** Every visible button and link, by accessible name, in document order. */
 const controlNames = (page: Page): Promise<string[]> =>
   page.locator('body').evaluate((root) =>
-    Array.from(root.querySelectorAll('button, a'))
+    Array.from(root.querySelectorAll('button, a, [role="tab"], [role="menuitem"], label:has([role="switch"])'))
       .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-      .map((e) => (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()),
+      // The library's menu has a 1px "Dismiss" button at each end for screen readers.
+      .filter((e) => e.getBoundingClientRect().width > 1)
+      .map((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()),
   )
 
 /** One svg as the icon checks read it. */
@@ -514,6 +516,29 @@ test.describe('AC5: source has one icon path', () => {
     expect(importers, 'files importing @phosphor-icons/react').toEqual([ICON])
   })
 
+  /** The packages the app named itself at 2ade730c, before the component library. */
+  const PACKAGES_BEFORE = [
+    '@axe-core/playwright', '@fontsource/ibm-plex-sans', '@phosphor-icons/react', '@playwright/test', '@reduxjs/toolkit', '@sentry/react',
+    '@tailwindcss/vite', '@tally-trace/shared', '@tanstack/react-router', '@tanstack/router-cli', '@types/react', '@types/react-dom',
+    '@typescript-eslint/eslint-plugin', '@typescript-eslint/parser', '@vitejs/plugin-react', 'eslint', 'eslint-plugin-react-hooks',
+    'eslint-plugin-react-refresh', 'react', 'react-dom', 'react-redux', 'tailwindcss', 'typescript', 'vite', 'vitest',
+  ]
+
+  // STU-989: the component library came without the packages its usual setup brings. A package added later goes on the
+  // list above, in the change that adds it.
+  test('no library icons or helper packages', async () => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
+    expect(pkg.dependencies['react-aria-components'], 'the library, at one exact version').toBe('1.23.0')
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).sort()
+    expect(deps, 'the library is the only package added').toEqual([...PACKAGES_BEFORE, 'react-aria-components'].sort())
+    // Each part comes from its own path, so a page loads only what it shows, and only the shared parts import any.
+    const imports = sourceFiles().flatMap((f) => [...read(f).matchAll(/from\s+['"](react-aria[^'"]*|react-stately[^'"]*|@react-aria[^'"]*)['"]/g)].map((m) => ({ file: f, from: m[1] })))
+    expect(imports.length, 'the library is used').toBeGreaterThan(0)
+    expect(imports.filter((i) => !/^react-aria-components\/\w+$/.test(i.from)), 'imports of the whole library').toEqual([])
+    expect(imports.filter((i) => !i.file.startsWith('src/components/')), 'pages that import the library themselves').toEqual([])
+  })
+
   test('source has one icon path: Icon fixes weight, size and colour', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     const icon = read(ICON)
@@ -636,7 +661,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/', 'Dashboard')
     await topBar(page).getByRole('button', { name: /MS/ }).click()
-    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: 15_000 })
     await viewportShot(page, 'user-menu-settings')
     expect(new URL(page.url()).pathname, 'Settings opens the settings page').toBe('/settings')

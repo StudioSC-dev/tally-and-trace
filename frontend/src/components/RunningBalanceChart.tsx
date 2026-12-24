@@ -151,15 +151,16 @@ export function RunningBalanceChart({ timeline, format, height = 280, compact = 
     return () => window.removeEventListener('resize', place)
   }, [active])
 
-  // A tap or click outside the chart hides the card.
+  // A tap or click outside the chart hides the card. In the capture phase, because a React Aria button stops its
+  // press from travelling up to the document.
   useEffect(() => {
     if (activeKey === null) return
     const onDown = (ev: PointerEvent) => {
       if (ev.target instanceof Node && wrapRef.current?.contains(ev.target)) return
       clear()
     }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
+    document.addEventListener('pointerdown', onDown, { capture: true })
+    return () => document.removeEventListener('pointerdown', onDown, { capture: true })
   }, [activeKey, clear])
 
   const negative = timeline.lowest_balance < 0

@@ -132,7 +132,8 @@ export function ForecastPage() {
         <TagFilter value={selectedTag} onChange={setSelectedTag} />
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl
-            className="flex space-x-1 rounded bg-sunken p-1 self-start"
+            strip
+            className="flex space-x-1 p-1 self-start"
             aria-label="Accounts"
             data-testid="timeline-scope"
             options={[
@@ -150,7 +151,8 @@ export function ForecastPage() {
         )}
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} />
         <SegmentedControl
-          className="flex space-x-1 rounded bg-sunken p-1"
+          strip
+          className="flex space-x-1 p-1"
           aria-label="Days ahead"
           options={DAY_OPTIONS.map((d) => ({ value: d, label: `${d} days` }))}
           value={days}

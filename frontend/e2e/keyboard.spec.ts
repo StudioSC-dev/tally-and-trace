@@ -1,0 +1,394 @@
+// STU-989: the shared controls answer the keyboard and the pointer the way they did before they came from React Aria.
+// The API is faked in the browser with the shared household fixture; there is no backend.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { chooseAccount } from './support/accountSelect'
+import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
+import { apiRoute, mockApi } from './support/mockApi'
+import type { ApiMock, ApiRoute } from './support/mockApi'
+import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
+import { trackOf } from './support/switch'
+
+/** How long a page may take to first render. */
+const READY_MS = 15_000
+
+test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
+
+/** Opens a page signed in as the household's user, once its heading is up and its data has settled. */
+async function open(page: Page, route: string, heading: string, extra: ApiRoute[] = []): Promise<ApiMock> {
+  const api = await mockHousehold(page, household)
+  await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household), ...extra])
+  await page.goto(route)
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
+
+async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
+  const api = await open(page, '/transactions', 'Transactions')
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const form = page.locator('.modal-backdrop form')
+  await expect(form).toBeVisible()
+  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  // The field starts folded to one line, on Uncategorized; choosing a category folds it again.
+  await reopenPicker(form)
+  await categoryField(form).locator('[data-picker-option]').filter({ hasText: 'Dining out' }).first().click()
+  await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+  return { api, form }
+}
+
+/** Opens the folded category field again. */
+async function reopenPicker(form: Locator): Promise<void> {
+  await categoryField(form).locator('[data-picker-change]').click()
+  await expect(categoryField(form)).not.toHaveAttribute('data-picker', 'line')
+}
+
+// ─── AC1: a library button's press still reaches the two outside-press listeners ────────────────
+
+test.describe('outside press on a button closes the picker and the tooltip', () => {
+  test('outside press on a button closes the picker and the tooltip: the picker, and the form stays', async ({ page }) => {
+    const { form } = await openForm(page)
+    await form.getByTestId('installment-toggle').check()
+    await form.getByRole('textbox', { name: 'Purchase total' }).fill('12000')
+    await form.getByTestId('installment-months-3').click()
+    const change = form.getByTestId('installment-change')
+    await expect(change).toBeVisible()
+    await reopenPicker(form)
+    await change.click()
+    // The press closed the picker, and the button did its own job: the month choices are open again.
+    await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+    await expect(form.getByTestId('installment-months-3')).toBeVisible()
+    await shot(page, 'outside-press-picker', { fullPage: false })
+  })
+
+  test('outside press on a button closes the picker and the tooltip: a save is sent once', async ({ page }) => {
+    const { api, form } = await openForm(page)
+    await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
+    await reopenPicker(form)
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect.poll(() => api.count('POST', '/transactions/'), { message: 'transactions saved' }).toBe(1)
+    await page.waitForLoadState('networkidle')
+    expect(api.count('POST', '/transactions/'), 'transactions saved once the page settles').toBe(1)
+  })
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true })
+
+    /** Forecast with a day's card open, and the ranges it asks for from then on. */
+    async function openCard(page: Page): Promise<{ tip: Locator; days: Locator; asked: string[] }> {
+      await open(page, '/forecast', 'Cash-flow timeline')
+      const target = page.getByTestId('chart-target').first()
+      await expect(target).toBeVisible()
+      await target.hover()
+      const tip = page.getByTestId('chart-tooltip')
+      await expect(tip).toBeVisible()
+      const days = page.getByRole('button', { name: '30 days', exact: true })
+      await expect(days).toHaveAttribute('aria-pressed', 'false')
+      const asked: string[] = []
+      page.on('request', (r) => {
+        if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('days') ?? '')
+      })
+      return { tip, days, asked }
+    }
+
+    test('outside press on a button closes the picker and the tooltip: one touch closes the chart tooltip and acts once', async ({ page }) => {
+      const { tip, days, asked } = await openCard(page)
+      await days.evaluate((el) => {
+        const seen: string[] = []
+        Object.assign(window, { __seen: seen })
+        for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, (e) => el.contains(e.target as Node) && seen.push(`${type} ${(e as PointerEvent).pointerType}`), true)
+      })
+      await days.tap()
+      await expect(tip).toHaveCount(0)
+      await expect(days).toHaveAttribute('aria-pressed', 'true')
+      await page.waitForLoadState('networkidle')
+      expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen), 'one whole touch').toEqual(['pointerdown touch', 'pointerup touch', 'click touch'])
+      expect(asked, 'forecasts asked for').toEqual(['30'])
+    })
+
+    test('outside press on a button closes the picker and the tooltip: a touch that is cancelled closes the chart tooltip and does nothing else', async ({ page }) => {
+      const { tip, days, asked } = await openCard(page)
+      // The finger lands on the button while the chart still has the pointer: nothing blurs or leaves the chart, so only
+      // the listener on the document can hide the card.
+      await days.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 })
+      await expect(tip).toHaveCount(0)
+      await days.dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'touch', isPrimary: true })
+      await page.waitForLoadState('networkidle')
+      await expect(days).toHaveAttribute('aria-pressed', 'false')
+      expect(asked, 'forecasts asked for').toEqual([])
+    })
+  })
+})
+
+// ─── AC2: the user menu ─────────────────────────────────────────────────────────────────────────
+
+const { user } = household
+const menuButton = (page: Page): Locator => page.locator('nav.spine').getByRole('button', { name: new RegExp(`^${user.first_name[0]}${user.last_name[0]}`) })
+const menuItem = (page: Page, name: string): Locator => page.getByRole('menuitem', { name, exact: true })
+/** Opens the user menu with the keyboard, which starts on its first item. */
+async function openMenuByKey(page: Page, key: 'Enter' | 'Space' | 'ArrowDown'): Promise<void> {
+  await menuButton(page).focus()
+  await page.keyboard.press(key)
+  await expect(menuItem(page, 'Settings'), `${key} opens it on the first item`).toBeFocused()
+}
+
+test('user menu', async ({ page }) => {
+  await open(page, '/', 'Dashboard')
+  for (const key of ['Enter', 'Space', 'ArrowDown'] as const) {
+    await openMenuByKey(page, key)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(menuButton(page), 'Escape puts focus back').toBeFocused()
+  }
+  await openMenuByKey(page, 'Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect(menuItem(page, 'Sign out')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menuItem(page, 'Settings')).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(menuItem(page, 'Sign out')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(menuItem(page, 'Settings')).toBeFocused()
+  await shot(page, 'user-menu')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  // The pointer opens it too, and a press outside closes it and stays on the page.
+  await menuButton(page).click()
+  await expect(menuItem(page, 'Settings')).toBeVisible()
+  await page.mouse.click(20, 500)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(new URL(page.url()).pathname).toBe('/')
+  await expect(page.locator('html'), 'the page scrolls again').not.toHaveCSS('overflow-y', 'hidden')
+})
+
+test('user menu keeps Settings and sign-out', async ({ page }) => {
+  // One save that never gets its answer, so it is still waiting when the user signs out.
+  const { form } = await openForm(page)
+  await mockApi(page, [apiRoute('POST', '/auth/logout', {})])
+  await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+  await form.getByPlaceholder('0.00').first().fill('250')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await expect(form).toHaveCount(0)
+
+  await menuButton(page).click()
+  const panel = page.getByTestId('menu-panel')
+  for (const text of [`${user.first_name} ${user.last_name}`, user.email, `Default ${user.default_currency}`]) await expect(panel.getByText(text, { exact: true })).toBeVisible()
+  await expect(panel.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
+  await expect(menuItem(page, 'Settings')).toHaveAttribute('href', '/settings')
+  await page.evaluate(() => Object.assign(window, { __sameDocument: true }))
+  await menuItem(page, 'Settings').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(await page.evaluate(() => '__sameDocument' in window), 'Settings opens without loading the page again').toBe(true)
+
+  // Sign out asks about the waiting save. Cancel stays signed in.
+  const question = page.getByRole('alertdialog', { name: 'Sign out with unsaved changes?' })
+  await openMenuByKey(page, 'Enter')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(question).toContainText('One save is not confirmed yet.')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(question.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(question).toHaveCount(0)
+  await expect(menuButton(page), 'the question gives focus back to the menu button').toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  // Accepting signs out.
+  await menuButton(page).click()
+  await menuItem(page, 'Sign out').click()
+  await question.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('user menu closes when the page changes', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await page.locator('nav.spine').locator('a[href="/"]').first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await openMenuByKey(page, 'Enter')
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  // The page can be focused and scrolled.
+  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  await add.focus()
+  await expect(add).toBeFocused()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(200, 400)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page scrolls' }).toBeGreaterThan(0)
+  // The menu opens again.
+  await openMenuByKey(page, 'Enter')
+})
+
+test('user menu closes when only the query changes', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await expandDue(page)
+  await page.getByRole('tab', { name: /^Upcoming/ }).click()
+  await page.getByTestId('see-scheduled-link').click()
+  await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
+  await expect(page.getByTestId('scheduled-view')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await openMenuByKey(page, 'Enter')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/transactions$/)
+  await expect(page.getByTestId('scheduled-view')).toHaveCount(0)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  await add.focus()
+  await expect(add).toBeFocused()
+})
+
+// ─── AC2: tabs ──────────────────────────────────────────────────────────────────────────────────
+
+/** Presses `key` on the focused tab, then checks that `to` alone is chosen and focused, and that its panel shows. */
+async function moveTab(page: Page, key: string, tabs: Locator, to: number, panel: Locator): Promise<void> {
+  await page.keyboard.press(key)
+  await expect(tabs.nth(to), `${key} focuses tab ${to + 1}`).toBeFocused()
+  await expect(tabs.nth(to)).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.and(page.locator('[aria-selected="true"]')), 'one tab is chosen').toHaveCount(1)
+  await expect(tabs.and(page.locator('[tabindex="0"]')), 'one tab is a Tab stop').toHaveCount(1)
+  await expect(panel, `${key} shows the panel of tab ${to + 1}`).toBeVisible()
+}
+
+test('Household tabs', async ({ page }) => {
+  await open(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+  const tabs = page.getByRole('tablist').getByRole('tab')
+  const panels = ['household-dashboard', 'household-transactions', 'household-upcoming-tab', 'household-monthly'].map((id) => page.getByTestId(id))
+  await expect(tabs).toHaveCount(panels.length)
+  await expect(panels[0]).toBeVisible()
+  await tabs.nth(0).focus()
+  await moveTab(page, 'ArrowRight', tabs, 1, panels[1])
+  await expect(page).toHaveURL(/tab=transactions/)
+  await moveTab(page, 'ArrowLeft', tabs, 0, panels[0])
+  await moveTab(page, 'End', tabs, 3, panels[3])
+  await moveTab(page, 'ArrowRight', tabs, 0, panels[0])
+  await moveTab(page, 'ArrowLeft', tabs, 3, panels[3])
+  await moveTab(page, 'Home', tabs, 0, panels[0])
+  // A press still picks one.
+  await tabs.nth(2).click()
+  await expect(panels[2]).toBeVisible()
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
+  await shot(page, 'household-tabs')
+})
+
+test('due tabs', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await expandDue(page)
+  const list = page.getByTestId('due-tabs')
+  const tabs = list.getByRole('tab')
+  await expect(tabs).toHaveCount(5)
+  // Each tab names its panel, and each panel names its tab.
+  const panelOf = async (n: number): Promise<Locator> => page.locator(`[id="${await tabs.nth(n).getAttribute('aria-controls')}"][role="tabpanel"]`)
+  const panels = await Promise.all([0, 1, 2, 3, 4].map(panelOf))
+  await expect(panels[0]).toHaveAttribute('aria-labelledby', (await tabs.nth(0).getAttribute('id')) ?? 'no id')
+  await expect(panels[0]).toBeVisible()
+  await tabs.nth(0).focus()
+  await moveTab(page, 'ArrowRight', tabs, 1, panels[1])
+  await expect(panels[0]).toBeHidden()
+  await moveTab(page, 'End', tabs, 4, panels[4])
+  // The strip scrolls sideways on a narrow screen, so the tab reached is on screen.
+  await expect(tabs.nth(4)).toBeInViewport({ ratio: 0.99 })
+  await moveTab(page, 'ArrowRight', tabs, 0, panels[0])
+  await moveTab(page, 'ArrowLeft', tabs, 4, panels[4])
+  await moveTab(page, 'Home', tabs, 0, panels[0])
+  await expect(tabs.nth(0)).toBeInViewport({ ratio: 0.99 })
+  // The count badges stay beside the labels.
+  await expect(page.getByTestId('due-tab-due').locator('.badge')).toHaveText(/^\d+$/)
+  await shot(page, 'due-tabs')
+})
+
+// ─── AC2: segments and switches ─────────────────────────────────────────────────────────────────
+
+test('segments and switches: Space and Enter choose a segment', async ({ page }) => {
+  await open(page, '/forecast', 'Cash-flow timeline')
+  const group = page.getByRole('group', { name: 'Days ahead' })
+  const days = (n: number): Locator => group.getByRole('button', { name: `${n} days`, exact: true })
+  await expect(days(60)).toHaveAttribute('aria-pressed', 'true')
+  await days(60).focus()
+  // Every segment is its own Tab stop, as before.
+  await page.keyboard.press('Tab')
+  await expect(days(90)).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(days(90)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(60)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(days(30)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(90)).toHaveAttribute('aria-pressed', 'false')
+  // Pressing the chosen one again keeps it chosen.
+  await page.keyboard.press('Enter')
+  await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(30)).toBeFocused()
+})
+
+test('segments and switches: a key on a picker row moves in it or closes it', async ({ page }) => {
+  const { form } = await openForm(page)
+  await reopenPicker(form)
+  const rows = categoryField(form).locator('[data-picker-option]')
+  await categoryField(form).locator('[data-picker-search]').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(rows.nth(0)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(rows.nth(1)).toBeFocused()
+  // Escape on a row still reaches the field around it, which closes and leaves the form open.
+  await page.keyboard.press('Escape')
+  await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+  await expect(categoryField(form).locator('[data-picker-change]')).toBeFocused()
+  await expect(form).toBeVisible()
+})
+
+/** Moves with `key` from its neighbour `from` onto `control`, checks its focus ring, then turns it with Space and presses Enter on it. */
+async function spaceTurnsEnterLeaves(page: Page, from: Locator, key: 'Tab' | 'Shift+Tab', control: Locator, on: boolean): Promise<void> {
+  const track = trackOf(control)
+  await from.focus()
+  await page.keyboard.press(key)
+  await expect(control).toBeFocused()
+  await expect(track, 'the track shows the keyboard focus').toHaveCSS('outline-style', 'solid')
+  await expect(control).toBeChecked({ checked: on })
+  await page.keyboard.press('Space')
+  await expect(control).toBeChecked({ checked: !on })
+  await page.keyboard.press('Enter')
+  await expect(control, 'Enter leaves it as it is').toBeChecked({ checked: !on })
+  await expect(control).toBeFocused()
+}
+
+test('segments and switches: Space turns the account status and Enter leaves it', async ({ page }) => {
+  const api = await open(page, '/accounts', 'Accounts')
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  const form = page.locator('.modal-backdrop form')
+  await form.getByPlaceholder('Enter account name').fill('Maya savings')
+  const control = form.getByRole('switch', { name: 'Account active' })
+  await spaceTurnsEnterLeaves(page, form.getByRole('button', { name: 'Create account', exact: true }), 'Shift+Tab', control, true)
+  await expect(form.getByTestId('account-status-label')).toHaveText('Inactive')
+  await expect(form, 'Enter on the switch does not send the form').toBeVisible()
+  expect(api.bodies('POST', '/accounts/')).toEqual([])
+})
+
+test('segments and switches: Space turns carry over and Enter leaves it', async ({ page }) => {
+  const api = await open(page, '/allocations?tab=budgets', 'Allocations')
+  await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+  const form = page.locator('.modal-backdrop form')
+  const control = form.getByRole('switch', { name: 'Carry over to next period' })
+  const limit = form.locator('[data-field="target_amount"]')
+  // With no limit it is disabled, and a press does nothing.
+  await expect(control).toBeDisabled()
+  await form.getByTestId('carry-over-switch').click({ force: true })
+  await expect(control).not.toBeChecked()
+  await limit.fill('3000')
+  await spaceTurnsEnterLeaves(page, limit, 'Tab', control, false)
+  await expect(form).toBeVisible()
+  expect(api.bodies('POST', '/allocations/')).toEqual([])
+  // A press on the track turns it as well.
+  await form.getByTestId('carry-over-switch').click()
+  await expect(control).not.toBeChecked()
+})

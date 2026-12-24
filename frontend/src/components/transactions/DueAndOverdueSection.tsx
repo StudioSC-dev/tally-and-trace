@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -46,7 +46,6 @@ import {
   selectAllState,
   shouldPostOnOpen,
   statementRowText,
-  tabKeyTarget,
   toggleSelection,
   transactionDescription,
   UPCOMING_LIMIT,
@@ -411,7 +410,6 @@ export function DueAndOverdueSection({
   const [open, setOpen] = useState(false)
   // The selected tab: Due and overdue on every mount, never stored.
   const [tab, setTab] = useState<DueTab>('due')
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   // The card whose statement is being paid.
   const [payCardId, setPayCardId] = useState<number | null>(null)
   // Edit on a refused background payment: Pay reopens with its input and the server's reason.
@@ -747,14 +745,6 @@ export function DueAndOverdueSection({
   const selectTab = (id: DueTab) => {
     setTab(id)
     setOpen(true)
-  }
-  const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = tabKeyTarget(event.key, index, TABS.length)
-    const nextTab = next === null ? undefined : TABS[next]
-    if (next === null || nextTab === undefined) return
-    event.preventDefault()
-    selectTab(nextTab.id)
-    tabRefs.current[next]?.focus()
   }
 
   // The collapsed banner (STU-687). The first tab, in the card's order, that lists anything leads it, with that tab's
@@ -1712,22 +1702,15 @@ export function DueAndOverdueSection({
         </Button>
       </div>
       {open && (
-        <Tabs aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto border-t border-line bg-sunken p-1" data-testid="due-tabs">
-          {TABS.map(({ id, label, slug, badgeTestId }, index) => {
-            const selectedTab = tab === id
+        <Tabs value={tab} onChange={selectTab} aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto rounded-none border-t border-line p-1" data-testid="due-tabs">
+          {TABS.map(({ id, label, slug, badgeTestId }) => {
             const badge = badges[id]
             return (
               <Tab
                 key={id}
-                ref={(el) => {
-                  tabRefs.current[index] = el
-                }}
-                selected={selectedTab}
+                value={id}
                 id={tabId(id)}
                 aria-controls={tabPanelId(id)}
-                tabIndex={selectedTab ? 0 : -1}
-                onClick={() => selectTab(id)}
-                onKeyDown={(event) => onTabKey(event, index)}
                 className="flex shrink-0 flex-auto items-center justify-between gap-1.5 whitespace-nowrap px-1.5 py-1.5 text-left text-sm focus-ring sm:gap-2 sm:px-3"
                 data-testid={`due-tab-${slug}`}
               >

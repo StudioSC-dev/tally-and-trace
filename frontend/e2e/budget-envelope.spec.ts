@@ -20,6 +20,7 @@ import { apiRoute, mockApi, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
+import { trackOf } from './support/switch'
 
 // STU-798 in the browser: the budget envelope form (account picker, carry-over switch, no "Amount already spent"),
 // the card and snapshot figures, the refetch on opening a dialog, and the envelope detail (period history and the
@@ -162,8 +163,9 @@ const editForm = async (page: Page, name = 'Groceries'): Promise<Locator> => {
 }
 
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
+// A switch's track is a label with no text: its name is on the checkbox inside.
 const labelsOf = (form: Locator): Promise<string[]> =>
-  form.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+  form.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
 const carrySwitch = (form: Locator): Locator => form.getByRole('switch', { name: 'Carry over to next period' })
 const ACCOUNTS = 'budget_account_ids'
 /** What the closed account filter says: "All accounts" or the count chosen. */
@@ -327,21 +329,21 @@ test.describe('budget form (STU-798)', () => {
     const help = 'Leftover adds to next period; overspending is taken from it. Starts this period.'
     await expect(form.getByTestId('carry-help')).toHaveText(help)
     // New envelopes start off, and with no limit the switch is off and disabled.
-    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await expect(sw).not.toBeChecked()
     await expect(sw).toBeDisabled()
     await field(form, 'name').fill('Dining')
     await pickCategory(form)
     await field(form, 'target_amount').fill('3000')
     await expect(sw).toBeEnabled()
-    await expect(sw).toHaveAttribute('aria-checked', 'false')
-    await sw.click()
-    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await expect(sw).not.toBeChecked()
+    await trackOf(sw).click()
+    await expect(sw).toBeChecked()
     // Clearing the limit turns it off and disables it again; typing a limit back restores the choice the user made.
     await field(form, 'target_amount').fill('')
-    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await expect(sw).not.toBeChecked()
     await expect(sw).toBeDisabled()
     await field(form, 'target_amount').fill('3000')
-    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await expect(sw).toBeChecked()
     await shot(page, 'budget-form-carry')
     await form.getByRole('button', { name: 'Create budget envelope' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
@@ -351,7 +353,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(form).toBeHidden()
     await expect(card(page, 'Dining').getByTestId('card-carry-chip')).toHaveText('Carry over on')
     const diningEdit = await editForm(page, 'Dining')
-    await expect(carrySwitch(diningEdit)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(diningEdit)).toBeChecked()
     await diningEdit.getByRole('button', { name: 'Cancel' }).click()
     await expect(diningEdit).toBeHidden()
 
@@ -359,7 +361,7 @@ test.describe('budget form (STU-798)', () => {
     // start though a new period has begun. The limit changes too, so the card shows the refetch has landed before
     // its carry line is read.
     const edit = await editForm(page)
-    await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(edit)).toBeChecked()
     await field(edit, 'target_amount').fill('9000')
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
@@ -373,9 +375,9 @@ test.describe('budget form (STU-798)', () => {
     // Turned off: carry_over false, and after the refetch the card drops the line and the form reads off.
     const off = await editForm(page)
     await expect(field(off, 'target_amount')).toHaveValue('9000')
-    await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'true')
-    await carrySwitch(off).click()
-    await expect(carrySwitch(off)).toHaveAttribute('aria-checked', 'false')
+    await expect(carrySwitch(off)).toBeChecked()
+    await trackOf(carrySwitch(off)).click()
+    await expect(carrySwitch(off)).not.toBeChecked()
     await off.getByRole('button', { name: 'Update allocation' }).click()
     await expect(off).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(2)
@@ -386,9 +388,9 @@ test.describe('budget form (STU-798)', () => {
     // Turned back on through an edit: carry_over true, and the server starts it this period.
     const on = await editForm(page)
     await expect(field(on, 'target_amount')).toHaveValue('9000')
-    await expect(carrySwitch(on)).toHaveAttribute('aria-checked', 'false')
-    await carrySwitch(on).click()
-    await expect(carrySwitch(on)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(on)).not.toBeChecked()
+    await trackOf(carrySwitch(on)).click()
+    await expect(carrySwitch(on)).toBeChecked()
     await on.getByRole('button', { name: 'Update allocation' }).click()
     await expect(on).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
@@ -399,9 +401,9 @@ test.describe('budget form (STU-798)', () => {
     // Clearing the limit while carry is on clears carry on save, and the limit goes as null.
     const cleared = await editForm(page)
     await expect(field(cleared, 'target_amount')).toHaveValue('9000')
-    await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(cleared)).toBeChecked()
     await field(cleared, 'target_amount').fill('')
-    await expect(carrySwitch(cleared)).toHaveAttribute('aria-checked', 'false')
+    await expect(carrySwitch(cleared)).not.toBeChecked()
     await expect(carrySwitch(cleared)).toBeDisabled()
     await cleared.getByRole('button', { name: 'Update allocation' }).click()
     await expect(cleared).toBeHidden()
@@ -424,7 +426,7 @@ test.describe('budget form (STU-798)', () => {
     })
     const edit = await editForm(page)
     await expect(field(edit, 'target_amount')).toHaveValue('')
-    await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'false')
+    await expect(carrySwitch(edit)).not.toBeChecked()
     await expect(carrySwitch(edit)).toBeDisabled()
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
@@ -437,7 +439,7 @@ test.describe('budget form (STU-798)', () => {
     const again = await editForm(page)
     await field(again, 'target_amount').fill('1200')
     await expect(carrySwitch(again)).toBeEnabled()
-    await carrySwitch(again).click()
+    await trackOf(carrySwitch(again)).click()
     await again.getByRole('button', { name: 'Update allocation' }).click()
     await expect(again).toBeHidden()
     const second = bodiesOf(api, 'PUT', `/allocations/${unlimited.id}`)[1]
@@ -460,8 +462,8 @@ test.describe('budget form (STU-798)', () => {
     await field(edit, 'target_amount').fill('0')
     await expect(field(edit, 'target_amount')).toHaveValue('0')
     await expect(carrySwitch(edit)).toBeEnabled()
-    await carrySwitch(edit).click()
-    await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
+    await trackOf(carrySwitch(edit)).click()
+    await expect(carrySwitch(edit)).toBeChecked()
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit).toBeHidden()
     const put = bodiesOf(api, 'PUT', `/allocations/${env.id}`)[0]
@@ -1252,7 +1254,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await field(form, 'target_amount').fill('3000')
     await pickCategory(form)
     await chooseAccount(form, ACCOUNTS, 'Joint savings')
-    await carrySwitch(form).click()
+    await trackOf(carrySwitch(form)).click()
     await form.getByRole('button', { name: 'Create budget envelope' }).click()
     await expect(form.getByTestId('allocation-form-error')).toHaveText('carry_over needs a target_amount or a monthly_target')
     await expect(form).toBeVisible()
@@ -1263,7 +1265,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(accountsShown(form)).toHaveText('1 account')
     await expect(await accountCheck(form, 'Joint savings')).toBeChecked()
     await closeAccountList(form, ACCOUNTS)
-    await expect(carrySwitch(form)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(form)).toBeChecked()
     await expect(cards).toHaveCount(1)
     await expect(card(page, 'Dining')).toHaveCount(0)
     await shot(page, 'budget-form-save-error')
@@ -1282,7 +1284,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await edit.locator('textarea').fill('Weekly shop')
     await field(edit, 'target_amount').fill('9000')
     await chooseAccount(edit, ACCOUNTS, 'Everyday')
-    await carrySwitch(edit).click()
+    await trackOf(carrySwitch(edit)).click()
     await edit.getByRole('button', { name: 'Update allocation' }).click()
     await expect(edit.getByTestId('allocation-form-error')).toHaveText('The server could not save this envelope')
     await expect(edit).toBeVisible()
@@ -1291,7 +1293,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(field(edit, 'target_amount')).toHaveValue('9000')
     await expect(await accountCheck(edit, 'Everyday')).toBeChecked()
     await closeAccountList(edit, ACCOUNTS)
-    await expect(carrySwitch(edit)).toHaveAttribute('aria-checked', 'true')
+    await expect(carrySwitch(edit)).toBeChecked()
     await expect(cards).toHaveCount(2)
     await expect(card(page, 'Groceries and more')).toHaveCount(0)
     await expect(card(page, env.name).getByTestId('card-limit')).toHaveText('₱8,000.00')

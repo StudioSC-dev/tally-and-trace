@@ -1202,7 +1202,7 @@ async function scenarioU(browser) {
       await page.evaluate(() => { window.__stu335Marker = 1 })
       logout = await h.gate(page, { method: 'POST', url: /\/auth\/logout$/ })
       await page.getByRole('button', { name: /User u1 Test|Useru1 Test/ }).click()
-      await page.getByRole('button', { name: 'Sign out' }).first().click()
+      await page.getByRole('menuitem', { name: 'Sign out' }).click()
       await h.check('u1.logout-held', 'S', async () => (await logout.waitHits(1)) || 'the logout request never started')
       await h.check('u1.login-shown', 'B', async () => {
         try {

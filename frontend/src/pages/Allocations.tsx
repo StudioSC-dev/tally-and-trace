@@ -76,7 +76,6 @@ import { BudgetFigures } from '../components/BudgetFigures'
 import { budgetLimit } from '../utils/budgetFigures'
 import { BudgetEnvelopeDetail } from '../components/BudgetEnvelopeDetail'
 import { amountClass, formatAmount, formatSigned } from '../utils/amount'
-import { withSelection } from '../utils/selection'
 import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import type { AmountKind } from '../utils/amount'
@@ -103,6 +102,7 @@ import { RankedGoals } from '../components/RankedGoals'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { SkeletonRows } from '../components/Loading'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
+import { Switch } from '../components/Switch'
 import { Pager } from '../components/Pager'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
@@ -1908,7 +1908,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     setReviewFor({ entryId: entry.id, name: entry.name })
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   data-testid="installment-review"
                 >
                   Review
@@ -1922,7 +1921,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleTurnOffAutoPost(entry)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   data-testid="installment-turn-off"
                 >
                   Turn off
@@ -1942,7 +1940,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleArchive(entry, true)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid="entry-archive"
                 >
@@ -1957,7 +1954,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleArchive(entry, false)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid="entry-unarchive"
                 >
@@ -1972,7 +1968,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     setMarkPaidFor({ entry, action })
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid={ENTRY_ACTION_TEST_IDS[action]}
                 >
@@ -2189,7 +2184,8 @@ export function AllocationsPage() {
           </select>
         </label>
         <SegmentedControl
-          className="flex rounded bg-sunken p-1"
+          strip
+          className="flex p-1"
           aria-label={`Sort order for ${label}`}
           data-testid={`${key}-direction`}
           options={DIRECTION_OPTIONS}
@@ -2199,7 +2195,8 @@ export function AllocationsPage() {
         />
         {key !== 'shared' && (
           <SegmentedControl
-            className="flex rounded bg-sunken p-1"
+            strip
+            className="flex p-1"
             aria-label={`Status of ${label}`}
             data-testid={`${key}-status`}
             options={STATUS_OPTIONS}
@@ -3072,21 +3069,14 @@ export function AllocationsPage() {
                           Leftover adds to next period; overspending is taken from it. Starts this period.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={carrySwitchOn}
+                      <Switch
+                        on={carrySwitchOn}
+                        onToggle={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
+                        disabled={!budgetHasLimit}
                         aria-label="Carry over to next period"
                         aria-describedby="allocation-carry-help"
-                        disabled={!budgetHasLimit}
-                        onClick={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
-                        className={withSelection(carrySwitchOn, 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full! border border-line-strong disabled:opacity-50')}
                         data-testid="carry-over-switch"
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 rounded-full transform transition-transform duration-fast ${ carrySwitchOn ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
-                        />
-                      </button>
+                      />
                     </div>
                   )}
               

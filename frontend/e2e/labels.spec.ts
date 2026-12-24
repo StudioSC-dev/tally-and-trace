@@ -18,6 +18,7 @@ const SRC = path.join(FRONTEND, 'src')
 
 /** `muted` in the light theme (docs/design-system.md, Palette): #4A5950 as getComputedStyle reports it. */
 const MUTED = 'rgb(74, 89, 80)'
+const INK = 'rgb(22, 36, 28)'
 /** The one date form the lists print, e.g. "Mar 12th, 2026". */
 const DATE = /[A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}/g
 
@@ -232,7 +233,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       const dialog = overlay(page)
       await expect(dialog.getByRole('heading', { name: /^Create / })).toBeVisible()
       if (form.mode) await dialog.getByRole('button', { name: form.mode }).click()
-      const labels = await dialog.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+      const labels = await dialog.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
       expect.soft(labels, `the ${form.name} label texts`).toEqual(form.labels)
       const caps = await uppercaseIn(dialog)
       expect.soft(caps.scanned, 'the scan saw the form').toBeGreaterThan(20)
@@ -243,7 +244,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   // Forms outside the four AC1 surfaces: every visible `<label>` reads in sentence case, as held here.
   const visibleLabels = (scope: Locator): Promise<string[]> =>
-    scope.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+    scope.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
 
   test('labels are sentence case: sign-up form', async ({ page }) => {
     await mockApi(page, [])
@@ -299,7 +300,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       expect.soft(await badge.evaluate((e) => getComputedStyle(e).backgroundColor), `${id} has no fill`).toBe('rgba(0, 0, 0, 0)')
       expect.soft(await badge.evaluate((e) => getComputedStyle(e).fontVariantNumeric), `${id} figures`).toContain('tabular-nums')
       expect.soft(await badge.evaluate((e) => getComputedStyle(e).fontSize), `${id} font-size`).toBe('12px')
-      expect.soft(await badge.evaluate((e) => getComputedStyle(e).color), `${id} colour is muted`).toBe(MUTED)
+      // The chosen tab's count takes the tab's ink: muted text is too faint on the dark pill.
+      expect.soft(await badge.evaluate((e) => getComputedStyle(e).color), `${id} colour`).toBe(id === 'due-count' ? INK : MUTED)
     }
     const textWidth = (badge: Locator): Promise<number> =>
       badge.evaluate((e) => {

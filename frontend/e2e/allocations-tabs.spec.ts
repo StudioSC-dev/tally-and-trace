@@ -28,9 +28,9 @@ const QUERIES: readonly { query: string; tab: TabCase }[] = [
   { query: 'wishlist', tab: TABS[3] },
 ]
 
-/** The leaf token (`--surface`, #FAFCF9) and the spine token (`--accent`, #22483A) as computed colours. */
-const LEAF = 'rgb(250, 252, 249)'
-const SPINE_RULE = 'rgb(34, 72, 58) 0px -2px 0px 0px inset'
+/** The fill of a choice on its own (`--sunken`, #D9E1D6) and its 1px edge (`--line-strong`, #748870) as computed styles. */
+const SUNKEN = 'rgb(217, 225, 214)'
+const EDGE = 'rgb(116, 136, 112) 0px 0px 0px 1px inset'
 
 /** The smallest tap target on a coarse pointer (docs/design-system.md rule 9). */
 const MIN_TARGET = 44
@@ -248,12 +248,12 @@ for (const target of TABS) {
 }
 
 for (const view of TABS) {
-  test(`selected tab uses the spine rule: ${view.key}`, async ({ page }) => {
+  test(`selected tab uses the selection rule: ${view.key}`, async ({ page }) => {
     await open(page, view.key)
     const tab = tabOf(page, view.label)
     await expect(tab).toHaveAttribute('aria-pressed', 'true')
-    await expect.poll(() => tab.evaluate((e) => getComputedStyle(e).backgroundColor), `${view.label} has the leaf background`).toBe(LEAF)
-    await expect.poll(() => tab.evaluate((e) => getComputedStyle(e).boxShadow), `${view.label} has the 2px spine rule, inset at its foot`).toBe(SPINE_RULE)
-    await shot(page, `spine-rule-${view.key}`)
+    await expect.poll(() => tab.evaluate((e) => getComputedStyle(e).backgroundColor), `${view.label} has the sunken fill`).toBe(SUNKEN)
+    await expect.poll(() => tab.evaluate((e) => getComputedStyle(e).boxShadow), `${view.label} has the 1px edge, inset`).toBe(EDGE)
+    await shot(page, `selection-rule-${view.key}`)
   })
 }

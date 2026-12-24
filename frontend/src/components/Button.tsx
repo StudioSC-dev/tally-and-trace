@@ -1,5 +1,7 @@
 import { forwardRef } from 'react'
-import type { ButtonHTMLAttributes } from 'react'
+import type { AriaAttributes, ReactNode } from 'react'
+import { Button as AriaButton } from 'react-aria-components/Button'
+import type { ButtonProps as AriaButtonProps } from 'react-aria-components/Button'
 
 /** The four button variants in docs/design-system.md ("Button"). */
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
@@ -21,18 +23,36 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 export const buttonClass = (variant: ButtonVariant, className?: string): string =>
   `button ${VARIANT_CLASS[variant]}${className ? ` ${className}` : ''}`
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = Omit<AriaButtonProps, 'isDisabled' | 'isPending' | 'className' | 'children' | 'render' | 'slot'> & {
   variant: ButtonVariant
+  disabled?: boolean
+  className?: string
+  children?: ReactNode
+  title?: string
+  'aria-busy'?: AriaAttributes['aria-busy']
+  'aria-disabled'?: AriaAttributes['aria-disabled']
 }
 
 /**
- * Every action button: one of the four variants, with its hover and disabled states, `data-variant` for tests and
- * `type="button"` unless the caller asks for `submit`. Selection controls are not buttons in this sense: they use
- * `Segment`, `SegmentedControl` or `Tabs`.
+ * Every action button: React Aria's `Button` in one of the four variants, with its hover and disabled states,
+ * `data-variant` for tests and `type="button"` unless the caller asks for `submit`. Selection controls are not
+ * buttons in this sense: they use `Segment`, `SegmentedControl` or `Tabs`.
+ *
+ * React Aria drops `title`, `aria-busy` and `aria-disabled`, so they are put back on the element itself.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, type = 'button', className, ...rest },
+  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, ...rest },
   ref,
 ) {
-  return <button ref={ref} type={type} data-variant={variant} className={buttonClass(variant, className)} {...rest} />
+  return (
+    <AriaButton
+      ref={ref}
+      type={type}
+      isDisabled={disabled}
+      data-variant={variant}
+      className={buttonClass(variant, className)}
+      render={(props) => <button {...props} title={title} aria-busy={busy} aria-disabled={ariaDisabled} />}
+      {...rest}
+    />
+  )
 })

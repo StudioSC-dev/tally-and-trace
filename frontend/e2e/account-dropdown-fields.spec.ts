@@ -632,15 +632,30 @@ test.describe('Loan From before the date', () => {
     await expect(accountTrigger(form, 'from_account_id')).toContainText('Select account')
   }
 
-  test('with From and Date both empty the From message shows first', async ({ page }) => {
-    const { api, form } = await openLoanPayment(page)
-    await clearFrom(page, form)
-    await form.getByTestId('loan-payment-date').fill('')
-    await form.locator('button[type="submit"]').click()
-    await expect(form.getByTestId('field-error-from_account_id')).toHaveText('Choose an account')
-    await expect(accountTrigger(form, 'from_account_id')).toBeFocused()
-    expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(0)
-  })
+  for (const by of ['click', 'Enter', 'Space'] as const) {
+    test(`with From and Date both empty the From message shows first, by ${by}`, async ({ page }) => {
+      const { api, form } = await openLoanPayment(page)
+      await clearFrom(page, form)
+      await form.getByTestId('loan-payment-date').fill('')
+      // Every field that takes the focus, or that the browser's own check stops at, in order.
+      await form.evaluate((el) => {
+        const seen: string[] = []
+        const note = (event: Event) => seen.push(`${event.type}: ${(event.target as Element).closest('[data-field]')?.getAttribute('data-field') ?? (event.target as Element).getAttribute('data-testid') ?? ''}`)
+        Object.assign(window, { __seen: seen })
+        const save = el.querySelector<HTMLElement>('button[type="submit"]')
+        save?.focus()
+        el.addEventListener('focusin', note)
+        el.addEventListener('invalid', note, true)
+      })
+      const save = form.locator('button[type="submit"]')
+      if (by === 'click') await save.click()
+      else await page.keyboard.press(by)
+      await expect(form.getByTestId('field-error-from_account_id')).toHaveText('Choose an account')
+      await expect(accountTrigger(form, 'from_account_id')).toBeFocused()
+      expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen), 'nothing else takes the focus first').toEqual(['focusin: from_account_id'])
+      expect(api.count('POST', `/accounts/${housingLoan.id}/loan-payment`)).toBe(0)
+    })
+  }
 
   test('with a payer and an empty date the browser blocks the save and nothing is sent', async ({ page }) => {
     const { api, form } = await openLoanPayment(page)

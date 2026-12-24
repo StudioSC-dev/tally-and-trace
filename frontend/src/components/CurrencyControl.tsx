@@ -42,7 +42,8 @@ export function CurrencyControl({ currencies, value, onChange, segmentClassName 
         </select>
       )}
       <SegmentedControl
-        className={`${asSelect ? 'hidden sm:flex' : 'flex'} space-x-1 rounded bg-sunken p-1 self-start`}
+        strip
+        className={`${asSelect ? 'hidden sm:flex' : 'flex'} space-x-1 p-1 self-start`}
         aria-label="Currency"
         data-testid="currency-control"
         options={currencies.map((currency) => ({ value: currency, label: currency }))}
