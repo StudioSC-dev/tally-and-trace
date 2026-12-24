@@ -510,6 +510,46 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByTestId('share-lookup').dispatchEvent('click')
     await panel.getByTestId('share-submit').dispatchEvent('click')
   },
+  'transaction form': async (panel) => {
+    await panel.getByPlaceholder('Add notes about this transaction').fill('Pet food')
+    await chooseAccount(panel, 'account_id', 'BPI Payroll')
+    await panel.getByPlaceholder('0.00').first().fill('120')
+    await panel.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  },
+  'recurring entry form': async (panel) => {
+    await panel.locator('input[type="text"]').first().fill('Water delivery')
+    await chooseAccount(panel, 'account_id', 'BPI Payroll')
+    await panel.locator('input[type="number"]').first().fill('350')
+    await panel.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+  },
+  'account form': async (panel) => {
+    await panel.getByPlaceholder('Enter account name').fill('Maya savings')
+    await panel.locator('#account-form-type').selectOption('savings')
+    await panel.getByRole('button', { name: 'Create account', exact: true }).click()
+  },
+  'allocation form': async (panel) => {
+    await panel.locator('input[type="text"]').first().fill('Pet care')
+    await panel.getByRole('button', { name: 'Dining out', exact: true }).click()
+    await panel.locator('[data-field="target_amount"]').fill('3000')
+    await panel.getByRole('button', { name: 'Create budget envelope', exact: true }).click()
+  },
+  'tag form': async (panel) => {
+    await panel.locator('input[type="text"]').first().fill('Pet care')
+    await panel.getByRole('button', { name: 'Create', exact: true }).click()
+  },
+  'category form': async (panel) => {
+    await panel.locator('input[type="text"]').first().fill('Pet care')
+    await panel.locator('select').selectOption('income')
+    await panel.getByRole('button', { name: 'Create', exact: true }).click()
+  },
+  'wishlist item form': async (panel) => {
+    await panel.getByPlaceholder('What are you saving for?').fill('Standing desk')
+    await panel.locator('input[type="number"]').first().fill('12000')
+    await panel.getByRole('button', { name: 'Add', exact: true }).click()
+  },
+  'transaction actions': (panel) => panel.getByRole('button', { name: 'Mark as not posted', exact: true }).click(),
+  'account actions': (panel) => panel.locator('[role="switch"]').dispatchEvent('click'),
+  'allocation actions': (panel) => panel.getByRole('button', { name: 'Pause allocation', exact: true }).click(),
 }
 
 /** A control: its name, then its left, top, width and height on the screen. */
@@ -524,7 +564,8 @@ const boxesOf = (panel: Locator): Promise<Box[]> =>
     [root, ...root.querySelectorAll('h2, button, a, input, select, textarea')]
       .filter((el) => (el as HTMLElement).offsetParent !== null)
       .map((el): Box => {
-        const box = el.getBoundingClientRect()
+        // A switch is seen and pressed as the track around its checkbox.
+        const box = (el.matches('input[role="switch"]') ? el.closest('label') ?? el : el).getBoundingClientRect()
         const name = el === root ? 'the pop-up' : el.getAttribute('aria-label') ?? (el.matches('select, input, textarea') ? el.tagName : (el.textContent ?? '').trim())
         return [name, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)]
       }),

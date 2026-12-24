@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 import { Dialog as AriaDialog } from 'react-aria-components/Dialog'
 import { Modal, ModalOverlay } from 'react-aria-components/Modal'
@@ -17,6 +17,10 @@ type DialogProps = Named & {
   closesOutside?: boolean
   /** Work in progress: Escape and a press outside do nothing. */
   busy?: boolean
+  /** What a form holds. Once the person has changed any of it, Escape does nothing, so a stray press loses nothing. */
+  values?: unknown
+  /** Open but not shown yet: what is behind is switched off and Escape works, with nothing on the screen. */
+  unseen?: boolean
   /** The control that takes focus when it opens: the first enabled one when left out, `panel` for the panel itself. */
   initialFocus?: RefObject<HTMLElement | null> | 'panel'
   /** What takes focus when it closes. The element that had it when the dialog opened is used when this gives nothing. */
@@ -28,7 +32,7 @@ type DialogProps = Named & {
   question?: boolean
   /** The panel's widest, such as `max-w-md`. */
   width?: string
-  /** The panel's padding and the space between its parts. */
+  /** The panel's padding and the space between its parts. `dialog-pad` is `p-6` less the border, for the forms that need the room. */
   className?: string
   overlayTestId?: string
   'data-testid'?: string
@@ -39,6 +43,41 @@ type DialogProps = Named & {
 function takesFocus(target: HTMLElement | null | undefined): boolean {
   target?.focus()
   return target !== null && target !== undefined && document.activeElement === target
+}
+
+/** What a person does to a control. */
+const USES = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'input', 'change'] as const
+
+/**
+ * Whether the person has changed `values` since the form opened. A change counts when it comes of something they did in
+ * the panel, so what a form starts with and what loads later don't, nor does opening a list without choosing.
+ */
+function useChangedByHand(panel: RefObject<HTMLElement | null>, values: unknown): () => boolean {
+  const latest = useRef(values)
+  latest.current = values
+  const changed = useRef(false)
+  /** The values as the last thing they did found them, until it has been answered. */
+  const before = useRef<string | null>(null)
+  const settle = useCallback(() => {
+    if (before.current !== null && before.current !== JSON.stringify(latest.current)) changed.current = true
+    before.current = null
+    return changed.current
+  }, [])
+  const isForm = values !== undefined
+  useLayoutEffect(() => {
+    const shown = panel.current
+    if (!shown || !isForm) return
+    const onUse = () => {
+      settle()
+      before.current = JSON.stringify(latest.current)
+      setTimeout(settle)
+    }
+    for (const use of USES) shown.addEventListener(use, onUse, { capture: true })
+    return () => {
+      for (const use of USES) shown.removeEventListener(use, onUse, { capture: true })
+    }
+  }, [panel, isForm, settle])
+  return settle
 }
 
 /**
@@ -60,7 +99,7 @@ function OnLeave({ onLeave }: { onLeave: RefObject<(() => void) | null> }) {
  * (the library's skips the parts of a date field), and Escape while focus is on a toast or nowhere.
  */
 export function Dialog({
-  onClose, closesOutside = false, busy = false, initialFocus, returnFocus, role = 'dialog', question = false,
+  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false,
   width = 'max-w-md', className = 'space-y-4 p-5 sm:p-6', overlayTestId, 'aria-busy': ariaBusy, children, ...panelProps
 }: DialogProps) {
   const panel = useRef<HTMLElement>(null)
@@ -69,8 +108,12 @@ export function Dialog({
   const dismiss = () => {
     if (!busy) onClose()
   }
-  const dismissRef = useRef(dismiss)
-  dismissRef.current = dismiss
+  const changedByHand = useChangedByHand(panel, values)
+  const onEscape = () => {
+    if (!changedByHand()) dismiss()
+  }
+  const onEscapeRef = useRef(onEscape)
+  onEscapeRef.current = onEscape
   const returnTo = useRef(returnFocus)
   returnTo.current = returnFocus
   const onLeave = useRef<(() => void) | null>(null)
@@ -116,7 +159,7 @@ export function Dialog({
       if (event.key !== 'Escape' || !shown || topDialog()?.panel !== shown) return
       if (event.target instanceof Node && shown.contains(event.target)) return
       event.stopPropagation()
-      dismissRef.current()
+      onEscapeRef.current()
     }
     const root = document.documentElement
     root.addEventListener('keydown', onKey)
@@ -148,8 +191,8 @@ export function Dialog({
   return (
     <ModalOverlay
       isOpen
-      onOpenChange={dismiss}
-      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60`}
+      onOpenChange={onEscape}
+      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''}`}
       onClick={onOutside}
       data-testid={overlayTestId}
     >

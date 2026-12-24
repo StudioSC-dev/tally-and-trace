@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { accountPickerGroups, centavosToAmount, pageWindow, trySplitInstallment } from '@tally-trace/shared'
 import type {
   WishlistCheckStatus,
@@ -31,7 +31,7 @@ import { Icon } from './Icon'
 import { EmptyState } from './EmptyState'
 import { Pager } from './Pager'
 import { AccountSelect } from './AccountSelect'
-import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
+import { Dialog } from './Dialog'
 import { SectionIntro } from './SectionIntro'
 import { SegmentedControl } from './SegmentedControl'
 import { StatusText } from './StatusText'
@@ -211,8 +211,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     }
   }
   const isModalOpen = createOpen || editing !== null
-  // The form modal's overlay host (STU-818): the account list opens over the form, inside it.
-  const formOverlayHost = useOverlayHostSurface()
+  const formTitleId = useId()
   // Each time the form opens or closes starts a new session; a save that finishes after its session ended changes nothing.
   const sessionRef = useRef(0)
   useEffect(() => {
@@ -437,12 +436,9 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
 
       {/* Create/Edit modal */}
       {isModalOpen && (
-        <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60" onClick={closeModal}>
-          <div className="min-h-full flex items-center justify-center">
-            <div className="bg-surface p-6 w-full max-w-md border border-line" onClick={(e) => e.stopPropagation()}>
-              <OverlayHostContext.Provider value={formOverlayHost.value}>
+        <Dialog onClose={closeModal} closesOutside values={form} aria-labelledby={formTitleId} className="p-6">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
+                <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
                 <button onClick={closeModal} className="text-muted hover:text-body" aria-label="Close wishlist modal">
                   <Icon name="close" />
                 </button>
@@ -578,11 +574,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                   <Button variant="quiet" onClick={closeModal} className="flex-1 py-3 px-4 text-base">Cancel</Button>
                 </div>
               </form>
-              <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
-              </OverlayHostContext.Provider>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   )

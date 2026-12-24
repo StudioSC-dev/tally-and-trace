@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import {
   bankKindOf,
   DEFAULT_SETTLEMENT,
@@ -29,7 +29,7 @@ import type { BankKind, BillingKindChoice, DaySetting, FieldErrors, ScheduleCont
 import { accountPickerGroups, categoryPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from './PickerOptGroups'
 import { AccountSelect } from './AccountSelect'
-import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
+import { Dialog } from './Dialog'
 import { RecurringScheduleFields } from './RecurringScheduleFields'
 import { useCreateBudgetEntryMutation, useUpdateBudgetEntryMutation } from '../store/api'
 import type { Account, Allocation, BudgetEntry, Category, FullBudgetEntry, SharedFullBudgetEntry } from '../store/api'
@@ -183,8 +183,7 @@ export function RecurringEntryFormModal({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<RecurringFieldKey>>({})
   const fieldRefs = useRef<Partial<Record<RecurringFieldKey, HTMLElement | null>>>({})
   const formRef = useRef<HTMLFormElement>(null)
-  // The modal's overlay host (STU-818): an account list opens over the modal, inside it.
-  const overlayHost = useOverlayHostSurface()
+  const titleId = useId()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
   const bindField = (key: RecurringFieldKey) => (el: HTMLElement | null) => {
@@ -530,13 +529,10 @@ export function RecurringEntryFormModal({
       return a.account_type !== 'loan' || !source || a.currency === source.currency
     })
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/60 px-4 py-6">
-      <div className="min-h-full flex items-center justify-center">
-      <div className="bg-surface p-6 w-full max-w-2xl">
-        <OverlayHostContext.Provider value={overlayHost.value}>
+    <Dialog onClose={onClose} values={subscriptionForm} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-ink">
+            <h2 id={titleId} className="text-xl font-semibold text-ink">
               Add recurring entry
             </h2>
             <p className="text-sm text-muted">
@@ -964,10 +960,6 @@ export function RecurringEntryFormModal({
           </div>
           )}
         </form>
-        <div ref={overlayHost.hostRef} className="contents" data-overlay-host="" />
-        </OverlayHostContext.Provider>
-      </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

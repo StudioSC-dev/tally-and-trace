@@ -366,11 +366,12 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.
-- **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. The big forms and
-  the actions pop-ups still draw their own and move next (STU-989 PR C). Its rules:
+- **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. Every form,
+  question and actions pop-up uses it, and none has focus, Escape or backdrop code of its own. Its rules:
   - It has a role and a name. Focus goes in, stays in and returns to what opened it.
   - Escape acts on the top layer only, once. In a form, the first change the person makes stops Escape from
-    closing it. A question that is working ignores Escape and an outside press.
+    closing it until it is opened again. The form hands what it holds to `values`: starting values, loading data and
+    opening a list don't count. Close, Cancel and the outside rule still work. A question that is working ignores Escape and an outside press.
   - Whether an outside press closes it is set for each pop-up.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the tab bar, toasts above dialogs, a question above both. A toast stays readable and

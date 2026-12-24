@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { chooseAccount } from './support/accountSelect'
+import type { DescriptionSuggestion } from '@tally-trace/shared'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
@@ -437,19 +438,17 @@ async function goRound(page: Page, panel: Locator, key: 'Tab' | 'Shift+Tab'): Pr
   throw new Error(`${key} never came back round`)
 }
 
+const SRC = fileURLToPath(new URL('../src/', import.meta.url))
+/** Every source file under `src`, tests left out, by its path there. */
+const sourceFiles = (from = ''): string[] =>
+  fs.readdirSync(`${SRC}${from}`, { withFileTypes: true }).flatMap((entry) => {
+    const name = `${from}${entry.name}`
+    if (entry.isDirectory()) return sourceFiles(`${name}/`)
+    return /(?<!\.test)\.tsx?$/.test(name) ? [name] : []
+  })
+
 test('dialog: the list has every pop-up that uses the shared dialog', () => {
-  const using: string[] = []
-  const walk = (dir: string, from = ''): void => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const name = `${from}${entry.name}`
-      if (entry.isDirectory()) walk(`${dir}/${entry.name}`, `${name}/`)
-      else if (/(?<!\.test)\.tsx$/.test(name)) {
-        const uses = fs.readFileSync(`${dir}/${entry.name}`, 'utf8').match(/<Dialog\s/g) ?? []
-        using.push(...uses.map(() => name.replace('components/', '')))
-      }
-    }
-  }
-  walk(fileURLToPath(new URL('../src', import.meta.url)))
+  const using = sourceFiles().flatMap((name) => (fs.readFileSync(`${SRC}${name}`, 'utf8').match(/<Dialog\s/g) ?? []).map(() => name.replace('components/', '')))
   // The review's edit step, while it loads or has failed, has its own test below.
   expect(using.sort()).toEqual([...DIALOGS.map((d) => d.source), 'InstallmentReviewDialog.tsx'].sort())
 })
@@ -480,9 +479,179 @@ for (const d of DIALOGS) {
     await expect(panel, 'Escape closes it').toHaveCount(0)
     await expect(page.locator('.modal-backdrop'), 'and only it').toHaveCount(under - 1)
     await expect(returned(page, d), 'focus goes back').toBeFocused()
-    await pageIsFree(page)
+    // Opened from another pop-up, that one still keeps the page switched off.
+    if (under === 1) await pageIsFree(page)
   })
 }
+
+/** Presses Escape, which must change nothing. */
+async function escapeDoesNothing(page: Page, panel: Locator): Promise<void> {
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  await expect(panel, 'Escape leaves it open').toBeVisible()
+}
+
+for (const d of DIALOGS) {
+  const { form } = d
+  if (!form) continue
+  test(`dialog: ${d.name} keeps what was changed`, async ({ page }) => {
+    await d.ready(page)
+
+    await test.step('text typed', async () => {
+      const panel = await openCase(page, d)
+      await form.text(panel).pressSequentially('Pet')
+      await escapeDoesNothing(page, panel)
+      await expect(form.text(panel)).toHaveValue('Pet')
+      // With focus on nothing as well.
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+      await escapeDoesNothing(page, panel)
+      // Changing it back doesn't bring Escape back.
+      await form.text(panel).fill('')
+      await escapeDoesNothing(page, panel)
+      await panel.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(panel, 'Cancel closes it').toHaveCount(0)
+      await expect(returned(page, d), 'focus goes back').toBeFocused()
+    })
+
+    await test.step('a choice changed', async () => {
+      const panel = await openCase(page, d)
+      await form.choose(panel)
+      await escapeDoesNothing(page, panel)
+      await form.chosen(panel)
+      await pressOutside(page)
+      if (d.outside) await expect(panel, 'a press outside closes it').toHaveCount(0)
+      else {
+        await page.waitForTimeout(300)
+        await expect(panel, 'a press outside leaves it open').toBeVisible()
+        await panel.getByRole('button', { name: /^Close/ }).first().click()
+        await expect(panel, 'Close closes it').toHaveCount(0)
+      }
+      await expect(returned(page, d), 'focus goes back').toBeFocused()
+    })
+
+    await test.step('opened again', async () => {
+      const panel = await openCase(page, d)
+      await expect(form.text(panel), 'it starts afresh').toHaveValue('')
+      const { list } = form
+      if (list) {
+        // Opening a list without choosing changes nothing: one Escape for the list, one for the form.
+        const options = await openAccountList(panel, list)
+        await expect(options).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(options).toHaveCount(0)
+        await expect(panel, 'the list alone closes').toBeVisible()
+        await expect(accountTrigger(panel, list)).toBeFocused()
+      }
+      await page.keyboard.press('Escape')
+      await expect(panel, 'Escape closes it').toHaveCount(0)
+      await expect(returned(page, d), 'focus goes back').toBeFocused()
+      await pageIsFree(page)
+    })
+  })
+}
+
+test('dialog: a change made just before Escape is kept', async ({ page }) => {
+  const d = dialogCase('transaction form')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  const field = d.form?.text(panel)
+  if (!field) throw new Error('not a form')
+  // Both in one turn of the page, before any timer can run.
+  await field.evaluate((el: HTMLInputElement) => {
+    el.focus()
+    document.execCommand('insertText', false, 'x')
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  await page.waitForTimeout(300)
+  await expect(panel).toBeVisible()
+  await expect(field).toHaveValue('x')
+})
+
+test('dialog: data that loads into an open form does not stop Escape', async ({ page }) => {
+  const d = dialogCase('account form')
+  await d.ready(page)
+  let answer = (): void => undefined
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route((url) => url.pathname === '/api/v1/tags/', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.reload()
+  await d.opener(page).click()
+  const panel = panelOf(page, d)
+  await expect(panel.getByPlaceholder('Enter account name')).toBeVisible()
+  const tag = panel.getByRole('button', { name: 'Household', exact: true })
+  await expect(tag, 'the tags are still loading').toHaveCount(0)
+  await page.keyboard.press('Tab')
+  answer()
+  await expect(tag).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel, 'Escape closes it').toHaveCount(0)
+  await expect(d.opener(page)).toBeFocused()
+})
+
+test('dialog: Escape in a suggestions list closes the list alone', async ({ page }) => {
+  const d = dialogCase('transaction form')
+  await d.ready(page)
+  const ride = { description: 'Grab to Makati', transaction_type: 'debit', account_id: null, category_id: null, tag_ids: [], transfer_from_account_id: null, transfer_to_account_id: null } satisfies DescriptionSuggestion
+  await mockApi(page, [apiRoute('GET', '/transactions/description-suggestions', { items: [ride] })])
+  const panel = await openCase(page, d)
+  const field = panel.getByPlaceholder('Add notes about this transaction')
+  await field.pressSequentially('Gra')
+  const list = page.getByRole('listbox')
+  await expect(list).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await expect(field).toHaveValue('Gra')
+  await expect(field).toBeFocused()
+})
+
+for (const [actions, edit, title] of [
+  ['transaction actions', 'Edit transaction', 'Edit transaction'],
+  ['account actions', 'Edit account', 'Edit account'],
+  ['allocation actions', 'Edit allocation', 'Edit allocation'],
+] as const) {
+  test(`dialog: ${edit.toLowerCase()} opens over the page and gives focus back to the row`, async ({ page }) => {
+    const d = dialogCase(actions)
+    await d.ready(page)
+    for (const how of ['Escape', 'Cancel'] as const) {
+      const panel = await openCase(page, d)
+      await panel.getByRole('button', { name: edit, exact: true }).click()
+      const form = page.getByRole('dialog', { name: title, exact: true })
+      await expect(form).toBeVisible()
+      await expect(panel, 'the actions make way').toHaveCount(0)
+      await expect(form.getByRole('button', { name: /^Close/ }).first(), 'focus goes in').toBeFocused()
+      await page.waitForLoadState('networkidle')
+      // Its starting values are not a change.
+      if (how === 'Escape') await page.keyboard.press('Escape')
+      else await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(form).toHaveCount(0)
+      await expect(returned(page, d), `${how} gives focus back`).toBeFocused()
+      await pageIsFree(page)
+    }
+  })
+}
+
+// AC10. A source check: what the browser tests can't see is a second copy of the same work.
+test('migrated dialogs use the shared dialog', () => {
+  const read = (file: string): string => fs.readFileSync(`${SRC}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+  const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
+  // A question only names its role, and the page moves look for what is open.
+  // The account lists, category picker, suggestions, chart tooltip and tour keep their own, and dragging a goal is cancelled by Escape.
+  const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx'])
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts'])
+  expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
+  expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
+  expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
+  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx'].sort())
+  // The rules for pop-ups drawn inside their page are gone.
+  const css = fs.readFileSync(`${SRC}assets/index.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const overlayRules = [...css.matchAll(/([^{}]*bg-scrim[^{}]*)\{([^{}]*)\}/g)].map(([, , body]) => body)
+  expect(overlayRules.length, 'the dialog rules are found').toBeGreaterThan(0)
+  expect(overlayRules.filter((body) => /z-index|margin/.test(body)), 'rules that lift or pull back a pop-up').toEqual([])
+})
 
 test('dialog: Tab goes through the month, day and year of a date field', async ({ page }) => {
   const d = dialogCase('change date')
@@ -493,6 +662,33 @@ test('dialog: Tab goes through the month, day and year of a date field', async (
   await expect(date, 'on the day').toBeFocused()
   await page.keyboard.press('Tab')
   await expect(date, 'on the year').toBeFocused()
+})
+
+test('dialog: the closing day check shows nothing until it is slow', async ({ page }) => {
+  const d = dialogCase('closing day')
+  await d.ready(page)
+  // The check never answers.
+  await page.route((url) => /\/closing-day$/.test(url.pathname), () => undefined)
+  // Read in the page, well within the time a quick check is given.
+  const early = await d.opener(page).evaluate(async (button: HTMLElement, overlay) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    button.focus()
+    button.click()
+    await frame()
+    await frame()
+    const step = document.querySelector(overlay)
+    const seen = { shown: step && getComputedStyle(step).visibility, formOff: button.closest('[inert]') !== null }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await frame()
+    await frame()
+    return { ...seen, cancelled: document.querySelector(overlay) === null, focusBack: document.activeElement === button }
+  }, d.overlay)
+  expect(early).toEqual({ shown: 'hidden', formOff: true, cancelled: true, focusBack: true })
+
+  await d.opener(page).click()
+  const panel = panelOf(page, d)
+  await expect(panel, 'a slow check shows').toBeVisible()
+  await expect(panel).toBeFocused()
 })
 
 test('installment edit loading and error return to review', async ({ page }) => {
@@ -548,6 +744,7 @@ test('installment edit loading and error return to review', async ({ page }) => 
     await openEdit()
     refuse()
     await expect(failure, 'the failure is said').toBeVisible({ timeout: READY_MS })
+    await expect(failure).toHaveRole('alert')
     await expect.poll(() => focusIsIn(edit), 'focus is still in it').toBe(true)
     await holdsUntilEscape()
     await openEdit()
@@ -575,6 +772,32 @@ test('Share closes over account actions', async ({ page }) => {
     await expect(actions, 'the actions are still open').toBeVisible()
     await expect(d.opener(page)).toBeFocused()
   }
+  // The actions then close on their own Escape, and focus goes back to the account.
+  await page.keyboard.press('Escape')
+  await expect(actions).toHaveCount(0)
+  await expect(dialogCase('account actions').opener(page)).toBeFocused()
+  await pageIsFree(page)
+})
+
+test('installment edit form returns to review', async ({ page }) => {
+  const d = dialogCase('installment review')
+  await d.ready(page)
+  const review = await openCase(page, d)
+  const form = page.getByRole('dialog', { name: 'Add recurring entry' })
+  for (const how of ['Escape', 'Cancel'] as const) {
+    await review.getByTestId('installment-review-move-date').click()
+    await expect(form).toBeVisible()
+    await expect(review).toHaveCount(0)
+    await expect(form.getByRole('button', { name: /^Close/ }).first(), 'focus goes in').toBeFocused()
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    else await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect(review, `${how} goes back to the review`).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(review).toHaveCount(0)
+  await expect(d.opener(page), 'focus goes back to the row').toBeFocused()
+  await pageIsFree(page)
 })
 
 test('a question over a dialog closes on its own', async ({ page }) => {

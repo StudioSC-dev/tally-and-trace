@@ -59,14 +59,14 @@ import {
 import type { CardCredit, FieldErrors, KindGroup, KindGroupKey, RecurringAction, RecurringSectionView, RecurringSortKey, RecurringStatusFilter } from '@tally-trace/shared'
 import { accountPickerGroups, manilaToday, matchesRecurringSearch, parseAllocationsTab } from '@tally-trace/shared'
 import type { AllocationsTab, PickerGroup } from '@tally-trace/shared'
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { useConfirm } from '../hooks/useConfirm'
 import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
-import { OverlayHostContext, useOverlayHostSurface } from '../components/OverlayHost'
+import { Dialog } from '../components/Dialog'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -488,7 +488,8 @@ export function AllocationsPage() {
   // A refusal with no single field to fix, or a control the form does not wire.
   const [formError, setFormError] = useState('')
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
-  const formOverlayHost = useOverlayHostSurface()
+  const actionsTitleId = useId()
+  const formTitleId = useId()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
 
@@ -2500,18 +2501,10 @@ export function AllocationsPage() {
       )}
 
       {isActionModalOpen && actionAllocation && (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60"
-          onClick={closeActionModal}
-        >
-          <div className="min-h-full flex items-center justify-center">
-          <div
-            className="w-full max-w-2xl bg-surface p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
+        <Dialog onClose={closeActionModal} closesOutside aria-labelledby={actionsTitleId} width="max-w-2xl" className="dialog-pad">
             <div className="flex items-start justify-between gap-4">
                 <div>
-                <h2 className="text-xl font-semibold text-ink">{actionAllocation.name}</h2>
+                <h2 id={actionsTitleId} className="text-xl font-semibold text-ink">{actionAllocation.name}</h2>
                 <p className="text-sm text-muted">{actionAllocationTypeLabel}</p>
                 {!actionAllocationIsBudget && actionAllocationAccount && (
                   <p className="text-sm text-muted">{actionAllocationAccount.name}</p>
@@ -2670,20 +2663,21 @@ export function AllocationsPage() {
                 Delete allocation
                   </Button>
                 </div>
-              </div>
-          </div>
-      </div>
+        </Dialog>
       )}
 
       {/* Create/Edit Modal */}
       {isCreateModalOpen && (
-        <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
-          <div className="min-h-full flex items-center justify-center">
-          <div className="bg-surface p-6 w-full max-w-2xl">
-            <OverlayHostContext.Provider value={formOverlayHost.value}>
+        <Dialog
+          onClose={closeModal}
+          values={[allocationForm, selectedBudgetCategoryIds, selectedBudgetAccountIds, selectedSavingsAccountIds]}
+          aria-labelledby={formTitleId}
+          width="max-w-2xl"
+          className="dialog-pad"
+        >
             <div className="flex items-start justify-between mb-4">
               <div className="space-y-1">
-                <h2 className="text-xl font-semibold text-ink">
+                <h2 id={formTitleId} className="text-xl font-semibold text-ink">
                   {editingAllocation
                     ? 'Edit allocation'
                     : activeTab === 'budgets'
@@ -3181,12 +3175,7 @@ export function AllocationsPage() {
                 </Button>
               </div>
             </form>
-            {/* The account pickers' lists open here (STU-820), over the dialog rather than under it. */}
-            <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
-            </OverlayHostContext.Provider>
-          </div>
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {historyFor && (

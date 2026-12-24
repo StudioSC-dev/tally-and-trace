@@ -1,8 +1,10 @@
+import { useId } from 'react'
 import { formatCadenceLabel, formatEntryDate, isOwnerFull, RECORD_DATE_MIN, recordDateMax, transactionDescription, transactionStatus } from '@tally-trace/shared'
 import type { TransactionStatus } from '@tally-trace/shared'
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
 import { amountClass } from '../../utils/amount'
 import { Button } from '../Button'
+import { Dialog } from '../Dialog'
 import { Icon } from '../Icon'
 import { DESTINATION_UNAVAILABLE, STATUS_LABELS } from './useTransactionDialogs'
 import type { TransactionDialogs } from './useTransactionDialogs'
@@ -27,6 +29,7 @@ const externalLink = (value: string | null | undefined): string | null => {
  * destination is checked or when it can't be found. Renders nothing while no row is open.
  */
 export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialogs }) {
+  const titleId = useId()
   const {
     isReceiptLoading,
     receipt,
@@ -68,18 +71,10 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
   const { isActionModalOpen, actionTransaction } = dialogs
   if (!isActionModalOpen || !actionTransaction) return null
   return (
-    <div
-      className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60"
-      onClick={closeActionModal}
-    >
-      <div className="min-h-full flex items-center justify-center">
-      <div
-        className="w-full max-w-2xl bg-surface p-6"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <Dialog onClose={closeActionModal} closesOutside aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold text-ink">Transaction actions</h2>
+            <h2 id={titleId} className="text-xl font-semibold text-ink">Transaction actions</h2>
             <p className="text-sm text-muted">
               {transactionDescription(actionTransaction) || 'No description'}
             </p>
@@ -502,8 +497,6 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
             </div>
           )}
         </div>
-    </div>
-      </div>
-  </div>
+    </Dialog>
   )
 }

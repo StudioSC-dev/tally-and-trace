@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { CardCreditDetail, CardStatements, CloseDayReport, DescriptionSuggestion, FullBudgetEntry, StatementDatesReport } from '@tally-trace/shared'
+import type { Account, CardCreditDetail, CardStatements, CloseDayReport, DescriptionSuggestion, FullBudgetEntry, StatementDatesReport } from '@tally-trace/shared'
 import {
   REVIEW_PLAN_ID,
   household,
@@ -15,6 +15,7 @@ import {
 import type { HouseholdData } from './fixtures/household'
 import { apiRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
+import { accountTrigger, chooseAccount } from './accountSelect'
 import { expandDue } from './transactions'
 
 /** How long a page may take to first render. */
@@ -122,6 +123,7 @@ export const dialogRoutes = (data: HouseholdData = household): ApiRoute[] => [
   apiRoute<StatementDatesReport>('POST', `/cards/${CARD_ID}/statements/2026-02-20/dates`, datesReport),
   apiRoute<FullBudgetEntry>('GET', `/budget-entries/${REVIEW_PLAN_ID}`, reviewEntry),
   apiRoute<Record<string, never>>('DELETE', `/transactions/${RIDE_ID}`, {}),
+  apiRoute<Account>('POST', '/accounts/', CARD, 201),
   apiRoute<{ items: DescriptionSuggestion[] }>('GET', '/transactions/description-suggestions', { items: [] }),
   ...data.allocations
     .filter((a) => a.allocation_type === 'budget')
@@ -136,6 +138,18 @@ export async function openPage(page: Page, route: string, heading: string, data:
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   return api
+}
+
+/** What can be changed in a form. */
+interface FormCase {
+  /** A field to type in. */
+  text: (panel: Locator) => Locator
+  /** Changes a choice, with nothing typed, and leaves its list closed. */
+  choose: (panel: Locator) => Promise<void>
+  /** What shows that the choice was made. */
+  chosen: (panel: Locator) => Promise<void>
+  /** The field of an account list that can be opened without choosing. */
+  list?: string
 }
 
 /** One pop-up of the shared dialog. */
@@ -158,10 +172,32 @@ export interface DialogCase {
   starts: ((panel: Locator) => Locator) | 'panel'
   /** What has focus once it is closed, when that isn't the opener. */
   returns?: (page: Page) => Locator
+  /** Set for a form. */
+  form?: FormCase
 }
 
 const byId = (id: string): string => `[data-testid="${id}"]`
 const close = (panel: Locator): Locator => panel.getByRole('button', { name: /^Close/ }).first()
+
+/** A pop-up with no test id of its own, by the heading on it. */
+const titled = (title: string): string => `.modal-backdrop:has(h2:text-is("${title}"))`
+/** Where a form's account is chosen. */
+const accountChoice: Pick<FormCase, 'choose' | 'chosen' | 'list'> = {
+  choose: (panel) => chooseAccount(panel, 'account_id', 'BPI Payroll'),
+  chosen: (panel) => expect(accountTrigger(panel, 'account_id')).toContainText('BPI Payroll'),
+  list: 'account_id',
+}
+/** A form's select, changed to `value`. */
+const selectChoice = (select: (panel: Locator) => Locator, value: string): Pick<FormCase, 'choose' | 'chosen'> => ({
+  choose: async (panel) => void (await select(panel).selectOption(value)),
+  chosen: (panel) => expect(select(panel)).toHaveValue(value),
+})
+/** A form's button that is on once chosen. */
+const pressChoice = (button: (panel: Locator) => Locator): Pick<FormCase, 'choose' | 'chosen'> => ({
+  choose: (panel) => button(panel).click(),
+  chosen: (panel) => expect(button(panel)).toHaveAttribute('aria-pressed', 'true'),
+})
+const firstText = (panel: Locator): Locator => panel.locator('input[type="text"]').first()
 
 const transactionsPage = async (page: Page, data?: HouseholdData): Promise<ApiMock> => {
   const api = await openPage(page, '/transactions', 'Transactions', data)
@@ -316,6 +352,123 @@ export const DIALOGS: readonly DialogCase[] = [
     },
     opener: (page) => page.getByRole('button', { name: 'Share account' }),
     starts: 'panel',
+  },
+  {
+    name: 'transaction form',
+    source: 'transactions/TransactionFormModal.tsx',
+    role: 'dialog',
+    label: 'Add transaction',
+    overlay: titled('Add transaction'),
+    outside: false,
+    ready: (page) => openPage(page, '/transactions', 'Transactions'),
+    opener: (page) => page.getByRole('button', { name: 'Add transaction', exact: true }).first(),
+    starts: close,
+    form: { text: (panel) => panel.getByPlaceholder('Add notes about this transaction'), ...accountChoice },
+  },
+  {
+    name: 'recurring entry form',
+    source: 'RecurringEntryFormModal.tsx',
+    role: 'dialog',
+    label: 'Add recurring entry',
+    overlay: titled('Add recurring entry'),
+    outside: false,
+    ready: (page) => openPage(page, '/allocations', 'Allocations'),
+    opener: (page) => page.getByRole('button', { name: 'Add recurring entry', exact: true }),
+    starts: close,
+    form: { text: firstText, ...accountChoice },
+  },
+  {
+    name: 'account form',
+    source: 'pages/Accounts.tsx',
+    role: 'dialog',
+    label: 'Create account',
+    overlay: titled('Create account'),
+    outside: false,
+    ready: (page) => openPage(page, '/accounts', 'Accounts'),
+    opener: (page) => page.getByRole('button', { name: 'Add account', exact: true }),
+    starts: close,
+    form: { text: (panel) => panel.getByPlaceholder('Enter account name'), ...selectChoice((panel) => panel.getByLabel('Account type'), 'savings') },
+  },
+  {
+    name: 'allocation form',
+    source: 'pages/Allocations.tsx',
+    role: 'dialog',
+    label: 'Create budget envelope',
+    overlay: titled('Create budget envelope'),
+    outside: false,
+    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Allocations'),
+    opener: (page) => page.getByRole('button', { name: 'Add budget', exact: true }),
+    starts: close,
+    form: { text: firstText, ...pressChoice((panel) => panel.getByRole('button', { name: 'Dining out', exact: true })) },
+  },
+  {
+    name: 'tag form',
+    source: 'pages/Settings.tsx',
+    role: 'dialog',
+    label: 'Add tag',
+    overlay: titled('Add tag'),
+    outside: true,
+    ready: (page) => openPage(page, '/settings', 'Settings'),
+    opener: (page) => page.getByRole('button', { name: 'Add tag', exact: true }),
+    starts: firstText,
+    form: { text: firstText, ...pressChoice((panel) => panel.getByRole('button', { name: 'Temporary', exact: true })) },
+  },
+  {
+    name: 'category form',
+    source: 'pages/Settings.tsx',
+    role: 'dialog',
+    label: 'Add category',
+    overlay: titled('Add category'),
+    outside: true,
+    ready: (page) => openPage(page, '/settings', 'Settings'),
+    opener: (page) => page.getByRole('button', { name: 'Add category', exact: true }),
+    starts: firstText,
+    form: { text: firstText, ...selectChoice((panel) => panel.locator('select'), 'income') },
+  },
+  {
+    name: 'wishlist item form',
+    source: 'WishlistPanel.tsx',
+    role: 'dialog',
+    label: 'Add item',
+    overlay: titled('Add item'),
+    outside: true,
+    ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Allocations'),
+    opener: (page) => page.getByRole('button', { name: 'Add wishlist item', exact: true }),
+    starts: close,
+    form: { text: firstText, ...selectChoice((panel) => panel.getByLabel('Currency'), 'USD') },
+  },
+  {
+    name: 'transaction actions',
+    source: 'transactions/TransactionActionsModal.tsx',
+    role: 'dialog',
+    label: 'Transaction actions',
+    overlay: titled('Transaction actions'),
+    outside: true,
+    ready: (page) => openPage(page, '/transactions', 'Transactions'),
+    opener: (page) => page.locator(`article[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first(),
+    starts: close,
+  },
+  {
+    name: 'account actions',
+    source: 'pages/Accounts.tsx',
+    role: 'dialog',
+    label: 'BPI Payroll',
+    overlay: titled('BPI Payroll'),
+    outside: true,
+    ready: (page) => openPage(page, '/accounts', 'Accounts'),
+    opener: (page) => page.getByRole('button', { name: /BPI Payroll/ }).first(),
+    starts: close,
+  },
+  {
+    name: 'allocation actions',
+    source: 'pages/Allocations.tsx',
+    role: 'dialog',
+    label: 'Dining out',
+    overlay: titled('Dining out'),
+    outside: true,
+    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Allocations'),
+    opener: (page) => page.locator('article[data-allocation-id="66"]'),
+    starts: close,
   },
 ]
 
