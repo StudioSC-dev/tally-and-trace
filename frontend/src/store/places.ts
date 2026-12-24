@@ -56,6 +56,9 @@ export function lastChoices<T>(pathname: string): T {
  * still loading is waited for however long it takes (a cold server is slow); the reader acting or leaving ends it.
  */
 function scrollWhenRendered(top: number): () => void {
+  const root = document.documentElement
+  // Chrome holds the end of a short page in view as the page grows, which would look like the reader moving it.
+  root.style.overflowAnchor = 'none'
   // Where this left the page last, to notice anything else moving it.
   let left: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,9 +67,10 @@ function scrollWhenRendered(top: number): () => void {
     mutations.disconnect()
     clearTimeout(timer)
     for (const type of USER_INPUT) window.removeEventListener(type, stop, true)
+    root.style.overflowAnchor = ''
   }
   const apply = () => {
-    const limit = document.documentElement.scrollHeight - window.innerHeight
+    const limit = root.scrollHeight - window.innerHeight
     // Moved since, and not by the page getting shorter (a dragged scrollbar, say): leave it there.
     if (left !== undefined && left <= limit && Math.abs(window.scrollY - left) >= 1) return stop()
     window.scrollTo({ top, behavior: 'instant' })
