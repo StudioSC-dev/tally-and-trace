@@ -1631,6 +1631,7 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await expect(create).toHaveAttribute('aria-disabled', 'true')
     await expect(create).not.toHaveAttribute('disabled', /.*/)
     await expect(create).toBeFocused()
+    await expect(create).toHaveAccessibleName('Saving…')
     const box = await create.boundingBox()
     expect([box?.width, box?.height], 'the same width and height').toEqual([boxBefore?.width, boxBefore?.height])
     expect(await create.evaluate((element) => element.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation).length), 'no new animation').toBe(0)

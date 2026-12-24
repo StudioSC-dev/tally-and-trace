@@ -389,6 +389,8 @@ async function send(page: Page, action: SaveAction, button: Locator, first = tru
 
 async function expectWorking(button: Locator, action: SaveAction): Promise<void> {
   await expect(button).toHaveText(action.words ?? 'Saving…', { useInnerText: true })
+  // Its own words are kept unseen for their room, so they are no part of its name.
+  await expect(button).toHaveAccessibleName(action.words ?? 'Saving…')
   await expect(button).toHaveAttribute('aria-disabled', 'true')
   await expect(button).not.toHaveAttribute('disabled', /.*/)
 }

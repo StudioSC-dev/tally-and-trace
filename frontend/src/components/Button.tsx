@@ -61,7 +61,7 @@ function PendingLabel({ children }: { children: string }) {
  * wiping what it sets itself while pending.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, pending = false, pendingLabel = 'Saving…', children, ...rest },
+  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, 'aria-label': label, pending = false, pendingLabel = 'Saving…', children, ...rest },
   ref,
 ) {
   return (
@@ -71,13 +71,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       isDisabled={disabled}
       isPending={pending}
       data-variant={variant}
+      // While it works its name is the working words alone, not the label it had.
+      aria-label={pending ? undefined : label}
       className={buttonClass(variant, pending ? `relative${className ? ` ${className}` : ''}` : className)}
       render={(props) => <button {...props} title={title} aria-busy={busy ?? props['aria-busy']} aria-disabled={ariaDisabled ?? props['aria-disabled']} />}
       {...rest}
     >
       {pending ? (
         <>
-          <span className="invisible contents">{children}</span>
+          {/* A box of its own, so that unseen really is out of the name: text straight inside `contents` still counts to some tools. */}
+          <span className="invisible inline-flex items-center justify-center gap-[inherit]">{children}</span>
           <PendingLabel>{pendingLabel}</PendingLabel>
         </>
       ) : (
