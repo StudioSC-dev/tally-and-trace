@@ -254,7 +254,10 @@ const SURFACES: Surface[] = [
   {
     key: 'spending breakdown',
     page: false,
-    open: (p) => openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i),
+    open: async (p) => {
+      await openDialog(p, '/transactions', 'Transactions', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i)
+      await expect(p.getByText('Total of the categories shown')).toBeVisible()
+    },
     target: (p) => p.getByRole('button', { name: 'Spending breakdown' }).locator('svg'),
   },
   {
