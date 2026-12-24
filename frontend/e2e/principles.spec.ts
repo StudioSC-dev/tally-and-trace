@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, HouseholdShares, PaginatedResponse, ReceivedHouseholdShare, ReceivedShare, ScheduledList, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, householdRoutes, tripTag } from './support/fixtures/household'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
+import { withoutAnimationsCard } from './support/animationsSetting'
 import { SAVE_ACTIONS } from './support/saveActions'
 import type { Opened, SaveAction } from './support/saveActions'
 import { TARGETS } from './support/targets'
@@ -196,20 +197,31 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     await page.clock.runFor(200)
     await expect(page.getByText('Opening…'), 'one label, counted from the first pick').toHaveCount(1)
 
-    // It is gone before the new page slides in, and is never part of what slides.
+    // It is gone by the time the new page is first there. Tabs don't move (STU-1004), so nothing slides with it either.
     await page.evaluate(() => {
-      const seen = window as unknown as { slides: string[] }
-      seen.slides = []
+      const seen = window as unknown as { arrived: string[]; moves: number }
+      Object.assign(seen, { arrived: [], moves: 0 })
+      const watcher = new MutationObserver(() => {
+        if (document.querySelector('main h1')?.textContent !== 'Activity') return
+        seen.arrived.push(`label "${document.querySelector('.page-sign')?.textContent ?? ''}"`)
+        watcher.disconnect()
+      })
+      watcher.observe(document.body, { childList: true, subtree: true, characterData: true })
       const animate = Element.prototype.animate
       Element.prototype.animate = function (...args) {
-        seen.slides.push(`${this.querySelector('.page-sign') ? 'holds the sign' : 'no sign inside'}, label "${document.querySelector('.page-sign')?.textContent ?? ''}"`)
+        seen.moves += 1
         return animate.apply(this, args)
       }
     })
     second.release()
     await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     await expect(signRegion(page)).toHaveText('')
-    await expect.poll(() => page.evaluate(() => (window as unknown as { slides: string[] }).slides)).toEqual(['no sign inside, label ""'])
+    expect(
+      await page.evaluate(() => {
+        const { arrived, moves } = window as unknown as { arrived: string[]; moves: number }
+        return { arrived, moves }
+      }),
+    ).toEqual({ arrived: ['label ""'], moves: 0 })
   })
 })
 
@@ -793,6 +805,8 @@ test.describe('mouse sizes unchanged (AC9)', () => {
     test(`mouse sizes unchanged: ${target.name}`, async ({ page }) => {
       const found = await target.reach(page)
       await expect(found.first()).toBeVisible()
+      // The Animations setting came later (STU-1004), above what is measured on Settings.
+      if (new URL(page.url()).pathname === '/settings') await withoutAnimationsCard(page)
       // Text settles in the app's own face before anything is measured.
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const base = DESKTOP_BOXES[target.name]
