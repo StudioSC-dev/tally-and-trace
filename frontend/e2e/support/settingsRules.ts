@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import type { HouseholdShares } from '@tally-trace/shared'
 import { chooseAccount } from './accountSelect'
+import { avatarButton } from './avatarMenu'
 import { openPage } from './dialogs'
 import { household } from './fixtures/household'
 import { apiRoute, mockApi } from './mockApi'
@@ -89,7 +90,7 @@ export const SETTINGS_RULES: RuleCase = {
     question('remove a Household share', removeShare),
     { name: 'main account sheet', open, show: (page) => page.getByTestId('main-account').click(), panel, close: escape, touchOnly: true },
   ],
-  menus: [{ name: 'User menu', button: (page) => page.locator('nav.spine button[aria-haspopup]') }],
+  menus: [{ name: 'User menu', button: avatarButton }],
   actions: [
     ...saves,
     asked('delete a category', /\/categories\/\d+$/, deleteCategory),

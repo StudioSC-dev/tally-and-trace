@@ -109,7 +109,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'POST',
     path: /\/allocations\/$/,
     open: async (page) => {
-      await openPage(page, '/allocations?tab=budgets', 'Allocations')
+      await openPage(page, '/allocations?tab=budgets', 'Plans')
       const open = async () => {
         await named(page, 'Add budget').click()
         await named(dialog(page), 'Dining out').click()
@@ -130,7 +130,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/allocations\/66$/,
     open: async (page) => {
       // A budget needs a category before it can be saved.
-      await openPage(page, '/allocations?tab=budgets', 'Allocations', { ...household, allocations: household.allocations.map((a) => (a.id === 66 ? { ...a, configuration: { category_ids: [household.categories.find((c) => c.name === 'Dining out')!.id] } } : a)) })
+      await openPage(page, '/allocations?tab=budgets', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 66 ? { ...a, configuration: { category_ids: [household.categories.find((c) => c.name === 'Dining out')!.id] } } : a)) })
       const open = async () => {
         await page.locator('article[data-allocation-id="66"]').click()
         await named(dialog(page), 'Edit allocation').click()
@@ -145,7 +145,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'POST',
     path: /\/allocations\/$/,
     open: async (page) => {
-      await openPage(page, '/allocations?tab=savings', 'Allocations')
+      await openPage(page, '/allocations?tab=savings', 'Plans')
       const open = () => named(page, 'Add savings goal').click()
       await open()
       await chooseAccount(dialog(page), 'account_id', 'BPI Payroll')
@@ -163,7 +163,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'PUT',
     path: /\/allocations\/61$/,
     open: async (page) => {
-      await openPage(page, '/allocations?tab=savings', 'Allocations', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
+      await openPage(page, '/allocations?tab=savings', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
       const open = async () => {
         await page.locator('article[data-allocation-id="61"]').click()
         await named(dialog(page), 'Edit allocation').click()
@@ -178,7 +178,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'POST',
     path: /\/budget-entries\/$/,
     open: async (page) => {
-      await openPage(page, '/allocations', 'Allocations')
+      await openPage(page, '/allocations', 'Plans')
       const open = () => named(page, 'Add recurring entry').click()
       await open()
       await chooseAccount(dialog(page), 'account_id', 'BPI Payroll')
@@ -219,7 +219,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'POST',
     path: /\/wishlist\/$/,
     open: async (page) => {
-      await openPage(page, '/allocations?tab=wishlist', 'Allocations')
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
       const open = () => named(page, 'Add wishlist item').click()
       await open()
       await dialog(page).locator('input[type="number"], input[inputmode="decimal"]').first().fill('900')
@@ -232,7 +232,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     method: 'PUT',
     path: /\/wishlist\/\d+$/,
     open: async (page) => {
-      await openPage(page, '/allocations?tab=wishlist', 'Allocations')
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
       const open = () => page.getByRole('button', { name: /^Edit/ }).first().click()
       await open()
       const button = () => named(dialog(page), 'Update')
@@ -399,7 +399,7 @@ async function openHousehold(page: Page): Promise<void> {
 
 /** A cash bill's edit form. Returns what opens it again. */
 async function openEntryEdit(page: Page): Promise<() => Promise<void>> {
-  await openPage(page, '/allocations', 'Allocations')
+  await openPage(page, '/allocations', 'Plans')
   const bill = household.entries.find((e) => e.view === 'full' && e.name === 'Maynilad water')!
   await mockApi(page, [
     apiRoute('PUT', `/budget-entries/${bill.id}`, bill),

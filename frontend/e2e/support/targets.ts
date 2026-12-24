@@ -1,5 +1,6 @@
 // STU-1003: the controls of the ticket's "44 px on touch" list, each with how to reach it in its own dialog, menu or
 // page. `principles.spec.ts` measures them by touch (AC8) and by mouse (AC9).
+import { avatarButton } from './avatarMenu'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetPeriod } from '@tally-trace/shared'
 import { chooseAccount } from './accountSelect'
@@ -81,8 +82,8 @@ export const TARGETS: readonly Target[] = [
   {
     name: 'menu items',
     reach: async (page) => {
-      await openPage(page, '/', 'Dashboard')
-      await page.locator('nav.spine button[aria-haspopup]').click()
+      await openPage(page, '/', 'Home')
+      await avatarButton(page).click()
       return page.getByRole('menuitem')
     },
   },
@@ -109,14 +110,14 @@ export const TARGETS: readonly Target[] = [
   {
     name: 'delete recurring entry: card',
     reach: async (page) => {
-      await openPage(page, '/allocations', 'Allocations', recurring([deleteOnly()]))
+      await openPage(page, '/allocations', 'Plans', recurring([deleteOnly()]))
       return named(page, 'Delete recurring entry')
     },
   },
   {
     name: 'delete recurring entry: limited',
     reach: async (page) => {
-      await openPage(page, '/allocations', 'Allocations', recurring([{ ...limitedRecurring[0], permissions: { ...limitedRecurring[0].permissions, can_delete: true } }]))
+      await openPage(page, '/allocations', 'Plans', recurring([{ ...limitedRecurring[0], permissions: { ...limitedRecurring[0].permissions, can_delete: true } }]))
       const show = named(page, /details/i)
       if (await show.count()) await show.first().click()
       return named(page, 'Delete recurring entry')
@@ -157,7 +158,7 @@ export const TARGETS: readonly Target[] = [
     name: 'reload on a slow page',
     reach: async (page) => {
       await page.clock.install({ time: HOUSEHOLD_NOW })
-      await openPage(page, '/transactions', 'Transactions')
+      await openPage(page, '/transactions', 'Activity')
       // Away a month and back: the rows kept for it stay on screen, and their fresh read gets no reply.
       await page.getByRole('button', { name: 'View previous month' }).click()
       await page.clock.runFor(1_000)
@@ -180,7 +181,7 @@ export const TARGETS: readonly Target[] = [
     name: 'show and hide: archived entries',
     reach: async (page) => {
       const bill = household.entries.find((e) => e.view === 'full' && e.name === 'Maynilad water')!
-      await openPage(page, '/allocations', 'Allocations', recurring([{ ...bill, kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 0, is_active: false, archived: true, archive_state: 'archived' } as HouseholdData['entries'][number]]))
+      await openPage(page, '/allocations', 'Plans', recurring([{ ...bill, kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 0, is_active: false, archived: true, archive_state: 'archived' } as HouseholdData['entries'][number]]))
       return page.getByTestId(/-archived-toggle$/)
     },
   },
@@ -203,7 +204,7 @@ export const TARGETS: readonly Target[] = [
     name: 'show and hide: more payables',
     reach: async (page) => {
       const many = [0, 1, 2].flatMap(() => household.snapshot.payables)
-      await openPage(page, '/', 'Dashboard', { ...household, snapshot: { ...household.snapshot, payables: many } })
+      await openPage(page, '/', 'Home', { ...household, snapshot: { ...household.snapshot, payables: many } })
       return page.getByTestId('payables-more')
     },
   },
@@ -212,7 +213,7 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const data = withInstallmentReview(household)
       const review = [{ entry_id: 795, name: 'Laptop, 12 months', account_name: 'HSBC Red Mastercard', missed_count: 1, clean_review: null }]
-      await openPage(page, '/transactions', 'Transactions', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
+      await openPage(page, '/transactions', 'Activity', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
       await expandDue(page)
       return page.getByTestId('due-review-notice-toggle')
     },
@@ -245,7 +246,7 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const data = withOnboarding(household)
       await signedIn(page, data.user)
-      await openPage(page, '/', 'Dashboard', data)
+      await openPage(page, '/', 'Home', data)
       return named(page, 'Skip')
     },
   },
@@ -272,7 +273,7 @@ export const TARGETS: readonly Target[] = [
     name: 'link in a question',
     reach: async (page) => {
       const items = [{ id: 801, user_id: household.user.id, name: 'Work laptop', estimated_cost: 90000, currency: 'PHP', priority: 'medium', is_purchased: true, payment_plan: 'installment', installment_entry_id: 795, installment_months: 12, created_at: '2026-01-01T00:00:00Z' }]
-      await openPage(page, '/allocations?tab=wishlist', 'Allocations')
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
       await mockApi(page, [apiRoute('GET', '/wishlist/', items)])
       await page.reload()
       await named(page, /not purchased/i).first().click()
@@ -282,7 +283,7 @@ export const TARGETS: readonly Target[] = [
   {
     name: 'receipt download',
     reach: async (page) => {
-      await openPage(page, '/transactions', 'Transactions', {
+      await openPage(page, '/transactions', 'Activity', {
         ...household,
         transactions: household.transactions.map((t) => (t.id === RIDE_ID ? { ...t, receipt_url: `/api/v1/transactions/${RIDE_ID}/receipt` } : t)),
       })

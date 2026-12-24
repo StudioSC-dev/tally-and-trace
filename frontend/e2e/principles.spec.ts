@@ -52,7 +52,7 @@ async function onHome(page: Page): Promise<void> {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await signedInHousehold(page)
   await page.goto('/')
-  await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+  await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
   await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await page.clock.runFor(1000)
@@ -105,13 +105,16 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     await page.clock.runFor(150)
     await expect(signRegion(page).getByText('Opening…')).toBeVisible()
     await expect(signRegion(page)).toHaveText('Opening…')
-    await expect(heading(page, 'Dashboard'), 'the old page stays').toBeVisible()
+    await expect(heading(page, 'Home'), 'the old page stays').toBeVisible()
     expect(await layout(page), 'nothing on it moves or changes size').toEqual(before)
 
-    const bar = await page.locator('nav.spine').boundingBox()
+    // From 768px below the top bar; a phone has none (STU-990), so at the top of the screen.
+    const bar = await page.locator('nav.safe-area-top:visible').boundingBox({ timeout: 100 }).catch(() => null)
+    const edge = bar ? bar.y + bar.height : 0
+    expect(bar === null, 'a top bar only from 768px').toBe(page.viewportSize()!.width < 768)
     const label = await signRegion(page).locator('span').boundingBox()
-    expect(label!.y, 'below the top bar').toBeGreaterThanOrEqual(bar!.y + bar!.height)
-    expect(label!.y - (bar!.y + bar!.height)).toBeLessThan(24)
+    expect(label!.y, 'just below the top bar').toBeGreaterThanOrEqual(edge)
+    expect(label!.y - edge).toBeLessThan(24)
     expect(Math.abs(label!.x + label!.width / 2 - page.viewportSize()!.width / 2), 'centred').toBeLessThan(8)
     expect(await atLabel(page), 'a press goes through to the page').toEqual({ inSign: false, inDialog: false, inPage: true })
     const animated = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect).target?.closest('.page-sign')).length)
@@ -120,7 +123,7 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     await page.clock.runFor(700)
     await expect(loadingState(page), 'after a second, the loading state').toBeVisible()
     await expect(page.getByText('Opening…')).toHaveCount(0)
-    await expect(heading(page, 'Dashboard')).toBeHidden()
+    await expect(heading(page, 'Home')).toBeHidden()
     await page.clock.resume()
     file.release()
     await expect(heading(page, 'Accounts')).toBeVisible({ timeout: READY_MS })
@@ -159,7 +162,7 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     // After a failed file.
     const refused = await holdFile(page, 'Allocations')
     await pause(page)
-    await tab(page, 'Allocations').click()
+    await tab(page, 'Plans').click()
     await refused.asked
     await page.clock.runFor(400)
     await expect(signRegion(page)).toHaveText('Opening…')
@@ -168,8 +171,8 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     await expect(signRegion(page)).toHaveText('')
 
     // After Back.
-    await tab(page, 'Dashboard').click()
-    await expect(heading(page, 'Dashboard')).toBeVisible({ timeout: READY_MS })
+    await tab(page, 'Home').click()
+    await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
     const left = await holdFile(page, 'Accounts')
     await tab(page, 'Accounts').click()
     await left.asked
@@ -179,13 +182,13 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
     await expect(signRegion(page)).toHaveText('')
     await page.clock.runFor(2000)
     await expect(signRegion(page)).toHaveText('')
-    await expect(heading(page, 'Dashboard')).toBeVisible()
+    await expect(heading(page, 'Home')).toBeVisible()
 
     // Two picks leave one label and end on the second page.
     const second = await holdFile(page, 'Transactions')
     await tab(page, 'Accounts').click()
     await page.clock.runFor(200)
-    await tab(page, 'Transactions').click()
+    await tab(page, 'Activity').click()
     await second.asked
     await page.clock.runFor(200)
     await expect(page.getByText('Opening…'), 'one label, counted from the first pick').toHaveCount(1)
@@ -201,7 +204,7 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
       }
     })
     second.release()
-    await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+    await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
     await expect(signRegion(page)).toHaveText('')
     await expect.poll(() => page.evaluate(() => (window as unknown as { slides: string[] }).slides)).toEqual(['no sign inside, label ""'])
   })
@@ -212,7 +215,7 @@ async function onTransactions(page: Page, view: 'to_date' | 'scheduled') {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await signedInHousehold(page)
   await page.goto(view === 'scheduled' ? '/transactions?view=scheduled' : '/transactions')
-  await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+  await expect(heading(page, 'Activity')).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await page.clock.runFor(1000)
   const path = view === 'scheduled' ? '/api/v1/transactions/scheduled' : '/api/v1/transactions/'

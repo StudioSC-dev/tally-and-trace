@@ -21,7 +21,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'delete recurring entry: limited': [[121, 578, 138, 20]],
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
-  'menu items': [[0, 89, 206, 36], [0, 125, 206, 36]],
+  // The theme switch joined the avatar menu with the one bar (STU-990): a third item, the same size.
+  'menu items': [[0, 89, 206, 36], [0, 125, 206, 36], [0, 161, 206, 36]],
   'move the next date': [[212, 193, 148, 16]],
   'receipt download': [[138, 292, 111, 18]],
   'reload on a slow page': [[258, 348, 38, 16]],

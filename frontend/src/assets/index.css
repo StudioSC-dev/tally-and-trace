@@ -1143,9 +1143,15 @@ a:active > .nav-press {
   padding-top: calc(1rem + env(safe-area-inset-top, 0px));
 }
 
-/* The sign of a slow page change, just below the top bar. */
+/* The sign of a slow page change, just below the top bar: from 768px there is one, on a phone it is the top of the screen. */
 .page-sign {
-  top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  top: calc(0.5rem + env(safe-area-inset-top, 0px));
+}
+
+@media (width >= 768px) {
+  .page-sign {
+    top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  }
 }
 
 /* The same offset for an element the page scrolls to, so it stops below the bar and not behind it. */
