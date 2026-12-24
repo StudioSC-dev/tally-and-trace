@@ -48,8 +48,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** Whether it is on a strip's fill or a switch's knob, which may move. */
-  piece: 'fill' | 'knob' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob, the account box, the entry form or an icon that changes. */
+  piece: 'fill' | 'knob' | 'box' | 'form' | 'icon' | null
 }
 
 /** Records every animation and transition a page starts, from its first script. */
@@ -57,7 +57,14 @@ export async function recordMotion(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const seen: Motion[] = []
     ;(window as unknown as { motion: Motion[] }).motion = seen
-    const piece = (element: Element): Motion['piece'] => (element.matches('.selection-fill') ? 'fill' : element.matches('.switch *') ? 'knob' : null)
+    const parts: Record<NonNullable<Motion['piece']>, string> = {
+      fill: '.seg-pill',
+      knob: '.switch *',
+      box: '[data-page-box]',
+      form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
+      icon: 'span:has(> svg[data-icon])',
+    }
+    const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
     const lasts = (animation: Animation | undefined): number => {
       const timing = animation?.effect?.getTiming()
       return timing ? Number(timing.duration) + (timing.delay ?? 0) : 0
@@ -95,16 +102,19 @@ export async function recordMotion(page: Page): Promise<void> {
   })
 }
 
-/** `docs/design-system.md` "Motion": --dur-fast, --dur-base and the two page moves. */
+/** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
+const FILL = 320
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { box: [260], form: [400, 300], icon: [360] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */
 function approved({ what, ms, piece }: Motion): boolean {
   if (COLOUR.test(what) || what === 'animation:fadeIn') return ms <= DUR_BASE
-  if (piece) return ms <= DUR_BASE
-  if (what === 'animation:spin') return true
-  return what === 'move' && (ms === 200 || ms === 260)
+  if (piece === 'fill' && what === 'transition:translate') return ms === FILL
+  if (what === 'move') return piece !== null && MOVES[piece]?.includes(ms) === true
+  if (piece === 'fill' || piece === 'knob') return ms <= DUR_BASE
+  return what === 'animation:spin'
 }
 
 /** What has moved since the last call, of a page that `recordMotion` watches. */

@@ -211,6 +211,31 @@ test('the rule checks catch a bad page', async ({ page }) => {
 
   expect(await check({ fill: 'transparent' }), 'rule 6').toEqual(['form: nothing dims the page behind it'])
   expect(await check({ press: 'transition: transform 300ms' }), 'rule 7').toEqual(['save: transition:transform runs 300ms'])
+  // What is on the list moves, each part for its own time. Nothing else does.
+  const save = async (parts: Partial<Made>): Promise<string[]> => {
+    await page.unrouteAll()
+    return actionProblems(page, madeUpCase({ ...FINE, ...parts }), HOUSEHOLD_NOW)
+  }
+  const form = '<div class="modal-backdrop" data-moves><button aria-label="Close transaction modal"></button></div>'
+  for (const [html, ms, listed] of [
+    ['<i data-page-box data-moves></i>', 260, true],
+    ['<i data-page-box data-moves></i>', 520, false],
+    [form, 400, true],
+    [form, 300, true],
+    [form, 480, false],
+    ['<div class="modal-backdrop" data-moves></div>', 400, false],
+    ['<div data-form-picture><i data-moves></i></div>', 400, true],
+    ['<span data-moves><svg data-icon="show"></svg></span>', 360, true],
+    ['<i data-moves></i>', 200, false],
+    ['<i data-moves></i>', 260, false],
+  ] as const) {
+    const answer = `${FINE.answer}; document.body.insertAdjacentHTML('beforeend', '${html}'); document.querySelector('[data-moves]').animate({ opacity: [0, 1] }, ${ms})`
+    expect(await save({ answer }), `${html} for ${ms}ms`).toEqual(listed ? [] : [`save: move runs ${ms}ms`])
+  }
+  const slide = (what: string, ms: number): string => `${FINE.answer}; document.body.insertAdjacentHTML('beforeend', '<i class="${what}" style="transition: translate ${ms}ms"></i>'); const it = document.body.lastElementChild; it.offsetWidth; it.style.translate = '9px'`
+  expect(await save({ answer: slide('seg-pill', 320) }), 'the fill').toEqual([])
+  expect(await save({ answer: slide('seg-pill', 160) }), 'the fill as it was').toEqual(['save: transition:translate runs 160ms'])
+  expect(await save({ answer: slide('selection-fill', 320) }), 'no part of the app').toEqual(['save: transition:translate runs 320ms'])
   expect(await check({ item: 'height: 30px; width: 200px' }), 'rule 8, a menu item').toEqual(['tap target "Choice 0" is 200 by 30', 'tap target "Choice 1" is 200 by 30', 'tap target "Choice 2" is 200 by 30'])
   expect(await check({ main: 'height: 900px' }), 'rule 8, a form').toEqual(['form: its main button is off the screen with the last field at the top'])
   expect(await check({ choices: '6' }), 'rule 9').toEqual(['menu "Actions" has 6 choices and no reason'])
