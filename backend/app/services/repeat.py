@@ -47,23 +47,33 @@ ALREADY_LINKED_MESSAGE = "This transaction already belongs to a recurring entry"
 TRANSFER_MESSAGE = "A transfer can't be made to repeat; add a recurring transfer instead"
 
 
-def _face(txn_in: TransactionCreate, account: Optional[Account]) -> Tuple[float, object]:
-    """The entry's ``(amount, currency)``: the transaction's face, as
-    ``add_transaction`` labels it. A transfer is in its source's currency; a
-    debit or credit with a ``projected_amount`` is that figure in the face
-    currency (``projected_currency``, else the ``currency`` sent, else the
-    account's); without one, ``amount`` in the currency the row is stored in
-    (the account's when posted, else the one sent)."""
-    if account is None:
-        return txn_in.amount, txn_in.currency  # access is refused before this is read
+def _face(txn_in: TransactionCreate,
+          account: Optional[Account]) -> Tuple[float, object, bool]:
+    """The entry's ``(amount, currency, projected)``: the transaction's face, as
+    ``add_transaction`` labels it, and whether it came from ``projected_*``.
+
+    A transfer is ``amount`` in its source's currency. A debit or credit with a
+    ``projected_amount`` is that figure in the face currency
+    (``projected_currency``, else the ``currency`` sent, else the account's),
+    unless the row is posted and that currency is the account's own: its
+    ``projected_amount`` may predate a change of ``amount`` (STU-1002).
+    Otherwise it is ``amount`` in the currency the row is stored in (the
+    account's when posted, else the one sent)."""
+    projected = (txn_in.projected_amount is not None
+                 and txn_in.transaction_type != TransactionType.TRANSFER)
+    if account is None:  # access is refused; only a refusal's location reads ``projected``
+        return (txn_in.projected_amount if projected else txn_in.amount,
+                txn_in.currency, projected)
     if txn_in.transaction_type == TransactionType.TRANSFER:
-        return txn_in.amount, account.currency
+        return txn_in.amount, account.currency, False
     named = txn_in.currency if "currency" in txn_in.model_fields_set else None
-    if txn_in.projected_amount is not None:
-        return txn_in.projected_amount, txn_in.projected_currency or named or account.currency
+    if projected:
+        currency = txn_in.projected_currency or named or account.currency
+        if not (txn_in.is_posted and currency == account.currency):
+            return txn_in.projected_amount, currency, True
     if txn_in.is_posted:
-        return txn_in.amount, account.currency
-    return txn_in.amount, named or account.currency
+        return txn_in.amount, account.currency, False
+    return txn_in.amount, named or account.currency, False
 
 
 @dataclass(frozen=True)
@@ -88,7 +98,7 @@ class _EntrySource:
 def _source_from_create(txn_in: TransactionCreate,
                         account: Optional[Account]) -> _EntrySource:
     """The source of the entry a transaction being recorded starts."""
-    amount, currency = _face(txn_in, account)
+    amount, currency, projected = _face(txn_in, account)
     return _EntrySource(
         description=txn_in.description,
         transaction_type=txn_in.transaction_type,
@@ -100,8 +110,7 @@ def _source_from_create(txn_in: TransactionCreate,
         category_id=txn_in.category_id,
         allocation_id=txn_in.allocation_id,
         tag_ids=txn_in.tag_ids,
-        face_is_projected=(txn_in.projected_amount is not None
-                           and txn_in.transaction_type != TransactionType.TRANSFER),
+        face_is_projected=projected,
     )
 
 
