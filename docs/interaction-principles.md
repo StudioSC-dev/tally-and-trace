@@ -45,7 +45,7 @@ durations, sizes and components. The iPhone app follows the same ten.
 |---|---|---|
 | 6 | A dialog or sheet dims what is behind it. A menu, picker list or tooltip doesn't: it is quick, and what it belongs to must stay readable | Every pop-up built on `Dialog` or a sheet has the scrim |
 | 7 | Nothing moves that isn't in the approved list. Search, typing, filters, sorting, paging and opening the entry form are instant | A list of what may animate, and for how long. Anything else that moves fails |
-| 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too. Add is in the bar on every page, and a form's main button is within reach without scrolling back up | Each page on the shared list, and each dialog and menu it opens |
+| 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too, and a form's main button is within reach without scrolling back up. Add goes in the bar on every page with the new navigation | Each page on the shared list, and each dialog and menu it opens |
 | 9 | About three choices in a menu. Four or five are allowed. More than five needs a reason written here | Counts each menu's items against the list below |
 | 10 | Within 400 ms of an action, the result or a sign of work is on screen. A button that is saving says so and can't be pressed twice | Each action with its reply held back |
 
@@ -54,7 +54,8 @@ fewer items.
 
 ### More than five choices, and why
 
-None is accepted yet. The menus below are over five today, and each is due to be cut.
+None is accepted yet. Two sets are over five: a wishlist row, which is due to be cut, and the menu on a due row in
+the approved drawing, which waits for the owner's pick.
 
 ## Where the app stands (24 December 2026)
 
@@ -67,6 +68,6 @@ None is accepted yet. The menus below are over five today, and each is due to be
 | 5 | Loading outlines are still, and content replaces them at once | Forecast's line and rows opened in place, if approved |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and the entry form are instant. Panels never move on hover | Changing tab, the sliding choice and opening an account are used often and move: the owner picks each beside an instant version |
-| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch | Menu items (about 36 px), the Close button in several dialogs, and a few text buttons. On a phone Add is at the top of the page, and not on every page |
+| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch | Menu items (about 36 px), the Close button in several dialogs, and four kinds of text button: Delete recurring entry, a budget's Active or Paused, the links in a card's statement panel, and Reload on a slow page. On a phone Add is at the top of the page, and not on every page |
 | 9 | Row actions, the user menu and most strips have three or fewer | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
 | 10 | Transactions, payments, sign-in and filters answer at once | A page change can show nothing for 1 second. Search shows nothing for 450 ms. The account, recurring entry, budget, wishlist, tag and category forms give no sign while saving |
