@@ -107,6 +107,7 @@ copy, and a test fails when it differs.
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
 | Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
+| Money on spine | `#8CC6A0` / `#F0968C` | `on-spine-ok`, `on-spine-danger` (money in, and a figure below zero, on the spine) | the same in both themes; 5.2:1 / 4.6:1 on spine |
 | Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
@@ -129,6 +130,7 @@ copy, and a test fails when it differs.
 | accent | `#93CDA9` (on-accent `#111915`, 9.8:1) |
 | spine | `#1F3B2D` (on-spine `#E8EFE8`, 10.4:1; on-spine-muted `#A9C0B2`, 6.3:1) |
 | spine-mark | `#FFFFFF` |
+| on-spine-ok, on-spine-danger | `#8CC6A0`, `#F0968C` (6.2:1 / 5.5:1 on spine) |
 | add | `#93CDA9` (on-add `#111915`, 9.8:1) |
 | ok | `#8CC6A0` |
 | warn | `#E4B062` |
@@ -197,9 +199,10 @@ change those by hand.
   | `text-lg` | 18 / 26 | row amounts |
   | `text-xl` | 21 / 28 | panel titles |
   | `text-2xl` | 24 / 32 | page titles |
-  | `text-3xl` | 32 / 40 | the leading figure |
+  | `text-3xl` | 32 / 40 | a page's leading figure |
 
-  Line heights sit on a 4px grid, so ruled rows keep an even pitch.
+  Line heights sit on a 4px grid, so ruled rows keep an even pitch. Home's lead is larger (see "Home's lead"): current
+  liquidity 34px on a phone and 56px from 768px, net worth 24px and 30px.
 - **Weights:** 400 body, 500 labels, 600 titles and figures.
 
 ## Spacing
@@ -208,7 +211,7 @@ change those by hand.
 (Tailwind 1, 2, 3, 4, 6, 8, 12).
 
 - Rows are 56px (desktop) and 64px (phone) between rules.
-- Panel padding: 24.
+- Panel padding: 24. Home's lead pads 20 on a phone and 28 from 768px.
 - Sections are separated by 32 of space, never a line.
 
 ### Page
@@ -558,6 +561,34 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `AccountMultiSelect` | landed (STU-820) | the account filter: pick several accounts, with bank logos (see above) |
 | `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 
+## Home's lead
+
+One panel on the dark ground of the bars (`.spine`), so its ink, muted text and rules take the on-spine values in both
+themes. Money in and a figure below zero take `on-spine-ok` and `on-spine-danger`. It reads in this order:
+
+1. **Current liquidity**, the page's leading figure: all the money that can be used now.
+2. How it has moved.
+3. What it counts.
+4. **Net worth**, beside the first figure from 768px and under it, with a rule between, on a phone.
+5. How it has moved, with an arrow up or down.
+6. What is owed on cards and loans.
+7. What net worth doesn't cover.
+8. Under a rule, the period's In, Out and Net: one line from 768px, three rows on a phone.
+
+A figure is never cut or wrapped: one too long for its place gets smaller, and current liquidity stays the larger.
+
+**The words for a change since a date.** The change is in whole units, halves going up in size. The day is written only
+when it is a year ago; before that the compared day ends the first month on record.
+
+- "Up ₱84,507 (32%) since Mar 12, 2025", or "Down …"
+- "No change since Mar 12, 2025", when the change rounds to zero, with no arrow
+- The percentage is left out unless both ends are above zero, and reads "(under 1%)" below one percent.
+- "Can't compare with Oct 2025. An account was closed with a balance left." (or its currency was changed)
+- "Household-only accounts not included", under a figure that holds accounts its change doesn't
+
+A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
+there is nothing to say.
+
 ## Layout concept
 
 Left-aligned, with figures right-aligned on one column edge per list.
@@ -567,8 +598,9 @@ Home (desktop)
 ████████████████████████████████████████  ← spine band (the bar)
  Home                      [Tag] [W|M|Y]
 ┌──────────────────────────────────────┐
-│ Available cash          ₱296,850.40  │ leaf, panel shadow
-│ In  59,750.00   Out  45,921.20   Net │
+│ Current liquidity     Net worth      │ spine ground
+│ ₱315,000.40           ₱296,850.40    │
+│ Month to date    In    Out    Net    │
 ├──────────────────────────────────────┤ rule
 │ BPI Payroll              84,250.40   │ ruled rows, figures
 │ HSBC Red (owed)          18,742.30   │ on one right edge

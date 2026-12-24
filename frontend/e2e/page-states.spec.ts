@@ -5,7 +5,8 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
+import { avatarButton } from './support/avatarMenu'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
@@ -17,7 +18,46 @@ import { shot } from './support/shot'
 /** The lists Settings loads: its two states each. */
 const SETTINGS_LISTS = ['/categories/', '/tags/'] as const
 
+/** Everything Home's first view reads: held for its loading state, failed for its error state. */
+const HOME_READS = ['/dashboard/snapshot', '/dashboard/comparison', '/dashboard/quick-balances', '/transactions/summary/period', '/allocations/', '/forecast/timeline'] as const
+
+/** STU-994: Home, with its tag, currency and period pickers. */
+const HOME_RULES: RuleCase = {
+  name: 'home',
+  open: async (page) => {
+    await mockHousehold(page, withDollars(household))
+    await page.goto('/')
+    await page.getByTestId('leading-figure-amount').waitFor()
+    await page.getByTestId('quick-balance-tile').first().waitFor()
+  },
+  dialogs: [],
+  menus: [{ name: 'User menu', button: avatarButton }],
+  actions: [],
+}
+
 const CASES: PageCase[] = [
+  {
+    name: 'home',
+    open: async (page, state) => {
+      await mockHousehold(page, state === 'empty' ? noAccountsHousehold : household)
+      for (const path of HOME_READS) {
+        if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
+        // Never answered, so the page stays in its loading state.
+        if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
+      }
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
+    },
+    proof: {
+      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }) }),
+      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending') }),
+      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed') }),
+    },
+    figures: (page) => ({
+      leading: page.locator('[data-testid="leading-figure-amount"], [data-testid="leading-figure-pending"], [data-testid="leading-figure-failed"]'),
+      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *'),
+    }),
+  },
   {
     name: 'settings',
     open: async (page, state) => {
@@ -113,7 +153,7 @@ test('the checks catch a bad page', async ({ page }) => {
   expect(await check(madeUp({ ...GOOD, lead: unseen })), 'a figure that takes room but is not drawn').toEqual(['the page has 0 leading figures'])
 })
 
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES]
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES]
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -233,5 +273,10 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
+  expect(principles).toContain('Settings and Home.')
+  expect(design).toContain('## Home\'s lead')
+  expect(design).toContain('current\n  liquidity 34px on a phone and 56px from 768px, net worth 24px and 30px')
+  expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
+  expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)
 })
