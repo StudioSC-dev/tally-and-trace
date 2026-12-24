@@ -229,7 +229,7 @@ test('the documents hold the rules', () => {
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
   // What is left is named, not claimed done: these send with no working words yet.
-  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Switch to manual', 'Turn on autopay', 'Mark as not posted'])
+  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Switch to manual', 'Turn on autopay', 'Mark as not posted', 'Account active'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
   for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Manage recurring entries', 'Review or Mark paid them in Installments', 'Link'])
     expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
