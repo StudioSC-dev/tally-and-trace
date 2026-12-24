@@ -94,7 +94,7 @@ export function HouseholdShares() {
   }
 
   return (
-    <section id="household-sharing" className="bg-surface border border-line" data-testid="household-shares">
+    <section id="household-sharing" className="card" data-testid="household-shares">
       <div className="p-4 sm:p-6 border-b border-line">
         <h2 className="text-lg font-semibold text-ink">Household sharing</h2>
         <p className="text-sm text-muted">
@@ -116,7 +116,7 @@ export function HouseholdShares() {
         <div className="p-4 sm:p-6 space-y-6">
           <div>
             <h3 className="text-sm font-semibold text-body">People who can see your household</h3>
-            <ul className="mt-2 divide-y divide-line border border-line" data-testid="household-share-list">
+            <ul className="mt-2 divide-y divide-line rounded border border-line" data-testid="household-share-list">
               {data.shares.map((share) => (
                 <li
                   key={share.id}
@@ -174,7 +174,7 @@ export function HouseholdShares() {
               </p>
             )}
             {match && (
-              <div className="space-y-3 border border-line p-3" data-testid="household-share-match">
+              <div className="space-y-3 rounded border border-line p-3" data-testid="household-share-match">
                 <p className="text-sm text-ink">
                   Found{' '}
                   <span className="font-semibold" data-testid="household-share-match-name">

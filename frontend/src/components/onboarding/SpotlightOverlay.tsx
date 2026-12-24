@@ -12,7 +12,6 @@ interface SpotlightOverlayProps {
   rect: SpotlightRect | null
   children?: React.ReactNode
   padding?: number
-  borderRadius?: number
 }
 
 // The scrim token at 0.55: --ink flips light in dark mode, and the scrim is the same dark in both.
@@ -22,7 +21,6 @@ export function SpotlightOverlay({
   rect,
   children,
   padding = 8,
-  borderRadius = 8,
 }: SpotlightOverlayProps) {
   return (
     <div data-onboarding-overlay className="fixed inset-0 z-[9999] pointer-events-none overflow-hidden">
@@ -32,13 +30,12 @@ export function SpotlightOverlay({
         // No transition here — the position is re-measured every frame.
         <div
           data-onboarding-highlight
-          className="absolute border-2 border-ink"
+          className="absolute rounded border-2 border-ink"
           style={{
             top: rect.top - padding,
             left: rect.left - padding,
             width: rect.width + padding * 2,
             height: rect.height + padding * 2,
-            borderRadius: borderRadius,
             boxShadow: `0 0 0 9999px ${SCRIM}`,
           }}
         />

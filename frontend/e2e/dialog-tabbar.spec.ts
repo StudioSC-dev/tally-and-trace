@@ -337,7 +337,7 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
     const actions = actionsOf()
     for (const el of actions) {
       const r = el.getBoundingClientRect()
-      const inset = 2
+      const inset = 4
       const samples: Array<[string, number, number]> = [
         ['centre', r.left + r.width / 2, r.top + r.height / 2],
         ['top-left', r.left + inset, r.top + inset],
@@ -455,10 +455,10 @@ test.describe('dialogs and the phone tab bar', () => {
       expect(y, 'top edge inside the viewport').toBeGreaterThanOrEqual(0)
       expect(x + width, 'right edge inside the viewport').toBeLessThanOrEqual(1440)
       expect(y + height, 'bottom edge inside the viewport').toBeLessThanOrEqual(900)
-      // Centre and the four corners, inset 2px, must hit the button or something inside it.
+      // Centre and the four corners, inset 4px (inside the 12px curve), must hit the button or something inside it.
       const misses = await button.evaluate((el) => {
         const r = el.getBoundingClientRect()
-        const inset = 2
+        const inset = 4
         const samples: Array<[string, number, number]> = [
           ['centre', r.left + r.width / 2, r.top + r.height / 2],
           ['top-left', r.left + inset, r.top + inset],

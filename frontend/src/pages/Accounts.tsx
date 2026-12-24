@@ -52,7 +52,7 @@ import { readAccounts } from '../addresses/accounts'
 function NotCountedTag() {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-1 text-xs text-muted"
+      className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-muted"
       title="Spending wallet: shown, but not counted in available cash or projections"
     >
       Not counted
@@ -313,7 +313,7 @@ function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
   const headingId = `shared-limit-heading-${holder.id}`
   return (
     <div
-      className="space-y-3 rounded-md border border-line p-3 sm:p-4"
+      className="space-y-3 rounded border border-line p-3 sm:p-4"
       role="group"
       aria-labelledby={headingId}
       data-testid={`shared-limit-group-${holder.id}`}
@@ -1293,7 +1293,7 @@ export function AccountsPage() {
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="border border-line bg-surface/50 p-4">
+              <div className="rounded border border-line bg-surface/50 p-4">
                 <h3 className="text-sm font-semibold text-body">Balance</h3>
                 <p className={`mt-2 text-lg font-bold ${balanceClass(actionAccount.balance)}`}>
                   {formatBalance(actionAccount.balance, actionAccount.currency as CurrencyCode)}
@@ -1314,7 +1314,7 @@ export function AccountsPage() {
 
               {/* The state itself is the status row below; this box keeps a card's statement line. */}
               {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
-                <div className="border border-line bg-surface/50 p-4">
+                <div className="rounded border border-line bg-surface/50 p-4">
                   <h3 className="text-sm font-semibold text-body">Status</h3>
                   <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
                 </div>
@@ -1322,7 +1322,7 @@ export function AccountsPage() {
             </div>
 
             {actionAccount.my_role === 'tag_viewer' && (
-              <p className="mt-6 border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
+              <p className="mt-6 rounded border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
                 {actionAccount.owner_name ?? 'Its owner'} shares this account through their Household. You can see its
                 balance and the Household-tagged records on it, read-only.
               </p>
@@ -1614,7 +1614,7 @@ export function AccountsPage() {
               </div>
               
               {formData.account_type === 'credit' && (
-                <div className="space-y-3 p-4 border border-line">
+                <div className="space-y-3 p-4 rounded border border-line">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-medium text-ink">Credit card settings</h3>
                     <button
@@ -1800,7 +1800,7 @@ export function AccountsPage() {
               )}
 
               {formData.account_type === 'loan' && (
-                <fieldset className="space-y-4 p-4 border border-line">
+                <fieldset className="space-y-4 p-4 rounded border border-line">
                   <legend className="px-1 text-sm font-medium text-ink">Loan terms</legend>
 
                   <div>

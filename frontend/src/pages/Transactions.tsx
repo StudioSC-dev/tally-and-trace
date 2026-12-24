@@ -433,8 +433,9 @@ export function TransactionsPage() {
 
   const periodSwitch = (
     <SegmentedControl
-      // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
-      className={`flex shrink-0 bg-sunken sm:p-1 ${periodSwitchInTopRow ? 'mr-auto' : ''}`}
+      // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end. On a phone
+      // the square segments fill the track, so it clips them at its corners, but never a focus ring.
+      className={`flex shrink-0 rounded bg-sunken max-sm:overflow-clip max-sm:has-focus-visible:overflow-visible sm:p-1 ${periodSwitchInTopRow ? 'mr-auto' : ''}`}
       aria-label="Period"
       data-testid="transactions-period"
       options={[
@@ -1184,7 +1185,7 @@ export function TransactionsPage() {
 
   const emptyState = (
     <div className="card p-6 text-center space-y-4">
-      <div className="w-16 h-16 mx-auto rounded-full bg-sunken flex items-center justify-center text-muted">
+      <div className="w-16 h-16 mx-auto rounded bg-sunken flex items-center justify-center text-muted">
         <Icon name="receipt" />
       </div>
       <div>

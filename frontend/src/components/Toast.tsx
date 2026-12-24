@@ -137,6 +137,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (!stackEl) return
     const root = document.documentElement
     const measure = () => {
+      // A stack scrolls only when it is taller than its box, because a scroller cuts off its toasts' shadow.
+      stackEl.style.overflowY = stackEl.scrollHeight > stackEl.clientHeight + 1 ? 'auto' : ''
       const top = stackEl.getBoundingClientRect().top
       root.style.setProperty('--toast-room', `${Math.max(0, Math.ceil(root.clientHeight - top)) + TOAST_ROOM_GAP_PX}px`)
     }
@@ -357,7 +359,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           ref={setStackEl}
           data-testid="toast-stack"
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 overflow-y-auto sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
         >
           {hiddenCount > 0 && (
             <Button
@@ -376,7 +378,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 key={item.key}
                 role="alert"
                 data-testid="toast"
-                className="flex items-start gap-3 border border-line bg-surface p-4"
+                className="flex items-start gap-3 rounded border border-line bg-surface p-4 shadow-overlay"
               >
                 <p className="flex-1 text-sm text-body" data-testid="toast-message">
                   {item.message}
@@ -392,7 +394,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 data-testid="save-toast"
                 data-state={STATE_OF[item.variant]}
                 data-client-id={item.clientId}
-                className={`flex flex-col gap-2 border bg-surface p-3 ${VARIANT_CLASSES[item.variant]}`}
+                className={`flex flex-col gap-2 rounded border bg-surface p-3 shadow-overlay ${VARIANT_CLASSES[item.variant]}`}
               >
                 <div className="flex items-start gap-2">
                   {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}

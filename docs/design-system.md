@@ -1,14 +1,32 @@
 # Tally & Trace design system: "Columnar pad"
 
 This is the adopted design system for the Tally & Trace web app. Every screen and
-component follows it. The theme layer that carries it lives in
-`frontend/src/assets/index.css` (token values) and `frontend/tailwind.config.js`
-(utility names); `frontend/e2e/design-tokens.spec.ts` checks the two against this file.
+component follows it. Its colours, radius, spacing and shadows come from one file (see
+"The one file"); its type, motion and page width live in `frontend/src/assets/index.css`.
+`frontend/e2e/design-tokens.spec.ts` checks the running app against this document.
 
-**Feels like:** the accountant's green ledger pad. Flat and ruled, with a bottle-green
-spine across the top and a red pencil that comes out only when something is in the red.
+**Feels like:** the accountant's green ledger pad. Ruled panels lifted a little off the page,
+with a bottle-green spine across the top and a red pencil that comes out only when something
+is in the red.
 
-**Boldness spent on:** the spine band (the top bar). Everything else is flat tone and rules.
+**Boldness spent on:** the spine band (the top bar). Everything else is quiet tone and rules.
+
+## The one file
+
+`packages/shared/src/tokens/tokens.ts` holds every colour (light and dark), the radius, the
+spacing steps and the shadows, once. To change one:
+
+1. Edit `tokens.ts`.
+2. Run `pnpm --filter @tally-trace/shared tokens` (Node 22.18 or newer).
+3. Commit the file and what the script wrote:
+   - `frontend/src/assets/tokens.css`, the web's variables and their utilities' names, which
+     `index.css` imports.
+   - `packages/shared/ios/Colors.xcassets`, the iPhone's colours as an Xcode asset catalog.
+
+Never edit those two outputs, and never define one of these tokens anywhere else: tests fail
+on both. `frontend/index.html` (light `paper`, dark `spine`) and
+`frontend/public/manifest.webmanifest` (light `paper`) cannot read a variable, so they hold a
+copy, and a test fails when it differs.
 
 ## Brief
 
@@ -24,7 +42,7 @@ spine across the top and a red pencil that comes out only when something is in t
   - Tabular figures everywhere, and a peso sign (₱) from the same face as the digits.
   - Open-licence, self-hosted fonts.
   - Light and dark themes.
-  - The seven house bans.
+  - The house bans.
   - Free tier, and no new runtime services.
 
 ## Shared rules
@@ -32,10 +50,9 @@ spine across the top and a red pencil that comes out only when something is in t
 1. **Tokens only.**
    - Components use the semantic names (`paper`, `surface`, `sunken`, `line`,
      `line-strong`, `ink`, `body`, `muted`, `accent`, `on-accent`, `spine`, `on-spine`,
-     `on-spine-muted`, `ok`, `warn`, `info`, `danger`, `scrim`) and the shape, motion
-     and type tokens below. No raw hex, no palette steps (`slate-900`).
-   - Colour tokens are RGB channels so Tailwind can add alpha:
-     `rgb(var(--x) / <alpha-value>)`.
+     `on-spine-muted`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
+     shape, motion and type tokens below. No raw hex, no palette steps (`slate-900`).
+   - Colour tokens are RGB channels, so a utility can add an opacity (`bg-scrim/60`).
    - Themes swap values under `data-theme` on `<html>`. There are no `dark:` variants.
 2. **Amounts.**
    - Money out is `ink`, and money in is `ok` with a sign.
@@ -45,7 +62,7 @@ spine across the top and a red pencil that comes out only when something is in t
    the primary button's fill.
 4. **Labels are sentence case** in the text face, 13px medium, `muted`. There are no
    tracked capitals, no mono labels, no "A • B • C" meta strings, and no "→" on links.
-5. **Radius and elevation encode level.** One value on everything is banned (ban 4).
+5. **One radius.** Every box with corners has the same 12px (see Radius).
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
 7. **Motion answers an action.** Going to another page is one, and has two moves: tabs
    slide the way you went, and an account opens out of its row. A page load has no
@@ -58,6 +75,12 @@ spine across the top and a red pencil that comes out only when something is in t
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
+11. **Glow only on the primary action.** It is reserved for the Add button of the new
+    navigation (plan 3.2). Nothing else glows, and nothing does yet.
+12. **The key number leads.** Each page has one figure that answers its question, and it is
+    the largest and first thing on the page.
+13. **Every page handles empty, loading and error,** each with its own designed state, never a
+    blank area.
 
 ## Palette
 
@@ -66,43 +89,81 @@ spine across the top and a red pencil that comes out only when something is in t
 | Name | Hex | Role (token) | Notes |
 |---|---|---|---|
 | Pad | `#E4EAE2` | `paper` (page) | pale ledger green-grey |
-| Leaf | `#F2F5F0` | `surface` (panels, list sheets) | lighter than the page |
-| Gutter | `#D6DED3` | `sunken` (wells, tracks, chips) | |
+| Leaf | `#FAFCF9` | `surface` (panels, list sheets) | lighter than the page |
+| Gutter | `#D9E1D6` | `sunken` (wells, tracks, chips) | darker than the page |
 | Rule | `#BCC9B8` | `line` (row rules) | |
-| Rule strong | `#748870` | `line-strong` (control borders, field underline) | 3.5:1 on leaf |
-| Ledger ink | `#16241C` | `ink` (headings, figures) | 14.7:1 on leaf |
-| Body | `#2D3B33` | `body` | 10.7:1 |
-| Graphite | `#4A5950` | `muted`, `info` | 5.4:1 on gutter |
-| Spine | `#22483A` | `accent`, `spine` (primary button, selection rule, top band) | leaf text on spine 9.3:1 |
-| Leaf | `#F2F5F0` | `on-accent` (text on the primary button) | 9.3:1 on spine |
-| On spine | `#E4EAE2` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.4:1 / 6.0:1 |
-| Ledger green | `#2A6440` | `ok` | 5.1:1 on gutter |
-| Amber pencil | `#875000` | `warn` | 4.8:1 on gutter |
-| Red pencil | `#AE2A20` | `danger` (in the red only) | 6.1:1 on leaf |
-| Scrim | `#0C130F` | `scrim` (dialog backdrop, at 60%: `bg-scrim/60`; the dialog shadow colour) | the same in both themes |
+| Rule strong | `#748870` | `line-strong` (control borders, field underline) | 3.7:1 on leaf |
+| Ledger ink | `#16241C` | `ink` (headings, figures) | 15.6:1 on leaf |
+| Body | `#2D3B33` | `body` | 8.7:1 on gutter |
+| Graphite | `#4A5950` | `muted`, `info` | 5.5:1 on gutter |
+| Spine | `#22483A` | `accent`, `spine` (primary button, selection rule, top band) | |
+| On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
+| On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
+| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
+| Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
+| Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
+| Red pencil | `#AE2A20` | `danger` (in the red only) | 4.9:1 on gutter |
+| Scrim | `#0C130F` | `scrim` (dialog backdrop, at 60%: `bg-scrim/60`) | the same in both themes |
 
 ### Dark
 
 | Role | Hex |
 |---|---|
 | paper | `#111915` |
-| surface | `#17211B` |
-| sunken | `#0C130F` |
-| line | `#29382F` |
+| surface | `#1A261F` |
+| sunken | `#24332A` (lighter than the panel) |
+| line | `#2E4036` |
 | line-strong | `#5C7563` |
 | ink | `#E5EEE7` |
 | body | `#C4D1C7` |
-| muted, info | `#93A598` |
+| muted, info | `#9BAEA0` |
 | accent | `#93CDA9` (on-accent `#111915`, 9.8:1) |
-| spine | `#1C3428` (on-spine `#E5EEE7`, 11.3:1; on-spine-muted `#A5BCAE`, 6.6:1) |
+| spine | `#1F3B2D` (on-spine `#E8EFE8`, 10.4:1; on-spine-muted `#A9C0B2`, 6.3:1) |
+| add | `#93CDA9` (on-add `#111915`, 9.8:1) |
 | ok | `#8CC6A0` |
 | warn | `#E4B062` |
 | danger | `#F0968C` |
 | scrim | `#0C130F` |
 
-Every text pairing is 6.3:1 or more. `on-accent` and `on-spine-muted` are not in the
-original dark proposal; they are derived (the dark paper, and a muted step of on-spine)
-and their contrast is given above.
+Every text colour is at least 4.5:1 on `paper`, `surface` and `sunken` in both themes, and so
+is `ink` on each tag swatch.
+
+`sunken` marks a pressed item and a row that is not posted. It is darker than the panel in
+light and lighter than it in dark.
+
+### iPhone
+
+The iPhone app has the same tokens, except where its approved screens differ:
+
+| Token | Light | Dark |
+|---|---|---|
+| `paper` | `#E9EEE7` | `#0A100D` |
+| `surface` | `#FBFDFA` | `#1A241E` |
+| `ink` | as the web | `#EEF4EF` |
+| `muted` | `#55655B` | `#A0B1A5` |
+| `on-accent` | as the web | `#0F1A14` |
+
+### Library names
+
+shadcn's parts use `muted` and `accent` for backgrounds. Here they are a text colour and the
+action colour, and they keep that meaning. When a part is brought in, its names become ours:
+
+| Library | Ours |
+|---|---|
+| `background` | `paper` |
+| `foreground`, `card-foreground`, `popover-foreground`, `secondary-foreground`, `accent-foreground` | `ink` |
+| `card`, `popover` | `surface` |
+| `primary`, `ring` | `accent` |
+| `primary-foreground` | `on-accent` |
+| `secondary`, `muted`, `accent` | `sunken` |
+| `muted-foreground` | `muted` |
+| `destructive` | `danger` |
+| `border` | `line` |
+| `input` | `line-strong` |
+
+A test rejects a class or a variable that uses a name only the library has (`bg-primary`,
+`--card-foreground`). It cannot tell a library's `bg-muted` or `bg-accent` from ours, so
+change those by hand.
 
 ## Type
 
@@ -159,23 +220,29 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
 
 ## Radius
 
-| Token | Value | Utility | Used on |
-|---|---|---|---|
-| (none) | 0 | `rounded-none` | rows, the selection rule |
-| `--radius-sm` | 4px | `rounded-sm` | buttons, chips |
-| `--radius-md` | 6px | `rounded-md` | panels (`.card`, `.stat-card`), list sheets |
-| `--radius-lg` | 12px | `rounded-lg` | dialogs, and the account dropdown's open list (it is an overlay at dialog level) |
+One radius: `--radius`, 12px, the utility `rounded`. Every box with corners has it: buttons,
+chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
-Fields have no box. They are written on a ruled line (an underline in `line-strong`).
+- **Fully round** (`rounded-full`) is only for what is a circle or a bar by nature: dots,
+  avatars, spinners, switches, radio buttons and progress bars.
+- **Square:** rows inside a sheet, the selection rule, and fields. A field has no box. It is
+  written on a ruled line (an underline in `line-strong`).
+- **A sheet's first and last row** follow its corners. A box nested in a border may take the
+  border's width off the radius (11px inside a 1px border).
+- **Exceptions:** the bank and cash tiles keep their own 4px (`--tile-radius`), and the card
+  logos their own shapes. The phone's account picker rounds its top corners only.
 
 ## Elevation
 
-- None on the page: panels separate by tone (leaf on pad) and one rule.
-- Dialogs only: `--elev-dialog: 0 20px 40px -18px rgb(12 19 15 / .45)` (utility
-  `shadow-dialog`) with `radius-lg`. The shadow is the scrim colour.
-- The account dropdown's open list (the desktop popup and the phone sheet) is an overlay
-  at dialog level, so it takes the same `shadow-dialog` and `radius-lg` (the sheet rounds
-  its top corners only).
+| Token | Light | Dark | Used on |
+|---|---|---|---|
+| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
+| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+
+A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
+dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
+empty outlines are flat too. Nothing else has a shadow. Selection underlines, focus rings and
+state rings are also drawn with `box-shadow`, and are not elevation.
 
 ## Icons
 
@@ -263,11 +330,11 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
   - The user menu, a leaf inside the band, gets document values back.
   - The active page is an on-spine underline.
 - **Button, four variants:**
-  - **primary:** spine fill (`accent`), leaf text (`on-accent`), `radius-sm`, 600.
+  - **primary:** spine fill (`accent`), `on-accent` text, 600.
   - **secondary:** transparent background, `line-strong` outline, ink text.
   - **quiet:** text only.
   - **danger:** red-pencil outline.
-  - Height 44px on coarse pointers.
+  - The one radius. Height 44px on coarse pointers.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule (tabs and segments):** selected is a leaf background, ink 600, and a
   2px spine rule underneath. Never a fill.
@@ -283,14 +350,14 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
     the Add Account Active switch (`role="switch"`, selected when on).
   - The rule is keyed on the class, never on an ARIA attribute selector.
 - **Ledger and Row:**
-  - The sheet is leaf, `radius-md`, one `line` border, no shadow.
+  - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
   - Amounts are right-aligned on one column edge.
 - **`ListSheet` and `Row` (`frontend/src/components/`):**
-  - `ListSheet` is the sheet: leaf (`surface`), `radius-md`, one `line` border, no
-    shadow. It clips nothing; its first row rounds its top corners and its last row
-    its bottom corners to the sheet's inner radius (`radius-md` less the 1px border,
-    5px), so a row's hover or state background stays inside the sheet's corners.
+  - `ListSheet` is the sheet: leaf (`surface`), the radius, one `line` border and the
+    panel shadow. It clips nothing; its first row rounds its top corners and its last row
+    its bottom corners to the sheet's inner radius (12px less the 1px border,
+    11px), so a row's hover or state background stays inside the sheet's corners.
     Hook: `data-testid="list-sheet"`.
   - `Row` is one line on it: an `<article>`, radius 0 but at the sheet's corners, with a 1px `line` rule under
     every row but the last. The title (`text-base`, 600) with its badges (a saving
@@ -359,7 +426,7 @@ Fields have no box. They are written on a ruled line (an underline in `line-stro
     check. Focused (the active row the arrow keys move, which Enter picks): a 2px `accent`
     outline inside the row (`.account-option.is-active`), so a selected row keeps its rule.
   - Desktop: a popup under the trigger (over it when there is more room above),
-    `shadow-dialog` and `radius-lg`. Phone (a coarse pointer under 640px): a bottom sheet
+    with the radius and the overlay shadow. Phone (a coarse pointer under 640px): a bottom sheet
     with the field's name, the search box, the rows and a full-width Done.
   - It portals into its dialog's overlay host (`OverlayHost`), else the body. Each row's
     accessible name is "name, bank, type, currency".
@@ -422,7 +489,7 @@ Dashboard (desktop)
 ████████████████████████████████████████  ← spine band (nav)
  Dashboard                 [Tag] [W|M|Y]
 ┌──────────────────────────────────────┐
-│ Available cash          ₱296,850.40  │ leaf, flat
+│ Available cash          ₱296,850.40  │ leaf, panel shadow
 │ In  59,750.00   Out  45,921.20   Net │
 ├──────────────────────────────────────┤ rule
 │ BPI Payroll              84,250.40   │ ruled rows, figures
@@ -435,9 +502,10 @@ Dashboard (desktop)
 
 | Token | CSS variable | Tailwind |
 |---|---|---|
-| colours | `--paper` … `--danger`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
-| radius | `--radius-sm`, `--radius-md`, `--radius-lg` | `rounded-sm`, `rounded-md`, `rounded-lg` |
+| colours | `--paper` … `--danger`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
+| radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
+| spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
-| elevation | `--elev-dialog` | `shadow-dialog` |
+| elevation | `--shadow-panel`, `--shadow-overlay` | `shadow-panel`, `shadow-overlay` |
 | motion | `--dur-fast`, `--dur-base`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
 | type | (Tailwind scale) | `text-xs` … `text-3xl` |

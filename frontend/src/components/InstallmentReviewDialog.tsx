@@ -251,7 +251,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
               {choices.map((choice) => (
                 <fieldset
                   key={choice.occurrenceDate}
-                  className="border border-line p-3 space-y-2"
+                  className="rounded border border-line p-3 space-y-2"
                   data-testid="installment-review-candidates"
                   data-month={choice.occurrenceDate}
                 >

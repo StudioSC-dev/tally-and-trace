@@ -536,7 +536,7 @@ test.describe('Nested in a dialog', () => {
 
 // ─── AC6, AC7: the trigger, the popup and the phone sheet ───────────────────────────────────────
 
-test('the closed trigger is an underlined field showing the logo, name, bank line and currency; the list has the dialog shadow and radius', async ({ page }) => {
+test('the closed trigger is an underlined field showing the logo, name, bank line and currency; the list has the overlay shadow and the radius', async ({ page }) => {
   const { form } = await openForm(page)
   await chooseAccount(form, 'account_id', 'Platinum, BDO')
   const trigger = accountTrigger(form, 'account_id')
@@ -557,15 +557,15 @@ test('the closed trigger is an underlined field showing the logo, name, bank lin
   await trigger.click()
   const popup = page.locator('[data-account-select-popup]')
   const panel = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
-  // Tailwind's shadow utility puts two empty ring layers before the shadow itself; they draw nothing.
+  // Tailwind's shadow utility puts empty ring layers before the shadow itself; they draw nothing.
   const style = (l: Locator) =>
     l.evaluate((el) => ({
       shadow: getComputedStyle(el).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''),
       radius: getComputedStyle(el).borderTopLeftRadius,
     }))
   const [p, d] = [await style(popup), await style(panel)]
-  expect(p.shadow, 'the dialog shadow').toBe(d.shadow)
-  expect(p.radius, 'the dialog radius').toBe(d.radius)
+  expect(p.shadow, 'the overlay shadow, as the dialog has').toBe(d.shadow)
+  expect(p.radius, 'the radius, as the dialog has').toBe(d.radius)
   expect(p.shadow).not.toBe('none')
 })
 

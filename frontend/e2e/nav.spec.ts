@@ -18,8 +18,8 @@ type Theme = 'light' | 'dark'
 
 // Design-system tokens (docs/design-system.md, Palette) as getComputedStyle reports them.
 const TOKENS = {
-  light: { spine: 'rgb(34, 72, 58)', onSpine: 'rgb(228, 234, 226)', surface: 'rgb(242, 245, 240)', ink: 'rgb(22, 36, 28)', body: 'rgb(45, 59, 51)', muted: 'rgb(74, 89, 80)', line: 'rgb(188, 201, 184)' },
-  dark: { spine: 'rgb(28, 52, 40)', onSpine: 'rgb(229, 238, 231)', surface: 'rgb(23, 33, 27)', ink: 'rgb(229, 238, 231)', body: 'rgb(196, 209, 199)', muted: 'rgb(147, 165, 152)', line: 'rgb(41, 56, 47)' },
+  light: { spine: 'rgb(34, 72, 58)', onSpine: 'rgb(232, 239, 232)', surface: 'rgb(250, 252, 249)', ink: 'rgb(22, 36, 28)', body: 'rgb(45, 59, 51)', muted: 'rgb(74, 89, 80)', line: 'rgb(188, 201, 184)' },
+  dark: { spine: 'rgb(31, 59, 45)', onSpine: 'rgb(232, 239, 232)', surface: 'rgb(26, 38, 31)', ink: 'rgb(229, 238, 231)', body: 'rgb(196, 209, 199)', muted: 'rgb(155, 174, 160)', line: 'rgb(46, 64, 54)' },
 } as const
 
 /** The four destinations both navs carry, the tour marker their links share, and the page's title. */

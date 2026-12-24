@@ -1801,10 +1801,10 @@ test.describe('Bank logo layout, guards and axe', () => {
     expect(icons).toContain('{ chart: CHART, logo: CARD_LOGO_ROOT }')
     expect(icons, 'the svg-literal exemptions').toContain('f !== ICON && !CHARTS.includes(f) && f !== CARD_LOGO_SOURCE')
     expect(icons, 'no bank exemption in the icon guard').not.toMatch(/bankLogo|BankMark|data-bank|account-mark/)
-    expect(tokens, 'the colour allow-list is unchanged').toContain("const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]")
+    expect(tokens, 'the colour allow-list has no bank module').toContain("const COLOUR_ALLOW = ['src/assets/tokens.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]")
     expect(tokens, 'no bank exemption in the colour guard').not.toMatch(/bankLogo|BankMark|data-bank|account-mark/)
     expect(CARD_LOGO_SOURCE).toBe('src/components/cardNetwork/CardNetworkMark.tsx')
-    // The module's code holds no colour literal and no svg literal; the tile colours are tokens in index.css.
+    // The module's code holds no colour literal and no svg literal; the tile colours are tokens in tokens.css.
     const hexSource = tokens.match(/const RAW_HEX = \/(.+)\/g/)?.[1]
     if (!hexSource) throw new Error('tokens-only.spec.ts has no RAW_HEX')
     const rawHex = new RegExp(hexSource, 'g')
@@ -1815,7 +1815,7 @@ test.describe('Bank logo layout, guards and axe', () => {
       expect(read(f), `${f} holds no svg literal`).not.toMatch(/<svg\b/)
       expect(read(f), `${f} imports no icon package`).not.toMatch(/@phosphor-icons/)
     }
-    const css = read('src/assets/index.css')
+    const css = read('src/assets/tokens.css')
     expect(css, 'the white tile is a token').toMatch(/--logo-tile: 255 255 255;/)
     expect(css, 'the cash tile is a token').toMatch(/--cash-tile: /)
     // In the page, every svg but the charts and the card logos is a 20px Phosphor icon: the cash mark's too.

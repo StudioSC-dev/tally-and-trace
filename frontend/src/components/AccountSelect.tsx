@@ -396,7 +396,7 @@ export function AccountSelect({
         role="listbox"
         aria-label={label}
         data-account-select-list=""
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1"
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1 ${mode === 'popup' ? 'rounded-b-[calc(var(--radius)_-_1px)]' : ''}`}
       >
         {lead.map((r) => renderRow(r, ''))}
         {blocks.map(renderBlock)}
@@ -412,7 +412,7 @@ export function AccountSelect({
           <div
             ref={popupRef}
             data-account-select-popup=""
-            className="fixed z-10 flex flex-col rounded-lg border border-line bg-surface shadow-dialog"
+            className="fixed z-10 flex flex-col rounded border border-line bg-surface shadow-overlay"
             style={pos ?? { visibility: 'hidden', top: 0, left: 0 }}
           >
             {list}

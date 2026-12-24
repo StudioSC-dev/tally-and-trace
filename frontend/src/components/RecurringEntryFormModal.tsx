@@ -571,7 +571,7 @@ export function RecurringEntryFormModal({
               <div>
                 <label className="block text-sm font-medium text-body">Entry type</label>
                 <SegmentedControl
-                  className="mt-1 inline-flex bg-sunken p-1"
+                  className="mt-1 inline-flex rounded bg-sunken p-1"
                   aria-label="Entry type"
                   options={[
                     { value: 'expense' as const, label: 'Expense' },
@@ -866,7 +866,7 @@ export function RecurringEntryFormModal({
                   />
                 )}
 
-                <div className="flex items-center justify-between border border-line px-4 py-3">
+                <div className="flex items-center justify-between rounded border border-line px-4 py-3">
                   <div>
                     <p className="text-sm font-medium text-body">Entry status</p>
                     <p className="text-xs text-muted">Pause recurring entries without deleting them.</p>
@@ -884,7 +884,7 @@ export function RecurringEntryFormModal({
                         is_active: !prev.is_active,
                       }))
                     }
-                    className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                    className={`inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                   >
                     <Icon name={subscriptionForm.is_active ? 'pause' : 'play'} />
                     <span>{subscriptionForm.is_active ? 'Active' : 'Paused'}</span>

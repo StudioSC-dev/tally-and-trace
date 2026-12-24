@@ -74,7 +74,7 @@ function Row({
         </p>
         <div className="flex flex-wrap items-center gap-2 text-xs text-body">
           {transaction.created_by && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5" data-testid="created-by">
+            <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-0.5" data-testid="created-by">
               By {transaction.created_by}
             </span>
           )}
@@ -136,7 +136,7 @@ export function HouseholdTransactionsTab({ sharerId }: { sharerId: number }) {
           No Household transactions yet.
         </p>
       ) : (
-        <ul className="divide-y divide-line border border-line">
+        <ul className="divide-y divide-line rounded border border-line">
           {data.items.map((transaction) => (
             <Row key={transaction.id} transaction={transaction} accountNames={accountNames} accountCurrencies={accountCurrencies} today={today} />
           ))}

@@ -28,8 +28,8 @@ const QUERIES: readonly { query: string; tab: TabCase }[] = [
   { query: 'wishlist', tab: TABS[3] },
 ]
 
-/** The leaf token (`--surface`, #F2F5F0) and the spine token (`--accent`, #22483A) as computed colours. */
-const LEAF = 'rgb(242, 245, 240)'
+/** The leaf token (`--surface`, #FAFCF9) and the spine token (`--accent`, #22483A) as computed colours. */
+const LEAF = 'rgb(250, 252, 249)'
 const SPINE_RULE = 'rgb(34, 72, 58) 0px -2px 0px 0px inset'
 
 /** The smallest tap target on a coarse pointer (docs/design-system.md rule 9). */

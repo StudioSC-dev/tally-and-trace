@@ -37,7 +37,7 @@ export function SettlementControl({ subject, settlement }: { subject: AutopaySub
   }
 
   return (
-    <div className="space-y-2 border border-line p-4" data-testid="settlement-control" data-settlement={enabled ? 'autopay' : 'manual'}>
+    <div className="space-y-2 rounded border border-line p-4" data-testid="settlement-control" data-settlement={enabled ? 'autopay' : 'manual'}>
       <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-ink">Settlement</h3>

@@ -54,7 +54,7 @@ export function RefreshNotice({ of, className = '' }: { of: readonly Refreshable
   if (stale.length === 0) return null
   return (
     <div
-      className={`flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunken p-3 ${className}`}
+      className={`flex flex-wrap items-center gap-3 rounded border border-line bg-sunken p-3 ${className}`}
       role="status"
       data-testid="refresh-notice"
     >

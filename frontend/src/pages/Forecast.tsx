@@ -132,7 +132,7 @@ export function ForecastPage() {
         <TagFilter value={selectedTag} onChange={setSelectedTag} />
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl
-            className="flex space-x-1 bg-sunken p-1 self-start"
+            className="flex space-x-1 rounded bg-sunken p-1 self-start"
             aria-label="Accounts"
             data-testid="timeline-scope"
             options={[
@@ -150,7 +150,7 @@ export function ForecastPage() {
         )}
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} />
         <SegmentedControl
-          className="flex space-x-1 bg-sunken p-1"
+          className="flex space-x-1 rounded bg-sunken p-1"
           aria-label="Days ahead"
           options={DAY_OPTIONS.map((d) => ({ value: d, label: `${d} days` }))}
           value={days}
@@ -177,13 +177,13 @@ export function ForecastPage() {
           message="Could not load the cash-flow timeline."
           onRetry={view.retry}
           retrying={view.retrying}
-          className="bg-surface border border-line p-6"
+          className="card p-6"
         />
       ) : !row ? (
         <>
           <ShortfallBanner rows={data.by_currency} selected={currency} days={days} accountName={data.account ? scopeName : undefined} />
           <FxNotice fx={data.fx} />
-          <div className="bg-surface border border-line p-6 text-sm text-muted">No {currency} cash is projected in this window.</div>
+          <div className="card p-6 text-sm text-muted">No {currency} cash is projected in this window.</div>
         </>
       ) : (
         <>
@@ -191,7 +191,7 @@ export function ForecastPage() {
           <FxNotice fx={data.fx} />
 
           {/* Chart */}
-          <div className="bg-surface border border-line p-4 sm:p-6">
+          <div className="card p-4 sm:p-6">
             <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} tooltip={{ amountText: signedEvent, dateText: longDate }} />
             <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -200,7 +200,7 @@ export function ForecastPage() {
                 { label: `Close (${days}d)`, value: row.closing_balance, color: row.closing_balance < 0 ? 'text-danger' : 'text-ok' },
                 { label: 'Net change', value: row.closing_balance - row.opening_balance, color: row.closing_balance - row.opening_balance >= 0 ? 'text-ok' : 'text-danger' },
               ].map(({ label, value, color }) => (
-                <div key={label} className="bg-sunken/50 py-3 px-3">
+                <div key={label} className="rounded bg-sunken/50 py-3 px-3">
                   <dt className="text-xs text-muted">{label}</dt>
                   <dd className={`text-base font-semibold ${color}`}>{format(value)}</dd>
                 </div>
@@ -210,7 +210,7 @@ export function ForecastPage() {
 
           {/* Account funding shortfalls (UC1) */}
           {fundingShortfalls.length > 0 && (
-            <div className="bg-surface border border-line">
+            <div className="card">
               <div className="p-4 sm:p-6 border-b border-line">
                 <h2 className="text-lg font-semibold text-ink">Funding shortfalls</h2>
                 <p className="text-sm text-muted">
@@ -235,7 +235,7 @@ export function ForecastPage() {
           )}
 
           {/* Event table (the accessible table view of the chart) */}
-          <div className="bg-surface border border-line">
+          <div className="card">
             <div className="p-4 sm:p-6 border-b border-line flex items-center justify-between">
               <h2 className="text-lg font-semibold text-ink">Scheduled items</h2>
               <span className="badge badge-info">{row.events.length}</span>
@@ -258,7 +258,7 @@ export function ForecastPage() {
             {row.events.length === 0 ? (
               <p className="p-4 sm:p-6 text-sm text-muted">No income or payables scheduled in this window.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-b-[calc(var(--radius)_-_1px)]">
                 <table className="min-w-full divide-y divide-line text-sm">
                   <thead>
                     <tr className="text-left text-xs font-semibold text-muted">

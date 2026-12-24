@@ -138,7 +138,7 @@ export function ScheduledView({
       )}
       {data !== undefined && data.items.length > 0 && (
         <ul
-          className={`card divide-y divide-line transition-opacity ${busy ? 'opacity-60' : ''}`}
+          className={`card divide-y divide-line [&>:first-child>button]:rounded-t-[calc(var(--radius)_-_1px)] [&>:last-child>button]:rounded-b-[calc(var(--radius)_-_1px)] transition-opacity ${busy ? 'opacity-60' : ''}`}
           data-testid="scheduled-list"
         >
           {data.items.map((row) =>

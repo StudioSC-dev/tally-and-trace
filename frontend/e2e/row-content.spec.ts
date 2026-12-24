@@ -24,8 +24,8 @@ import { addRoutes, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 
 // Design-system tokens (docs/design-system.md, light theme) as getComputedStyle reports them.
-const SUNKEN = 'rgb(214, 222, 211)'
-const RADIUS_SM = '4px'
+const SUNKEN = 'rgb(217, 225, 214)'
+const RADIUS = '12px'
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 /** A row with one meta line, between rules: 56px on desktop and 64px on a phone. */
 const PITCH: Record<string, number> = { desktop: 56, phone: 64 }
@@ -259,7 +259,7 @@ for (const surface of ['transactions', 'recurring'] as const) {
       all.map((c) => ({ background: getComputedStyle(c).backgroundColor, radius: getComputedStyle(c).borderTopLeftRadius, plain: c.classList.contains('bg-sunken') })),
     )
     expect(chips.length, `${surface} rows carry tag chips`).toBeGreaterThan(0)
-    for (const chip of chips) expect.soft(chip.radius, 'a tag chip has the 4px chip radius').toBe(RADIUS_SM)
+    for (const chip of chips) expect.soft(chip.radius, 'a tag chip has the one radius').toBe(RADIUS)
     for (const chip of chips.filter((c) => c.plain)) expect.soft(chip.background, 'a tag chip without a swatch has the chip background').toBe(SUNKEN)
     await shot(page, `plain-meta-${surface}`)
   })

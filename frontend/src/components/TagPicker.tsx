@@ -64,7 +64,7 @@ export function TagPicker({
         </div>
       )}
       {warnHousehold && householdSelected && (
-        <p role="note" className="mt-2 border border-line bg-sunken p-3 text-sm text-body" data-testid="household-account-notice">
+        <p role="note" className="mt-2 rounded border border-line bg-sunken p-3 text-sm text-body" data-testid="household-account-notice">
           Tagging an account Household exposes your own transactions on it, and its balance, to anyone you share your
           Household with (they see them read-only). Other people&apos;s transactions on this account are not shown to
           them.

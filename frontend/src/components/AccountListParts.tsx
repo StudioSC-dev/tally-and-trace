@@ -109,7 +109,7 @@ export function AccountSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(event) => trapSheetTab(event, sheetRef.current)}
-        className="absolute inset-x-0 bottom-0 flex flex-col rounded-t-lg bg-surface shadow-dialog"
+        className="absolute inset-x-0 bottom-0 flex flex-col rounded-t bg-surface shadow-overlay"
         style={{ maxHeight: '85vh' }}
       >
         <h2 id={titleId} className="px-4 pb-2 pt-4 text-lg font-semibold text-ink">

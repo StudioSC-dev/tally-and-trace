@@ -264,28 +264,28 @@ export function Dashboard() {
     const label = STATUS_LABELS[status]
     if (status === 'danger') {
       return (
-        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-danger text-danger">
+        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded border border-danger text-danger">
           <Icon name="overdue" />
         </span>
       )
     }
     if (status === 'autopay') {
       return (
-        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-ok text-paper">
+        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded bg-ok text-paper">
           <Icon name="check" />
         </span>
       )
     }
     if (status === 'manual') {
       return (
-        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-warn">
+        <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded text-warn">
           <Icon name="warning" />
         </span>
       )
     }
     // Statements, loan payments, planned transactions, shared items and rows that name no settlement: a neutral mark, not the manual warning.
     return (
-      <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted">
+      <span role="img" aria-label={label} title={label} data-testid="payable-status" className="inline-flex h-8 w-8 items-center justify-center rounded border border-line text-muted">
         <Icon name="info" />
       </span>
     )
@@ -312,7 +312,7 @@ export function Dashboard() {
         <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-0 flex-1 sm:flex-none" compact />
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-1.5 py-1.5 text-sm sm:px-4" compactOnPhone />
         <SegmentedControl
-          className="flex shrink-0 bg-sunken p-1 sm:space-x-1"
+          className="flex shrink-0 rounded bg-sunken p-1 sm:space-x-1"
           aria-label="Period for actual totals"
           options={(['week', 'month', 'year'] as const).map((period) => ({ value: period, label: period }))}
           value={selectedPeriod}
@@ -324,7 +324,7 @@ export function Dashboard() {
       <RefreshNotice of={[snapshotView, summaryView, allocationsView]} />
 
       {/* The leading figure: available cash, then the period's money in, out and net on ruled lines under it. */}
-      <section className="rounded-md border border-line bg-surface p-6" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
+      <section className="card p-6" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4" aria-busy={snapshotPhase === 'pending'}>
           <h2 id="leading-figure-label" className="label leading-5">Available cash</h2>
           {snapshotPhase === 'pending' ? (
@@ -373,7 +373,7 @@ export function Dashboard() {
       <CashflowTimelineCard tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
       {/* Financial Snapshot */}
-      <div className="bg-surface border border-line" data-onboarding="financial-snapshot">
+      <div className="card" data-onboarding="financial-snapshot">
         <div className="p-4 sm:p-6 border-b border-line">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
@@ -473,7 +473,7 @@ export function Dashboard() {
       {/* Two column grid */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Budget Envelopes */}
-        <div className="bg-surface border border-line" data-onboarding="budget-envelopes">
+        <div className="card" data-onboarding="budget-envelopes">
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>
@@ -520,7 +520,7 @@ export function Dashboard() {
         </div>
 
         {/* Upcoming payables */}
-        <div className="bg-surface border border-line" data-onboarding="upcoming-expenses">
+        <div className="card" data-onboarding="upcoming-expenses">
           <div className="p-4 sm:p-6 border-b border-line">
             <div className="flex items-center justify-between">
               <div>

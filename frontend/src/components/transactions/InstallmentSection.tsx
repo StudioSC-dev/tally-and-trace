@@ -243,7 +243,7 @@ export function InstallmentSection({
           )}
           {/* A deferred plan's dates are what the user picks a close for, so its preview stays up when the months fold. */}
           {(!collapsed || preview?.deferred) && preview && (
-            <div className="bg-sunken p-3 text-xs text-body space-y-1" data-testid="installment-preview">
+            <div className="rounded bg-sunken p-3 text-xs text-body space-y-1" data-testid="installment-preview">
               <p data-testid="installment-preview-first">
                 First payment {preview.first} on {formatEntryDate(preview.days[0])}
               </p>

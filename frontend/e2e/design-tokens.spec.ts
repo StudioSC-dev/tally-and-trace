@@ -17,11 +17,11 @@ const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 const REPO = path.join(FRONTEND, '..')
 const readRepo = (rel: string): string => fs.readFileSync(path.join(REPO, rel), 'utf8')
 
-/** Direction B, section B.1, light: every token the table names, by its CSS variable. */
+/** docs/design-system.md, "Palette", light: every token the table names, by its CSS variable. */
 const LIGHT: Record<string, string> = {
   paper: '#E4EAE2',
-  surface: '#F2F5F0',
-  sunken: '#D6DED3',
+  surface: '#FAFCF9',
+  sunken: '#D9E1D6',
   line: '#BCC9B8',
   'line-strong': '#748870',
   ink: '#16241C',
@@ -29,38 +29,80 @@ const LIGHT: Record<string, string> = {
   muted: '#4A5950',
   info: '#4A5950',
   accent: '#22483A',
+  'on-accent': '#F2F5F0',
   spine: '#22483A',
-  'on-spine': '#E4EAE2',
+  'on-spine': '#E8EFE8',
   'on-spine-muted': '#B5CBBE',
+  add: '#A9DDBC',
+  'on-add': '#0F231A',
   ok: '#2A6440',
   warn: '#875000',
   danger: '#AE2A20',
+  scrim: '#0C130F',
 }
 
-/** Direction B, section B.1, the dark set. */
+/** docs/design-system.md, "Palette", dark. */
 const DARK: Record<string, string> = {
   paper: '#111915',
-  surface: '#17211B',
-  sunken: '#0C130F',
-  line: '#29382F',
+  surface: '#1A261F',
+  sunken: '#24332A',
+  line: '#2E4036',
   'line-strong': '#5C7563',
   ink: '#E5EEE7',
   body: '#C4D1C7',
-  muted: '#93A598',
+  muted: '#9BAEA0',
+  info: '#9BAEA0',
   accent: '#93CDA9',
-  spine: '#1C3428',
-  'on-spine': '#E5EEE7',
+  'on-accent': '#111915',
+  spine: '#1F3B2D',
+  'on-spine': '#E8EFE8',
+  'on-spine-muted': '#A9C0B2',
+  add: '#93CDA9',
+  'on-add': '#111915',
   ok: '#8CC6A0',
   warn: '#E4B062',
   danger: '#F0968C',
+  scrim: '#0C130F',
 }
+
+/** The iPhone's own values (docs/design-system.md, "iPhone"). */
+const IPHONE = ['#E9EEE7', '#0A100D', '#FBFDFA', '#1A241E', '#EEF4EF', '#55655B', '#A0B1A5', '#0F1A14']
+
+/** docs/design-system.md, "Library names": each name shadcn's parts use, and ours. */
+const LIBRARY_NAMES: [string, string][] = [
+  ['`background`', '`paper`'],
+  ['`foreground`, `card-foreground`, `popover-foreground`, `secondary-foreground`, `accent-foreground`', '`ink`'],
+  ['`card`, `popover`', '`surface`'],
+  ['`primary`, `ring`', '`accent`'],
+  ['`primary-foreground`', '`on-accent`'],
+  ['`secondary`, `muted`, `accent`', '`sunken`'],
+  ['`muted-foreground`', '`muted`'],
+  ['`destructive`', '`danger`'],
+  ['`border`', '`line`'],
+  ['`input`', '`line-strong`'],
+]
 
 const channelsOf = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 /** The token's value as CSS holds it: space-separated RGB channels. */
 const channels = (hex: string): string => channelsOf(hex).join(' ')
 /** The token's colour as getComputedStyle reports it. */
 const rgb = (hex: string): string => `rgb(${channelsOf(hex).join(', ')})`
+/** WCAG contrast ratio between two token values. */
+const contrast = (a: string, b: string): number => {
+  const luminance = (value: string): number => {
+    const [r, g, bl] = value.split(' ').map((c) => {
+      const s = Number(c) / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [x, y] = [luminance(a), luminance(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
+
+/** The panel shadow in light, as Tailwind's utility draws it: after layers that draw nothing. */
+const PANEL_SHADOW = /^(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, )*rgba\(12, 19, 15, 0\.14\) 0px 1px 2px 0px$/
 
 const token = (page: Page, name: string): Promise<string> =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), `--${name}`)
@@ -112,7 +154,10 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'no "Plan 1" step').not.toMatch(/plan 1/i)
     expect.soft(doc, 'no second direction').not.toMatch(/two directions|direction b\b/i)
 
-    const sections = ['Brief', 'Shared rules', 'Palette', 'Type', 'Spacing', 'Radius', 'Elevation', 'Icons', 'Motion', 'Components', 'Layout concept']
+    const sections = ['The one file', 'Brief', 'Shared rules', 'Palette', 'Type', 'Spacing', 'Radius', 'Elevation', 'Icons', 'Motion', 'Components', 'Layout concept']
+    for (const replaced of ['encode level', 'Dialogs only', 'ban 4', 'tailwind.config', 'radius-sm', 'radius-md', 'radius-lg', 'rounded-sm', 'rounded-md', 'rounded-lg', 'elev-dialog', 'shadow-dialog', '-18px', '#D6DED3', '#17211B', '#29382F', '#93A598', '#1C3428', '#A5BCAE']) {
+      expect.soft(doc, `doc no longer says "${replaced}"`).not.toContain(replaced)
+    }
     for (const heading of sections) {
       expect.soft(doc, `doc has a "## ${heading}" section`).toMatch(new RegExp(`^## ${heading}$`, 'm'))
     }
@@ -123,17 +168,33 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       'Amounts',
       'Selection is not an action',
       'Labels are sentence case',
-      'Radius and elevation encode level',
+      'One radius',
       'Lists are one surface with ruled rows',
       'Motion answers an action',
       'One icon set',
       'Touch targets',
       'One face',
+      'Glow only on the primary action',
+      'The key number leads',
+      'Every page handles empty, loading and error',
     ]
     for (const rule of rules) expect.soft(doc, `shared rule "${rule}"`).toMatch(new RegExp(`^\\d+\\. \\*\\*${rule}`, 'm'))
 
     const hexes = new Set([...Object.values(LIGHT), ...Object.values(DARK)])
-    for (const hex of hexes) expect.soft(doc.toUpperCase(), `B.1 hex ${hex} appears`).toContain(hex)
+    for (const hex of [...hexes, ...IPHONE]) expect.soft(doc.toUpperCase(), `${hex} appears`).toContain(hex)
+    // Each value sits on its own token's row, not only somewhere in the file.
+    const palette = (theme: string): string => doc.slice(doc.indexOf(`\n### ${theme}\n`), doc.indexOf('\n### ', doc.indexOf(`\n### ${theme}\n`) + 5))
+    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['add', LIGHT.add, DARK.add]]) {
+      expect.soft(palette('Light').split('\n').find((l) => l.includes(`\`${token}\``)), `the light row of ${token}`).toContain(light)
+      expect.soft(palette('Dark').split('\n').find((l) => new RegExp(`\\b${token}\\b`).test(l)), `the dark row of ${token}`).toContain(dark)
+    }
+    for (const [library, ours] of LIBRARY_NAMES) expect.soft(doc, `library name ${library}`).toContain(`| ${library} | ${ours} |`)
+    const oneFile = doc.slice(doc.indexOf('\n## The one file\n'), doc.indexOf('\n## Brief\n'))
+    for (const named of ['packages/shared/src/tokens/tokens.ts', 'pnpm --filter @tally-trace/shared tokens', 'frontend/src/assets/tokens.css', 'packages/shared/ios/Colors.xcassets']) {
+      expect.soft(oneFile, `"The one file" names ${named}`).toContain(named)
+      if (!named.startsWith('pnpm')) expect.soft(fs.existsSync(path.join(REPO, named)), `${named} exists`).toBe(true)
+    }
+    expect.soft(JSON.parse(readRepo('packages/shared/package.json')).scripts, 'the script it names exists').toHaveProperty('tokens')
 
     for (const step of ['12 / 16', '14 / 20', '15 / 24', '18 / 26', '21 / 28', '24 / 32', '32 / 40']) {
       expect.soft(doc, `type scale step ${step}`).toContain(step)
@@ -141,8 +202,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'weights').toMatch(/400 body, 500 labels, 600 titles/)
     expect.soft(doc, 'spacing base').toMatch(/4px base/)
     expect.soft(doc, 'rows 56/64').toMatch(/56px \(desktop\) and 64px \(phone\)/)
-    for (const r of ['4px', '6px', '12px']) expect.soft(doc, `radius ${r}`).toContain(r)
-    expect.soft(doc, 'elevation').toContain('0 20px 40px -18px rgb(12 19 15 / .45)')
+    expect.soft(doc, 'the one radius').toContain('One radius: `--radius`, 12px, the utility `rounded`.')
+    expect.soft(doc, 'the tiles are the exception').toMatch(/bank and cash tiles keep their own 4px/)
+    for (const shadow of ['0 1px 2px rgb(12 19 15 / .14)', '0 1px 2px rgb(0 0 0 / .4)', '0 12px 40px rgb(12 19 15 / .28)', '0 12px 40px rgb(0 0 0 / .6)']) {
+      expect.soft(doc, `shadow ${shadow}`).toContain(shadow)
+    }
     expect.soft(doc, 'icon size').toMatch(/Phosphor.*Regular weight, 20px/)
     expect.soft(doc, 'motion').toContain('cubic-bezier(.3,0,.2,1)')
     expect.soft(doc, 'motion durations').toMatch(/100ms[\s\S]*160ms/)
@@ -184,8 +248,6 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const [name, hex] of Object.entries(LIGHT)) {
       expect.soft(await token(page, name), `--${name} is ${hex}`).toBe(channels(hex))
     }
-    expect.soft(await token(page, 'on-accent'), '--on-accent is the leaf').toBe(channels(LIGHT.surface))
-    expect.soft(await token(page, 'scrim'), '--scrim').toBe('12 19 15')
 
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background is paper').toBe(rgb(LIGHT.paper))
     expect.soft(await style(await probe(page, 'stat-card'), 'background-color'), '.stat-card background is surface').toBe(rgb(LIGHT.surface))
@@ -224,8 +286,6 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const [name, hex] of Object.entries(DARK)) {
       expect.soft(await token(page, name), `--${name} is ${hex}`).toBe(channels(hex))
     }
-    expect.soft(await token(page, 'spine'), '--spine').toBe('28 52 40')
-    expect.soft(await token(page, 'scrim'), '--scrim is the same in dark').toBe('12 19 15')
     expect.soft(await style(page.locator('body'), 'background-color'), 'body background').toBe('rgb(17, 25, 21)')
     expect.soft(await style(page.getByRole('heading', { level: 1, name: 'Dashboard' }), 'color'), 'h1 colour').toBe('rgb(229, 238, 231)')
     await shot(page, 'dark-dashboard')
@@ -235,11 +295,35 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
-    expect.soft(await style(card, 'background-color'), '.card background').toBe('rgb(23, 33, 27)')
+    expect.soft(await style(card, 'background-color'), '.card background').toBe('rgb(26, 38, 31)')
     const primary = page.locator('[data-variant="primary"]:visible').first()
     await expect(primary).toBeVisible()
     expect.soft(await style(primary, 'background-color'), 'a primary button background').toBe('rgb(147, 205, 169)')
     await shot(page, 'dark-transactions')
+  })
+
+  test('text contrast', async ({ page }) => {
+    await openDashboard(page)
+    const surfaces = ['paper', 'surface', 'sunken']
+    const pairs: [string, string][] = [
+      ...['ink', 'body', 'muted', 'info', 'ok', 'warn', 'danger', 'accent'].flatMap((text) => surfaces.map((on): [string, string] => [text, on])),
+      ['on-accent', 'accent'],
+      ['on-spine', 'spine'],
+      ['on-spine-muted', 'spine'],
+      ['on-add', 'add'],
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string] => ['ink', `swatch-${n}`]),
+    ]
+    expect(contrast('0 0 0', '255 255 255'), 'the measure itself').toBeCloseTo(21, 5)
+    for (const theme of ['light', 'dark']) {
+      if (theme === 'dark') await toggleDark(page)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      for (const [text, on] of pairs) {
+        const [a, b] = [await token(page, text), await token(page, on)]
+        for (const value of [a, b]) expect(value, `${text} on ${on} in ${theme} are colours`).toMatch(/^\d+ \d+ \d+$/)
+        expect.soft(contrast(a, b), `${text} on ${on} in ${theme}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    await shot(page, 'text-contrast')
   })
 
   test('paper texture is gone', async ({ page }) => {
@@ -261,11 +345,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await shot(page, 'no-texture')
   })
 
-  test('radius and elevation ladder', async ({ page }) => {
+  test('radius and elevation', async ({ page }) => {
     await openDashboard(page)
     const statCard = await probe(page, 'stat-card')
-    expect.soft(await style(statCard, 'border-radius'), '.stat-card radius').toBe('6px')
-    expect.soft(await style(statCard, 'box-shadow'), '.stat-card shadow').toBe('none')
+    expect.soft(await style(statCard, 'border-radius'), '.stat-card radius').toBe('12px')
+    expect.soft(await style(statCard, 'box-shadow'), '.stat-card shadow').toMatch(PANEL_SHADOW)
 
     // Every .button-* variant class the stylesheets define, read from the CSSOM, so a new variant is covered too.
     const variants = await page.evaluate(() => {
@@ -285,26 +369,26 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     })
     expect.soft(variants, 'the button variants').toEqual(['button-danger', 'button-primary', 'button-quiet', 'button-secondary'])
     for (const variant of variants) {
-      expect.soft(await style(await probe(page, variant), 'border-radius'), `.${variant} radius`).toBe('4px')
+      expect.soft(await style(await probe(page, variant), 'border-radius'), `.${variant} radius`).toBe('12px')
     }
-    await shot(page, 'ladder-dashboard')
+    await shot(page, 'shape-dashboard')
 
     await page.goto('/transactions')
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
-    expect.soft(await style(card, 'border-radius'), '.card radius').toBe('6px')
-    expect.soft(await style(card, 'box-shadow'), '.card shadow').toBe('none')
+    expect.soft(await style(card, 'border-radius'), '.card radius').toBe('12px')
+    expect.soft(await style(card, 'box-shadow'), '.card shadow').toMatch(PANEL_SHADOW)
     for (const variant of ['primary', 'secondary']) {
       const button = page.locator(`[data-variant="${variant}"]:visible`).first()
       await expect(button).toBeVisible()
-      expect.soft(await style(button, 'border-radius'), `a rendered ${variant} button radius`).toBe('4px')
+      expect.soft(await style(button, 'border-radius'), `a rendered ${variant} button radius`).toBe('12px')
     }
     // STU-687: the Due card opens collapsed; its ruled rows show once it is expanded.
     await expandDue(page)
     const row = page.locator('[data-testid="due-row"]:visible').first()
     await expect(row).toBeVisible()
     expect.soft(await style(row, 'border-radius'), 'a ruled list row is square').toBe('0px')
-    await shot(page, 'ladder-transactions')
+    await shot(page, 'shape-transactions')
 
     await page.goto('/accounts')
     await page.getByRole('button', { name: 'Add account', exact: true }).click()
@@ -313,11 +397,10 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await expect(panel.getByRole('heading', { name: 'Create account' })).toBeVisible()
     expect.soft(await style(panel, 'border-radius'), 'dialog radius').toBe('12px')
     const shadow = await style(panel, 'box-shadow')
-    expect.soft(shadow, 'dialog shadow').not.toBe('none')
-    expect.soft(shadow, 'dialog shadow is --elev-dialog').toBe('rgba(12, 19, 15, 0.45) 0px 20px 40px -18px')
+    expect.soft(shadow, 'dialog shadow is the overlay shadow').toBe('rgba(12, 19, 15, 0.28) 0px 12px 40px 0px')
     // The dialog is a fixed overlay: a viewport screenshot, saved under shot()'s naming.
     const info = test.info()
-    await page.screenshot({ path: path.join(info.project.outputDir, 'screens', `design-tokens-ladder-dialog-${info.project.name}.png`), animations: 'disabled' })
+    await page.screenshot({ path: path.join(info.project.outputDir, 'screens', `design-tokens-shape-dialog-${info.project.name}.png`), animations: 'disabled' })
   })
 
   test('type scale and mappings match Columnar pad', async ({ page }) => {
@@ -326,12 +409,13 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(await style(body, 'font-size'), 'body font-size').toBe('15px')
     expect.soft(await style(body, 'line-height'), 'body line-height').toBe('24px')
 
-    // As the build writes them: 100ms and 160ms, and rgb(12 19 15 / .45) as a hex colour.
+    // As the build writes them: 100ms and 160ms, and rgb(12 19 15 / .28) as a hex colour.
     const tokens: Record<string, string> = {
-      'radius-sm': '4px',
-      'radius-md': '6px',
-      'radius-lg': '12px',
-      'elev-dialog': '0 20px 40px -18px #0c130f73',
+      radius: '12px',
+      'tile-radius': '4px',
+      spacing: '.25rem',
+      'shadow-panel': '0 1px 2px #0c130f24',
+      'shadow-overlay': '0 12px 40px #0c130f47',
       'dur-fast': '.1s',
       'dur-base': '.16s',
       ease: 'cubic-bezier(.3,0,.2,1)',
@@ -340,8 +424,8 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       expect.soft(squash(await token(page, name)), `--${name}`).toBe(value)
     }
 
-    // The utilities' names and values: the `@theme` block of index.css.
-    const block = /@theme inline reference \{([\s\S]*?)\n\}/.exec(readRepo('frontend/src/assets/index.css'))?.[1] ?? ''
+    // The utilities' names and values: the `@theme` blocks of index.css and the generated tokens.css.
+    const block = ['index.css', 'tokens.css'].map((f) => /@theme inline reference \{([\s\S]*?)\n\}/.exec(readRepo(`frontend/src/assets/${f}`))?.[1] ?? '').join('\n')
     const theme = Object.fromEntries([...block.matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2]]))
     const px = (rem: string): number => parseFloat(rem) * 16
     const scale: Record<string, [number, number]> = {
@@ -356,11 +440,12 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const [step, [size, lineHeight]] of Object.entries(scale)) {
       expect.soft([px(theme[`text-${step}`]), px(theme[`text-${step}--line-height`])], `text-${step} is ${size} / ${lineHeight}`).toEqual([size, lineHeight])
     }
-    for (const color of ['accent', 'on-accent', 'spine', 'on-spine', 'on-spine-muted', 'scrim']) {
+    for (const color of ['accent', 'on-accent', 'spine', 'on-spine', 'on-spine-muted', 'add', 'on-add', 'scrim']) {
       expect.soft(theme[`color-${color}`], `colour ${color}`).toBe(`rgb(var(--${color}))`)
     }
-    for (const r of ['sm', 'md', 'lg']) expect.soft(theme[`radius-${r}`], `rounded-${r}`).toBe(`var(--radius-${r})`)
-    expect.soft(theme['shadow-dialog'], 'shadow-dialog').toBe('var(--elev-dialog)')
+    expect.soft(Object.keys(theme).filter((name) => /^(radius|shadow)/.test(name)).sort(), 'one radius, and two shadows').toEqual(['radius', 'radius-full', 'shadow-overlay', 'shadow-panel'])
+    expect.soft(theme.radius, 'rounded').toBe('var(--radius)')
+    for (const name of ['shadow-panel', 'shadow-overlay']) expect.soft(theme[name], name).toBe(`var(--${name})`)
     expect.soft(theme['transition-duration-fast'], 'duration-fast').toBe('var(--dur-fast)')
     expect.soft(theme['transition-duration-base'], 'duration-base').toBe('var(--dur-base)')
     expect.soft(theme['ease-standard'], 'ease-standard').toBe('var(--ease)')

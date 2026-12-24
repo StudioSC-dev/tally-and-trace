@@ -1,9 +1,9 @@
 /**
- * The tag and category colour palette. The only module outside `index.css` that may hold a hex.
+ * The tag and category colour palette. The only module outside `tokens.css` that may hold a hex.
  *
  * The API stores a colour as `#RRGGBB` (the backend rejects anything else), so the picker saves the hex
  * of the swatch it offers, exactly as it always has. How a swatch looks comes from the `--swatch-N` tokens
- * in `index.css`, which differ by theme. A saved colour that is one of these eight hexes is drawn with its
+ * in `tokens.css`, which differ by theme. A saved colour that is one of these eight hexes is drawn with its
  * swatch's token; any other saved colour is drawn as it was saved. Nothing here rewrites a stored value.
  */
 

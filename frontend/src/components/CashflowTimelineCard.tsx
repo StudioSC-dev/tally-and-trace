@@ -23,7 +23,7 @@ export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency
   const shortfalls = data?.by_currency.flatMap((r) => r.account_shortfalls.map((s) => ({ ...s, currency: r.currency }))) ?? []
 
   return (
-    <div className="bg-surface border border-line" data-onboarding="cashflow-timeline">
+    <div className="card" data-onboarding="cashflow-timeline">
       <div className="p-4 sm:p-6 border-b border-line">
         <div className="flex items-center justify-between gap-4">
           <div>

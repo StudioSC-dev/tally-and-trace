@@ -10,7 +10,7 @@ export function FxNotice({ fx }: { fx: FxMeta | undefined }) {
   return (
     <div className="space-y-2" data-testid="fx-notice">
       {fx.unconverted_count > 0 && (
-        <div className="flex items-start gap-3 border border-warn p-3 text-warn" role="status" data-testid="unconverted-banner">
+        <div className="flex items-start gap-3 rounded border border-warn p-3 text-warn" role="status" data-testid="unconverted-banner">
           <Icon name="warning" />
           <p className="text-sm text-warn">
             {fx.unconverted_count === 1 ? '1 item could not be converted (no exchange rate yet); it is not in these totals.' : `${fx.unconverted_count} items could not be converted (no exchange rate yet); they are not in these totals.`}

@@ -57,7 +57,7 @@ const RECORD = process.env.BUTTON_RECORD === '1'
 // so every page runs in the time zone the baseline was recorded in, whatever the host's own zone is.
 test.use({ timezoneId: 'Asia/Manila' })
 
-/** docs/design-system.md, light: spine `accent` #22483A, leaf `on-accent` #F2F5F0, `line-strong` #748870, `ink` #16241C, red pencil `danger` #AE2A20. */
+/** docs/design-system.md, light: spine `accent` #22483A, `on-accent` #F2F5F0, `line-strong` #748870, `ink` #16241C, red pencil `danger` #AE2A20. */
 const ACCENT = 'rgb(34, 72, 58)'
 const ON_ACCENT = 'rgb(242, 245, 240)'
 const LINE_STRONG = 'rgb(116, 136, 112)'
@@ -963,7 +963,7 @@ test.describe('AC1: button variants match the system', () => {
     await expect(add).toHaveAttribute('data-variant', 'primary')
     expect(await style(add, 'background-color'), 'primary fill: accent').toBe(ACCENT)
     expect(await style(add, 'color'), 'primary text: on-accent').toBe(ON_ACCENT)
-    expect(await style(add, 'border-top-left-radius'), 'primary radius: radius-sm').toBe('4px')
+    expect(await style(add, 'border-top-left-radius'), 'primary radius').toBe('12px')
     expect(await style(add, 'font-weight'), 'primary weight').toBe('600')
     await shot(page, 'variant-primary')
   })

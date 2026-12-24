@@ -117,15 +117,15 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
           </div>
           <div className="flex flex-wrap gap-2 text-xs text-body">
             {isTransfer && leg.direction !== null && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="account-transaction-counterpart">
+              <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="account-transaction-counterpart">
                 {leg.direction === 'out' ? 'To' : 'From'} {counterpart}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1">
+            <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
               {isTransfer ? category || 'Transfer' : category || 'Uncategorized'}
             </span>
             {row.created_by && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1" data-testid="created-by">
+              <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="created-by">
                 by {row.created_by}
               </span>
             )}
@@ -155,14 +155,14 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
           )}
           {postedDay && <p className="text-xs text-muted">Posted {formatEntryDate(postedDay)}</p>}
           <div className="flex flex-wrap gap-2 md:justify-end">
-            <span className="inline-flex rounded-full px-2 py-1 text-xs font-semibold text-ink">
+            <span className="inline-flex rounded px-2 py-1 text-xs font-semibold text-ink">
               {TYPE_LABELS[row.transaction_type]}
             </span>
-            <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASSES[status]}`}>
+            <span className={`inline-flex rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASSES[status]}`}>
               {STATUS_LABELS[status]}
             </span>
             {row.view !== 'limited' && row.is_reconciled && (
-              <span className="inline-flex rounded-full px-2 py-1 text-xs font-semibold text-ok">Reconciled</span>
+              <span className="inline-flex rounded px-2 py-1 text-xs font-semibold text-ok">Reconciled</span>
             )}
           </div>
         </div>

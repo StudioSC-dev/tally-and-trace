@@ -67,7 +67,7 @@ function play(root: HTMLElement, duration: number, page: Keyframe[] | null, box?
     sheet = document.createElement('div')
     sheet.setAttribute('aria-hidden', 'true')
     sheet.dataset.pageBox = ''
-    sheet.className = 'pointer-events-none fixed top-0 z-40 origin-top-left rounded-md border border-line bg-surface opacity-0'
+    sheet.className = 'pointer-events-none fixed top-0 z-40 origin-top-left rounded border border-line bg-surface opacity-0'
     sheet.style.left = `${area.left}px`
     sheet.style.width = `${area.width}px`
     sheet.style.height = `${window.innerHeight}px`

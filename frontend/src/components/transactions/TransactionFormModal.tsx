@@ -289,7 +289,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
               segmentClassName="px-3 py-1.5 text-sm capitalize"
             />
             {contextHint && (
-              <div className="mt-3 flex items-start gap-2 border border-line px-3 py-2 text-xs text-ink">
+              <div className="mt-3 flex items-start gap-2 rounded border border-line px-3 py-2 text-xs text-ink">
                 <Icon name="info" />
                 <div className="space-y-1">
                   <p>{contextHint.text}</p>
@@ -677,7 +677,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
                 </select>
               )}
               {selectedBudgetEntry && (
-                <div className="bg-sunken p-3 text-xs text-body space-y-1">
+                <div className="rounded bg-sunken p-3 text-xs text-body space-y-1">
                   <p className="font-semibold text-ink">{selectedBudgetEntry.name}</p>
                   <p>Cadence: {formatCadenceLabel(selectedBudgetEntry.cadence)}</p>
                   <p>Next due: {formatEntryDate(selectedBudgetEntry.next_occurrence)}</p>

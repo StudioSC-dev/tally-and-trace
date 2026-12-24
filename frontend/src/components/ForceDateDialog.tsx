@@ -60,13 +60,13 @@ function ChoiceCard({ id, choice, action, busy, onChoose }: {
 }) {
   if (!choice.available) {
     return (
-      <div className="border border-line p-3 text-sm text-muted opacity-60" data-testid={`date-choice-${id}`} data-available="false">
+      <div className="rounded border border-line p-3 text-sm text-muted opacity-60" data-testid={`date-choice-${id}`} data-available="false">
         {choice.unavailable}
       </div>
     )
   }
   return (
-    <div className="border border-line-strong p-3 space-y-2" data-testid={`date-choice-${id}`} data-available="true">
+    <div className="rounded border border-line-strong p-3 space-y-2" data-testid={`date-choice-${id}`} data-available="true">
       <p className="text-sm font-semibold text-ink">{choice.title}</p>
       <ul className="space-y-1 text-sm text-ink">
         {choice.lines.map((line) => <li key={line} data-testid="date-choice-line">{line}</li>)}

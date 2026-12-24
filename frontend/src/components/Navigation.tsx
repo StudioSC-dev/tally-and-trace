@@ -55,7 +55,7 @@ export function Navigation() {
           <div className="flex items-center min-w-0">
             <div className="shrink-0 flex items-center">
               <Link to="/" search={() => lastChoices('/')} state={{ fromTab: true }} className="tap-target flex items-center gap-2.5 text-ink transition-colors hover:text-body">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-line font-mono text-xs">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line font-mono text-xs">
                   {symbol}
                 </span>
                 <span className="hidden text-lg font-semibold md:inline">Tally &amp; Trace</span>
@@ -102,7 +102,7 @@ export function Navigation() {
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 className="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-hidden"
               >
-                <div className="flex h-8 w-8 items-center justify-center border border-line">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-line">
                   <span className="font-mono text-xs text-body">
                     {user?.first_name?.[0]}{user?.last_name?.[0]}
                   </span>
@@ -113,7 +113,7 @@ export function Navigation() {
 
               {showUserMenu && (
                 // spine-leaf: the panel is a leaf inside the band, so it takes the document colours back.
-                <div className="spine-leaf absolute right-0 z-50 mt-2 w-52 border border-line bg-surface py-1">
+                <div className="spine-leaf absolute right-0 z-50 mt-2 w-52 rounded border border-line bg-surface py-1 shadow-overlay">
                   <div className="border-b border-line px-4 py-3 text-sm">
                     <div className="font-medium text-ink">{user?.first_name} {user?.last_name}</div>
                     <div className="mt-0.5 text-xs text-muted">{user?.email}</div>
@@ -132,7 +132,7 @@ export function Navigation() {
                       logout()
                       setShowUserMenu(false)
                     }}
-                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink"
+                    className="flex w-full items-center gap-2 rounded-b-[calc(var(--radius)_-_1px)] px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink"
                   >
                     <Icon name="sign-out" />
                     Sign out

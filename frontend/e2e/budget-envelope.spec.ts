@@ -833,6 +833,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await card(page, env.name).click()
     await snapshot(page).getByTestId('open-budget-history').click()
     const periods = detail(page).getByTestId('budget-periods')
+    await expect(periods.getByTestId('list-sheet'), 'a list inside a dialog is flat (docs/design-system.md, Elevation)').toHaveCSS('box-shadow', 'none')
     const rows = rowsOf(periods, 'budget-period')
     await expect(rows).toHaveCount(12)
     // Newest first, as the API returned them.

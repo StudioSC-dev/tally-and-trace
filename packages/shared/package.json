@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "tsc --noEmit",
+    "tokens": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/tokens/generate.ts",
     "test": "pnpm run test:manila && pnpm run test:la",
     "test:manila": "TZ=Asia/Manila vitest run --exclude '**/*.la.test.ts'",
     "test:la": "TZ=America/Los_Angeles vitest run src/utils/loggedDays.la.test.ts src/utils/upcomingWindow.la.test.ts src/utils/quickBalances.test.ts src/utils/dueBadge.test.ts src/utils/dueSection.test.ts src/utils/entryDate.test.ts src/utils/recurringPastStart.test.ts src/utils/recurringList.test.ts"

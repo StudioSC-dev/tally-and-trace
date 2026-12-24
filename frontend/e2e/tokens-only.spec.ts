@@ -118,12 +118,26 @@ const isWrite = (request: string): boolean => !request.startsWith('GET ')
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
+/** The generated token definitions (packages/shared/src/tokens), and the stylesheet that imports them. */
+const TOKENS_FILE = 'src/assets/tokens.css'
+const STYLESHEET = 'src/assets/index.css'
 /** The only files that may hold a colour literal: the token definitions, the palette module and the card logos' artwork. */
-const COLOUR_ALLOW = ['src/assets/index.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]
+const COLOUR_ALLOW = ['src/assets/tokens.css', 'src/utils/palette.ts', CARD_LOGO_SOURCE]
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/g
 // Any rgb( or rgba( outside the allow-list; components read tokens through the palette module's helpers.
 const RAW_RGB = /\brgba?\(/g
-const RAW_CLASS = /\b(?:bg|border|text)-(?:black|white)\b/g
+/** The utilities that take a colour. */
+const COLOUR_UTILITY =
+  '(?:bg|text|border(?:-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|from|via|to|shadow|inset-shadow|inset-ring|text-shadow|decoration|caret|accent|placeholder)'
+// Black or white, or a bare word in brackets (`bg-[red]`) that is not one of CSS's keywords.
+const RAW_CLASS = new RegExp(`\\b${COLOUR_UTILITY}-(?:(?:black|white)\\b|\\[(?:color:)?(?!(?:transparent|currentcolor|inherit|none)\\])[a-z]+\\])`, 'gi')
+/** The same, in the stylesheet: there a rule reads a token as `rgb(var(--ink))`. */
+const RAW_RGB_CSS = /\brgba?\((?!var\(--)/g
+/** The other ways to write a colour: another colour function, or a step of Tailwind's own palette. */
+const RAW_OTHER =
+  /(?<![\w-])(?:hsla?|hwb|lab|lch|oklab|oklch|color)\(|\b(?:bg|border|text|ring|outline|divide|fill|stroke|from|via|to|shadow|accent|caret|decoration|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+\b/g
+/** The two greys kept from Tailwind 3 (STU-984): a border with no colour named, and a placeholder. */
+const KEPT_GREYS = ['#e5e7eb', '#9ca3af']
 
 test.describe('tokens-only sweep (STU-691)', () => {
   test('no raw colour in source', async ({ page }) => {
@@ -132,14 +146,95 @@ test.describe('tokens-only sweep (STU-691)', () => {
     // The scan is not vacuous: each pattern finds a sample it must reject.
     expect('color: #7c3aed; fill: rgba(0, 0, 0, .5)'.match(RAW_HEX)).toHaveLength(1)
     expect('fill: rgba(0, 0, 0, .5); rgb(var(--ink))'.match(RAW_RGB)).toHaveLength(2)
-    expect('bg-black/60 border-black/10 text-white'.match(RAW_CLASS)).toHaveLength(3)
+    expect('bg-black/60 border-black/10 text-white bg-[red] fill-white'.match(RAW_CLASS)).toHaveLength(5)
     expect(sourceFiles().length).toBeGreaterThan(50)
     expect(COLOUR_ALLOW.every((f) => fs.existsSync(path.join(FRONTEND, f)))).toBe(true)
 
-    expect(scan(RAW_HEX, COLOUR_ALLOW)).toEqual([])
-    expect(scan(RAW_RGB, COLOUR_ALLOW)).toEqual([])
+    expect('fill: rgba(0, 0, 0, .5); rgb(var(--ink))'.match(RAW_RGB_CSS)).toHaveLength(1)
+    expect('hsl(1 2% 3%) oklch(1 0 0) bg-slate-900 text-red-500/50'.match(RAW_OTHER)).toHaveLength(4)
+
+    expect(scan(RAW_HEX, [...COLOUR_ALLOW, STYLESHEET])).toEqual([])
+    expect(read(STYLESHEET).match(RAW_HEX), 'the stylesheet holds the two kept greys only').toEqual(KEPT_GREYS)
+    expect(scan(RAW_RGB, [...COLOUR_ALLOW, STYLESHEET])).toEqual([])
+    expect(read(STYLESHEET).match(RAW_RGB_CSS), 'the stylesheet reads every other colour from a token').toBeNull()
     expect(scan(RAW_CLASS)).toEqual([])
+    expect(scan(RAW_OTHER)).toEqual([])
     await shot(page, 'no-raw-colour')
+  })
+
+  /** Every variable the generated stylesheet defines: `ink`, `color-ink`, `radius`, ... */
+  const tokenNames = [...new Set([...read(TOKENS_FILE).matchAll(/^\s*--([\w-]+):/gm)].map((m) => m[1]))]
+  // A definition is `--ink:` in CSS or a class, or a quoted `'--ink':` or `'--ink',` in a script. A theme name Tailwind
+  // makes utilities from (`--color-*`, `--radius-*`, `--shadow-*`, `--spacing-*`) counts even when it is a new one.
+  const definitionOf = (names: string[]): RegExp =>
+    new RegExp(`--(?:(?:color|radius|shadow|spacing)-[\\w*-]+|${names.join('|')})(?:\\s*:|['"\`]\\]?\\s*[:,=])`, 'g')
+
+  test('no duplicate theme token definitions', () => {
+    for (const name of ['ink', 'color-ink', 'add', 'radius', 'color-radius', 'shadow-panel', 'shadow-overlay', 'spacing', 'cash-tile', 'tile-radius']) {
+      expect.soft(tokenNames.includes(name), `the generated stylesheet defines --${name}`).toBe(name !== 'color-radius')
+    }
+    const definition = definitionOf(tokenNames)
+    const rejected = ['--ink: 1 2 3;', '--color-brand: red;', '--radius-md: 6px', '[--surface:0_0_0]', "{ '--ink': '1 2 3' }", "setProperty('--ink', v)", "style['--ink'] = v", '--shadow-*: initial']
+    for (const sample of rejected) expect.soft(sample.match(definition), `rejects ${sample}`).toHaveLength(1)
+    for (const sample of ['rgb(var(--ink))', 'calc(var(--radius) - 1px)', '--page-max: 80rem', '--doc-ink: var(--ink)', '--text-xs: 1rem']) {
+      expect.soft(sample.match(definition), `allows ${sample}`).toBeNull()
+    }
+    // The top band and the leaf inside it point four text tokens at others (docs/design-system.md, "Top bar"). They
+    // hold no value of their own.
+    const css = read(STYLESHEET)
+    const band = /\n\.spine \{[^}]*\}\n\n\.spine-leaf \{[^}]*\}/.exec(css)?.[0] ?? ''
+    expect(band.match(/^\s+--.*$/gm)?.map((line) => line.trim())).toEqual([
+      '--ink: var(--on-spine);',
+      '--body: var(--on-spine);',
+      '--muted: var(--on-spine-muted);',
+      '--line: var(--on-spine-muted);',
+      '--ink: var(--doc-ink);',
+      '--body: var(--doc-body);',
+      '--muted: var(--doc-muted);',
+      '--line: var(--doc-line);',
+    ])
+    expect(css.replace(band, '').match(definition), 'definitions in index.css').toBeNull()
+    expect(scan(definition, [TOKENS_FILE, STYLESHEET]), 'definitions elsewhere in src').toEqual([])
+    expect(css.match(/@import '\.\/tokens\.css';/g), 'index.css imports the generated stylesheet once').toHaveLength(1)
+  })
+
+  /** The names only shadcn's parts use (docs/design-system.md, "Library names"). `muted` and `accent` are ours too. */
+  const LIBRARY_ONLY = [
+    'background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground', 'primary', 'primary-foreground', 'secondary',
+    'secondary-foreground', 'muted-foreground', 'accent-foreground', 'destructive', 'destructive-foreground', 'border', 'input', 'ring',
+  ]
+  const LIBRARY_NAME = new RegExp(
+    `(?<![\\w-])${COLOUR_UTILITY}-(?:${LIBRARY_ONLY.join('|')})(?![\\w-])|--(?:color-)?(?:${LIBRARY_ONLY.join('|')})(?![\\w-])`,
+    'g',
+  )
+
+  test('library names are renamed', async ({ page }) => {
+    for (const name of LIBRARY_ONLY) {
+      for (const sample of [`bg-${name}`, `hover:text-${name}/80`, `border-t-${name}`, `hover:text-shadow-${name}/80`, `var(--${name})`, `--color-${name}: red`]) {
+        expect.soft(sample.match(LIBRARY_NAME), `rejects ${sample}`).toHaveLength(1)
+      }
+    }
+    const ours = ['text-muted', 'bg-accent', 'bg-muted', 'text-on-accent', 'border-line', 'border-line-strong', 'var(--muted)', 'var(--accent)', 'button-primary', 'button-secondary', 'focus-ring', 'input-field', 'card']
+    for (const sample of ours) expect.soft(sample.match(LIBRARY_NAME), `allows ${sample}`).toBeNull()
+    expect(scan(LIBRARY_NAME)).toEqual([])
+
+    // Ours keep their meaning: a text colour and the action colour, in both themes.
+    await open(page, '/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    const drawn = async (): Promise<string[]> =>
+      page.evaluate(() => {
+        const probe = document.createElement('i')
+        probe.className = 'text-muted bg-accent'
+        document.getElementById('root')?.appendChild(probe)
+        const s = getComputedStyle(probe)
+        const colours = [s.color, s.backgroundColor]
+        probe.remove()
+        return colours
+      })
+    await setTheme(page, 'light')
+    expect(await drawn(), 'light').toEqual(['rgb(74, 89, 80)', 'rgb(34, 72, 58)'])
+    await setTheme(page, 'dark')
+    expect(await drawn(), 'dark').toEqual(['rgb(155, 174, 160)', 'rgb(147, 205, 169)'])
   })
 
   // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────
