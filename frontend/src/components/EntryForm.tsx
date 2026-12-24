@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { EntryFormContext } from '../hooks/useEntryForm'
+import { EntryFormAskedContext, EntryFormContext } from '../hooks/useEntryForm'
 import type { EntryFormButton } from '../hooks/useEntryForm'
 import { useOnLeave } from '../hooks/useOnLeave'
 import { useLatestRef } from '../hooks/useRequestGeneration'
@@ -32,11 +32,16 @@ const changeAsked = ({ outbox: { editRequest, entries } }: RootState): string | 
 /** The change whose Load the latest was pressed, until its page answers. */
 const latestAsked = ({ outbox }: RootState): string | null => outbox.latestRequest?.clientId ?? null
 
-function EntryFormHost({ pressed, onAnswered }: { pressed: boolean; onAnswered: () => void }) {
+interface EntryFormHostProps {
+  pressed: boolean
+  draftId: string | null
+  onAnswered: () => void
+}
+
+function EntryFormHost({ pressed, draftId, onAnswered }: EntryFormHostProps) {
   const { page: Form } = useSyncExternalStore(formCode.subscribe, formCode.snapshot)
   const dispatch = useDispatch<AppDispatch>()
   const say = useToast()
-  const draftId = useSelector(draftAsked)
   // A draft wins over an empty form, and answers both.
   const request: EntryFormRequest | null = draftId !== null ? 'draft' : pressed ? 'new' : null
   useEffect(() => {
@@ -103,10 +108,12 @@ export function EntryFormProvider({ userId, children }: { userId: number | undef
     [userId],
   )
   const onAnswered = useCallback(() => setPressedBy(undefined), [])
+  const pressed = userId !== undefined && pressedBy === userId
+  const draftId = useSelector(draftAsked)
   return (
     <EntryFormContext.Provider value={button}>
-      {children}
-      {userId !== undefined && <EntryFormHost key={userId} pressed={pressedBy === userId} onAnswered={onAnswered} />}
+      <EntryFormAskedContext.Provider value={pressed || draftId !== null}>{children}</EntryFormAskedContext.Provider>
+      {userId !== undefined && <EntryFormHost key={userId} pressed={pressed} draftId={draftId} onAnswered={onAnswered} />}
     </EntryFormContext.Provider>
   )
 }

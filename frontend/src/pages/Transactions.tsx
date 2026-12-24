@@ -26,7 +26,8 @@ import { TagFilter } from '../components/TagFilter'
 import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { useRecentPicks } from '../hooks/useRecentPicks'
-import { useEntryForm } from '../hooks/useEntryForm'
+import { useEntryForm, useEntryFormAsked } from '../hooks/useEntryForm'
+import { topDialog } from '../components/openDialogs'
 import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
 import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
@@ -791,6 +792,7 @@ export function TransactionsPage() {
     },
   })
   const addTransaction = useEntryForm()
+  const entryFormAsked = useEntryFormAsked()
   const {
     isCreateModalOpen,
     isActionModalOpen,
@@ -839,6 +841,8 @@ export function TransactionsPage() {
     if (handledEditId.current === linkedId) {
       return
     }
+    // The reader has opened something, or asked for the entry form, before the row arrived: they keep that, and the page.
+    const busy = entryFormAsked || topDialog() !== undefined
     if (linkedError) {
       handledEditId.current = linkedId
       // No dialog is open to hold it, and the page moves on, so the toast carries it.
@@ -847,7 +851,7 @@ export function TransactionsPage() {
           ? 'This transaction is no longer available.'
           : apiErrorMessage(linkedError) || 'This transaction is no longer available.'
       )
-      if (linkedFrom === 'dashboard') {
+      if (linkedFrom === 'dashboard' && !busy) {
         goBackToDashboard()
       } else {
         choose({ edit: undefined, from: undefined })
@@ -858,6 +862,10 @@ export function TransactionsPage() {
       return
     }
     handledEditId.current = linkedId
+    if (busy) {
+      choose({ edit: undefined, from: undefined })
+      return
+    }
     returnToDashboard.current = linkedFrom === 'dashboard'
     linkedSeenOpen.current = false
     openTransactionRef.current(linkedTransaction)
@@ -865,6 +873,7 @@ export function TransactionsPage() {
   }, [
     accountsData,
     choose,
+    entryFormAsked,
     goBackToDashboard,
     linkedError,
     linkedFrom,

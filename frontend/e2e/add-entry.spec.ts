@@ -630,6 +630,63 @@ test.describe('one form answers Edit', () => {
   })
 })
 
+test.describe('a linked row leaves the entry form alone', () => {
+  const linked = household.transactions.find((t) => t.view === 'full' && t.transaction_type === 'debit')
+  if (!linked) throw new Error('no debit in the household fixture')
+
+  /** Opens the link from Home with its row held. Returns what answers it. */
+  async function openLink(page: Page, status = 200): Promise<() => Promise<void>> {
+    await mockEveryPage(page)
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**/api/v1/transactions/${linked?.id}`, async (route) => {
+      await held
+      await route.fulfill({ status, json: status === 200 ? linked : { detail: 'Transaction not found' } })
+    })
+    await page.goto(`/transactions?edit=${linked?.id}&from=dashboard`)
+    await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+    return async () => {
+      const answered = page.waitForResponse(`**/api/v1/transactions/${linked?.id}`)
+      answer()
+      await answered
+      // The link is used up: whatever it does to the page is done.
+      await expect(page).toHaveURL(/\/transactions$/)
+    }
+  }
+
+  for (const [when, status] of [['arrives', 200], ['is gone', 404]] as const) {
+    test(`when it ${when}`, async ({ page }) => {
+      const answer = await openLink(page, status)
+      const typed = (await openForm(page)).getByPlaceholder(DESCRIPTION)
+      await typed.fill('Typed meanwhile')
+      await answer()
+      await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+      await expect(typed).toHaveValue('Typed meanwhile')
+      await expect(typed).toBeFocused()
+      await closeForm(page)
+      await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+      expect(addressOf(page), 'closing it stays here').toBe('/transactions')
+    })
+  }
+
+  test('when the form is still loading', async ({ page }) => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(FORM_FILE, async (route) => {
+      await held
+      await route.fallback()
+    })
+    const answer = await openLink(page)
+    await addButton(page).click()
+    await answer()
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    release()
+    await expect(formOf(page)).toHaveCount(1)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+  })
+})
+
 test('signing out closes the form and drops what was typed', async ({ page }) => {
   await mockEveryPage(page)
   await page.goto('/transactions')

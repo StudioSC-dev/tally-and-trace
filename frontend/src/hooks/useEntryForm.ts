@@ -10,6 +10,7 @@ export interface EntryFormButton {
 
 /** Provided by `EntryFormProvider` (components/EntryForm.tsx), mounted in Layout's signed-in branch. */
 export const EntryFormContext = createContext<EntryFormButton | null>(null)
+export const EntryFormAskedContext = createContext(false)
 
 /** Outside the provider, as a page is for a moment on signing out, there is no form to open. Rendering works, as with `useToast`. */
 const outsideProvider: EntryFormButton = {
@@ -25,3 +26,6 @@ const outsideProvider: EntryFormButton = {
 export function useEntryForm(): EntryFormButton {
   return useContext(EntryFormContext) ?? outsideProvider
 }
+
+/** The form was asked for and is not on screen yet: a page opens nothing by itself in its place. */
+export const useEntryFormAsked = (): boolean => useContext(EntryFormAskedContext)
