@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -468,6 +468,8 @@ for (const scheme of SCHEMES) {
     await expect(toast).toBeVisible()
     await expect(toast).toHaveCSS('border-top-left-radius', '12px')
     expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
+    // It rises as it arrives.
+    await endMoves(page)
     // Nothing cuts the shadow off, and the toast is 24px from the corner, or 16px from each side.
     await expect(page.getByTestId('toast-stack')).toHaveCSS('overflow', 'visible')
     const [box, size] = [await boxOf(toast), page.viewportSize()]

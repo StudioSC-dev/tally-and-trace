@@ -1346,7 +1346,8 @@ for (const kind of ['edit', 'delete'] as const) {
       await expect(failedToast(page)).toContainText(WARNING)
       await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
     } else {
-      await expect(savedToast(page)).toHaveText(new RegExp(`Deleted "${NAME}"`))
+      await expect(savedToast(page).getByTestId('save-toast-state')).toHaveText('Deleted')
+      await expect(savedToast(page).getByTestId('save-toast-message')).toContainText(NAME)
       await expect(failedToast(page)).toHaveCount(0)
     }
     expect(server.writes()).toBe(1)

@@ -69,7 +69,7 @@ export interface OutboxEntry {
   form: string
   /** The form's state as the user left it, for Edit (JSON-safe). */
   draft: unknown
-  /** Pending toast text: "Saving ₱1,234.00 to BPI Card…". */
+  /** "Saving ₱1,234.00 to BPI Card…". The toast no longer shows it, but a stored save without it can't be read back. */
   label: string
   /** Named in a failure: "Couldn't save '<description>': <reason>". */
   description: string

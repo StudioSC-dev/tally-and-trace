@@ -885,7 +885,8 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
   const toast = savedToast(page)
-  await expect(toast).toHaveText(/Installment plan saved: "Laptop"/)
+  await expect(toast.getByTestId('save-toast-state')).toHaveText('Installment plan saved')
+  await expect(toast.getByTestId('save-toast-message')).toHaveText('Laptop')
   await expect(toast.getByTestId('save-toast-undo')).toHaveCount(0)
   await expect(toast.getByTestId('save-toast-view')).toHaveCount(0)
   expect(plans).toHaveLength(1)

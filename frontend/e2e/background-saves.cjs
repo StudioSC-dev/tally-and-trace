@@ -462,7 +462,7 @@ async function scenarioH(browser) {
     await h.check('h.created', 'B', async () => (await waitToast(page, 'BG H Undo me', 'saved')) || 'no Saved toast')
     await h.check('h.undo', 'B', async () => {
       await toastFor(page, 'BG H Undo me').locator(tid('save-toast-undo')).click()
-      await toastFor(page, 'Deleted "BG H Undo me"').and(page.locator('[data-state="saved"]')).waitFor({ timeout: 10000 })
+      await toastFor(page, 'BG H Undo me').filter({ hasText: 'Deleted' }).and(page.locator('[data-state="saved"]')).waitFor({ timeout: 10000 })
       return true
     })
     await h.check('h.undo-gone', 'B', async () => {

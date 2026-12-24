@@ -356,7 +356,7 @@ async function usableAt(browser, size, name) {
         return true
       })
     }
-    // Saved toasts go after 4 s; act on them at once.
+    // Saved toasts go after 6 s; act on them at once.
     await h.check(`d.${name}.saved-readable`, 'B', async () => verdict(await readable(page)))
     await h.check(`d.${name}.view`, 'B', async () => {
       const view = toastFor(page, `TP D${size.width} Pending 3`).locator(tid('save-toast-view'))
