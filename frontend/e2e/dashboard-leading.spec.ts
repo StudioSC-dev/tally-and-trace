@@ -400,6 +400,12 @@ async function settle(page: Page): Promise<void> {
 }
 
 const barLink = (page: Page, name: string): Locator => page.locator('nav.safe-area-top, nav.safe-area-bottom').getByRole('link', { name, exact: true }).filter({ visible: true })
+/** Leaves Home and comes back. Accounts has to be up first: a click back before that never left, so nothing is read again. */
+async function leaveAndReturn(page: Page): Promise<void> {
+  await barLink(page, 'Accounts').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+  await barLink(page, 'Home').click()
+}
 
 const comparisonText = async (line: Locator): Promise<string> => (await line.innerText()).trim().replace(/\s+/g, ' ')
 
@@ -466,8 +472,7 @@ test('comparison names its date', async ({ page }) => {
   await expect.poll(() => comparisonText(liquidityLine(page))).toMatch(/ since Mar 12, 2025$/)
   await expect.poll(() => comparisonText(netLine(page))).toMatch(/ since Mar 12, 2025$/)
   served.comparison.set(reply(household, { comparedDay: '2025-10-31' }))
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect.poll(() => comparisonText(liquidityLine(page))).toMatch(/ since Oct 2025$/)
   await expect.poll(() => comparisonText(netLine(page))).toMatch(/ since Oct 2025$/)
 })
@@ -489,8 +494,7 @@ test('percentage only above zero', async ({ page }) => {
     const share = (Math.abs(BALANCES.total - then) / then) * 100
     const want = then > 0 && share >= 1 ? text.replace('under 1%', `${Math.round(share)}%`) : text
     served.comparison.set(reply(household, { rows: (row) => ({ liquidity: compared(row.liquidity, row.liquidity - 1), net_worth: compared(row.total, then) }) }))
-    await barLink(page, 'Accounts').click()
-    await barLink(page, 'Home').click()
+    await leaveAndReturn(page)
     await expect.poll(() => comparisonText(netLine(page))).toBe(want)
     await expect(netLine(page).locator(`[data-icon="${icon}"]`)).toHaveCount(1)
   }
@@ -523,8 +527,7 @@ test('says what prevents it', async ({ page }) => {
   await expect.poll(() => comparisonText(liquidityLine(page))).toBe(`Can't compare with Mar 12, 2025. ${text.closed_with_balance}`)
   await expect.poll(() => comparisonText(netLine(page))).toBe(`Can't compare with Mar 12, 2025. ${text.currency_changed}`)
   served.comparison.set(reply(data, { comparedDay: '2025-10-31', rows: blocking(['currency_changed'], ['closed_with_balance', 'currency_changed'], ['closed_with_balance']) }))
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect.poll(() => comparisonText(netLine(page))).toBe(`Can't compare with Oct 2025. ${text.closed_with_balance}`)
   await chooseCurrency(page, 'USD')
   await expect.poll(() => comparisonText(liquidityLine(page))).toBe(`Can't compare with Oct 2025. ${text.currency_changed}`)
@@ -544,8 +547,7 @@ test('comparison missing', async ({ page }) => {
   for (const [i, c] of MISSING.entries()) {
     if (i > 0) {
       served.comparison.set(c.body, c.status)
-      await barLink(page, 'Accounts').click()
-      await barLink(page, 'Home').click()
+      await leaveAndReturn(page)
     }
     await settle(page)
     await expect(figure(page), c.name).toHaveText(peso(BALANCES.liquidity))
@@ -555,14 +557,12 @@ test('comparison missing', async ({ page }) => {
   }
   // A line, then a read that fails with the same figures on screen: the line stays.
   served.comparison.set(reply(household))
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect(netLine(page)).toBeVisible()
   const before = await comparisonText(netLine(page))
   served.comparison.set({ detail: 'no' }, 500)
   const asked = served.comparison.urls.length
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await settle(page)
   expect(served.comparison.urls.length).toBeGreaterThan(asked)
   await expect.poll(() => comparisonText(netLine(page))).toBe(before)
@@ -614,8 +614,7 @@ test('comparison from other figures', async ({ page }) => {
 
   // Both stay apart: one more request each, then nothing.
   served.comparison.set(reply(MOVED))
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect.poll(() => served.comparison.urls.length).toBe(4)
   await expect.poll(() => served.comparison.answered()).toBe(4)
   await expect.poll(() => served.snapshot.answered()).toBe(4)
@@ -643,8 +642,7 @@ test('one extra read per refresh', async ({ page }) => {
   await settle(page)
   expect(asked(), 'a tag reads its own snapshot and no comparison').toEqual([3, 2])
 
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect.poll(() => served.comparison.urls.length, { message: 'the return and its one extra read' }).toBe(4)
   await expect.poll(() => served.comparison.answered()).toBe(4)
   await settle(page)
@@ -734,8 +732,7 @@ test('comparison is asked for once', async ({ page }) => {
   await page.getByTestId('tag-filter').selectOption('41')
   await settle(page)
   expect(served.comparison.urls.length, 'period, currency and tag ask nothing').toBe(1)
-  await barLink(page, 'Accounts').click()
-  await barLink(page, 'Home').click()
+  await leaveAndReturn(page)
   await expect.poll(() => served.comparison.urls.length).toBe(2)
   await settle(page)
   expect(served.comparison.urls.length, 'one more on a return').toBe(2)
@@ -796,8 +793,7 @@ test('owed on cards and loans', async ({ page }) => {
     const data = withPesos({ total })
     served.snapshot.set(data.snapshot)
     served.comparison.set(noHistoryComparison(data.snapshot))
-    await barLink(page, 'Accounts').click()
-    await barLink(page, 'Home').click()
+    await leaveAndReturn(page)
     await expect(owed).toHaveText(want)
   }
 })
@@ -847,8 +843,7 @@ test.describe('lead states', () => {
     const served = await openServed(page, household, [reply(household)])
     await expect(netLine(page)).toBeVisible()
     served.snapshot.set({ detail: 'no' }, 500)
-    await barLink(page, 'Accounts').click()
-    await barLink(page, 'Home').click()
+    await leaveAndReturn(page)
     await expect(page.getByTestId('refresh-notice')).toBeVisible()
     await expect(figure(page)).toHaveText(peso(BALANCES.liquidity))
     await expect(netLine(page)).toBeVisible()
@@ -900,8 +895,7 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `lead-negative-${theme}`)
     served.snapshot.set(household.snapshot)
     served.comparison.set(reply(household))
-    await barLink(page, 'Accounts').click()
-    await barLink(page, 'Home').click()
+    await leaveAndReturn(page)
     await expect(figure(page)).toHaveText(peso(BALANCES.liquidity))
     await expect(netLine(page)).toBeVisible()
     await check('figures above zero')
