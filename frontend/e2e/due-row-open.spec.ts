@@ -838,6 +838,8 @@ test('Due rows without a usable target have no opener: while the older API’s o
   // The brand link home, in both layouts (the phone shows only its mark).
   await page.getByRole('navigation').locator('a[href="/"]').first().click()
   await expect(page).toHaveURL(/\/$/)
+  // Home's code is its own file (STU-985): Transactions is only left once Home is on screen.
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 15_000 })
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
   await refetch.reached

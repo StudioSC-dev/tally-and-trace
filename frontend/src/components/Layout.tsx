@@ -7,8 +7,30 @@ import { ConfirmProvider } from './ConfirmDialog'
 import { ToastProvider } from './Toast'
 import { OutboxHost } from './OutboxHost'
 import { PageLoader } from './Loading'
+import { usePageWait } from '../store/pageCode'
 import { useEffect, useState } from 'react'
 import { useTagDayRefresh } from '../hooks/useTagDayRefresh'
+
+/**
+ * Where pages show (STU-985). The page on screen stays while the next one's code is fetched, for a while: after that a
+ * loading state takes its place, and the page is taken down with whatever it had open over the app (a dialog and the
+ * `inert` it set). A page with nothing to show meanwhile (one that is sending the reader on) gets the loading state at once.
+ */
+function PageArea({ routeRoot }: { routeRoot?: boolean }) {
+  const wait = usePageWait()
+  return (
+    <>
+      <div data-route-root={routeRoot || undefined} className="peer">
+        {wait !== 'slow' && <Outlet />}
+      </div>
+      {wait !== 'none' && (
+        <div className={wait === 'slow' ? undefined : 'hidden peer-empty:block'}>
+          <PageLoader />
+        </div>
+      )}
+    </>
+  )
+}
 
 export function Layout() {
   const { isAuthenticated, isLoading, user } = useAuth()
@@ -26,7 +48,7 @@ export function Layout() {
   }
 
   if (!isAuthenticated) {
-    return <Outlet />
+    return <PageArea />
   }
   return (
     <>
@@ -45,9 +67,7 @@ export function Layout() {
                  (Toast.tsx, STU-629) lifts the bottom padding over the toast stack. */}
             <main id="main-content" tabIndex={-1} className="below-nav pb-[max(5rem,var(--toast-room,0px))] sm:pb-[max(2rem,var(--toast-room,0px))]">
               {/* No entrance animation (no .fade-in): a page load moves nothing. Going to another page may (store/pageMoves.ts). */}
-              <div data-route-root>
-                <Outlet />
-              </div>
+              <PageArea routeRoot />
             </main>
             <BottomNav />
             {showOnboarding && (

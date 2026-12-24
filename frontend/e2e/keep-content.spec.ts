@@ -161,11 +161,19 @@ async function fail(page: Page, path: string, status: number): Promise<{ mend: (
   return { mend: () => (failing = false) }
 }
 
-/** Moves within the app, as a link does: no reload. */
-const go = (page: Page, to: string): Promise<void> =>
-  page.evaluate((path) => {
+const TITLES: Record<string, string> = { '/': 'Dashboard', '/forecast': 'Cash-flow timeline', '/allocations': 'Allocations' }
+
+/**
+ * Moves within the app, as a link does: no reload. A page's code is its own file (STU-985), so the page being left
+ * stays until the next one has arrived: going to one of TITLES waits for its title.
+ */
+async function go(page: Page, to: string): Promise<void> {
+  await page.evaluate((path) => {
     window.history.pushState({}, '', path)
   }, to)
+  const title = TITLES[to]
+  if (title) await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible({ timeout: READY_MS })
+}
 
 const spinners = (page: Page): Locator => page.locator('.loading-spinner, .animate-spin, [data-testid="spinner"]')
 const retryButtons = (page: Page): Locator => page.getByRole('button', { name: /^(Try again|Retry)$/ })

@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react'
 import { useDispatch } from 'react-redux'
 import { authApi, endVisit, endsVisit, User } from '../store/authApi'
 import { accountingApi } from '../store/api'
 import { beginNewSession, currentSessionGeneration } from '../store/baseQuery'
 import type { AppDispatch } from '../store'
+import { noteSignedIn } from '../store/pageCode'
 
 interface AuthContextType {
   user: User | null
@@ -30,7 +31,12 @@ interface AuthProviderProps {
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUserState] = useState<User | null>(null)
+  // Told at once, before React renders: a move made in the same step already knows who is here (STU-985).
+  const setUser = useCallback((next: User | null) => {
+    noteSignedIn(next !== null)
+    setUserState(next)
+  }, [])
   const [isLoading, setIsLoading] = useState(true)
   const dispatch = useDispatch<AppDispatch>()
 
@@ -46,7 +52,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [dispatch, userId])
+  }, [dispatch, setUser, userId])
 
   // Check for existing token on mount
   useEffect(() => {
@@ -92,9 +98,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setIsLoading(false)
       }
     } else {
+      setUser(null)
       setIsLoading(false)
     }
-  }, [dispatch])
+  }, [dispatch, setUser])
 
   const login = async (email: string, password: string) => {
     try {

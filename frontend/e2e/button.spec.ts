@@ -1285,8 +1285,8 @@ test.describe('AC7: source has one button path', () => {
   const CSS_FILE = 'src/assets/index.css'
   /** `bg-ok` uses that are not actions: two status dots and a status icon. */
   const OK_FILLS = [
-    { file: 'src/routes/settings.tsx', marker: "dot: 'bg-ok'" },
-    { file: 'src/routes/index.tsx', marker: 'bg-ok' },
+    { file: 'src/pages/Settings.tsx', marker: "dot: 'bg-ok'" },
+    { file: 'src/pages/Home.tsx', marker: 'bg-ok' },
     { file: CSS_FILE, marker: '@apply bg-ok' },
   ]
 
