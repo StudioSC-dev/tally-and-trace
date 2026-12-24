@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, HouseholdShares, PaginatedResponse, ReceivedHouseholdShare, ReceivedShare, ScheduledList, Transaction } from '@tally-trace/shared'
-import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, householdRoutes, tripTag } from './support/fixtures/household'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import { SAVE_ACTIONS } from './support/saveActions'
 import type { Opened, SaveAction } from './support/saveActions'
@@ -13,6 +13,8 @@ import { DESKTOP_BOXES } from './support/desktopBoxes'
 import { signedIn } from './support/signedIn'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { openPage } from './support/dialogs'
+import { openAvatarMenu } from './support/avatarMenu'
+import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
 
 const READY_MS = 15_000
 
@@ -709,4 +711,106 @@ test.describe('mouse sizes unchanged (AC9)', () => {
         .toBe('unchanged')
     })
   }
+})
+
+// The bar, the avatar menu and the back links came with the new navigation (STU-990); they are held to the same rules.
+const inBars = 'nav a, nav button, [data-testid="page-avatar"] button, [data-testid$="-back"]'
+/** What is under 44px in the bars, the avatar and the back link. */
+const smallInBar = (page: Page): Promise<string[]> =>
+  page.locator(inBars).filter({ visible: true }).evaluateAll((controls) =>
+    controls.flatMap((control) => {
+      const box = control.getBoundingClientRect()
+      const name = (control.getAttribute('aria-label') ?? control.textContent ?? '').trim()
+      return box.width < 43.5 || box.height < 43.5 ? [`tap target "${name}" is ${Math.round(box.width)} by ${Math.round(box.height)}`] : []
+    }),
+  )
+
+test.describe('the bar holds the rules (STU-1003)', () => {
+  test('the bar and the back links are within reach on every page', async ({ page }) => {
+    test.skip(test.info().project.name !== 'phone', 'the 44px floor is for touch screens')
+    await mockEveryPage(page)
+    for (const width of [360, 1024]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const each of EVERY_PAGE) {
+        await page.goto(each.url)
+        await expect(page.locator('main h1'), each.name).toBeVisible({ timeout: READY_MS })
+        await expect.poll(() => smallInBar(page), `${each.name} at ${width}px`).toEqual([])
+      }
+    }
+  })
+
+  test('the avatar menu offers three, on every page', async ({ page }) => {
+    await mockEveryPage(page)
+    for (const each of EVERY_PAGE) {
+      await page.goto(each.url)
+      await expect(page.locator('main h1'), each.name).toBeVisible({ timeout: READY_MS })
+      await openAvatarMenu(page)
+      await expect(page.getByRole('menuitem'), each.name).toHaveCount(3)
+      // The menu's own items: what else a page draws is its own business.
+      const items = await page.getByRole('menuitem').evaluateAll((all) => all.map((item) => item.getBoundingClientRect().height))
+      if (test.info().project.name === 'phone') expect(Math.min(...items), each.name).toBeGreaterThanOrEqual(43.5)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+  })
+
+  // Each press is answered within 400 ms, by the page asked for or by the sign, with its file held back.
+  const MOVES: { name: string; from: string; file: string; to: string; press: (page: Page) => Promise<void> }[] = [
+    { name: 'the Accounts tab', from: '/', file: 'Accounts', to: 'Accounts', press: (page) => tab(page, 'Accounts').click() },
+    { name: 'the Activity tab', from: '/', file: 'Transactions', to: 'Activity', press: (page) => tab(page, 'Activity').click() },
+    { name: 'the Plans tab', from: '/', file: 'Allocations', to: 'Plans', press: (page) => tab(page, 'Plans').click() },
+    { name: 'the Forecast tab', from: '/', file: 'Forecast', to: 'Forecast', press: (page) => tab(page, 'Forecast').click() },
+    { name: 'the Home tab', from: '/accounts', file: 'Home', to: 'Home', press: (page) => tab(page, 'Home').click() },
+    {
+      name: 'Settings in the avatar menu',
+      from: '/',
+      file: 'Settings',
+      to: 'Settings',
+      press: async (page) => {
+        await openAvatarMenu(page)
+        await page.getByRole('menuitem', { name: 'Settings', exact: true }).press('Enter')
+      },
+    },
+    { name: 'the back link of an account', from: '/accounts/11', file: 'Accounts', to: 'Accounts', press: (page) => page.getByTestId('account-detail-back').click() },
+    { name: 'the back link of a tag', from: `/tags/${tripTag.id}`, file: 'Settings', to: 'Settings', press: (page) => page.getByTestId('tag-summary-back').click() },
+  ]
+  for (const move of MOVES) {
+    test(`the bar answers within 400 ms: ${move.name}`, async ({ page }) => {
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await mockEveryPage(page)
+      await page.goto(move.from)
+      await expect(page.locator('main h1')).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      await page.clock.runFor(1000)
+      const file = await holdFile(page, move.file)
+      await pause(page)
+      await move.press(page)
+      await page.clock.runFor(400)
+      // The page may be there already, its file fetched ahead of the press.
+      await expect(page.getByText('Opening…').or(heading(page, move.to)).first()).toBeVisible({ timeout: 1_000 })
+      await page.clock.resume()
+      file.release()
+      await expect(heading(page, move.to)).toBeVisible({ timeout: READY_MS })
+    })
+  }
+
+  test('the theme switch and Sign out answer within 400 ms', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await mockEveryPage(page)
+    await mockApi(page, [apiRoute('POST', '/auth/logout', {})])
+    await page.goto('/')
+    await expect(page.locator('main h1')).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await pause(page)
+    const theme = await page.locator('html').getAttribute('data-theme')
+    await openAvatarMenu(page)
+    await page.getByRole('menuitem', { name: /theme$/ }).press('Enter')
+    await page.clock.runFor(400)
+    expect(await page.locator('html').getAttribute('data-theme')).not.toBe(theme)
+    await openAvatarMenu(page)
+    await page.getByRole('menuitem', { name: 'Sign out', exact: true }).press('Enter')
+    await page.clock.runFor(400)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.locator('nav.safe-area-top')).toHaveCount(0, { timeout: 1_000 })
+  })
 })

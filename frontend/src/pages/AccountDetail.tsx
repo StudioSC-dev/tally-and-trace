@@ -396,7 +396,7 @@ export function AccountDetailPage() {
 function BackLink() {
   return (
     <div className="top-line">
-      <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true, viaRow: true }} activeOptions={{ exact: true }} className="text-sm text-muted hover:text-ink focus-ring" data-testid="account-detail-back">
+      <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true, viaRow: true }} activeOptions={{ exact: true }} className="tap-target text-sm text-muted hover:text-ink focus-ring pointer-coarse:inline-flex pointer-coarse:items-center" data-testid="account-detail-back">
         &larr; Accounts
       </Link>
     </div>
