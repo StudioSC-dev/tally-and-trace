@@ -2,10 +2,13 @@
 // into it, and focus follows. Lengths and directions are read from the browser's own animations. The API is faked.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
-import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold, withOnboarding } from './support/fixtures/household'
+import type { Account, FullTransaction, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
+import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold, noAccountsHousehold, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
+import { mockEveryPage } from './support/everyPage'
 import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
@@ -220,6 +223,24 @@ async function expectBox(page: Page, direction: 'grows' | 'shrinks', row: Rect):
 
 const navTab = (page: Page, name: string): Locator =>
   page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+/** How many pixels two screenshots differ in. The browser decodes them, so no PNG library is needed. */
+const differs = (page: Page, one: Buffer, other: Buffer): Promise<number> =>
+  page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (source) => {
+          const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${source}`)).blob())
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+          canvas.drawImage(bitmap, 0, 0)
+          return canvas.getImageData(0, 0, bitmap.width, bitmap.height).data
+        }),
+      )
+      let count = Math.abs(a.length - b.length)
+      for (let at = 0; at < a.length; at += 4) if ([0, 1, 2].some((c) => Math.abs(a[at + c] - b[at + c]) > 24)) count += 1
+      return count
+    },
+    [one.toString('base64'), other.toString('base64')],
+  )
 const heading = (page: Page): Locator => page.getByRole('heading', { level: 1 })
 const row = (page: Page, id = ACCOUNT_ID): Locator => page.locator(`[data-testid="account-card"][data-account-id="${id}"]`)
 const rowLink = (page: Page, id = ACCOUNT_ID): Locator => page.getByTestId(`account-detail-link-${id}`)
@@ -426,7 +447,7 @@ const holdMoves = (page: Page): Promise<void> =>
       animation.currentTime = 0
       const effect = animation.effect as KeyframeEffect
       const { duration, easing } = effect.getTiming()
-      const frames = effect.getKeyframes().map((frame) => Object.fromEntries(['opacity', 'scale', 'translate', 'filter'].flatMap((name) => (name in frame ? [[name, String(frame[name])]] : []))))
+      const frames = effect.getKeyframes().map((frame) => Object.fromEntries(['opacity', 'scale', 'translate', 'filter', 'backgroundColor'].flatMap((name) => (name in frame ? [[name, String(frame[name])]] : []))))
       held.push({ animation, seen: { ms: Number(duration), easing: easing ?? '', frames } })
       return animation
     }
@@ -516,6 +537,344 @@ test('interrupted: the icons', async ({ page }) => {
   await letGo(page)
   await expect(eye.locator('svg')).toHaveCount(1)
   await expect(eye.locator('svg')).toHaveAttribute('data-icon', 'show')
+})
+
+// ─── The entry form ─────────────────────────────────────────────────────────────────────────────
+
+const FORM_FILE = /\/assets\/NewEntryForm-[^/]+\.js$/
+const EDITABLE = household.transactions.find((t) => t.view === 'full' && t.transaction_type === 'debit') as FullTransaction
+const FORM_DATA: HouseholdData = {
+  ...household,
+  transactions: household.transactions.map((t) => (t.id === EDITABLE.id ? { ...EDITABLE, permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true } } : t)),
+}
+/** The entry form, or what holds its place. */
+const entryForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+const description = (page: Page): Locator => entryForm(page).getByPlaceholder('Add notes about this transaction')
+const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
+const picture = (page: Page): Locator => page.locator('[data-form-picture]')
+
+async function openForForm(page: Page, path = '/transactions', data = FORM_DATA, more?: () => Promise<unknown>): Promise<void> {
+  await mockEveryPage(page, data)
+  await more?.()
+  await addRoutes(page, [apiRoute('GET', `/transactions/${EDITABLE.id}`, data.transactions.find((t) => t.id === EDITABLE.id))])
+  await page.goto(path)
+  await settled(page)
+}
+/** What is drawn of the form, or of the picture it left: its panel's place and size, how faint it is and the dim. */
+const formLook = (page: Page, of: 'form' | 'picture'): Promise<Rect & { opacity: number; dim: number }> =>
+  page.evaluate((what) => {
+    const dim = document.querySelector(what === 'form' ? '.modal-backdrop' : '[data-form-picture]')
+    const panel = what === 'form' ? dim?.querySelector('.min-h-full > *') : dim?.firstElementChild
+    if (!dim || !panel) throw new Error(`no ${what}`)
+    const { left, top, width, height } = panel.getBoundingClientRect()
+    const alpha = /\/ ([\d.]+)\)$|rgba\(.*, ([\d.]+)\)$/.exec(getComputedStyle(dim).backgroundColor)
+    return { left, top, width, height, opacity: Number(getComputedStyle(what === 'form' ? panel.parentElement! : panel).opacity), dim: Number(alpha?.[1] ?? alpha?.[2] ?? 1) }
+  }, of)
+
+const IN_AND_OUT = 'cubic-bezier(0.4, 0, 0.2, 1)'
+/** The form moved, once: its panel rose as it faded in, over a page that dimmed. */
+async function expectRise(page: Page, why: string): Promise<void> {
+  const ran = await begunMoves(page)
+  expect(ran.map(({ ms, easing }) => [ms, easing]), why).toEqual([[400, IN_AND_OUT], [400, IN_AND_OUT], [300, IN_AND_OUT]])
+  expect(ran[0].frames).toEqual([{ translate: '0px 40px' }, { translate: '0px' }])
+  expect(ran[1].frames).toEqual([{ opacity: '0' }, { opacity: '1' }])
+  const held = await formLook(page, 'form')
+  expect({ opacity: held.opacity, dim: held.dim }, 'held at its first frame').toEqual({ opacity: 0, dim: 0 })
+  await letGo(page)
+  const shown = await formLook(page, 'form')
+  expect(held.top - shown.top, 'it rises 40px').toBeCloseTo(40, 0)
+  expect(shown, 'and moves no other way').toMatchObject({ left: held.left, width: held.width, opacity: 1, dim: 0.6 })
+}
+/** Has the server turn down new entries and changes, and asks for the refused one back. */
+async function refuseSaves(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/transactions\/(\d+)?$/, (route) =>
+    ['POST', 'PUT', 'PATCH'].includes(route.request().method()) ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback(),
+  )
+}
+async function openChange(page: Page): Promise<void> {
+  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
+  await expect(entryForm(page).getByRole('heading', { name: 'Edit transaction' })).toHaveCount(1)
+}
+
+test('add opens', async ({ page }) => {
+  await openForForm(page)
+  await refuseSaves(page)
+  await holdMoves(page)
+  await addButton(page).click()
+  await expect(description(page)).toHaveCount(1)
+  await expectRise(page, 'from Add')
+  await closeForm(page)
+  await letGo(page)
+  await begunMoves(page)
+
+  // From a row. The dialog of its actions, like every other, is just there.
+  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+  expect(await begunMoves(page), 'another dialog').toEqual([])
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
+  await expect(description(page)).toHaveCount(1)
+  await expectRise(page, "from a row's Edit")
+
+  // From a toast, on the page it was made on and from another.
+  await description(page).fill('Changed')
+  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  const edit = page.getByTestId('save-toast-edit')
+  await expect(edit).toBeVisible()
+  await letGo(page)
+  await begunMoves(page)
+  await edit.click()
+  await expect(description(page)).toHaveValue('Changed')
+  await expectRise(page, "from a toast's Edit")
+  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await expect(edit).toBeVisible()
+  await letGo(page)
+  await navTab(page, 'Forecast').click()
+  await settled(page)
+  await begunMoves(page)
+  await edit.click()
+  await expect(description(page)).toHaveValue('Changed')
+  await expectRise(page, "from a toast's Edit, back on its page")
+  expect(await begunMoves(page)).toEqual([])
+})
+
+for (const [what, address] of [
+  ['the outline', FORM_FILE],
+  ['a message', /\/api\/v1\/categories\//],
+] as const) {
+  test(`add opens once, with ${what} first`, async ({ page }) => {
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    let broken = what === 'a message'
+    let pressed = false
+    await openForForm(page, '/transactions', FORM_DATA, () =>
+      page.route(address, async (route) => {
+        if (pressed) await held
+        return broken ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()
+      }),
+    )
+    pressed = true
+    await holdMoves(page)
+    await addButton(page).click()
+    await expect(entryForm(page).getByTestId('entry-form-outline')).toHaveCount(1)
+    await holdAt(page, 0.5)
+    const begun = await formLook(page, 'form')
+    expect(begun.opacity).toBeGreaterThan(0)
+    expect(begun.opacity).toBeLessThan(1)
+    expect(await begunMoves(page)).toHaveLength(3)
+    answer()
+    if (broken) {
+      await expect(entryForm(page).getByRole('alert')).toBeVisible()
+      const said = await formLook(page, 'form')
+      expect(said.opacity, 'the message goes on from there').toBe(begun.opacity)
+      broken = false
+      await entryForm(page).getByRole('button', { name: 'Try again' }).click()
+    }
+    await expect(description(page)).toHaveCount(1)
+    const now = await formLook(page, 'form')
+    expect({ opacity: now.opacity, dim: now.dim }, 'the form goes on from there').toEqual({ opacity: begun.opacity, dim: begun.dim })
+    if (what === 'the outline') expect(Math.abs(now.top - begun.top)).toBeLessThanOrEqual(1)
+    expect(await begunMoves(page), 'with no move of its own').toEqual([])
+    await letGo(page)
+    expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length)).toBe(0)
+    await expect(picture(page), 'the outline leaves none').toHaveCount(0)
+  })
+}
+
+test('a form the page loads with is just there', async ({ page }) => {
+  await recordMotion(page)
+  await openForForm(page, `/transactions?edit=${EDITABLE.id}`)
+  await expect(entryForm(page).getByRole('heading', { name: 'Edit transaction' })).toBeVisible()
+  expect((await moved(page)).filter((m) => m.what === 'move')).toEqual([])
+  expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
+})
+
+test('never blocks', async ({ page }) => {
+  await openForForm(page)
+  await holdMoves(page)
+  await addButton(page).click()
+  await expect(description(page)).toHaveCount(1)
+  // Held at its first frame, unseen, it takes the focus, the typing and a press.
+  expect(await formLook(page, 'form')).toMatchObject({ opacity: 0 })
+  expect(await entryForm(page).evaluate((form) => form.contains(document.activeElement))).toBe(true)
+  await description(page).click()
+  await page.keyboard.type('Typed at once')
+  await expect(description(page)).toHaveValue('Typed at once')
+  // A list opens where its button will be.
+  await openAccountList(entryForm(page), 'account_id')
+  expect(await formLook(page, 'form'), 'in its place').toMatchObject({ opacity: 1 })
+  await page.keyboard.press('Escape')
+  await begunMoves(page)
+  await closeForm(page)
+
+  // The picture is held too, and nothing but the eye finds it.
+  expect(await begunMoves(page)).toEqual([
+    { ms: 300, easing: IN_AND_OUT, frames: [{ backgroundColor: expect.any(String) }, { backgroundColor: 'transparent' }] },
+    { ms: 400, easing: IN_AND_OUT, frames: [{ opacity: '1', translate: '0px' }, { opacity: '0', translate: '0px 40px' }] },
+  ])
+  await expect(picture(page)).toHaveCount(1)
+  await expect(entryForm(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(addButton(page)).toBeFocused()
+  await expect(picture(page)).toHaveAttribute('aria-hidden', 'true')
+  await expect(picture(page)).toHaveAttribute('inert', '')
+  expect(
+    await picture(page).evaluate((shade) => [...shade.querySelectorAll('*')].flatMap((el) => el.getAttributeNames().filter((name) => /^(id|name|for|role|aria-label|aria-labelledby|data-testid|data-field|href)$/.test(name)))),
+  ).toEqual([])
+
+  // The page under it scrolls and takes a press.
+  await page.mouse.move(180, 300)
+  await page.mouse.wheel(0, 120)
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0)
+  const { left, top, width, height } = await formLook(page, 'picture')
+  const pressed = await page.evaluate(
+    ([x, right, y, bottom]) => {
+      const row = [...document.querySelectorAll('article[data-transaction-id]')].find((el) => {
+        const box = el.getBoundingClientRect()
+        const [midX, midY] = [box.left + box.width / 2, box.top + box.height / 2]
+        return midX > x && midX < right && midY > Math.max(y, 100) && midY < Math.min(bottom, window.innerHeight - 120)
+      })
+      if (!row) throw new Error('no row where the panel was')
+      const box = row.getBoundingClientRect()
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    },
+    [left, left + width, top, top + height],
+  )
+  await page.mouse.click(pressed.x, pressed.y)
+  await expect(page.getByRole('dialog', { name: 'Transaction actions' })).toBeVisible()
+  await expect(picture(page), 'the picture is still there').toHaveCount(1)
+  await letGo(page)
+  await expect(picture(page)).toHaveCount(0)
+})
+
+test('interrupted: the entry form', async ({ page }) => {
+  await openForForm(page)
+  await addButton(page).hover()
+  await holdMoves(page)
+  await addButton(page).click()
+  await expect(description(page)).toHaveCount(1)
+  // Closed on its way in.
+  await holdAt(page, 0.6)
+  const rising = await formLook(page, 'form')
+  expect(rising.opacity).toBeGreaterThan(0)
+  expect(rising.opacity).toBeLessThan(1)
+  await closeForm(page)
+  await expect(entryForm(page)).toHaveCount(0)
+  const left = await formLook(page, 'picture')
+  expectSameLook(left, rising)
+  expect(left.dim).toBeCloseTo(rising.dim, 2)
+  // Opened on the picture's way out.
+  await holdAt(page, 0.4)
+  const sinking = await formLook(page, 'picture')
+  expect(sinking.top).toBeGreaterThan(left.top)
+  expect(sinking.opacity).toBeLessThan(left.opacity)
+  await addButton(page).click()
+  await expect(description(page)).toHaveCount(1)
+  await expect(picture(page)).toHaveCount(0)
+  const back = await formLook(page, 'form')
+  expectSameLook(back, sinking)
+  expect(back.dim).toBeCloseTo(sinking.dim, 2)
+  await letGo(page)
+  expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
+
+  // Ten presses, each before the last has moved: one form or none, and no picture.
+  await closeForm(page)
+  for (const forms of [1, 0]) {
+    for (let press = forms; press < 10; press += 1) {
+      if (press % 2 === forms % 2) await addButton(page).click()
+      else await page.keyboard.press('Escape')
+    }
+    await expect(entryForm(page)).toHaveCount(forms)
+    await letGo(page)
+    await expect(entryForm(page)).toHaveCount(forms)
+    await expect(picture(page)).toHaveCount(0)
+    if (forms) await closeForm(page)
+  }
+})
+
+test('the picture shows what was typed', async ({ page }) => {
+  await openForForm(page)
+  await addButton(page).click()
+  const form = entryForm(page).locator('form')
+  await description(page).fill('Two flat whites')
+  await form.getByRole('button', { name: 'Income', exact: true }).click()
+  await form.locator('input[type="number"]').first().fill('412.5')
+  await form.getByTestId('repeat-toggle').check()
+  await form.locator('select').first().selectOption({ index: 1 })
+  // The parts a copy could lose are the ones on screen.
+  await form.getByTestId('repeat-toggle').scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await letGo(page)
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+  const { left, top, width, height } = await formLook(page, 'form')
+  const clip = { x: left, y: Math.max(top, 0), width, height: Math.min(height, (page.viewportSize()?.height ?? 0) - Math.max(top, 0)) }
+  const before = await page.screenshot({ clip })
+  await holdMoves(page)
+  await page.getByRole('button', { name: 'Close transaction modal' }).evaluate((button: HTMLElement) => button.click())
+  await expect(entryForm(page)).toHaveCount(0)
+  const after = await page.screenshot({ clip })
+  await test.info().attach('before', { body: before, contentType: 'image/png' })
+  await test.info().attach('after', { body: after, contentType: 'image/png' })
+  // An edge drawn half a pixel off differs in a few. A field that lost what was typed differs in hundreds.
+  expect(await differs(page, before, after), 'the pixels that differ').toBeLessThan(40)
+})
+
+test('leaving by another way than closing shows no picture', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = { frames: 0 }
+    Object.assign(window, { __pictures: seen })
+    const look = (): void => {
+      if (document.querySelector('[data-form-picture]')) seen.frames += 1
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const pictures = (): Promise<number> => page.evaluate(() => (window as unknown as { __pictures: { frames: number } }).__pictures.frames)
+  await openForForm(page, '/forecast')
+  await navTab(page, 'Activity').click()
+  await settled(page)
+  for (const show of [async () => addButton(page).click(), async () => openChange(page)]) {
+    await show()
+    await expect(description(page)).toHaveCount(1)
+    await page.goBack()
+    await expect(heading(page)).toHaveText('Forecast')
+    await expect(entryForm(page)).toHaveCount(0)
+    await page.goForward()
+    await settled(page)
+  }
+  // A picture that is still there goes with its page.
+  await holdMoves(page)
+  await addButton(page).click()
+  await closeForm(page)
+  await expect(picture(page)).toHaveCount(1)
+  await navTab(page, 'Accounts').click()
+  await expect(heading(page)).toHaveText('Accounts')
+  await expect(picture(page)).toHaveCount(0)
+  const seen = await pictures()
+
+  await addButton(page).click()
+  await expect(description(page)).toHaveCount(1)
+  // Signed out in another tab: this one hears of it.
+  await page.evaluate(() => {
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  })
+  await expect(page).toHaveURL(/\/login/, { timeout: READY_MS })
+  expect(await pictures()).toBe(seen)
+})
+
+test('leaving by the link in the form shows no picture', async ({ page }) => {
+  await openForForm(page, '/transactions', noAccountsHousehold)
+  await addButton(page).click()
+  const link = entryForm(page).getByRole('link', { name: 'Go to Accounts' })
+  await expect(link).toBeVisible()
+  await holdMoves(page)
+  await link.click()
+  await expect(heading(page)).toHaveText('Accounts')
+  await expect(entryForm(page)).toHaveCount(0)
+  expect(await begunMoves(page)).toEqual([])
 })
 
 test('other pages just appear', async ({ page }) => {
@@ -639,7 +998,7 @@ const daysAhead = (page: Page, days: number): Locator => page.getByRole('group',
 /** Anything drawn between two states since the last call. A change of 1ms has none. */
 const drawnMoves = async (page: Page): Promise<string[]> => (await moved(page)).filter((m) => m.what === 'move' || m.what === 'animation:spin' || m.ms > 1).map((m) => `${m.what} ${m.ms}ms`)
 
-/** Uses everything that can move: a tab, a strip, and an account and back. */
+/** Uses everything that can move: a tab, a strip, the entry form, and an account and back. */
 async function useEverything(page: Page): Promise<void> {
   await navTab(page, 'Forecast').click()
   await expect(heading(page)).toHaveText('Forecast')
@@ -647,6 +1006,10 @@ async function useEverything(page: Page): Promise<void> {
     await daysAhead(page, days).click()
     await expect(daysAhead(page, days)).toHaveAttribute('aria-pressed', 'true')
   }
+  await addButton(page).click()
+  await expect(description(page)).toBeVisible()
+  await closeForm(page)
+  await expect(entryForm(page)).toHaveCount(0)
   await navTab(page, 'Accounts').click()
   await expect(heading(page)).toHaveText('Accounts')
   await openFromRow(page)
@@ -682,7 +1045,7 @@ test('animations off', async ({ page }) => {
   expect(await first()).toBe('on')
   await moved(page)
   await useEverything(page)
-  expect(await drawnMoves(page), 'the record sees what moves').toContain('transition:translate 320ms')
+  expect(await drawnMoves(page), 'the record sees what moves').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 260ms']))
 
   await openSettings(page)
   await trackOf(animations(page)).click()
@@ -722,7 +1085,7 @@ test('animations off', async ({ page }) => {
   await expect(animations(page)).toBeChecked()
   await moved(page)
   await useEverything(page)
-  expect(await drawnMoves(page), 'on again').toContain('transition:translate 320ms')
+  expect(await drawnMoves(page), 'on again').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 260ms']))
 })
 
 test('animations off, with no storage to keep it in', async ({ page }) => {

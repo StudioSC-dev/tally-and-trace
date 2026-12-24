@@ -83,8 +83,13 @@ export const mayMove = (): boolean => animationsOn() && !deviceAsksForLess() && 
 export const move = (element: Element, frames: Keyframe[], { ms, easing }: { ms: number; easing: string }, fill: FillMode = 'none'): Animation =>
   element.animate(frames, { duration: ms, easing, fill })
 
-/** Puts whatever is moving at its end as soon as things may no longer move. */
+let pressed = false
+/** Whether the reader has pressed anything yet. Until then, whatever shows is what the page loaded with. */
+export const hasPressed = (): boolean => pressed
+
+/** Puts whatever is moving at its end as soon as things may no longer move, and notes the first press. */
 export function watchMotion(): void {
+  for (const press of ['pointerdown', 'keydown', 'click']) window.addEventListener(press, () => (pressed = true), { capture: true, once: true })
   const settle = (): void => {
     if (mayMove()) return
     for (const animation of document.getAnimations()) {

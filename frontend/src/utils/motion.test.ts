@@ -1,7 +1,7 @@
 // STU-1004: the one list of times, what in the code may state one, and the Animations setting.
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, mayMove, setAnimations, subscribeToMotion, watchMotion } from './motion'
+import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, hasPressed, mayMove, setAnimations, subscribeToMotion, watchMotion } from './motion'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -142,6 +142,14 @@ describe('the Animations setting', () => {
     device.asks(true)
     device.asks(false)
     expect(mayMove(), 'the switch counts again').toBe(false)
+  })
+
+  it('knows a press from a load', () => {
+    browser().load()
+    watchMotion()
+    expect(hasPressed()).toBe(false)
+    window.dispatchEvent(new Event('pointerdown'))
+    expect(hasPressed()).toBe(true)
   })
 
   it('ends what is moving once nothing may move', () => {

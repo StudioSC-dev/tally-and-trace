@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { openPage } from './support/dialogs'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
@@ -776,6 +776,7 @@ const untilOutline = (page: Page): Promise<number> =>
 
 /** The dialog and its title, so that nothing seems to move when the form takes the outline's place. */
 const titlePlace = async (page: Page) => {
+  await endMoves(page)
   const box = await anyForm(page).getByRole('heading', { level: 2, name: 'Add transaction' }).boundingBox()
   if (!box) throw new Error('the dialog has no title')
   return box

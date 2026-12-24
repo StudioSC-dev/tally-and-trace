@@ -646,7 +646,8 @@ test('migrated dialogs use the shared dialog', () => {
   // The account lists, category picker, suggestions, chart tooltip and tour keep their own, and dragging a goal is cancelled by Escape.
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
   expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx'])
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts'])
+  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])

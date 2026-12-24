@@ -30,6 +30,8 @@ type DialogProps = Named & {
   'aria-busy'?: 'true' | undefined
   /** A question: above the toasts too, which wait until it is answered. */
   question?: boolean
+  /** How it comes and goes, for one that moves (entryFormMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
+  moves?: (middle: HTMLElement) => () => void
   /** The panel's widest, such as `max-w-md`. */
   width?: string
   /** The panel's padding and the space between its parts. `dialog-pad` is `p-6` less the border, for the forms that need the room. */
@@ -99,7 +101,7 @@ function OnLeave({ onLeave }: { onLeave: RefObject<(() => void) | null> }) {
  * (the library's skips the parts of a date field), and Escape while focus is on a toast or nowhere.
  */
 export function Dialog({
-  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false,
+  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false, moves,
   width = 'max-w-md', className = 'space-y-4 p-5 sm:p-6', overlayTestId, 'aria-busy': ariaBusy, children, ...panelProps
 }: DialogProps) {
   const panel = useRef<HTMLElement>(null)
@@ -149,6 +151,12 @@ export function Dialog({
       for (let el = target.closest('[inert]'); el; el = el.closest('[inert]')) el.removeAttribute('inert')
       target.focus()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [])
+
+  // After the first focus, which would scroll to a panel that is not in its place yet.
+  useLayoutEffect(() => {
+    if (middle.current) return moves?.(middle.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, [])
 

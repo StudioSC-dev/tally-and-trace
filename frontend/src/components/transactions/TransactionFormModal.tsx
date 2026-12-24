@@ -11,6 +11,7 @@ import { CategoryPicker } from '../GroupedPicker'
 import { Icon } from '../Icon'
 import { SegmentedControl } from '../SegmentedControl'
 import { TagPicker } from '../TagPicker'
+import { showEntryForm } from '../entryFormMoves'
 import { DescriptionAutofillInput } from './DescriptionAutofillInput'
 import { InstallmentSection, InstallmentFieldError } from './InstallmentSection'
 import { tagIdsOf } from '../../utils/tags'
@@ -118,7 +119,7 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
   } = dialogs
   if (!dialogs.isCreateModalOpen) return null
   return (
-    <Dialog onClose={close} returnFocus={returnFocus} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
+    <Dialog onClose={close} returnFocus={returnFocus} moves={showEntryForm} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
           <div>
             <h2 id={titleId} className="text-xl font-semibold text-ink">
