@@ -1,0 +1,86 @@
+// The one form for a new entry, in the app's frame (STU-990), so it opens over any page and outlives a move between
+// them. This part is always there and light: it holds what was asked for, a press or a refused save's Edit, and brings
+// in the form (transactions/NewEntryForm.tsx, a file of its own) and what it reads only then.
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { EntryFormContext } from '../hooks/useEntryForm'
+import type { EntryFormButton } from '../hooks/useEntryForm'
+import { useOnLeave } from '../hooks/useOnLeave'
+import { useToast } from '../hooks/useToast'
+import type { AppDispatch, RootState } from '../store'
+import { outboxActions } from '../store/outbox'
+import { isNewEntry } from '../store/outboxForms'
+import { pageCode } from '../store/pageCode'
+
+/** What the form is asked to open with: nothing typed yet, or the draft of the refused save whose Edit was pressed. */
+export type EntryFormRequest = 'new' | 'draft'
+
+const formCode = pageCode(() => import('./transactions/NewEntryForm').then(({ NewEntryForm }) => NewEntryForm))
+const fetchForm = () => void formCode.ask()
+
+function EntryFormHost({ pressed, onAnswered }: { pressed: boolean; onAnswered: () => void }) {
+  const { page: Form } = useSyncExternalStore(formCode.subscribe, formCode.snapshot)
+  const dispatch = useDispatch<AppDispatch>()
+  const say = useToast()
+  const draftId = useSelector((state: RootState) => {
+    const { editRequest, entries } = state.outbox
+    const entry = editRequest === null ? undefined : entries.find((e) => e.clientId === editRequest)
+    return entry && isNewEntry(entry) ? entry.clientId : null
+  })
+  // A draft wins over an empty form, and answers both.
+  const request: EntryFormRequest | null = draftId !== null ? 'draft' : pressed ? 'new' : null
+  useEffect(() => {
+    if (draftId !== null) onAnswered()
+  }, [draftId, onAnswered])
+
+  // Nothing is read for the form until it is first asked for. From then on it stays, so that a save which ends after it
+  // closed still counts towards the recent picks.
+  const [started, setStarted] = useState(false)
+  if (request !== null && !started) setStarted(true)
+
+  // The draft stays in its toast, with its Edit.
+  const cancel = useCallback(() => {
+    onAnswered()
+    if (draftId !== null) dispatch(outboxActions.editCancelled(draftId))
+  }, [dispatch, draftId, onAnswered])
+  const fail = useCallback(
+    (why: string) => {
+      cancel()
+      say(why)
+    },
+    [cancel, say],
+  )
+  // Whoever leaves before the form is there does not meet it on the next page.
+  useOnLeave(cancel)
+
+  useEffect(() => {
+    if (request === null) return
+    let waiting = true
+    void formCode.ask()?.then(() => {
+      if (waiting && formCode.snapshot().page === undefined) fail('The form could not be loaded. Check your connection, then reload.')
+    })
+    return () => {
+      waiting = false
+    }
+  }, [request, fail])
+
+  const noLookups = useCallback(() => fail('Your accounts and categories could not be loaded. Check your connection, then try again.'), [fail])
+  return started && Form ? <Form request={request} onOpened={onAnswered} onFailed={noLookups} /> : null
+}
+
+/** `userId`: each person signed in has a form of their own, so nothing typed or asked for passes to the next. */
+export function EntryFormProvider({ userId, children }: { userId: number | undefined; children: ReactNode }) {
+  const [pressedBy, setPressedBy] = useState<number>()
+  const button = useMemo<EntryFormButton>(
+    () => ({ onClick: () => setPressedBy(userId), onHoverStart: fetchForm, onFocus: fetchForm, onPressStart: fetchForm }),
+    [userId],
+  )
+  const onAnswered = useCallback(() => setPressedBy(undefined), [])
+  return (
+    <EntryFormContext.Provider value={button}>
+      {children}
+      {userId !== undefined && <EntryFormHost key={userId} pressed={pressedBy === userId} onAnswered={onAnswered} />}
+    </EntryFormContext.Provider>
+  )
+}

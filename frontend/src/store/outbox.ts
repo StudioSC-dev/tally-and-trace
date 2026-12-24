@@ -114,6 +114,10 @@ const outboxSlice = createSlice({
       state.entries = state.entries.filter((e) => e.clientId !== action.payload)
       if (state.editRequest === action.payload) state.editRequest = null
     },
+    /** The form could not open, or the person went elsewhere first: the entry stays, with its Edit. */
+    editCancelled(state, action: PayloadAction<string>) {
+      if (state.editRequest === action.payload) state.editRequest = null
+    },
     latestRequested(state, action: PayloadAction<OutboxLatestRequest>) {
       // Discarded, or superseded by a newer save, while the row was being read: there is nothing to open.
       const entry = state.entries.find((e) => e.clientId === action.payload.clientId)

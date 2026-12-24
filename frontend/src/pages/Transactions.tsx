@@ -26,6 +26,7 @@ import { TagFilter } from '../components/TagFilter'
 import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { useRecentPicks } from '../hooks/useRecentPicks'
+import { useEntryForm } from '../hooks/useEntryForm'
 import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
 import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
@@ -782,10 +783,16 @@ export function TransactionsPage() {
     resolvedDestinations,
     getTransactionMeta,
     onChanged: () => void refreshListsRef.current(),
+    // The form for a new entry opened in place of the row a dashboard link opened: the page stays.
+    onReplaced: () => {
+      returnToDashboard.current = false
+      linkedSeenOpen.current = false
+      handledEditId.current = null
+    },
   })
+  const addTransaction = useEntryForm()
   const {
     isCreateModalOpen,
-    openNew,
     isActionModalOpen,
     writableAccounts,
     openActionModal,
@@ -1199,7 +1206,7 @@ export function TransactionsPage() {
       {canAddTransactions && (
         <Button
           variant="primary"
-          onClick={openNew}
+          {...addTransaction}
           className="w-full sm:w-auto mx-auto"
         >
           Add transaction
@@ -1278,7 +1285,7 @@ export function TransactionsPage() {
         {canAddTransactions && (
           <Button
             variant="primary"
-            onClick={openNew}
+            {...addTransaction}
             className="w-full sm:w-auto justify-center"
           >
             Add transaction

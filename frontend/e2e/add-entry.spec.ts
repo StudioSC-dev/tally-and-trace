@@ -5,8 +5,13 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import { chooseAccount } from './support/accountSelect'
+import type { FullTransaction, Transaction } from '@tally-trace/shared'
+import { chooseAccount, openAccountList } from './support/accountSelect'
 import { openPage } from './support/dialogs'
+import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
+import { acct, household } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, apiRoute } from './support/mockApi'
 
 test.use({ timezoneId: 'Asia/Manila' })
 
@@ -231,3 +236,390 @@ for (const kind of KINDS) {
     expect({ first, second }).toEqual({ first: baseline[kind.name].first, second: baseline[kind.name].second })
   })
 }
+
+// ─── What a page loads ──────────────────────────────────────────────────────────────────────────
+
+const FORM_FILE = /\/assets\/NewEntryForm-[^/]+\.js$/
+/** What the form reads, and which pages read the same for themselves (as at aacefca3). */
+const FORM_READS = ['/accounts/?is_active=true&limit=100', '/categories/?is_active=true', '/budget-entries/?is_active=true&limit=200']
+const OWN_READS: Record<string, string[]> = {
+  Activity: FORM_READS,
+  'one account': FORM_READS,
+  Plans: FORM_READS.slice(0, 2),
+}
+
+/** The form's file and the form's reads, as they are asked for. */
+function watchForm(page: Page): { files: string[]; reads: string[] } {
+  const seen = { files: [] as string[], reads: [] as string[] }
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (FORM_FILE.test(url.pathname)) seen.files.push(url.pathname)
+    const read = `${url.pathname.replace('/api/v1', '')}${url.search}`
+    if (request.method() === 'GET' && FORM_READS.includes(read)) seen.reads.push(read)
+  })
+  return seen
+}
+
+for (const { name, url } of EVERY_PAGE) {
+  test(`nothing is fetched before Add: ${name}`, async ({ page }) => {
+    await mockEveryPage(page)
+    const seen = watchForm(page)
+    await page.goto(url)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    expect(seen.files).toEqual([])
+    expect([...new Set(seen.reads)].sort()).toEqual([...(OWN_READS[name] ?? [])].sort())
+  })
+}
+
+test('nothing is fetched before Add: its approach fetches the file, and Edit elsewhere the rest', async ({ page, isMobile }) => {
+  await mockEveryPage(page)
+  await storeDraft(page, baseline['an expense'].stored)
+  const seen = watchForm(page)
+  await page.goto('/transactions')
+  await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  expect(seen.files, 'a waiting draft asks for nothing by itself').toEqual([])
+  if (isMobile) await addButton(page).dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, button: 0 })
+  else await addButton(page).hover()
+  await expect.poll(() => seen.files.length, 'the file is fetched before the press').toBe(1)
+  await expect(formOf(page)).toHaveCount(0)
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  seen.files.length = 0
+  seen.reads.length = 0
+  await editToast(page).click()
+  await expect(formOf(page)).toHaveCount(1)
+  await page.waitForLoadState('networkidle')
+  expect(seen.files).toHaveLength(1)
+  expect([...seen.reads].sort(), 'each is asked for once').toEqual([...FORM_READS].sort())
+})
+
+// ─── Drafts ─────────────────────────────────────────────────────────────────────────────────────
+
+const failedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="failed"]')
+const editToast = (page: Page): Locator => failedToast(page).getByTestId('save-toast-edit')
+const navTab = (page: Page, name: string): Locator =>
+  page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
+const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
+/** The Add or Edit transaction form, whoever opened it. */
+const anyForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+const addressOf = (page: Page): string => page.url().replace(/^https?:\/\/[^/]+/, '')
+
+/** Leaves the unsent saves an earlier visit stored on this device. A reload later finds what the app stored since. */
+async function storeDraft(page: Page, stored: string): Promise<void> {
+  await page.addInitScript(
+    ([key, value]) => {
+      if (window.sessionStorage.getItem('draft-stored')) return
+      window.sessionStorage.setItem('draft-stored', '1')
+      window.localStorage.setItem(key, value)
+    },
+    [OUTBOX_KEY, stored],
+  )
+}
+
+for (const kind of KINDS) {
+  test(`failed save keeps input: ${kind.name}`, async ({ page }) => {
+    await mockEveryPage(page)
+    await refuse(page, kind.url)
+    await page.goto('/transactions')
+    await kind.fill(await openForm(page))
+    await saveButton(formOf(page)).click()
+    await expect(formOf(page)).toHaveCount(0)
+    await expect(failedToast(page)).toContainText(REFUSAL)
+
+    const reopened = async (address: string) => {
+      await editToast(page).click()
+      await expect(anyForm(page)).toHaveCount(1)
+      await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+      await kind.typed(formOf(page))
+      await expect(formOf(page).getByText(REFUSAL), 'the reason is in the form').toBeVisible()
+      expect(addressOf(page), 'the page stays').toBe(address)
+      await expect(failedToast(page)).toHaveCount(0)
+    }
+    // Where it was typed, then after going elsewhere and a reload.
+    await reopened('/transactions')
+    await saveButton(formOf(page)).click()
+    await expect(failedToast(page)).toContainText(REFUSAL)
+    await navTab(page, 'Forecast').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast')
+    await page.reload()
+    await expect(failedToast(page)).toBeVisible({ timeout: 15_000 })
+    await reopened('/forecast')
+  })
+
+  test(`failed save keeps input: ${kind.name} stored by the build before`, async ({ page }) => {
+    await mockEveryPage(page)
+    await storeDraft(page, baseline[kind.name].stored)
+    const sent = watchWrites(page)
+    await page.goto('/accounts')
+    await editToast(page).click({ timeout: 15_000 })
+    await expect(anyForm(page)).toHaveCount(1)
+    await kind.typed(formOf(page))
+    expect(addressOf(page)).toBe('/accounts')
+    // Saved as it is, it sends what that build would have.
+    await page.route(
+      (url) => url.pathname === `/api/v1${kind.url}`,
+      (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 201, json: savedRow }) : route.fallback()),
+    )
+    await saveButton(formOf(page)).click()
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect.poll(() => sent.length).toBe(1)
+    await page.waitForLoadState('networkidle')
+    expect(sent.map(({ method, address, body }) => ({ method, address, body }))).toEqual([baseline[kind.name].first])
+    expect(sent[0].key).toMatch(UUID)
+  })
+}
+
+const savedRow = household.transactions[0]
+
+test.describe('one form answers Edit', () => {
+  for (const { name, url } of EVERY_PAGE) {
+    test(`over ${name}`, async ({ page }) => {
+      await mockEveryPage(page)
+      await storeDraft(page, baseline['an installment plan that starts later'].stored)
+      await page.goto(url)
+      await expect(editToast(page)).toBeVisible({ timeout: 15_000 })
+      await page.waitForLoadState('networkidle')
+      const address = addressOf(page)
+      const entries = await page.evaluate(() => window.history.length)
+      await editToast(page).click()
+      await expect(anyForm(page)).toHaveCount(1)
+      await KINDS[5].typed(formOf(page))
+      await closeForm(page)
+      await expect(anyForm(page)).toHaveCount(0)
+      expect(addressOf(page)).toBe(address)
+      expect(await page.evaluate(() => window.history.length), 'nothing is added to Back').toBe(entries)
+    })
+  }
+
+  const EDITABLE: FullTransaction['permissions'] = { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true }
+  const found = household.transactions.find((t): t is FullTransaction => t.view === 'full' && t.transaction_type === 'debit')
+  if (!found) throw new Error('no debit in the household fixture')
+  const row: FullTransaction = { ...found, permissions: EDITABLE }
+
+  /** Every page, a waiting refused expense, and one row that can be changed. */
+  async function withDraft(page: Page): Promise<void> {
+    await mockEveryPage(page)
+    await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
+    await storeDraft(page, baseline['an expense'].stored)
+  }
+
+  test('in place of what is being typed', async ({ page }) => {
+    await withDraft(page)
+    await page.goto('/transactions')
+    const form = await openForm(page)
+    await form.getByPlaceholder(DESCRIPTION).fill('Something else')
+    await editToast(page).click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+  })
+
+  test('in place of a change that is open, and the page stays', async ({ page }) => {
+    await withDraft(page)
+    // Closing what this link opens goes back to Home. Being replaced does not.
+    await page.goto(`/transactions?edit=${row.id}&from=dashboard`)
+    await expect(page.getByRole('heading', { level: 2, name: 'Edit transaction' })).toBeVisible({ timeout: 15_000 })
+    await editToast(page).click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+    await KINDS[0].typed(formOf(page))
+    await page.waitForLoadState('networkidle')
+    expect(new URL(page.url()).pathname).toBe('/transactions')
+    await expect(anyForm(page)).toHaveCount(1)
+    await closeForm(page)
+    await expect(anyForm(page)).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    expect(new URL(page.url()).pathname, 'closing the new entry goes nowhere').toBe('/transactions')
+  })
+
+  test('of a change, over a new entry, on its own page', async ({ page }) => {
+    await withDraft(page)
+    await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
+      route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
+    )
+    await page.goto(`/transactions?edit=${row.id}`)
+    const edited = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+    await edited.locator('#transaction-amount').fill('77', { timeout: 15_000 })
+    await edited.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(edited).toHaveCount(0)
+    await expect(failedToast(page)).toHaveCount(2)
+    await navTab(page, 'Home').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+    await failedToast(page).filter({ hasText: 'Lunch with Lia' }).getByTestId('save-toast-edit').click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+    await editToast(page).click()
+    await expect(edited).toHaveCount(1)
+    await expect(anyForm(page)).toHaveCount(1)
+    await expect(edited.locator('#transaction-amount')).toHaveValue('77')
+    expect(new URL(page.url()).pathname).toBe('/transactions')
+  })
+
+  test('from the unsent row in the list', async ({ page }) => {
+    await withDraft(page)
+    await page.goto('/transactions')
+    await page.locator('[data-row-kind="pending-row"]').click({ timeout: 15_000 })
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+  })
+
+  test('after a try that could not load', async ({ page }) => {
+    await withDraft(page)
+    let broken = true
+    await page.route(
+      (url) => url.pathname === '/api/v1/categories/',
+      (route) => (broken ? route.fulfill({ status: 500, json: { detail: 'Down' } }) : route.fallback()),
+    )
+    await page.route(FORM_FILE, (route) => (broken ? route.abort() : route.fallback()))
+    await page.goto('/')
+    await editToast(page).click({ timeout: 15_000 })
+    await expect(page.getByText('The form could not be loaded.')).toBeVisible()
+    await expect(anyForm(page)).toHaveCount(0)
+    await page.unroute(FORM_FILE)
+    await editToast(page).click()
+    await expect(page.getByText('Your accounts and categories could not be loaded.')).toBeVisible()
+    await expect(anyForm(page)).toHaveCount(0)
+    broken = false
+    await editToast(page).click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+  })
+
+  test('not on the next page when the reader has left', async ({ page }) => {
+    await withDraft(page)
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(FORM_FILE, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto('/')
+    await editToast(page).click({ timeout: 15_000 })
+    await navTab(page, 'Accounts').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+    const loaded = page.waitForResponse(FORM_FILE)
+    release()
+    await loaded
+    await page.waitForLoadState('networkidle')
+    await expect(anyForm(page)).toHaveCount(0)
+    await editToast(page).click()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+    // Leaving with it open closes it, as it did when the form belonged to a page.
+    await page.goBack()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+  })
+})
+
+test('signing out closes the form and drops what was typed', async ({ page }) => {
+  await mockEveryPage(page)
+  await page.goto('/transactions')
+  await (await openForm(page)).getByPlaceholder(DESCRIPTION).fill('Half typed')
+  // Signed out in another tab: this one hears of it.
+  await page.evaluate(() => {
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  })
+  await expect(page).toHaveURL(/\/login/, { timeout: 15_000 })
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+  await page.getByLabel('Email address').click()
+  await expect(page.getByLabel('Email address')).toBeFocused()
+})
+
+// ─── One entry for one save ─────────────────────────────────────────────────────────────────────
+
+test.describe('saves once', () => {
+  for (const [how, press] of [
+    ['a double press', (_page: Page, save: Locator) => save.dblclick()],
+    [
+      'Enter with a click',
+      async (page: Page, save: Locator) => {
+        // Without bringing the field into view, so that Save stays under the pointer.
+        await formOf(page).getByPlaceholder(DESCRIPTION).evaluate((field: HTMLElement) => field.focus({ preventScroll: true }))
+        const box = await save.boundingBox()
+        if (!box) throw new Error('Save is on screen')
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await Promise.all([page.keyboard.press('Enter'), page.mouse.down().then(() => page.mouse.up())])
+      },
+    ],
+  ] as const) {
+    test(how, async ({ page }) => {
+      await openPage(page, '/transactions', 'Activity')
+      const sent = watchWrites(page)
+      await KINDS[0].fill(await openForm(page))
+      await saveButton(formOf(page)).scrollIntoViewIfNeeded()
+      await press(page, saveButton(formOf(page)))
+      await expect(anyForm(page)).toHaveCount(0)
+      await page.waitForLoadState('networkidle')
+      expect(sent.map((s) => s.address)).toEqual(['/api/v1/transactions/'])
+    })
+  }
+
+  test('a retry after a lost reply', async ({ page }) => {
+    await openPage(page, '/transactions', 'Activity')
+    const sent = watchWrites(page)
+    let lost = true
+    await page.route('**/api/v1/transactions/', (route) =>
+      route.request().method() === 'POST' && lost ? route.abort('connectionreset') : route.fallback(),
+    )
+    await KINDS[0].fill(await openForm(page))
+    await saveButton(formOf(page)).click()
+    await expect(failedToast(page)).toBeVisible({ timeout: 30_000 })
+    await expect(editToast(page), 'it may have been saved, so there is nothing to change').toHaveCount(0)
+    lost = false
+    await failedToast(page).getByTestId('save-toast-retry').click()
+    await expect(failedToast(page)).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    expect(sent.length).toBeGreaterThan(1)
+    expect(new Set(sent.map((s) => s.key)).size, 'one key, so the server makes one entry').toBe(1)
+    expect(new Set(sent.map((s) => JSON.stringify(s.body))).size).toBe(1)
+  })
+})
+
+// ─── Recent picks ───────────────────────────────────────────────────────────────────────────────
+
+/** Enough accounts for the lists to be headed by the recent ones. */
+const manyAccounts: HouseholdData = {
+  ...household,
+  accounts: [...household.accounts, ...['Rainy day', 'Travel fund', 'School fees', 'House fund', 'Car fund', 'Gifts'].map((name, i) => acct({ id: 501 + i, name, account_type: 'savings', balance: 100 }))],
+}
+const RECENT = '[data-account-group="recent"] [data-account-id]'
+const recentIn = (list: Locator): Promise<string[]> => list.locator(RECENT).evaluateAll((all) => all.map((o) => o.getAttribute('data-account-id') ?? ''))
+
+test('recent picks after closing', async ({ page }) => {
+  await mockEveryPage(page, manyAccounts)
+  let answer: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/v1/transactions/', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 201, json: { ...savedRow, id: 98999 } satisfies Transaction })
+  })
+  await page.goto('/transactions')
+  const form = await openForm(page)
+  expect(await recentIn(await openAccountList(form, 'account_id'))).toEqual([])
+  await page.keyboard.press('Escape')
+  await KINDS[0].fill(form)
+  await saveButton(form).click()
+  await expect(anyForm(page)).toHaveCount(0)
+  // Another page meanwhile, and back: the reply comes to a form that is closed and a page that was built anew.
+  await navTab(page, 'Forecast').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast')
+  await navTab(page, 'Activity').click()
+  await expect(addButton(page)).toBeVisible()
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  const card = page.getByTestId('transactions-list-card')
+  expect(await recentIn(await openAccountList(card, 'filter_accounts')), 'not until it is saved').toEqual([])
+  await page.keyboard.press('Escape')
+  answer()
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('tt:recent:1:account'))).toBe('[13]')
+  expect(await recentIn(await openAccountList(card, 'filter_accounts'))).toEqual(['13'])
+  await page.keyboard.press('Escape')
+  expect(await recentIn(await openAccountList(await openForm(page), 'account_id'))).toEqual(['13'])
+})
