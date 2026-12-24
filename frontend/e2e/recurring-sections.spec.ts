@@ -775,3 +775,44 @@ test.describe('Recurring sections', () => {
     expect(fake.gets.length, 'the other tabs ask for no recurring entries').toBe(asked)
   })
 })
+
+// STU-1003 (AC8): "Delete recurring entry" is 44px tall in a shorter line, so it reaches 12px into what is above and
+// below it. It is drawn in two places: under a limited row's facts, and on a row's action line when deleting is all
+// that is allowed.
+test.describe('a list row’s neighbour is not covered (AC8)', () => {
+  test.skip(({ hasTouch }) => !hasTouch, 'touch only')
+
+  const only = (name: string, next: number): BudgetEntry => entry(name, { next_occurrence: day(next), permissions: { can_edit: false, can_delete: true } })
+  // More tags than a row's title line holds, so each limited row has a "+N" button of its own as a neighbour.
+  const tags = Array.from({ length: 8 }, (_, n) => ({ ...TRIP_TAG, id: 500 + n, name: `Long holiday tag ${n}` }))
+  const places: { place: string; entries: () => BudgetEntry[] }[] = [
+    { place: 'under the facts of a limited row', entries: () => limitedRecurring.map((row) => ({ ...row, tags, permissions: { can_edit: false, can_delete: true } })) },
+    { place: 'on the action line', entries: () => [only('Gym membership', 1), only('Internet plan', 2)] },
+  ]
+  for (const { place, entries } of places) {
+    test(`a delete button covers no neighbour: ${place}`, async ({ page }) => {
+      // The two rows, and two ordinary ones after them with their own controls.
+      await open(page, [...entries(), entry('Active one', { next_occurrence: day(10) }), entry('Active two', { next_occurrence: day(11) })])
+      await expect(page.getByRole('button', { name: 'Delete recurring entry', exact: true })).toHaveCount(2)
+      if (place.includes('limited')) await expect(page.locator('#main-content button', { hasText: /^\+\d+$/ })).toHaveCount(2)
+      // Both buttons themselves, and every other control on the list: each still gets the press at its own edges.
+      const controls = page.locator('#main-content :is(button, a[href], select, input, [role="button"], [role="tab"])').filter({ visible: true })
+      expect(await controls.count()).toBeGreaterThan(8)
+      const covered: string[] = []
+      for (const control of await controls.all()) {
+        await control.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        covered.push(
+          ...(await control.evaluate((element) => {
+            const box = element.getBoundingClientRect()
+            const points = { top: [box.left + box.width / 2, box.top + 2], bottom: [box.left + box.width / 2, box.bottom - 2], left: [box.left + 2, box.top + box.height / 2], right: [box.right - 2, box.top + box.height / 2] }
+            return Object.entries(points).flatMap(([edge, [x, y]]) => {
+              const hit = document.elementFromPoint(x, y)
+              return element.contains(hit) ? [] : [`${element.textContent!.trim().slice(0, 30)}: ${edge} is under ${hit?.textContent?.trim().slice(0, 30)}`]
+            })
+          })),
+        )
+      }
+      expect(covered).toEqual([])
+    })
+  }
+})
