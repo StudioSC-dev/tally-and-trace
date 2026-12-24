@@ -315,6 +315,8 @@ approved motion: anything not on it is instant.
   | The entry form opening or closing: 40px and a fade | 400ms | in and out | From Add, a row's Edit and a toast's Edit |
   | The dim behind the entry form | 300ms | in and out | With it |
   | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
+  | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, and a toast that says "Saved" |
+  | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
   | A card opening or closing in place | 480ms | standard | Later |
   | A pull past the end springing back, 44px at most | 640ms | spring | Later |
   | The other rows moving aside while one is dragged | 360ms | standard | Later |
@@ -336,6 +338,8 @@ approved motion: anything not on it is instant.
   closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
   link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, else on the
+  toast's check. It never answers a press, a failure or a delete.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
   from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
 - **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
@@ -407,6 +411,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - The one radius. Height 44px on coarse pointers.
   - **`pending`:** the button's request is running. It shows `pendingLabel` ("Saving…") in the same width, keeps
     focus, and takes no press (`aria-disabled`, not `disabled`).
+  - **`saved`:** the request worked. It shows a check and "Saved" in the same width, and pulses once.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
   weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a
@@ -451,6 +456,21 @@ list, `NAV_TABS`, and only one shows at a time.
   A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
   are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
   message with a link to Accounts (`EntryFormWait`).
+- **Saving an entry** (`useEntrySave`). The button says "Saving…" from the press, and nothing says "Saved" before the
+  server's reply:
+  - **Saved within 400ms:** the button says "Saved" and pulses, and the form closes 480ms later. A toast then says it too.
+  - **No reply after 400ms:** the form closes and the toast goes on, "Saving…" and then what the reply says.
+  - **Refused within 400ms:** the form stays, with everything in it and the reason. There is no toast.
+  - **No answer within 400ms** (offline, a dropped line, a server error): the form stays, says so and takes no changes,
+    because the entry may have been saved. Save sends the same request with the same key, so it can't be made twice.
+    Closing hands it to a toast, "Not confirmed".
+  - The form takes one press and no changes while it saves. "Save and add another" stays open instead: it clears what was
+    sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
+  - With animations off the words are the same, and the form closes as soon as the reply is there.
+- **Toast (`Toaster`):** one for each save. The first line is its state ("Saving…", "Saved", "Deleting…", "Deleted", "Not
+  saved" or "Not confirmed", and "Installment plan saved" for a plan) with a spinner, a check or a warning icon. The
+  second is the description and the amount, or why it failed. It arrives once, and after that its words change in place.
+  "Saved" goes 6 seconds after it could first be seen. The others stay until they are settled. Four show at most.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
