@@ -179,6 +179,7 @@ const DESKTOP_BAR: readonly (readonly [string, number, number])[] = [
   ['a "Activity"', 106, 44],
   ['a "Plans"', 94, 44],
   ['a "Forecast"', 115, 44],
+  ['button "Add"', 85, 44],
   ['button "MS Mara Santos"', 158, 44],
 ]
 
@@ -208,8 +209,6 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
   ],
   transactions: [
     ...DESKTOP_BAR,
-    // 136 (was 138 at bf2f991): STU-710's sentence-case text is narrower, not a sizing change.
-    ['button "Add transaction"', 136, 38],
     ['button#due-section-toggle', 47, 26],
     // STU-687 (AC6): the Due tabs share one non-wrapping row, so each grows to fill it.
     ['tab#due-tab-due', 261.59, 32],

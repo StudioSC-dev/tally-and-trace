@@ -22,6 +22,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { Account, Category, QuickBalances, Tag, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -413,7 +414,6 @@ const PAGES: Surface[] = [
       return api
     },
     migrated: [
-      'Add transaction',
       'Hide due items',
       'Mark paid',
       'Change date',
@@ -502,7 +502,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-create',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction'),
     migrated: ['Add transaction', 'Save and add another', 'Cancel'],
     fill: { 'Add transaction': fillTransaction, 'Save and add another': fillTransaction },
     saved: { 'Add transaction': SAVED_TRANSACTION, 'Save and add another': SAVED_TRANSACTION },
@@ -959,8 +959,8 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
   {
     variant: 'primary',
     open: async (p) => {
-      await openPage(p, '/transactions', 'Activity')
-      return p.getByRole('button', { name: 'Add transaction', exact: true }).first()
+      await openPage(p, '/allocations', 'Plans')
+      return p.getByRole('button', { name: 'Add recurring entry', exact: true })
     },
   },
   {
@@ -993,7 +993,7 @@ const example = (variant: string): ((page: Page) => Promise<Locator>) => {
 }
 
 test.describe('AC1: button variants match the system', () => {
-  test('button variants match the system: primary (Add transaction)', async ({ page }) => {
+  test('button variants match the system: primary (Add recurring entry)', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     const add = await example('primary')(page)
     await expect(add).toHaveAttribute('data-variant', 'primary')
@@ -1055,8 +1055,8 @@ test.describe('AC2: no hand-rolled fills remain', () => {
               return {
                 control: `${e.tagName.toLowerCase()} "${name}"`,
                 oldFill: bg === green || bg === ink,
-                // The avatar on Settings carries the bar's current-page mark (STU-990), which is no button fill.
-                unstyledFill: e.tagName === 'BUTTON' && bg !== clear && e.getAttribute('data-variant') !== 'primary' && !e.classList.contains('nav-mark'),
+                // The avatar on Settings carries the bar's current-page mark (STU-990), which is no button fill, and Add in the bar has a colour of its own.
+                unstyledFill: e.tagName === 'BUTTON' && bg !== clear && e.getAttribute('data-variant') !== 'primary' && !e.classList.contains('nav-mark') && !e.hasAttribute('data-add-entry'),
               }
             }),
         { selection: SELECTION, green: OLD_GREEN, ink: INK, clear: TRANSPARENT },

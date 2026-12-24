@@ -1284,17 +1284,7 @@ export function TransactionsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Activity">
-        {canAddTransactions && (
-          <Button
-            variant="primary"
-            {...addTransaction}
-            className="w-full sm:w-auto justify-center"
-          >
-            Add transaction
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeader title="Activity" />
 
       <RefreshNotice of={lookupViews} />
       {failedLookups.length > 0 && (

@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountInput, BudgetEntryInput, TransactionInput } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { contrast } from './support/contrast'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -155,7 +156,7 @@ const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-
 
 async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
   const api = await openPage(page, '/transactions', 'Activity', data, householdCreateRoutes(data))
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
 }
@@ -1484,18 +1485,22 @@ test.describe('Selection is not an action (STU-679)', () => {
     { theme: 'dark', primary: DARK_PRIMARY, ink: DARK_INK },
   ] as const
   for (const { theme, primary, ink } of themes) {
-    test(`selected never looks like the primary: transactions To date vs Add transaction (${theme})`, async ({ page }) => {
+    test(`selected never looks like the primary: transactions To date vs the form's Add transaction (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
       await openPage(page, '/transactions', 'Activity')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await settle(page)
-      const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
-      await expect(add).toHaveCSS('background-color', primary)
+      const bar = await addButton(page).evaluate((e) => getComputedStyle(e).backgroundColor)
       const toDate = page.getByTestId('view-to-date')
       await expect(toDate).toHaveAttribute('aria-pressed', 'true')
       const toDateBg = await toDate.evaluate((e) => getComputedStyle(e).backgroundColor)
+      // The page has no primary of its own: the form for a new entry has it.
+      await addButton(page).click()
+      const add = dialogOf(page).getByRole('button', { name: 'Add transaction', exact: true })
+      await expect(add).toHaveCSS('background-color', primary)
       expect(toDateBg, 'To date is not the primary fill').not.toBe(await add.evaluate((e) => getComputedStyle(e).backgroundColor))
       expect(toDateBg).not.toBe(primary)
+      expect(toDateBg, 'nor Add in the bar').not.toBe(bar)
       await shot(page, `primary-transactions-${theme}`)
     })
 

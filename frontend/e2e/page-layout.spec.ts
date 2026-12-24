@@ -659,7 +659,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   // A failed save keeps the form open with the entered values and the API's reason.
   await dirtyWishlistForm(page)
   const dirty = await wishlistFormState(page)
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await wishlistForm(page).getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByTestId('wishlist-save-error')).toHaveText('That card cannot take this installment.')
   expect(await wishlistFormState(page), 'a failed save keeps what was entered').toEqual(dirty)
   // Closing and reopening starts fresh, with no earlier error.
@@ -670,7 +670,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   expect(await wishlistFormState(page), 'reopening after a failed save starts from the defaults').toEqual(WISHLIST_DEFAULTS)
   // A successful save closes it and sends the entered values.
   await dirtyWishlistForm(page)
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await wishlistForm(page).getByRole('button', { name: 'Add', exact: true }).click()
   await expect(overlay).toHaveCount(0)
   expect(api.bodies('POST', '/wishlist/')[1], 'the save sends the form as before').toMatchObject({
     name: 'Boiler',
@@ -743,7 +743,7 @@ test('allocation header actions preserve create flows: a late save does not touc
   await add.click()
   await wishlistForm(page).getByPlaceholder('What are you saving for?').fill('Late')
   await wishlistForm(page).getByPlaceholder('0.00').fill('100')
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await wishlistForm(page).getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(overlay).toHaveCount(0)
   await add.click()
@@ -778,7 +778,7 @@ test('allocation header actions preserve create flows: an empty wishlist', async
   for (const reopen of [header.getByRole('button', { name: 'Add wishlist item', exact: true }), first]) {
     await first.click()
     await dirtyWishlistForm(page)
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await wishlistForm(page).getByRole('button', { name: 'Add', exact: true }).click()
     await expect(page.getByTestId('wishlist-save-error')).toBeVisible()
     await overlay.click({ position: { x: 4, y: 4 } })
     await expect(overlay).toHaveCount(0)
