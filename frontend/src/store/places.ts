@@ -64,6 +64,7 @@ function scrollWhenRendered(top: number): () => void {
     mutations.disconnect()
     clearTimeout(timer)
     for (const type of USER_INPUT) window.removeEventListener(type, stop, true)
+    document.body.style.overflowAnchor = ''
   }
   const apply = () => {
     const limit = document.documentElement.scrollHeight - window.innerHeight
@@ -76,6 +77,8 @@ function scrollWhenRendered(top: number): () => void {
     clearTimeout(timer)
     if (!busy) timer = setTimeout(stop, SETTLE_MS)
   }
+  // Content arriving above the foot of a short page would otherwise drag the position along with it (STU-1003).
+  document.body.style.overflowAnchor = 'none'
   const observer = new ResizeObserver(apply)
   for (const type of USER_INPUT) window.addEventListener(type, stop, true)
   // A finished load need not change the size.
