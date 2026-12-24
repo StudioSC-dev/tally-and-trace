@@ -41,8 +41,10 @@ export function SelectionPill({ onBar = false }: { onBar?: boolean }) {
     const last = strip.current
     const fill: LastFill = { part }
     strip.current = fill
-    const partAt = along(part)
+    let partAt = 0
+    // Measured only to slide: a page whose list has just gone may be too short to stay scrolled.
     if (last?.part.isConnected && last.part !== part) {
+      partAt = along(part)
       const [from, to] = [last.part.getBoundingClientRect(), part.getBoundingClientRect()]
       let [x, y] = [from.left - to.left, from.top - to.top]
       if (last.midway) {
@@ -58,11 +60,13 @@ export function SelectionPill({ onBar = false }: { onBar?: boolean }) {
       pill.style.translate = ''
     }
     return () => {
-      // Only its style is read: the page's old content may be gone here, so nothing may be measured.
-      const { translate } = getComputedStyle(pill)
-      if (translate !== 'none' && translate !== '') {
-        const [x, y = 0] = translate.split(' ').map(parseFloat)
-        fill.midway = { x, y, partAt }
+      // The page's old content may be gone here, so nothing may be measured, and in Chrome even the computed `translate`
+      // measures. How far it has slid comes from the slide itself, which ends at no translate.
+      const slide = pill.getAnimations().find((running) => running instanceof CSSTransition && running.transitionProperty === 'translate')
+      const progress = slide?.effect?.getComputedTiming().progress
+      if (slide?.effect instanceof KeyframeEffect && typeof progress === 'number') {
+        const [x, y = 0] = String(slide.effect.getKeyframes()[0].translate).split(' ').map(parseFloat)
+        fill.midway = { x: x * (1 - progress), y: y * (1 - progress), partAt }
       }
       // The next choice's fill is drawn in the same go. If there was none, there is nothing to slide from later.
       queueMicrotask(() => {
