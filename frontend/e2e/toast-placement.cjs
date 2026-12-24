@@ -89,6 +89,7 @@ async function seedUser(tag) {
 async function openPage(browser, user, size = DESKTOP) {
   const { ctx, page } = await h.newPage(browser, { timezoneId: 'Asia/Manila', viewport: size })
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   page.on('dialog', (dialog) => dialog.accept().catch(() => {}))
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)

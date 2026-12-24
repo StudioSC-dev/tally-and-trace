@@ -92,6 +92,7 @@ async function serverCount(user, description) {
 async function openPage(browser, user) {
   const { ctx, page } = await h.newPage(browser, { timezoneId: 'Asia/Manila' })
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   page.on('dialog', (dialog) => dialog.accept().catch(() => {}))
   await page.addInitScript(() => {
     window.__overlaySeen = false

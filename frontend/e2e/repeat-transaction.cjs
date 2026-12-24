@@ -91,6 +91,7 @@ const card = (user, bank, name) => account(user, name, 'credit', {
 async function openPage(browser, user, contextOptions = {}) {
   const { ctx, page } = await h.newPage(browser, contextOptions)
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const posts = []
   page.on('request', (r) => { if (isApiPost(r)) posts.push({ path: pathOf(r), body: r.postDataJSON() }) })

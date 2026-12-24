@@ -182,6 +182,7 @@ async function openAddForm(page) {
 async function openPage(browser, user, scenario, { dialog = true } = {}) {
   const { ctx, page } = await h.newPage(browser, { timezoneId: 'Asia/Manila' })
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const log = h.logRequests(page)
   const creates = watchCreates(page)

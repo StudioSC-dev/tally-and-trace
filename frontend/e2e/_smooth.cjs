@@ -438,6 +438,25 @@ function olderApi(page) {
 }
 
 /**
+ * Keeps the reply to every write for 600 ms. The entry form answers for a quicker one itself (STU-1004), so this is for
+ * the checks of what the toast then says. Before the page loads.
+ */
+async function slowReplies(page) {
+  await page.addInitScript(() => {
+    const real = window.fetch
+    window.fetch = async (...args) => {
+      const method = (args[0] instanceof Request ? args[0].method : args[1]?.method) ?? 'GET'
+      const late = method === 'GET' ? null : new Promise((resolve) => setTimeout(resolve, 600))
+      try {
+        return await real(...args)
+      } finally {
+        await late
+      }
+    }
+  })
+}
+
+/**
  * A fresh browser context and page. `contextOptions` are Playwright context options,
  * for example `{ timezoneId: 'Asia/Manila' }` for a scenario that crosses a day, or
  * `{ reducedMotion: 'reduce' }`. The viewport defaults to 1280x1000. `{ older: true }` as the third argument
@@ -656,6 +675,7 @@ module.exports = {
   trackRequests,
   waitQuiet,
   newPage,
+  slowReplies,
   olderApi,
   alignServerDay,
   logRequests,

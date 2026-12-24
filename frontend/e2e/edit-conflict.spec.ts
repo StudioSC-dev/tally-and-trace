@@ -12,6 +12,7 @@ import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './su
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
 const ID = 98973
@@ -453,6 +454,7 @@ test('a due post and a limited delete send the version they opened', async ({ pa
 test('retry repeats the same request', async ({ page }) => {
   for (const kind of Object.keys(KINDS) as KindName[]) {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.refuseNext(503, 'The server is busy')
     await KINDS[kind].act(page)
@@ -783,6 +785,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await page.route('**/api/v1/transactions/', (route) =>
     route.request().method() === 'POST' ? json(route, 422, { detail: 'Made-up refusal' }) : route.fallback(),
   )
+  await slowReplies(page)
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   const text = form.getByPlaceholder('Add notes about this transaction')
@@ -994,9 +997,12 @@ async function expectDescriptionWarns(page: Page, server: Server): Promise<void>
 
 test('a second edit from a copy opened before the first save finished warns', async ({ page }) => {
   const server = await startServer(page, [row()])
+  const quick = await slowReplies(page)
   await openTransactions(page)
   server.refuseNext(503, 'The server is busy')
   await edit(page, '1000')
+  await expect(failedToast(page)).toBeVisible()
+  await quick()
   await openForm(page)
   await press(page, 'Retry')
   await expect(savedToast(page)).toBeVisible()
@@ -1310,6 +1316,7 @@ test('a double press of revert sends it once', async ({ page }) => {
 for (const kind of ['edit', 'delete'] as const) {
   test(`lost reply then retry: ${kind}`, async ({ page }) => {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.loseNextReply()
     await KINDS[kind].act(page)
@@ -1335,6 +1342,7 @@ for (const kind of ['edit', 'delete'] as const) {
 
   test(`retry without a stored outcome: ${kind}`, async ({ page }) => {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.loseNextReply()
     await KINDS[kind].act(page)
@@ -1489,6 +1497,7 @@ test('save mine anyway without the right to change', async ({ page }) => {
 
 test('already linked shows the refusal', async ({ page }) => {
   const server = await startServer(page, [row()])
+  await slowReplies(page)
   await openTransactions(page)
   server.link()
   await makeRepeat(page)

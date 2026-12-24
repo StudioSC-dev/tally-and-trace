@@ -23,8 +23,8 @@ import { focusOpenDialog } from './openDialogs'
 // - The save outbox (STU-605): one toast per background save. Its first line says the state, its second what was saved.
 //   It turns in place from "Saving…" to "Saved" (gone after 6 s, with View and Undo) or to a failure that stays until
 //   acted on (Retry, Edit, Discard). A change made from an outdated copy (STU-973) offers Load the latest and Save mine
-//   anyway in place of Retry and Edit.
-// A toast rises as it arrives, and moves no more: a save that succeeds pulses its check.
+//   anyway in place of Retry and Edit. A save that the open entry form still answers for has no toast yet (STU-1004).
+// A toast rises as it arrives, and moves no more: a save that succeeds pulses its check, unless its form did.
 // Newest at the bottom; at most four are shown, the rest behind "+N more". It lives in Layout,
 // so it outlasts a move between pages. Its mobile bottom offset is the tab bar clearance (6rem)
 // plus the device safe-area inset, since BottomNav pads itself by that inset.
@@ -120,6 +120,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const completions = useSelector((state: RootState) => state.outbox.completions)
   const lockedRows = useSelector((state: RootState) => state.outbox.lockedRows)
+  const held = useSelector((state: RootState) => state.outbox.held)
   const [info, setInfo] = useState<{ id: number; seq: number; message: string } | null>(null)
   const [expanded, setExpanded] = useState(false)
   // The stack element, once shown, so its height can be reported to the page (STU-629).
@@ -167,8 +168,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const pulseOnce = (clientId: string, check: Element) => {
     if (pulsed.current.has(clientId)) return
     pulsed.current.add(clientId)
-    // A delete is no success to cheer.
-    if (store.getState().outbox.completions.some((c) => c.clientId === clientId && c.kind === 'delete')) return
+    const { completions: done, answered } = store.getState().outbox
+    // A delete is no success to cheer, and a save that its form pulsed for has had its one.
+    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && c.kind === 'delete')) return
     pulse(check, MOTION.pulse.check)
   }
   // Room the page keeps under its content while the stack is up (STU-629): the distance from the
@@ -319,6 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   }
   for (const entry of entries) {
+    if (entry.clientId === held) continue
     const handlers = OUTBOX_FORMS[entry.form]
     const failed = entry.status === 'failed'
     const stale = failed && entry.error?.stale === true
@@ -367,7 +370,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   }
   for (const completion of completions) {
-    if (hiddenSaved.has(completion.clientId)) continue
+    if (hiddenSaved.has(completion.clientId) || completion.clientId === held) continue
     const handlers = OUTBOX_FORMS[completion.form]
     const actions: Action[] = []
     const serverId = completion.serverId ?? completion.targetId
