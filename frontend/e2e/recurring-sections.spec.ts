@@ -782,11 +782,12 @@ test.describe('Recurring sections', () => {
 test.describe('a list row’s neighbour is not covered (AC8)', () => {
   test.skip(({ hasTouch }) => !hasTouch, 'touch only')
 
-  const only = (name: string, next: number): BudgetEntry => entry(name, { next_occurrence: day(next), permissions: { can_edit: false, can_delete: true } })
+  const deleteOnly = { can_edit: false, can_delete: true, can_post: false, can_revert: false, can_tag: false }
+  const only = (name: string, next: number): BudgetEntry => entry(name, { next_occurrence: day(next), permissions: deleteOnly })
   // More tags than a row's title line holds, so each limited row has a "+N" button of its own as a neighbour.
   const tags = Array.from({ length: 8 }, (_, n) => ({ ...TRIP_TAG, id: 500 + n, name: `Long holiday tag ${n}` }))
   const places: { place: string; entries: () => BudgetEntry[] }[] = [
-    { place: 'under the facts of a limited row', entries: () => limitedRecurring.map((row) => ({ ...row, tags, permissions: { can_edit: false, can_delete: true } })) },
+    { place: 'under the facts of a limited row', entries: () => limitedRecurring.map((row) => ({ ...row, tags, permissions: deleteOnly })) },
     { place: 'on the action line', entries: () => [only('Gym membership', 1), only('Internet plan', 2)] },
   ]
   for (const { place, entries } of places) {
