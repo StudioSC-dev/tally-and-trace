@@ -1314,6 +1314,7 @@ test.describe('STU-989: shared controls come from the library', () => {
   /** Each shared part that is React Aria's: its file, the part it draws and the library path that part comes from. */
   const MIGRATED = [
     { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
+    { name: 'Segment and Swatch', file: 'src/components/SegmentedControl.tsx', part: 'ToggleButton' },
   ] as const
   /** The parts and links that keep their own code. */
   const OURS = ['src/components/ListSheet.tsx', 'src/components/EmptyState.tsx', 'src/components/Pager.tsx', 'src/components/StatusText.tsx']

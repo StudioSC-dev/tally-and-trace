@@ -1,20 +1,44 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
+import { ToggleButton } from 'react-aria-components/ToggleButton'
+import type { ToggleButtonProps } from 'react-aria-components/ToggleButton'
 import { swatchClass, withSelection } from '../utils/selection'
 
-type SegmentProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed'> & {
+type ToggleProps = Omit<ToggleButtonProps, 'isSelected' | 'defaultSelected' | 'onChange' | 'isDisabled' | 'className' | 'children' | 'render' | 'slot' | 'style'> & {
   selected: boolean
+  disabled?: boolean
+  className?: string
+  children?: ReactNode
+  title?: string
 }
 
 /**
- * One pressable choice: a button with `aria-pressed` and the selection rule. `SegmentedControl` renders these
- * for a single choice; a toggle group (tags, filter chips) renders them directly.
+ * One pressable choice: React Aria's `ToggleButton`, so a button with `aria-pressed`, and the selection rule.
+ * `SegmentedControl` renders these for a single choice; a toggle group (tags, filter chips) renders them directly.
+ * The caller holds the choice and changes it in `onClick`. A key the caller handles still reaches the elements around
+ * it, as a plain button's would.
  */
-export function Segment({ selected, className, ...rest }: SegmentProps) {
-  return <button type="button" aria-pressed={selected} className={withSelection(selected, className)} {...rest} />
+export function Segment({ selected, disabled = false, className, title, onKeyDown, children, ...rest }: ToggleProps) {
+  return (
+    <ToggleButton
+      isSelected={selected}
+      isDisabled={disabled}
+      className={withSelection(selected, className)}
+      render={(props) => <button {...props} title={title} />}
+      onKeyDown={
+        onKeyDown &&
+        ((event) => {
+          onKeyDown(event)
+          event.continuePropagation()
+        })
+      }
+      {...rest}
+    >
+      {children}
+    </ToggleButton>
+  )
 }
 
-type SwatchProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed' | 'color'> & {
-  selected: boolean
+type SwatchProps = Omit<ToggleProps, 'children' | 'title'> & {
   /** The swatch's fill, as CSS (a swatch token from the palette). */
   color: string
 }
@@ -23,8 +47,8 @@ type SwatchProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-
  * One colour choice of a single-select group of swatches: a round button filled with its own colour and
  * `aria-pressed`. The chosen swatch is ringed in the ink token; the fill never changes.
  */
-export function Swatch({ selected, color, className, style, ...rest }: SwatchProps) {
-  return <button type="button" aria-pressed={selected} className={swatchClass(selected, className)} style={{ ...style, backgroundColor: color }} {...rest} />
+export function Swatch({ selected, disabled = false, color, className, ...rest }: SwatchProps) {
+  return <ToggleButton isSelected={selected} isDisabled={disabled} className={swatchClass(selected, className)} style={{ backgroundColor: color }} {...rest} />
 }
 
 export interface SegmentOption<T extends string | number> {

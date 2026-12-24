@@ -23,31 +23,31 @@ async function open(page: Page, route: string, heading: string, extra: ApiRoute[
   return api
 }
 
+const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
+
+async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
+  const api = await open(page, '/transactions', 'Transactions')
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const form = page.locator('.modal-backdrop form')
+  await expect(form).toBeVisible()
+  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  // The field starts folded to one line, on Uncategorized; choosing a category folds it again.
+  await reopenPicker(form)
+  await categoryField(form).locator('[data-picker-option]').filter({ hasText: 'Dining out' }).first().click()
+  await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+  return { api, form }
+}
+
+/** Opens the folded category field again. */
+async function reopenPicker(form: Locator): Promise<void> {
+  await categoryField(form).locator('[data-picker-change]').click()
+  await expect(categoryField(form)).not.toHaveAttribute('data-picker', 'line')
+}
+
 // ─── AC1: a library button's press still reaches the two outside-press listeners ────────────────
 
 test.describe('outside press on a button closes the picker and the tooltip', () => {
-  const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
-
-  async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
-    const api = await open(page, '/transactions', 'Transactions')
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
-    const form = page.locator('.modal-backdrop form')
-    await expect(form).toBeVisible()
-    await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
-    await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
-    // The field starts folded to one line, on Uncategorized; choosing a category folds it again.
-    await reopenPicker(form)
-    await categoryField(form).locator('[data-picker-option]').filter({ hasText: 'Dining out' }).first().click()
-    await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
-    return { api, form }
-  }
-
-  /** Opens the folded category field again. */
-  async function reopenPicker(form: Locator): Promise<void> {
-    await categoryField(form).locator('[data-picker-change]').click()
-    await expect(categoryField(form)).not.toHaveAttribute('data-picker', 'line')
-  }
-
   test('outside press on a button closes the picker and the tooltip: the picker, and the form stays', async ({ page }) => {
     const { form } = await openForm(page)
     await form.getByTestId('installment-toggle').check()
@@ -73,4 +73,71 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
     await page.waitForLoadState('networkidle')
     expect(api.count('POST', '/transactions/'), 'transactions saved once the page settles').toBe(1)
   })
+
+  test('outside press on a button closes the picker and the tooltip: the chart tooltip', async ({ page }) => {
+    await open(page, '/forecast', 'Cash-flow timeline')
+    const target = page.getByTestId('chart-target').first()
+    await expect(target).toBeVisible()
+    await target.hover()
+    const tip = page.getByTestId('chart-tooltip')
+    await expect(tip).toBeVisible()
+    const days = page.getByRole('button', { name: '30 days', exact: true })
+    await expect(days).toHaveAttribute('aria-pressed', 'false')
+    // The finger lands on the button while the chart still has the pointer: nothing blurs or leaves the chart, so only
+    // the listener on the document can hide the card.
+    await days.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 })
+    await expect(tip).toHaveCount(0)
+    await days.dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'touch', isPrimary: true })
+    // A whole press then does the button's own job, once.
+    const asked: string[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('days') ?? '')
+    })
+    await days.click()
+    await expect(days).toHaveAttribute('aria-pressed', 'true')
+    await page.waitForLoadState('networkidle')
+    expect(asked, 'forecasts asked for').toEqual(['30'])
+  })
+})
+
+// ─── AC2: segments and switches ─────────────────────────────────────────────────────────────────
+
+test('segments and switches: Space and Enter choose a segment', async ({ page }) => {
+  await open(page, '/forecast', 'Cash-flow timeline')
+  const group = page.getByRole('group', { name: 'Days ahead' })
+  const days = (n: number): Locator => group.getByRole('button', { name: `${n} days`, exact: true })
+  await expect(days(60)).toHaveAttribute('aria-pressed', 'true')
+  await days(60).focus()
+  // Every segment is its own Tab stop, as before.
+  await page.keyboard.press('Tab')
+  await expect(days(90)).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(days(90)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(60)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(days(30)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(90)).toHaveAttribute('aria-pressed', 'false')
+  // Pressing the chosen one again keeps it chosen.
+  await page.keyboard.press('Enter')
+  await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
+  await expect(days(30)).toBeFocused()
+})
+
+test('segments and switches: a key on a picker row moves in it or closes it', async ({ page }) => {
+  const { form } = await openForm(page)
+  await reopenPicker(form)
+  const rows = categoryField(form).locator('[data-picker-option]')
+  await categoryField(form).locator('[data-picker-search]').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(rows.nth(0)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(rows.nth(1)).toBeFocused()
+  // Escape on a row still reaches the field around it, which closes and leaves the form open.
+  await page.keyboard.press('Escape')
+  await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+  await expect(categoryField(form).locator('[data-picker-change]')).toBeFocused()
+  await expect(form).toBeVisible()
 })
