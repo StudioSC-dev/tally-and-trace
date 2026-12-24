@@ -8,7 +8,15 @@ const open: OpenDialog[] = []
 const openings = new Set<() => void>()
 
 /** Adds a dialog on top of those already open. Returns what takes it out. */
-export function addOpenDialog(dialog: OpenDialog): () => void {
+export function addOpenDialog({ panel, focusInside }: OpenDialog): () => void {
+  const dialog: OpenDialog = {
+    panel,
+    focusInside: () => {
+      // As the one over it closes, the library switches this one back on a moment later. Until then it can't take focus.
+      for (let el = panel.closest('[inert]'); el; el = el.closest('[inert]')) el.removeAttribute('inert')
+      focusInside()
+    },
+  }
   open.push(dialog)
   openings.forEach((opened) => opened())
   return () => {

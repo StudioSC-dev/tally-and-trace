@@ -481,6 +481,21 @@ test.describe('one form answers Edit', () => {
     expect(new URL(page.url()).pathname).toBe('/transactions')
   })
 
+  test('over another dialog, which is still there afterwards', async ({ page }) => {
+    await withDraft(page)
+    await page.goto('/accounts')
+    await page.getByRole('button', { name: 'Add account', exact: true }).click({ timeout: 15_000 })
+    const other = page.getByRole('dialog', { name: 'Create account' })
+    const name = other.getByRole('textbox').first()
+    await name.fill('Holiday fund')
+    await editToast(page).click()
+    await KINDS[0].typed(formOf(page))
+    await closeForm(page)
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(name).toHaveValue('Holiday fund')
+    await expect.poll(() => other.evaluate((el) => el.contains(document.activeElement)), 'it has the focus').toBe(true)
+  })
+
   test('slowly, still in place of the change that was open at the press', async ({ page }) => {
     await withDraft(page)
     const release = await hold(page, FORM_FILE)
