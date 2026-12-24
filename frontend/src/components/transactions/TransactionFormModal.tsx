@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { Transaction } from '../../store/api'
 import { fieldErrorProps, formatCadenceLabel, formatEntryDate, isSharedFull, localToday, RECORD_DATE_MIN, recordDateMax, withoutError } from '@tally-trace/shared'
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
@@ -5,9 +6,9 @@ import type { CurrencyCode } from '../../utils/currency'
 import { useAuth } from '../../contexts/AuthContext'
 import { AccountSelect } from '../AccountSelect'
 import { Button } from '../Button'
+import { Dialog } from '../Dialog'
 import { CategoryPicker } from '../GroupedPicker'
 import { Icon } from '../Icon'
-import { OverlayHostContext } from '../OverlayHost'
 import { SegmentedControl } from '../SegmentedControl'
 import { TagPicker } from '../TagPicker'
 import { DescriptionAutofillInput } from './DescriptionAutofillInput'
@@ -40,6 +41,7 @@ function FieldErrorText({ field, message }: { field: TransactionField; message: 
  */
 export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs }) {
   const { user } = useAuth()
+  const titleId = useId()
   const {
     setIsCreateModalOpen,
     editingTransaction,
@@ -70,7 +72,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
     autofillResetKey,
     currencyOptions,
     writableAccountGroups,
-    formOverlayHost,
+    formValues,
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
@@ -112,14 +114,15 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
     recentCategories,
   } = dialogs
   if (!dialogs.isCreateModalOpen) return null
+  const close = () => {
+    setIsCreateModalOpen(false)
+    resetForm()
+  }
   return (
-    <div className="modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/60">
-      <div className="min-h-full flex items-center justify-center">
-      <div className="bg-surface p-6 w-full max-w-xl">
-        <OverlayHostContext.Provider value={formOverlayHost.value}>
+    <Dialog onClose={close} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-xl font-semibold text-ink">
+            <h2 id={titleId} className="text-xl font-semibold text-ink">
           {editingTransaction ? 'Edit transaction' : 'Add transaction'}
         </h2>
             <p className="text-sm text-muted mt-1">
@@ -129,10 +132,7 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
             </p>
           </div>
           <button
-            onClick={() => {
-              setIsCreateModalOpen(false)
-              resetForm()
-            }}
+            onClick={close}
             className="text-muted hover:text-body transition-colors duration-200"
             aria-label="Close transaction modal"
           >
@@ -717,20 +717,13 @@ export function TransactionFormModal({ dialogs }: { dialogs: TransactionDialogs 
             )}
             <Button
               variant="quiet"
-              onClick={() => {
-                setIsCreateModalOpen(false)
-                resetForm()
-              }}
+              onClick={close}
               className="flex-1"
             >
               Cancel
             </Button>
           </div>
         </form>
-        <div ref={formOverlayHost.hostRef} className="contents" data-overlay-host="" />
-        </OverlayHostContext.Provider>
-      </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

@@ -1,6 +1,5 @@
 import { Link, getRouteApi } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { isOwnerFull, joinNames, listBounds, manilaToday, pageWindow, parsePositiveId, pendingTargets } from '@tally-trace/shared'
 import type { Account } from '@tally-trace/shared'
@@ -43,9 +42,6 @@ import { Button } from '../components/Button'
 const route = getRouteApi('/accounts_/$accountId')
 
 const PAGE_SIZE = 25
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
  * One account: its header and balance, and the transactions that touch it (a transfer
@@ -171,45 +167,6 @@ export function AccountDetailPage() {
     // The form shows only over a loaded account (the branches below show none while it loads or is refused).
     formShown: account !== undefined,
   })
-  // Keyboard focus while a dialog is open: it moves into the dialog (again when the action modal gives way to the form),
-  // Tab and Shift+Tab go round inside it, and the page behind is inert, so no other row can be reached or opened. The
-  // inert comes off in a layout effect, before `onClose` (a passive effect) puts focus back on the row. The host is
-  // state, set by a callback ref, so this runs again when it remounts: an account that is refused while a dialog is
-  // open swaps the page for its message (the inert comes off).
-  const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
-  const openDialog = dialogs.isCreateModalOpen ? 'form' : dialogs.isActionModalOpen ? 'actions' : null
-  useLayoutEffect(() => {
-    const host = dialogHost
-    if (openDialog === null || !host?.parentElement) return
-    const behind = Array.from(host.parentElement.children).filter((el) => el !== host && !el.hasAttribute('inert'))
-    for (const el of behind) el.setAttribute('inert', '')
-    if (!host.contains(document.activeElement)) host.querySelector<HTMLElement>(FOCUSABLE)?.focus()
-    return () => {
-      for (const el of behind) el.removeAttribute('inert')
-    }
-  }, [openDialog, dialogHost])
-  const { trapSuspended } = dialogs.formOverlayHost
-  const trapTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    // A control that handles Tab itself, or a phone sheet open over the form, owns it.
-    if (event.key !== 'Tab' || event.defaultPrevented || trapSuspended()) return
-    const host = dialogHost
-    const items = Array.from(host?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getClientRects().length > 0)
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!host || !first || !last) return
-    const active = document.activeElement
-    if (!host.contains(active)) {
-      event.preventDefault()
-      first.focus()
-    } else if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
-
   const openRow = (row: Transaction) => {
     openedRow.current = row.id
     setWatchedRow(null)
@@ -429,11 +386,8 @@ export function AccountDetailPage() {
         )}
       </section>
 
-      {/* No box of its own (`contents`): the dialogs, and the page's keyboard trap for them. */}
-      <div ref={setDialogHost} className="contents" onKeyDown={trapTab} data-testid="account-dialogs">
-        <TransactionActionsModal dialogs={dialogs} />
-        <TransactionFormModal dialogs={dialogs} />
-      </div>
+      <TransactionActionsModal dialogs={dialogs} />
+      <TransactionFormModal dialogs={dialogs} />
     </div>
   )
 }

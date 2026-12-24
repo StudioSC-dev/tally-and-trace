@@ -29,7 +29,6 @@ import type { ScheduleFieldKey } from '../RecurringScheduleFields'
 import type { RepeatErrorKey } from './RepeatSection'
 import type { InstallmentDeferral, InstallmentPreview } from './InstallmentSection'
 import type { InstallmentField } from './installmentField'
-import { useOverlayHostSurface } from '../OverlayHost'
 import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { tagIdsIfChanged, tagIdsOf } from '../../utils/tags'
 import { keepsRetainedActual } from '../../utils/retainedActual'
@@ -503,10 +502,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     [accounts]
   )
 
-  // The form's account dropdowns, grouped by account type, and the form's overlay host, where their lists open.
+  // The form's account dropdowns, grouped by account type.
   const writableAccountGroups = useMemo(() => accountPickerGroups(writableAccounts), [writableAccounts])
-
-  const formOverlayHost = useOverlayHostSurface()
 
   // Only the caller's own entries can be linked to a transaction: a shared or limited
   // entry belongs to someone else, whose category and allocation the caller can't use.
@@ -2330,7 +2327,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     currencyOptions,
     writableAccounts,
     writableAccountGroups,
-    formOverlayHost,
+    // All the form holds, for the dialog to tell whether the person has changed any of it.
+    formValues: { formData, repeatOn, repeatDraft, installment },
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
