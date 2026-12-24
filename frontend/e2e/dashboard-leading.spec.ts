@@ -823,6 +823,34 @@ for (const outcome of ['held', 'failed'] as const) {
   })
 }
 
+test('a kept copy never replaces newer balances: a cached tag picked again', async ({ page }) => {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await mockHousehold(page, household)
+  const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
+  const tag = page.getByTestId('tag-filter')
+  const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
+  await page.goto('/')
+  await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
+  await tag.selectOption('41')
+  await expect.poll(() => served.snapshot.urls.length).toBe(2)
+  await landed()
+  // Newer balances land under all tags, while the tag's older reply is still cached.
+  served.snapshot.set(MOVED.snapshot)
+  served.comparison.set(reply(MOVED))
+  await tag.selectOption('')
+  // The read of all tags, and the one extra it causes against the older comparison.
+  await expect.poll(() => served.snapshot.urls.length).toBe(4)
+  await landed()
+  await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
+  const release = served.snapshot.hold()
+  await tag.selectOption('41')
+  await expect.poll(() => served.snapshot.urls.length).toBe(5)
+  await page.clock.runFor(1_000)
+  await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
+  await expect(netWorth(page)).toHaveText(peso(BALANCES.total + 100))
+  release()
+})
+
 test('no old line beside a new figure', async ({ page }) => {
   const { served, finish } = await saveFromActivity(page)
   await expect(liquidityLine(page)).toBeVisible()
