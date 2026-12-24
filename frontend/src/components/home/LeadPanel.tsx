@@ -110,7 +110,7 @@ export function LeadPanel({ currency, row, pending, failure, noAccounts, compari
       data-testid="leading-figure"
       data-onboarding="leading-figure"
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-center md:gap-10">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-center md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
         <div className="min-w-0" aria-busy={pending}>
           <h2 id="leading-figure-label" className="label leading-5">Current liquidity</h2>
           {failure ? (
@@ -126,7 +126,7 @@ export function LeadPanel({ currency, row, pending, failure, noAccounts, compari
                 loading="Loading current liquidity"
                 fitAs="lead"
                 className="mt-2 h-8.5 md:h-14"
-                textClassName="text-[2.125rem] md:text-[3.5rem]"
+                textClassName="text-[2.125rem] md:text-[2.75rem] lg:text-[3.5rem]"
               />
               {!noAccounts && <div className="mt-2"><Moved line={lineFor('liquidity')} arrow={false} testId="liquidity-change" /></div>}
             </>
@@ -139,7 +139,7 @@ export function LeadPanel({ currency, row, pending, failure, noAccounts, compari
             <p className="mt-1 text-sm text-muted">All the money you can use now: banks, shared accounts, e-wallets and cash</p>
           )}
         </div>
-        <div className="min-w-0 border-t border-spine-mark/15 pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-10" aria-busy={pending}>
+        <div className="min-w-0 border-t border-spine-mark/15 pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6 lg:pl-10" aria-busy={pending}>
           <h2 className="label leading-5">Net worth</h2>
           {!failure && (
             <>

@@ -202,7 +202,7 @@ change those by hand.
   | `text-3xl` | 32 / 40 | a page's leading figure |
 
   Line heights sit on a 4px grid, so ruled rows keep an even pitch. Home's lead is larger (see "Home's lead"): current
-  liquidity 34px on a phone and 56px from 768px, net worth 24px and 30px.
+  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px.
 - **Weights:** 400 body, 500 labels, 600 titles and figures.
 
 ## Spacing
@@ -575,7 +575,10 @@ themes. Money in and a figure below zero take `on-spine-ok` and `on-spine-danger
 7. What net worth doesn't cover.
 8. Under a rule, the period's In, Out and Net: one line from 768px, three rows on a phone.
 
-A figure is never cut or wrapped: one too long for its place gets smaller, and current liquidity stays the larger.
+From 768px to 1023px the two figures' columns are equal and closer together.
+
+A figure is never cut or wrapped: one too long for its place gets smaller, and current liquidity stays the larger. A
+sentence on one line gets smaller only down to 12px, and past that it wraps.
 
 **The words for a change since a date.** The change is in whole units, halves going up in size. The day is written only
 when it is a year ago; before that the compared day ends the first month on record.

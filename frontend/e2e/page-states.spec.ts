@@ -275,7 +275,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain('**`pending`:**')
   expect(principles).toContain('Settings and Home.')
   expect(design).toContain('## Home\'s lead')
-  expect(design).toContain('current\n  liquidity 34px on a phone and 56px from 768px, net worth 24px and 30px')
+  expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
   expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)

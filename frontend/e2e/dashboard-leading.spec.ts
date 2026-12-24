@@ -473,6 +473,45 @@ const sentence = (text: Locator): Promise<{ size: number; over: number; height: 
 /** The words of a change line, without its arrow. */
 const words = (line: Locator): Locator => line.locator('.tnum')
 
+for (const width of [360, 768, 1024]) {
+  test(`sentences keep their size beside each other: ${width}px`, async ({ page }) => {
+    // The fixture's liquidity with the ticket's sentences.
+    const data = withPesos({ total: round2(BALANCES.liquidity - 231142.3) })
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, data, () => serve(page, 'comparison', [reply(data, { gained: { liquidity: 84507, net: 84507 } })]))
+    await expect(page.getByTestId('owed')).toHaveText('After ₱231,142.30 owed on cards and loans')
+    await expect(liquidityLine(page)).toContainText('Up ₱84,507')
+    for (const text of [words(liquidityLine(page)), words(netLine(page)), page.getByTestId('owed')]) {
+      const read = await sentence(text)
+      expect(read.size, `${await text.innerText()} stays 14px`).toBe(14)
+      expect(read.over, 'nothing of it is cut').toBeLessThanOrEqual(0)
+    }
+    const size = async (amount: Locator): Promise<number> => (await sentence(amount)).size
+    expect(await size(figure(page)), 'liquidity is still the larger').toBeGreaterThan(await size(netWorth(page)))
+    const boxes = [await boxOf(figure(page)), await boxOf(netWorth(page))]
+    if (width >= 768) expect(boxes[1].x, 'net worth is beside liquidity').toBeGreaterThan(boxes[0].x + boxes[0].width - 1)
+    else expect(boxes[1].y, 'net worth is under liquidity').toBeGreaterThan(boxes[0].y)
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+      await shot(page, `sentences-${width}-${theme}`)
+    }
+  })
+}
+
+for (const width of [360, 768]) {
+  test(`a sentence wraps rather than go under 12px: ${width}px`, async ({ page }) => {
+    const data = withPesos({ total: -9_000_000_000_000_000 })
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, data)
+    const owed = page.getByTestId('owed')
+    await expect(owed).toContainText('owed on cards and loans')
+    await expect.poll(async () => (await sentence(owed)).size).toBe(12)
+    const read = await sentence(owed)
+    expect(read.over, 'nothing of it is cut').toBeLessThanOrEqual(0)
+    expect(read.height, 'it takes a second line').toBeGreaterThan(20)
+  })
+}
+
 test('a shrunk change line takes its size back as a sentence', async ({ page }) => {
   const data = withDollars(household)
   const rows = (row: Balances[number]) =>
@@ -708,80 +747,6 @@ async function saveFromActivity(page: Page, comparisons: Bodies = [reply(househo
   await expect.poll(() => served.snapshot.answered() === served.snapshot.urls.length && served.comparison.answered() === served.comparison.urls.length).toBe(true)
   // No stepping here: the held save would reach its time limit and fail.
   return { served, finish: release }
-}
-
-test('one extra read per refresh: after a save from Home', async ({ page }) => {
-  // The pair stays apart throughout.
-  const { served, finish } = await saveFromActivity(page, [reply(MOVED)])
-  const asked = (): number[] => [served.snapshot.urls.length, served.comparison.urls.length]
-  await expect.poll(asked, { message: 'the visit and its one extra read' }).toEqual([2, 2])
-  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([2, 2])
-  await noLines(page)
-  // The save lands while Home is up.
-  finish()
-  await expect.poll(asked, { message: 'the save and exactly one more extra read' }).toEqual([4, 4])
-  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([4, 4])
-  await settle(page)
-  expect(asked()).toEqual([4, 4])
-  await noLines(page)
-})
-
-for (const outcome of ['held', 'failed'] as const) {
-  test(`a kept copy never replaces newer balances: ${outcome}`, async ({ page }) => {
-    await page.clock.install({ time: HOUSEHOLD_NOW })
-    await mockHousehold(page, household)
-    await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household)])
-    const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
-    const tag = page.getByTestId('tag-filter')
-    const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
-    const newest = async (): Promise<void> => {
-      await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
-      await expect(netWorth(page)).toHaveText(peso(BALANCES.total + 100))
-    }
-    await page.goto('/')
-    await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
-    // The tag is viewed once, then cleared, so the visit keeps a copy of it from before the save.
-    await tag.selectOption('41')
-    await expect.poll(() => served.snapshot.urls.length).toBe(2)
-    await landed()
-    await tag.selectOption('')
-    await expect.poll(() => served.snapshot.urls.length).toBe(3)
-    await landed()
-
-    await barLink(page, 'Activity').click()
-    served.snapshot.set(MOVED.snapshot)
-    served.comparison.set(reply(MOVED))
-    await submitEntry(page)
-    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
-    await barLink(page, 'Home').click()
-    await newest()
-    await expect(liquidityLine(page)).toBeVisible()
-    await landed()
-    await settle(page)
-    const before = [served.snapshot.urls.length, served.comparison.urls.length]
-
-    let release = (): void => undefined
-    if (outcome === 'held') release = served.snapshot.hold()
-    else served.snapshot.set({ detail: 'boom' }, 500)
-    await tag.selectOption('41')
-    await expect.poll(() => served.snapshot.urls.length).toBe(before[0] + 1)
-    if (outcome === 'failed') await landed()
-    await page.clock.runFor(1_000)
-    await newest()
-    await expect(liquidityLine(page)).toBeVisible()
-    await expect(netLine(page)).toBeVisible()
-    expect([served.snapshot.urls.length, served.comparison.urls.length], 'the tag reads its snapshot and nothing extra').toEqual([before[0] + 1, before[1]])
-    release()
-    if (outcome === 'held') await landed()
-
-    // A return shows the kept balances at once, with its own read still out.
-    const again = served.snapshot.hold()
-    await barLink(page, 'Accounts').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
-    await barLink(page, 'Home').click()
-    await newest()
-    again()
-  })
 }
 
 test('one extra read per refresh: after a save from Home', async ({ page }) => {
