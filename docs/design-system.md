@@ -366,14 +366,15 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.
-- **Shared dialog (planned, STU-989 PR B):** every pop-up moves to one part. Its rules:
+- **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. The big forms and
+  the actions pop-ups still draw their own and move next (STU-989 PR C). Its rules:
   - It has a role and a name. Focus goes in, stays in and returns to what opened it.
   - Escape acts on the top layer only, once. In a form, the first change the person makes stops Escape from
     closing it. A question that is working ignores Escape and an outside press.
   - Whether an outside press closes it is set for each pop-up.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the tab bar, toasts above dialogs, a question above both. A toast stays readable and
-    pressable over a dialog.
+    pressable over a dialog, and dismissing it gives the focus back to the dialog.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -513,7 +514,7 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `SegmentedControl` / `Tabs` | built | the selection rule, shared by every tab and segment (see above) |
 | `Switch` | built | an on or off setting (see above) |
 | `Menu` | built | a button and its list of actions (see above) |
-| Shared dialog | planned | one part for every pop-up (see its rules above) |
+| `Dialog` | built | the one pop-up (see its rules above); `ConfirmDialog` is the question on it |
 | `PageHeader` and `.page` | landed (STU-685) | every page's title row and container (see Page, under Spacing) |
 | `ListSheet` and `Row` | landed (STU-681) | one leaf sheet with ruled rows, figures on one right edge (see below) |
 | `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
