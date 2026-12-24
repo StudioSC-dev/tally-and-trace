@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
-import { useAfterSaves } from '../hooks/useAfterSaves'
+import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useGetMinimumDuePresetsQuery, useLazyGetAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
 import { useState, useEffect, useId, useMemo, useCallback, useRef } from 'react'
 import { Account } from '../store/api'
@@ -601,6 +601,7 @@ export function AccountsPage() {
 
   const [triggerAccounts] = useLazyGetAccountsQuery()
   const beginAccountsRequest = useRequestGeneration()
+  const readPage = usePageReads()
   const [createAccount] = useCreateAccountMutation()
   const [updateAccount] = useUpdateAccountMutation()
   const [deleteAccount] = useDeleteAccountMutation()
@@ -742,7 +743,7 @@ export function AccountsPage() {
   })()
 
   const loadAccounts = useCallback(
-    async (afterSave?: number) => {
+    async (save?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -753,7 +754,6 @@ export function AccountsPage() {
         limit,
         ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
         manilaDay: day,
-        afterSave,
       }
 
       const isCurrent = beginAccountsRequest(true)
@@ -762,7 +762,7 @@ export function AccountsPage() {
       try {
         setIsReloading(true)
 
-        const result = await triggerAccounts(params).unwrap()
+        const result = await readPage((afterSave) => triggerAccounts({ ...params, afterSave }).unwrap(), save)
         if (!isCurrent()) return
         const next: AccountList = { key, items: result.items, total: result.total, at: Date.now() }
         remember(key, next, startedIn)
@@ -782,7 +782,7 @@ export function AccountsPage() {
         if (isCurrent()) setIsReloading(false)
       }
     },
-    [triggerAccounts, beginAccountsRequest, isAuthenticated, selectedTag]
+    [triggerAccounts, readPage, beginAccountsRequest, isAuthenticated, selectedTag]
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
   useAfterSaves((save) => void loadAccounts(save))

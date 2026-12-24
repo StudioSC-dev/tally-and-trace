@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
-import { useAfterSaves } from '../hooks/useAfterSaves'
+import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import {
   useLazyGetAllocationsQuery,
   useLazyGetAllocationQuery,
@@ -506,6 +506,8 @@ export function AllocationsPage() {
   const showToast = useToast()
   const beginBudgetEntriesRequest = useRequestGeneration()
   const beginAllocationsRequest = useRequestGeneration()
+  const readEntries = usePageReads()
+  const readEnvelopes = usePageReads()
   // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
   const accountsArgs = { is_active: true, limit: 100 }
   const accountsView = useKept(
@@ -724,7 +726,7 @@ export function AllocationsPage() {
 
   // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
-    async (reset = false, keepRows = false, afterSave?: number) => {
+    async (reset = false, keepRows = false, save?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -738,7 +740,6 @@ export function AllocationsPage() {
         ranked: false,
         limit: rows,
         offset: reset ? 0 : rowsRef.current.length,
-        afterSave,
       }
 
       const startedIn = currentSessionGeneration()
@@ -751,7 +752,7 @@ export function AllocationsPage() {
         }
         setLoadMoreError(false)
 
-        const result = await triggerAllocations(params).unwrap()
+        const result = await readEnvelopes((afterSave) => triggerAllocations({ ...params, afterSave }).unwrap(), save)
         if (!isCurrent()) return
         changeRows((shown) => (reset ? result.items : [...shown, ...result.items]))
         setTotalAllocations(result.total)
@@ -785,7 +786,7 @@ export function AllocationsPage() {
         }
       }
     },
-    [triggerAllocations, isAuthenticated, beginAllocationsRequest, changeRows]
+    [triggerAllocations, readEnvelopes, isAuthenticated, beginAllocationsRequest, changeRows]
   )
 
   useEffect(() => {
@@ -811,7 +812,7 @@ export function AllocationsPage() {
   // Pages through `GET budget-entries/` by `after_id`, from the first request, so an entry that is deleted or moves
   // between two requests cannot make the next one skip another. The list is replaced only once every page has come.
   // `dayChanged`: the reload after Manila midnight, asked under its own cache key so it cannot join an earlier request.
-  const loadBudgetEntries = useCallback(async (dayChanged = false, afterSave?: number) => {
+  const loadBudgetEntries = useCallback(async (dayChanged = false, save?: number) => {
     if (!isAuthenticated || !recurringOpenRef.current) {
       return
     }
@@ -823,9 +824,12 @@ export function AllocationsPage() {
       const loaded: BudgetEntry[] = []
       let afterId = 0
       for (;;) {
-        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam, afterSave })
-        budgetEntriesRequestRef.current = request
-        const page = await request.unwrap()
+        const params = { limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam }
+        const page = await readEntries((afterSave) => {
+          const request = triggerBudgetEntries({ ...params, afterSave })
+          budgetEntriesRequestRef.current = request
+          return request.unwrap()
+        }, save)
         if (!isCurrent()) return
         // An API that ignores the cursor would send the same page again for ever: ids must rise past it.
         const rising = page.items.every((item, i) => item.id > (i === 0 ? afterId : page.items[i - 1].id))
@@ -850,7 +854,7 @@ export function AllocationsPage() {
       }
       setFailedRecurring(key)
     }
-  }, [isAuthenticated, triggerBudgetEntries, beginBudgetEntriesRequest, selectedTag])
+  }, [isAuthenticated, triggerBudgetEntries, readEntries, beginBudgetEntriesRequest, selectedTag])
   const loadBudgetEntriesRef = useLatestRef(loadBudgetEntries)
   useAfterSaves((save) => {
     void loadAllocations(true, true, save)

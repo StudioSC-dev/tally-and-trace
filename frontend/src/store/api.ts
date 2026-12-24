@@ -293,7 +293,7 @@ export const accountingApi = createApi({
     getAccounts: builder.query<PaginatedResponse<Account>, { account_type?: string; is_active?: boolean; tag?: number; limit?: number; offset?: number; forSelector?: boolean; manilaDay?: string; afterSave?: number }>({
       // `forSelector` only shapes the cache entry and its tags; it is not sent. `manilaDay` is not sent either: it gives
       // the reload after Manila midnight its own cache entry, so it cannot join a request that started the day before.
-      // `afterSave` does the same for the reload after a background save (`useAfterSaves`).
+      // `afterSave` does the same for a reload after a background save (`usePageReads`).
       query: (arg) => ({ url: 'accounts/', params: { ...arg, forSelector: undefined, manilaDay: undefined, afterSave: undefined } }),
       providesTags: (_result, _error, arg) => (arg.forSelector ? ['Account'] : ['Account', 'Balance']),
     }),
