@@ -116,6 +116,7 @@ export type {
   AccountInput,
   BudgetEntryInput,
   TransactionInput,
+  DashboardComparison,
 } from '@tally-trace/shared'
 
 import type {
@@ -204,6 +205,7 @@ import type {
   RepeatingTransactionInput,
   RepeatEditInput,
   RepeatingCreated,
+  DashboardComparison,
 } from '@tally-trace/shared'
 import { readMaterializeHeaders } from '@tally-trace/shared'
 
@@ -290,10 +292,11 @@ export const accountingApi = createApi({
     // `Balance` marks the figures a transaction save moves (balances, loan schedules). A list read only
     // to pick an account (`forSelector`, the Transactions page's) does not carry it, so a save does not
     // refetch it; it still changes with `Account`.
-    getAccounts: builder.query<PaginatedResponse<Account>, { account_type?: string; is_active?: boolean; tag?: number; limit?: number; offset?: number; forSelector?: boolean; manilaDay?: string }>({
+    getAccounts: builder.query<PaginatedResponse<Account>, { account_type?: string; is_active?: boolean; tag?: number; limit?: number; offset?: number; forSelector?: boolean; manilaDay?: string; afterSave?: number }>({
       // `forSelector` only shapes the cache entry and its tags; it is not sent. `manilaDay` is not sent either: it gives
       // the reload after Manila midnight its own cache entry, so it cannot join a request that started the day before.
-      query: (arg) => ({ url: 'accounts/', params: { ...arg, forSelector: undefined, manilaDay: undefined } }),
+      // `afterSave` does the same for a reload after a background save (`usePageReads`).
+      query: (arg) => ({ url: 'accounts/', params: { ...arg, forSelector: undefined, manilaDay: undefined, afterSave: undefined } }),
       providesTags: (_result, _error, arg) => (arg.forSelector ? ['Account'] : ['Account', 'Balance']),
     }),
     getAccount: builder.query<Account, number>({
@@ -452,8 +455,9 @@ export const accountingApi = createApi({
     }),
 
     // ── Allocations ───────────────────────────────────────────────────────────
-    getAllocations: builder.query<PaginatedResponse<Allocation>, { account_id?: number; allocation_type?: string; is_active?: boolean; ranked?: boolean; limit?: number; offset?: number }>({
-      query: (params) => ({ url: 'allocations/', params }),
+    getAllocations: builder.query<PaginatedResponse<Allocation>, { account_id?: number; allocation_type?: string; is_active?: boolean; ranked?: boolean; limit?: number; offset?: number; afterSave?: number }>({
+      // `afterSave` is not sent (see `getAccounts`).
+      query: (params) => ({ url: 'allocations/', params: { ...params, afterSave: undefined } }),
       providesTags: ['Allocation'],
     }),
     // The caller's ranked goals, top first, never paged (STU-786). It carries its own tag as well, so a reorder can
@@ -543,8 +547,10 @@ export const accountingApi = createApi({
       after_id?: number
       /** Not sent: it gives the reload after Manila midnight its own cache entry (see `getAccounts`). */
       manilaDay?: string
+      /** Not sent either: the same, for the reload after a background save. */
+      afterSave?: number
     }>({
-      query: (params) => ({ url: 'budget-entries/', params: { ...params, manilaDay: undefined } }),
+      query: (params) => ({ url: 'budget-entries/', params: { ...params, manilaDay: undefined, afterSave: undefined } }),
       providesTags: ['BudgetEntry'],
     }),
     getBudgetEntry: builder.query<BudgetEntry, number>({
@@ -719,6 +725,8 @@ export const accountingApi = createApi({
       offset?: number
       /** By date then id: `desc` (the server default) or `asc`, soonest first. */
       order?: TransactionListOrder
+      /** Not sent (see `getAccounts`). */
+      afterSave?: number
     }>({
       query: (params) => {
         const searchParams = new URLSearchParams()
@@ -851,6 +859,12 @@ export const accountingApi = createApi({
       query: (params) => ({ url: 'dashboard/snapshot', params: params ?? {} }),
       // `wishlist_next_up` dates the top three wishlist items from free flow, so a wishlist write or a reorder refreshes it (STU-791).
       providesTags: ['Account', 'BudgetEntry', 'Transaction', 'Allocation', 'Wishlist', 'FreeFlow'],
+    }),
+
+    // Liquidity and net worth against one past day, for Home's lead. Read again whenever balances change.
+    getDashboardComparison: builder.query<DashboardComparison, void>({
+      query: () => 'dashboard/comparison',
+      providesTags: ['Account', 'Transaction'],
     }),
 
     // The Transactions page's Due card in one request (docs/dashboard-due.md): the snapshot's due
@@ -1199,6 +1213,7 @@ export const {
 
   // Dashboard hooks
   useGetDashboardSnapshotQuery,
+  useGetDashboardComparisonQuery,
   useGetDashboardDueQuery,
   useGetQuickBalancesQuery,
   usePutQuickBalancesMutation,

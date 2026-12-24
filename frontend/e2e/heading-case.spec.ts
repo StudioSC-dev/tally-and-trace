@@ -496,12 +496,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard': {
     headings: [
       'Home',
-      'Available cash',
+      'Current liquidity',
+      'Net worth',
       'Month to date',
       'Quick balances',
       'Cash-flow timeline',
       'Financial snapshot',
-      'Today',
       'Projected',
       'Budget envelope status',
       'Upcoming payables',
@@ -1067,12 +1067,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard, empty': {
     headings: [
       'Home',
-      'Available cash',
+      'Current liquidity',
+      'Net worth',
       'Month to date',
       'Quick balances',
       'Cash-flow timeline',
       'Financial snapshot',
-      'Today',
       'Projected',
       'Budget envelope status',
       'Upcoming payables',
@@ -1154,12 +1154,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard, loading': {
     headings: [
       'Home',
-      'Available cash',
+      'Current liquidity',
+      'Net worth',
       'Month to date',
       'Quick balances',
       'Cash-flow timeline',
       'Financial snapshot',
-      'Today',
       'Projected',
       'Budget envelope status',
       'Upcoming payables',
@@ -1189,7 +1189,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   // STU-970: only the section whose request failed says so, and the rest of the page shows.
   'dashboard, error': {
-    headings: ['Home', 'Available cash', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
+    headings: ['Home', 'Current liquidity', 'Net worth', 'Month to date', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status', 'Upcoming payables'],
     titles: [],
     buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'Edit'],
     phone: {
@@ -1233,12 +1233,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard, quick balances editor': {
     headings: [
       'Home',
-      'Available cash',
+      'Current liquidity',
+      'Net worth',
       'Month to date',
       'Quick balances',
       'Cash-flow timeline',
       'Financial snapshot',
-      'Today',
       'Projected',
       'Budget envelope status',
       'Upcoming payables',
@@ -1349,8 +1349,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Skip', 'Previous', 'Next'],
   },
   'onboarding, step 5': {
-    headings: ['Available cash'],
-    titles: ['Available cash'],
+    headings: ['Current liquidity'],
+    titles: ['Current liquidity'],
     buttons: ['Skip', 'Previous', 'Next'],
   },
   'onboarding, step 6': {

@@ -1,5 +1,7 @@
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react/dist/lib/types'
 import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
@@ -58,6 +60,7 @@ const ICONS = {
   close: XIcon,
   delete: TrashIcon,
   'drag-handle': DotsSixVerticalIcon,
+  down: ArrowDownIcon,
   edit: PencilSimpleIcon,
   error: XCircleIcon,
   'external-link': ArrowUpRightIcon,
@@ -82,6 +85,7 @@ const ICONS = {
   'theme-dark': MoonIcon,
   'theme-light': SunIcon,
   transactions: ArrowsLeftRightIcon,
+  up: ArrowUpIcon,
   warning: WarningIcon,
 } satisfies Record<string, PhosphorIcon>
 

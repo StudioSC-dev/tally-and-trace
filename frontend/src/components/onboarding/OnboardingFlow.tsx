@@ -253,8 +253,8 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     },
     {
       id: 5,
-      title: 'Available cash',
-      description: 'See the cash you can spend now, with the money in, money out and net for the selected period.',
+      title: 'Current liquidity',
+      description: 'See the money you can use now and your net worth, with the money in, money out and net for the selected period.',
       targetSelector: '[data-onboarding="leading-figure"]',
       navigateTo: '/',
     },

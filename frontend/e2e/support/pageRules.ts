@@ -32,6 +32,10 @@ export interface ActionRule {
   open: (page: Page) => Promise<Locator>
   /** Where picking, not pressing, runs it. */
   press?: (page: Page) => Promise<void>
+  /** How many requests one press sends, when not one. With none there is nothing to wait for, so no sign of work. */
+  sends?: number
+  /** What must not move at all, approved moves included. */
+  still?: (page: Page) => Locator
 }
 
 export interface RuleCase {
@@ -50,6 +54,8 @@ export interface Motion {
   ms: number
   /** The part it is on, of those that may move: a fill, a switch's knob, the account box, the entry form or an icon that changes. */
   piece: 'fill' | 'knob' | 'box' | 'form' | 'icon' | null
+  /** Whether it is inside what the action says must stay still. */
+  still: boolean
 }
 
 /** Records every animation and transition a page starts, from its first script. */
@@ -65,6 +71,7 @@ export async function recordMotion(page: Page): Promise<void> {
       icon: '[data-icon-swap] > *',
     }
     const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
+    const still = (element: Element): boolean => element.closest('[data-still]') !== null
     const lasts = (animation: Animation | undefined): number => {
       const timing = animation?.effect?.getTiming()
       return timing ? Number(timing.duration) + (timing.delay ?? 0) : 0
@@ -78,7 +85,7 @@ export async function recordMotion(page: Page): Promise<void> {
         const names = style.transitionProperty.split(', ')
         const times = style.transitionDuration.split(', ')
         const at = Math.max(names.indexOf(event.propertyName), names.indexOf('all'), 0)
-        seen.push({ what: `transition:${event.propertyName}`, ms: lasts(running) || parseFloat(times[at % times.length]) * 1000, piece: piece(element) })
+        seen.push({ what: `transition:${event.propertyName}`, ms: lasts(running) || parseFloat(times[at % times.length]) * 1000, piece: piece(element), still: still(element) })
       },
       true,
     )
@@ -89,14 +96,14 @@ export async function recordMotion(page: Page): Promise<void> {
         const style = getComputedStyle(element, event.pseudoElement || null)
         const at = Math.max(style.animationName.split(', ').indexOf(event.animationName), 0)
         const times = style.animationDuration.split(', ')
-        seen.push({ what: `animation:${event.animationName}`, ms: parseFloat(times[at % times.length]) * 1000, piece: piece(element) })
+        seen.push({ what: `animation:${event.animationName}`, ms: parseFloat(times[at % times.length]) * 1000, piece: piece(element), still: still(element) })
       },
       true,
     )
     const animate = Element.prototype.animate
     Element.prototype.animate = function (...args) {
       const made = animate.apply(this, args)
-      seen.push({ what: 'move', ms: lasts(made), piece: piece(this) })
+      seen.push({ what: 'move', ms: lasts(made), piece: piece(this), still: still(this) })
       return made
     }
   })
@@ -127,7 +134,7 @@ export async function moved(page: Page): Promise<Motion[]> {
 /** What has moved since the last call that is not on the list. */
 async function unapproved(page: Page, name: string): Promise<string[]> {
   const seen = await moved(page)
-  return [...new Set(seen.filter((m) => !approved(m)).map((m) => `${name}: ${m.what} runs ${Math.round(m.ms)}ms`))]
+  return [...new Set(seen.filter((m) => m.still || !approved(m)).map((m) => `${name}: ${m.what} runs ${Math.round(m.ms)}ms${m.still ? ' on what stays still' : ''}`))]
 }
 
 /** Whether a see-through dark fill covers the whole screen, behind or around what is open. */
@@ -224,6 +231,8 @@ export async function actionProblems(page: Page, c: RuleCase, now: Date): Promis
     await own.clock.install({ time: now })
     const button = await action.open(own)
     await button.waitFor()
+    await action.still?.(own).evaluate((element) => element.setAttribute('data-still', ''))
+    const sends = action.sends ?? 1
     let sent = 0
     const held: Route[] = []
     await own.route(
@@ -245,7 +254,7 @@ export async function actionProblems(page: Page, c: RuleCase, now: Date): Promis
     else await button.click()
     await own.clock.runFor(400)
     const after = await signs(own)
-    if (after.pending <= before.pending && after.said.every((words) => before.said.includes(words))) problems.push(`${action.name}: nothing shows within 400 ms`)
+    if (sends > 0 && after.pending <= before.pending && after.said.every((words) => before.said.includes(words))) problems.push(`${action.name}: nothing shows within 400 ms`)
     if (await marked.count()) {
       // A button that has gone or is switched off takes no press; `force` presses an `aria-disabled` one all the same.
       if (await marked.isEnabled({ timeout: 0 }).catch(() => false) || (await marked.getAttribute('aria-disabled')) === 'true') await marked.click({ force: true, timeout: 1_000 }).catch(() => undefined)
@@ -253,7 +262,7 @@ export async function actionProblems(page: Page, c: RuleCase, now: Date): Promis
     }
     await own.clock.runFor(100)
     await own.evaluate(() => Promise.resolve())
-    if (sent !== 1) problems.push(`${action.name}: sent ${sent} requests`)
+    if (sent !== sends) problems.push(`${action.name}: sent ${sent} requests`)
     // The clock runs again for the frames the record waits on.
     await own.clock.resume()
     problems.push(...(await unapproved(own, action.name)))

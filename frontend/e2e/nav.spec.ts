@@ -867,7 +867,7 @@ test('tour points at the bar', async ({ page }, testInfo) => {
     ['Manage your accounts', 'Accounts'],
     ['Record transactions', 'Activity'],
     ['Set financial goals', 'Plans'],
-    ['Available cash', null],
+    ['Current liquidity', null],
     ['Budget envelope status', null],
     ['Upcoming planned expenses', null],
     ['Spending breakdown', null],

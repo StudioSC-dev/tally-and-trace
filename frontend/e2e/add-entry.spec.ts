@@ -10,6 +10,7 @@ import { chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { openPage } from './support/dialogs'
+import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -1258,6 +1259,106 @@ for (const { name, url, text } of SHOWS) {
       expect(addressOf(page), 'the page stays').toBe(url)
     })
   }
+}
+
+// A read that was out when a save landed may have been answered before it, so the save has a read of its own.
+for (const { name, url, text, list } of [
+  { ...SHOWS[1], list: '/accounts/' },
+  { ...SHOWS[2], list: '/transactions/' },
+  { ...SHOWS[3], list: '/budget-entries/' },
+  { ...SHOWS[4], list: '/allocations/' },
+]) {
+  test(`a second save updates the page behind while the first is still being read for: ${name}`, async ({ page }) => {
+    await mockEveryPage(page)
+    await addRoutes(page, [apiRoute('POST', '/transactions/', savedRow, 201)])
+    await page.goto(url)
+    await addButton(page).click({ timeout: 15_000 })
+    await KINDS[0].fill(formOf(page))
+    await page.waitForLoadState('networkidle')
+    // From the first save until the second, the page's list gets no answer.
+    let saves = 0
+    let waiting = 0
+    const held: (() => void)[] = []
+    await page.route(
+      (at) => at.pathname === `/api/v1${list}`,
+      async (route) => {
+        if (saves === 1 && route.request().method() === 'GET') {
+          waiting += 1
+          await new Promise<void>((resolve) => held.push(resolve))
+        }
+        await route.fallback()
+      },
+    )
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/transactions/')) saves += 1
+    })
+    await saveButton(formOf(page)).click()
+    await expect.poll(() => waiting, 'the list is read for the first save').toBeGreaterThan(0)
+    await KINDS[0].fill(await openForm(page))
+    await changeEveryPage(page, afterSave, '5678.00')
+    await saveButton(formOf(page)).click()
+    await expect(page.locator('#main-content').getByText(text).filter({ visible: true }).first()).toBeVisible()
+    held.forEach((answer) => answer())
+  })
+}
+
+/** Plans' budgets, two pages of them loaded and scrolled part of the way, and what saves an entry from the bar. */
+async function longBudgets(page: Page) {
+  await mockEveryPage(page)
+  await addRoutes(page, [apiRoute('POST', '/transactions/', savedRow, 201)])
+  const list = await mockEnvelopes(page)
+  await page.goto('/allocations?tab=budgets')
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
+  await showsEnvelopes(page, 10)
+  await loadEnvelopes(page, 20)
+  const place = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY))
+  await page.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }))
+  await expect.poll(place).toBe(600)
+  await page.waitForLoadState('networkidle')
+  list.asked.length = 0
+  const save = async (): Promise<void> => {
+    await KINDS[0].fill(await openForm(page))
+    await saveButton(formOf(page)).click()
+    await expect(anyForm(page)).toHaveCount(0)
+  }
+  /** The rows and the place are as they were, and the next page starts where they end. */
+  const kept = async (): Promise<void> => {
+    await showsEnvelopes(page, 20, 'the rows stay')
+    await expect.poll(place, 'and so does the place').toBe(600)
+    await loadEnvelopes(page, 30)
+    expect(list.asked.at(-1), 'the next rows are asked for').toBe('10 from 20')
+  }
+  return { list, save, kept }
+}
+
+test('a long list keeps its rows and place: two saves, the first reload still out', async ({ page }) => {
+  const { list, save, kept } = await longBudgets(page)
+  list.hold()
+  await save()
+  await expect.poll(list.reloads).toEqual(['20 from 0'])
+  await save()
+  await expect.poll(list.reloads, 'the second save is read for too').toEqual(['20 from 0', '20 from 0'])
+  list.release()
+  await page.waitForLoadState('networkidle')
+  await kept()
+})
+
+for (const [after, again] of [
+  ['another save', (_page: Page, save: () => Promise<void>) => save()],
+  ['its Retry', (page: Page) => page.getByTestId('allocations-retry').dispatchEvent('click')],
+] as const) {
+  test(`a long list keeps its rows and place: a reload that failed, then ${after}`, async ({ page }) => {
+    const { list, save, kept } = await longBudgets(page)
+    list.failNext()
+    await save()
+    await expect(page.getByTestId('allocations-load-error')).toBeAttached()
+    await showsEnvelopes(page, 20)
+    await again(page, save)
+    await expect(page.getByTestId('allocations-load-error')).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    expect([...new Set(list.reloads())], 'every reload asks for all the rows').toEqual(['20 from 0'])
+    await kept()
+  })
 }
 
 // ─── One entry for one save ─────────────────────────────────────────────────────────────────────
