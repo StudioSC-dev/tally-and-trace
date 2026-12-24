@@ -1088,6 +1088,12 @@ select.select-field {
   border-color: rgb(var(--spine-mark) / 0.28);
 }
 
+/* A tab held down that isn't the current one: the same fill, fainter, and as sudden. */
+.nav-press:active,
+a:active > .nav-press {
+  background-color: rgb(var(--spine-mark) / 0.08);
+}
+
 /* The current name is heavier. Each name keeps the room of its heavier self, so no tab moves when the page changes. */
 .nav-label::after {
   content: attr(data-label);

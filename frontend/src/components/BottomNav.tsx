@@ -24,7 +24,7 @@ export function BottomNav() {
             {({ isActive }) => (
               <>
                 {/* The fill sits behind the icon: a tab is about 58px wide at 360px, too narrow for one around the name. */}
-                <span className={`tab-mark flex items-center justify-center rounded border ${isActive ? 'nav-mark' : 'border-transparent'}`}>
+                <span className={`tab-mark flex items-center justify-center rounded border ${isActive ? 'nav-mark' : 'nav-press border-transparent'}`}>
                   <Icon name={icon} />
                 </span>
                 <span className="nav-label text-[length:min(0.6875rem,11px)]" data-label={label}>{label}</span>

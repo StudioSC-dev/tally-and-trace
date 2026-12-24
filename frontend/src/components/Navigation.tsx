@@ -42,7 +42,7 @@ export function Navigation({ avatar }: { avatar: boolean }) {
               activeOptions={{ exact: to === '/', includeSearch: false }}
               className="flex h-11 shrink-0 items-center gap-2 rounded border px-2.5 text-sm lg:px-3.5"
               activeProps={{ className: 'nav-mark font-semibold text-ink' }}
-              inactiveProps={{ className: 'border-transparent font-medium text-muted hover:text-ink' }}
+              inactiveProps={{ className: 'nav-press border-transparent font-medium text-muted hover:text-ink' }}
             >
               <Icon name={icon} />
               <span className="nav-label" data-label={label}>{label}</span>

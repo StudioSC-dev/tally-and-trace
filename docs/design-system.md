@@ -101,7 +101,7 @@ copy, and a test fails when it differs.
 | Spine | `#22483A` | `accent`, `spine` (primary button, the bar) | |
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
-| Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
+| Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
 | Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
@@ -345,7 +345,7 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
   weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow, and the fill appears at once: it
-  doesn't slide. The others are `on-spine-muted`. One account and Household mark Accounts; a tag's page marks nothing. The
+  doesn't slide. The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
   wordmark goes to Home and is never marked.
 - **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
   whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it

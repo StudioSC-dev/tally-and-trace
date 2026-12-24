@@ -604,21 +604,25 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   expect(await fillOf(page.getByTestId('list-sheet').first()), 'the sheet').toBe(surface)
   await shot(page, 'sunken-row')
 
-  // The bar is the phone's; on a wide screen the row is the only one of the two to see.
-  if (testInfo.project.name !== 'phone') return
-  const bar = page.locator('nav.safe-area-bottom')
+  // A tab held down is filled where the current one is, more faintly. On a phone that is behind the icon.
+  const phone = testInfo.project.name === 'phone'
+  const bar = page.locator(phone ? 'nav.safe-area-bottom' : 'nav.safe-area-top')
   expect(await fillOf(bar), 'the bar').toBe('rgb(31, 59, 45)')
-  const item = bar.getByRole('link', { name: 'Accounts' })
+  const filled = (name: string): Locator => {
+    const link = bar.getByRole('link', { name, exact: true })
+    return phone ? link.locator('.tab-mark') : link
+  }
+  const item = filled('Accounts')
   expect(await fillOf(item), 'a resting item shows the bar').toBe('rgba(0, 0, 0, 0)')
   const box = await boxOf(item)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  // The bar has no sunken state (STU-990): only the current page is filled, so a press changes nothing.
-  await page.waitForTimeout(200)
-  expect(await fillOf(item), 'nor does a pressed one take a fill').toBe('rgba(0, 0, 0, 0)')
+  expect(await fillOf(item), 'a pressed item is filled at once').toBe('rgba(255, 255, 255, 0.08)')
+  expect(await fillOf(filled('Activity')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
   await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()
+  expect(await fillOf(item), 'and let go, it shows the bar again').toBe('rgba(0, 0, 0, 0)')
 })
 
 for (const p of PAGES) {
