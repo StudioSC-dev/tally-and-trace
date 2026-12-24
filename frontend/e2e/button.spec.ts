@@ -715,7 +715,7 @@ interface Control {
 const controlsIn = (scope: Locator): Promise<Control[]> =>
   scope.evaluate(
     (root, selection) =>
-      Array.from(root.querySelectorAll('button, a'))
+      Array.from(root.querySelectorAll('button, a, [role="tab"]'))
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .map((e) => {
           const cs = getComputedStyle(e)
@@ -894,7 +894,7 @@ function record(project: string, update: (b: ProjectBaseline) => void): void {
 async function controlAt(scope: Locator, name: string, nth: number): Promise<Locator> {
   const index = await scope.evaluate(
     (root, { want, n }) => {
-      const every = Array.from(root.querySelectorAll('button, a'))
+      const every = Array.from(root.querySelectorAll('button, a, [role="tab"]'))
       const named = every
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .filter((e) => (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
@@ -904,7 +904,7 @@ async function controlAt(scope: Locator, name: string, nth: number): Promise<Loc
     { want: name, n: nth },
   )
   expect(index, `the control "${name}" #${nth + 1} is on the surface`).toBeGreaterThanOrEqual(0)
-  return scope.locator('button, a').nth(index)
+  return scope.locator('button, a, [role="tab"]').nth(index)
 }
 
 /** Each migrated control once, with its occurrence among controls of the same name (and its test id when pinned). */
@@ -1010,7 +1010,7 @@ test.describe('AC2: no hand-rolled fills remain', () => {
       await s.open(page)
       const found = await scopeOf(page, s).evaluate(
         (root, { selection, green, ink, clear }) =>
-          Array.from(root.querySelectorAll('button, a'))
+          Array.from(root.querySelectorAll('button, a, [role="tab"]'))
             .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
             .filter((e) => e.closest(selection) === null)
             .map((e) => {
@@ -1315,6 +1315,7 @@ test.describe('STU-989: shared controls come from the library', () => {
   const MIGRATED = [
     { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
     { name: 'Segment and Swatch', file: 'src/components/SegmentedControl.tsx', part: 'ToggleButton' },
+    { name: 'Tabs', file: 'src/components/Tabs.tsx', part: 'Tabs' },
   ] as const
   /** The parts and links that keep their own code. */
   const OURS = ['src/components/ListSheet.tsx', 'src/components/EmptyState.tsx', 'src/components/Pager.tsx', 'src/components/StatusText.tsx']

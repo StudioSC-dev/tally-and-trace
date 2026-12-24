@@ -3,10 +3,11 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { chooseAccount } from './support/accountSelect'
-import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, mockHousehold } from './support/fixtures/household'
+import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
 import { mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { expandDue } from './support/transactions'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -98,6 +99,65 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
     await page.waitForLoadState('networkidle')
     expect(asked, 'forecasts asked for').toEqual(['30'])
   })
+})
+
+// ─── AC2: tabs ──────────────────────────────────────────────────────────────────────────────────
+
+/** Presses `key` on the focused tab, then checks that `to` alone is chosen and focused, and that its panel shows. */
+async function moveTab(page: Page, key: string, tabs: Locator, to: number, panel: Locator): Promise<void> {
+  await page.keyboard.press(key)
+  await expect(tabs.nth(to), `${key} focuses tab ${to + 1}`).toBeFocused()
+  await expect(tabs.nth(to)).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.and(page.locator('[aria-selected="true"]')), 'one tab is chosen').toHaveCount(1)
+  await expect(tabs.and(page.locator('[tabindex="0"]')), 'one tab is a Tab stop').toHaveCount(1)
+  await expect(panel, `${key} shows the panel of tab ${to + 1}`).toBeVisible()
+}
+
+test('Household tabs', async ({ page }) => {
+  await open(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+  const tabs = page.getByRole('tablist').getByRole('tab')
+  const panels = ['household-dashboard', 'household-transactions', 'household-upcoming-tab', 'household-monthly'].map((id) => page.getByTestId(id))
+  await expect(tabs).toHaveCount(panels.length)
+  await expect(panels[0]).toBeVisible()
+  await tabs.nth(0).focus()
+  await moveTab(page, 'ArrowRight', tabs, 1, panels[1])
+  await expect(page).toHaveURL(/tab=transactions/)
+  await moveTab(page, 'ArrowLeft', tabs, 0, panels[0])
+  await moveTab(page, 'End', tabs, 3, panels[3])
+  await moveTab(page, 'ArrowRight', tabs, 0, panels[0])
+  await moveTab(page, 'ArrowLeft', tabs, 3, panels[3])
+  await moveTab(page, 'Home', tabs, 0, panels[0])
+  // A press still picks one.
+  await tabs.nth(2).click()
+  await expect(panels[2]).toBeVisible()
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
+  await shot(page, 'household-tabs')
+})
+
+test('due tabs', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await expandDue(page)
+  const list = page.getByTestId('due-tabs')
+  const tabs = list.getByRole('tab')
+  await expect(tabs).toHaveCount(5)
+  // Each tab names its panel, and each panel names its tab.
+  const panelOf = async (n: number): Promise<Locator> => page.locator(`[id="${await tabs.nth(n).getAttribute('aria-controls')}"][role="tabpanel"]`)
+  const panels = await Promise.all([0, 1, 2, 3, 4].map(panelOf))
+  await expect(panels[0]).toHaveAttribute('aria-labelledby', (await tabs.nth(0).getAttribute('id')) ?? 'no id')
+  await expect(panels[0]).toBeVisible()
+  await tabs.nth(0).focus()
+  await moveTab(page, 'ArrowRight', tabs, 1, panels[1])
+  await expect(panels[0]).toBeHidden()
+  await moveTab(page, 'End', tabs, 4, panels[4])
+  // The strip scrolls sideways on a narrow screen, so the tab reached is on screen.
+  await expect(tabs.nth(4)).toBeInViewport({ ratio: 0.99 })
+  await moveTab(page, 'ArrowRight', tabs, 0, panels[0])
+  await moveTab(page, 'ArrowLeft', tabs, 4, panels[4])
+  await moveTab(page, 'Home', tabs, 0, panels[0])
+  await expect(tabs.nth(0)).toBeInViewport({ ratio: 0.99 })
+  // The count badges stay beside the labels.
+  await expect(page.getByTestId('due-tab-due').locator('.badge')).toHaveText(/^\d+$/)
+  await shot(page, 'due-tabs')
 })
 
 // ─── AC2: segments and switches ─────────────────────────────────────────────────────────────────
