@@ -1,5 +1,5 @@
 import { LoadingLine } from './Loading'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   useCreateAccountShareMutation,
   useDeleteAccountShareMutation,
@@ -11,6 +11,7 @@ import type { Account, AccountShare, ShareRole, UserMatch } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 
 const ROLE_LABELS: Record<ShareRole, string> = {
@@ -47,12 +48,6 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
   const [updateShare] = useUpdateAccountShareMutation()
   const [deleteShare] = useDeleteAccountShareMutation()
   const askConfirm = useConfirm()
-  // Focus moves into the dialog when it opens.
-  const panelRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus()
-  }, [])
-
   const [email, setEmail] = useState('')
   const [match, setMatch] = useState<UserMatch | null>(null)
   // The exact email the match was found by: the share is created by it, not by id.
@@ -143,177 +138,169 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
   const canChange = (share: AccountShare) => account.my_role === 'owner' || share.role !== 'admin'
 
   return (
-    <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-scrim/60 px-4 py-6"
-      onClick={onClose}
-      data-testid="share-dialog"
+    <Dialog
+      onClose={onClose}
+      closesOutside
+      initialFocus="panel"
+      aria-label={`Share ${account.name}`}
+      width="max-w-lg"
+      className="p-6"
+      overlayTestId="share-dialog"
     >
-      <div className="min-h-full flex items-center justify-center">
-        <div
-          ref={panelRef}
-          tabIndex={-1}
-          className="w-full max-w-lg bg-surface p-6 border border-line outline-hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Share ${account.name}`}
-          onClick={(event) => event.stopPropagation()}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold text-ink">Share {account.name}</h2>
+          <p className="text-sm text-muted">Choose who can see or work on this account.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-muted hover:text-body transition-colors duration-200"
+          aria-label="Close share dialog"
         >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-ink">Share {account.name}</h2>
-              <p className="text-sm text-muted">Choose who can see or work on this account.</p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-muted hover:text-body transition-colors duration-200"
-              aria-label="Close share dialog"
-            >
-              <Icon name="close" />
-            </button>
-          </div>
+          <Icon name="close" />
+        </button>
+      </div>
 
-          {isLoading && <LoadingLine className="mt-4">Loading shares...</LoadingLine>}
+      {isLoading && <LoadingLine className="mt-4">Loading shares...</LoadingLine>}
 
-          {loadError && (
-            <p className="mt-4 text-sm text-danger" role="alert" data-testid="share-load-error">
-              {apiErrorMessage(loadError) || 'Could not load who this account is shared with.'}
-            </p>
-          )}
+      {loadError && (
+        <p className="mt-4 text-sm text-danger" role="alert" data-testid="share-load-error">
+          {apiErrorMessage(loadError) || 'Could not load who this account is shared with.'}
+        </p>
+      )}
 
-          {data && (
-            <>
-              <div className="mt-5">
-                <h3 className="text-sm font-semibold text-body">People with access</h3>
-                <ul className="mt-2 divide-y divide-line rounded border border-line" data-testid="share-list">
-                  <li className="flex items-center justify-between gap-3 px-3 py-2" data-testid="share-owner-row">
-                    <span className="text-sm text-ink">{data.owner.display_name ?? 'Owner'}</span>
-                    <span className="text-xs font-semibold text-muted">Owner</span>
-                  </li>
-                  {data.shares.map((share) => (
-                    <li
-                      key={share.id}
-                      className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
-                      data-testid="share-row"
-                    >
-                      <span className="text-sm text-ink">{share.display_name ?? 'Unknown user'}</span>
-                      {canChange(share) ? (
-                        <span className="flex items-center gap-2">
-                          <select
-                            value={share.role}
-                            onChange={(event) => handleRoleChange(share, event.target.value as ShareRole)}
-                            className="select-field focus-ring py-1 text-sm"
-                            aria-label={`Role for ${share.display_name ?? 'this person'}`}
-                            data-testid="share-row-role"
-                          >
-                            {/* Keep the current role selectable even when the caller couldn't grant it. */}
-                            {(roles.includes(share.role) ? roles : [...roles, share.role]).map((value) => (
-                              <option key={value} value={value}>
-                                {ROLE_LABELS[value]}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleRemove(share)}
-                            className="text-sm"
-                            data-testid="share-remove"
-                          >
-                            Remove
-                          </Button>
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-muted">{ROLE_LABELS[share.role]}</span>
-                      )}
-                    </li>
-                  ))}
-                  {data.shares.length === 0 && (
-                    <li className="px-3 py-2 text-sm text-muted">Not shared with anyone yet.</li>
-                  )}
-                </ul>
-              </div>
-
-              <form onSubmit={handleLookup} className="mt-6 space-y-3" data-testid="share-add-form">
-                <h3 className="text-sm font-semibold text-body">Add a person</h3>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value)
-                      setMatch(null)
-                      setLookupError(null)
-                    }}
-                    className="input-field focus-ring flex-1"
-                    placeholder="Their exact email address"
-                    aria-label="Email address of the person to share with"
-                    data-testid="share-email"
-                    autoComplete="off"
-                  />
-                  <Button
-                    variant="secondary"
-                    type="submit"
-                    disabled={isLooking}
-                    data-testid="share-lookup"
-                  >
-                    {isLooking ? 'Looking up...' : 'Look up'}
-                  </Button>
-                </div>
-                {lookupError && (
-                  <p className="text-sm text-danger" role="alert" data-testid="share-lookup-error">
-                    {lookupError}
-                  </p>
-                )}
-                {match && (
-                  <div className="space-y-3 rounded border border-line p-3" data-testid="share-match">
-                    <p className="text-sm text-ink">
-                      Found <span className="font-semibold" data-testid="share-match-name">{match.display_name}</span>
-                    </p>
-                    <div>
-                      <label className="label" htmlFor="share-role">
-                        Role
-                      </label>
+      {data && (
+        <>
+          <div className="mt-5">
+            <h3 className="text-sm font-semibold text-body">People with access</h3>
+            <ul className="mt-2 divide-y divide-line rounded border border-line" data-testid="share-list">
+              <li className="flex items-center justify-between gap-3 px-3 py-2" data-testid="share-owner-row">
+                <span className="text-sm text-ink">{data.owner.display_name ?? 'Owner'}</span>
+                <span className="text-xs font-semibold text-muted">Owner</span>
+              </li>
+              {data.shares.map((share) => (
+                <li
+                  key={share.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+                  data-testid="share-row"
+                >
+                  <span className="text-sm text-ink">{share.display_name ?? 'Unknown user'}</span>
+                  {canChange(share) ? (
+                    <span className="flex items-center gap-2">
                       <select
-                        id="share-role"
-                        value={role}
-                        onChange={(event) => setRole(event.target.value as ShareRole)}
-                        className="select-field focus-ring"
-                        data-testid="share-role"
+                        value={share.role}
+                        onChange={(event) => handleRoleChange(share, event.target.value as ShareRole)}
+                        className="select-field focus-ring py-1 text-sm"
+                        aria-label={`Role for ${share.display_name ?? 'this person'}`}
+                        data-testid="share-row-role"
                       >
-                        {roles.map((value) => (
+                        {/* Keep the current role selectable even when the caller couldn't grant it. */}
+                        {(roles.includes(share.role) ? roles : [...roles, share.role]).map((value) => (
                           <option key={value} value={value}>
                             {ROLE_LABELS[value]}
                           </option>
                         ))}
                       </select>
-                      <p className="mt-1 text-xs text-muted">{ROLE_HINTS[role]}</p>
-                    </div>
-                    <Button
-                      variant="primary"
-                      onClick={handleShare}
-                      disabled={isCreating}
-                      data-testid="share-submit"
-                    >
-                      {isCreating ? 'Sharing...' : `Share with ${match.display_name}`}
-                    </Button>
-                  </div>
-                )}
-              </form>
-            </>
-          )}
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleRemove(share)}
+                        className="text-sm"
+                        data-testid="share-remove"
+                      >
+                        Remove
+                      </Button>
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-muted">{ROLE_LABELS[share.role]}</span>
+                  )}
+                </li>
+              ))}
+              {data.shares.length === 0 && (
+                <li className="px-3 py-2 text-sm text-muted">Not shared with anyone yet.</li>
+              )}
+            </ul>
+          </div>
 
-          {notice && (
-            <p className="mt-4 text-sm text-ok" role="status" data-testid="share-notice">
-              {notice}
-            </p>
-          )}
-          {actionError && (
-            <p className="mt-4 text-sm text-danger" role="alert" data-testid="share-error">
-              {actionError}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+          <form onSubmit={handleLookup} className="mt-6 space-y-3" data-testid="share-add-form">
+            <h3 className="text-sm font-semibold text-body">Add a person</h3>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setMatch(null)
+                  setLookupError(null)
+                }}
+                className="input-field focus-ring flex-1"
+                placeholder="Their exact email address"
+                aria-label="Email address of the person to share with"
+                data-testid="share-email"
+                autoComplete="off"
+              />
+              <Button
+                variant="secondary"
+                type="submit"
+                disabled={isLooking}
+                data-testid="share-lookup"
+              >
+                {isLooking ? 'Looking up...' : 'Look up'}
+              </Button>
+            </div>
+            {lookupError && (
+              <p className="text-sm text-danger" role="alert" data-testid="share-lookup-error">
+                {lookupError}
+              </p>
+            )}
+            {match && (
+              <div className="space-y-3 rounded border border-line p-3" data-testid="share-match">
+                <p className="text-sm text-ink">
+                  Found <span className="font-semibold" data-testid="share-match-name">{match.display_name}</span>
+                </p>
+                <div>
+                  <label className="label" htmlFor="share-role">
+                    Role
+                  </label>
+                  <select
+                    id="share-role"
+                    value={role}
+                    onChange={(event) => setRole(event.target.value as ShareRole)}
+                    className="select-field focus-ring"
+                    data-testid="share-role"
+                  >
+                    {roles.map((value) => (
+                      <option key={value} value={value}>
+                        {ROLE_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-muted">{ROLE_HINTS[role]}</p>
+                </div>
+                <Button
+                  variant="primary"
+                  onClick={handleShare}
+                  disabled={isCreating}
+                  data-testid="share-submit"
+                >
+                  {isCreating ? 'Sharing...' : `Share with ${match.display_name}`}
+                </Button>
+              </div>
+            )}
+          </form>
+        </>
+      )}
+
+      {notice && (
+        <p className="mt-4 text-sm text-ok" role="status" data-testid="share-notice">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="mt-4 text-sm text-danger" role="alert" data-testid="share-error">
+          {actionError}
+        </p>
+      )}
+    </Dialog>
   )
 }

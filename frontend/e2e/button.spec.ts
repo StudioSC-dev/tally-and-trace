@@ -596,9 +596,6 @@ const DIALOGS: Surface[] = [
     open: async (p) => {
       const api = await surface('account-actions').open(p)
       await dialogOf(p).getByRole('button', { name: 'Share account' }).click()
-      // Since STU-635 every overlay is z-60, so the actions modal, later in the document, paints over the share dialog
-      // it opened (on main too). Closing it leaves the share dialog open and reachable.
-      await p.getByRole('button', { name: 'Close account actions modal' }).click()
       await expect(p.getByTestId('share-email')).toBeVisible()
       await expect(p.getByText('Jun R.', { exact: true })).toBeVisible()
       await settle(p)

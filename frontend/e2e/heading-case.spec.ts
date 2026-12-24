@@ -473,7 +473,6 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openDialog(p, '/accounts', (q) => accountButton(q, 'BPI Payroll'))
       await top(p).getByRole('button', { name: 'Share account' }).click()
-      await p.getByRole('button', { name: 'Close account actions modal' }).click()
       await expect(p.getByTestId('share-email')).toBeVisible()
     },
   },
