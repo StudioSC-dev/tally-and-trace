@@ -445,6 +445,22 @@ test('long figures fit', async ({ page }) => {
   await shot(page, 'long-figures')
 })
 
+test('long figures fit: a figure too long for its place gets smaller', async ({ page }) => {
+  const LONGER = -123456789012345.67
+  await page.setViewportSize({ width: 360, height: 780 })
+  await open(page, withPesos({ liquidity: LONGER, total: LONGER }))
+  const read = (amount: Locator) => amount.evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, height: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) }))
+  for (const [amount, usual] of [[figure(page), 34], [netWorth(page), 24]] as const) {
+    await expect(amount).toHaveText(peso(LONGER))
+    await expect.poll(async () => (await read(amount)).size, 'the figure gets smaller').toBeLessThan(usual)
+    const fit = await read(amount)
+    expect(fit.over, 'nothing of the figure is cut').toBeLessThanOrEqual(0)
+    expect(fit.height, 'the figure is on one line').toBeLessThan(fit.size * 1.5)
+  }
+  expect((await read(figure(page))).size, 'liquidity stays the larger').toBeGreaterThan((await read(netWorth(page))).size)
+  await shot(page, 'longer-figures')
+})
+
 test('comparison names its date', async ({ page }) => {
   const served = await openServed(page, household, [reply(household)])
   await expect.poll(() => comparisonText(liquidityLine(page))).toMatch(/ since Mar 12, 2025$/)
