@@ -353,10 +353,10 @@ export function SettingsPage() {
             <p className="text-sm text-muted">Download everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => void exportData('json')} pending={downloading === 'json'} disabled={downloading === 'zip'} className={COMPACT_ACTION}>
+            <Button variant="secondary" onClick={() => void exportData('json')} pending={downloading === 'json'} pendingLabel="Exporting…" disabled={downloading === 'zip'} className={COMPACT_ACTION}>
               JSON
             </Button>
-            <Button variant="secondary" onClick={() => void exportData('zip')} pending={downloading === 'zip'} disabled={downloading === 'json'} className={COMPACT_ACTION}>
+            <Button variant="secondary" onClick={() => void exportData('zip')} pending={downloading === 'zip'} pendingLabel="Exporting…" disabled={downloading === 'json'} className={COMPACT_ACTION}>
               CSV (ZIP)
             </Button>
           </div>

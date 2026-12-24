@@ -368,6 +368,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
   },
   {
     name: 'export JSON',
+    words: 'Exporting…',
     method: 'GET',
     path: /\/data\/export\.json$/,
     open: async (page) => {
@@ -377,6 +378,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
   },
   {
     name: 'export CSV',
+    words: 'Exporting…',
     method: 'GET',
     path: /\/data\/export\.csv$/,
     open: async (page) => {

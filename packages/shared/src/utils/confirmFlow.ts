@@ -10,6 +10,8 @@ export interface ConfirmRequest {
   link?: { label: string; to: string }
   /** An explicit verb: "Delete account", "Stop sharing", "Leave". */
   confirmLabel: string
+  /** What the confirm button says while `action` runs. Defaults to "Working…"; a caller that saves says "Saving…". */
+  pendingLabel?: string
   /** Defaults to "Cancel". */
   cancelLabel?: string
   /** 'danger' (the default) for a destructive verb; 'default' for a plain one, such as a role change. */

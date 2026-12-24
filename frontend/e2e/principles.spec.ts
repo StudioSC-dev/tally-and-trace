@@ -559,8 +559,10 @@ test.describe('a failed save recovers (AC7)', () => {
 
 interface Question {
   name: string
-  method: 'PATCH' | 'DELETE'
+  method: 'PATCH' | 'PUT' | 'DELETE'
   path: RegExp
+  /** What its confirm button says while it runs; "Saving…" when not given. */
+  words?: string
   /** Where the person is asked from; returns what asks. */
   open: (page: Page) => Promise<() => Promise<unknown>>
 }
@@ -587,6 +589,18 @@ const received = async (page: Page): Promise<void> => {
 
 const QUESTIONS: readonly Question[] = [
   {
+    name: 'mark as not purchased',
+    method: 'PUT',
+    path: /\/wishlist\/801$/,
+    open: async (page) => {
+      const items = [{ id: 801, user_id: household.user.id, name: 'Work laptop', estimated_cost: 90000, currency: 'PHP', priority: 'medium', is_purchased: true, payment_plan: 'one_time', created_at: '2026-01-01T00:00:00Z' }]
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
+      await mockApi(page, [apiRoute('GET', '/wishlist/', items), apiRoute('PUT', '/wishlist/801', items[0])])
+      await page.reload()
+      return () => page.getByRole('button', { name: 'Mark as not purchased', exact: true }).click()
+    },
+  },
+  {
     name: 'change a role',
     method: 'PATCH',
     path: /\/accounts\/\d+\/shares\/\d+$/,
@@ -598,6 +612,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'remove a share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/accounts\/\d+\/shares\/\d+$/,
     open: async (page) => {
@@ -608,6 +623,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'remove a Household share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/tags\/household\/shares\/\d+$/,
     open: async (page) => {
@@ -622,6 +638,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'leave a share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/shares\/received\/501$/,
     open: async (page) => {
@@ -631,6 +648,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'leave a Household',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/shares\/received\/household\/502$/,
     open: async (page) => {
@@ -640,6 +658,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'delete a tag',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/tags\/42$/,
     open: async (page) => {
@@ -658,8 +677,12 @@ test.describe('questions say they are working (AC6)', () => {
       await ask()
       const box = page.getByTestId('confirm-dialog')
       const confirm = box.getByTestId('confirm-dialog-confirm')
+      const before = await size(confirm)
       await confirm.click()
-      await expect(confirm).toHaveText('Saving…', { useInnerText: true })
+      // What saves says "Saving…", what removes says "Working…"; either way the button keeps its width.
+      await expect(confirm).toHaveText(question.words ?? 'Saving…', { useInnerText: true })
+      await expect(confirm).toHaveAccessibleName(question.words ?? 'Saving…')
+      expect(await size(confirm), 'the same width and height').toEqual(before)
       await expect(confirm).toHaveAttribute('aria-disabled', 'true')
       await expect(box.getByTestId('confirm-dialog-cancel')).toBeDisabled()
       await confirm.click({ force: true })
