@@ -446,6 +446,49 @@ test.describe('saving says so (AC4)', () => {
   })
 })
 
+test.describe('the main account picker when a save fails (AC4, AC5)', () => {
+  // The words the server sent, or the page's own when nothing came back.
+  const FAILURES: { how: Reply; name: string; says: string }[] = [
+    { how: 'refused', name: 'a refusal', says: 'Refused by the test' },
+    { how: 'broke', name: 'a server error', says: 'The server broke' },
+    { how: 'lost', name: 'a lost connection', says: 'Could not save the main account.' },
+  ]
+  for (const failure of FAILURES) {
+    test(`main account after ${failure.name}`, async ({ page }) => {
+      await openPage(page, '/settings', 'Settings')
+      await mockApi(page, [apiRoute('PUT', '/auth/me', household.user)])
+      const held = await holdSaves(page, MAIN_ACCOUNT)
+      const status = page.getByTestId('main-account-saving')
+      const trigger = accountTrigger(page.locator('body'), 'main-account')
+      const message = page.locator('main').getByRole('alert')
+
+      await chooseAccount(page.locator('body'), 'main-account', 'BPI Payroll')
+      await expect(status).toHaveText('Saving…')
+      await expect.poll(() => held.counted.sent).toBe(1)
+      // A second pick while it waits: the picker does not open, and nothing is sent.
+      await expect(trigger).toBeDisabled()
+      await trigger.click({ force: true })
+      await trigger.press('Enter').catch(() => undefined)
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      expect(held.counted.sent, 'a second pick sends nothing').toBe(1)
+
+      held.reply(failure.how)
+      await expect(message).toContainText(failure.says)
+      await expect(status).toHaveText('')
+      await expect(trigger).toBeEnabled()
+
+      // The choice did not stick, so the same one can be picked again.
+      await chooseAccount(page.locator('body'), 'main-account', 'BPI Payroll')
+      await expect.poll(() => held.counted.sent, 'the next pick sends again').toBe(2)
+      await expect(status).toHaveText('Saving…')
+      await expect(message).toHaveCount(0)
+      held.reply()
+      await expect(status).toHaveText('')
+      await expect(trigger).toBeEnabled()
+    })
+  }
+})
+
 test.describe('a second press sends nothing (AC5)', () => {
   for (const action of SAVE_ACTIONS) {
     test(`second press sends nothing: ${action.name}`, async ({ page }) => {
