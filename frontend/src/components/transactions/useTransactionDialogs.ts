@@ -23,7 +23,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { currentSessionGeneration } from '../../store/baseQuery'
 import type { AppDispatch, RootState } from '../../store'
 import { newOutboxId, outboxActions } from '../../store/outbox'
-import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, TRANSACTION_TAGS, transactionDelete } from '../../store/outboxForms'
+import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, isNewEntry, TRANSACTION_TAGS, transactionDelete } from '../../store/outboxForms'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
 import type { ScheduleFieldKey } from '../RecurringScheduleFields'
 import type { RepeatErrorKey } from './RepeatSection'
@@ -301,9 +301,19 @@ export type TransactionDialogsOptions = {
    * is loading, failed to load or is no longer shared shows no form, so the draft stays in the outbox, with its Edit.
    */
   formShown?: boolean
+  /**
+   * The app's own opener, for new entries (STU-990): it answers Edit on what `isNewEntry` says is one, and nothing
+   * else. Every other opener answers for its own changes.
+   */
+  newEntries?: boolean
+  /** Another opener's form took the place of what was open here: `onClose` is not called. */
+  onReplaced?: () => void
 }
 
 type RecentPicks = ReturnType<typeof useRecentPicks>
+
+/** Puts away what each opener on screen has open. What a toast reopens in one takes the place of what another shows. */
+const openers = new Set<() => void>()
 
 /** What the action modal reads of a row's list labels (`getTransactionMeta`). */
 export type TransactionDialogMeta = {
@@ -319,8 +329,8 @@ export type TransactionDialogMeta = {
  * The Transaction actions modal and the Add/Edit transaction form, as one opener's state: which is open and for
  * which row, the form's fields, errors, Repeat and Installment, the receipt, the posting form, and every save, which
  * goes through the save outbox (STU-605). Open a row with `openTransaction` (the form when it can be edited, else the
- * actions modal), `openActionModal` or `handleEdit`, and render `TransactionActionsModal` and `TransactionFormModal`
- * with what this returns.
+ * actions modal), `openActionModal` or `handleEdit`, a new entry with `openNew`, and render `TransactionActionsModal`
+ * and `TransactionFormModal` with what this returns.
  */
 export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const {
@@ -335,10 +345,12 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     saveForm = 'transaction',
     openerAccountId,
     formShown = true,
+    newEntries = false,
   } = options
   const onChangedRef = useLatestRef(options.onChanged)
   const onCloseRef = useLatestRef(options.onClose)
   const onSavedRef = useLatestRef(options.onSaved)
+  const onReplacedRef = useLatestRef(options.onReplaced)
   const { user, isAuthenticated } = useAuth()
   const fallbackCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   // The same reads as the page that opens the dialogs (one cache entry each, so no second request).
@@ -1710,21 +1722,27 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   // The toast's Edit on a refused transaction save: the form reopens with what the user typed,
   // and the refusal is shown on its field as the dialog showed it before saves went background.
+  const ownOpener = useRef<(() => void) | null>(null)
+  const replaceOthers = () => {
+    for (const putAwayThere of openers) if (putAwayThere !== ownOpener.current) putAwayThere()
+  }
   const editRequest = useSelector((state: RootState) => state.outbox.editRequest)
   const editEntry = useSelector((state: RootState) =>
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
     if (editRequest === null || !editEntry || editEntry.draft === null) return
-    // This opener's own saves only: the account page's for its own account, and a plan (a create) on Transactions alone.
-    const ours =
-      editEntry.form === saveForm
-        ? (editEntry.draft as TransactionDraft).openerAccountId === openerAccountId
-        : editEntry.form === INSTALLMENT_PLAN_FORM && openerAccountId === undefined
+    // This opener's own saves only: a new entry is the app's, and a change is the page's it was made on.
+    const ours = newEntries
+      ? isNewEntry(editEntry)
+      : !isNewEntry(editEntry) &&
+        editEntry.form === saveForm &&
+        (editEntry.draft as TransactionDraft).openerAccountId === openerAccountId
     if (!ours) return
     if (!formShown || isAccountsLoading || isCategoriesLoading) return
     const draft = editEntry.draft as TransactionDraft
     dispatch(outboxActions.editHandled(editEntry.clientId))
+    replaceOthers()
     resetForm()
     closeActionModal()
     setEditingTransaction(draft.editing)
@@ -1746,7 +1764,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       superseded: editEntry.error?.superseded === true,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
-  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown])
+  }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown, newEntries])
   useEffect(() => {
     if (!pendingRefusal || !isCreateModalOpen) return
     setPendingRefusal(null)
@@ -1780,6 +1798,18 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFocusRequest({ n: ++focusSeq.current, to: 'submitter' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once, after the reopened form renders
   }, [pendingRefusal, isCreateModalOpen])
+
+  /** Opens an empty form for a new entry, dated the day it is opened on. */
+  const openNew = () => {
+    resetForm()
+    setIsCreateModalOpen(true)
+  }
+
+  /** Closes the form and drops what is typed in it. */
+  const closeForm = () => {
+    setIsCreateModalOpen(false)
+    resetForm()
+  }
 
   const handleEdit = (transaction: Transaction) => {
     // A Limited row has no fields to edit.
@@ -2177,16 +2207,17 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     return request && state.outbox.entries.some((e) => e.clientId === request.clientId && e.error?.stale) ? request : null
   })
   useEffect(() => {
-    if (latestRequest === null || (latestRequest.accountId ?? undefined) !== openerAccountId) return
+    if (latestRequest === null || newEntries || (latestRequest.accountId ?? undefined) !== openerAccountId) return
     if (!formShown || isAccountsLoading || isCategoriesLoading) return
     dispatch(outboxActions.latestHandled(latestRequest.clientId))
+    replaceOthers()
     resetForm()
     setIsCreateModalOpen(false)
     closeActionModal()
     openTransaction(latestRequest.transaction)
     refreshOutdatedLists()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the openers are read as they are
-  }, [latestRequest, isAccountsLoading, isCategoriesLoading, dispatch, openerAccountId, formShown])
+  }, [latestRequest, isAccountsLoading, isCategoriesLoading, dispatch, openerAccountId, formShown, newEntries])
 
   const actionModalMeta = useMemo(() => {
     if (!actionTransaction) {
@@ -2277,9 +2308,26 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     dialogWasOpen.current = anyDialogOpen
   }, [anyDialogOpen, onCloseRef])
 
+  // One form at a time, whoever opens it: what a toast reopens elsewhere puts away what is open here.
+  const putAway = useLatestRef(() => {
+    if (!anyDialogOpen) return
+    onReplacedRef.current?.()
+    // Not a close: whoever took its place has the focus, and the page stays as it is.
+    dialogWasOpen.current = false
+    closeForm()
+    closeActionModal()
+  })
+  useEffect(() => {
+    const opener = () => putAway.current()
+    ownOpener.current = opener
+    openers.add(opener)
+    return () => void openers.delete(opener)
+  }, [putAway])
+
   return {
     isCreateModalOpen,
-    setIsCreateModalOpen,
+    openNew,
+    closeForm,
     editingTransaction,
     isActionModalOpen,
     actionTransaction,
@@ -2371,7 +2419,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     handleUploadReceipt,
     handleViewReceipt,
     setPostedState,
-    resetForm,
     handleInvalidCapture,
     handleSubmit,
     handleEdit,
