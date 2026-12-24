@@ -389,12 +389,41 @@ async function send(page: Page, action: SaveAction, button: Locator, first = tru
   if (action.asks && first) await page.getByTestId(action.asks).click()
 }
 
+/** How far the working words run past their button, at the narrowest and the widest screen; nothing when they fit. */
+async function spills(button: Locator): Promise<string[]> {
+  const page = button.page()
+  const was = page.viewportSize()!
+  const found: string[] = []
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: was.height })
+    found.push(
+      ...(await button.evaluate((element, at) => {
+        const box = element.getBoundingClientRect()
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        const over: string[] = []
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent!.trim() || getComputedStyle(node.parentElement!).visibility === 'hidden') continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const text = range.getBoundingClientRect()
+          const past = Math.max(box.left - text.left, text.right - box.right, box.top - text.top, text.bottom - box.bottom)
+          if (past > 0.5) over.push(`"${node.textContent}" is ${Math.round(text.width)}px in a ${Math.round(box.width)}px button at ${at}px`)
+        }
+        return over
+      }, width)),
+    )
+  }
+  await page.setViewportSize(was)
+  return found
+}
+
 async function expectWorking(button: Locator, action: SaveAction): Promise<void> {
   await expect(button).toHaveText(action.words ?? 'Saving…', { useInnerText: true })
   // Its own words are kept unseen for their room, so they are no part of its name.
   await expect(button).toHaveAccessibleName(action.words ?? 'Saving…')
   await expect(button).toHaveAttribute('aria-disabled', 'true')
   await expect(button).not.toHaveAttribute('disabled', /.*/)
+  expect(await spills(button), 'the working words stay inside the button').toEqual([])
 }
 
 const size = async (button: Locator): Promise<{ width: number; height: number }> => {
@@ -683,6 +712,7 @@ test.describe('questions say they are working (AC6)', () => {
       await expect(confirm).toHaveText(question.words ?? 'Saving…', { useInnerText: true })
       await expect(confirm).toHaveAccessibleName(question.words ?? 'Saving…')
       expect(await size(confirm), 'the same width and height').toEqual(before)
+      expect(await spills(confirm), 'the working words stay inside the button').toEqual([])
       await expect(confirm).toHaveAttribute('aria-disabled', 'true')
       await expect(box.getByTestId('confirm-dialog-cancel')).toBeDisabled()
       await confirm.click({ force: true })
