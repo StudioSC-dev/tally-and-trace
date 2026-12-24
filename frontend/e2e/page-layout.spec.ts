@@ -713,9 +713,11 @@ test('allocation header actions preserve create flows: leaving Wishlist closes t
   const overlay = page.locator('.modal-backdrop')
   await page.getByTestId('page-actions').getByRole('button', { name: 'Add wishlist item', exact: true }).click()
   await expect(overlay).toHaveCount(1)
-  // Switch tabs by keyboard: focus the Budgets tab behind the form and press Enter, then come back.
-  await page.locator('main nav').getByRole('button', { name: 'Budgets', exact: true }).focus()
-  await page.keyboard.press('Enter')
+  // The tabs behind the form can't be reached. Were one pressed all the same, from script here, the form would close.
+  const budgets = page.locator('main nav button', { hasText: /^Budgets$/ })
+  await budgets.focus()
+  await expect(budgets).not.toBeFocused()
+  await budgets.dispatchEvent('click')
   await expect(page.getByTestId('section-intro').getByRole('heading', { name: 'Budget envelopes' })).toBeVisible()
   await page.locator('main nav').getByRole('button', { name: 'Wishlist', exact: true }).focus()
   await page.keyboard.press('Enter')

@@ -522,7 +522,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
 
       // Save an unrelated field (the name): the colour in the write is the saved string, byte for byte.
       await edit.click()
-      const nameField = saved.kind === 'tag' ? page.locator('#tag-name') : page.getByRole('dialog').or(page.locator('form')).getByRole('textbox').first()
+      const nameField = saved.kind === 'tag' ? page.locator('#tag-name') : page.getByRole('dialog').getByRole('textbox').first()
       await nameField.fill(`${saved.name} renamed`)
       await viewportShot(page, `edit-${saved.kind}-${saved.name.replace(/\s+/g, '-')}`)
       await page.getByRole('button', { name: 'Update' }).click()
