@@ -43,6 +43,7 @@ import { TagPicker } from './TagPicker'
 import { SegmentedControl } from './SegmentedControl'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { useSaving } from '../hooks/useSaving'
 
 const toLocalDateTimeInput = (value: Date | string) => {
   const date = typeof value === 'string' ? new Date(value) : value
@@ -178,6 +179,7 @@ export function RecurringEntryFormModal({
   const [updateBudgetEntry] = useUpdateBudgetEntryMutation()
   // The server's reason for a refused save (a stale copy, a final-month rule), shown above Save.
   const [saveError, setSaveError] = useState('')
+  const formSave = useSaving()
   const deleteRecurringEntry = useDeleteRecurringEntry()
   // One inline message per field, shown under it in place of a browser popup (STU-410).
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<RecurringFieldKey>>({})
@@ -387,8 +389,12 @@ export function RecurringEntryFormModal({
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void formSave.save(saveEntry)
+  }
+
+  const saveEntry = async () => {
     if (savedNote !== null) return
     setSaveError('')
     setFieldErrors({})
@@ -937,6 +943,7 @@ export function RecurringEntryFormModal({
             <Button
               variant="primary"
               type="submit"
+              pending={formSave.saving}
               className="flex-1 min-h-10 py-1.5 px-4 text-base"
             >
               {editingBudgetEntry ? 'Update recurring entry' : 'Save recurring entry'}

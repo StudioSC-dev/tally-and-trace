@@ -1597,4 +1597,41 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     expect(created.count('POST', '/accounts/'), 'accounts saved').toBe(0)
     await viewportShot(page, 'native-disabled')
   })
+
+  test('pending keeps width and focus', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openCreateAccount(page)
+    let reply: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (reply = resolve))
+    await page.route('**/api/v1/accounts/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await held
+      return route.fallback()
+    })
+    await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
+    const create = dialogOf(page).getByTestId('account-form-submit')
+    const boxBefore = await create.boundingBox()
+    // What is announced, each time it is.
+    await page.evaluate(() => {
+      const w = window as unknown as { announced: string[] }
+      w.announced = []
+      new MutationObserver((changes) => {
+        for (const change of changes)
+          for (const node of change.addedNodes)
+            if (node instanceof Element && node.closest('[data-live-announcer]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
+      }).observe(document.body, { subtree: true, childList: true })
+    })
+    await create.focus()
+    await create.press('Enter')
+    await expect(create).toHaveAttribute('aria-disabled', 'true')
+    await expect(create).not.toHaveAttribute('disabled', /.*/)
+    await expect(create).toBeFocused()
+    const box = await create.boundingBox()
+    expect([box?.width, box?.height], 'the same width and height').toEqual([boxBefore?.width, boxBefore?.height])
+    expect(await create.evaluate((element) => element.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation).length), 'no new animation').toBe(0)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { announced: string[] }).announced.length), { message: 'announced' }).toBe(1)
+    reply()
+    await expect(create).toBeHidden()
+    expect(await page.evaluate(() => (window as unknown as { announced: string[] }).announced.length), 'announced once').toBe(1)
+  })
 })

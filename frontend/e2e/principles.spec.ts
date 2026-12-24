@@ -5,8 +5,12 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse, ScheduledList, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
-import { mockApi, queryRoute } from './support/mockApi'
+import { apiRoute, mockApi, queryRoute } from './support/mockApi'
+import { SAVE_ACTIONS } from './support/saveActions'
+import type { Opened, SaveAction } from './support/saveActions'
 import { signedIn } from './support/signedIn'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { openPage } from './support/dialogs'
 
 const READY_MS = 15_000
 
@@ -336,3 +340,164 @@ test.describe('the search answers at the first key (AC3)', () => {
   })
 })
 
+
+const MAIN_ACCOUNT: SaveAction = { name: 'main account', method: 'PUT', path: /\/auth\/me$/, open: () => Promise.reject(new Error('not a button')) }
+
+/** Holds the action's requests; each is answered in turn by `answer`. */
+async function holdSaves(page: Page, action: SaveAction) {
+  const waiting: ((how: Reply) => void)[] = []
+  const counted = { sent: 0 }
+  await page.route(
+    (url) => action.path.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== action.method) return route.fallback()
+      counted.sent += 1
+      const how = await new Promise<Reply>((resolve) => waiting.push(resolve))
+      if (how === 'ok') return route.fallback()
+      if (how === 'lost') return route.abort()
+      return route.fulfill({ status: how === 'refused' ? 400 : 500, json: { detail: how === 'refused' ? 'Refused by the test' : 'The server broke' } })
+    },
+  )
+  return { counted, reply: (how: Reply = 'ok') => waiting.shift()?.(how) }
+}
+
+type Reply = 'ok' | 'refused' | 'broke' | 'lost'
+
+/** The action at its button, its reply held. */
+async function atButton(page: Page, action: SaveAction): Promise<Opened & { held: Awaited<ReturnType<typeof holdSaves>> }> {
+  const opened = await action.open(page)
+  const held = await holdSaves(page, action)
+  await expect(opened.button).toBeVisible()
+  // Its words change while it works, so it is found by a mark from here on.
+  await opened.button.evaluate((element) => element.setAttribute('data-under-test', ''))
+  return { ...opened, button: page.locator('[data-under-test]'), held }
+}
+
+/** Presses it. The first change of closing day asks its own question before anything saves. */
+async function send(page: Page, action: SaveAction, button: Locator, first = true): Promise<void> {
+  await button.click()
+  if (action.asks && first) await page.getByTestId(action.asks).click()
+}
+
+async function expectWorking(button: Locator, action: SaveAction): Promise<void> {
+  await expect(button).toHaveText(action.words ?? 'Saving…', { useInnerText: true })
+  await expect(button).toHaveAttribute('aria-disabled', 'true')
+  await expect(button).not.toHaveAttribute('disabled', /.*/)
+}
+
+const size = async (button: Locator): Promise<{ width: number; height: number }> => {
+  const box = (await button.boundingBox())!
+  return { width: box.width, height: box.height }
+}
+
+test.describe('saving says so (AC4)', () => {
+  for (const action of SAVE_ACTIONS) {
+    test(`saving says so: ${action.name}`, async ({ page }) => {
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      const { button, held, reopen } = await atButton(page, action)
+      await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 600_000))
+      await button.scrollIntoViewIfNeeded()
+      const before = await size(button)
+      await button.focus()
+      await send(page, action, button)
+      await page.clock.runFor(400)
+      await expectWorking(button, action)
+      expect(await size(button), 'the same width and height').toEqual(before)
+      if (!action.asks) await expect(button).toBeFocused()
+      await expect.poll(() => held.counted.sent).toBe(1)
+      if (reopen) {
+        await page.clock.resume()
+        const again = await reopen()
+        await expect(again).toBeVisible()
+        await expect(again).not.toHaveAttribute('aria-disabled', 'true')
+        await expect(page.getByRole('dialog').last()).not.toContainText(action.words ?? 'Saving…')
+      }
+      held.reply()
+    })
+  }
+
+  test('saving says so: main account', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await openPage(page, '/settings', 'Settings')
+    await mockApi(page, [apiRoute('PUT', '/auth/me', household.user)])
+    const held = await holdSaves(page, MAIN_ACCOUNT)
+    await page.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 600_000))
+    const status = page.getByTestId('main-account-saving')
+    await expect(status).toHaveText('')
+    await chooseAccount(page.locator('body'), 'main-account', 'BPI Payroll')
+    await page.clock.runFor(400)
+    await expect(status).toHaveText('Saving…')
+    await expect(accountTrigger(page.locator('body'), 'main-account')).toBeDisabled()
+    await expect.poll(() => held.counted.sent).toBe(1)
+    held.reply()
+    await expect(status).toHaveText('')
+  })
+})
+
+test.describe('a second press sends nothing (AC5)', () => {
+  for (const action of SAVE_ACTIONS) {
+    test(`second press sends nothing: ${action.name}`, async ({ page }) => {
+      const { button, field, held } = await atButton(page, action)
+      await send(page, action, button)
+      await expectWorking(button, action)
+      await expect.poll(() => held.counted.sent).toBe(1)
+      await button.click({ force: true })
+      await button.press('Enter')
+      await button.press('Space')
+      if (field) await field.press('Enter')
+      await expectWorking(button, action)
+      expect(held.counted.sent).toBe(1)
+      held.reply('refused')
+      // With no button left to press again there is no second round.
+      if (action.note) return void (await expect(page.getByTestId(action.note)).toBeVisible())
+      await expect(button).not.toHaveAttribute('aria-disabled', 'true')
+      // Two presses in the same instant, before anything is drawn.
+      await button.evaluate((element: HTMLButtonElement) => {
+        element.click()
+        element.click()
+      })
+      await expect.poll(() => held.counted.sent).toBe(2)
+      await expectWorking(button, action)
+      expect(held.counted.sent).toBe(2)
+      held.reply()
+    })
+  }
+})
+
+test.describe('a failed save recovers (AC7)', () => {
+  for (const action of SAVE_ACTIONS) {
+    test(`failed save recovers: ${action.name}`, async ({ page }) => {
+      const { button, field, typed, picked, held } = await atButton(page, action)
+      if (action.note) {
+        // The entry is already saved: the note says autopay did not change, and why.
+        await send(page, action, button)
+        await expectWorking(button, action)
+        await expect.poll(() => held.counted.sent).toBe(1)
+        held.reply('refused')
+        await expect(page.getByTestId(action.note)).toContainText('Refused by the test')
+        await expect(button).toHaveCount(0)
+        return
+      }
+      const failures: [Reply, RegExp][] = [
+        // The exports say the status, as before.
+        ['refused', /Refused by the test|Download failed \(400\)/],
+        ['broke', /The server broke|Could not|try again|failed/i],
+        ['lost', /Could not|try again|failed|not saved/i],
+      ]
+      let sent = 0
+      for (const [how, message] of failures) {
+        await send(page, action, button, sent === 0)
+        await expectWorking(button, action)
+        sent += 1
+        await expect.poll(() => held.counted.sent, { message: `the press sends again, before "${how}"` }).toBe(sent)
+        await expect(page.getByText(message)).toHaveCount(0)
+        held.reply(how)
+        await expect(button, how).not.toHaveAttribute('aria-disabled', 'true')
+        await expect(button).not.toContainText(action.words ?? 'Saving…')
+        await expect(page.getByText(message).first(), `${how} says why`).toBeVisible()
+        if (field) await expect(field).toHaveValue(typed!)
+        await picked?.()
+      }
+    })
+  }
+})

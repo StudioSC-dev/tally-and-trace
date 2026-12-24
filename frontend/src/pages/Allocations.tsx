@@ -110,6 +110,7 @@ import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 import { readAllocations } from '../addresses/allocations'
 import type { AllocationsSearch } from '../addresses/allocations'
+import { useSaving } from '../hooks/useSaving'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
 
@@ -487,6 +488,7 @@ export function AllocationsPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<AllocationFieldKey>>({})
   // A refusal with no single field to fix, or a control the form does not wire.
   const [formError, setFormError] = useState('')
+  const formSave = useSaving(isCreateModalOpen)
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
   const actionsTitleId = useId()
   const formTitleId = useId()
@@ -1180,8 +1182,12 @@ export function AllocationsPage() {
   const budgetHasLimit = allocationForm.target_amount !== undefined
   const carrySwitchOn = budgetHasLimit && allocationForm.carry_over
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    void formSave.save(saveAllocation)
+  }
+
+  const saveAllocation = async () => {
     setFieldErrors({})
     setFormError('')
     try {
@@ -1348,10 +1354,7 @@ export function AllocationsPage() {
     } catch (error) {
       console.error('Error saving allocation data:', error)
       // The form stays open with what was typed; the list changes only after a save the API accepted.
-      // Only a budget shows the refusal; savings and goals keep their behaviour.
-      if (allocationForm.allocation_type === 'budget') {
-        setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
-      }
+      setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
     }
   }
 
@@ -3162,6 +3165,7 @@ export function AllocationsPage() {
                 <Button
                   variant="primary"
                   type="submit"
+                  pending={formSave.saving}
                   className="flex-1 min-h-10 py-1.5 px-4 text-base"
                 >
                   {submitButtonLabel}
