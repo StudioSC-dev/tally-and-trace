@@ -246,7 +246,7 @@ for (const c of HELD_CASES) {
     if (c.fx) await expect(page.getByTestId('fx-notice'), 'the snapshot brings its FX notice').toBeVisible()
     await page.waitForLoadState('networkidle')
     const landedY = (await boxOf(quickBalances(page))).y
-    expect(Math.abs(landedY - heldY), `the quick balances move ${landedY - heldY}px when the snapshot lands`).toBeLessThanOrEqual(4)
+    expect(Math.abs(landedY - heldY), `the quick balances move ${landedY - heldY}px when the snapshot lands`).toBeLessThanOrEqual(1)
     const history = await page.evaluate(() => (window as unknown as { __leadingTexts: string[] }).__leadingTexts)
     expect(history, 'the figure only ever shows the fixture value, never a zero first').toEqual([peso(BALANCES.liquidity)])
     await shot(page, `snapshot-released-${c.fx ? 'fx' : 'plain'}`)

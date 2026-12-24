@@ -114,15 +114,20 @@ interface Surface {
   labels: string[]
   /** The captions (`h3`, `h4`, `dt`, `th`, `.label`, `label`) it shows. */
   captions: string[]
+  /** The labels' colour where the surface draws them on another ground than the page. */
+  muted?: string
 }
 
 const DASHBOARD: Surface = {
   name: 'dashboard',
   route: '/',
   // STU-688: the leading panel's figure label and period heading, then its In, Out and Net rows.
-  labels: ['Available cash', 'Month to date'],
+  labels: ['Current liquidity', 'Net worth', 'Month to date'],
+  // STU-994: they are all in the lead, on the bars' dark ground, where muted is `on-spine-muted`.
+  muted: 'rgb(181, 203, 190)',
   captions: [
-    'Available cash',
+    'Current liquidity',
+    'Net worth',
     'Month to date',
     'In',
     'Out',
@@ -130,8 +135,6 @@ const DASHBOARD: Surface = {
     'Opening',
     'Trough',
     'Close (60d)',
-    'Today',
-    'Net worth',
     'Projected',
     'Available cash',
     'Also coming up',
@@ -191,7 +194,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
         expect.soft(l.size, `"${l.text}" font-size`).toBe('13px')
         expect.soft(l.weight, `"${l.text}" font-weight`).toBe('500')
         expect.soft(l.family.startsWith('"IBM Plex Sans"'), `"${l.text}" font-family ${l.family}`).toBe(true)
-        expect.soft(l.color, `"${l.text}" colour is muted`).toBe(MUTED)
+        expect.soft(l.color, `"${l.text}" colour is muted`).toBe(surface.muted ?? MUTED)
       }
       expect.soft(await captionsIn(main), `${surface.name} captions read in sentence case`).toEqual(surface.captions)
       const caps = await uppercaseIn(main)
@@ -517,8 +520,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       ['the HSBC quick balance', tile('HSBC Red Mastercard'), ['Credit', 'HSBC Red Mastercard', 'Owed', '₱18,742.30']],
       ['the GCash quick balance', tile('GCash'), ['E-wallet', 'GCash', '₱3,415.75']],
       // STU-688: the period totals sit under the leading figure as In, Out and Net.
-      ['the period totals', leading, ['Available cash', '₱343,230.90', 'Month to date', 'In', '₱33,500.00', 'Out', '₱51,821.20', 'Net', '−₱18,321.20']],
-      ['the snapshot today and projection', snapshot, ['Today', 'Net worth', '₱329,764.35', 'Projected', 'Available cash', '₱343,230.90']],
+      ['the period totals', leading, ['Current liquidity', '₱348,506.65', 'Net worth', '₱329,764.35', 'Month to date', 'In', '₱33,500.00', 'Out', '₱51,821.20', 'Net', '−₱18,321.20']],
+      ['the snapshot projection', snapshot, ['Projected', 'Available cash', '₱343,230.90']],
       ['the Emergency fund top-up payable', payable('Emergency fund top-up'), ['Mar 8th, 2026', '₱10,000.00', 'Scheduled', 'Manual', 'from BPI Payroll', 'Overdue']],
       ['the HMO dependent add-on payable', payable('HMO dependent add-on'), ['Mar 20th, 2026', '₱1,450.00', 'Scheduled', 'Manual', 'from BPI Payroll', '8 days remaining']],
       ['the Rent payable', payable('Rent'), ['Apr 1st, 2026', '₱22,000.00', 'Scheduled', 'Manual', 'from BPI Payroll', '20 days remaining']],

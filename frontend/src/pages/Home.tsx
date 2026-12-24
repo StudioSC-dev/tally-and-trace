@@ -347,7 +347,7 @@ export function Dashboard() {
         tagged={selectedTag !== undefined}
       >
         <div className="md:flex md:items-center md:gap-9">
-          <h3 className="text-sm leading-5 font-medium text-muted md:mr-auto">{periodHeadingLabel}</h3>
+          <h3 className="label leading-5 md:mr-auto">{periodHeadingLabel}</h3>
           <div className="mt-2 md:mt-0 md:w-2/3" aria-busy={totalsPending}>
             {totalsPending && <span role="status" className="sr-only">Loading actual totals</span>}
             {summaryPhase === 'error' ? (
@@ -362,7 +362,7 @@ export function Dashboard() {
                   <div key={id} className="flex min-h-16 items-center justify-between gap-4 border-spine-mark/15 max-md:not-first:border-t sm:min-h-14 md:min-h-0 md:min-w-0 md:flex-col md:items-stretch md:gap-0.5" data-testid="period-row">
                     <dt className="text-sm text-muted">{label}</dt>
                     {totalsPending ? (
-                      <dd data-testid={`period-${id}-pending`}><Skeleton className="h-6 w-24 bg-spine-mark/20!" /></dd>
+                      <dd data-testid={`period-${id}-pending`}><Skeleton className="h-6 w-24 bg-spine-mark/20! md:h-6.5" /></dd>
                     ) : (
                       <dd className="min-w-0 flex-1 text-right md:flex-none md:text-left">
                         <span className={`tnum block text-base font-semibold whitespace-nowrap md:text-lg ${color}`} data-testid={`period-${id}`} data-fit="line">{value}</span>

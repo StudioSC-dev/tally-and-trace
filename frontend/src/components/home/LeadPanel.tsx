@@ -111,7 +111,7 @@ export function LeadPanel({ currency, row, pending, failure, noAccounts, compari
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-center md:gap-10">
         <div className="min-w-0" aria-busy={pending}>
-          <h2 id="leading-figure-label" className="text-sm leading-5 font-medium text-muted">Current liquidity</h2>
+          <h2 id="leading-figure-label" className="label leading-5">Current liquidity</h2>
           {failure ? (
             <div className="my-2">{failure}</div>
           ) : (
@@ -139,7 +139,7 @@ export function LeadPanel({ currency, row, pending, failure, noAccounts, compari
           )}
         </div>
         <div className="min-w-0 border-t border-spine-mark/15 pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-10" aria-busy={pending}>
-          <h2 className="text-sm leading-5 font-medium text-muted">Net worth</h2>
+          <h2 className="label leading-5">Net worth</h2>
           {!failure && (
             <>
               <Figure
