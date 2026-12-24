@@ -321,7 +321,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
         check('round', el, got, all('9999px'))
         // A circle, a thin bar, or a switch: nothing else is round.
         const bar = box.height <= 12 && box.width > box.height
-        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
+        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch-track')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
       else if (is('.seg, .seg-pill')) check('selection rule', el, got, all('12px'))
       else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
@@ -386,7 +386,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
         ? isNested(el) ? 'nested' : 'panel'
         : el.matches('.seg-pill:not(.nav-mark), .seg.is-selected:not(.seg-strip *)')
           ? 'selected'
-          : el.matches('.switch.is-selected') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
+          : el.matches('.switch.is-selected > .switch-track') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
       const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
       const drawn = shadow === 'none' || shadow === '' ? '' : shadow

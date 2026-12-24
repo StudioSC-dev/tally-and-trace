@@ -1513,7 +1513,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         // Every chosen control on the page, and the group's own (a pager's current page is marked by aria-current).
         const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], label:has([role="switch"]:checked)').or(optionOf(page, g, g.selected))
         await expect(optionOf(page, g, g.selected)).toBeVisible()
-        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill') ?? e).backgroundColor}`))
+        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill, .switch-track') ?? e).backgroundColor}`))
         expect(fills.length, 'chosen controls on the page').toBeGreaterThan(0)
         expect(fills.filter((f) => f.endsWith(`: ${primary}`) || f.endsWith(`: ${ink}`)), `no chosen control is filled with the primary (${primary}) or ink (${ink})`).toEqual([])
         await evidence(page, g, `primary-${g.key}-${theme}`, optionOf(page, g, g.selected))

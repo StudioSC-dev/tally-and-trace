@@ -803,17 +803,20 @@ select.select-field {
 }
 
 /*
-  A switch (Switch.tsx): the label is the track, and the checkbox inside it is out of sight, so the track shows the
-  checkbox's keyboard focus.
+  A switch (Switch.tsx): the label is what is pressed, at least 44px each way on touch, and the track inside it keeps its
+  size. The checkbox is out of sight, so the track shows its keyboard focus.
 */
 .switch {
   cursor: pointer;
+}
+
+.switch-track {
   transition-property: background-color, box-shadow;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease);
 }
 
-.switch.is-selected {
+.switch.is-selected > .switch-track {
   background-color: rgb(var(--surface));
   box-shadow: inset 0 -2px 0 rgb(var(--accent));
 }
@@ -822,7 +825,7 @@ select.select-field {
   cursor: default;
 }
 
-.switch[data-focus-visible] {
+.switch[data-focus-visible] > .switch-track {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }

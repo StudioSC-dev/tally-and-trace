@@ -426,8 +426,9 @@ list, `NAV_TABS`, and only one shows at a time.
   - `Swatch`: a colour choice. It keeps its own fill and is ringed in `ink`.
   - `selectionClass` (`frontend/src/utils/selection.ts`): for a control that marks its choice another
     way, the pager's current page (`aria-current="page"`) and the account list's rows.
-- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a round track:
-  Space turns it, Enter does not. While it saves it is read-only and keeps its focus.
+- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
+  Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
+  size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.

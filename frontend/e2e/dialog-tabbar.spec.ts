@@ -331,7 +331,7 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
     for (const el of fields) {
       el.scrollIntoView({ block: 'center', behavior: 'instant' })
       await frames()
-      // A switch's checkbox is out of sight: its track is what is pressed.
+      // A switch's checkbox is out of sight: its label is what is pressed.
       const target = el.closest('.switch') ?? el
       const r = target.getBoundingClientRect()
       if (!hit(target, r.left + r.width / 2, r.top + r.height / 2)) coveredFields.push(label(el))

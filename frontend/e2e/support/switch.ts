@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 
-/**
- * The track of a switch: the label around its checkbox. The checkbox carries the role, the name and the state, and is
- * out of sight; the track is what is seen and pressed.
- */
-export const trackOf = (control: Locator): Locator => control.locator('xpath=ancestor::label[1]')
+/** What is pressed of a switch: the label around its checkbox, which carries the role, the name and the state, out of sight. */
+export const labelOf = (control: Locator): Locator => control.locator('xpath=ancestor::label[1]')
+
+/** What is seen of a switch: the track with its knob, inside the label. */
+export const trackOf = (control: Locator): Locator => labelOf(control).locator('> .switch-track')

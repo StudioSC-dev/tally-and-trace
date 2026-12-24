@@ -59,7 +59,7 @@ export async function recordMotion(page: Page): Promise<void> {
     ;(window as unknown as { motion: Motion[] }).motion = seen
     const parts: Record<NonNullable<Motion['piece']>, string> = {
       fill: '.seg-pill',
-      knob: '.switch *',
+      knob: '.switch-track > *',
       box: '[data-page-box]',
       form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
       icon: '[data-icon-swap] > *',
