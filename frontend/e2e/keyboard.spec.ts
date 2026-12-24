@@ -664,6 +664,33 @@ test('dialog: Tab goes through the month, day and year of a date field', async (
   await expect(date, 'on the year').toBeFocused()
 })
 
+test('dialog: the closing day check shows nothing until it is slow', async ({ page }) => {
+  const d = dialogCase('closing day')
+  await d.ready(page)
+  // The check never answers.
+  await page.route((url) => /\/closing-day$/.test(url.pathname), () => undefined)
+  // Read in the page, well within the time a quick check is given.
+  const early = await d.opener(page).evaluate(async (button: HTMLElement, overlay) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    button.focus()
+    button.click()
+    await frame()
+    await frame()
+    const step = document.querySelector(overlay)
+    const seen = { shown: step && getComputedStyle(step).visibility, formOff: button.closest('[inert]') !== null }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await frame()
+    await frame()
+    return { ...seen, cancelled: document.querySelector(overlay) === null, focusBack: document.activeElement === button }
+  }, d.overlay)
+  expect(early).toEqual({ shown: 'hidden', formOff: true, cancelled: true, focusBack: true })
+
+  await d.opener(page).click()
+  const panel = panelOf(page, d)
+  await expect(panel, 'a slow check shows').toBeVisible()
+  await expect(panel).toBeFocused()
+})
+
 test('installment edit loading and error return to review', async ({ page }) => {
   const d = dialogCase('installment review')
   await d.ready(page)
