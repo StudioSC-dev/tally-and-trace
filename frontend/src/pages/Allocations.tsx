@@ -76,7 +76,6 @@ import { BudgetFigures } from '../components/BudgetFigures'
 import { budgetLimit } from '../utils/budgetFigures'
 import { BudgetEnvelopeDetail } from '../components/BudgetEnvelopeDetail'
 import { amountClass, formatAmount, formatSigned } from '../utils/amount'
-import { withSelection } from '../utils/selection'
 import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import type { AmountKind } from '../utils/amount'
@@ -103,6 +102,7 @@ import { RankedGoals } from '../components/RankedGoals'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { SkeletonRows } from '../components/Loading'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
+import { Switch } from '../components/Switch'
 import { Pager } from '../components/Pager'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
@@ -3067,21 +3067,14 @@ export function AllocationsPage() {
                           Leftover adds to next period; overspending is taken from it. Starts this period.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={carrySwitchOn}
+                      <Switch
+                        on={carrySwitchOn}
+                        onToggle={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
+                        disabled={!budgetHasLimit}
                         aria-label="Carry over to next period"
                         aria-describedby="allocation-carry-help"
-                        disabled={!budgetHasLimit}
-                        onClick={() => setAllocationForm((prev) => ({ ...prev, carry_over: !prev.carry_over }))}
-                        className={withSelection(carrySwitchOn, 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full! border border-line-strong disabled:opacity-50')}
                         data-testid="carry-over-switch"
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 rounded-full transform transition-transform duration-fast ${ carrySwitchOn ? 'translate-x-5 bg-accent' : 'translate-x-1 bg-line-strong' }`}
-                        />
-                      </button>
+                      />
                     </div>
                   )}
               

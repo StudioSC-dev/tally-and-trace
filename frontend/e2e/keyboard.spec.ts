@@ -8,6 +8,7 @@ import { mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { trackOf } from './support/switch'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -200,4 +201,50 @@ test('segments and switches: a key on a picker row moves in it or closes it', as
   await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
   await expect(categoryField(form).locator('[data-picker-change]')).toBeFocused()
   await expect(form).toBeVisible()
+})
+
+/** Moves with `key` from its neighbour `from` onto `control`, checks its focus ring, then turns it with Space and presses Enter on it. */
+async function spaceTurnsEnterLeaves(page: Page, from: Locator, key: 'Tab' | 'Shift+Tab', control: Locator, on: boolean): Promise<void> {
+  const track = trackOf(control)
+  await from.focus()
+  await page.keyboard.press(key)
+  await expect(control).toBeFocused()
+  await expect(track, 'the track shows the keyboard focus').toHaveCSS('outline-style', 'solid')
+  await expect(control).toBeChecked({ checked: on })
+  await page.keyboard.press('Space')
+  await expect(control).toBeChecked({ checked: !on })
+  await page.keyboard.press('Enter')
+  await expect(control, 'Enter leaves it as it is').toBeChecked({ checked: !on })
+  await expect(control).toBeFocused()
+}
+
+test('segments and switches: Space turns the account status and Enter leaves it', async ({ page }) => {
+  const api = await open(page, '/accounts', 'Accounts')
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  const form = page.locator('.modal-backdrop form')
+  await form.getByPlaceholder('Enter account name').fill('Maya savings')
+  const control = form.getByRole('switch', { name: 'Account active' })
+  await spaceTurnsEnterLeaves(page, form.getByRole('button', { name: 'Create account', exact: true }), 'Shift+Tab', control, true)
+  await expect(form.getByTestId('account-status-label')).toHaveText('Inactive')
+  await expect(form, 'Enter on the switch does not send the form').toBeVisible()
+  expect(api.bodies('POST', '/accounts/')).toEqual([])
+})
+
+test('segments and switches: Space turns carry over and Enter leaves it', async ({ page }) => {
+  const api = await open(page, '/allocations?tab=budgets', 'Allocations')
+  await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+  const form = page.locator('.modal-backdrop form')
+  const control = form.getByRole('switch', { name: 'Carry over to next period' })
+  const limit = form.locator('[data-field="target_amount"]')
+  // With no limit it is disabled, and a press does nothing.
+  await expect(control).toBeDisabled()
+  await form.getByTestId('carry-over-switch').click({ force: true })
+  await expect(control).not.toBeChecked()
+  await limit.fill('3000')
+  await spaceTurnsEnterLeaves(page, limit, 'Tab', control, false)
+  await expect(form).toBeVisible()
+  expect(api.bodies('POST', '/allocations/')).toEqual([])
+  // A press on the track turns it as well.
+  await form.getByTestId('carry-over-switch').click()
+  await expect(control).not.toBeChecked()
 })

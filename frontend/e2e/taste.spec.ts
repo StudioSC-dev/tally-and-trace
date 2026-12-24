@@ -316,11 +316,11 @@ const cornersOf = (page: Page): Promise<Corners> =>
         const sheet = el.parentElement
         const [top, bottom] = [sheet?.firstElementChild === el ? '11px' : '0px', sheet?.lastElementChild === el ? '11px' : '0px']
         check('row', el, got, `${top} ${top} ${bottom} ${bottom}`)
-      } else if (is('[role="switch"].seg, [role="switch"].seg > *, .swatch, .rounded-full')) {
+      } else if (is('.swatch, .rounded-full')) {
         check('round', el, got, all('9999px'))
         // A circle, a thin bar, or a switch: nothing else is round.
         const bar = box.height <= 12 && box.width > box.height
-        if (Math.abs(box.width - box.height) > 1 && !bar && !is('[role="switch"]')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
+        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
       else if (is('.seg')) check('selection rule', el, got, all('0px'))
       else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
@@ -381,7 +381,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
       if (box.width === 0 || box.height === 0) return []
       const what = isPanel(el)
         ? isNested(el) ? 'nested' : 'panel'
-        : el.matches('.seg.is-selected')
+        : el.matches('.seg.is-selected, .switch.is-selected')
           ? 'selected'
           : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')

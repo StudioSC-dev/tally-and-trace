@@ -31,6 +31,7 @@ import {
   withMainAccount,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { trackOf } from './support/switch'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 
@@ -41,6 +42,7 @@ const SWITCH_RADIUS = '9999px'
 const INK = 'rgb(22, 36, 28)'
 const BODY = 'rgb(45, 59, 51)'
 const ACCENT = 'rgb(34, 72, 58)'
+const LINE_STRONG = 'rgb(116, 136, 112)'
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 /** The spine rule as getComputedStyle reports `inset 0 -2px 0 rgb(var(--accent))`. */
 const SPINE_RULE = /rgb\(34, 72, 58\) 0px -2px 0px 0px inset/
@@ -936,7 +938,7 @@ const INVENTORY: Group[] = [
   {
     key: 'account-active-switch',
     route: '/accounts (Add account)',
-    what: 'Add account: Active (role=switch, aria-checked; selected treatment when on)',
+    what: 'Add account: Active (role=switch, a checkbox; its track is marked when on)',
     kind: 'switch',
     dialog: true,
     open: (page) => openAccountDialog(page),
@@ -1098,7 +1100,7 @@ const INVENTORY: Group[] = [
 ]
 
 /** Light-theme computed styles a selected control must have (supplementary to the direct checks in AC1). */
-async function expectSelected(el: Locator, swatch?: true, radius = '0px'): Promise<void> {
+async function expectSelected(el: Locator, swatch?: true): Promise<void> {
   if (swatch) {
     await expect(el).toHaveClass(/\bis-selected\b/)
     await expect(el).toHaveCSS('border-top-width', '2px')
@@ -1111,7 +1113,7 @@ async function expectSelected(el: Locator, swatch?: true, radius = '0px'): Promi
   await expect(el).toHaveCSS('font-weight', '600')
   await expect(el).toHaveCSS('box-shadow', SPINE_RULE)
   for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-    await expect(el).toHaveCSS(`border-${corner}-radius`, radius)
+    await expect(el).toHaveCSS(`border-${corner}-radius`, '0px')
   }
 }
 
@@ -1129,6 +1131,18 @@ async function expectQuiet(el: Locator, swatch?: true): Promise<void> {
   await expect(el).toHaveCSS('box-shadow', 'none')
 }
 
+/** The look of a switch's track, the label around its checkbox: marked when on, clear when off, always round. */
+async function expectSwitch(el: Locator, on: boolean): Promise<void> {
+  const track = trackOf(el)
+  await expect(track).toHaveCSS('background-color', on ? LEAF : TRANSPARENT)
+  await expect(track).toHaveCSS('box-shadow', on ? SPINE_RULE : 'none')
+  await expect(track).toHaveCSS('border-top-width', '1px')
+  await expect(track.locator('> span:last-child')).toHaveCSS('background-color', on ? ACCENT : LINE_STRONG)
+  for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
+    await expect(track).toHaveCSS(`border-${corner}-radius`, SWITCH_RADIUS)
+  }
+}
+
 /** The ARIA state of every control in the group, in order: `true` / `false` / null. */
 const ariaStates = (items: Locator, kind: Kind): Promise<(string | null)[]> =>
   items.evaluateAll(
@@ -1137,7 +1151,7 @@ const ariaStates = (items: Locator, kind: Kind): Promise<(string | null)[]> =>
         if (k === 'pressed') return e.getAttribute('aria-pressed')
         if (k === 'tab') return e.getAttribute('role') === 'tab' ? e.getAttribute('aria-selected') : 'not a tab'
         if (k === 'option') return e.getAttribute('role') === 'option' ? e.getAttribute('aria-selected') : 'not an option'
-        if (k === 'switch') return e.getAttribute('role') === 'switch' ? e.getAttribute('aria-checked') : 'not a switch'
+        if (k === 'switch') return e.getAttribute('role') === 'switch' && e instanceof HTMLInputElement ? String(e.checked) : 'not a switch'
         return e.getAttribute('aria-current') === 'page' ? 'true' : e.hasAttribute('aria-current') ? 'other' : 'false'
       }),
     kind,
@@ -1217,7 +1231,7 @@ const watchUnrelated = (groupItems: Locator): Promise<Watched[]> =>
       const text = e.getAttribute('aria-label') ?? e.textContent ?? ''
       return `${label.replace(/\s+/g, ' ').trim()} › ${text.replace(/\s+/g, ' ').trim().slice(0, 60)}`
     }
-    const valueOf = (e: Element): string => e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? e.getAttribute('aria-checked') ?? e.getAttribute('aria-current') ?? ''
+    const valueOf = (e: Element): string => e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? (e instanceof HTMLInputElement ? String(e.checked) : null) ?? e.getAttribute('aria-current') ?? ''
     const all = [...document.querySelectorAll('[aria-pressed], [role="tab"], [role="switch"], [aria-current]')].filter((e) => !mine.has(e))
     return all.map((e, id) => {
       e.setAttribute('data-e2e-watch', String(id))
@@ -1240,7 +1254,7 @@ const compareUnrelated = (page: Page, watched: Watched[]): Promise<UnrelatedChan
       const text = e.getAttribute('aria-label') ?? e.textContent ?? ''
       return `${label.replace(/\s+/g, ' ').trim()} › ${text.replace(/\s+/g, ' ').trim().slice(0, 60)}`
     }
-    const valueOf = (e: Element): string => e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? e.getAttribute('aria-checked') ?? e.getAttribute('aria-current') ?? ''
+    const valueOf = (e: Element): string => e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? (e instanceof HTMLInputElement ? String(e.checked) : null) ?? e.getAttribute('aria-current') ?? ''
     const unmarked = [...document.querySelectorAll('[aria-pressed], [role="tab"], [role="switch"], [aria-current]')].filter((e) => !e.hasAttribute('data-e2e-watch'))
     const changed: string[] = []
     const gone: string[] = []
@@ -1268,7 +1282,12 @@ test.describe('Selection is not an action (STU-679)', () => {
       await settle(page)
       const selected = optionOf(page, g, g.selected)
       await expect(selected).toBeVisible()
-      if (g.kind === 'switch') await expect(selected).toHaveAttribute('aria-checked', 'true')
+      if (g.kind === 'switch') {
+        await expect(selected).toBeChecked()
+        await expectSwitch(selected, true)
+        await evidence(page, g, `spine-${g.key}`, selected)
+        return
+      }
       if (g.swatch) {
         await expectSelected(selected, g.swatch)
         await expect(selected).not.toHaveCSS('background-color', LEAF)
@@ -1280,19 +1299,24 @@ test.describe('Selection is not an action (STU-679)', () => {
       await expect(selected).toHaveCSS('font-weight', '600')
       await expect(selected).toHaveCSS('box-shadow', SPINE_RULE)
       for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-        await expect(selected).toHaveCSS(`border-${corner}-radius`, g.kind === 'switch' ? SWITCH_RADIUS : '0px')
+        await expect(selected).toHaveCSS(`border-${corner}-radius`, '0px')
       }
       await evidence(page, g, `spine-${g.key}`, selected)
     })
 
     test(`unselected controls are quiet: ${g.key}`, async ({ page }) => {
       await g.open(page)
-      if (g.kind === 'switch') await g.group(page).click()
+      if (g.kind === 'switch') await trackOf(g.group(page)).click()
       await settle(page)
       const quiet = optionOf(page, g, g.other)
       await expect(quiet).toBeVisible()
-      if (g.kind === 'switch') await expect(quiet).toHaveAttribute('aria-checked', 'false')
-      else await expect(quiet).not.toHaveClass(/\bis-selected\b/)
+      if (g.kind === 'switch') {
+        await expect(quiet).not.toBeChecked()
+        await expectSwitch(quiet, false)
+        await evidence(page, g, `quiet-${g.key}`, quiet)
+        return
+      }
+      await expect(quiet).not.toHaveClass(/\bis-selected\b/)
       if (g.swatch) {
         await expectQuiet(quiet, g.swatch)
         await evidence(page, g, `quiet-${g.key}`, quiet)
@@ -1311,17 +1335,17 @@ test.describe('Selection is not an action (STU-679)', () => {
       if (g.kind === 'switch') {
         const sw = g.group(page)
         await expect(sw).toHaveAttribute('role', 'switch')
-        await expect(sw).toHaveAttribute('aria-checked', 'true')
-        await expectSelected(sw, undefined, SWITCH_RADIUS)
-        await sw.click()
+        await expect(sw).toBeChecked()
+        await expectSwitch(sw, true)
+        await trackOf(sw).click()
         await settle(page)
-        await expect(sw).toHaveAttribute('aria-checked', 'false')
-        await expectQuiet(sw)
+        await expect(sw).not.toBeChecked()
+        await expectSwitch(sw, false)
         await evidence(page, g, `follows-off-${g.key}`, sw)
-        await sw.click()
+        await trackOf(sw).click()
         await settle(page)
-        await expect(sw).toHaveAttribute('aria-checked', 'true')
-        await expectSelected(sw, undefined, SWITCH_RADIUS)
+        await expect(sw).toBeChecked()
+        await expectSwitch(sw, true)
         await evidence(page, g, `follows-${g.key}`, sw)
         return
       }
@@ -1389,20 +1413,20 @@ test.describe('Selection is not an action (STU-679)', () => {
         const sw = g.group(page)
         await expectAccountSeeded(page)
         // Off: the label reads Inactive and every other field keeps its value.
-        await sw.click()
+        await trackOf(sw).click()
         await settle(page)
-        await expect(sw).toHaveAttribute('aria-checked', 'false')
+        await expect(sw).not.toBeChecked()
         await g.after(page, seen)
         await expectAccountSeeded(page)
         // On again: the same.
-        await sw.click()
+        await trackOf(sw).click()
         await settle(page)
-        await expect(sw).toHaveAttribute('aria-checked', 'true')
+        await expect(sw).toBeChecked()
         await expectAccountSeeded(page)
         // Off, then created: saved inactive with every seeded field, and answered inactive.
-        await sw.click()
+        await trackOf(sw).click()
         await settle(page)
-        await expect(sw).toHaveAttribute('aria-checked', 'false')
+        await expect(sw).not.toBeChecked()
         await expectAccountSeeded(page)
         const unrelated = await compareUnrelated(page, watched)
         expect(unrelated.changed, `other selections keep their values (${watched.length} watched)`).toEqual([])
@@ -1413,7 +1437,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         expect(api.bodies('POST', '/accounts/')[0]).toMatchObject({ ...newAccountInput, is_active: false })
         // On (the dialog's default), then created: saved active and answered active.
         await page.getByRole('button', { name: 'Add account', exact: true }).click()
-        await expect(page.getByRole('switch', { name: 'Account active' })).toHaveAttribute('aria-checked', 'true')
+        await expect(page.getByRole('switch', { name: 'Account active' })).toBeChecked()
         await seedAccount(page)
         await expectAccountSeeded(page)
         const active = accountCreated(page)
@@ -1462,7 +1486,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         await settle(page)
         // Every chosen control on the page, and the group's own (a pager's current page is marked by aria-current).
-        const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], [role="switch"][aria-checked="true"]').or(optionOf(page, g, g.selected))
+        const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], label:has([role="switch"]:checked)').or(optionOf(page, g, g.selected))
         await expect(optionOf(page, g, g.selected)).toBeVisible()
         const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e).backgroundColor}`))
         expect(fills.length, 'chosen controls on the page').toBeGreaterThan(0)

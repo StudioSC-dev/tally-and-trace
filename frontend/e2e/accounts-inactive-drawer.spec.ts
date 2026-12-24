@@ -7,6 +7,7 @@ import { accountDetailRoutes, acct, cardStatements, editorPerms, household, hous
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { trackOf } from './support/switch'
 
 const READY_MS = 15_000
 
@@ -67,8 +68,8 @@ const modalOf = (page: Page): Locator => page.locator('.modal-backdrop')
 /** Flips an account's status from its open action modal. */
 const flipStatus = async (modal: Locator, to: 'inactive' | 'active'): Promise<void> => {
   const control = modal.getByRole('switch', { name: 'Account active' })
-  await expect(control).toHaveAttribute('aria-checked', to === 'inactive' ? 'true' : 'false')
-  await control.click()
+  await expect(control).toBeChecked({ checked: to === 'inactive' })
+  await trackOf(control).click()
 }
 
 test.describe('Accounts inactive drawer', () => {

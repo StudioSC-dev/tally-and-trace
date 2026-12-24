@@ -362,7 +362,7 @@ async function deactivateRefused(browser) {
   for (const c of [platinum, amex]) {
     await accountRow(page, c.name).locator('[role="button"]').first().click()
     const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${c.id}`))
-    await page.getByRole('switch', { name: 'Account active' }).click()
+    await page.getByTestId('account-active-switch').click()
     check(`(h) ${c.name}: the server refuses with 409`, (await put).status(), 409)
     check(`(h) ${c.name}: the modal shows the reason`,
       (await page.locator('[data-testid="account-action-error"]').textContent())?.trim(), 'Unlink the shared credit limit first')

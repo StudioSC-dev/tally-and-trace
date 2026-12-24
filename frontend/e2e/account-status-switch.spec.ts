@@ -8,6 +8,7 @@ import { accountDetailRoutes, acct, cardStatements, createdAccount, household, m
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { trackOf } from './support/switch'
 
 const READY_MS = 15_000
 
@@ -81,7 +82,7 @@ test.describe('Account status switch', () => {
   test('modal label shows the state', async ({ page }) => {
     await openAccounts(page, () => [payroll, oldPassbook, hsbc])
     let modal = await openModal(page, 'BPI Payroll')
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'true')
+    await expect(switchOf(modal)).toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
     await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
     await expect(modal.getByRole('switch')).toHaveCount(1)
@@ -90,7 +91,7 @@ test.describe('Account status switch', () => {
 
     await toggle(page).click()
     modal = await openModal(page, 'Old passbook')
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'false')
+    await expect(switchOf(modal)).not.toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Inactive')
     await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
     for (const gone of ['Mark as inactive', 'Activate account']) await expect(modal.getByText(gone)).toHaveCount(0)
@@ -102,7 +103,7 @@ test.describe('Account status switch', () => {
     const statusBox = modal.getByRole('heading', { name: 'Status', exact: true }).locator('..')
     await expect(statusBox.getByText(/^(Active|Inactive)$/)).toHaveCount(0)
     await expect(statusBox.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'true')
+    await expect(switchOf(modal)).toBeChecked()
 
     // The form carries neither old text.
     await modal.getByRole('button', { name: 'Edit account', exact: true }).click()
@@ -131,18 +132,18 @@ test.describe('Account status switch', () => {
     held = new Promise<void>((resolve) => {
       release = resolve
     })
-    await control.click()
+    await trackOf(control).click()
     await expect.poll(() => puts.length).toBe(1)
-    await expect(control).toHaveAttribute('aria-disabled', 'true')
-    // Playwright waits on a disabled control, so the second activation is forced through.
-    await control.click({ force: true })
+    await expect(control).toHaveAttribute('aria-readonly', 'true')
+    // The switch ignores presses while the save is on its way.
+    await trackOf(control).click({ force: true })
     await page.keyboard.press('Space')
-    await expect(control).toHaveAttribute('aria-checked', 'true')
+    await expect(control).toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
     expect(puts, 'activations while pending send nothing').toHaveLength(1)
     release()
-    await expect(control).toHaveAttribute('aria-checked', 'false')
-    await expect(control).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(control).not.toBeChecked()
+    await expect(control).not.toHaveAttribute('aria-readonly', 'true')
     await expect(modal.getByTestId('account-status-label')).toHaveText('Inactive')
     await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
     expect(puts).toEqual([{ is_active: false }])
@@ -161,7 +162,7 @@ test.describe('Account status switch', () => {
     await page.keyboard.press('Tab')
     await expect(switchOf(modal)).toBeFocused()
     await page.keyboard.press('Space')
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'true')
+    await expect(switchOf(modal)).toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
     expect(puts).toEqual([{ is_active: false }, { is_active: true }])
   })
@@ -170,9 +171,9 @@ test.describe('Account status switch', () => {
     const detail = 'Unlink the shared credit limit first'
     await openAccounts(page, () => [payroll, savings], [errorRoute('PUT', `/accounts/${payroll.id}`, 409, detail)])
     const modal = await openModal(page, 'BPI Payroll')
-    await switchOf(modal).click()
+    await trackOf(switchOf(modal)).click()
     await expect(modal.getByRole('alert')).toHaveText(detail)
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'true')
+    await expect(switchOf(modal)).toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
     await closeModal(page)
     await expect(cardOf(page, 'BPI Payroll')).toBeVisible()
@@ -223,22 +224,22 @@ test.describe('Account status switch', () => {
     })
     // Start a save on A, close its modal, open B before the save settles.
     const first = await openModal(page, 'BPI Payroll')
-    await switchOf(first).click()
+    await trackOf(switchOf(first)).click()
     await expect.poll(() => puts[payroll.id].length).toBe(1)
     await closeModal(page)
     const modal = await openModal(page, 'Metrobank Savings')
     // B's switch is not locked by A's save.
-    await expect(switchOf(modal)).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(switchOf(modal)).not.toHaveAttribute('aria-readonly', 'true')
     release()
     await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
     // A settled: B's modal still shows B, with B's state.
     await expect(modal.getByRole('heading', { level: 2, name: 'Metrobank Savings', exact: true })).toBeVisible()
     await expect(modal.getByRole('heading', { level: 2, name: 'BPI Payroll', exact: true })).toHaveCount(0)
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'true')
+    await expect(switchOf(modal)).toBeChecked()
     await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
     // B's own switch works and sends its own update.
-    await switchOf(modal).click()
-    await expect(switchOf(modal)).toHaveAttribute('aria-checked', 'false')
+    await trackOf(switchOf(modal)).click()
+    await expect(switchOf(modal)).not.toBeChecked()
     expect(puts[payroll.id]).toEqual([{ is_active: false }])
   })
 
@@ -256,7 +257,7 @@ test.describe('Account status switch', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...savings, is_active: false }) })
     })
     const modal = await openModal(page, 'Metrobank Savings')
-    await switchOf(modal).click()
+    await trackOf(switchOf(modal)).click()
     await expect.poll(() => seen).toBe(1)
     await closeModal(page)
     release()
@@ -278,7 +279,7 @@ test.describe('Account status switch', () => {
       return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'Unlink the shared credit limit first' }) })
     })
     const first = await openModal(page, 'BPI Payroll')
-    await switchOf(first).click()
+    await trackOf(switchOf(first)).click()
     await expect.poll(() => seen).toBe(1)
     await closeModal(page)
     const modal = await openModal(page, 'Metrobank Savings')
@@ -288,7 +289,7 @@ test.describe('Account status switch', () => {
     await page.waitForTimeout(300)
     await expect(modal.getByRole('alert')).toHaveCount(0)
     await expect(modal.getByRole('heading', { level: 2, name: 'Metrobank Savings', exact: true })).toBeVisible()
-    await expect(switchOf(modal)).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(switchOf(modal)).not.toHaveAttribute('aria-readonly', 'true')
     await closeModal(page)
     await expect(cardOf(page, 'BPI Payroll')).toBeVisible()
   })
@@ -302,11 +303,11 @@ test.describe('Account status switch', () => {
     await modal.getByRole('button', { name: 'Edit account', exact: true }).click()
     const form = page.locator('form')
     const control = switchOf(form)
-    await expect(control).toHaveAttribute('aria-checked', 'true')
+    await expect(control).toBeChecked()
     await expect(form.getByTestId('account-status-label')).toHaveText('Active')
     await expect(form.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
-    await control.click()
-    await expect(control).toHaveAttribute('aria-checked', 'false')
+    await trackOf(control).click()
+    await expect(control).not.toBeChecked()
     await expect(form.getByTestId('account-status-label')).toHaveText('Inactive')
     await expect(form.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
     // Saved with the form, not before it.
@@ -327,7 +328,7 @@ test.describe('Account status switch', () => {
     await page.getByRole('button', { name: 'Add account', exact: true }).click()
     const form = page.locator('form')
     const control = switchOf(form)
-    await expect(control).toHaveAttribute('aria-checked', 'true')
+    await expect(control).toBeChecked()
     await expect(form.getByTestId('account-status-label')).toHaveText('Active')
     await expect(form.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
     for (const gone of ['Mark as inactive', 'Activate account']) await expect(page.getByText(gone)).toHaveCount(0)

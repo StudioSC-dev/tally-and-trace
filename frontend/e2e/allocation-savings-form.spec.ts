@@ -147,8 +147,9 @@ const addForm = async (page: Page, title: RegExp, label = 'Add savings goal'): P
   return page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
 }
 
+// A switch's track is a label with no text: its name is on the checkbox inside.
 const labelsOf = (form: Locator): Promise<string[]> =>
-  form.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+  form.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
 
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
 const card = (page: Page, name: string): Locator =>

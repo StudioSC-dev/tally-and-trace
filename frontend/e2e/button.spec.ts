@@ -715,13 +715,13 @@ interface Control {
 const controlsIn = (scope: Locator): Promise<Control[]> =>
   scope.evaluate(
     (root, selection) =>
-      Array.from(root.querySelectorAll('button, a, [role="tab"]'))
+      Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .map((e) => {
           const cs = getComputedStyle(e)
-          const isSelection = e.closest(selection) !== null
+          const isSelection = (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) !== null
           return {
-            name: (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
+            name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
@@ -756,7 +756,7 @@ async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'reques
   const fields = await page.locator(DIALOG).evaluateAll((roots) =>
     roots.length === 0
       ? []
-      : Array.from(roots[roots.length - 1].querySelectorAll('input, select, textarea'))
+      : Array.from(roots[roots.length - 1].querySelectorAll('input:not([role="switch"]), select, textarea'))
           .filter((e) => (e as HTMLElement).offsetParent !== null)
           .map((e) => {
             const el = e as HTMLInputElement
@@ -894,17 +894,17 @@ function record(project: string, update: (b: ProjectBaseline) => void): void {
 async function controlAt(scope: Locator, name: string, nth: number): Promise<Locator> {
   const index = await scope.evaluate(
     (root, { want, n }) => {
-      const every = Array.from(root.querySelectorAll('button, a, [role="tab"]'))
+      const every = Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
       const named = every
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-        .filter((e) => (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
+        .filter((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
       const el = named[n]
       return el ? every.indexOf(el) : -1
     },
     { want: name, n: nth },
   )
   expect(index, `the control "${name}" #${nth + 1} is on the surface`).toBeGreaterThanOrEqual(0)
-  return scope.locator('button, a, [role="tab"]').nth(index)
+  return scope.locator('button, a, [role="tab"], label:has([role="switch"])').nth(index)
 }
 
 /** Each migrated control once, with its occurrence among controls of the same name (and its test id when pinned). */
@@ -1010,12 +1010,12 @@ test.describe('AC2: no hand-rolled fills remain', () => {
       await s.open(page)
       const found = await scopeOf(page, s).evaluate(
         (root, { selection, green, ink, clear }) =>
-          Array.from(root.querySelectorAll('button, a, [role="tab"]'))
+          Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
             .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-            .filter((e) => e.closest(selection) === null)
+            .filter((e) => (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) === null)
             .map((e) => {
               const bg = getComputedStyle(e).backgroundColor
-              const name = (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().slice(0, 40)
+              const name = (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().slice(0, 40)
               return {
                 control: `${e.tagName.toLowerCase()} "${name}"`,
                 oldFill: bg === green || bg === ink,
@@ -1315,6 +1315,7 @@ test.describe('STU-989: shared controls come from the library', () => {
   const MIGRATED = [
     { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
     { name: 'Segment and Swatch', file: 'src/components/SegmentedControl.tsx', part: 'ToggleButton' },
+    { name: 'Switch', file: 'src/components/Switch.tsx', part: 'Switch' },
     { name: 'Tabs', file: 'src/components/Tabs.tsx', part: 'Tabs' },
   ] as const
   /** The parts and links that keep their own code. */
@@ -1324,6 +1325,7 @@ test.describe('STU-989: shared controls come from the library', () => {
   test('shared controls use their specified parts: source', async () => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     for (const m of MIGRATED) expect.soft(read(m.file), `${m.name} draws React Aria's ${m.part}`).toMatch(new RegExp(`^import \\{ [^}]*\\b${m.part}\\b[^}]* \\} from 'react-aria-components/${m.part}'$`, 'm'))
+    for (const file of ['src/components/AccountStatusSwitch.tsx', 'src/pages/Allocations.tsx']) expect.soft(read(file), `${file} uses the shared switch`).toMatch(/^import \{ Switch \} from '[./\w]+\/Switch'$/m)
     for (const file of OURS) expect.soft(read(file), `${file} keeps its own code`).not.toContain('react-aria')
   })
 

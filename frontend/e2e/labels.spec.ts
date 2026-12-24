@@ -232,7 +232,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       const dialog = overlay(page)
       await expect(dialog.getByRole('heading', { name: /^Create / })).toBeVisible()
       if (form.mode) await dialog.getByRole('button', { name: form.mode }).click()
-      const labels = await dialog.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+      const labels = await dialog.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
       expect.soft(labels, `the ${form.name} label texts`).toEqual(form.labels)
       const caps = await uppercaseIn(dialog)
       expect.soft(caps.scanned, 'the scan saw the form').toBeGreaterThan(20)
@@ -243,7 +243,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   // Forms outside the four AC1 surfaces: every visible `<label>` reads in sentence case, as held here.
   const visibleLabels = (scope: Locator): Promise<string[]> =>
-    scope.locator('label').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+    scope.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
 
   test('labels are sentence case: sign-up form', async ({ page }) => {
     await mockApi(page, [])
