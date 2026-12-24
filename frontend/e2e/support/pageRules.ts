@@ -62,7 +62,7 @@ export async function recordMotion(page: Page): Promise<void> {
       knob: '.switch *',
       box: '[data-page-box]',
       form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
-      icon: 'span:has(> svg[data-icon])',
+      icon: '[data-icon-swap] > *',
     }
     const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
     const lasts = (animation: Animation | undefined): number => {

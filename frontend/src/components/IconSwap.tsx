@@ -31,7 +31,7 @@ export function IconSwap({ name }: { name: IconName }) {
 
   const shown = icons.leaving === undefined ? [icons.name] : [icons.name, icons.leaving].sort()
   return (
-    <span ref={ref} className="relative inline-flex">
+    <span ref={ref} className="relative inline-flex" data-icon-swap="">
       {shown.map((icon) => {
         const leaving = icon !== icons.name
         return (

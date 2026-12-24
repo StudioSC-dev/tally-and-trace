@@ -230,7 +230,8 @@ test('the rule checks catch a bad page', async ({ page }) => {
     [form, 480, false],
     ['<div class="modal-backdrop" data-moves></div>', 400, false],
     ['<div data-form-picture><i data-moves></i></div>', 400, true],
-    ['<span data-moves><svg data-icon="show"></svg></span>', 360, true],
+    ['<span data-icon-swap><span data-moves><svg data-icon="show"></svg></span></span>', 360, true],
+    ['<a class="seg-tab"><span class="tab-mark" data-moves><svg data-icon="home"></svg></span></a>', 360, false],
     ['<i data-moves></i>', 200, false],
     ['<i data-moves></i>', 260, false],
   ] as const) {
