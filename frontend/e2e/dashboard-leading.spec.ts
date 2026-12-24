@@ -11,6 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { contrast as contrastOf } from './support/contrast'
 import { shot } from './support/shot'
 
@@ -738,9 +739,9 @@ test('one extra read per refresh', async ({ page }) => {
   await noLines(page)
 })
 
-/** Fills Activity's Add transaction form and submits it. */
+/** Opens Add from the bar, fills the form and submits it. */
 async function submitEntry(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('100')
