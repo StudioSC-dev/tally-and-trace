@@ -177,7 +177,7 @@ describe('upcomingOccurrenceRow', () => {
   it('gives an installment that auto-posts no button, and says so', () => {
     const on = occ('Phone', '2026-11-05', { kind: 'installment', auto_post: 'on', recordable: false })
     expect(upcomingOccurrenceRow(on, true)).toEqual({ actions: [], review: false, note: 'Not recorded · Auto-posts each morning' })
-    expect(upcomingOccurrenceRow(on, false).note).toBe('Not recorded · Auto-posts when you open Transactions')
+    expect(upcomingOccurrenceRow(on, false).note).toBe('Not recorded · Auto-posts when you open Activity')
   })
 
   it('does not check auto_post itself: recordable decides the buttons', () => {
