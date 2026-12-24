@@ -8,9 +8,10 @@ import type { Locator, Page, Request } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton } from './support/add'
+import { openAvatarMenu } from './support/avatarMenu'
 import { openPage } from './support/dialogs'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, editorPerms, household, noAccountsHousehold, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
+import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -982,29 +983,240 @@ test('no account to add to: one among the viewed is the only one offered', async
   await expect(list.locator('[data-account-id]')).toContainText(first.name)
 })
 
+// ─── Opening and closing ────────────────────────────────────────────────────────────────────────
+
+/** Each page as someone has left it, with a choice in its address where it has one. */
+const CHOSEN: Partial<Record<string, string>> = {
+  Home: '/?period=year',
+  Accounts: '/accounts?tag=42',
+  Activity: '/transactions?q=Mercury',
+  Plans: '/allocations?tab=budgets',
+  Forecast: '/forecast?days=30',
+}
+const scrolled = (page: Page): Promise<number> => page.evaluate(() => Math.round(window.scrollY))
+
+for (const { name, url } of EVERY_PAGE) {
+  test(`add from every page: ${name}`, async ({ page }) => {
+    await mockEveryPage(page)
+    await page.goto(CHOSEN[name] ?? url)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => window.scrollTo(0, 150))
+    const before = { address: addressOf(page), scrolled: await scrolled(page), back: await page.evaluate(() => window.history.length) }
+    const now = async () => ({ address: addressOf(page), scrolled: await scrolled(page), back: await page.evaluate(() => window.history.length) })
+    for (const [how, close] of [
+      ['Close', closeForm],
+      ['Cancel', (p: Page) => formOf(p).getByRole('button', { name: 'Cancel', exact: true }).click()],
+      ['Escape', (p: Page) => p.keyboard.press('Escape')],
+    ] as const) {
+      for (const by of ['press', 'keyboard'] as const) {
+        if (by === 'press') await addButton(page).click()
+        else {
+          await addButton(page).focus()
+          await page.keyboard.press(how === 'Escape' ? 'Space' : 'Enter')
+        }
+        await expect(formOf(page), `${by}, ${how}`).toHaveCount(1)
+        await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+        await expect(account(formOf(page)), 'no account is filled in from the page').toContainText('Choose an account')
+        await expect.poll(() => focusIsIn(page)).toBe(true)
+        await close(page)
+        await expect(page.locator('.modal-backdrop'), `${by}, ${how}`).toHaveCount(0)
+        await expect(addButton(page), `${by}, ${how}`).toBeFocused()
+        expect(await now(), `${by}, ${how}`).toEqual(before)
+      }
+    }
+    await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+  })
+}
+
+test('closing returns you to the Add on screen after the window crosses 768px', async ({ page }) => {
+  await mockEveryPage(page)
+  const size = page.viewportSize()
+  if (!size) throw new Error('no viewport')
+  const other = { width: size.width < 768 ? 1024 : 390, height: size.height }
+  const release = await hold(page, FORM_FILE)
+  await page.goto('/forecast')
+  await addButton(page).click({ timeout: 15_000 })
+  await expect(outline(page)).toBeVisible()
+  // Closed while it loads, then once the form is there.
+  await page.setViewportSize(other)
+  await closeForm(page)
+  await expect(addButton(page)).toBeFocused()
+  await expect(addButton(page)).toBeInViewport({ ratio: 1 })
+  await release()
+  await addButton(page).click()
+  await expect(formOf(page)).toHaveCount(1)
+  await page.setViewportSize(size)
+  await closeForm(page)
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expect(addButton(page)).toBeFocused()
+  await expect(addButton(page)).toBeInViewport({ ratio: 1 })
+})
+
+test('closing returns you to the button in the empty list that opened it', async ({ page }) => {
+  await mockEveryPage(page, emptyHousehold)
+  await page.goto('/transactions')
+  const inList = page.locator('#main-content').getByRole('button', { name: 'Add transaction', exact: true })
+  await inList.last().click({ timeout: 15_000 })
+  await expect(formOf(page)).toHaveCount(1)
+  await closeForm(page)
+  await expect(inList.last()).toBeFocused()
+})
+
+/** The page can be used: it scrolls, its links work and nothing is over it. */
+async function pageIsFree(page: Page): Promise<void> {
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+  await expect(page.locator('[inert]')).toHaveCount(0)
+}
+
+for (const at of ['the form', 'the outline', 'the message'] as const) {
+  test(`leaving closes the form: Back, with ${at} open`, async ({ page }) => {
+    await mockEveryPage(page, at === 'the message' ? viewerEmptyHousehold : household)
+    const release = at === 'the outline' ? await hold(page, FORM_FILE) : undefined
+    await page.goto('/')
+    await navTab(page, 'Forecast').click({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast')
+    await addButton(page).click()
+    if (at === 'the form') await expect(formOf(page)).toHaveCount(1)
+    if (at === 'the outline') await expect(outline(page)).toBeVisible()
+    if (at === 'the message') await expect(anyForm(page).getByRole('alert')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+    await pageIsFree(page)
+    await release?.()
+    await pageIsFree(page)
+    await navTab(page, 'Accounts').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+  })
+}
+
+test('leaving closes the form: a save already sent goes on', async ({ page }) => {
+  await mockEveryPage(page)
+  let answer: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(
+    (url) => url.pathname === '/api/v1/transactions/',
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await held
+      await changeEveryPage(page, afterSave, '5678.00')
+      await route.fulfill({ status: 201, json: savedRow })
+    },
+  )
+  await page.goto('/')
+  await navTab(page, 'Forecast').click({ timeout: 15_000 })
+  await addButton(page).click()
+  await KINDS[0].fill(formOf(page))
+  await formOf(page).getByTestId('save-and-add-another').click()
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'it stays open, cleared').toHaveValue('')
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
+  await pageIsFree(page)
+  await navTab(page, 'Accounts').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+  const shown = page.locator('#main-content').getByText('77,777.77').filter({ visible: true }).first()
+  await expect(shown).toHaveCount(0)
+  answer()
+  await expect(shown).toBeVisible()
+})
+
+// ─── Behind a dialog ────────────────────────────────────────────────────────────────────────────
+
+/** Neither a press where they are nor Tab reaches Add or a tab. `within` holds the focus. */
+async function barIsOutOfReach(page: Page, within: string): Promise<void> {
+  const reached = await page.evaluate(() => {
+    const controls = [...document.querySelectorAll<HTMLElement>('nav.spine a, nav.spine button')].filter((el) => el.getClientRects().length > 0)
+    if (controls.length < 6) throw new Error('the bar is not there')
+    return controls
+      .filter((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+      })
+      .map((el) => el.textContent)
+  })
+  expect(reached, 'nothing in the bar takes a press').toEqual([])
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press(key)
+      expect(await page.evaluate((inside) => document.activeElement?.closest(inside) !== null && document.activeElement?.closest('nav.spine') === null, within), `${key} ${i + 1} stays inside`).toBe(true)
+    }
+  }
+}
+
+test('the bar is out of reach behind a dialog: the entry form, which covers it', async ({ page }, testInfo) => {
+  await mockEveryPage(page)
+  const release = await hold(page, FORM_FILE)
+  await page.goto('/forecast')
+  await addButton(page).click({ timeout: 15_000 })
+  await expect(outline(page)).toBeVisible()
+  await barIsOutOfReach(page, '.modal-backdrop')
+  await release()
+  await expect(formOf(page)).toHaveCount(1)
+  await barIsOutOfReach(page, '.modal-backdrop')
+  const covered = await anyForm(page).boundingBox()
+  const size = page.viewportSize()
+  expect(covered, 'the whole window, both bars with it').toEqual({ x: 0, y: 0, ...size })
+  await page.screenshot({ path: testInfo.outputPath('form-over-the-bar.png') })
+})
+
+test('the bar is out of reach behind a dialog: a page\'s own, and a question over it', async ({ page }) => {
+  await mockEveryPage(page)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Add category', exact: true }).click({ timeout: 15_000 })
+  await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+  await barIsOutOfReach(page, '.modal-backdrop')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  // Signing out with a save unsent asks first.
+  await storeDraft(page, baseline['an expense'].stored)
+  await page.reload()
+  await expect(failedToast(page)).toBeVisible({ timeout: 15_000 })
+  await openAvatarMenu(page)
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await barIsOutOfReach(page, '.modal-backdrop')
+})
+
+test('the bar is out of reach behind a dialog: the tour', async ({ page }) => {
+  await mockEveryPage(page, { ...household, user: { ...household.user, onboarding_completed: false } })
+  await page.goto('/')
+  await expect(page.locator('[data-onboarding-controls]').getByText('Step 1 of 8', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await barIsOutOfReach(page, '[data-onboarding-controls]')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+})
+
 // ─── The page behind ────────────────────────────────────────────────────────────────────────────
 
 /** The household once a save has landed: a figure or a row on every page that the page didn't have before. */
 const NEW_BALANCE = 77_777.77
 const saved = withBalance(household, 11, NEW_BALANCE)
+const closing = <T extends { closing_balance: number }>(row: T): T => ({ ...row, closing_balance: 65_432.1 })
 const afterSave: HouseholdData = {
   ...saved,
+  transactions: saved.transactions.map((t, i) => (i === 0 && t.view !== 'limited' ? { ...t, description: 'Arrived with the save' } : t)),
+  timeline: { ...closing(saved.timeline), by_currency: saved.timeline.by_currency.map(closing) },
   allocations: saved.allocations.map((a) => (a.name === 'Dining out' ? { ...a, current_amount: 2_920.5 } : a)),
   entries: saved.entries.map((e) => (e.view !== 'limited' && e.name === 'Netflix Standard' ? { ...e, name: 'Netflix for two' } : e)),
 }
 
-/** What each page shows only after the save, by the kind saved when it differs. */
+/** What each page shows only after the save. */
 const SHOWS: readonly { name: string; url: string; text: string }[] = [
+  { name: 'Home', url: '/', text: '77,777.77' },
   { name: 'Accounts', url: '/accounts', text: '77,777.77' },
+  { name: 'Activity', url: '/transactions', text: 'Arrived with the save' },
   { name: 'Plans, Recurring', url: '/allocations', text: 'Netflix for two' },
   { name: 'Plans, Budgets', url: '/allocations?tab=budgets', text: '2,920.50' },
+  { name: 'Forecast', url: '/forecast', text: '65,432.10' },
+  { name: 'one account', url: '/accounts/11', text: '77,777.77' },
+  { name: 'Household', url: '/accounts/household', text: '77,777.77' },
+  { name: 'a tag', url: `/tags/${tripTag.id}`, text: '5,678.00' },
 ]
 
 for (const { name, url, text } of SHOWS) {
   for (const kind of KINDS.filter((k) => ['an expense', 'a repeating entry'].includes(k.name))) {
     test(`a save updates the page behind: ${name}, ${kind.name}`, async ({ page }) => {
       await mockEveryPage(page)
-      await storeDraft(page, baseline[kind.name].stored)
       await page.route(
         (at) => at.pathname === `/api/v1${kind.url}`,
         async (route) => {
@@ -1015,8 +1227,8 @@ for (const { name, url, text } of SHOWS) {
       )
       await page.goto(url)
       const shown = page.locator('#main-content').getByText(text).filter({ visible: true }).first()
-      await editToast(page).click({ timeout: 15_000 })
-      await expect(formOf(page)).toHaveCount(1)
+      await addButton(page).click({ timeout: 15_000 })
+      await kind.fill(formOf(page))
       await page.waitForLoadState('networkidle')
       await expect(shown, 'not there before the save').toHaveCount(0)
       await saveButton(formOf(page)).click()
