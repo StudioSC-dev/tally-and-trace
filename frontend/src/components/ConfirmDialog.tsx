@@ -19,6 +19,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [flow] = useState(() => createConfirmFlow(apiErrorMessage))
   const view = useSyncExternalStore(flow.subscribe, flow.get)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   const router = useRouter()
   const titleId = useId()
@@ -46,13 +47,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     flow.cancel()
   }, [pathname, flow])
 
-  // A running action disables both buttons, which drops focus to the body; when a refusal
-  // re-enables them, focus goes back inside the dialog (to Cancel).
+  // A running action disables Cancel and leaves the confirm button pending, keeping its focus; when a refusal ends
+  // that, focus goes back to Cancel, or inside the dialog if it had dropped to the body.
   const open = view.open
   const pending = open && view.pending
   const wasPending = useRef(false)
   useEffect(() => {
-    if (wasPending.current && !pending && open) focusOpenDialog()
+    if (wasPending.current && !pending && open) {
+      if (document.activeElement === confirmRef.current) cancelRef.current?.focus()
+      else focusOpenDialog()
+    }
     wasPending.current = pending
   }, [pending, open])
 
@@ -83,7 +87,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           {view.request.link && (
             <a
               href={view.request.link.to}
-              className="inline-block text-sm text-ink underline"
+              className="tap-target inline-block text-sm text-ink underline pointer-coarse:inline-flex pointer-coarse:items-center"
               data-testid="confirm-dialog-link"
               onClick={(event) => {
                 event.preventDefault()
@@ -113,8 +117,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </Button>
             <Button
               variant={view.request.tone === 'default' ? 'primary' : 'danger'}
+              ref={confirmRef}
               onClick={() => flow.accept()}
-              disabled={view.pending}
+              pending={view.pending}
+              pendingLabel={view.request.pendingLabel ?? 'Working…'}
               data-testid="confirm-dialog-confirm"
             >
               {view.request.confirmLabel}

@@ -81,7 +81,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
           </div>
                     <button
             onClick={closeActionModal}
-            className="text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-200"
             aria-label="Close actions modal"
           >
             <Icon name="close" />
@@ -234,7 +234,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
                 receipt.type.startsWith('image/') ? (
                   <img src={receipt.url} alt="Receipt" data-testid="receipt-preview" className="max-h-80 rounded border border-line" />
                 ) : (
-                  <a href={receipt.url} download={`receipt-${actionTransaction.id}`} data-testid="receipt-download" className="text-sm text-ink underline">
+                  <a href={receipt.url} download={`receipt-${actionTransaction.id}`} data-testid="receipt-download" className="tap-target text-sm text-ink underline pointer-coarse:inline-flex pointer-coarse:items-center">
                     Download receipt
                   </a>
                 )

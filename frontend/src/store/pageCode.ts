@@ -74,23 +74,35 @@ export function noteSignedIn(value: boolean): void {
 export const turnedAway = (visitors: Visitors | undefined, isSignedIn: boolean): boolean =>
   visitors !== undefined && (visitors === 'signedIn') !== isSignedIn
 
-/** `waiting`: the router is on its way to a page. `slow`: for longer than PAGE_WAIT_MS. */
-export type PageWait = 'none' | 'waiting' | 'slow'
+/** `waiting`: the router is on its way to a page. `signed`: long enough to say so. `slow`: longer than PAGE_WAIT_MS. */
+export type PageWait = 'none' | 'waiting' | 'signed' | 'slow'
+
+/** How long a page change runs before it says it is under way (interaction rule 10: something within 400 ms). */
+export const PAGE_SIGN_MS = 300
+
+/** Reports each stage of a wait as it is reached. Returns what ends the wait. */
+export function timePageWait(reached: (stage: 'signed' | 'slow') => void): () => void {
+  const sign = setTimeout(() => reached('signed'), PAGE_SIGN_MS)
+  const slow = setTimeout(() => reached('slow'), PAGE_WAIT_MS)
+  return () => {
+    clearTimeout(sign)
+    clearTimeout(slow)
+  }
+}
 
 export function usePageWait(): PageWait {
   // The first page of a load has nothing on screen to wait beside.
   const going = useRouterState({ select: (s) => s.isLoading && s.matches.length > 0 })
-  const [slow, setSlow] = useState(false)
+  const [stage, setStage] = useState<'waiting' | 'signed' | 'slow'>('waiting')
   useEffect(() => {
     if (!going) return
-    const timer = setTimeout(() => setSlow(true), PAGE_WAIT_MS)
+    const end = timePageWait(setStage)
     return () => {
-      clearTimeout(timer)
-      setSlow(false)
+      end()
+      setStage('waiting')
     }
   }, [going])
-  if (!going) return 'none'
-  return slow ? 'slow' : 'waiting'
+  return going ? stage : 'none'
 }
 
 let router: AnyRouter | undefined

@@ -18,6 +18,7 @@ import { useTopBar } from '../hooks/useTopBar'
  * Where pages show (STU-985). The page on screen stays while the next one's code is fetched, for a while: after that a
  * loading state takes its place, and the page is taken down with whatever it had open over the app (a dialog and
  * what it switched off). A page with nothing to show meanwhile (one that is sending the reader on) gets the loading state at once.
+ * A change that takes a while says "Opening…" before then (STU-1003), from a region that is always there, outside what moves.
  */
 function PageArea({ routeRoot }: { routeRoot?: boolean }) {
   const wait = usePageWait()
@@ -31,6 +32,9 @@ function PageArea({ routeRoot }: { routeRoot?: boolean }) {
           <PageLoader />
         </div>
       )}
+      <p role="status" className="page-sign pointer-events-none fixed inset-x-0 z-40 flex justify-center">
+        {wait === 'signed' && <span className="rounded border border-line bg-surface px-3 py-1 text-xs text-muted shadow-overlay">Opening…</span>}
+      </p>
     </>
   )
 }

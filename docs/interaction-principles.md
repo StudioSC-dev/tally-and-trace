@@ -1,0 +1,73 @@
+# Interaction and motion principles
+
+Ten principles the owner set for every app on 24 December 2026. This file holds the owner's wording,
+how Tally & Trace applies each one, and where the app stands. `docs/design-system.md` keeps the exact
+durations, sizes and components. The iPhone app follows the same ten.
+
+## The ten, in the owner's words
+
+1. **Pulse to confirm success.** Instead of just swapping a button label to "Saved," add a subtle pulse
+   animation to the button. It gives immediate tactile feedback so users actually feel the action was completed.
+2. **Expand the same element (shared layout).** Don't swap one element out for another. Expand the same object in
+   place, like having a project brief card grow smoothly rather than disappearing and a new one appearing. It
+   keeps the user's eye tracking the change.
+3. **Crossfade icons with blur + scale.** Avoid hard icon swaps. Crossfade the old icon into the new one while
+   adding a slight blur and scale effect. It feels like a morph instead of a glitch.
+4. **Rubber band past the edge.** Add resistance when a user scrolls past the limit, then spring it back. A hard
+   stop feels broken, while rubber banding feels physical and real.
+5. **Reveal with masks.** Use masked reveals instead of plain fades for content entering the screen. A wipe/mask
+   makes it feel like a deliberate entrance rather than a generic fade.
+6. **Stage the focus.** Dim everything else when a task is active so the user's attention goes to the primary
+   action. Example: dim the background when a "Rename project" modal appears.
+7. **Frequency of use.** The more frequently an element is used, the less it should animate. For common actions
+   like search, skip the animation and make it instant to avoid fatigue.
+8. **Fitts's Law.** Big, close targets are faster and easier to hit than small, far ones. Prioritize large,
+   accessible buttons that are positioned near where the user's cursor/finger is.
+9. **Hick's Law.** Every extra choice slows down decision-making. Cut menus down to fewer options - 3 instead of
+   8 - to help users decide faster.
+10. **Doherty Threshold.** Respond to user actions in under 400ms. If the system takes longer, it feels broken.
+    Instant feedback keeps the interface feeling responsive.
+
+## Rules that always hold
+
+- When frequency of use (7) disagrees with another principle, frequency of use wins.
+- Every animation is off under reduced motion and when the app's own Animations setting is off.
+- An animation never hides or delays anything, and never blocks typing, tapping or scrolling.
+- Rubber banding is only for pieces the app draws itself. The page's own scrolling stays with the browser, and the
+  iPhone app uses the system's scrolling.
+- **1 to 5 are animations.** Each is drawn as a live example and approved by the owner before it is built. None of
+  the five is approved yet, so `docs/design-system.md` "Motion" is still the full list of what may move.
+- **6 to 10 are rules.** They need no drawing. Every screen is checked against them.
+
+## The five rules, as checks
+
+| # | Rule | Check |
+|---|---|---|
+| 6 | A dialog or sheet dims what is behind it. A menu, picker list or tooltip doesn't: it is quick, and what it belongs to must stay readable | Every pop-up built on `Dialog` or a sheet has the scrim |
+| 7 | Nothing moves that isn't in the approved list. Search, typing, filters, sorting, paging and opening the entry form are instant | A list of what may animate, and for how long. Anything else that moves fails |
+| 8 | On a touch screen every control is at least 44 by 44 px, in dialogs and menus too, and a form's main button is within reach without scrolling back up. Add goes in the bar on every page with the new navigation | Each page on the shared list, and each dialog and menu it opens |
+| 9 | About three choices in a menu. Four or five are allowed. More than five needs a reason written here | Counts each menu's items against the list below |
+| 10 | Within 400 ms of an action, the result or a sign of work is on screen. A button that is saving says so and can't be pressed twice | Each action with its reply held back |
+
+Lists of things to pick from (accounts, categories, tags, currencies) aren't menus. They need grouping or search, not
+fewer items.
+
+### More than five choices, and why
+
+None is accepted yet. Two sets are over five: a wishlist row, which is due to be cut, and the menu on a due row in
+the approved drawing, which waits for the owner's pick.
+
+## Where the app stands (24 December 2026)
+
+| # | Already complies | To change |
+|---|---|---|
+| 1 | Saved entries show a message, and the row says "Saving…" | No button confirms success with a pulse |
+| 2 | An account opens out of its row, but as a plain box, not the row itself | Budget cards and accounts, if approved |
+| 3 | | Icons swap at once: theme, pin and other two-state icons |
+| 4 | | No sheet or list can be dragged yet |
+| 5 | Loading outlines are still, and content replaces them at once | Forecast's line and rows opened in place, if approved |
+| 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
+| 7 | Search, filters, menus, dialogs and the entry form are instant. Panels never move on hover | Changing tab, the sliding choice and opening an account are used often and move: the owner picks each beside an instant version |
+| 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links | On a phone Add is at the top of the page, and not on every page. Some standalone links are under 44 px on touch: an account card's "Transactions", "Your household" and "Manage household sharing" on Accounts, "Pin a main account in Settings" on Forecast, "Manage recurring entries", Home's closing-balance account names, a card's "Review or Mark paid them in Installments" and a wishlist item's "Link" |
+| 9 | Row actions, the user menu and most strips have three or fewer | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
+| 10 | Transactions, payments, sign-in and filters answer at once. A slow page change says "Opening…", search says "Updating..." at the first key, and most saves, shares and changes say they are working | "Pause allocation", "Resume allocation" and a wishlist item's "Mark as purchased" show no sign and can be pressed twice, and so do the tour's "Skip" and "Get started". "Archive" and "Unarchive" on a finished installment, "Turn off" auto-post, "Switch to manual", "Turn on autopay" and "Mark as not posted" only grey out. The "Account active" switch in an account's actions shows nothing until the reply |

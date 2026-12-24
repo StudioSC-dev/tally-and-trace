@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { autoArchivePreview, categoryKindOf, dayAfter, formatTagDay, isPinnableAccount, queryPhase, splitArchivedTags, tagFormBody } from '@tally-trace/shared'
 import type { TagArchiveMode, TagFormValues } from '@tally-trace/shared'
@@ -31,6 +32,7 @@ import { AccountSelect } from '../components/AccountSelect'
 import { PageHeader } from '../components/PageHeader'
 import { DEFAULT_SWATCH_COLOR, displayColor, NO_COLOR, SWATCHES, swatchOf, tokenColor } from '../utils/palette'
 import { Button, buttonClass } from '../components/Button'
+import { useSaving } from '../hooks/useSaving'
 
 /**
  * The export buttons and a category or tag row's Edit and Delete. They had no border; a Button carries a 1px border,
@@ -57,6 +59,16 @@ const apiErrorMessage = (error: unknown, fallback: string) => {
   return fallback
 }
 
+/** A tag row's Archive or Unarchive: one request at a time, and it says it is working. */
+function RowSave({ onSave, children, ...label }: { onSave: () => Promise<unknown>; children: ReactNode; 'aria-label': string; 'data-testid': string }) {
+  const { saving, save } = useSaving()
+  return (
+    <Button variant="quiet" onClick={() => void save(onSave)} pending={saving} className={COMPACT_ACTION} {...label}>
+      {children}
+    </Button>
+  )
+}
+
 export function SettingsPage() {
   const { isAuthenticated, isLoading: authLoading, user, updateUser } = useAuth()
   const navigate = useNavigate()
@@ -69,7 +81,7 @@ export function SettingsPage() {
   const { data: accountsPage } = useGetAccountsQuery({ is_active: true, limit: 1000 }, { skip: !isAuthenticated })
   const pinnable = (accountsPage?.items ?? []).filter(isPinnableAccount)
   const mainAccountId = user?.main_account_id ?? null
-  const [savingMain, setSavingMain] = useState(false)
+  const mainSave = useSaving()
   const [mainError, setMainError] = useState<string | null>(null)
 
   const categoriesQuery = useGetCategoriesQuery({}, { skip: !isAuthenticated })
@@ -84,6 +96,8 @@ export function SettingsPage() {
   const [categoryModal, setCategoryModal] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [categoryForm, setCategoryForm] = useState(emptyCategory)
+  const [categoryError, setCategoryError] = useState<string | null>(null)
+  const categorySave = useSaving(categoryModal)
 
   const tagsQuery = useGetTagsQuery(undefined, { skip: !isAuthenticated })
   const tags = tagsQuery.data
@@ -102,39 +116,45 @@ export function SettingsPage() {
   const [tagForm, setTagForm] = useState<TagFormValues>(emptyTag)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [tagError, setTagError] = useState<string | null>(null)
+  const tagSave = useSaving(tagModal)
   const [tagListError, setTagListError] = useState<string | null>(null)
 
   const [downloading, setDownloading] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const download = useSaving()
   const askConfirm = useConfirm()
 
   if (!isAuthenticated) return null
 
-  const saveMainAccount = async (value: string) => {
-    setMainError(null)
-    setSavingMain(true)
-    try {
-      await updateUser({ main_account_id: value === '' ? null : Number(value) })
-    } catch (err) {
-      setMainError(apiErrorMessage(err, 'Could not save the main account.'))
-    } finally {
-      setSavingMain(false)
-    }
-  }
+  const saveMainAccount = (value: string) =>
+    mainSave.save(async () => {
+      setMainError(null)
+      try {
+        await updateUser({ main_account_id: value === '' ? null : Number(value) })
+      } catch (err) {
+        setMainError(apiErrorMessage(err, 'Could not save the main account.'))
+      }
+    })
 
-  const openCreateCategory = () => { setEditingCategory(null); setCategoryForm(emptyCategory); setCategoryModal(true) }
+  const openCreateCategory = () => { setEditingCategory(null); setCategoryForm(emptyCategory); setCategoryError(null); setCategoryModal(true) }
   const openEditCategory = (c: Category) => {
     setEditingCategory(c)
     setCategoryForm({ name: c.name, description: c.description || '', color: c.color || DEFAULT_SWATCH_COLOR, is_expense: c.is_expense })
+    setCategoryError(null)
     setCategoryModal(true)
   }
-  const submitCategory = async (ev: React.FormEvent) => {
+  const submitCategory = (ev: React.FormEvent) => {
     ev.preventDefault()
-    try {
-      if (editingCategory) await updateCategory({ id: editingCategory.id, data: categoryForm }).unwrap()
-      else await createCategory(categoryForm).unwrap()
-      setCategoryModal(false)
-    } catch (err) { console.error('Error saving category:', err) }
+    void categorySave.save(async () => {
+      setCategoryError(null)
+      try {
+        if (editingCategory) await updateCategory({ id: editingCategory.id, data: categoryForm }).unwrap()
+        else await createCategory(categoryForm).unwrap()
+        setCategoryModal(false)
+      } catch (err) {
+        setCategoryError(apiErrorMessage(err, 'Could not save the category.'))
+      }
+    })
   }
   // The delete runs from the dialog, so a refusal stays there with the server's reason.
   const removeCategory = async (c: Category) => {
@@ -162,28 +182,33 @@ export function SettingsPage() {
     setTagError(null)
     setTagModal(true)
   }
-  const submitTag = async (ev: React.FormEvent) => {
+  const submitTag = (ev: React.FormEvent) => {
     ev.preventDefault()
-    setTagError(null)
-    try {
-      // The system tag keeps its name and its kind, so only its colour is sent. A long-lived tag's body is only
-      // its name and colour; the kind and the dates are sent when they change.
-      if (editingTag) await updateTag({ id: editingTag.id, data: tagFormBody(editingTag, tagForm) }).unwrap()
-      else await createTag(tagFormBody(null, tagForm)).unwrap()
-      setTagModal(false)
-    } catch (err) {
-      setTagError(apiErrorMessage(err, 'Could not save the tag.'))
-    }
+    void tagSave.save(async () => {
+      setTagError(null)
+      try {
+        // The system tag keeps its name and its kind, so only its colour is sent. A long-lived tag's body is only
+        // its name and colour; the kind and the dates are sent when they change.
+        if (editingTag) await updateTag({ id: editingTag.id, data: tagFormBody(editingTag, tagForm) }).unwrap()
+        else await createTag(tagFormBody(null, tagForm)).unwrap()
+        setTagModal(false)
+      } catch (err) {
+        setTagError(apiErrorMessage(err, 'Could not save the tag.'))
+      }
+    })
   }
   const removeTag = async (t: Tag) => {
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Delete tag?',
       message: `Delete tag "${t.name}"? It is removed from every record that has it.`,
       confirmLabel: 'Delete tag',
+      // The delete runs in the question, which stays open until the reply and shows a refusal.
+      errorFallback: 'Could not delete the tag.',
+      action: () => {
+        setTagListError(null)
+        return deleteTag(t.id).unwrap()
+      },
     })
-    if (!accepted) return
-    setTagListError(null)
-    try { await deleteTag(t.id).unwrap() } catch (err) { setTagListError(apiErrorMessage(err, 'Could not delete the tag.')) }
   }
 
   // Archive and Unarchive run from the row. A refusal (a stale click after midnight) shows in the list's alert,
@@ -236,14 +261,14 @@ export function SettingsPage() {
           Summary
         </Link>
         {t.kind === 'temporary' && !t.archived && (
-          <Button variant="quiet" onClick={() => archiveTagRow(t)} className={COMPACT_ACTION} data-testid="tag-archive" aria-label={`Archive tag ${t.name}`}>
+          <RowSave onSave={() => archiveTagRow(t)} data-testid="tag-archive" aria-label={`Archive tag ${t.name}`}>
             Archive now
-          </Button>
+          </RowSave>
         )}
         {t.archived && (
-          <Button variant="quiet" onClick={() => unarchiveTagRow(t)} className={COMPACT_ACTION} data-testid="tag-unarchive" aria-label={`Unarchive tag ${t.name}`}>
+          <RowSave onSave={() => unarchiveTagRow(t)} data-testid="tag-unarchive" aria-label={`Unarchive tag ${t.name}`}>
             Unarchive
-          </Button>
+          </RowSave>
         )}
         <Button
           variant="quiet"
@@ -267,19 +292,20 @@ export function SettingsPage() {
     </li>
   )
 
-  const exportData = async (kind: 'json' | 'zip') => {
-    setDownloading(kind)
-    setDownloadError(null)
-    try {
-      const date = localToday()
-      if (kind === 'json') await downloadAuthed('data/export.json', `tally_trace_export_${date}.json`)
-      else await downloadAuthed('data/export.csv', `tally_trace_export_${date}.zip`)
-    } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : 'Download failed')
-    } finally {
-      setDownloading(null)
-    }
-  }
+  const exportData = (kind: 'json' | 'zip') =>
+    download.save(async () => {
+      setDownloading(kind)
+      setDownloadError(null)
+      try {
+        const date = localToday()
+        if (kind === 'json') await downloadAuthed('data/export.json', `tally_trace_export_${date}.json`)
+        else await downloadAuthed('data/export.csv', `tally_trace_export_${date}.zip`)
+      } catch (err) {
+        setDownloadError(err instanceof Error ? err.message : 'Download failed')
+      } finally {
+        setDownloading(null)
+      }
+    })
 
   return (
     <div className="page">
@@ -294,13 +320,16 @@ export function SettingsPage() {
             <p className="text-sm text-muted">The timeline opens on your main account's own running balance. You can still switch to all cash accounts there.</p>
           </div>
           <div className="md:w-72">
-            <label className="label" id="main-account-label" htmlFor="main-account">Main account</label>
+            <div className="flex items-baseline justify-between gap-2">
+              <label className="label" id="main-account-label" htmlFor="main-account">Main account</label>
+              <p role="status" className="text-xs text-muted" data-testid="main-account-saving">{mainSave.saving && 'Saving…'}</p>
+            </div>
             <AccountSelect
               id="main-account"
               groups={accountPickerGroups(pinnable)}
               value={mainAccountId ?? undefined}
               onChange={(id) => void saveMainAccount(id === undefined ? '' : String(id))}
-              disabled={savingMain}
+              disabled={mainSave.saving}
               label="Main account"
               labelledBy="main-account-label"
               testId="main-account"
@@ -324,11 +353,11 @@ export function SettingsPage() {
             <p className="text-sm text-muted">Download everything you own as one JSON file, or as a ZIP of CSV files (one per table). Accounts shared with you and other people's records on your accounts are included with limited details.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => exportData('json')} disabled={downloading !== null} className={COMPACT_ACTION}>
-              {downloading === 'json' ? '…' : 'JSON'}
+            <Button variant="secondary" onClick={() => void exportData('json')} pending={downloading === 'json'} disabled={downloading === 'zip'} className={COMPACT_ACTION}>
+              JSON
             </Button>
-            <Button variant="secondary" onClick={() => exportData('zip')} disabled={downloading !== null} className={COMPACT_ACTION}>
-              {downloading === 'zip' ? '…' : 'CSV (ZIP)'}
+            <Button variant="secondary" onClick={() => void exportData('zip')} pending={downloading === 'zip'} disabled={downloading === 'json'} className={COMPACT_ACTION}>
+              CSV (ZIP)
             </Button>
           </div>
         </div>
@@ -407,7 +436,7 @@ export function SettingsPage() {
               <div className="border-t border-line/50 p-4 sm:px-6 space-y-3" data-testid="tags-archived">
                 <button
                   type="button"
-                  className="focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
+                  className="tap-target focus-ring inline-flex items-center gap-1.5 text-sm text-body hover:text-ink"
                   aria-expanded={archivedOpen}
                   aria-controls={archivedOpen ? 'tags-archived-list' : undefined}
                   data-testid="tags-archived-toggle"
@@ -498,7 +527,7 @@ export function SettingsPage() {
                 )}
                 {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
-                  <Button variant="primary" type="submit" className="flex-1 py-3">{editingTag ? 'Update' : 'Create'}</Button>
+                  <Button variant="primary" type="submit" pending={tagSave.saving} className="flex-1 py-3">{editingTag ? 'Update' : 'Create'}</Button>
                   <Button variant="quiet" onClick={() => setTagModal(false)} className="flex-1 py-3">Cancel</Button>
                 </div>
               </form>
@@ -534,8 +563,9 @@ export function SettingsPage() {
                   <label className="label">Description (optional)</label>
                   <input type="text" value={categoryForm.description} onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })} className="input-field focus-ring" />
                 </div>
+                {categoryError && <p role="alert" className="text-sm text-danger" data-testid="category-save-error">{categoryError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
-                  <Button variant="primary" type="submit" className="flex-1 py-3">{editingCategory ? 'Update' : 'Create'}</Button>
+                  <Button variant="primary" type="submit" pending={categorySave.saving} className="flex-1 py-3">{editingCategory ? 'Update' : 'Create'}</Button>
                   <Button variant="quiet" onClick={() => setCategoryModal(false)} className="flex-1 py-3">Cancel</Button>
                 </div>
               </form>

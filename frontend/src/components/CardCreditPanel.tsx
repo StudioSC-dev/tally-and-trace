@@ -288,7 +288,7 @@ function DatesSource({
           onClick={() =>
             onEditDates({ closeDate, periodStart: period.period_start, usualStart: period.usual_start, usualClose: period.usual_close })
           }
-          className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring"
+          className="tap-target text-xs underline underline-offset-2 text-body hover:text-ink focus-ring"
           data-testid="card-statement-dates-edit"
         >
           Edit dates
@@ -393,7 +393,7 @@ function StatementRow({
                 setError(null)
               }}
               disabled={busy}
-              className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
+              className="tap-target text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
               data-testid="card-minimum-edit"
             >
               Enter this statement&apos;s minimum
@@ -403,7 +403,7 @@ function StatementRow({
                 type="button"
                 onClick={() => void clear()}
                 disabled={busy}
-                className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
+                className="tap-target text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
                 data-testid="card-minimum-clear"
               >
                 {clearing ? 'Clearing…' : 'Clear'}
@@ -544,7 +544,7 @@ function DueDateControls({ cardId, closeDate, dueDate, overridden }: { cardId: n
               setError(null)
             }}
             disabled={busy}
-            className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
+            className="tap-target text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
             data-testid="card-due-edit"
           >
             Enter this statement&apos;s due date
@@ -554,7 +554,7 @@ function DueDateControls({ cardId, closeDate, dueDate, overridden }: { cardId: n
               type="button"
               onClick={() => void clear()}
               disabled={busy}
-              className="text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
+              className="tap-target text-xs underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
               data-testid="card-due-clear"
             >
               {clearing ? 'Clearing…' : 'Clear'}

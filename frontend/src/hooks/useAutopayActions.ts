@@ -55,6 +55,7 @@ export function useAutopayActions() {
           title: `Turn on autopay: ${subject.name}`,
           message: catchUpText(preview.due_count),
           confirmLabel: 'Turn on autopay',
+          pendingLabel: 'Saving…',
           tone: 'default',
           errorFallback: 'Could not turn on autopay. Please try again.',
           action: async () => {

@@ -203,7 +203,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
                     type="button"
                     onClick={handleResendVerification}
                     disabled={resendLoading}
-                    className="mt-2 text-sm text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    className="tap-target mt-2 text-sm text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {resendLoading ? 'Sending...' : 'Resend verification email'}
                   </button>

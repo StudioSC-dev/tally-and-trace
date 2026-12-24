@@ -11,6 +11,7 @@ import type { Account, AccountShare, ShareRole, UserMatch } from '../store/api'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { useConfirm } from '../hooks/useConfirm'
 import { Button } from './Button'
+import { useSaving } from '../hooks/useSaving'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 
@@ -43,8 +44,10 @@ const lookupErrorMessage = (error: unknown): string => {
  */
 export function ShareDialog({ account, onClose }: { account: Account; onClose: () => void }) {
   const { data, isLoading, error: loadError } = useGetAccountSharesQuery(account.id)
-  const [lookupUser, { isFetching: isLooking }] = useLazyLookupUserQuery()
-  const [createShare, { isLoading: isCreating }] = useCreateAccountShareMutation()
+  const [lookupUser] = useLazyLookupUserQuery()
+  const lookup = useSaving()
+  const sharing = useSaving()
+  const [createShare] = useCreateAccountShareMutation()
   const [updateShare] = useUpdateAccountShareMutation()
   const [deleteShare] = useDeleteAccountShareMutation()
   const askConfirm = useConfirm()
@@ -61,6 +64,8 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
 
   const handleLookup = async (event: React.FormEvent) => {
     event.preventDefault()
+    // Enter in the field still sends the form while the button is pending.
+    if (lookup.isSaving()) return
     setMatch(null)
     setLookupError(null)
     setActionError(null)
@@ -70,16 +75,20 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
       setLookupError('Enter the email address of the person to share with.')
       return
     }
-    try {
-      const found = await lookupUser(trimmed).unwrap()
-      setMatch(found)
-      setMatchedEmail(trimmed)
-    } catch (error) {
-      setLookupError(lookupErrorMessage(error))
-    }
+    await lookup.save(async () => {
+      try {
+        const found = await lookupUser(trimmed).unwrap()
+        setMatch(found)
+        setMatchedEmail(trimmed)
+      } catch (error) {
+        setLookupError(lookupErrorMessage(error))
+      }
+    })
   }
 
-  const handleShare = async () => {
+  const handleShare = () => sharing.save(shareWithMatch)
+
+  const shareWithMatch = async () => {
     if (!match) return
     setActionError(null)
     try {
@@ -101,37 +110,35 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
   const handleRoleChange = async (share: AccountShare, next: ShareRole) => {
     if (next === share.role) return
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    // The change runs in the question, which stays open until the reply and shows a refusal.
+    await askConfirm({
       title: 'Change role?',
       message: `Change ${name} from ${ROLE_LABELS[share.role].toLowerCase()} to ${ROLE_LABELS[next].toLowerCase()}?`,
       confirmLabel: 'Change role',
+      pendingLabel: 'Saving…',
       tone: 'default',
+      errorFallback: 'Could not change the role. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return updateShare({ accountId: account.id, shareId: share.id, data: { role: next } }).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await updateShare({ accountId: account.id, shareId: share.id, data: { role: next } }).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not change the role. Try again.')
-    }
   }
 
   const handleRemove = async (share: AccountShare) => {
     const name = share.display_name ?? 'this person'
-    const accepted = await askConfirm({
+    await askConfirm({
       title: 'Stop sharing?',
       message: `Stop sharing ${account.name} with ${name}? They lose access to it straight away.`,
       confirmLabel: 'Stop sharing',
+      errorFallback: 'Could not remove the share. Try again.',
+      action: () => {
+        setActionError(null)
+        setNotice(null)
+        return deleteShare({ accountId: account.id, shareId: share.id }).unwrap()
+      },
     })
-    if (!accepted) return
-    setActionError(null)
-    setNotice(null)
-    try {
-      await deleteShare({ accountId: account.id, shareId: share.id }).unwrap()
-    } catch (error) {
-      setActionError(apiErrorMessage(error) || 'Could not remove the share. Try again.')
-    }
   }
 
   // An admin can't change or remove the owner or another admin.
@@ -155,7 +162,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
         <button
           type="button"
           onClick={onClose}
-          className="text-muted hover:text-body transition-colors duration-200"
+          className="tap-target text-muted hover:text-body transition-colors duration-200"
           aria-label="Close share dialog"
         >
           <Icon name="close" />
@@ -242,10 +249,11 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
               <Button
                 variant="secondary"
                 type="submit"
-                disabled={isLooking}
+                pending={lookup.saving}
+                pendingLabel="Looking…"
                 data-testid="share-lookup"
               >
-                {isLooking ? 'Looking up...' : 'Look up'}
+                Look up
               </Button>
             </div>
             {lookupError && (
@@ -279,11 +287,12 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                 </div>
                 <Button
                   variant="primary"
-                  onClick={handleShare}
-                  disabled={isCreating}
+                  onClick={() => void handleShare()}
+                  pending={sharing.saving}
+                  pendingLabel="Sharing..."
                   data-testid="share-submit"
                 >
-                  {isCreating ? 'Sharing...' : `Share with ${match.display_name}`}
+                  {`Share with ${match.display_name}`}
                 </Button>
               </div>
             )}
