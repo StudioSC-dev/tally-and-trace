@@ -718,7 +718,7 @@ export function AllocationsPage() {
 
   // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
-    async (reset = false, keepRows = false) => {
+    async (reset = false, keepRows = false, afterSave?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -733,6 +733,7 @@ export function AllocationsPage() {
         ranked: false,
         limit: rows,
         offset: nextOffset,
+        afterSave,
       }
 
       const startedIn = currentSessionGeneration()
@@ -809,7 +810,7 @@ export function AllocationsPage() {
   // Pages through `GET budget-entries/` by `after_id`, from the first request, so an entry that is deleted or moves
   // between two requests cannot make the next one skip another. The list is replaced only once every page has come.
   // `dayChanged`: the reload after Manila midnight, asked under its own cache key so it cannot join an earlier request.
-  const loadBudgetEntries = useCallback(async (dayChanged = false) => {
+  const loadBudgetEntries = useCallback(async (dayChanged = false, afterSave?: number) => {
     if (!isAuthenticated || !recurringOpenRef.current) {
       return
     }
@@ -821,7 +822,7 @@ export function AllocationsPage() {
       const loaded: BudgetEntry[] = []
       let afterId = 0
       for (;;) {
-        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam })
+        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam, afterSave })
         budgetEntriesRequestRef.current = request
         const page = await request.unwrap()
         if (!isCurrent()) return
@@ -850,9 +851,9 @@ export function AllocationsPage() {
     }
   }, [isAuthenticated, triggerBudgetEntries, beginBudgetEntriesRequest, selectedTag])
   const loadBudgetEntriesRef = useLatestRef(loadBudgetEntries)
-  useAfterSaves(() => {
-    void loadAllocations(true, true)
-    void loadBudgetEntries()
+  useAfterSaves((save) => {
+    void loadAllocations(true, true, save)
+    void loadBudgetEntries(false, save)
   })
 
   useEffect(() => {

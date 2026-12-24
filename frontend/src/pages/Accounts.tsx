@@ -742,7 +742,7 @@ export function AccountsPage() {
   })()
 
   const loadAccounts = useCallback(
-    async () => {
+    async (afterSave?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -753,6 +753,7 @@ export function AccountsPage() {
         limit,
         ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
         manilaDay: day,
+        afterSave,
       }
 
       const isCurrent = beginAccountsRequest(true)
@@ -784,7 +785,7 @@ export function AccountsPage() {
     [triggerAccounts, beginAccountsRequest, isAuthenticated, selectedTag]
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
-  useAfterSaves(() => void loadAccounts())
+  useAfterSaves((save) => void loadAccounts(save))
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return

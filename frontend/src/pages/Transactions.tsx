@@ -664,7 +664,7 @@ export function TransactionsPage() {
   }, [showView])
 
   const loadTransactions = useCallback(
-    async () => {
+    async (afterSave?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -690,7 +690,7 @@ export function TransactionsPage() {
           return
         }
         const offset = (page - 1) * pageSize
-        const result = await triggerTransactions({ ...filterParams, ...rangeParams(bounds.main), limit: pageSize, offset }).unwrap()
+        const result = await triggerTransactions({ ...filterParams, ...rangeParams(bounds.main), limit: pageSize, offset, afterSave }).unwrap()
         if (!isCurrent()) return
         // The page ran past the end (rows were deleted or moved): go straight to the last one.
         if (result.total > 0 && offset >= result.total) {
@@ -719,13 +719,13 @@ export function TransactionsPage() {
 
   // After a change the main list is fetched again under the filters and page now on screen; the
   // Due card's queries refetch on their own (the `Transaction` tag).
-  const refreshLists = useCallback(async () => {
+  const refreshLists = useCallback(async (afterSave?: number) => {
     // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
     resetLookups()
-    await loadTransactions()
+    await loadTransactions(afterSave)
   }, [loadTransactions, resetLookups])
   const refreshListsRef = useLatestRef(refreshLists)
-  useAfterSaves(() => void refreshLists())
+  useAfterSaves((save) => void refreshLists(save))
 
   // The success toast's View: once the list is current, its row is scrolled to and marked.
   const [highlightedId, setHighlightedId] = useState<number | null>(null)

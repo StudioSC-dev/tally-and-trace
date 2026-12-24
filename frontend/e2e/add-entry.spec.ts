@@ -1259,6 +1259,47 @@ for (const { name, url, text } of SHOWS) {
   }
 }
 
+// A read that was out when a save landed may have been answered before it, so the save has a read of its own.
+for (const { name, url, text, list } of [
+  { ...SHOWS[1], list: '/accounts/' },
+  { ...SHOWS[2], list: '/transactions/' },
+  { ...SHOWS[3], list: '/budget-entries/' },
+  { ...SHOWS[4], list: '/allocations/' },
+]) {
+  test(`a second save updates the page behind while the first is still being read for: ${name}`, async ({ page }) => {
+    await mockEveryPage(page)
+    await addRoutes(page, [apiRoute('POST', '/transactions/', savedRow, 201)])
+    await page.goto(url)
+    await addButton(page).click({ timeout: 15_000 })
+    await KINDS[0].fill(formOf(page))
+    await page.waitForLoadState('networkidle')
+    // From the first save until the second, the page's list gets no answer.
+    let saves = 0
+    let waiting = 0
+    const held: (() => void)[] = []
+    await page.route(
+      (at) => at.pathname === `/api/v1${list}`,
+      async (route) => {
+        if (saves === 1 && route.request().method() === 'GET') {
+          waiting += 1
+          await new Promise<void>((resolve) => held.push(resolve))
+        }
+        await route.fallback()
+      },
+    )
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/transactions/')) saves += 1
+    })
+    await saveButton(formOf(page)).click()
+    await expect.poll(() => waiting, 'the list is read for the first save').toBeGreaterThan(0)
+    await KINDS[0].fill(await openForm(page))
+    await changeEveryPage(page, afterSave, '5678.00')
+    await saveButton(formOf(page)).click()
+    await expect(page.locator('#main-content').getByText(text).filter({ visible: true }).first()).toBeVisible()
+    held.forEach((answer) => answer())
+  })
+}
+
 // ─── One entry for one save ─────────────────────────────────────────────────────────────────────
 
 test.describe('saves once', () => {
