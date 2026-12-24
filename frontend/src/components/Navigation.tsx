@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../hooks/useTheme'
-import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useConfirm } from '../hooks/useConfirm'
 import type { RootState } from '../store'
 import { getCurrencyLogoSymbol } from '../utils/currency'
 import { Icon } from './Icon'
+import { Menu, MenuAction, MenuLink } from './Menu'
 import { lastChoices } from '../store/places'
 
 export function Navigation() {
@@ -30,7 +30,6 @@ export function Navigation() {
     })
   }
   const { theme, toggleTheme } = useTheme()
-  const [showUserMenu, setShowUserMenu] = useState(false)
   const symbol = getCurrencyLogoSymbol(user?.default_currency)
 
   // The bar is the spine band (the `spine` class, index.css): inside it ink, body,
@@ -97,49 +96,31 @@ export function Navigation() {
             </button>
 
             {/* User Menu */}
-            <div className="relative">
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-hidden"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-line">
-                  <span className="font-mono text-xs text-body">
-                    {user?.first_name?.[0]}{user?.last_name?.[0]}
-                  </span>
-                </div>
-                <span className="hidden lg:block">{user?.first_name} {user?.last_name}</span>
-                <Icon name="caret-down" />
-              </button>
-
-              {showUserMenu && (
-                // spine-leaf: the panel is a leaf inside the band, so it takes the document colours back.
-                <div className="spine-leaf absolute right-0 z-50 mt-2 w-52 rounded border border-line bg-surface py-1 shadow-overlay">
-                  <div className="border-b border-line px-4 py-3 text-sm">
-                    <div className="font-medium text-ink">{user?.first_name} {user?.last_name}</div>
-                    <div className="mt-0.5 text-xs text-muted">{user?.email}</div>
-                    <div className="label mt-1.5">Default {user?.default_currency}</div>
+            <Menu
+              aria-label="User menu"
+              triggerClassName="flex items-center space-x-2 px-2.5 py-2 text-sm text-body transition-colors duration-200 hover:text-ink focus:outline-hidden"
+              trigger={
+                <>
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full border border-line">
+                    <span className="font-mono text-xs text-body">
+                      {user?.first_name?.[0]}{user?.last_name?.[0]}
+                    </span>
                   </div>
-                  <Link
-                    to="/settings"
-                    onClick={() => setShowUserMenu(false)}
-                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink"
-                  >
-                    <Icon name="settings" />
-                    Settings
-                  </Link>
-                  <button
-                    onClick={() => {
-                      logout()
-                      setShowUserMenu(false)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-b-[calc(var(--radius)_-_1px)] px-4 py-2 text-left text-sm text-body transition-colors duration-200 hover:bg-sunken hover:text-ink"
-                  >
-                    <Icon name="sign-out" />
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
+                  <span className="hidden lg:block">{user?.first_name} {user?.last_name}</span>
+                  <Icon name="caret-down" />
+                </>
+              }
+              header={
+                <>
+                  <div className="font-medium text-ink">{user?.first_name} {user?.last_name}</div>
+                  <div className="mt-0.5 text-xs text-muted">{user?.email}</div>
+                  <div className="label mt-1.5">Default {user?.default_currency}</div>
+                </>
+              }
+            >
+              <MenuLink to="/settings" icon="settings">Settings</MenuLink>
+              <MenuAction onAction={logout} icon="sign-out">Sign out</MenuAction>
+            </Menu>
           </div>
         </div>
       </div>

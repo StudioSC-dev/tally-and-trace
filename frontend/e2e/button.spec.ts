@@ -1316,6 +1316,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
     { name: 'Segment and Swatch', file: 'src/components/SegmentedControl.tsx', part: 'ToggleButton' },
     { name: 'Switch', file: 'src/components/Switch.tsx', part: 'Switch' },
+    { name: 'Menu', file: 'src/components/Menu.tsx', part: 'Menu' },
     { name: 'Tabs', file: 'src/components/Tabs.tsx', part: 'Tabs' },
   ] as const
   /** The parts and links that keep their own code. */

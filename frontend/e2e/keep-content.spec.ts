@@ -892,7 +892,7 @@ async function signInAgain(page: Page): Promise<void> {
 
 async function signOut(page: Page): Promise<void> {
   await page.locator('nav').getByRole('button', { name: /MS/ }).click()
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
 
 /** Mara's Home, then a return whose snapshot read stays out. */

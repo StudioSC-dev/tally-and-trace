@@ -68,7 +68,7 @@ async function openSettingsInApp(browser, rowText) {
   await h.waitQuiet(page)
   await page.evaluate(() => { window.__stu410SameDocument = true })
   await page.locator('nav button').filter({ hasText: 'Usersettings' }).first().click()
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
   await page.waitForURL((url) => url.pathname === '/settings')
   await page.getByText(rowText, { exact: true }).first().waitFor()
   await h.waitQuiet(page)

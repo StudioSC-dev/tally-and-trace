@@ -441,7 +441,7 @@ for (const scheme of SCHEMES) {
 
     await openLook(page, PAGES[0], scheme)
     await page.getByRole('button', { name: /^MS/ }).click()
-    const menu = page.locator('nav .spine-leaf').filter({ hasText: 'Sign out' })
+    const menu = page.getByTestId('menu-panel').filter({ hasText: 'Sign out' })
     await expect(menu).toBeVisible()
     expect(await drawn(menu), 'the user menu').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
     await onlyOverlays(1)

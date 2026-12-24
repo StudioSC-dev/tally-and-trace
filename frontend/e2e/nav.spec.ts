@@ -164,9 +164,9 @@ for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
     if (theme === 'dark') await toggleDark(page)
     const initials = `${household.user.first_name[0]}${household.user.last_name[0]}`
     await topBar(page).locator('button').filter({ hasText: initials }).click()
-    const settings = topBar(page).getByRole('link', { name: 'Settings', exact: true })
+    const settings = page.getByRole('menuitem', { name: 'Settings', exact: true })
     await expect(settings).toBeVisible()
-    const panel = settings.locator('xpath=..')
+    const panel = page.getByTestId('menu-panel')
     const name = panel.getByText(`${household.user.first_name} ${household.user.last_name}`, { exact: true })
     const t = TOKENS[theme]
     // The resolved document tokens on <html>, which the panel must match (and which the doc's table gives as `t`).

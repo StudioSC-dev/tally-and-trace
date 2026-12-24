@@ -176,22 +176,17 @@ test.describe('tokens-only sweep (STU-691)', () => {
     const definition = definitionOf(tokenNames)
     const rejected = ['--ink: 1 2 3;', '--color-brand: red;', '--radius-md: 6px', '[--surface:0_0_0]', "{ '--ink': '1 2 3' }", "setProperty('--ink', v)", "style['--ink'] = v", '--shadow-*: initial']
     for (const sample of rejected) expect.soft(sample.match(definition), `rejects ${sample}`).toHaveLength(1)
-    for (const sample of ['rgb(var(--ink))', 'calc(var(--radius) - 1px)', '--page-max: 80rem', '--doc-ink: var(--ink)', '--text-xs: 1rem']) {
+    for (const sample of ['rgb(var(--ink))', 'calc(var(--radius) - 1px)', '--page-max: 80rem', '--shown-ink: var(--ink)', '--text-xs: 1rem']) {
       expect.soft(sample.match(definition), `allows ${sample}`).toBeNull()
     }
-    // The top band and the leaf inside it point four text tokens at others (docs/design-system.md, "Top bar"). They
-    // hold no value of their own.
+    // The top band points four text tokens at others (docs/design-system.md, "Top bar"). They hold no value of their own.
     const css = read(STYLESHEET)
-    const band = /\n\.spine \{[^}]*\}\n\n\.spine-leaf \{[^}]*\}/.exec(css)?.[0] ?? ''
+    const band = /\n\.spine \{[^}]*\}/.exec(css)?.[0] ?? ''
     expect(band.match(/^\s+--.*$/gm)?.map((line) => line.trim())).toEqual([
       '--ink: var(--on-spine);',
       '--body: var(--on-spine);',
       '--muted: var(--on-spine-muted);',
       '--line: var(--on-spine-muted);',
-      '--ink: var(--doc-ink);',
-      '--body: var(--doc-body);',
-      '--muted: var(--doc-muted);',
-      '--line: var(--doc-line);',
     ])
     expect(css.replace(band, '').match(definition), 'definitions in index.css').toBeNull()
     expect(scan(definition, [TOKENS_FILE, STYLESHEET]), 'definitions elsewhere in src').toEqual([])

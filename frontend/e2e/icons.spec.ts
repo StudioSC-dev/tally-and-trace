@@ -199,10 +199,10 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openPage(p, '/', 'Dashboard')
       await topBar(p).getByRole('button', { name: /MS/ }).click()
-      await expect(p.getByRole('link', { name: 'Settings' })).toBeVisible()
+      await expect(p.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
       await settle(p)
     },
-    target: (p) => topBar(p).locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
+    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
   },
   {
     key: 'transaction filters',
@@ -328,9 +328,11 @@ const bodyText = (page: Page): Promise<string> => page.locator('body').evaluate(
 /** Every visible button and link, by accessible name, in document order. */
 const controlNames = (page: Page): Promise<string[]> =>
   page.locator('body').evaluate((root) =>
-    Array.from(root.querySelectorAll('button, a'))
+    Array.from(root.querySelectorAll('button, a, [role="tab"], [role="menuitem"], label:has([role="switch"])'))
       .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-      .map((e) => (e.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()),
+      // The library's menu has a 1px "Dismiss" button at each end for screen readers.
+      .filter((e) => e.getBoundingClientRect().width > 1)
+      .map((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()),
   )
 
 /** One svg as the icon checks read it. */
@@ -636,7 +638,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/', 'Dashboard')
     await topBar(page).getByRole('button', { name: /MS/ }).click()
-    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: 15_000 })
     await viewportShot(page, 'user-menu-settings')
     expect(new URL(page.url()).pathname, 'Settings opens the settings page').toBe('/settings')

@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { chooseAccount } from './support/accountSelect'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
-import { mockApi } from './support/mockApi'
+import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
@@ -100,6 +100,86 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
     await page.waitForLoadState('networkidle')
     expect(asked, 'forecasts asked for').toEqual(['30'])
   })
+})
+
+// ─── AC2: the user menu ─────────────────────────────────────────────────────────────────────────
+
+const { user } = household
+const menuButton = (page: Page): Locator => page.locator('nav.spine').getByRole('button', { name: new RegExp(`^${user.first_name[0]}${user.last_name[0]}`) })
+const menuItem = (page: Page, name: string): Locator => page.getByRole('menuitem', { name, exact: true })
+/** Opens the user menu with the keyboard, which starts on its first item. */
+async function openMenuByKey(page: Page, key: 'Enter' | 'Space' | 'ArrowDown'): Promise<void> {
+  await menuButton(page).focus()
+  await page.keyboard.press(key)
+  await expect(menuItem(page, 'Settings'), `${key} opens it on the first item`).toBeFocused()
+}
+
+test('user menu', async ({ page }) => {
+  await open(page, '/', 'Dashboard')
+  for (const key of ['Enter', 'Space', 'ArrowDown'] as const) {
+    await openMenuByKey(page, key)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(menuButton(page), 'Escape puts focus back').toBeFocused()
+  }
+  await openMenuByKey(page, 'Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect(menuItem(page, 'Sign out')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menuItem(page, 'Settings')).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(menuItem(page, 'Sign out')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(menuItem(page, 'Settings')).toBeFocused()
+  await shot(page, 'user-menu')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  // The pointer opens it too, and a press outside closes it and stays on the page.
+  await menuButton(page).click()
+  await expect(menuItem(page, 'Settings')).toBeVisible()
+  await page.mouse.click(20, 500)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(new URL(page.url()).pathname).toBe('/')
+  await expect(page.locator('html'), 'the page scrolls again').not.toHaveCSS('overflow-y', 'hidden')
+})
+
+test('user menu keeps Settings and sign-out', async ({ page }) => {
+  // One save that never gets its answer, so it is still waiting when the user signs out.
+  const { form } = await openForm(page)
+  await mockApi(page, [apiRoute('POST', '/auth/logout', {})])
+  await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+  await form.getByPlaceholder('0.00').first().fill('250')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await expect(form).toHaveCount(0)
+
+  await menuButton(page).click()
+  const panel = page.getByTestId('menu-panel')
+  for (const text of [`${user.first_name} ${user.last_name}`, user.email, `Default ${user.default_currency}`]) await expect(panel.getByText(text, { exact: true })).toBeVisible()
+  await expect(panel.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
+  await expect(menuItem(page, 'Settings')).toHaveAttribute('href', '/settings')
+  await page.evaluate(() => Object.assign(window, { __sameDocument: true }))
+  await menuItem(page, 'Settings').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(await page.evaluate(() => '__sameDocument' in window), 'Settings opens without loading the page again').toBe(true)
+
+  // Sign out asks about the waiting save. Cancel stays signed in.
+  const question = page.getByRole('alertdialog', { name: 'Sign out with unsaved changes?' })
+  await openMenuByKey(page, 'Enter')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(question).toContainText('One save is not confirmed yet.')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(question.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(question).toHaveCount(0)
+  await expect(menuButton(page), 'the question gives focus back to the menu button').toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  // Accepting signs out.
+  await menuButton(page).click()
+  await menuItem(page, 'Sign out').click()
+  await question.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 // ─── AC2: tabs ──────────────────────────────────────────────────────────────────────────────────
