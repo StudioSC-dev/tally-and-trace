@@ -402,11 +402,11 @@ for (const p of [...PAGES, { name: 'household', url: '/household', title: 'House
     await openLook(page, p)
     for (const scheme of SCHEMES) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
-      const { add, panel, edge } = LOOK[scheme]
+      const { add, panel, edge, accent } = LOOK[scheme]
       const found = await shadowsOf(page)
       expect(found.filter((f) => f.what === 'panel').length, 'the panels on the page background').toBeGreaterThanOrEqual(PANELS[p.name])
       expect(found.filter((f) => f.what === 'add'), 'one Add, which glows').toHaveLength(1)
-      const wanted: Record<string, string> = { add: `${add} 0px 0px 18px -4px`, panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset` }
+      const wanted: Record<string, string> = { add: `${add} 0px 0px 18px -4px`, panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset`, switch: `${accent} 0px -2px 0px 0px inset` }
       // A theme change moves the edge's colour at 100ms.
       await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
     }
