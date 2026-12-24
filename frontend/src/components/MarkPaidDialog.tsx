@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   canPostAllDue,
@@ -59,12 +57,9 @@ import { outboxActions } from '../store/outbox'
 import { DUE_ENTRY_FORM, dueAction } from '../store/outboxForms'
 import type { MarkPaidDraft } from '../store/outboxForms'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
 import { AccountSelect } from './AccountSelect'
-import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { buildMarkPaidDraft } from './markPaidDraft'
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
@@ -154,20 +149,11 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
  * unrecorded month. "Post all N due" posts every due occurrence at once, for a
  * non-capped subscription or cash expense in its account's currency.
  * `transfer_fee` is never sent: a loan payment's split is the server's.
- *
- * Rendered through a portal; while it is open the app root is `inert`, and focus
- * returns to the element that opened it.
  */
 export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore }: Props) {
   const dispatch = useDispatch<AppDispatch>()
   const titleId = useId()
-  const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  // Where the Pay from list opens: inside the dialog, so the inert app root never cuts it off (STU-818).
-  const overlayHost = useOverlayHostSurface()
-  const { trapSuspended } = overlayHost
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
 
   // The clicked occurrence is asked for explicitly; one the schedule no longer has (a 422) falls back to the plain list.
   // Opened on the entry's own next date, the first walked occurrence is asked for (an off-day semi-monthly date is not one).
@@ -220,54 +206,6 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const [makeEntryInput, setMakeEntryInput] = useState(false)
   const [received, setReceived] = useState(restore?.draft.received ?? '')
   const [error, setError] = useState<string | null>(restore?.error ?? null)
-
-  // The opener, read once per instance in a layout effect: that runs before the passive
-  // query subscriptions, so a load can't have moved focus yet. StrictMode's replay
-  // keeps the first value.
-  const openerRef = useRef<Element | null>(null)
-  useLayoutEffect(() => {
-    openerRef.current ??= document.activeElement
-  }, [])
-
-  // Focus into the dialog, make the page behind inert, and undo both on close.
-  useEffect(() => {
-    const opener = openerRef.current instanceof HTMLElement ? openerRef.current : null
-    const root = document.getElementById('root')
-    root?.setAttribute('inert', '')
-    closeRef.current?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      onCloseRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      // Inert off first: an inert element can't take focus back.
-      root?.removeAttribute('inert')
-      if (opener?.isConnected) opener.focus()
-    }
-  }, [])
-
-  const trapTab = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    // A phone sheet open over the dialog owns Tab until it closes.
-    if (event.key !== 'Tab' || trapSuspended()) return
-    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!first || !last) return
-    const active = document.activeElement
-    if (!dialogRef.current?.contains(active)) {
-      event.preventDefault()
-      first.focus()
-    } else if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }, [trapSuspended])
 
   const occurrences = useMemo(() => listing?.occurrences ?? [], [listing])
   const items = useMemo(() => selectItems(occurrences, listing?.omitted ?? 0), [occurrences, listing])
@@ -494,267 +432,253 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     }
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-scrim/60 px-4 py-6"
-      onClick={onClose}
-      data-testid="mark-paid-overlay"
+  return (
+    <Dialog
+      onClose={onClose}
+      closesOutside
+      initialFocus={closeRef}
+      aria-labelledby={titleId}
+      overlayTestId="mark-paid-overlay"
+      data-testid="mark-paid-dialog"
     >
-      <div className="flex min-h-full items-center justify-center">
-        <div
-          ref={dialogRef}
-          className="w-full max-w-md border border-line bg-surface p-5 sm:p-6 space-y-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          data-testid="mark-paid-dialog"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={trapTab}
-        >
-          <OverlayHostContext.Provider value={overlayHost.value}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
-            </div>
-            <Button variant="secondary" ref={closeRef} onClick={onClose}>
-              Close
-            </Button>
-          </div>
-
-          {loading && !loadError && (
-            <p className="text-sm text-muted" role="status" data-testid="mark-paid-loading">Loading occurrences…</p>
-          )}
-          {loadError && (
-            <p className="text-sm text-warn" role="alert" data-testid="mark-paid-load-error">{loadError}</p>
-          )}
-
-          {!loading && !loadError && listing && (
-            <>
-              {occurrences.length === 0 ? (
-                <p className="text-sm text-muted" data-testid="mark-paid-none">{noOccurrenceReason(detailed)}</p>
-              ) : (
-                <div>
-                  <label className="label" htmlFor={`${titleId}-occurrence`}>Occurrence</label>
-                  <select
-                    id={`${titleId}-occurrence`}
-                    value={selected?.occurrence_date ?? ''}
-                    onChange={(e) => {
-                      setSelectedInput(e.target.value)
-                      // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
-                      if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
-                        setPickInput(null)
-                        setMakeEntryInput(false)
-                      }
-                      setDayInput(null)
-                      // A figure typed for one occurrence is not another's: each starts from its own default.
-                      setTypedAmount(null)
-                      setReceived('')
-                      setError(null)
-                    }}
-                    disabled={listing.capped && occurrences.length === 1}
-                    className="select-field focus-ring"
-                    data-testid="mark-paid-occurrence"
-                  >
-                    {items.map((item) =>
-                      item.type === 'gap' ? (
-                        <option key={item.key} value="" disabled>
-                          … {item.count} more …
-                        </option>
-                      ) : (
-                        <option key={item.occurrence.occurrence_date} value={item.occurrence.occurrence_date}>
-                          {occurrenceLabel(item.occurrence, today)}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                  {listing.capped && (
-                    <p className="mt-1 text-xs text-muted" data-testid="mark-paid-capped-note">
-                      An installment is recorded oldest month first.
-                    </p>
-                  )}
-                  {selected?.linked === 'pending' && (
-                    <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
-                      A pending transaction stands for this occurrence; it will be posted.
-                    </p>
-                  )}
-                  {selected?.linked === 'posted' && (
-                    <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
-                      This occurrence is already recorded; marking it paid moves the schedule on.
-                    </p>
-                  )}
-                  {ambiguous && (
-                    <p className="mt-1 text-xs text-warn" role="alert" data-testid="mark-paid-linked">
-                      More than one transaction is linked to this occurrence. Resolve them on the{' '}
-                      <Link to="/transactions" className="underline underline-offset-2 focus-ring">Transactions page</Link>.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {skipped && (
-                <p className="text-sm text-warn" data-testid="mark-paid-skipped">{skipped}. They stay unrecorded.</p>
-              )}
-
-              {selected && payShown && source && (
-                <div>
-                  <label className="label" id={`${titleId}-from-label`} htmlFor={`${titleId}-from`}>Pay from</label>
-                  <AccountSelect
-                    id={`${titleId}-from`}
-                    groups={payGroups}
-                    value={chosen?.id ?? source.id}
-                    onChange={(id) => {
-                      if (typeof id !== 'number') return
-                      const next = id === source.id ? null : id
-                      const nextCurrency = (next === null ? source : payAccounts.find((a) => a.id === next))?.currency
-                      // A figure typed in one currency is not another's.
-                      if (nextCurrency !== undefined && nextCurrency !== chargedCurrency) setTypedAmount(null)
-                      setPickInput(next)
-                      if (next === null) setMakeEntryInput(false)
-                      setError(null)
-                    }}
-                    label="Pay from"
-                    labelledBy={`${titleId}-from-label`}
-                    testId="mark-paid-pay-from"
-                  />
-                  <p className="mt-1 text-xs text-muted" data-testid="mark-paid-pay-from-note">
-                    {chosen === undefined
-                      ? "The entry's account. Pick another for this payment only."
-                      : makeEntryAccount
-                        ? `${name} pays from ${chosen.name} from now on.`
-                        : `This payment only: ${name} stays on ${source.name}.`}
-                  </p>
-                  {chosen !== undefined && (
-                    <label className="mt-2 flex items-start gap-2 text-sm text-ink cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-5 w-5 border-line text-ink focus-ring"
-                        checked={makeEntryAccount}
-                        onChange={(e) => {
-                          setMakeEntryInput(e.target.checked)
-                          setError(null)
-                        }}
-                        data-testid="mark-paid-make-entry-account"
-                      />
-                      <span>Also pay future occurrences from this account</span>
-                    </label>
-                  )}
-                </div>
-              )}
-
-              {selected && (
-                <div>
-                  <label className="label" htmlFor={`${titleId}-day`}>{recurringDateLabel(primaryAction)}</label>
-                  <input
-                    id={`${titleId}-day`}
-                    type="date"
-                    value={day}
-                    onChange={(e) => {
-                      setDayInput(e.target.value)
-                      setError(null)
-                    }}
-                    min={RECORD_DATE_MIN}
-                    max={recordDateMax()}
-                    className="input-field focus-ring"
-                    data-testid="mark-paid-date"
-                  />
-                  {cycleWarning && (
-                    <p className="mt-1 text-xs text-warn" data-testid="mark-paid-cycle-warning">{cycleWarning}</p>
-                  )}
-                </div>
-              )}
-
-              {selected && showsAmount && (
-                <div>
-                  <label className="label" htmlFor={`${titleId}-amount`}>
-                    {needsCharged
-                      ? `Amount charged (${chargedCurrency})`
-                      : isIncome
-                        ? `Amount received (${chargedCurrency})`
-                        : `Amount (${chargedCurrency})`}
-                  </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-muted text-sm">{getCurrencySymbol(chargedCurrency)}</span>
-                    <input
-                      id={`${titleId}-amount`}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={amountShown}
-                      onChange={(e) => {
-                        setTypedAmount({ value: e.target.value, currency: chargedCurrency })
-                        setError(null)
-                      }}
-                      className="input-field pl-7 focus-ring"
-                      placeholder={editableAmount && selected.linked === 'pending' ? PENDING_AMOUNT_HINT : '0.00'}
-                      data-testid="mark-paid-amount"
-                    />
-                  </div>
-                  {editableAmount && (selected.linked === 'pending' || !isIncome) && (
-                    <p className="mt-1 text-xs text-muted">
-                      {selected.linked === 'pending' ? PENDING_AMOUNT_HINT : "Bills vary: enter this month's amount."}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {selected && needsReceived && (
-                <div>
-                  <label className="label" htmlFor={`${titleId}-received`}>Amount received ({receivedCurrency})</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-muted text-sm">{getCurrencySymbol(receivedCurrency)}</span>
-                    <input
-                      id={`${titleId}-received`}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={received}
-                      onChange={(e) => {
-                        setReceived(e.target.value)
-                        setError(null)
-                      }}
-                      className="input-field pl-7 focus-ring"
-                      placeholder="0.00"
-                      data-testid="mark-paid-received"
-                    />
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {error && <p className="text-sm text-danger" role="alert" data-testid="mark-paid-error">{error}</p>}
-
-          <div className="flex flex-wrap gap-2">
-            {actions.map((a, index) => (
-              <Button
-                key={a}
-                variant={index === 0 ? 'primary' : 'secondary'}
-                onClick={() => void handleSubmit(a)}
-                disabled={!canSubmit}
-                data-testid={a === 'charged' ? 'mark-paid-charged' : 'mark-paid-submit'}
-              >
-                {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
-              </Button>
-            ))}
-            {showPostAll && dueRange && (
-              <Button
-                variant="secondary"
-                onClick={() => void handlePostAll()}
-                disabled={busy}
-                data-testid="mark-paid-post-all"
-              >
-                {postingAll
-                  ? 'Posting…'
-                  : `Post all ${listing.due_unposted} due (${formatEntryDate(dueRange.oldest)} – ${formatEntryDate(dueRange.latest)})`}
-              </Button>
-            )}
-            <Button variant="quiet" onClick={onClose}>Cancel</Button>
-          </div>
-          <div ref={overlayHost.hostRef} className="contents" data-overlay-host="" />
-          </OverlayHostContext.Provider>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
         </div>
+        <Button variant="secondary" ref={closeRef} onClick={onClose}>
+          Close
+        </Button>
       </div>
-    </div>,
-    document.body,
+
+      {loading && !loadError && (
+        <p className="text-sm text-muted" role="status" data-testid="mark-paid-loading">Loading occurrences…</p>
+      )}
+      {loadError && (
+        <p className="text-sm text-warn" role="alert" data-testid="mark-paid-load-error">{loadError}</p>
+      )}
+
+      {!loading && !loadError && listing && (
+        <>
+          {occurrences.length === 0 ? (
+            <p className="text-sm text-muted" data-testid="mark-paid-none">{noOccurrenceReason(detailed)}</p>
+          ) : (
+            <div>
+              <label className="label" htmlFor={`${titleId}-occurrence`}>Occurrence</label>
+              <select
+                id={`${titleId}-occurrence`}
+                value={selected?.occurrence_date ?? ''}
+                onChange={(e) => {
+                  setSelectedInput(e.target.value)
+                  // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
+                  if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
+                    setPickInput(null)
+                    setMakeEntryInput(false)
+                  }
+                  setDayInput(null)
+                  // A figure typed for one occurrence is not another's: each starts from its own default.
+                  setTypedAmount(null)
+                  setReceived('')
+                  setError(null)
+                }}
+                disabled={listing.capped && occurrences.length === 1}
+                className="select-field focus-ring"
+                data-testid="mark-paid-occurrence"
+              >
+                {items.map((item) =>
+                  item.type === 'gap' ? (
+                    <option key={item.key} value="" disabled>
+                      … {item.count} more …
+                    </option>
+                  ) : (
+                    <option key={item.occurrence.occurrence_date} value={item.occurrence.occurrence_date}>
+                      {occurrenceLabel(item.occurrence, today)}
+                    </option>
+                  ),
+                )}
+              </select>
+              {listing.capped && (
+                <p className="mt-1 text-xs text-muted" data-testid="mark-paid-capped-note">
+                  An installment is recorded oldest month first.
+                </p>
+              )}
+              {selected?.linked === 'pending' && (
+                <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
+                  A pending transaction stands for this occurrence; it will be posted.
+                </p>
+              )}
+              {selected?.linked === 'posted' && (
+                <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
+                  This occurrence is already recorded; marking it paid moves the schedule on.
+                </p>
+              )}
+              {ambiguous && (
+                <p className="mt-1 text-xs text-warn" role="alert" data-testid="mark-paid-linked">
+                  More than one transaction is linked to this occurrence. Resolve them on the{' '}
+                  <Link to="/transactions" className="underline underline-offset-2 focus-ring">Transactions page</Link>.
+                </p>
+              )}
+            </div>
+          )}
+
+          {skipped && (
+            <p className="text-sm text-warn" data-testid="mark-paid-skipped">{skipped}. They stay unrecorded.</p>
+          )}
+
+          {selected && payShown && source && (
+            <div>
+              <label className="label" id={`${titleId}-from-label`} htmlFor={`${titleId}-from`}>Pay from</label>
+              <AccountSelect
+                id={`${titleId}-from`}
+                groups={payGroups}
+                value={chosen?.id ?? source.id}
+                onChange={(id) => {
+                  if (typeof id !== 'number') return
+                  const next = id === source.id ? null : id
+                  const nextCurrency = (next === null ? source : payAccounts.find((a) => a.id === next))?.currency
+                  // A figure typed in one currency is not another's.
+                  if (nextCurrency !== undefined && nextCurrency !== chargedCurrency) setTypedAmount(null)
+                  setPickInput(next)
+                  if (next === null) setMakeEntryInput(false)
+                  setError(null)
+                }}
+                label="Pay from"
+                labelledBy={`${titleId}-from-label`}
+                testId="mark-paid-pay-from"
+              />
+              <p className="mt-1 text-xs text-muted" data-testid="mark-paid-pay-from-note">
+                {chosen === undefined
+                  ? "The entry's account. Pick another for this payment only."
+                  : makeEntryAccount
+                    ? `${name} pays from ${chosen.name} from now on.`
+                    : `This payment only: ${name} stays on ${source.name}.`}
+              </p>
+              {chosen !== undefined && (
+                <label className="mt-2 flex items-start gap-2 text-sm text-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-5 w-5 border-line text-ink focus-ring"
+                    checked={makeEntryAccount}
+                    onChange={(e) => {
+                      setMakeEntryInput(e.target.checked)
+                      setError(null)
+                    }}
+                    data-testid="mark-paid-make-entry-account"
+                  />
+                  <span>Also pay future occurrences from this account</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {selected && (
+            <div>
+              <label className="label" htmlFor={`${titleId}-day`}>{recurringDateLabel(primaryAction)}</label>
+              <input
+                id={`${titleId}-day`}
+                type="date"
+                value={day}
+                onChange={(e) => {
+                  setDayInput(e.target.value)
+                  setError(null)
+                }}
+                min={RECORD_DATE_MIN}
+                max={recordDateMax()}
+                className="input-field focus-ring"
+                data-testid="mark-paid-date"
+              />
+              {cycleWarning && (
+                <p className="mt-1 text-xs text-warn" data-testid="mark-paid-cycle-warning">{cycleWarning}</p>
+              )}
+            </div>
+          )}
+
+          {selected && showsAmount && (
+            <div>
+              <label className="label" htmlFor={`${titleId}-amount`}>
+                {needsCharged
+                  ? `Amount charged (${chargedCurrency})`
+                  : isIncome
+                    ? `Amount received (${chargedCurrency})`
+                    : `Amount (${chargedCurrency})`}
+              </label>
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-muted text-sm">{getCurrencySymbol(chargedCurrency)}</span>
+                <input
+                  id={`${titleId}-amount`}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={amountShown}
+                  onChange={(e) => {
+                    setTypedAmount({ value: e.target.value, currency: chargedCurrency })
+                    setError(null)
+                  }}
+                  className="input-field pl-7 focus-ring"
+                  placeholder={editableAmount && selected.linked === 'pending' ? PENDING_AMOUNT_HINT : '0.00'}
+                  data-testid="mark-paid-amount"
+                />
+              </div>
+              {editableAmount && (selected.linked === 'pending' || !isIncome) && (
+                <p className="mt-1 text-xs text-muted">
+                  {selected.linked === 'pending' ? PENDING_AMOUNT_HINT : "Bills vary: enter this month's amount."}
+                </p>
+              )}
+            </div>
+          )}
+
+          {selected && needsReceived && (
+            <div>
+              <label className="label" htmlFor={`${titleId}-received`}>Amount received ({receivedCurrency})</label>
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-muted text-sm">{getCurrencySymbol(receivedCurrency)}</span>
+                <input
+                  id={`${titleId}-received`}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={received}
+                  onChange={(e) => {
+                    setReceived(e.target.value)
+                    setError(null)
+                  }}
+                  className="input-field pl-7 focus-ring"
+                  placeholder="0.00"
+                  data-testid="mark-paid-received"
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {error && <p className="text-sm text-danger" role="alert" data-testid="mark-paid-error">{error}</p>}
+
+      <div className="flex flex-wrap gap-2">
+        {actions.map((a, index) => (
+          <Button
+            key={a}
+            variant={index === 0 ? 'primary' : 'secondary'}
+            onClick={() => void handleSubmit(a)}
+            disabled={!canSubmit}
+            data-testid={a === 'charged' ? 'mark-paid-charged' : 'mark-paid-submit'}
+          >
+            {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
+          </Button>
+        ))}
+        {showPostAll && dueRange && (
+          <Button
+            variant="secondary"
+            onClick={() => void handlePostAll()}
+            disabled={busy}
+            data-testid="mark-paid-post-all"
+          >
+            {postingAll
+              ? 'Posting…'
+              : `Post all ${listing.due_unposted} due (${formatEntryDate(dueRange.oldest)} – ${formatEntryDate(dueRange.latest)})`}
+          </Button>
+        )}
+        <Button variant="quiet" onClick={onClose}>Cancel</Button>
+      </div>
+    </Dialog>
   )
 }

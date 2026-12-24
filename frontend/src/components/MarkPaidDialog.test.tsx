@@ -1,7 +1,7 @@
 // The Mark paid dialog's first render, with its data hooks stubbed (STU-364). The
-// frontend has no DOM test environment, so it is rendered to static markup: the
-// portal renders in place and no effect runs, which is enough to read which
-// occurrence it asks for and what it lists.
+// frontend has no DOM test environment, so it is rendered to static markup: the shared
+// dialog, which draws nothing without a DOM, gives way to its content and no effect runs,
+// which is enough to read which occurrence it asks for and what it lists.
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { EntryOccurrence, EntryOccurrences, FullBudgetEntry } from '@tally-trace/shared'
@@ -11,10 +11,7 @@ let listing: EntryOccurrences | undefined
 
 const query = <T,>(data: T) => ({ data, currentData: data, error: undefined, isLoading: false, isFetching: false })
 
-vi.mock('react-dom', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-dom')>()),
-  createPortal: (children: unknown) => children,
-}))
+vi.mock('./Dialog', () => ({ Dialog: ({ children }: { children: unknown }) => children }))
 vi.mock('react-redux', () => ({ useDispatch: () => () => undefined }))
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
 vi.mock('../store/outbox', () => ({ outboxActions: {} }))

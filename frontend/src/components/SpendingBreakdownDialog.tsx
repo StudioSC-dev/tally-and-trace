@@ -1,7 +1,5 @@
 import { Spinner } from './Loading'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { useId, useMemo, useRef } from 'react'
 import {
   buildHouseholdPrivateBreakdown, buildSpendingBreakdown, summaryCurrencies, summaryRange,
 } from '@tally-trace/shared'
@@ -14,15 +12,13 @@ import type { CurrencyCode } from '../utils/currency'
 import { CurrencyControl } from './CurrencyControl'
 import { chartColor, tokenColor } from '../utils/palette'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
 
 // Rows the list can't be filtered by, and the "Other" slice, are drawn neutral.
 const NEUTRAL_COLOR = tokenColor('muted')
 
 const DONUT_RADIUS = 48
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 interface Props {
   /** The page's date filter as `YYYY-MM-DD`, or '' for an open end. */
@@ -40,19 +36,12 @@ interface Props {
 /**
  * Spending by category for the Transactions page's dates and tag, as a donut and a
  * table. A category can be picked to filter the list by its name.
- *
- * Rendered through a portal; while it is open the app root is `inert`, so focus and
- * assistive technology stay inside. The root is made inert, never an ancestor of the
- * dialog, and cleared before focus returns to the control that opened it.
  */
 export function SpendingBreakdownDialog({
   startDate, endDate, tag, rangeLabel, defaultCurrency, onSelectCategory, onClose,
 }: Props) {
   const titleId = useId()
-  const dialogRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
 
   const range = useMemo(() => summaryRange(startDate, endDate), [startDate, endDate])
   const {
@@ -71,54 +60,6 @@ export function SpendingBreakdownDialog({
     () => buildHouseholdPrivateBreakdown(summary?.household_private ?? [], currency, categoriesData ?? []),
     [summary, currency, categoriesData],
   )
-
-  // The opener, read once per instance in a layout effect: that runs before the passive
-  // query subscriptions, so a load can't have moved focus yet. StrictMode's replay
-  // keeps the first value.
-  const openerRef = useRef<Element | null>(null)
-  useLayoutEffect(() => {
-    openerRef.current ??= document.activeElement
-  }, [])
-
-  // Focus into the dialog, make the page behind inert, and undo both on close.
-  useEffect(() => {
-    const opener = openerRef.current instanceof HTMLElement ? openerRef.current : null
-    const root = document.getElementById('root')
-    root?.setAttribute('inert', '')
-    closeRef.current?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        onCloseRef.current()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      // Inert off first: an inert element can't take focus back.
-      root?.removeAttribute('inert')
-      opener?.focus()
-    }
-  }, [])
-
-  const trapTab = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
-    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!first || !last) return
-    const active = document.activeElement
-    if (!dialogRef.current?.contains(active)) {
-      event.preventDefault()
-      first.focus()
-    } else if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }, [])
 
   const format = (amount: number) => formatSigned(amount, currency)
   // Drillable slices and rows cycle through the chart tokens; a saved category colour is not used here.
@@ -272,55 +213,46 @@ export function SpendingBreakdownDialog({
     )
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-scrim/60 px-4 py-6"
-      onClick={onClose}
-      data-testid="spending-breakdown-dialog"
+  return (
+    <Dialog
+      onClose={onClose}
+      closesOutside
+      initialFocus={closeRef}
+      aria-labelledby={titleId}
+      width="max-w-2xl"
+      className="p-4 sm:p-6"
+      overlayTestId="spending-breakdown-dialog"
     >
-      <div className="flex min-h-full items-center justify-center">
-        <div
-          ref={dialogRef}
-          className="w-full max-w-2xl border border-line bg-surface p-4 sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={trapTab}
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 id={titleId} className="text-lg font-semibold text-ink">Spending breakdown</h2>
-              <p className="text-sm text-muted">{rangeLabel}</p>
-            </div>
-            <Button
-              variant="secondary"
-              ref={closeRef}
-              onClick={onClose}
-            >
-              Close
-            </Button>
-          </div>
-          <div className="mt-4">
-            <CurrencyControl
-              currencies={currencies}
-              value={currency}
-              onChange={setCurrency}
-            />
-          </div>
-          <div className="mt-4">{body}</div>
-          <div className="mt-4 space-y-1 text-xs text-muted">
-            <p>Uses only the date range and tag on this page; other filters don't apply.</p>
-            <p>
-              Posted spending in {currency} only. The filtered list also shows unposted rows, income,
-              transfers and other currencies for that category; set Type to Expense to narrow it.
-            </p>
-            <p>Includes spending from wallets.</p>
-            <p>The filtered list also includes Household rows paid from other accounts.</p>
-          </div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id={titleId} className="text-lg font-semibold text-ink">Spending breakdown</h2>
+          <p className="text-sm text-muted">{rangeLabel}</p>
         </div>
+        <Button
+          variant="secondary"
+          ref={closeRef}
+          onClick={onClose}
+        >
+          Close
+        </Button>
       </div>
-    </div>,
-    document.body,
+      <div className="mt-4">
+        <CurrencyControl
+          currencies={currencies}
+          value={currency}
+          onChange={setCurrency}
+        />
+      </div>
+      <div className="mt-4">{body}</div>
+      <div className="mt-4 space-y-1 text-xs text-muted">
+        <p>Uses only the date range and tag on this page; other filters don't apply.</p>
+        <p>
+          Posted spending in {currency} only. The filtered list also shows unposted rows, income,
+          transfers and other currencies for that category; set Type to Expense to narrow it.
+        </p>
+        <p>Includes spending from wallets.</p>
+        <p>The filtered list also includes Household rows paid from other accounts.</p>
+      </div>
+    </Dialog>
   )
 }

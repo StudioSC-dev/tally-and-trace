@@ -1,0 +1,1100 @@
+{
+ "desktop | question": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    367,
+    448,
+    166
+   ],
+   [
+    "Delete transaction?",
+    521,
+    392,
+    398,
+    26
+   ],
+   [
+    "Cancel",
+    684,
+    470,
+    77,
+    38
+   ],
+   [
+    "Delete transaction",
+    769,
+    470,
+    150,
+    38
+   ]
+  ],
+  "sent": [
+   "DELETE /api/v1/transactions/502 "
+  ]
+ },
+ "desktop | closing day": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    326,
+    448,
+    248
+   ],
+   [
+    "Change the closing day",
+    521,
+    351,
+    398,
+    26
+   ],
+   [
+    "Cancel",
+    676,
+    505,
+    77,
+    44
+   ],
+   [
+    "Change closing day",
+    761,
+    505,
+    158,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/closing-day {\"close_day\":24,\"dry_run\":false,\"accept_history_shift\":false}",
+   "PUT /api/v1/accounts/15 {\"name\":\"HSBC Red Mastercard\",\"account_type\":\"credit\",\"balance\":-18742.3,\"description\":\"\",\"credit_limit\":120000,\"billing_cycle_start\":24,\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true}"
+  ]
+ },
+ "desktop | statement dates": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    294,
+    512,
+    312
+   ],
+   [
+    "Edit dates",
+    489,
+    319,
+    462,
+    26
+   ],
+   [
+    "INPUT",
+    489,
+    413,
+    225,
+    40
+   ],
+   [
+    "INPUT",
+    726,
+    389,
+    225,
+    40
+   ],
+   [
+    "Go back to the usual dates",
+    489,
+    537,
+    199,
+    44
+   ],
+   [
+    "Cancel",
+    761,
+    537,
+    77,
+    44
+   ],
+   [
+    "Save dates",
+    846,
+    537,
+    105,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":true,\"accept_history_shift\":false}",
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":false,\"accept_history_shift\":false}"
+  ]
+ },
+ "desktop | card payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    207,
+    448,
+    485
+   ],
+   [
+    "Pay HSBC Red Mastercard: Feb 20th, 2026 statement, due Mar 13th, 2026",
+    521,
+    232,
+    312,
+    52
+   ],
+   [
+    "Close",
+    849,
+    232,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    521,
+    321,
+    398,
+    40
+   ],
+   [
+    "Full ₱1,000.00",
+    521,
+    377,
+    126,
+    38
+   ],
+   [
+    "Minimum",
+    655,
+    377,
+    93,
+    38
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    484,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    574,
+    398,
+    40
+   ],
+   [
+    "Pay",
+    521,
+    630,
+    58,
+    38
+   ],
+   [
+    "Cancel",
+    587,
+    630,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
+  ]
+ },
+ "desktop | payable detail": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    328,
+    448,
+    244
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    353,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    353,
+    70,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | spending breakdown": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    193,
+    672,
+    515
+   ],
+   [
+    "Spending breakdown",
+    409,
+    218,
+    197,
+    26
+   ],
+   [
+    "Close",
+    961,
+    218,
+    70,
+    38
+   ],
+   [
+    "Rent₱22,000.0042.5%",
+    653,
+    280,
+    378,
+    36
+   ],
+   [
+    "Groceries₱10,990.3021.2%",
+    653,
+    317,
+    378,
+    36
+   ],
+   [
+    "Utilities₱6,871.6513.3%",
+    653,
+    354,
+    378,
+    36
+   ],
+   [
+    "Household help₱4,500.008.7%",
+    653,
+    391,
+    378,
+    36
+   ],
+   [
+    "Transport₱2,936.005.7%",
+    653,
+    428,
+    378,
+    36
+   ],
+   [
+    "Dining out₱2,770.005.3%",
+    653,
+    465,
+    378,
+    36
+   ],
+   [
+    "Health₱965.251.9%",
+    653,
+    502,
+    378,
+    36
+   ],
+   [
+    "Subscriptions₱788.001.5%",
+    653,
+    539,
+    378,
+    36
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | mark paid": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    247,
+    448,
+    405
+   ],
+   [
+    "Mark Emergency fund top-up as paid",
+    521,
+    272,
+    307,
+    26
+   ],
+   [
+    "Close",
+    849,
+    272,
+    70,
+    38
+   ],
+   [
+    "SELECT",
+    521,
+    347,
+    398,
+    40
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    424,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    534,
+    398,
+    40
+   ],
+   [
+    "Mark paid",
+    521,
+    590,
+    98,
+    38
+   ],
+   [
+    "Cancel",
+    627,
+    590,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
+  ]
+ },
+ "desktop | change date": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    306,
+    448,
+    289
+   ],
+   [
+    "Change date: Emergency fund top-up",
+    521,
+    331,
+    312,
+    52
+   ],
+   [
+    "Close",
+    849,
+    331,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    521,
+    439,
+    398,
+    40
+   ],
+   [
+    "Save",
+    521,
+    531,
+    398,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-18\"}"
+  ]
+ },
+ "desktop | installment review": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    296,
+    512,
+    308
+   ],
+   [
+    "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)",
+    489,
+    321,
+    376,
+    52
+   ],
+   [
+    "Close",
+    881,
+    321,
+    70,
+    38
+   ],
+   [
+    "Move the next date instead",
+    676,
+    489,
+    148,
+    16
+   ],
+   [
+    "Record 1 month and turn on auto-post",
+    489,
+    541,
+    277,
+    38
+   ],
+   [
+    "Cancel",
+    774,
+    541,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
+  ]
+ },
+ "desktop | envelope history": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    373,
+    672,
+    154
+   ],
+   [
+    "Dining out",
+    408,
+    397,
+    154,
+    28
+   ],
+   [
+    "Close envelope history",
+    1012,
+    397,
+    20,
+    20
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | share account": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    282,
+    512,
+    337
+   ],
+   [
+    "Share BPI Payroll",
+    489,
+    307,
+    282,
+    28
+   ],
+   [
+    "Close share dialog",
+    931,
+    307,
+    20,
+    24
+   ],
+   [
+    "Role for Jun R.",
+    755,
+    449,
+    89,
+    40
+   ],
+   [
+    "Remove",
+    852,
+    450,
+    86,
+    38
+   ],
+   [
+    "Email address of the person to share with",
+    489,
+    554,
+    371,
+    40
+   ],
+   [
+    "Look up",
+    868,
+    554,
+    83,
+    40
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/11/shares {\"email\":\"lia@example.com\",\"role\":\"viewer\"}"
+  ]
+ },
+ "phone | question": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    340,
+    358,
+    164
+   ],
+   [
+    "Delete transaction?",
+    37,
+    361,
+    316,
+    26
+   ],
+   [
+    "Cancel",
+    118,
+    439,
+    77,
+    44
+   ],
+   [
+    "Delete transaction",
+    203,
+    439,
+    150,
+    44
+   ]
+  ],
+  "sent": [
+   "DELETE /api/v1/transactions/502 "
+  ]
+ },
+ "phone | closing day": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    276,
+    358,
+    292
+   ],
+   [
+    "Change the closing day",
+    37,
+    297,
+    316,
+    26
+   ],
+   [
+    "Cancel",
+    37,
+    503,
+    316,
+    44
+   ],
+   [
+    "Change closing day",
+    37,
+    451,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/closing-day {\"close_day\":24,\"dry_run\":false,\"accept_history_shift\":false}",
+   "PUT /api/v1/accounts/15 {\"name\":\"HSBC Red Mastercard\",\"account_type\":\"credit\",\"balance\":-18742.3,\"description\":\"\",\"credit_limit\":120000,\"billing_cycle_start\":24,\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true}"
+  ]
+ },
+ "phone | statement dates": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    178,
+    358,
+    488
+   ],
+   [
+    "Edit dates",
+    37,
+    199,
+    316,
+    26
+   ],
+   [
+    "INPUT",
+    37,
+    269,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    353,
+    316,
+    44
+   ],
+   [
+    "Go back to the usual dates",
+    37,
+    601,
+    316,
+    44
+   ],
+   [
+    "Cancel",
+    37,
+    549,
+    316,
+    44
+   ],
+   [
+    "Save dates",
+    37,
+    497,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":true,\"accept_history_shift\":false}",
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":false,\"accept_history_shift\":false}"
+  ]
+ },
+ "phone | card payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    160,
+    358,
+    523
+   ],
+   [
+    "Pay HSBC Red Mastercard: Feb 20th, 2026 statement, due Mar 13th, 2026",
+    37,
+    181,
+    251,
+    78
+   ],
+   [
+    "Close",
+    304,
+    181,
+    49,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    296,
+    316,
+    44
+   ],
+   [
+    "Full ₱1,000.00",
+    37,
+    356,
+    126,
+    44
+   ],
+   [
+    "Minimum",
+    171,
+    356,
+    93,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    469,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    559,
+    316,
+    44
+   ],
+   [
+    "Pay",
+    37,
+    619,
+    58,
+    44
+   ],
+   [
+    "Cancel",
+    103,
+    619,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
+  ]
+ },
+ "phone | payable detail": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    304,
+    358,
+    236
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    325,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    325,
+    70,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "phone | spending breakdown": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    49,
+    358,
+    747
+   ],
+   [
+    "Spending breakdown",
+    33,
+    66,
+    197,
+    26
+   ],
+   [
+    "Close",
+    287,
+    66,
+    70,
+    44
+   ],
+   [
+    "Rent₱22,000.0042.5%",
+    33,
+    328,
+    324,
+    36
+   ],
+   [
+    "Groceries₱10,990.3021.2%",
+    33,
+    365,
+    324,
+    36
+   ],
+   [
+    "Utilities₱6,871.6513.3%",
+    33,
+    402,
+    324,
+    36
+   ],
+   [
+    "Household help₱4,500.008.7%",
+    33,
+    439,
+    324,
+    36
+   ],
+   [
+    "Transport₱2,936.005.7%",
+    33,
+    476,
+    324,
+    36
+   ],
+   [
+    "Dining out₱2,770.005.3%",
+    33,
+    513,
+    324,
+    36
+   ],
+   [
+    "Health₱965.251.9%",
+    33,
+    550,
+    324,
+    36
+   ],
+   [
+    "Subscriptions₱788.001.5%",
+    33,
+    587,
+    324,
+    36
+   ]
+  ],
+  "sent": []
+ },
+ "phone | mark paid": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    209,
+    358,
+    425
+   ],
+   [
+    "Mark Emergency fund top-up as paid",
+    37,
+    230,
+    238,
+    52
+   ],
+   [
+    "Close",
+    291,
+    230,
+    62,
+    44
+   ],
+   [
+    "SELECT",
+    37,
+    319,
+    316,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    400,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    510,
+    316,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    570,
+    98,
+    44
+   ],
+   [
+    "Cancel",
+    143,
+    570,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
+  ]
+ },
+ "phone | change date": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    277,
+    358,
+    291
+   ],
+   [
+    "Change date: Emergency fund top-up",
+    37,
+    298,
+    239,
+    52
+   ],
+   [
+    "Close",
+    292,
+    298,
+    61,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    406,
+    316,
+    44
+   ],
+   [
+    "Save",
+    37,
+    502,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-18\"}"
+  ]
+ },
+ "phone | installment review": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    206,
+    358,
+    432
+   ],
+   [
+    "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)",
+    37,
+    227,
+    249,
+    78
+   ],
+   [
+    "Close",
+    302,
+    227,
+    51,
+    44
+   ],
+   [
+    "Move the next date instead",
+    37,
+    453,
+    148,
+    16
+   ],
+   [
+    "Record 1 month and turn on auto-post",
+    37,
+    521,
+    277,
+    44
+   ],
+   [
+    "Cancel",
+    37,
+    573,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
+  ]
+ },
+ "phone | envelope history": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    345,
+    358,
+    154
+   ],
+   [
+    "Dining out",
+    40,
+    369,
+    154,
+    28
+   ],
+   [
+    "Close envelope history",
+    306,
+    369,
+    44,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "phone | share account": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    214,
+    358,
+    417
+   ],
+   [
+    "Share BPI Payroll",
+    41,
+    239,
+    272,
+    28
+   ],
+   [
+    "Close share dialog",
+    329,
+    239,
+    20,
+    24
+   ],
+   [
+    "Role for Jun R.",
+    153,
+    401,
+    112,
+    44
+   ],
+   [
+    "Remove",
+    273,
+    401,
+    63,
+    44
+   ],
+   [
+    "Email address of the person to share with",
+    41,
+    510,
+    308,
+    44
+   ],
+   [
+    "Look up",
+    41,
+    562,
+    308,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/11/shares {\"email\":\"lia@example.com\",\"role\":\"viewer\"}"
+  ]
+ }
+}

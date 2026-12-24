@@ -1,9 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, datesBounds, needsHistoryAck, previewLines } from '@tally-trace/shared'
 import type { StatementDatesReport } from '@tally-trace/shared'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
 import { useStatementDatesMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
 import { apiErrorMessage } from '../utils/apiError'
@@ -13,9 +12,6 @@ import { formatSigned } from '../utils/amount'
 import { formatCoded } from '../utils/fx'
 import { datesRequest, statementDatesRefusal } from '../utils/statementDates'
 import type { DatesDraft } from '../utils/statementDates'
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -228,12 +224,10 @@ interface Props {
  * Edit the printed start and close of one statement (STU-827). Every change of a date asks the API
  * for a preview; Save dates sends the same request as a save. A reconciled or paid statement
  * that would change needs the checkbox first. "Go back to the usual dates" previews the usual start
- * and close and saves them as nulls. Rendered through a portal; while open the app root is `inert`
- * and focus goes back to the opener on close.
+ * and close and saves them as nulls.
  */
 export function StatementDatesDialog({ accountId, currency, closeDate, periodStart, usualStart, usualClose, onClose }: Props) {
   const titleId = useId()
-  const dialogRef = useRef<HTMLDivElement>(null)
   const [send] = useStatementDatesMutation()
   const initial = { start: periodStart, close: closeDate }
   const [draft, setDraft] = useState<DatesDraft>({ ...initial, usual: false })
@@ -244,32 +238,14 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
   const attempt = useRef(0)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const applyingRef = useRef(false)
-  applyingRef.current = phase.kind === 'applying'
 
-  const openerRef = useRef<Element | null>(null)
-  useLayoutEffect(() => {
-    openerRef.current ??= document.activeElement
-  }, [])
-
-  useEffect(() => {
-    const opener = openerRef.current instanceof HTMLElement ? openerRef.current : null
-    const root = document.getElementById('root')
-    root?.setAttribute('inert', '')
-    dialogRef.current?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      if (!applyingRef.current) onCloseRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
+  // An answer that arrives after it closed is dropped.
+  useEffect(
+    () => () => {
       attempt.current += 1
-      root?.removeAttribute('inert')
-      if (opener?.isConnected) opener.focus()
-    }
-  }, [])
+    },
+    [],
+  )
 
   const edited = draft.usual || draft.start !== initial.start || draft.close !== initial.close
 
@@ -329,69 +305,40 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
     void check(next)
   }
 
-  const trapTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab') return
-    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!first || !last) {
-      event.preventDefault()
-      dialogRef.current?.focus()
-      return
-    }
-    const active = document.activeElement
-    if (!dialogRef.current?.contains(active) || active === dialogRef.current) {
-      event.preventDefault()
-      ;(event.shiftKey ? last : first).focus()
-    } else if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
-
   const retry = () => {
     if (phase.kind !== 'error') return
     if (phase.retry === 'apply' && phase.report) void apply(phase.report)
     else void check(draft)
   }
 
-  return createPortal(
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-scrim/60 px-4 py-6" data-testid="statement-dates-overlay">
-      <div className="flex min-h-full items-center justify-center">
-        <div
-          ref={dialogRef}
-          tabIndex={-1}
-          className="w-full max-w-lg space-y-4 border border-line bg-surface p-5 sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          aria-busy={phase.kind === 'checking' || phase.kind === 'applying' ? 'true' : undefined}
-          data-testid="statement-dates-dialog"
-          onKeyDown={trapTab}
-        >
-          <StatementDatesView
-            phase={phase}
-            draft={draft}
-            usualStart={usualStart}
-            usualClose={usualClose}
-            currency={currency}
-            ack={ack}
-            titleId={titleId}
-            edited={edited}
-            onStart={(value) => change({ ...draft, start: value, usual: false })}
-            onClose={(value) => change({ ...draft, close: value, usual: false })}
-            onUsual={() => change({ start: usualStart, close: usualClose, usual: true })}
-            onAck={setAck}
-            onSave={() => phase.kind === 'review' && void apply(phase.report)}
-            onCancel={onClose}
-            onRetry={retry}
-          />
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Dialog
+      onClose={onClose}
+      busy={phase.kind === 'applying'}
+      initialFocus="panel"
+      aria-labelledby={titleId}
+      aria-busy={phase.kind === 'checking' || phase.kind === 'applying' ? 'true' : undefined}
+      width="max-w-lg"
+      overlayTestId="statement-dates-overlay"
+      data-testid="statement-dates-dialog"
+    >
+      <StatementDatesView
+        phase={phase}
+        draft={draft}
+        usualStart={usualStart}
+        usualClose={usualClose}
+        currency={currency}
+        ack={ack}
+        titleId={titleId}
+        edited={edited}
+        onStart={(value) => change({ ...draft, start: value, usual: false })}
+        onClose={(value) => change({ ...draft, close: value, usual: false })}
+        onUsual={() => change({ start: usualStart, close: usualClose, usual: true })}
+        onAck={setAck}
+        onSave={() => phase.kind === 'review' && void apply(phase.report)}
+        onCancel={onClose}
+        onRetry={retry}
+      />
+    </Dialog>
   )
 }

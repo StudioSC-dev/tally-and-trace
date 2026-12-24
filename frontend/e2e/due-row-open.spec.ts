@@ -71,7 +71,7 @@ const recordDialog = (page: Page): Locator => page.getByTestId('mark-paid-dialog
 const reviewDialog = (page: Page): Locator => page.getByTestId('installment-review-dialog')
 
 /** Every dialog a Due row or its buttons can open. */
-const ANY_DIALOG = '.modal-backdrop, [data-testid="mark-paid-dialog"], [data-testid="installment-review-dialog"], [data-testid="card-pay-dialog"], [data-testid="force-date-dialog"]'
+const ANY_DIALOG = '.modal-backdrop'
 
 /** Waits for `target` to be open, once. */
 async function expectOpened(page: Page, target: Target): Promise<void> {

@@ -474,7 +474,7 @@
       ]
     },
     "share account": {
-      "text": "₱\nTally & Trace\nDashboard\nForecast\nAccounts\nTransactions\nAllocations\nMS\nMara Santos\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\nTransactions\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nTransactions\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nTransactions\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot counted\nBalance\n₱3,415.75\nTransactions\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot counted\nBalance\n₱1,860.00\nTransactions\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\nTransactions\n\nShowing 6 of 6 accounts\n\nShare BPI Payroll\n\nChoose who can see or work on this account.\n\nPeople with access\nMara Santos\nOwner\nJun R.\nViewer\nEditor\nAdmin\nRemove\nAdd a person\nLook up",
+      "text": "₱\nTally & Trace\nDashboard\nForecast\nAccounts\nTransactions\nAllocations\nMS\nMara Santos\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\nTransactions\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nTransactions\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nTransactions\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot counted\nBalance\n₱3,415.75\nTransactions\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot counted\nBalance\n₱1,860.00\nTransactions\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\nTransactions\n\nShowing 6 of 6 accounts\n\nBPI Payroll\n\nChecking\n\nBalance\n\n₱84,250.40\n\nCurrency: PHP\n\nView transactions\n\nActive\n\nShown in lists and pickers\n\nEdit account\nShare account\nDelete account\nShare BPI Payroll\n\nChoose who can see or work on this account.\n\nPeople with access\nMara Santos\nOwner\nJun R.\nViewer\nEditor\nAdmin\nRemove\nAdd a person\nLook up",
       "names": [
         "₱Tally & Trace",
         "Dashboard",
@@ -491,6 +491,12 @@
         "View transactions for GCash",
         "View transactions for Cash on hand",
         "View transactions for BDO Joint household",
+        "Close account actions modal",
+        "View transactions",
+        "Account active",
+        "Edit account",
+        "Share account",
+        "Delete account",
         "Close share dialog",
         "Remove",
         "Look up"
@@ -1353,7 +1359,7 @@
       ]
     },
     "share account": {
-      "text": "₱\nMS\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\nTransactions\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nTransactions\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nTransactions\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot counted\nBalance\n₱3,415.75\nTransactions\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot counted\nBalance\n₱1,860.00\nTransactions\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\nTransactions\n\nShowing 6 of 6 accounts\n\nShare BPI Payroll\n\nChoose who can see or work on this account.\n\nPeople with access\nMara Santos\nOwner\nJun R.\nViewer\nEditor\nAdmin\nRemove\nAdd a person\nLook up\nDashboard\nAccounts\nTransactions\nAllocations",
+      "text": "₱\nMS\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\nTransactions\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nTransactions\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nTransactions\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot counted\nBalance\n₱3,415.75\nTransactions\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot counted\nBalance\n₱1,860.00\nTransactions\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\nTransactions\n\nShowing 6 of 6 accounts\n\nBPI Payroll\n\nChecking\n\nBalance\n\n₱84,250.40\n\nCurrency: PHP\n\nView transactions\n\nActive\n\nShown in lists and pickers\n\nEdit account\nShare account\nDelete account\nDashboard\nAccounts\nTransactions\nAllocations\nShare BPI Payroll\n\nChoose who can see or work on this account.\n\nPeople with access\nMara Santos\nOwner\nJun R.\nViewer\nEditor\nAdmin\nRemove\nAdd a person\nLook up",
       "names": [
         "₱Tally & Trace",
         "Toggle theme",
@@ -1365,13 +1371,19 @@
         "View transactions for GCash",
         "View transactions for Cash on hand",
         "View transactions for BDO Joint household",
-        "Close share dialog",
-        "Remove",
-        "Look up",
+        "Close account actions modal",
+        "View transactions",
+        "Account active",
+        "Edit account",
+        "Share account",
+        "Delete account",
         "Dashboard",
         "Accounts",
         "Transactions",
-        "Allocations"
+        "Allocations",
+        "Close share dialog",
+        "Remove",
+        "Look up"
       ]
     },
     "sign-up": {

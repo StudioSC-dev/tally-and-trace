@@ -1,8 +1,12 @@
 // STU-989: the shared controls answer the keyboard and the pointer the way they did before they came from React Aria.
 // The API is faked in the browser with the shared household fixture; there is no backend.
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { chooseAccount } from './support/accountSelect'
+import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
+import type { DialogCase } from './support/dialogs'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -391,4 +395,414 @@ test('segments and switches: Space turns carry over and Enter leaves it', async 
   // A press on the track turns it as well.
   await form.getByTestId('carry-over-switch').click()
   await expect(control).not.toBeChecked()
+})
+
+// ─── AC6 to AC9: the shared dialog ──────────────────────────────────────────────────────────────
+
+const dialogCase = (name: string): DialogCase => {
+  const found = DIALOGS.find((d) => d.name === name)
+  if (!found) throw new Error(`no pop-up named ${name}`)
+  return found
+}
+
+/** Nothing is switched off and the page scrolls. */
+async function pageIsFree(page: Page): Promise<void> {
+  await expect(page.locator('[inert]'), 'nothing is switched off').toHaveCount(0)
+  await expect(page.locator('html'), 'the page can scroll').not.toHaveCSS('overflow-y', 'hidden')
+}
+
+const focusIsIn = (panel: Locator): Promise<boolean> => panel.evaluate((el) => el.contains(document.activeElement))
+const returned = (page: Page, d: DialogCase): Locator => (d.returns ?? d.opener)(page)
+
+/** Presses Tab, or Shift and Tab, until the focus has gone all the way round, and says how many stops it made. */
+async function goRound(page: Page, panel: Locator, key: 'Tab' | 'Shift+Tab'): Promise<number> {
+  await page.keyboard.press(key)
+  // One stop for each control: a date field takes several presses, one for each of its parts.
+  await page.evaluate(() => Object.assign(window, { __stops: [document.activeElement] }))
+  for (let presses = 1; presses <= 60; presses += 1) {
+    expect(await focusIsIn(panel), `${key} ${presses} stays in`).toBe(true)
+    await page.keyboard.press(key)
+    const round = await page.evaluate(() => {
+      const stops = (window as unknown as { __stops: (Element | null)[] }).__stops
+      const now = document.activeElement
+      if (now === stops[stops.length - 1]) return 0
+      if (now === stops[0]) return stops.length
+      stops.push(now)
+      return 0
+    })
+    if (round > 0) return round
+  }
+  // A pop-up with one control keeps the focus on it.
+  if (await page.evaluate(() => (window as unknown as { __stops: unknown[] }).__stops.length === 1)) return 1
+  throw new Error(`${key} never came back round`)
+}
+
+test('dialog: the list has every pop-up that uses the shared dialog', () => {
+  const using: string[] = []
+  const walk = (dir: string, from = ''): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const name = `${from}${entry.name}`
+      if (entry.isDirectory()) walk(`${dir}/${entry.name}`, `${name}/`)
+      else if (/(?<!\.test)\.tsx$/.test(name)) {
+        const uses = fs.readFileSync(`${dir}/${entry.name}`, 'utf8').match(/<Dialog\s/g) ?? []
+        using.push(...uses.map(() => name.replace('components/', '')))
+      }
+    }
+  }
+  walk(fileURLToPath(new URL('../src', import.meta.url)))
+  // The review's edit step, while it loads or has failed, has its own test below.
+  expect(using.sort()).toEqual([...DIALOGS.map((d) => d.source), 'InstallmentReviewDialog.tsx'].sort())
+})
+
+for (const d of DIALOGS) {
+  test(`dialog: ${d.name}`, async ({ page }) => {
+    await d.ready(page)
+    let panel = await openCase(page, d)
+    await expect(page.locator(d.overlay)).toHaveCount(1)
+    await expect(d.starts === 'panel' ? panel : d.starts(panel), 'focus goes in').toBeFocused()
+
+    const forward = await goRound(page, panel, 'Tab')
+    expect(await goRound(page, panel, 'Shift+Tab'), 'both ways make the same stops').toBe(forward)
+
+    await pressOutside(page)
+    if (d.outside) {
+      await expect(panel, 'a press outside closes it').toHaveCount(0)
+      await expect(returned(page, d), 'focus goes back').toBeFocused()
+      if (d.returns) await d.ready(page)
+      panel = await openCase(page, d)
+    } else {
+      await page.waitForTimeout(300)
+      await expect(panel, 'a press outside leaves it open').toBeVisible()
+    }
+
+    const under = await page.locator('.modal-backdrop').count()
+    await page.keyboard.press('Escape')
+    await expect(panel, 'Escape closes it').toHaveCount(0)
+    await expect(page.locator('.modal-backdrop'), 'and only it').toHaveCount(under - 1)
+    await expect(returned(page, d), 'focus goes back').toBeFocused()
+    await pageIsFree(page)
+  })
+}
+
+test('dialog: Tab goes through the month, day and year of a date field', async ({ page }) => {
+  const d = dialogCase('change date')
+  await d.ready(page)
+  const date = (await openCase(page, d)).locator('input[type="date"]')
+  await expect(date).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(date, 'on the day').toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(date, 'on the year').toBeFocused()
+})
+
+test('installment edit loading and error return to review', async ({ page }) => {
+  const d = dialogCase('installment review')
+  await d.ready(page)
+  // The first read of the plan waits, and is then refused.
+  let refuse = (): void => undefined
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route((url) => /\/budget-entries\/795$/.test(url.pathname), async (route) => {
+    await held
+    await route.fulfill({ status: 500, json: { detail: 'No answer' } })
+  })
+  const review = await openCase(page, d)
+  const edit = page.getByRole('dialog', { name: 'Edit installment' })
+  const back = edit.getByRole('button', { name: 'Back to the review' })
+  const openEdit = async (): Promise<void> => {
+    await review.getByTestId('installment-review-move-date').click()
+    await expect(edit).toBeVisible()
+    await expect(review).toHaveCount(0)
+    await expect(back, 'focus goes in').toBeFocused()
+  }
+
+  const backInReview = async (how: string): Promise<void> => {
+    await expect(review, `${how} goes back to the review`).toBeVisible()
+    await expect(edit).toHaveCount(0)
+    await expect(d.starts === 'panel' ? review : d.starts(review), `${how} puts focus where the review starts`).toBeFocused()
+  }
+  /** In the state it is in now: Tab stays in, a press outside does nothing, and Escape goes back. */
+  const holdsUntilEscape = async (): Promise<void> => {
+    expect(await goRound(page, edit, 'Tab')).toBe(1)
+    expect(await goRound(page, edit, 'Shift+Tab')).toBe(1)
+    await expect(back).toBeFocused()
+    await pressOutside(page)
+    await page.waitForTimeout(300)
+    await expect(edit, 'a press outside leaves it open').toBeVisible()
+    await page.keyboard.press('Escape')
+    await backInReview('Escape')
+  }
+  const loading = edit.getByTestId('installment-review-edit-loading')
+  const failure = edit.getByTestId('installment-review-edit-error')
+
+  await test.step('while it loads', async () => {
+    await openEdit()
+    await expect(loading).toBeVisible()
+    await holdsUntilEscape()
+    await openEdit()
+    await expect(loading).toBeVisible()
+    await back.click()
+    await backInReview('Back')
+  })
+
+  await test.step('after the failure', async () => {
+    await openEdit()
+    refuse()
+    await expect(failure, 'the failure is said').toBeVisible({ timeout: READY_MS })
+    await expect.poll(() => focusIsIn(edit), 'focus is still in it').toBe(true)
+    await holdsUntilEscape()
+    await openEdit()
+    await expect(failure).toBeVisible({ timeout: READY_MS })
+    await back.click()
+    await backInReview('Back')
+  })
+
+  await page.keyboard.press('Escape')
+  await expect(review).toHaveCount(0)
+  await expect(d.opener(page), 'focus goes back to the row').toBeFocused()
+  await pageIsFree(page)
+})
+
+test('Share closes over account actions', async ({ page }) => {
+  const d = dialogCase('share account')
+  await d.ready(page)
+  const actions = page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Share account' }) })
+  for (const how of ['Escape', 'Close', 'outside'] as const) {
+    const share = await openCase(page, d)
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    else if (how === 'Close') await share.getByRole('button', { name: 'Close share dialog' }).click()
+    else await pressOutside(page)
+    await expect(share).toHaveCount(0)
+    await expect(actions, 'the actions are still open').toBeVisible()
+    await expect(d.opener(page)).toBeFocused()
+  }
+})
+
+test('a question over a dialog closes on its own', async ({ page }) => {
+  const d = dialogCase('share account')
+  await d.ready(page)
+  const share = await openCase(page, d)
+  await share.getByTestId('share-email').fill('lia@example.com')
+  const remove = share.getByRole('button', { name: 'Remove' }).first()
+  await remove.click()
+  const question = page.getByRole('alertdialog')
+  await expect(question.getByTestId('confirm-dialog-cancel')).toBeFocused()
+  await goRound(page, question, 'Tab')
+  await page.keyboard.press('Escape')
+  await expect(question).toHaveCount(0)
+  await expect(share, 'the dialog under it stays').toBeVisible()
+  await expect(share.getByTestId('share-email')).toHaveValue('lia@example.com')
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(share).toHaveCount(0)
+})
+
+test.describe('leaving frees the page', () => {
+  const d = dialogCase('card payment')
+
+  /** Opens Card payment on a page scrolled down a little, from another page, and returns where the page was. */
+  async function openScrolled(page: Page): Promise<number> {
+    await openPage(page, '/', 'Dashboard')
+    await page.locator('nav').getByRole('link', { name: 'Transactions', exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await expandDue(page)
+    await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }))
+    await d.opener(page).scrollIntoViewIfNeeded()
+    const top = await page.evaluate(() => window.scrollY)
+    expect(top, 'the page is scrolled').toBeGreaterThan(0)
+    await openCase(page, d)
+    return top
+  }
+
+  /** A control away from where the pop-up was answers. */
+  async function pageWorks(page: Page): Promise<void> {
+    await pageIsFree(page)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible({ timeout: READY_MS })
+  }
+
+  test('leaving frees the page: the page behind stays put and answers again after closing', async ({ page }, info) => {
+    const top = await openScrolled(page)
+    const y = (): Promise<number> => page.evaluate(() => window.scrollY)
+    if (info.project.name === 'phone') {
+      // A real finger over the dark area, upwards, which would scroll the page down.
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Input.synthesizeScrollGesture', { x: 6, y: 420, yDistance: -200, gestureSourceType: 'touch' })
+    } else {
+      await page.mouse.move(6, 450)
+      await page.mouse.wheel(0, 300)
+    }
+    await page.waitForTimeout(300)
+    expect(await y(), 'the page behind does not scroll').toBe(top)
+    // A press aimed at the brand link behind the dark area closes the pop-up and doesn't follow the link.
+    const link = page.locator('nav a').filter({ visible: true }).first()
+    const box = await link.boundingBox()
+    if (!box) throw new Error('the bar has no link')
+    await page.mouse.click(box.x + 4, box.y + box.height / 2)
+    await expect(panelOf(page, d)).toHaveCount(0)
+    expect(new URL(page.url()).pathname).toBe('/transactions')
+    expect(await y(), 'the page is where it was').toBe(top)
+    await page.mouse.move(200, 450)
+    await page.mouse.wheel(0, 200)
+    await expect.poll(y, { message: 'the page scrolls again' }).toBeGreaterThan(top)
+    await pageWorks(page)
+  })
+
+  test('leaving frees the page: browser Back', async ({ page }) => {
+    await openScrolled(page)
+    await page.goBack()
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: READY_MS })
+    await pageWorks(page)
+  })
+
+  test('leaving frees the page: signing out', async ({ page }) => {
+    await openScrolled(page)
+    // Signed out in another tab: this one hears of it.
+    await page.evaluate(() => {
+      localStorage.clear()
+      window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    })
+    await expect(page).toHaveURL(/\/login/, { timeout: READY_MS })
+    await pageIsFree(page)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await page.getByLabel('Email address').click()
+    await expect(page.getByLabel('Email address')).toBeFocused()
+  })
+})
+
+test('question while it works', async ({ page }) => {
+  await openPage(page, '/settings', 'Settings')
+  let sent = 0
+  let refuse = (): void => undefined
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route((url) => /\/categories\/\d+$/.test(url.pathname), async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    sent += 1
+    await held
+    return route.fulfill({ status: 409, json: { detail: 'It is still in use.' } })
+  })
+  const opener = page.getByRole('button', { name: 'Delete', exact: true }).first()
+  await opener.click()
+  const question = page.getByRole('alertdialog', { name: 'Delete category?' })
+  const accept = question.getByTestId('confirm-dialog-confirm')
+  const cancel = question.getByTestId('confirm-dialog-cancel')
+  await expect(cancel).toBeFocused()
+  await accept.click()
+  await expect(question).toHaveAttribute('aria-busy', 'true')
+  await expect(accept).toBeDisabled()
+  await expect(cancel).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await pressOutside(page)
+  await accept.click({ force: true })
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  await expect(question, 'it stays open').toBeVisible()
+  expect(sent, 'one request').toBe(1)
+  refuse()
+  await expect(question.getByRole('alert')).toContainText('It is still in use.')
+  await expect(cancel, 'its buttons work again').toBeFocused()
+  await expect(accept).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(question).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+/** Adds an expense whose save waits, then opens `d` over the page. `refuse` has the server turn the save down. */
+async function withWaitingSave(page: Page): Promise<{ refuse: () => void; form: Locator }> {
+  let refuse = (): void => undefined
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route((url) => url.pathname.endsWith('/transactions/'), async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    return route.fulfill({ status: 422, json: { detail: 'The account is closed.' } })
+  })
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  const form = page.locator('.modal-backdrop form')
+  await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await form.getByPlaceholder('0.00').first().fill('250')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId('save-toast')).toHaveAttribute('data-state', 'pending')
+  return { refuse, form }
+}
+
+const failedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="failed"]')
+
+test('toast over a dialog', async ({ page }) => {
+  const d = dialogCase('card payment')
+  await d.ready(page)
+  const { refuse } = await withWaitingSave(page)
+  const panel = await openCase(page, d)
+  // It arrives while the dialog is open, announced and in nothing that is switched off or hidden.
+  refuse()
+  const toast = page.getByRole('alert').and(failedToast(page))
+  await expect(toast).toContainText('The account is closed.')
+  expect(await toast.evaluate((el) => el.closest('[inert], [aria-hidden="true"]') === null), 'the toast is not switched off').toBe(true)
+  await toast.getByTestId('save-toast-discard').click()
+  await expect(toast).toHaveCount(0)
+  await expect(panel, 'the dialog stays').toBeVisible()
+  await expect.poll(() => focusIsIn(panel), 'focus is back in the dialog').toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(panel, 'the next Escape closes it').toHaveCount(0)
+  await expect(d.opener(page)).toBeFocused()
+})
+
+test('toast over a dialog: one that was there before it opened', async ({ page }) => {
+  const d = dialogCase('card payment')
+  await d.ready(page)
+  const { refuse } = await withWaitingSave(page)
+  refuse()
+  await expect(failedToast(page)).toBeVisible()
+  const panel = await openCase(page, d)
+  const discard = failedToast(page).getByTestId('save-toast-discard')
+  await discard.focus()
+  await expect(discard, 'a toast can take the focus').toBeFocused()
+  await page.waitForTimeout(100)
+  await expect(discard, 'and keep it').toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(failedToast(page)).toHaveCount(0)
+  await expect.poll(() => focusIsIn(panel), 'focus is back in the dialog').toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+})
+
+test('question blocks toast actions', async ({ page }) => {
+  const d = dialogCase('question')
+  await openPage(page, '/transactions', 'Transactions')
+  const { refuse } = await withWaitingSave(page)
+  await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
+  const question = await openCase(page, d)
+  refuse()
+  const toast = failedToast(page)
+  await expect(toast).toBeVisible()
+  const discard = toast.getByTestId('save-toast-discard')
+  const box = await discard.boundingBox()
+  if (!box) throw new Error('the toast has no Discard')
+  await discard.evaluate((el) => (el as HTMLElement).focus())
+  await expect(discard, 'it cannot take focus').not.toBeFocused()
+  await expect(question.getByTestId('confirm-dialog-cancel')).toBeFocused()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(question, 'the press is one outside the question').toHaveCount(0)
+  await expect(toast, 'the toast is still there').toBeVisible()
+  await discard.click()
+  await expect(toast, 'and works again').toHaveCount(0)
+})
+
+test('Edit on a refused save reopens the draft', async ({ page }) => {
+  const d = dialogCase('question')
+  await openPage(page, '/transactions', 'Transactions')
+  const { refuse, form } = await withWaitingSave(page)
+  refuse()
+  // A question was asked and answered in between.
+  await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
+  await openCase(page, d)
+  await page.keyboard.press('Escape')
+  await page.locator('.modal-backdrop').getByRole('button', { name: /^Close/ }).first().click()
+  await failedToast(page).getByTestId('save-toast-edit').click()
+  await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Typed before the refusal')
+  await expect(form.getByPlaceholder('0.00').first()).toHaveValue('250')
+  await expect(form.locator('[data-field="account_id"]')).toContainText('BPI Payroll')
 })
