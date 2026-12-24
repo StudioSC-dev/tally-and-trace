@@ -1754,7 +1754,7 @@ export function AllocationsPage() {
             <button
               type="button"
               onClick={() => handleDeleteBudgetEntry(entry)}
-              className="tap-target text-sm text-danger hover:underline"
+              className="tap-target text-sm text-danger hover:underline pointer-coarse:-my-3"
             >
               Delete recurring entry
             </button>
@@ -1985,7 +1985,7 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleDeleteBudgetEntry(entry)
                   }}
-                  className="tap-target text-sm text-danger hover:underline"
+                  className="tap-target text-sm text-danger hover:underline pointer-coarse:-my-3"
                 >
                   Delete recurring entry
                 </button>
@@ -3147,7 +3147,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>
