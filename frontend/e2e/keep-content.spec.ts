@@ -579,7 +579,7 @@ function changed(route: string, from: string, to: string): ApiRoute {
 }
 
 const NEW_VALUES: Record<string, { from: string; to: string; shows?: string }> = {
-  Home: { from: `"available_cash":${household.snapshot.balances.by_currency[0]?.available_cash}`, to: '"available_cash":111.11', shows: SECOND_FIGURE },
+  Home: { from: `"liquidity":${household.snapshot.balances.by_currency[0]?.liquidity}`, to: '"liquidity":111.11', shows: SECOND_FIGURE },
   Accounts: { from: PAYROLL.name, to: 'Renamed payroll' },
   "one account's page": { from: PAYROLL.name, to: 'Renamed payroll' },
   Household: { from: PAYROLL.name, to: 'Renamed payroll' },
@@ -824,9 +824,9 @@ const LATE_FIGURE = '₱999,999.00'
 
 const second: User = { ...household.user, id: household.user.id + 1, email: 'jun@example.com', first_name: 'Jun', last_name: 'Reyes' }
 
-const snapshotWith = (available: number) => ({
+const snapshotWith = (liquidity: number) => ({
   ...household.snapshot,
-  balances: { ...household.snapshot.balances, by_currency: household.snapshot.balances.by_currency.map((row) => ({ ...row, available_cash: available })) },
+  balances: { ...household.snapshot.balances, by_currency: household.snapshot.balances.by_currency.map((row) => ({ ...row, liquidity })) },
 })
 
 interface Sessions {

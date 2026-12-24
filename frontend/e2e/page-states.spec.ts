@@ -4,8 +4,9 @@
 // STU-1003: each listed page also passes the five rules of docs/interaction-principles.md: its case in RULE_CASES.
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
-import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
+import type { Locator, Page } from '@playwright/test'
+import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
+import { avatarButton } from './support/avatarMenu'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
@@ -19,7 +20,75 @@ import { shot } from './support/shot'
 /** The lists Settings loads: its two states each. */
 const SETTINGS_LISTS = ['/categories/', '/tags/'] as const
 
+/** Everything Home's first view reads: held for its loading state, failed for its error state. */
+const HOME_READS = ['/dashboard/snapshot', '/dashboard/comparison', '/dashboard/quick-balances', '/transactions/summary/period', '/allocations/', '/forecast/timeline'] as const
+
+const openHome = async (page: Page): Promise<void> => {
+  await mockHousehold(page, withDollars(household))
+  await page.goto('/')
+  await page.getByTestId('leading-figure-amount').waitFor()
+  await page.getByTestId('quick-balance-tile').first().waitFor()
+  await page.waitForLoadState('networkidle')
+}
+
+/** A pick on Home: the reads it sends are held, and the leading panel stays still. */
+const homePick = (name: string, path: RegExp, sends: number, picker: (page: Page) => Locator, press?: (page: Page) => Promise<void>): ActionRule => ({
+  name,
+  method: 'GET',
+  path,
+  sends,
+  still: (page) => page.getByTestId('leading-figure'),
+  open: async (page) => {
+    await openHome(page)
+    return picker(page)
+  },
+  press,
+})
+
+const periodPicker = (page: Page): Locator => page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name: 'year' })
+const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
+const currencyPicker = (page: Page): Locator => page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ })
+
+/** STU-994: Home, with its tag, currency and period pickers. */
+const HOME_RULES: RuleCase = {
+  name: 'home',
+  open: openHome,
+  dialogs: [],
+  menus: [{ name: 'User menu', button: avatarButton }],
+  actions: [
+    homePick('period', /\/transactions\/summary\/period$/, 1, periodPicker),
+    // The tag's snapshot, totals and timeline.
+    homePick('tag', /\/(dashboard\/snapshot|transactions\/summary\/period|forecast\/timeline)$/, 3, tagPicker, async (page) => {
+      await tagPicker(page).selectOption('41')
+    }),
+    // A currency is picked from figures already read: it sends nothing.
+    homePick('currency', /\/api\/v1\//, 0, currencyPicker),
+  ],
+}
+
 const CASES: PageCase[] = [
+  {
+    name: 'home',
+    open: async (page, state) => {
+      await mockHousehold(page, state === 'empty' ? noAccountsHousehold : household)
+      for (const path of HOME_READS) {
+        if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
+        // Never answered, so the page stays in its loading state.
+        if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
+      }
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
+    },
+    proof: {
+      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }) }),
+      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending') }),
+      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed') }),
+    },
+    figures: (page) => ({
+      leading: page.locator('[data-testid="leading-figure-amount"], [data-testid="leading-figure-pending"], [data-testid="leading-figure-failed"]'),
+      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *'),
+    }),
+  },
   {
     name: 'settings',
     open: async (page, state) => {
@@ -117,7 +186,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -148,6 +217,9 @@ const FINE = {
   extra: '',
   answer: "save.setAttribute('aria-disabled', 'true'); save.textContent = 'Saving…'",
   again: 'if (save.dataset.sent) return; save.dataset.sent = "1"',
+  /** What the action says stays still, and how many requests it says one press sends. */
+  still: '',
+  sends: '1',
 }
 type Made = typeof FINE
 
@@ -155,7 +227,7 @@ const madeUpHtml = (p: Made): string => `<!doctype html><meta name="viewport" co
 <style>button, input { min-height: 44px; min-width: 44px } #back { position: fixed; inset: 0; background: ${p.fill} } #panel { position: absolute; inset: 40px 20px auto; max-height: 300px; overflow: auto; background: white } #save { ${p.press} }</style>
 <button id="open">Open</button><button id="menu" aria-haspopup="true" aria-label="Actions">Actions</button>${p.extra}<button id="save">Save</button><p role="status"></p>
 <div id="back" hidden><div id="panel" role="dialog"><form><input aria-label="Name"><div style="${p.main}"></div><button type="button" id="done">Done</button></form></div></div>
-<div id="items" hidden></div>
+<div id="items" hidden></div><div id="area"><div id="box">Box</div></div>
 <script>
   const by = (id) => document.getElementById(id)
   const save = by('save')
@@ -194,6 +266,8 @@ function madeUpCase(parts: Made): RuleCase {
     name: 'save',
     method: 'POST',
     path: /^\/save$/,
+    sends: Number(parts.sends),
+    still: parts.still ? (page) => page.locator(parts.still) : undefined,
     open: async (page) => {
       await open(page)
       return page.locator('#save')
@@ -221,6 +295,10 @@ test('the rule checks catch a bad page', async ({ page }) => {
   expect(await check({ extra: '<button aria-haspopup="menu">More</button>' }), 'rule 9, an unlisted menu').toEqual(['menu button "More" is not on the list'])
   expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
+  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 200 })`
+  expect(await check({ answer: move }), 'rule 7, an approved move').toEqual([])
+  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 200ms on what stays still'])
+  expect(await check({ sends: '2' }), 'a press that sends fewer than it says').toEqual(['save: sent 1 requests'])
 })
 
 test('the documents hold the rules', () => {
@@ -242,5 +320,10 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
+  expect(principles).toContain('Settings and Home.')
+  expect(design).toContain('## Home\'s lead')
+  expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
+  expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
+  expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)
 })

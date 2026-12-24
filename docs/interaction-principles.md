@@ -41,6 +41,8 @@ durations, sizes and components. The iPhone app follows the same ten.
 
 ## The five rules, as checks
 
+The shared list is the pages `frontend/e2e/page-states.spec.ts` checks: Settings and Home.
+
 | # | Rule | Check |
 |---|---|---|
 | 6 | A dialog or sheet dims what is behind it. A menu, picker list or tooltip doesn't: it is quick, and what it belongs to must stay readable | Every pop-up built on `Dialog` or a sheet has the scrim |

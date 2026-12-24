@@ -52,7 +52,7 @@ test.describe('Old browsers (STU-984)', () => {
     const seen = watch(page)
     await mockHousehold(page, household)
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Current liquidity' })).toBeVisible()
     await expect(page.getByText(MESSAGE), 'the message is not on the page, even hidden').toHaveCount(0)
     expect(await page.locator('html').getAttribute('data-old-browser')).toBeNull()
     expect(seen.errors).toEqual([])

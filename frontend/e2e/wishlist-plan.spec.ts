@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Allocation, DashboardSnapshot, WishlistFreeFlow, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
+import type { Allocation, DashboardComparison, DashboardSnapshot, WishlistFreeFlow, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
 import { addButton } from './support/add'
 import {
   createAccountRoute,
@@ -8,6 +8,7 @@ import {
   household,
   householdCreateRoutes,
   householdViewRoutes,
+  noHistoryComparison,
   mockHousehold,
   newAccountInput,
   rankedGoals,
@@ -678,13 +679,13 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
 const FLOW_PATH = '/wishlist/free-flow'
 
-/** The household's snapshot with its available cash and next-up list changed: what the API answers after a write. */
-function snapshotWith(availableCash: number, nextUp: DashboardSnapshot['wishlist_next_up']): DashboardSnapshot {
+/** The household's snapshot with its current liquidity and next-up list changed: what the API answers after a write. */
+function snapshotWith(liquidity: number, nextUp: DashboardSnapshot['wishlist_next_up']): DashboardSnapshot {
   const { snapshot } = household
   return {
     ...snapshot,
     wishlist_next_up: nextUp,
-    balances: { ...snapshot.balances, by_currency: snapshot.balances.by_currency.map((r) => (r.currency === 'PHP' ? { ...r, available_cash: availableCash } : r)) },
+    balances: { ...snapshot.balances, by_currency: snapshot.balances.by_currency.map((r) => (r.currency === 'PHP' ? { ...r, liquidity } : r)) },
   }
 }
 const NEXT_UP_BEFORE: DashboardSnapshot['wishlist_next_up'] = [
@@ -713,6 +714,8 @@ async function openEverything(page: Page, extra: ApiRoute[] = []): Promise<ApiMo
       [sequenceRoute<WishlistOutlook>('GET', outlookPath(IDS.desk), [{ body: outlookOf(ITEM_BY_ID(IDS.desk), 18000) }, { body: overBudget() }])],
     ),
     sequenceRoute<DashboardSnapshot>('GET', SNAPSHOT_PATH, [{ body: SNAPSHOT_BEFORE }, { body: SNAPSHOT_AFTER }]),
+    // STU-994: Home's comparison is read from the same accounts, so it agrees with each snapshot and asks for no more.
+    sequenceRoute<DashboardComparison>('GET', '/dashboard/comparison', [{ body: noHistoryComparison(SNAPSHOT_BEFORE) }, { body: noHistoryComparison(SNAPSHOT_AFTER) }]),
     sequenceRoute<WishlistFreeFlow>('GET', FLOW_PATH, [{ body: COVERED }, { body: SHORT_BY_500 }]),
     ...extra,
   ])
