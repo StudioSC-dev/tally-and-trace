@@ -11,6 +11,8 @@ import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
 import { actionProblems, popUpProblems, recordMotion } from './support/pageRules'
 import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageRules'
+import { addButton } from './support/add'
+import { withAdd } from './support/addRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -52,6 +54,7 @@ for (const c of CASES) {
         const problems = await problemsOf(page, c, state, { touch })
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'a touch screen').toBe(touch)
+        await expect(addButton(page), 'Add shows in every state, and is one of the tap targets').toBeVisible()
         await shot(page, `${c.name}-${state}-${theme}`)
         expect(problems).toEqual([])
       })
@@ -113,7 +116,8 @@ test('the checks catch a bad page', async ({ page }) => {
   expect(await check(madeUp({ ...GOOD, lead: unseen })), 'a figure that takes room but is not drawn').toEqual(['the page has 0 leading figures'])
 })
 
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES]
+/** Every page's own list, and what Add in the bar brings to all of them. */
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */

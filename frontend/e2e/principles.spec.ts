@@ -14,6 +14,7 @@ import { signedIn } from './support/signedIn'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { openPage } from './support/dialogs'
 import { openAvatarMenu } from './support/avatarMenu'
+import { addButton } from './support/add'
 import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
 
 const READY_MS = 15_000
@@ -809,7 +810,8 @@ test.describe('mouse sizes unchanged (AC9)', () => {
   }
 })
 
-// The bar, the avatar menu and the back links came with the new navigation (STU-990); they are held to the same rules.
+// The bar with its Add, the avatar menu and the back links came with the new navigation (STU-990); they are held to the
+// same rules.
 const inBars = 'nav a, nav button, [data-testid="page-avatar"] button, [data-testid$="-back"]'
 /** What is under 44px in the bars, the avatar and the back link. */
 const smallInBar = (page: Page): Promise<string[]> =>
@@ -830,6 +832,7 @@ test.describe('the bar holds the rules (STU-1003)', () => {
       for (const each of EVERY_PAGE) {
         await page.goto(each.url)
         await expect(page.locator('main h1'), each.name).toBeVisible({ timeout: READY_MS })
+        await expect(addButton(page), `${each.name} at ${width}px has Add`).toBeVisible()
         await expect.poll(() => smallInBar(page), `${each.name} at ${width}px`).toEqual([])
       }
     }
@@ -889,6 +892,24 @@ test.describe('the bar holds the rules (STU-1003)', () => {
       await expect(heading(page, move.to)).toBeVisible({ timeout: READY_MS })
     })
   }
+
+  test('the bar answers within 400 ms: Add', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await mockEveryPage(page)
+    await page.goto('/')
+    await expect(page.locator('main h1')).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await page.clock.runFor(1000)
+    const file = await holdFile(page, 'NewEntryForm')
+    await pause(page)
+    await addButton(page).click()
+    await page.clock.runFor(400)
+    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    await expect(dialog.getByTestId('entry-form-outline')).toBeVisible({ timeout: 1_000 })
+    await page.clock.resume()
+    file.release()
+    await expect(dialog.getByRole('button', { name: 'Add transaction', exact: true })).toBeVisible({ timeout: READY_MS })
+  })
 
   test('the theme switch and Sign out answer within 400 ms', async ({ page }) => {
     await page.clock.install({ time: HOUSEHOLD_NOW })

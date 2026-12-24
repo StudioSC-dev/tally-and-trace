@@ -1,6 +1,8 @@
 // STU-1003 AC9: each control of `targets.ts` as `[left, top, width, height]`, measured with a mouse at 1440x900
 // on 7108ff0f, the commit this ticket started from (`boxesOf` in `principles.spec.ts`).
 export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])[]>> = {
+  // Add came to the bar with STU-990.
+  'Add in the bar': [[1069, 10, 85, 44]],
   'active or paused: allocation form': [[539, 929, 92, 28]],
   'active or paused: recurring entry form': [[539, 1141, 92, 28]],
   'card: card-due-clear': [[444, 502, 27, 16]],

@@ -88,6 +88,13 @@ export const TARGETS: readonly Target[] = [
       return page.getByRole('menuitem')
     },
   },
+  {
+    name: 'Add in the bar',
+    reach: async (page) => {
+      await openPage(page, '/', 'Home')
+      return addButton(page)
+    },
+  },
   closeCross('share account', 'Close share dialog'),
   closeCross('wishlist item form', 'Close wishlist modal'),
   closeCross('transaction form', 'Close transaction modal'),
