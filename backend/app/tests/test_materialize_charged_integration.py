@@ -139,7 +139,7 @@ def test_charged_creates_one_pending_linked_row_and_advances(world, engine, monk
         "pending", True, "2026-10-20")
     assert section["missed"] == []
 
-    # Posting it on the Transactions page: still one row, now posted, balance moved.
+    # Posting it on the Activity page: still one row, now posted, balance moved.
     assert _post(client, me, txn["id"])["is_posted"] is True
     assert _linked(engine, netflix) == [(txn["id"], True, "2026-10-20")]
     assert abs(_balance(client, me, card) - before) == Decimal("549.00")
@@ -238,14 +238,21 @@ def test_charged_refusals(world, engine, monkeypatch):
         "next_occurrence": "2026-10-20T00:00:00", "account_id": checking,
         "transfer_to_account_id": savings})["id"]
     paused = _entry(client, me, card, "2026-10-20", 999, "Paused", is_active=False)
+    twice_linked = _entry(client, me, card, "2026-10-20", 199, "Storage")
+    _row(client, me, card, twice_linked, "2026-10-20", 199)
+    _row(client, me, card, twice_linked, "2026-10-20", 199)
     pin_clock(monkeypatch, REF)
     counts = {e: len(_linked(engine, e)) for e in (pending_linked, posted_linked, rent,
-                                                   salary, save, paused)}
+                                                   salary, save, paused, twice_linked)}
 
     r = _materialize(client, me, pending_linked, CHARGED)
     assert r.status_code == 409, r.text
     assert r.json()["detail"] == ("This occurrence is already charged; "
-                                  "post it on the Transactions page")
+                                  "post it on the Activity page")
+    r = _materialize(client, me, twice_linked, CHARGED)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == ("This occurrence has more than one linked transaction; "
+                                  "resolve them on the Activity page")
     r = _materialize(client, me, posted_linked, CHARGED)
     assert r.status_code == 409, r.text
     assert r.json()["detail"] == "This occurrence is already recorded"
