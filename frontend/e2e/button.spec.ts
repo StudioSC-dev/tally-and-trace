@@ -1375,13 +1375,17 @@ test.describe('AC7: source has one button path', () => {
 })
 
 test.describe('STU-989: shared controls come from the library', () => {
-  /** Each shared part that is React Aria's: its file, the part it draws and the library path that part comes from. */
+  /** Each shared part that is React Aria's: its file, the library's part it draws, and that part's path in the library. */
   const MIGRATED = [
-    { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
-    { name: 'Segment and Swatch', file: 'src/components/SegmentedControl.tsx', part: 'ToggleButton' },
-    { name: 'Switch', file: 'src/components/Switch.tsx', part: 'Switch' },
-    { name: 'Menu', file: 'src/components/Menu.tsx', part: 'Menu' },
-    { name: 'Tabs', file: 'src/components/Tabs.tsx', part: 'Tabs' },
+    { name: 'Button', file: 'src/components/Button.tsx', draws: 'AriaButton', imported: 'Button as AriaButton', from: 'Button' },
+    { name: 'Segment', file: 'src/components/SegmentedControl.tsx', draws: 'ToggleButton', imported: 'ToggleButton', from: 'ToggleButton' },
+    { name: 'Swatch', file: 'src/components/SegmentedControl.tsx', draws: 'ToggleButton', imported: 'ToggleButton', from: 'ToggleButton' },
+    { name: 'Switch', file: 'src/components/Switch.tsx', draws: 'AriaSwitch', imported: 'Switch as AriaSwitch', from: 'Switch' },
+    { name: 'Menu', file: 'src/components/Menu.tsx', draws: 'AriaMenu', imported: 'Menu as AriaMenu', from: 'Menu' },
+    { name: 'MenuLink', file: 'src/components/Menu.tsx', draws: 'MenuItem', imported: 'MenuItem', from: 'Menu' },
+    { name: 'MenuAction', file: 'src/components/Menu.tsx', draws: 'MenuItem', imported: 'MenuItem', from: 'Menu' },
+    { name: 'Tabs', file: 'src/components/Tabs.tsx', draws: 'AriaTabs', imported: 'Tabs as AriaTabs', from: 'Tabs' },
+    { name: 'Tab', file: 'src/components/Tabs.tsx', draws: 'AriaTab', imported: 'Tab as AriaTab', from: 'Tabs' },
   ] as const
   /** The parts and links that keep their own code. */
   const OURS = ['src/components/ListSheet.tsx', 'src/components/EmptyState.tsx', 'src/components/Pager.tsx', 'src/components/StatusText.tsx']
@@ -1389,7 +1393,14 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: source', async () => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    for (const m of MIGRATED) expect.soft(read(m.file), `${m.name} draws React Aria's ${m.part}`).toMatch(new RegExp(`^import \\{ [^}]*\\b${m.part}\\b[^}]* \\} from 'react-aria-components/${m.part}'$`, 'm'))
+    for (const m of MIGRATED) {
+      const source = read(m.file)
+      const names = [...source.matchAll(new RegExp(`^import \\{ ([^}]*) \\} from 'react-aria-components/${m.from}'$`, 'gm'))].flatMap((found) => found[1].split(', '))
+      expect.soft(names, `${m.file} imports ${m.imported}`).toContain(m.imported)
+      // The part's own code, up to the next one in the file.
+      const own = source.split(/^(?=export )/m).find((code) => new RegExp(`^export (function|const) ${m.name}\\b`).test(code)) ?? ''
+      expect.soft(own, `${m.name} draws React Aria's part`).toMatch(new RegExp(`<${m.draws}\\b`))
+    }
     for (const file of ['src/components/AccountStatusSwitch.tsx', 'src/pages/Allocations.tsx']) expect.soft(read(file), `${file} uses the shared switch`).toMatch(/^import \{ Switch \} from '[./\w]+\/Switch'$/m)
     for (const file of OURS) expect.soft(read(file), `${file} keeps its own code`).not.toContain('react-aria')
   })
@@ -1406,6 +1417,54 @@ test.describe('STU-989: shared controls come from the library', () => {
     const links = page.locator('a[data-variant]')
     expect(await links.count(), 'button links on Settings').toBeGreaterThan(0)
     await expect(page.locator('a[data-variant][data-rac]'), 'links drawn by the library').toHaveCount(0)
+  })
+
+  /** Every one of these is on screen and drawn by the library, which marks each element it draws with `data-rac`. */
+  async function drawnByLibrary(what: Locator, name: string, count?: number): Promise<void> {
+    await expect(what.first(), `${name} shows`).toBeVisible()
+    if (count !== undefined) await expect(what, name).toHaveCount(count)
+    expect(await what.evaluateAll((els) => els.filter((e) => !e.hasAttribute('data-rac')).map((e) => e.outerHTML.slice(0, 120))), `${name} drawn without the library`).toEqual([])
+  }
+
+  test('shared controls use their specified parts: Segment and Swatch', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/forecast', 'Cash-flow timeline')
+    await drawnByLibrary(page.getByRole('group', { name: 'Days ahead' }).locator('button.seg[aria-pressed]'), 'segments', 3)
+    await surface('settings-tag').open(page)
+    const form = dialogOf(page)
+    await drawnByLibrary(form.locator('button.swatch[aria-pressed]'), 'swatches')
+    expect(await form.locator('button.swatch').count(), 'the tag form offers colours').toBeGreaterThan(3)
+    await drawnByLibrary(form.getByRole('button', { name: /^(Long-lived|Temporary)$/ }), 'the tag kinds', 2)
+  })
+
+  for (const c of [
+    { name: 'the account form', key: 'account-create', control: 'Account active' },
+    { name: 'the budget form', key: 'allocation-create', control: 'Carry over to next period' },
+  ]) {
+    test(`shared controls use their specified parts: Switch in ${c.name}`, async ({ page }) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      await surface(c.key).open(page)
+      await drawnByLibrary(dialogOf(page).locator('label.switch').filter({ has: page.getByRole('switch', { name: c.control, exact: true }) }), c.control, 1)
+    })
+  }
+
+  test('shared controls use their specified parts: Menu', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/', 'Dashboard')
+    await page.locator('nav.spine button[aria-haspopup]').click()
+    await drawnByLibrary(page.getByRole('menu'), 'the user menu', 1)
+    await drawnByLibrary(page.getByRole('menuitem'), 'its items', 2)
+  })
+
+  test('shared controls use their specified parts: Tabs', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+    await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
+    await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
+    await openPage(page, '/transactions', 'Transactions')
+    await expandDue(page)
+    await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
+    await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)
   })
 
   test('button keeps its attributes', async ({ page }) => {
