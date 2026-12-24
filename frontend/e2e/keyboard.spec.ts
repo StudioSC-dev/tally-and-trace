@@ -76,29 +76,52 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
     expect(api.count('POST', '/transactions/'), 'transactions saved once the page settles').toBe(1)
   })
 
-  test('outside press on a button closes the picker and the tooltip: the chart tooltip', async ({ page }) => {
-    await open(page, '/forecast', 'Cash-flow timeline')
-    const target = page.getByTestId('chart-target').first()
-    await expect(target).toBeVisible()
-    await target.hover()
-    const tip = page.getByTestId('chart-tooltip')
-    await expect(tip).toBeVisible()
-    const days = page.getByRole('button', { name: '30 days', exact: true })
-    await expect(days).toHaveAttribute('aria-pressed', 'false')
-    // The finger lands on the button while the chart still has the pointer: nothing blurs or leaves the chart, so only
-    // the listener on the document can hide the card.
-    await days.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 })
-    await expect(tip).toHaveCount(0)
-    await days.dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'touch', isPrimary: true })
-    // A whole press then does the button's own job, once.
-    const asked: string[] = []
-    page.on('request', (r) => {
-      if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('days') ?? '')
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true })
+
+    /** Forecast with a day's card open, and the ranges it asks for from then on. */
+    async function openCard(page: Page): Promise<{ tip: Locator; days: Locator; asked: string[] }> {
+      await open(page, '/forecast', 'Cash-flow timeline')
+      const target = page.getByTestId('chart-target').first()
+      await expect(target).toBeVisible()
+      await target.hover()
+      const tip = page.getByTestId('chart-tooltip')
+      await expect(tip).toBeVisible()
+      const days = page.getByRole('button', { name: '30 days', exact: true })
+      await expect(days).toHaveAttribute('aria-pressed', 'false')
+      const asked: string[] = []
+      page.on('request', (r) => {
+        if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('days') ?? '')
+      })
+      return { tip, days, asked }
+    }
+
+    test('outside press on a button closes the picker and the tooltip: one touch closes the chart tooltip and acts once', async ({ page }) => {
+      const { tip, days, asked } = await openCard(page)
+      await days.evaluate((el) => {
+        const seen: string[] = []
+        Object.assign(window, { __seen: seen })
+        for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, (e) => el.contains(e.target as Node) && seen.push(`${type} ${(e as PointerEvent).pointerType}`), true)
+      })
+      await days.tap()
+      await expect(tip).toHaveCount(0)
+      await expect(days).toHaveAttribute('aria-pressed', 'true')
+      await page.waitForLoadState('networkidle')
+      expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen), 'one whole touch').toEqual(['pointerdown touch', 'pointerup touch', 'click touch'])
+      expect(asked, 'forecasts asked for').toEqual(['30'])
     })
-    await days.click()
-    await expect(days).toHaveAttribute('aria-pressed', 'true')
-    await page.waitForLoadState('networkidle')
-    expect(asked, 'forecasts asked for').toEqual(['30'])
+
+    test('outside press on a button closes the picker and the tooltip: a touch that is cancelled closes the chart tooltip and does nothing else', async ({ page }) => {
+      const { tip, days, asked } = await openCard(page)
+      // The finger lands on the button while the chart still has the pointer: nothing blurs or leaves the chart, so only
+      // the listener on the document can hide the card.
+      await days.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 })
+      await expect(tip).toHaveCount(0)
+      await days.dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'touch', isPrimary: true })
+      await page.waitForLoadState('networkidle')
+      await expect(days).toHaveAttribute('aria-pressed', 'false')
+      expect(asked, 'forecasts asked for').toEqual([])
+    })
   })
 })
 
