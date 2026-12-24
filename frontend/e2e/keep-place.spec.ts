@@ -194,7 +194,9 @@ async function survivesReload(page: Page, controls: () => Promise<void>): Promis
   await settled(page)
   await controls()
   // A list a control just changed may still be on its way.
-  await expect(page.locator('main').getByText('Loading transactions')).toHaveCount(0)
+  // Activity says "Updating..." from the first key of a search until the rows are in, or its outline takes over (STU-1003),
+  // so neither may be up: read before then, the page compared after the reload, with nothing on its way, can never match.
+  await expect(page.locator('main').getByText(/Loading transactions|Updating\.\.\./)).toHaveCount(0)
   // Forecast learns the main account's name from its own figures, so under "All cash accounts" a fresh load has none.
   const shown = async () => (await page.locator('main').innerText()).replace(/^Main: .*$/m, '')
   const before = await shown()
