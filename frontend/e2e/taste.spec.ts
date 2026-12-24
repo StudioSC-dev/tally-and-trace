@@ -515,8 +515,19 @@ test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
   refuse()
   const failed = page.locator('[data-testid="save-toast"][data-state="failed"]')
   await expect(failed).toHaveCount(4)
-  await page.getByTestId('toast-more').click()
+  // On a screen where the four just fill the stack's most height, showing the rest doesn't change its size (STU-989).
+  const stack = page.getByTestId('toast-stack')
+  await page.setViewportSize({ width: 390, height: Math.floor((await boxOf(stack)).height / 0.7) })
+  await expect(stack).toHaveCSS('overflow-y', 'visible')
+  const more = page.getByTestId('toast-more')
+  await page.keyboard.press('Tab')
+  await more.focus()
+  await expect(more).toHaveCSS('outline-style', 'solid')
+  await expect(more, 'its focus outline is inside it, where a scrolling stack cannot cut it off').toHaveCSS('outline-offset', '-2px')
+  await page.keyboard.press('Enter')
   await expect(failed).toHaveCount(6)
+  await expect(stack, 'and it scrolls').toHaveCSS('overflow-y', 'auto')
+  await page.setViewportSize({ width: 390, height: 800 })
 
   /** Every place a toast can be hit, against the measured room and the bottom bar. */
   const outside = (): Promise<{ hits: number; wrong: string[] }> =>

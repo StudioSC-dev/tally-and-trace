@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/shared'
@@ -13,6 +14,7 @@ import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../ut
 import { Spinner } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { focusOpenDialog } from './openDialogs'
 
 // The in-app toast stack. Two sources share it:
 // - `useToast(message)` (STU-410): one message at a time, for an outcome with no dialog or form
@@ -26,7 +28,8 @@ import { Icon } from './Icon'
 // plus the device safe-area inset, since BottomNav pads itself by that inset.
 // The stack stays above the dialogs, so a failure can be acted on while one is open. The page and
 // every dialog overlay keep room under their content for it (`--toast-room`, STU-629): see
-// index.css for the overlays.
+// index.css for the overlays. It is drawn on <body> and marked for React Aria, which would
+// otherwise switch it off with the rest of the page while a dialog is open.
 
 /** How long a "Saved" toast stays. */
 export const SAVED_TOAST_MS = 4000
@@ -133,25 +136,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // Room the page keeps under its content while the stack is up (STU-629): the distance from the
   // bottom of the viewport to the top of the stack, as `--toast-room` on <html>. Layout's <main>
   // pads its bottom with it, so a list scrolled to its end clears the stack. Removed with the stack.
+  const measure = useCallback(() => {
+    if (!stackEl) return
+    // A stack scrolls only when it is taller than its box, because a scroller cuts off its toasts' shadow.
+    stackEl.style.overflowY = stackEl.scrollHeight > stackEl.clientHeight + 1 ? 'auto' : ''
+    const root = document.documentElement
+    const top = stackEl.getBoundingClientRect().top
+    root.style.setProperty('--toast-room', `${Math.max(0, Math.ceil(root.clientHeight - top)) + TOAST_ROOM_GAP_PX}px`)
+  }, [stackEl])
+  // After every change too: a stack already at its full height grows inside without changing size.
+  useEffect(measure)
   useEffect(() => {
     if (!stackEl) return
-    const root = document.documentElement
-    const measure = () => {
-      // A stack scrolls only when it is taller than its box, because a scroller cuts off its toasts' shadow.
-      stackEl.style.overflowY = stackEl.scrollHeight > stackEl.clientHeight + 1 ? 'auto' : ''
-      const top = stackEl.getBoundingClientRect().top
-      root.style.setProperty('--toast-room', `${Math.max(0, Math.ceil(root.clientHeight - top)) + TOAST_ROOM_GAP_PX}px`)
-    }
-    measure()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(stackEl)
     window.addEventListener('resize', measure)
     return () => {
       observer?.disconnect()
       window.removeEventListener('resize', measure)
-      root.style.removeProperty('--toast-room')
+      document.documentElement.style.removeProperty('--toast-room')
     }
-  }, [stackEl])
+  }, [stackEl, measure])
+  // A toast that goes while its button has focus gives the focus back to the open dialog, so the next Escape reaches it.
+  const focused = useRef(false)
+  useEffect(() => {
+    if (!focused.current || document.activeElement !== document.body) return
+    focused.current = false
+    focusOpenDialog()
+  })
   // Unfolded once, the stack folds again when it is short enough.
   const fits = entries.length + completions.length + (info ? 1 : 0) <= MAX_VISIBLE_TOASTS
   useEffect(() => {
@@ -355,89 +367,101 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {items.length > 0 && (
-        <div
-          ref={setStackEl}
-          data-testid="toast-stack"
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
-        >
-          {hiddenCount > 0 && (
-            <Button
-              variant="secondary"
-              className="self-end text-xs"
-              onClick={() => setExpanded(true)}
-              data-testid="toast-more"
+      {createPortal(
+        // Always there, so a question can switch it off before a toast arrives.
+        <div className="contents" data-toast-host="" data-react-aria-top-layer="">
+          {items.length > 0 && (
+            <div
+              ref={setStackEl}
+              data-testid="toast-stack"
+              onFocusCapture={() => {
+                focused.current = true
+              }}
+              onBlurCapture={(event) => {
+                if (event.relatedTarget) focused.current = false
+              }}
+              className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] flex max-h-[70vh] flex-col gap-2 sm:bottom-6 sm:left-auto sm:right-6 sm:w-96"
             >
-              +{hiddenCount} more
-            </Button>
-          )}
-          {visible.map((item) =>
-            item.variant === 'info' ? (
-              // Keyed by id, so a newer message is a new alert and is announced again.
-              <div
-                key={item.key}
-                role="alert"
-                data-testid="toast"
-                className="flex items-start gap-3 rounded border border-line bg-surface p-4 shadow-overlay"
-              >
-                <p className="flex-1 text-sm text-body" data-testid="toast-message">
-                  {item.message}
-                </p>
-                <Button variant="secondary" onClick={() => item.onDismiss?.()} data-testid="toast-dismiss">
-                  Dismiss
+              {hiddenCount > 0 && (
+                <Button
+                  variant="secondary"
+                  className="self-end text-xs focus-visible:!-outline-offset-2"
+                  onClick={() => setExpanded(true)}
+                  data-testid="toast-more"
+                >
+                  +{hiddenCount} more
                 </Button>
-              </div>
-            ) : (
-              <div
-                key={item.key}
-                role={item.variant === 'error' ? 'alert' : 'status'}
-                data-testid="save-toast"
-                data-state={STATE_OF[item.variant]}
-                data-client-id={item.clientId}
-                className={`flex flex-col gap-2 rounded border bg-surface p-3 shadow-overlay ${VARIANT_CLASSES[item.variant]}`}
-              >
-                <div className="flex items-start gap-2">
-                  {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}
-                  <p className={`flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`} data-testid="save-toast-message">
-                    {item.message}
-                  </p>
-                  {item.onDismiss && (
-                    <button
-                      type="button"
-                      onClick={item.onDismiss}
-                      className="text-muted hover:text-ink focus-ring px-1"
-                      aria-label="Dismiss"
-                      data-testid="save-toast-dismiss"
-                    >
-                      <Icon name="close" />
-                    </button>
-                  )}
-                </div>
-                {item.note !== undefined && (
-                  <p className="text-sm text-danger" data-testid="save-toast-note">
-                    {item.note}
-                  </p>
-                )}
-                {item.actions.length > 0 && (
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {item.actions.map((action) => (
-                      <Button
-                        variant="secondary"
-                        key={action.testId}
-                        onClick={action.onClick}
-                        disabled={action.disabled}
-                        className="!px-2.5 !py-1 text-xs"
-                        data-testid={action.testId}
-                      >
-                        {action.label}
-                      </Button>
-                    ))}
+              )}
+              {visible.map((item) =>
+                item.variant === 'info' ? (
+                  // Keyed by id, so a newer message is a new alert and is announced again.
+                  <div
+                    key={item.key}
+                    role="alert"
+                    data-testid="toast"
+                    className="flex items-start gap-3 rounded border border-line bg-surface p-4 shadow-overlay"
+                  >
+                    <p className="flex-1 text-sm text-body" data-testid="toast-message">
+                      {item.message}
+                    </p>
+                    <Button variant="secondary" onClick={() => item.onDismiss?.()} data-testid="toast-dismiss">
+                      Dismiss
+                    </Button>
                   </div>
-                )}
-              </div>
-            ),
+                ) : (
+                  <div
+                    key={item.key}
+                    role={item.variant === 'error' ? 'alert' : 'status'}
+                    data-testid="save-toast"
+                    data-state={STATE_OF[item.variant]}
+                    data-client-id={item.clientId}
+                    className={`flex flex-col gap-2 rounded border bg-surface p-3 shadow-overlay ${VARIANT_CLASSES[item.variant]}`}
+                  >
+                    <div className="flex items-start gap-2">
+                      {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}
+                      <p className={`flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`} data-testid="save-toast-message">
+                        {item.message}
+                      </p>
+                      {item.onDismiss && (
+                        <button
+                          type="button"
+                          onClick={item.onDismiss}
+                          className="text-muted hover:text-ink focus-ring px-1"
+                          aria-label="Dismiss"
+                          data-testid="save-toast-dismiss"
+                        >
+                          <Icon name="close" />
+                        </button>
+                      )}
+                    </div>
+                    {item.note !== undefined && (
+                      <p className="text-sm text-danger" data-testid="save-toast-note">
+                        {item.note}
+                      </p>
+                    )}
+                    {item.actions.length > 0 && (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {item.actions.map((action) => (
+                          <Button
+                            variant="secondary"
+                            key={action.testId}
+                            onClick={action.onClick}
+                            disabled={action.disabled}
+                            className="!px-2.5 !py-1 text-xs"
+                            data-testid={action.testId}
+                          >
+                            {action.label}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </ToastContext.Provider>
   )
