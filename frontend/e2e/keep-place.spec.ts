@@ -1353,6 +1353,52 @@ test('Transactions list views keep their own positions', async ({ page }) => {
   await expectTop(page, 30)
 })
 
+const anchoring = (page: Page): Promise<string> => page.evaluate(() => document.documentElement.style.overflowAnchor)
+
+test('a short page that grows while it loads returns to its place', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/transactions')
+  // A value of the page's own, to be put back.
+  await page.evaluate(() => (document.documentElement.style.overflowAnchor = 'auto'))
+  const view = (name: string) => button(page.locator('main'), name)
+  await choose(page, view('Scheduled'))
+  // As far down as the page goes with its list, and further than it goes without.
+  const top = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+  await scrollTo(page, top)
+  await choose(page, view('To date'))
+
+  let release: () => void = () => undefined
+  let held = Promise.resolve()
+  const hold = (): void => {
+    held = new Promise<void>((resolve) => (release = resolve))
+  }
+  await page.route('**/api/v1/transactions/scheduled*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  hold()
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => scrollY(page), 'the page is too short for its place while the list loads').toBeLessThan(top)
+  expect.soft(await anchoring(page), 'only the app moves the page meanwhile').toBe('none')
+  release()
+  await settled(page)
+  await expectTop(page, top)
+  expect(await anchoring(page), 'the value is put back').toBe('auto')
+
+  // Left for another section while still waiting, and come back to: one restore ends another.
+  await choose(page, view('To date'))
+  hold()
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => anchoring(page)).toBe('none')
+  await view('To date').dispatchEvent('click')
+  await expect.poll(() => anchoring(page), 'put back by the restore that was cut short').toBe('auto')
+  await view('Scheduled').dispatchEvent('click')
+  await expect.poll(() => anchoring(page)).toBe('none')
+  release()
+  await settled(page)
+  await expect.poll(() => anchoring(page), 'and by the last one').toBe('auto')
+})
+
 test('a filter or search change leaves the scroll where it is', async ({ page }) => {
   await shortWindow(page)
   await open(page, '/allocations')

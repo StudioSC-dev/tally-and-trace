@@ -58,16 +58,21 @@ export function lastChoices<T>(pathname: string): T {
 function scrollWhenRendered(top: number): () => void {
   const root = document.documentElement
   // Chrome holds the end of a short page in view as the page grows, which would look like the reader moving it.
+  const anchor = root.style.overflowAnchor
   root.style.overflowAnchor = 'none'
+  let done = false
   // Where this left the page last, to notice anything else moving it.
   let left: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
+    // Once only: a later call would write over the next restore's own setting.
+    if (done) return
+    done = true
     observer.disconnect()
     mutations.disconnect()
     clearTimeout(timer)
     for (const type of USER_INPUT) window.removeEventListener(type, stop, true)
-    root.style.overflowAnchor = ''
+    root.style.overflowAnchor = anchor
   }
   const apply = () => {
     const limit = root.scrollHeight - window.innerHeight
