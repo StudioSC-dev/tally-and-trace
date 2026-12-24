@@ -668,10 +668,17 @@ test('phone frame', async ({ page }, testInfo) => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       const end = await page.locator('[data-route-root]').evaluate((e) => e.getBoundingClientRect().bottom)
       expect(end, `${where}: the end of the page is above the bar`).toBeLessThanOrEqual(height - bar.height - 34)
-      await expect(avatarButton(page), `${where}: the avatar scrolls with the page`).not.toBeInViewport({ ratio: 1 }).catch(async (error: unknown) => {
-        // A page shorter than the screen has nowhere to scroll.
-        if ((await page.evaluate(() => window.scrollY)) > 60) throw error
-      })
+    }
+
+    if (phone) {
+      // Accounts is several screens long on a phone.
+      await insets(0, 0)
+      await openEveryPage(page, EVERY_PAGE[1] as EveryPage)
+      const { y } = await box(avatarButton(page))
+      await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }))
+      expect(await page.evaluate(() => window.scrollY), `Accounts scrolls at ${width}px`).toBe(300)
+      expect((await box(avatarButton(page))).y, `the avatar scrolls with the page at ${width}px`).toBe(y - 300)
+      await expect(avatarButton(page)).not.toBeInViewport()
     }
 
     // A toast, and a dialog's own buttons, at the same insets.
