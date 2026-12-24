@@ -1,6 +1,6 @@
 // Text that must stay whole and on one line gets smaller until it fits (STU-994): `data-fit` on a block that doesn't
-// wrap. `data-fit="lead"` marks the leading figure; `data-fit="under-lead"` stays smaller than it. A sentence
-// (`data-fit="line"`) never goes under 12px: past that it wraps.
+// wrap. `data-fit="lead"` marks the leading figure; `data-fit="under-lead"` stays smaller than it; `data-fit="amount"`
+// is any other figure. A sentence (`data-fit="line"`) never goes under 12px: past that it wraps.
 import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
 

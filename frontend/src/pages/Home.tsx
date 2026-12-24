@@ -367,7 +367,7 @@ export function Dashboard() {
                       <dd data-testid={`period-${id}-pending`}><Skeleton className="h-6 w-24 bg-spine-mark/20! md:h-6.5" /></dd>
                     ) : (
                       <dd className="min-w-0 flex-1 text-right md:flex-none md:text-left">
-                        <span className={`tnum block text-base font-semibold whitespace-nowrap md:text-lg ${color}`} data-testid={`period-${id}`} data-fit="line">{value}</span>
+                        <span className={`tnum block text-base font-semibold whitespace-nowrap md:text-lg ${color}`} data-testid={`period-${id}`} data-fit="amount">{value}</span>
                       </dd>
                     )}
                   </div>

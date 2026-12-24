@@ -512,6 +512,32 @@ for (const width of [360, 768]) {
   })
 }
 
+for (const width of [360, 768]) {
+  test(`an amount is never cut or wrapped: ${width}px`, async ({ page }) => {
+    const huge = 9_000_000_000_000_000
+    await page.setViewportSize({ width, height: 900 })
+    await mockHousehold(page, household)
+    const summary = periodSummaryFor(household, '2000-01-01', '2100-01-01')
+    const by_currency = summary.by_currency.map((row) => ({ ...row, total_income: huge, total_expenses: huge, net_flow: -huge }))
+    await page.route((url) => url.pathname.endsWith('/api/v1/transactions/summary/period'), (route) => route.fulfill({ json: { ...summary, by_currency } }))
+    await page.goto('/')
+    for (const id of ['income', 'expenses', 'net-flow']) {
+      const amount = page.getByTestId(`period-${id}`)
+      await expect(amount).toContainText('9,000,000', { timeout: READY_MS })
+      await expect.poll(async () => (await sentence(amount)).over, `${id} is whole`).toBeLessThanOrEqual(0)
+      const lines = await amount.evaluate((e) => {
+        const text = document.createRange()
+        text.selectNodeContents(e)
+        return new Set([...text.getClientRects()].map((r) => Math.round(r.y))).size
+      })
+      expect(lines, `${id} is on one line`).toBe(1)
+      const [box, panel] = [await boxOf(amount), await boxOf(leading(page))]
+      expect(box.x + box.width, `${id} stays in the panel`).toBeLessThanOrEqual(panel.x + panel.width)
+    }
+    await shot(page, `amounts-${width}`)
+  })
+}
+
 test('a shrunk change line takes its size back as a sentence', async ({ page }) => {
   const data = withDollars(household)
   const rows = (row: Balances[number]) =>
