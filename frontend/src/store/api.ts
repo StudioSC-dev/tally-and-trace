@@ -116,6 +116,7 @@ export type {
   AccountInput,
   BudgetEntryInput,
   TransactionInput,
+  DashboardComparison,
 } from '@tally-trace/shared'
 
 import type {
@@ -204,6 +205,7 @@ import type {
   RepeatingTransactionInput,
   RepeatEditInput,
   RepeatingCreated,
+  DashboardComparison,
 } from '@tally-trace/shared'
 import { readMaterializeHeaders } from '@tally-trace/shared'
 
@@ -853,6 +855,12 @@ export const accountingApi = createApi({
       providesTags: ['Account', 'BudgetEntry', 'Transaction', 'Allocation', 'Wishlist', 'FreeFlow'],
     }),
 
+    // Liquidity and net worth against one past day, for Home's lead. Read again whenever balances change.
+    getDashboardComparison: builder.query<DashboardComparison, void>({
+      query: () => 'dashboard/comparison',
+      providesTags: ['Account', 'Transaction'],
+    }),
+
     // The Transactions page's Due card in one request (docs/dashboard-due.md): the snapshot's due
     // lists, the pending rows they link, both upcoming-occurrence lists and the unposted rows.
     // Its own `Due` tag: every mutation that can change a due list invalidates it, and a
@@ -1199,6 +1207,7 @@ export const {
 
   // Dashboard hooks
   useGetDashboardSnapshotQuery,
+  useGetDashboardComparisonQuery,
   useGetDashboardDueQuery,
   useGetQuickBalancesQuery,
   usePutQuickBalancesMutation,
