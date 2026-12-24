@@ -1048,6 +1048,11 @@ select.select-field {
   padding-top: calc(5rem + env(safe-area-inset-top, 0px));
 }
 
+/* The sign of a slow page change, just below the top bar. */
+.page-sign {
+  top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+
 /* The same offset for an element the page scrolls to, so it stops below the bar and not behind it. */
 .scroll-below-nav {
   scroll-margin-top: calc(5rem + env(safe-area-inset-top, 0px));
