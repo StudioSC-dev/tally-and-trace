@@ -182,6 +182,28 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/)
 })
 
+test('user menu closes when the page changes', async ({ page }) => {
+  await open(page, '/transactions', 'Transactions')
+  await page.locator('nav.spine').locator('a[href="/"]').first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await openMenuByKey(page, 'Enter')
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  // The page can be focused and scrolled.
+  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  await add.focus()
+  await expect(add).toBeFocused()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(200, 400)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page scrolls' }).toBeGreaterThan(0)
+  // The menu opens again.
+  await openMenuByKey(page, 'Enter')
+})
+
 // ─── AC2: tabs ──────────────────────────────────────────────────────────────────────────────────
 
 /** Presses `key` on the focused tab, then checks that `to` alone is chosen and focused, and that its panel shows. */
