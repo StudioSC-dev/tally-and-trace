@@ -730,9 +730,11 @@ select.select-field {
   color: inherit;
 }
 
+/* It crosses other choices as it slides, so a press goes through it to the choice underneath. */
 .seg-pill {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   z-index: -1;
   border-radius: var(--radius);
   background-color: rgb(var(--pill));

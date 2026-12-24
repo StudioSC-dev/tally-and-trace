@@ -1617,6 +1617,43 @@ test.describe('Selection is not an action (STU-679)', () => {
     }
   }
 
+  test('a press on a choice the slide is crossing picks that choice', async ({ page }) => {
+    await openPage(page, '/forecast', 'Cash-flow timeline')
+    const days = (n: number): Locator => page.getByRole('group', { name: 'Days ahead' }).getByRole('button', { name: `${n} days`, exact: true })
+    await days(30).click()
+    await expect(days(30)).toHaveAttribute('aria-pressed', 'true')
+    await settle(page)
+    // Stops the next slide over the middle choice and leaves it there, so the press lands under it every time. It is
+    // made slow first, so that it cannot be over before it is stopped.
+    await page.addStyleTag({ content: '.seg-pill { transition-duration: 20s !important; }' })
+    const middle = await days(60).evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      const hold = (event: TransitionEvent) => {
+        const pill = event.target as Element
+        if (!pill.matches('.seg-pill') || event.propertyName !== 'translate') return
+        document.removeEventListener('transitionrun', hold)
+        const slide = pill.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
+        if (!slide) return
+        slide.pause()
+        for (let t = 0; t <= 20_000; t += 100) {
+          slide.currentTime = t
+          const now = pill.getBoundingClientRect()
+          if (now.left <= at.x && at.x <= now.right) return
+        }
+      }
+      document.addEventListener('transitionrun', hold)
+      return at
+    })
+    await days(90).click()
+    await expect(days(90)).toHaveAttribute('aria-pressed', 'true')
+    const pill = await pillOf(days(90)).boundingBox()
+    expect(pill !== null && pill.x <= middle.x && middle.x <= pill.x + pill.width, 'the pill is over the middle choice').toBe(true)
+    await page.mouse.click(middle.x, middle.y)
+    await expect(days(60)).toHaveAttribute('aria-pressed', 'true')
+    await expect(days(90)).toHaveAttribute('aria-pressed', 'false')
+  })
+
   test('due tabs keep their keyboard behaviour', async ({ page }) => {
     await openPage(page, '/transactions', 'Transactions')
     await expandDue(page)
