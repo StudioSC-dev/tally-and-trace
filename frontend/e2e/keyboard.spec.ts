@@ -443,11 +443,15 @@ test('dialog: the list has every pop-up that uses the shared dialog', () => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const name = `${from}${entry.name}`
       if (entry.isDirectory()) walk(`${dir}/${entry.name}`, `${name}/`)
-      else if (/(?<!\.test)\.tsx$/.test(name) && /<Dialog\s/.test(fs.readFileSync(`${dir}/${entry.name}`, 'utf8'))) using.push(name.replace('components/', ''))
+      else if (/(?<!\.test)\.tsx$/.test(name)) {
+        const uses = fs.readFileSync(`${dir}/${entry.name}`, 'utf8').match(/<Dialog\s/g) ?? []
+        using.push(...uses.map(() => name.replace('components/', '')))
+      }
     }
   }
   walk(fileURLToPath(new URL('../src', import.meta.url)))
-  expect(using.sort()).toEqual(DIALOGS.map((d) => d.source).sort())
+  // The review's edit step, while it loads or has failed, has its own test below.
+  expect(using.sort()).toEqual([...DIALOGS.map((d) => d.source), 'InstallmentReviewDialog.tsx'].sort())
 })
 
 for (const d of DIALOGS) {
@@ -511,21 +515,47 @@ test('installment edit loading and error return to review', async ({ page }) => 
     await expect(back, 'focus goes in').toBeFocused()
   }
 
-  await openEdit()
-  await pressOutside(page)
-  await page.waitForTimeout(300)
-  await expect(edit, 'a press outside leaves it open').toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(review, 'Escape goes back to the review').toBeVisible()
-  await expect(edit).toHaveCount(0)
+  const backInReview = async (how: string): Promise<void> => {
+    await expect(review, `${how} goes back to the review`).toBeVisible()
+    await expect(edit).toHaveCount(0)
+    await expect(d.starts === 'panel' ? review : d.starts(review), `${how} puts focus where the review starts`).toBeFocused()
+  }
+  /** In the state it is in now: Tab stays in, a press outside does nothing, and Escape goes back. */
+  const holdsUntilEscape = async (): Promise<void> => {
+    expect(await goRound(page, edit, 'Tab')).toBe(1)
+    expect(await goRound(page, edit, 'Shift+Tab')).toBe(1)
+    await expect(back).toBeFocused()
+    await pressOutside(page)
+    await page.waitForTimeout(300)
+    await expect(edit, 'a press outside leaves it open').toBeVisible()
+    await page.keyboard.press('Escape')
+    await backInReview('Escape')
+  }
+  const loading = edit.getByTestId('installment-review-edit-loading')
+  const failure = edit.getByTestId('installment-review-edit-error')
 
-  await openEdit()
-  refuse()
-  await expect(edit.getByRole('alert').first(), 'the failure is said').toBeVisible({ timeout: READY_MS })
-  await expect.poll(() => focusIsIn(edit), 'focus is still in it').toBe(true)
-  await back.click()
-  await expect(review).toBeVisible()
-  await expect(d.starts === 'panel' ? review : d.starts(review)).toBeFocused()
+  await test.step('while it loads', async () => {
+    await openEdit()
+    await expect(loading).toBeVisible()
+    await holdsUntilEscape()
+    await openEdit()
+    await expect(loading).toBeVisible()
+    await back.click()
+    await backInReview('Back')
+  })
+
+  await test.step('after the failure', async () => {
+    await openEdit()
+    refuse()
+    await expect(failure, 'the failure is said').toBeVisible({ timeout: READY_MS })
+    await expect.poll(() => focusIsIn(edit), 'focus is still in it').toBe(true)
+    await holdsUntilEscape()
+    await openEdit()
+    await expect(failure).toBeVisible({ timeout: READY_MS })
+    await back.click()
+    await backInReview('Back')
+  })
+
   await page.keyboard.press('Escape')
   await expect(review).toHaveCount(0)
   await expect(d.opener(page), 'focus goes back to the row').toBeFocused()
