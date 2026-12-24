@@ -102,6 +102,11 @@ export const TARGETS: readonly Target[] = [
       return named(page, 'Close transaction modal')
     },
   },
+  {
+    // A checkbox is its label, which is what is tapped.
+    name: 'mark as posted: transaction form',
+    reach: async (page) => (await popUp(page, 'transaction form')).locator('label', { hasText: 'Mark as posted' }),
+  },
   closeCross('transaction actions', 'Close actions modal'),
   closeCross('recurring entry form', 'Close allocation modal'),
   closeCross('account form', 'Close account modal'),

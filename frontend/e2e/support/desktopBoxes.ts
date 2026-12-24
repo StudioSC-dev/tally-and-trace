@@ -23,6 +23,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'delete recurring entry: limited': [[121, 578, 138, 20]],
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
+  // On the list since Add brought its form to every page (STU-990).
+  'mark as posted: transaction form': [[24, 624.8, 115, 20]],
   // The theme switch joined the avatar menu with the one bar (STU-990): a third item, the same size.
   'menu items': [[0, 89, 206, 36], [0, 125, 206, 36], [0, 161, 206, 36]],
   'move the next date': [[212, 193, 148, 16]],
