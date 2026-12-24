@@ -266,6 +266,11 @@ for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
       if (settings) expect(seen, 'the avatar has the same fill on Settings').toEqual(mark(FILL, EDGE))
       else expect([seen.background, seen.edges], `${p.name}: the avatar is not marked`).not.toEqual([FILL, [EDGE]])
       if (settings && phone) expect(await css(avatar.locator('.spine'), 'background-color'), 'over the spine, as in the bar').toBe(t.spine)
+      // Nor does the open menu add one: on Settings the avatar has said it.
+      await openAvatarMenu(page)
+      await expect(page.locator('a[aria-current="page"]:visible, [role="menuitem"][aria-current]'), `${p.name}: nor with the menu open`).toHaveCount(tab ? 1 : 0)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
       await viewportShot(page, `current-${p.name.replace(/ /g, '-')}-${theme}`)
     }
     const fill = whiteOver(t.spine, 0.17)

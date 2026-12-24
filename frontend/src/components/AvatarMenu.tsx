@@ -1,5 +1,5 @@
 import { useSelector } from 'react-redux'
-import { useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useConfirm } from '../hooks/useConfirm'
 import { useTheme } from '../hooks/useTheme'
@@ -17,6 +17,7 @@ export function AvatarMenu({ onBar = false }: { onBar?: boolean }) {
   const askConfirm = useConfirm()
   const queued = useSelector((state: RootState) => state.outbox.entries.length)
   const { next, toggleTheme } = useTheme()
+  const navigate = useNavigate()
   const onSettings = useRouterState({ select: (s) => s.location.pathname === '/settings' })
   // Saves still queued or failed are asked about first (STU-605); they stay on this device,
   // under this user, and come back at the next sign-in as "not confirmed".
@@ -65,7 +66,12 @@ export function AvatarMenu({ onBar = false }: { onBar?: boolean }) {
         </>
       }
     >
-      <MenuLink to="/settings" icon="settings">Settings</MenuLink>
+      {/* A link to the page you are on would say it is the current one, which the avatar already does. */}
+      {onSettings ? (
+        <MenuAction onAction={() => void navigate({ to: '/settings' })} icon="settings">Settings</MenuAction>
+      ) : (
+        <MenuLink to="/settings" icon="settings">Settings</MenuLink>
+      )}
       <MenuAction onAction={toggleTheme} icon={next === 'dark' ? 'theme-dark' : 'theme-light'}>
         {next === 'dark' ? 'Dark theme' : 'Light theme'}
       </MenuAction>
