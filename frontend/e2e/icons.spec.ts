@@ -516,6 +516,21 @@ test.describe('AC5: source has one icon path', () => {
     expect(importers, 'files importing @phosphor-icons/react').toEqual([ICON])
   })
 
+  // STU-989: the component library came without the packages its usual setup brings.
+  test('no library icons or helper packages', async () => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
+    expect(pkg.dependencies['react-aria-components'], 'the library, at one exact version').toBe('1.23.0')
+    const banned = /^(lucide.*|.*heroicons.*|react-icons|@radix-ui\/.*|radix-ui|@base-ui.*|shadcn|class-variance-authority|clsx|tailwind-merge|tailwindcss-animate|tw-animate-css|tailwindcss-react-aria-components|geist|@fontsource(-variable)?\/geist.*)$/
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+    expect(deps.filter((d) => banned.test(d)), 'packages the library is used without').toEqual([])
+    // Each part comes from its own path, so a page loads only what it shows, and only the shared parts import any.
+    const imports = sourceFiles().flatMap((f) => [...read(f).matchAll(/from\s+['"](react-aria[^'"]*|react-stately[^'"]*|@react-aria[^'"]*)['"]/g)].map((m) => ({ file: f, from: m[1] })))
+    expect(imports.length, 'the library is used').toBeGreaterThan(0)
+    expect(imports.filter((i) => !/^react-aria-components\/\w+$/.test(i.from)), 'imports of the whole library').toEqual([])
+    expect(imports.filter((i) => !i.file.startsWith('src/components/')), 'pages that import the library themselves').toEqual([])
+  })
+
   test('source has one icon path: Icon fixes weight, size and colour', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     const icon = read(ICON)
