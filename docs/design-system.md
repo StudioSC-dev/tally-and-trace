@@ -50,7 +50,7 @@ copy, and a test fails when it differs.
 1. **Tokens only.**
    - Components use the semantic names (`paper`, `surface`, `sunken`, `pill`, `line`,
      `line-strong`, `ink`, `body`, `muted`, `accent`, `on-accent`, `spine`, `on-spine`,
-     `on-spine-muted`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
+     `on-spine-muted`, `spine-mark`, `add`, `on-add`, `ok`, `warn`, `info`, `danger`, `scrim`) and the
      shape, motion and type tokens below. No raw hex, no palette steps (`slate-900`).
    - Colour tokens are RGB channels, so a utility can add an opacity (`bg-scrim/60`).
    - Themes swap values under `data-theme` on `<html>`. There are no `dark:` variants.
@@ -101,6 +101,7 @@ copy, and a test fails when it differs.
 | Spine | `#22483A` | `accent`, `spine` (primary button, top band) | |
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
+| Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
 | Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
@@ -122,6 +123,7 @@ copy, and a test fails when it differs.
 | muted, info | `#9BAEA0` |
 | accent | `#93CDA9` (on-accent `#111915`, 9.8:1) |
 | spine | `#1F3B2D` (on-spine `#E8EFE8`, 10.4:1; on-spine-muted `#A9C0B2`, 6.3:1) |
+| spine-mark | `#FFFFFF` |
 | add | `#93CDA9` (on-add `#111915`, 9.8:1) |
 | ok | `#8CC6A0` |
 | warn | `#E4B062` |
@@ -546,7 +548,7 @@ Dashboard (desktop)
 
 | Token | CSS variable | Tailwind |
 |---|---|---|
-| colours | `--paper` … `--danger`, `--pill`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
+| colours | `--paper` … `--danger`, `--pill`, `--accent`, `--on-accent`, `--spine`, `--on-spine`, `--on-spine-muted`, `--spine-mark`, `--add`, `--on-add`, `--scrim` | `bg-paper`, `text-ink`, `bg-accent`, `text-on-accent`, `bg-spine`, `text-on-spine`, `text-on-spine-muted`, `bg-scrim/60` … |
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |

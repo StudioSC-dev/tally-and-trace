@@ -34,6 +34,7 @@ const LIGHT: Record<string, string> = {
   spine: '#22483A',
   'on-spine': '#E8EFE8',
   'on-spine-muted': '#B5CBBE',
+  'spine-mark': '#FFFFFF',
   add: '#A9DDBC',
   'on-add': '#0F231A',
   ok: '#2A6440',
@@ -59,6 +60,7 @@ const DARK: Record<string, string> = {
   spine: '#1F3B2D',
   'on-spine': '#E8EFE8',
   'on-spine-muted': '#A9C0B2',
+  'spine-mark': '#FFFFFF',
   add: '#93CDA9',
   'on-add': '#111915',
   ok: '#8CC6A0',
@@ -186,7 +188,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const hex of [...hexes, ...IPHONE]) expect.soft(doc.toUpperCase(), `${hex} appears`).toContain(hex)
     // Each value sits on its own token's row, not only somewhere in the file.
     const palette = (theme: string): string => doc.slice(doc.indexOf(`\n### ${theme}\n`), doc.indexOf('\n### ', doc.indexOf(`\n### ${theme}\n`) + 5))
-    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['pill', LIGHT.pill, DARK.pill], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['add', LIGHT.add, DARK.add]]) {
+    for (const [token, light, dark] of [['surface', LIGHT.surface, DARK.surface], ['sunken', LIGHT.sunken, DARK.sunken], ['pill', LIGHT.pill, DARK.pill], ['on-spine', LIGHT['on-spine'], DARK['on-spine']], ['spine-mark', LIGHT['spine-mark'], DARK['spine-mark']], ['add', LIGHT.add, DARK.add]]) {
       expect.soft(palette('Light').split('\n').find((l) => l.includes(`\`${token}\``)), `the light row of ${token}`).toContain(light)
       expect.soft(palette('Dark').split('\n').find((l) => new RegExp(`\\b${token}\\b`).test(l)), `the dark row of ${token}`).toContain(dark)
     }
