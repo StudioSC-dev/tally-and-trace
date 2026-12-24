@@ -138,7 +138,8 @@ export function GroupedPicker(props: GroupedPickerProps) {
   })
 
   // Compact, with a value: a click or tap outside the field closes it and changes nothing.
-  // On click, not pointerdown, so the panel closing cannot move what is being tapped.
+  // On click, not pointerdown, so the panel closing cannot move what is being tapped. In the capture phase,
+  // because a React Aria button stops its click from travelling up to the document.
   useEffect(() => {
     if (!fieldIsOpen) return
     const onClick = (event: MouseEvent) => {
@@ -147,8 +148,8 @@ export function GroupedPicker(props: GroupedPickerProps) {
       setFieldOpen(false)
       setQuery('')
     }
-    document.addEventListener('click', onClick)
-    return () => document.removeEventListener('click', onClick)
+    document.addEventListener('click', onClick, { capture: true })
+    return () => document.removeEventListener('click', onClick, { capture: true })
   }, [fieldIsOpen])
 
   useEffect(() => {

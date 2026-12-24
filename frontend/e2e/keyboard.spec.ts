@@ -1,0 +1,76 @@
+// STU-989: the shared controls answer the keyboard and the pointer the way they did before they came from React Aria.
+// The API is faked in the browser with the shared household fixture; there is no backend.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { chooseAccount } from './support/accountSelect'
+import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, mockHousehold } from './support/fixtures/household'
+import { mockApi } from './support/mockApi'
+import type { ApiMock, ApiRoute } from './support/mockApi'
+import { shot } from './support/shot'
+
+/** How long a page may take to first render. */
+const READY_MS = 15_000
+
+test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
+
+/** Opens a page signed in as the household's user, once its heading is up and its data has settled. */
+async function open(page: Page, route: string, heading: string, extra: ApiRoute[] = []): Promise<ApiMock> {
+  const api = await mockHousehold(page, household)
+  await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household), ...extra])
+  await page.goto(route)
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  return api
+}
+
+// ─── AC1: a library button's press still reaches the two outside-press listeners ────────────────
+
+test.describe('outside press on a button closes the picker and the tooltip', () => {
+  const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
+
+  async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
+    const api = await open(page, '/transactions', 'Transactions')
+    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    const form = page.locator('.modal-backdrop form')
+    await expect(form).toBeVisible()
+    await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+    await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+    // The field starts folded to one line, on Uncategorized; choosing a category folds it again.
+    await reopenPicker(form)
+    await categoryField(form).locator('[data-picker-option]').filter({ hasText: 'Dining out' }).first().click()
+    await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+    return { api, form }
+  }
+
+  /** Opens the folded category field again. */
+  async function reopenPicker(form: Locator): Promise<void> {
+    await categoryField(form).locator('[data-picker-change]').click()
+    await expect(categoryField(form)).not.toHaveAttribute('data-picker', 'line')
+  }
+
+  test('outside press on a button closes the picker and the tooltip: the picker, and the form stays', async ({ page }) => {
+    const { form } = await openForm(page)
+    await form.getByTestId('installment-toggle').check()
+    await form.getByRole('textbox', { name: 'Purchase total' }).fill('12000')
+    await form.getByTestId('installment-months-3').click()
+    const change = form.getByTestId('installment-change')
+    await expect(change).toBeVisible()
+    await reopenPicker(form)
+    await change.click()
+    // The press closed the picker, and the button did its own job: the month choices are open again.
+    await expect(categoryField(form)).toHaveAttribute('data-picker', 'line')
+    await expect(form.getByTestId('installment-months-3')).toBeVisible()
+    await shot(page, 'outside-press-picker', { fullPage: false })
+  })
+
+  test('outside press on a button closes the picker and the tooltip: a save is sent once', async ({ page }) => {
+    const { api, form } = await openForm(page)
+    await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
+    await reopenPicker(form)
+    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect.poll(() => api.count('POST', '/transactions/'), { message: 'transactions saved' }).toBe(1)
+    await page.waitForLoadState('networkidle')
+    expect(api.count('POST', '/transactions/'), 'transactions saved once the page settles').toBe(1)
+  })
+})

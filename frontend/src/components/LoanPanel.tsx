@@ -314,9 +314,9 @@ export function LoanActions({
 
   // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
   // on the Save press, before the browser's. Only a field above it that fails its own check still goes first.
-  const checkFromFirst = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const checkFromFirst = (event: React.MouseEvent) => {
     if (fromAccountId !== undefined) return
-    const formEl = event.currentTarget.form
+    const formEl = event.currentTarget.closest('form')
     const from = formEl?.querySelector<HTMLElement>('[data-field="from_account_id"]')
     if (!formEl || !from) return
     const earlierInvalid = Array.from(formEl.elements).some(

@@ -1310,6 +1310,51 @@ test.describe('AC7: source has one button path', () => {
   })
 })
 
+test.describe('STU-989: shared controls come from the library', () => {
+  /** Each shared part that is React Aria's: its file, the part it draws and the library path that part comes from. */
+  const MIGRATED = [
+    { name: 'Button', file: 'src/components/Button.tsx', part: 'Button' },
+  ] as const
+  /** The parts and links that keep their own code. */
+  const OURS = ['src/components/ListSheet.tsx', 'src/components/EmptyState.tsx', 'src/components/Pager.tsx', 'src/components/StatusText.tsx']
+  const read = (file: string): string => fs.readFileSync(path.join(FRONTEND, file), 'utf8')
+
+  test('shared controls use their specified parts: source', async () => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    for (const m of MIGRATED) expect.soft(read(m.file), `${m.name} draws React Aria's ${m.part}`).toMatch(new RegExp(`^import \\{ [^}]*\\b${m.part}\\b[^}]* \\} from 'react-aria-components/${m.part}'$`, 'm'))
+    for (const file of OURS) expect.soft(read(file), `${file} keeps its own code`).not.toContain('react-aria')
+  })
+
+  test('shared controls use their specified parts: Button', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/transactions', 'Transactions')
+    // React Aria marks every element it draws with `data-rac`.
+    const buttons = page.locator('button[data-variant]')
+    expect(await buttons.count(), 'Buttons on Transactions').toBeGreaterThan(3)
+    await expect(page.locator('button[data-variant]:not([data-rac])'), 'Buttons drawn without the library').toHaveCount(0)
+    // A link styled as a button stays a plain link.
+    await openPage(page, '/settings', 'Settings')
+    const links = page.locator('a[data-variant]')
+    expect(await links.count(), 'button links on Settings').toBeGreaterThan(0)
+    await expect(page.locator('a[data-variant][data-rac]'), 'links drawn by the library').toHaveCount(0)
+  })
+
+  test('button keeps its attributes', async ({ page }) => {
+    test.skip(RECORD, 'a recording run only writes the baseline')
+    await openPage(page, '/settings', 'Settings')
+    const remove = page.getByRole('button', { name: 'Delete tag Household', exact: true })
+    await expect(remove).toHaveAttribute('title', 'The Household tag cannot be deleted')
+    await expect(remove).toBeDisabled()
+    // The first savings goal cannot move up: its button says so with aria-disabled and still takes focus.
+    await openPage(page, '/allocations?tab=savings', 'Allocations')
+    const up = page.getByTestId('ranked-goal-up').first()
+    await expect(up).toHaveAttribute('aria-disabled', 'true')
+    await expect(up).toHaveJSProperty('disabled', false)
+    await up.focus()
+    await expect(up).toBeFocused()
+  })
+})
+
 test.describe('AC8: button preserves native interaction semantics', () => {
   /** Counts the document's submit events in `window.__submits` (capture phase, so every form is seen). */
   const countSubmits = (page: Page): Promise<void> =>
@@ -1339,21 +1384,25 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await shot(page, 'native-omitted-type')
   })
 
-  test('button preserves native interaction semantics: type submit submits once', async ({ page }) => {
-    test.skip(RECORD, 'a recording run only writes the baseline')
-    const api = await openCreateAccount(page)
-    await countSubmits(page)
-    const create = dialogOf(page).getByRole('button', { name: 'Create account', exact: true })
-    await expect(create).toHaveAttribute('data-variant', 'primary')
-    await expect(create).toHaveAttribute('type', 'submit')
-    await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
-    await create.click()
-    await expect.poll(() => api.count('POST', '/accounts/'), { message: 'accounts saved' }).toBe(1)
-    await settle(page)
-    expect(await submits(page), 'form submits').toBe(1)
-    expect(api.count('POST', '/accounts/'), 'accounts saved once the page settles').toBe(1)
-    await shot(page, 'native-submit')
-  })
+  for (const by of ['click', 'Enter', 'Enter in a field'] as const) {
+    test(`button preserves native interaction semantics: type submit submits once, by ${by}`, async ({ page }) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      const api = await openCreateAccount(page)
+      await countSubmits(page)
+      const create = dialogOf(page).getByRole('button', { name: 'Create account', exact: true })
+      await expect(create).toHaveAttribute('data-variant', 'primary')
+      await expect(create).toHaveAttribute('type', 'submit')
+      const name = dialogOf(page).getByPlaceholder('Enter account name')
+      await name.fill(newAccountInput.name)
+      if (by === 'click') await create.click()
+      else await (by === 'Enter' ? create : name).press('Enter')
+      await expect.poll(() => api.count('POST', '/accounts/'), { message: 'accounts saved' }).toBe(1)
+      await settle(page)
+      expect(await submits(page), 'form submits').toBe(1)
+      expect(api.count('POST', '/accounts/'), 'accounts saved once the page settles').toBe(1)
+      await shot(page, `native-submit-${by.replaceAll(' ', '-').toLowerCase()}`)
+    })
+  }
 
   test('button preserves native interaction semantics: an enabled Button runs its handler once', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')

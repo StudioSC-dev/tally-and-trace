@@ -31,7 +31,7 @@ const render = (phase: Phase, ack = false) =>
   )
 
 // An attribute on the element with this test id, or null.
-const confirmDisabled = (html: string) => /<button[^>]*data-testid="close-day-confirm"/.exec(html)?.[0].includes('disabled') ?? null
+const confirmDisabled = (html: string) => /<button[^>]*data-testid="close-day-confirm"[^>]*>/.exec(html)?.[0].includes(' disabled=""') ?? null
 
 describe('CloseDayStepView', () => {
   it('checking line uses the right ordinal suffix', () => {
@@ -58,7 +58,7 @@ describe('CloseDayStepView', () => {
   it('applying a confirmed change: the headline stays and Cancel is disabled', () => {
     const html = render({ kind: 'applying', report: report({ entries: [entry] }) })
     expect(html).toContain('The closing day moves from the 10th to the 14th.')
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="close-day-cancel"/)
+    expect(html).toMatch(/<button(?=[^>]* disabled="")[^>]*data-testid="close-day-cancel"/)
   })
 
   it('things to move: the sentences, an enabled confirm and no checkbox', () => {

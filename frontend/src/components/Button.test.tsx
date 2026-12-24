@@ -1,0 +1,26 @@
+// The shared Button, rendered to static markup (the frontend has no DOM test environment): what callers write reaches
+// the element, including the attributes React Aria leaves out (STU-989).
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Button, buttonClass } from './Button'
+
+const attributesOf = (html: string): Record<string, string> =>
+  Object.fromEntries([...(/^<button([^>]*)>/.exec(html)?.[1] ?? '').matchAll(/ ([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]))
+
+describe('Button', () => {
+  it('puts title, aria-busy and aria-disabled on the button', () => {
+    const got = attributesOf(renderToStaticMarkup(<Button variant="quiet" title="Not yet" aria-busy="true" aria-disabled="true">Save</Button>))
+    expect(got).toMatchObject({ title: 'Not yet', 'aria-busy': 'true', 'aria-disabled': 'true' })
+    expect(got).not.toHaveProperty('disabled')
+  })
+
+  it('is type button and carries its variant, class and data attributes', () => {
+    const got = attributesOf(renderToStaticMarkup(<Button variant="danger" className="flex-1" data-testid="remove">Delete</Button>))
+    expect(got).toMatchObject({ type: 'button', 'data-variant': 'danger', class: buttonClass('danger', 'flex-1'), 'data-testid': 'remove' })
+    for (const name of ['title', 'aria-busy', 'aria-disabled', 'disabled']) expect(got).not.toHaveProperty(name)
+  })
+
+  it('is disabled when the caller says so', () => {
+    expect(attributesOf(renderToStaticMarkup(<Button variant="primary" type="submit" disabled>Save</Button>))).toMatchObject({ type: 'submit', disabled: '' })
+  })
+})

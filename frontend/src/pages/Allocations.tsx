@@ -1908,7 +1908,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     setReviewFor({ entryId: entry.id, name: entry.name })
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   data-testid="installment-review"
                 >
                   Review
@@ -1922,7 +1921,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleTurnOffAutoPost(entry)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   data-testid="installment-turn-off"
                 >
                   Turn off
@@ -1942,7 +1940,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleArchive(entry, true)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid="entry-archive"
                 >
@@ -1957,7 +1954,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     void handleArchive(entry, false)
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid="entry-unarchive"
                 >
@@ -1972,7 +1968,6 @@ export function AllocationsPage() {
                     event.stopPropagation()
                     setMarkPaidFor({ entry, action })
                   }}
-                  onKeyDown={(event) => event.stopPropagation()}
                   className="min-h-6 gap-1 px-2.5 py-0.5 text-xs"
                   data-testid={ENTRY_ACTION_TEST_IDS[action]}
                 >
