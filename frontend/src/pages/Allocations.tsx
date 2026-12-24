@@ -389,7 +389,7 @@ const INTRO = {
   savings: 'Long-term goals and rainy-day funds.',
 }
 
-/** The first page of the envelope list, as it was answered. */
+/** The rows of the envelope list that were on screen, as they were answered. */
 interface AllocationPage {
   items: Allocation[]
   total: number
@@ -631,12 +631,18 @@ export function AllocationsPage() {
         .filter((category): category is Category => Boolean(category))
     : []
   const limit = 10
-  // The first page this visit last showed, on screen while the reload below is out.
+  // The rows this visit last showed, on screen while the reload below is out.
   const [keptPage] = useState(() => recall<AllocationPage>(ALLOCATIONS_KEY))
   const [allocationItems, setAllocationItems] = useState<Allocation[]>(() => keptPage?.items ?? [])
   const [totalAllocations, setTotalAllocations] = useState(() => keptPage?.total ?? 0)
   const [hasMoreAllocations, setHasMoreAllocations] = useState(() => keptPage?.hasMore ?? true)
-  const offsetRef = useRef(0)
+  // The rows on screen as they stand now: how many a reload asks for, and where the next page starts. Every change of the
+  // rows goes through `changeRows`, so a reload that is out or has failed leaves both right.
+  const rowsRef = useRef(allocationItems)
+  const changeRows = useCallback((change: (rows: Allocation[]) => Allocation[]) => {
+    rowsRef.current = change(rowsRef.current)
+    setAllocationItems(rowsRef.current)
+  }, [])
   const loadMoreObserver = useRef<IntersectionObserver | null>(null)
   // The first load has settled; later resets keep the rows on screen until they land.
   const [hasLoaded, setHasLoaded] = useState(keptPage !== undefined)
@@ -726,20 +732,18 @@ export function AllocationsPage() {
       // A reset starts a new generation; a load-more joins it, and is dropped if a
       // reset begins before it lands.
       const isCurrent = beginAllocationsRequest(reset)
-      const nextOffset = reset ? 0 : offsetRef.current
-      const rows = keepRows ? Math.min(Math.max(limit, offsetRef.current), 1000) : limit
+      const rows = keepRows ? Math.min(Math.max(limit, rowsRef.current.length), 1000) : limit
       // The ranked goals have their own section; the paged list holds the rest, so its pages and totals add up.
       const params = {
         ranked: false,
         limit: rows,
-        offset: nextOffset,
+        offset: reset ? 0 : rowsRef.current.length,
         afterSave,
       }
 
       const startedIn = currentSessionGeneration()
       try {
         if (reset) {
-          offsetRef.current = 0
           setIsResetting(true)
           setIsFetchingMore(false)
         } else {
@@ -749,14 +753,11 @@ export function AllocationsPage() {
 
         const result = await triggerAllocations(params).unwrap()
         if (!isCurrent()) return
-        offsetRef.current = nextOffset + result.items.length
-        setAllocationItems((prev) => (reset ? result.items : [...prev, ...result.items]))
+        changeRows((shown) => (reset ? result.items : [...shown, ...result.items]))
         setTotalAllocations(result.total)
         setHasMoreAllocations(result.has_more)
-        if (reset) {
-          remember<AllocationPage>(ALLOCATIONS_KEY, { items: result.items, total: result.total, hasMore: result.has_more }, startedIn)
-          setLoadError(false)
-        }
+        remember<AllocationPage>(ALLOCATIONS_KEY, { items: rowsRef.current, total: result.total, hasMore: result.has_more }, startedIn)
+        if (reset) setLoadError(false)
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading allocations:', error)
@@ -767,7 +768,7 @@ export function AllocationsPage() {
           // Refused figures are dropped; any other failure keeps them.
           if (isRefusal(error)) {
             refuse(ALLOCATIONS_KEY)
-            setAllocationItems([])
+            changeRows(() => [])
             setTotalAllocations(0)
           }
         } else {
@@ -784,14 +785,14 @@ export function AllocationsPage() {
         }
       }
     },
-    [triggerAllocations, isAuthenticated, beginAllocationsRequest]
+    [triggerAllocations, isAuthenticated, beginAllocationsRequest, changeRows]
   )
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return
     }
-    loadAllocations(true)
+    loadAllocations(true, true)
   }, [authLoading, isAuthenticated, loadAllocations])
 
   // The loader runs only while Recurring is the open tab; the ref lets a refresh a dialog asks for later see that.
@@ -1469,12 +1470,12 @@ export function AllocationsPage() {
       // A slower, older read never overwrites a newer one.
       if (seq > appliedRefresh.current) {
         appliedRefresh.current = seq
-        setAllocationItems((prev) => prev.map((item) => (item.id === id ? fresh : item)))
+        changeRows((shown) => shown.map((item) => (item.id === id ? fresh : item)))
         setActionAllocation((prev) => (prev && prev.id === id ? fresh : prev))
       }
       return fresh
     },
-    [triggerAllocation]
+    [triggerAllocation, changeRows]
   )
   // How the open snapshot's read went, keyed by the budget and attempt it belongs to: a read from an earlier open or
   // attempt counts as still loading, so Retry never shows the last list copy while its request is pending.
@@ -1519,7 +1520,7 @@ export function AllocationsPage() {
       const nextIsActive = !allocation.is_active
       await updateAllocation({ id: allocation.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAllocation: Allocation = { ...allocation, is_active: nextIsActive }
-      setAllocationItems((prev) => prev.map((item) => (item.id === allocation.id ? updatedAllocation : item)))
+      changeRows((shown) => shown.map((item) => (item.id === allocation.id ? updatedAllocation : item)))
       if (actionAllocation?.id === allocation.id) {
         setActionAllocation(updatedAllocation)
       }
@@ -2024,7 +2025,7 @@ export function AllocationsPage() {
           <Button
             variant="secondary"
             data-testid="allocations-retry"
-            onClick={() => void loadAllocations(true)}
+            onClick={() => void loadAllocations(true, true)}
           >
             Retry
           </Button>

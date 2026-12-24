@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CashflowTimeline, FullBudgetEntry, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
+import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import {
   HOUSEHOLD_NOW,
   household,
@@ -1304,6 +1305,30 @@ test('Allocations sections keep their own positions', async ({ page }) => {
   await settled(page)
   await pressed(tab('Wishlist'))
   await expectTop(page, 120)
+})
+
+test('a longer list of envelopes keeps its rows and position', async ({ page }) => {
+  await shortWindow(page)
+  await mockHousehold(page, household)
+  await addRoutes(page, extraRoutes())
+  const list = await mockEnvelopes(page)
+  await page.goto('/allocations?tab=budgets')
+  await settled(page)
+  await loadEnvelopes(page, 20)
+  await scrollTo(page, 600)
+  await goTab(page, 'Home')
+  list.asked.length = 0
+  list.hold()
+  await navTab(page, 'Plans').click()
+  await showsEnvelopes(page, 20, 'the rows are there before the reload lands')
+  await expectTop(page, 600)
+  await expect.poll(list.reloads).toEqual(['20 from 0'])
+  list.release()
+  await settled(page)
+  await showsEnvelopes(page, 20, 'and after it')
+  await expectTop(page, 600)
+  await loadEnvelopes(page, 30)
+  expect(list.asked.at(-1), 'the next rows are asked for').toBe('10 from 20')
 })
 
 test('Household tabs and sharers keep their own positions', async ({ page }) => {
