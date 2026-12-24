@@ -480,7 +480,9 @@ export async function openCase(page: Page, d: DialogCase): Promise<Locator> {
   await d.opener(page).click()
   const panel = panelOf(page, d)
   await expect(panel).toBeVisible()
-  expect(await panel.evaluate((el) => getComputedStyle(el.closest('.modal-backdrop') ?? el).opacity), 'it shows at once').toBe('1')
+  const opacity = (): Promise<string> => panel.evaluate((el) => getComputedStyle(el.closest('.modal-backdrop') ?? el).opacity)
+  // The entry form's outline has none once the form has taken its place, which may be between finding it and reading it.
+  expect((await opacity()) || (await opacity()), 'it shows at once').toBe('1')
   await page.waitForLoadState('networkidle')
   return panel
 }

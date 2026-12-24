@@ -12,7 +12,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -74,6 +74,8 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
   // A pointer left on a control would show its hover colour; park it off every control.
   await page.mouse.move(0, 400)
+  // The entry form opens and closes with a move, and leaves a picture meanwhile.
+  await endMoves(page)
   await transitionsDone(page)
 }
 

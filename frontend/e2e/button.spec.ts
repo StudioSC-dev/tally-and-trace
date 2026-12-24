@@ -736,16 +736,19 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
         .map((e) => {
           const cs = getComputedStyle(e)
           const isSelection = (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) !== null
-          // In a strip the fill, edge and corners are the pill's, and a switch's are its track's.
+          // In a strip the fill, edge and corners are the pill's, and a switch's are its track's. The current tab's edge is
+          // a border. On a phone its pill is round the icon, not the tab, and isn't the tab's own look.
           const track = e.querySelector('.switch-track')
-          const fill = getComputedStyle(e.querySelector('.seg-pill') ?? track ?? e)
+          const pill = e.querySelector(':scope > .seg-pill')
+          const edge = getComputedStyle(track ?? (pill?.matches('.nav-mark') ? pill : e))
+          const fill = getComputedStyle(pill ?? track ?? e)
           return {
             name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
-            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, (track ? fill : cs).borderTopColor, fill.borderRadius].join(' | ') : '',
+            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, edge.borderTopColor, fill.borderRadius].join(' | ') : '',
             floored: e.matches('.button, .seg, .tap-target, .swatch'),
           }
         }),
@@ -1620,14 +1623,14 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
     const create = dialogOf(page).getByTestId('account-form-submit')
     const boxBefore = await create.boundingBox()
-    // What is announced, each time it is.
+    // What is announced, each time it is. The library adds its empty region first and speaks in one of its logs 100 ms later.
     await page.evaluate(() => {
       const w = window as unknown as { announced: string[] }
       w.announced = []
       new MutationObserver((changes) => {
         for (const change of changes)
           for (const node of change.addedNodes)
-            if (node instanceof Element && node.closest('[data-live-announcer]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
+            if (node instanceof Element && node.parentElement?.closest('[data-live-announcer] [role="log"]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
       }).observe(document.body, { subtree: true, childList: true })
     })
     await create.focus()
