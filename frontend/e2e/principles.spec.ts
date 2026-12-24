@@ -389,12 +389,41 @@ async function send(page: Page, action: SaveAction, button: Locator, first = tru
   if (action.asks && first) await page.getByTestId(action.asks).click()
 }
 
+/** How far the working words run past their button, at the narrowest and the widest screen; nothing when they fit. */
+async function spills(button: Locator): Promise<string[]> {
+  const page = button.page()
+  const was = page.viewportSize()!
+  const found: string[] = []
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: was.height })
+    found.push(
+      ...(await button.evaluate((element, at) => {
+        const box = element.getBoundingClientRect()
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        const over: string[] = []
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent!.trim() || getComputedStyle(node.parentElement!).visibility === 'hidden') continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const text = range.getBoundingClientRect()
+          const past = Math.max(box.left - text.left, text.right - box.right, box.top - text.top, text.bottom - box.bottom)
+          if (past > 0.5) over.push(`"${node.textContent}" is ${Math.round(text.width)}px in a ${Math.round(box.width)}px button at ${at}px`)
+        }
+        return over
+      }, width)),
+    )
+  }
+  await page.setViewportSize(was)
+  return found
+}
+
 async function expectWorking(button: Locator, action: SaveAction): Promise<void> {
   await expect(button).toHaveText(action.words ?? 'Saving…', { useInnerText: true })
   // Its own words are kept unseen for their room, so they are no part of its name.
   await expect(button).toHaveAccessibleName(action.words ?? 'Saving…')
   await expect(button).toHaveAttribute('aria-disabled', 'true')
   await expect(button).not.toHaveAttribute('disabled', /.*/)
+  expect(await spills(button), 'the working words stay inside the button').toEqual([])
 }
 
 const size = async (button: Locator): Promise<{ width: number; height: number }> => {
@@ -444,6 +473,49 @@ test.describe('saving says so (AC4)', () => {
     held.reply()
     await expect(status).toHaveText('')
   })
+})
+
+test.describe('the main account picker when a save fails (AC4, AC5)', () => {
+  // The words the server sent, or the page's own when nothing came back.
+  const FAILURES: { how: Reply; name: string; says: string }[] = [
+    { how: 'refused', name: 'a refusal', says: 'Refused by the test' },
+    { how: 'broke', name: 'a server error', says: 'The server broke' },
+    { how: 'lost', name: 'a lost connection', says: 'Could not save the main account.' },
+  ]
+  for (const failure of FAILURES) {
+    test(`main account after ${failure.name}`, async ({ page }) => {
+      await openPage(page, '/settings', 'Settings')
+      await mockApi(page, [apiRoute('PUT', '/auth/me', household.user)])
+      const held = await holdSaves(page, MAIN_ACCOUNT)
+      const status = page.getByTestId('main-account-saving')
+      const trigger = accountTrigger(page.locator('body'), 'main-account')
+      const message = page.locator('main').getByRole('alert')
+
+      await chooseAccount(page.locator('body'), 'main-account', 'BPI Payroll')
+      await expect(status).toHaveText('Saving…')
+      await expect.poll(() => held.counted.sent).toBe(1)
+      // A second pick while it waits: the picker does not open, and nothing is sent.
+      await expect(trigger).toBeDisabled()
+      await trigger.click({ force: true })
+      await trigger.press('Enter').catch(() => undefined)
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      expect(held.counted.sent, 'a second pick sends nothing').toBe(1)
+
+      held.reply(failure.how)
+      await expect(message).toContainText(failure.says)
+      await expect(status).toHaveText('')
+      await expect(trigger).toBeEnabled()
+
+      // The choice did not stick, so the same one can be picked again.
+      await chooseAccount(page.locator('body'), 'main-account', 'BPI Payroll')
+      await expect.poll(() => held.counted.sent, 'the next pick sends again').toBe(2)
+      await expect(status).toHaveText('Saving…')
+      await expect(message).toHaveCount(0)
+      held.reply()
+      await expect(status).toHaveText('')
+      await expect(trigger).toBeEnabled()
+    })
+  }
 })
 
 test.describe('a second press sends nothing (AC5)', () => {
@@ -516,8 +588,10 @@ test.describe('a failed save recovers (AC7)', () => {
 
 interface Question {
   name: string
-  method: 'PATCH' | 'DELETE'
+  method: 'PATCH' | 'PUT' | 'DELETE'
   path: RegExp
+  /** What its confirm button says while it runs; "Saving…" when not given. */
+  words?: string
   /** Where the person is asked from; returns what asks. */
   open: (page: Page) => Promise<() => Promise<unknown>>
 }
@@ -544,6 +618,18 @@ const received = async (page: Page): Promise<void> => {
 
 const QUESTIONS: readonly Question[] = [
   {
+    name: 'mark as not purchased',
+    method: 'PUT',
+    path: /\/wishlist\/801$/,
+    open: async (page) => {
+      const items = [{ id: 801, user_id: household.user.id, name: 'Work laptop', estimated_cost: 90000, currency: 'PHP', priority: 'medium', is_purchased: true, payment_plan: 'one_time', created_at: '2026-01-01T00:00:00Z' }]
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
+      await mockApi(page, [apiRoute('GET', '/wishlist/', items), apiRoute('PUT', '/wishlist/801', items[0])])
+      await page.reload()
+      return () => page.getByRole('button', { name: 'Mark as not purchased', exact: true }).click()
+    },
+  },
+  {
     name: 'change a role',
     method: 'PATCH',
     path: /\/accounts\/\d+\/shares\/\d+$/,
@@ -555,6 +641,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'remove a share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/accounts\/\d+\/shares\/\d+$/,
     open: async (page) => {
@@ -565,6 +652,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'remove a Household share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/tags\/household\/shares\/\d+$/,
     open: async (page) => {
@@ -579,6 +667,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'leave a share',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/shares\/received\/501$/,
     open: async (page) => {
@@ -588,6 +677,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'leave a Household',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/shares\/received\/household\/502$/,
     open: async (page) => {
@@ -597,6 +687,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     name: 'delete a tag',
+    words: 'Working…',
     method: 'DELETE',
     path: /\/tags\/42$/,
     open: async (page) => {
@@ -615,8 +706,13 @@ test.describe('questions say they are working (AC6)', () => {
       await ask()
       const box = page.getByTestId('confirm-dialog')
       const confirm = box.getByTestId('confirm-dialog-confirm')
+      const before = await size(confirm)
       await confirm.click()
-      await expect(confirm).toHaveText('Saving…', { useInnerText: true })
+      // What saves says "Saving…", what removes says "Working…"; either way the button keeps its width.
+      await expect(confirm).toHaveText(question.words ?? 'Saving…', { useInnerText: true })
+      await expect(confirm).toHaveAccessibleName(question.words ?? 'Saving…')
+      expect(await size(confirm), 'the same width and height').toEqual(before)
+      expect(await spills(confirm), 'the working words stay inside the button').toEqual([])
       await expect(confirm).toHaveAttribute('aria-disabled', 'true')
       await expect(box.getByTestId('confirm-dialog-cancel')).toBeDisabled()
       await confirm.click({ force: true })

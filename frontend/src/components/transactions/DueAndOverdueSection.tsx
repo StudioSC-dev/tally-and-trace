@@ -855,6 +855,7 @@ export function DueAndOverdueSection({
       title: 'Turn on auto-post',
       message: batchConfirmMessage(items.length),
       confirmLabel: 'Turn on auto-post',
+      pendingLabel: 'Saving…',
       tone: 'default',
       action: async () => {
         setBatching(true)

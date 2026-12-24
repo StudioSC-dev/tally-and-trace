@@ -289,6 +289,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
           : `"${item.name}" goes back on your wishlist.`,
         link: item.installment_entry_id ? RECURRING_LINK : undefined,
         confirmLabel: 'Mark as not purchased',
+        pendingLabel: 'Saving…',
         tone: 'default',
         action: async () => {
           const saved = await updateItem({ id: item.id, data: { is_purchased: false } }).unwrap()

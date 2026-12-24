@@ -120,6 +120,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               ref={confirmRef}
               onClick={() => flow.accept()}
               pending={view.pending}
+              pendingLabel={view.request.pendingLabel ?? 'Working…'}
               data-testid="confirm-dialog-confirm"
             >
               {view.request.confirmLabel}

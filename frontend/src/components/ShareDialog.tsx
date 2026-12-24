@@ -115,6 +115,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
       title: 'Change role?',
       message: `Change ${name} from ${ROLE_LABELS[share.role].toLowerCase()} to ${ROLE_LABELS[next].toLowerCase()}?`,
       confirmLabel: 'Change role',
+      pendingLabel: 'Saving…',
       tone: 'default',
       errorFallback: 'Could not change the role. Try again.',
       action: () => {
