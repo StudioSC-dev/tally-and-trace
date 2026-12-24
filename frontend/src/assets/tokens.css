@@ -44,6 +44,7 @@
   --shadow-*: initial;
   --shadow-panel: var(--shadow-panel);
   --shadow-overlay: var(--shadow-overlay);
+  --shadow-glow: var(--shadow-glow);
   --spacing: var(--spacing);
 }
 
@@ -86,6 +87,7 @@
   --chart-5: 154 123 18; /* #9A7B12 */
   --shadow-panel: 0 1px 2px rgb(12 19 15 / .14);
   --shadow-overlay: 0 12px 40px rgb(12 19 15 / .28);
+  --shadow-glow: 0 0 18px -4px rgb(var(--add));
   color-scheme: light;
   --cash-tile: var(--sunken);
   --radius: 12px;
@@ -133,6 +135,7 @@
   --chart-5: 217 184 74; /* #D9B84A */
   --shadow-panel: 0 1px 2px rgb(0 0 0 / .4);
   --shadow-overlay: 0 12px 40px rgb(0 0 0 / .6);
+  --shadow-glow: 0 0 18px -4px rgb(var(--add));
   color-scheme: dark;
 }
 
@@ -177,6 +180,7 @@
     --chart-5: 217 184 74; /* #D9B84A */
     --shadow-panel: 0 1px 2px rgb(0 0 0 / .4);
     --shadow-overlay: 0 12px 40px rgb(0 0 0 / .6);
+    --shadow-glow: 0 0 18px -4px rgb(var(--add));
     color-scheme: dark;
   }
 }

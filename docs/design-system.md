@@ -245,6 +245,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 |---|---|---|---|
 | `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
 | `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+| `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
 dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
@@ -577,6 +578,6 @@ Home (desktop)
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
-| elevation | `--shadow-panel`, `--shadow-overlay` | `shadow-panel`, `shadow-overlay` |
+| elevation | `--shadow-panel`, `--shadow-overlay`, `--shadow-glow` | `shadow-panel`, `shadow-overlay`, `shadow-glow` |
 | motion | `--dur-fast`, `--dur-base`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
 | type | (Tailwind scale) | `text-xs` … `text-3xl` |

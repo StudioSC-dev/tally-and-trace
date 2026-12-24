@@ -208,7 +208,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'rows 56/64').toMatch(/56px \(desktop\) and 64px \(phone\)/)
     expect.soft(doc, 'the one radius').toContain('One radius: `--radius`, 12px, the utility `rounded`.')
     expect.soft(doc, 'the tiles are the exception').toMatch(/bank and cash tiles keep their own 4px/)
-    for (const shadow of ['0 1px 2px rgb(12 19 15 / .14)', '0 1px 2px rgb(0 0 0 / .4)', '0 12px 40px rgb(12 19 15 / .28)', '0 12px 40px rgb(0 0 0 / .6)']) {
+    for (const shadow of ['0 1px 2px rgb(12 19 15 / .14)', '0 1px 2px rgb(0 0 0 / .4)', '0 12px 40px rgb(12 19 15 / .28)', '0 12px 40px rgb(0 0 0 / .6)', '0 0 18px -4px']) {
       expect.soft(doc, `shadow ${shadow}`).toContain(shadow)
     }
     expect.soft(doc, 'icon size').toMatch(/Phosphor.*Regular weight, 20px/)
@@ -419,6 +419,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
       spacing: '.25rem',
       'shadow-panel': '0 1px 2px #0c130f24',
       'shadow-overlay': '0 12px 40px #0c130f47',
+      'shadow-glow': '0 0 18px -4px rgb(var(--add))',
       'dur-fast': '.1s',
       'dur-base': '.16s',
       ease: 'cubic-bezier(.3,0,.2,1)',
@@ -446,9 +447,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const color of ['accent', 'on-accent', 'spine', 'on-spine', 'on-spine-muted', 'add', 'on-add', 'scrim']) {
       expect.soft(theme[`color-${color}`], `colour ${color}`).toBe(`rgb(var(--${color}))`)
     }
-    expect.soft(Object.keys(theme).filter((name) => /^(radius|shadow)/.test(name)).sort(), 'one radius, and two shadows').toEqual(['radius', 'radius-full', 'shadow-overlay', 'shadow-panel'])
+    expect.soft(Object.keys(theme).filter((name) => /^(radius|shadow)/.test(name)).sort(), 'one radius, and three shadows').toEqual(['radius', 'radius-full', 'shadow-glow', 'shadow-overlay', 'shadow-panel'])
     expect.soft(theme.radius, 'rounded').toBe('var(--radius)')
-    for (const name of ['shadow-panel', 'shadow-overlay']) expect.soft(theme[name], name).toBe(`var(--${name})`)
+    for (const name of ['shadow-panel', 'shadow-overlay', 'shadow-glow']) expect.soft(theme[name], name).toBe(`var(--${name})`)
     expect.soft(theme['transition-duration-fast'], 'duration-fast').toBe('var(--dur-fast)')
     expect.soft(theme['transition-duration-base'], 'duration-base').toBe('var(--dur-base)')
     expect.soft(theme['ease-standard'], 'ease-standard').toBe('var(--ease)')

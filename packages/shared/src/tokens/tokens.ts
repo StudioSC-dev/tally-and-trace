@@ -95,8 +95,9 @@ export const radius = { box: 12, full: 9999, tile: 4 } as const
 /** In px. The steps are what the design uses; a utility's number is a multiple of `unit` (`p-4` is 16). */
 export const spacing = { unit: 4, steps: [4, 8, 12, 16, 24, 32, 48] } as const
 
-/** `panel` lifts a panel off the page. `overlay` is for dialogs, menus and popups. */
+/** `panel` lifts a panel off the page. `overlay` is for dialogs, menus and popups. `glow` is Add's alone. */
 export const shadows = {
   panel: { light: '0 1px 2px rgb(12 19 15 / .14)', dark: '0 1px 2px rgb(0 0 0 / .4)' },
   overlay: { light: '0 12px 40px rgb(12 19 15 / .28)', dark: '0 12px 40px rgb(0 0 0 / .6)' },
+  glow: { light: '0 0 18px -4px rgb(var(--add))', dark: '0 0 18px -4px rgb(var(--add))' },
 } as const satisfies Record<string, Themed>
