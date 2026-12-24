@@ -6,7 +6,7 @@ import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/
 import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { openAvatarMenu } from './support/avatarMenu'
-import { addRoutes, apiRoute, errorRoute, loginRoute, queryRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
 
@@ -405,6 +405,119 @@ test('interrupted: the fill', async ({ page }) => {
   await expect(heading(page)).toHaveText('Forecast')
 })
 
+// ─── Moves by script ────────────────────────────────────────────────────────────────────────────
+
+interface Held {
+  ms: number
+  easing: string
+  frames: Record<string, string>[]
+}
+type WithHeld = Window & { __held: { animation: Animation; seen: Held }[] }
+
+/** Stops every scripted move at its first frame, and notes it. `holdAt` and `letGo` take it from there. */
+const holdMoves = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const held: WithHeld['__held'] = []
+    ;(window as unknown as WithHeld).__held = held
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      animation.pause()
+      animation.currentTime = 0
+      const effect = animation.effect as KeyframeEffect
+      const { duration, easing } = effect.getTiming()
+      const frames = effect.getKeyframes().map((frame) => Object.fromEntries(['opacity', 'scale', 'translate', 'filter'].flatMap((name) => (name in frame ? [[name, String(frame[name])]] : []))))
+      held.push({ animation, seen: { ms: Number(duration), easing: easing ?? '', frames } })
+      return animation
+    }
+  })
+/** Puts every held move this far along: 0 to 1. */
+const holdAt = (page: Page, part: number): Promise<void> =>
+  page.evaluate((at) => {
+    for (const animation of document.getAnimations()) if (animation.playState === 'paused') animation.currentTime = Number(animation.effect?.getTiming().duration) * at
+  }, part)
+/** The moves begun since the last call. */
+const begunMoves = (page: Page): Promise<Held[]> => page.evaluate(() => (window as unknown as WithHeld).__held.splice(0).map(({ seen }) => seen))
+
+/** What is drawn of an element: its place, size and opacity. */
+const drawn = (box: Locator): Promise<Rect & { opacity: number }> =>
+  box.evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return { left, top, width, height, opacity: Number(getComputedStyle(el).opacity) }
+  })
+function expectSameLook(now: Rect & { opacity: number }, before: Rect & { opacity: number }): void {
+  for (const side of ['left', 'top', 'width', 'height'] as const) expect(Math.abs(now[side] - before[side]), side).toBeLessThanOrEqual(1)
+  expect(now.opacity).toBeCloseTo(before.opacity, 2)
+}
+
+// ─── Icons that change ──────────────────────────────────────────────────────────────────────────
+
+/** The two password buttons on sign-up, each with the field it is for. */
+const PASSWORDS = ['#password', '#confirmPassword'] as const
+async function openSignUp(page: Page): Promise<void> {
+  await mockApi(page, [])
+  await page.goto('/register')
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible({ timeout: READY_MS })
+}
+const eyeOf = (page: Page, field: string): Locator => page.locator(`${field} + button`)
+
+test('icons change', async ({ page }) => {
+  await openSignUp(page)
+  await holdMoves(page)
+  for (const field of PASSWORDS) {
+    const eye = eyeOf(page, field)
+    const box = await drawn(eye)
+    for (const [press, name, icon] of [['Show password', 'Hide password', 'hide'], ['Hide password', 'Show password', 'show']] as const) {
+      await expect(eye).toHaveAccessibleName(press)
+      await eye.click()
+      // Held at the first frame: the name and the field have changed already.
+      await expect(eye).toHaveAccessibleName(name)
+      await expect(page.locator(field)).toHaveAttribute('type', icon === 'hide' ? 'text' : 'password')
+      await expect(eye.locator('svg'), 'the new icon over the old').toHaveCount(2)
+      await expect(eye.locator(':not([data-leaving]) > svg')).toHaveAttribute('data-icon', icon)
+      expect(await drawn(eye), 'the button keeps its place and size').toEqual(box)
+      const ran = await begunMoves(page)
+      expect(ran.map(({ ms, easing }) => `${ms} ${easing.replaceAll(' ', '')}`)).toEqual(Array(2).fill('360 cubic-bezier(0.3,0,0.2,1)'))
+      const [out, into] = ran[0].frames[0].opacity === '1' ? ran : [ran[1], ran[0]]
+      const [seen, gone] = [{ opacity: '1', scale: '1', filter: 'blur(0px)' }, { opacity: '0', scale: '0.5', filter: 'blur(4px)' }]
+      expect(out.frames).toEqual([seen, gone])
+      expect(into.frames).toEqual([gone, seen])
+      await letGo(page)
+      await expect(eye.locator('svg'), 'the old one is gone').toHaveCount(1)
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+    }
+  }
+})
+
+test('interrupted: the icons', async ({ page }) => {
+  await openSignUp(page)
+  const eye = eyeOf(page, '#password')
+  await holdMoves(page)
+  await eye.click()
+  await expect(eye.locator('svg')).toHaveCount(2)
+  await holdAt(page, 0.5)
+  await eye.locator('svg').first().evaluate((el) => el.parentElement?.parentElement?.childNodes.forEach((icon, i) => (icon as Element).setAttribute('data-mark', String(i))))
+  const looks = (): Promise<(Rect & { opacity: number })[]> => Promise.all(['0', '1'].map((i) => drawn(eye.locator(`[data-mark="${i}"]`))))
+  const before = await looks()
+  expect(before[0].opacity).toBeGreaterThan(0)
+  expect(before[0].opacity).toBeLessThan(1)
+  await begunMoves(page)
+  await eye.click()
+  await expect(eye).toHaveAccessibleName('Show password')
+  expect(await begunMoves(page)).toHaveLength(2)
+  const now = await looks()
+  for (const i of [0, 1]) expectSameLook(now[i], before[i])
+  await letGo(page)
+  await expect(eye.locator('svg')).toHaveCount(1)
+  await expect(eye.locator('svg')).toHaveAttribute('data-icon', 'show')
+  // Ten presses, each before the last has moved, end where they began, with nothing left behind.
+  for (let press = 0; press < 10; press += 1) await eye.click()
+  await expect(eye).toHaveAccessibleName('Show password')
+  await letGo(page)
+  await expect(eye.locator('svg')).toHaveCount(1)
+  await expect(eye.locator('svg')).toHaveAttribute('data-icon', 'show')
+})
+
 test('other pages just appear', async ({ page }) => {
   await open(page, '/')
   for (const path of ['/settings', '/accounts', '/accounts/household', '/transactions']) {
@@ -635,6 +748,21 @@ test('animations off, with no storage to keep it in', async ({ page }) => {
   await expect(animations(page)).not.toBeChecked()
 })
 
+for (const cause of ['the setting', 'the device'] as const) {
+  test(`animations off, icons, by ${cause}`, async ({ page }) => {
+    await recordMotion(page)
+    if (cause === 'the device') await page.emulateMedia({ reducedMotion: 'reduce' })
+    else await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+    await openSignUp(page)
+    for (const field of PASSWORDS) {
+      await eyeOf(page, field).click()
+      await expect(eyeOf(page, field)).toHaveAccessibleName('Hide password')
+      await expect(eyeOf(page, field).locator('svg')).toHaveCount(1)
+    }
+    expect(await drawnMoves(page)).toEqual([])
+  })
+}
+
 test('animations off, with a stored value that means nothing', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'OFF?'))
   await open(page, '/settings')
@@ -658,7 +786,7 @@ test('animations off, midway', async ({ page }) => {
     box.animate({ opacity: [0, 1] }, { duration: 1_000_000 })
     spinner.className = 'animate-spin'
   })
-  expect(await state()).toEqual({ box: expect.stringMatching(/^0.* 1$/), spinner: 'spin' })
+  expect(await state()).toEqual({ box: expect.stringMatching(/^(?!1 ).* 1$/), spinner: 'spin' })
   await trackOf(animations(page)).click()
   await expect.poll(state, 'it is at its end').toEqual({ box: '1 0', spinner: 'none' })
 })

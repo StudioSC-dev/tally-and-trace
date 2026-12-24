@@ -79,6 +79,10 @@ export function subscribeToMotion(onChange: () => void): () => void {
  */
 export const mayMove = (): boolean => animationsOn() && !deviceAsksForLess() && !document.hidden
 
+/** Moves an element for one of the times above. Ask `mayMove` first. */
+export const move = (element: Element, frames: Keyframe[], { ms, easing }: { ms: number; easing: string }, fill: FillMode = 'none'): Animation =>
+  element.animate(frames, { duration: ms, easing, fill })
+
 /** Puts whatever is moving at its end as soon as things may no longer move. */
 export function watchMotion(): void {
   const settle = (): void => {

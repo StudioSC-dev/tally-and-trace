@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Link } from '@tanstack/react-router'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
+import { IconSwap } from '../IconSwap'
 import { CURRENCIES } from './signupCurrencies'
 
 type ValidationError = {
@@ -234,7 +235,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                   className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  <Icon name={showPassword ? 'hide' : 'show'} />
+                  <IconSwap name={showPassword ? 'hide' : 'show'} />
                 </button>
               </div>
               {formData.password && (
@@ -286,7 +287,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                   className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
-                  <Icon name={showConfirmPassword ? 'hide' : 'show'} />
+                  <IconSwap name={showConfirmPassword ? 'hide' : 'show'} />
                 </button>
               </div>
               {formData.confirmPassword && formData.password !== formData.confirmPassword && (
