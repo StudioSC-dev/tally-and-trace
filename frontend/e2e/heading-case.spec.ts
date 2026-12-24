@@ -1011,6 +1011,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: [
       'Settings',
       'Cash-flow timeline',
+      'Animations',
       'Export your data',
       'Categories',
       'Tags',
@@ -1023,6 +1024,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'MS Mara Santos Settings is the current page',
       // STU-819: the Main account dropdown's trigger shows its leading row.
       'None (all cash accounts)',
+      'Animations',
       'JSON',
       'CSV (ZIP)',
       'Add category',
@@ -1036,6 +1038,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: [
         'MS Settings is the current page',
         'None (all cash accounts)',
+        'Animations',
         'JSON',
         'CSV (ZIP)',
         'Add category',

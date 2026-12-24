@@ -35,3 +35,59 @@ export const MOTION = {
   /** A toast arriving: `rise` and a fade. */
   toast: { ms: 320, easing: STANDARD, rise: 12 },
 } as const
+
+export const ANIMATIONS_STORAGE_KEY = 'studiosc-animations'
+
+/** Fired on window when the setting changes. */
+const ANIMATIONS_EVENT = 'studiosc:animationschange'
+
+/**
+ * The Animations setting, for this device only. Like the theme it lives on `<html>` (`data-animations`), set by the
+ * script in index.html before anything is drawn, and in local storage.
+ */
+export const animationsOn = (): boolean => document.documentElement.getAttribute('data-animations') !== 'off'
+
+export function setAnimations(on: boolean): void {
+  const value = on ? 'on' : 'off'
+  document.documentElement.setAttribute('data-animations', value)
+  try {
+    localStorage.setItem(ANIMATIONS_STORAGE_KEY, value)
+  } catch {
+    // Private mode or storage disabled: it holds until the page closes.
+  }
+  window.dispatchEvent(new Event(ANIMATIONS_EVENT))
+}
+
+const lessMotion = (): MediaQueryList => window.matchMedia('(prefers-reduced-motion: reduce)')
+/** Whether the device asks for less motion, which wins over the setting. */
+export const deviceAsksForLess = (): boolean => lessMotion().matches
+
+/** Told when the setting changes, or what the device asks for. */
+export function subscribeToMotion(onChange: () => void): () => void {
+  const query = lessMotion()
+  window.addEventListener(ANIMATIONS_EVENT, onChange)
+  query.addEventListener('change', onChange)
+  return () => {
+    window.removeEventListener(ANIMATIONS_EVENT, onChange)
+    query.removeEventListener('change', onChange)
+  }
+}
+
+/**
+ * Whether things may move: the one answer, for everything moved from code. The stylesheet asks the same with its
+ * `still` variant. Nothing moves in a tab that is out of sight either, where an animation would not end.
+ */
+export const mayMove = (): boolean => animationsOn() && !deviceAsksForLess() && !document.hidden
+
+/** Puts whatever is moving at its end as soon as things may no longer move. */
+export function watchMotion(): void {
+  const settle = (): void => {
+    if (mayMove()) return
+    for (const animation of document.getAnimations()) {
+      // One with no end is a spinner, which the stylesheet stops.
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish()
+    }
+  }
+  subscribeToMotion(settle)
+  document.addEventListener('visibilitychange', settle)
+}

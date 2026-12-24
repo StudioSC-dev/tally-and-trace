@@ -23,6 +23,7 @@ import { Button } from './components/Button'
 import { watchPages } from './store/pageCode'
 import { movePages } from './store/pageMoves'
 import { keepPlaces, tolerateAddressLimit } from './store/places'
+import { watchMotion } from './utils/motion'
 
 // Create a new router instance
 tolerateAddressLimit()
@@ -35,6 +36,7 @@ keepPlaces(router)
 movePages(router)
 // What an opened page waits for (STU-985).
 watchPages(router)
+watchMotion()
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

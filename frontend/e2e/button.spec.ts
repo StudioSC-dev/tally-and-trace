@@ -57,6 +57,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -214,6 +215,7 @@ async function openPage(page: Page, route: string, heading: string, extra: ApiRo
   await page.goto(route)
   // The dev server compiles a route's chunk on its first visit; under a full parallel run that can pass 5s.
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: 15_000 })
+  if (route === '/settings') await withoutAnimationsCard(page)
   await settle(page)
   return api
 }

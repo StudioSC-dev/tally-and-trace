@@ -44,7 +44,7 @@ export interface RuleCase {
 }
 
 /** Something that moved: what, and for how long. */
-interface Motion {
+export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
@@ -107,11 +107,16 @@ function approved({ what, ms, piece }: Motion): boolean {
   return what === 'move' && (ms === 200 || ms === 260)
 }
 
-/** What has moved since the last call that is not on the list. */
-async function unapproved(page: Page, name: string): Promise<string[]> {
+/** What has moved since the last call, of a page that `recordMotion` watches. */
+export async function moved(page: Page): Promise<Motion[]> {
   // A moment of real time for what starts with the next paint: the page's own frames may be on a stopped clock.
   await page.waitForTimeout(60)
-  const seen = await page.evaluate(() => (window as unknown as { motion: Motion[] }).motion.splice(0))
+  return page.evaluate(() => (window as unknown as { motion: Motion[] }).motion.splice(0))
+}
+
+/** What has moved since the last call that is not on the list. */
+async function unapproved(page: Page, name: string): Promise<string[]> {
+  const seen = await moved(page)
   return [...new Set(seen.filter((m) => !approved(m)).map((m) => `${name}: ${m.what} runs ${Math.round(m.ms)}ms`))]
 }
 

@@ -1,6 +1,7 @@
 // How pages move: an account opens out of its row and closes back into it (STU-972), any other page is just there
 // (STU-1004), and focus follows to the new page. Plain animations, never the browser's View Transitions.
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
+import { mayMove } from '../utils/motion'
 import { USER_INPUT } from './places'
 
 const GROW_MS = 260
@@ -125,7 +126,7 @@ export function movePages(router: AnyRouter): void {
     if (!root) return
 
     const returned = returnedTo(from, to)
-    if (!document.querySelector(OVERLAY) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!document.querySelector(OVERLAY) && mayMove()) {
       const row = returned === undefined ? undefined : rowOf(returned)
       if (opened) endMove = moveBox(root, opened, true)
       else if (row) endMove = moveBox(root, row.getBoundingClientRect(), false)

@@ -53,6 +53,19 @@
   --ease-standard: var(--ease);
 }
 
+/*
+  Nothing moves: the device asks for less motion, or the Animations setting is off on this device (utils/motion.ts).
+  Use it inside a rule for an element, not for a pseudo-element.
+*/
+@custom-variant still {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-animations='off'], [data-animations='off'] *) {
+    @slot;
+  }
+}
+
 /* ── Kept from Tailwind 3 ─────────────────────────────────────────────────── */
 /*
   What Tailwind 3 did that Tailwind 4 does differently, kept so the upgrade changes nothing a person sees (STU-984).
@@ -938,28 +951,28 @@ select.select-field {
 }
 
 /*
-  Reduced motion: every animation and transition takes 1ms and runs once, and
-  smooth scrolling stops. A spinner does not turn at all (the Spinner component
-  already sets motion-reduce:animate-none; the bare animate-spin rings follow),
-  and the pill of a strip appears under the new choice without sliding.
+  Nothing moves (`still`, above), for reduced motion and the Animations setting alike: every animation and transition
+  takes 1ms and runs once, and smooth scrolling stops. A spinner does not turn at all, and the fill of a strip appears
+  under the new choice without sliding.
 */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
-  }
+* {
+  @variant still {
+    &,
+    &::before,
+    &::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
 
-  .animate-spin,
-  .loading-spinner {
-    animation: none !important;
-  }
+    &:is(.animate-spin, .loading-spinner) {
+      animation: none !important;
+    }
 
-  .seg-pill {
-    transition-property: none;
+    &.seg-pill {
+      transition-property: none;
+    }
   }
 }
 

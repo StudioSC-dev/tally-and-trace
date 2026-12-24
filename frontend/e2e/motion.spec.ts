@@ -3,9 +3,12 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
-import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold } from './support/fixtures/household'
+import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
+import { openAvatarMenu } from './support/avatarMenu'
+import { addRoutes, apiRoute, errorRoute, loginRoute, queryRoute } from './support/mockApi'
+import { moved, recordMotion } from './support/pageRules'
+import { trackOf } from './support/switch'
 
 const READY_MS = 15_000
 const GROW_MS = 260
@@ -443,11 +446,222 @@ test('from a scrolled list it grows from where the row was', async ({ page }) =>
   expect(await scrollY(page), 'the account opens at its top').toBe(0)
 })
 
-// ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
+// ─── The Animations setting ─────────────────────────────────────────────────────────────────────
+
+const LESS_ASKED = 'Your device asks for less motion, so nothing moves.'
+const animations = (page: Page): Locator => page.getByRole('switch', { name: 'Animations', exact: true })
+const daysAhead = (page: Page, days: number): Locator => page.getByRole('group', { name: 'Days ahead' }).getByRole('button', { name: `${days} days`, exact: true })
+
+/** Anything drawn between two states since the last call. A change of 1ms has none. */
+const drawnMoves = async (page: Page): Promise<string[]> => (await moved(page)).filter((m) => m.what === 'move' || m.what === 'animation:spin' || m.ms > 1).map((m) => `${m.what} ${m.ms}ms`)
+
+/** Uses everything that can move: a tab, a strip, and an account and back. */
+async function useEverything(page: Page): Promise<void> {
+  await navTab(page, 'Forecast').click()
+  await expect(heading(page)).toHaveText('Forecast')
+  for (const days of [90, 30]) {
+    await daysAhead(page, days).click()
+    await expect(daysAhead(page, days)).toHaveAttribute('aria-pressed', 'true')
+  }
+  await navTab(page, 'Accounts').click()
+  await expect(heading(page)).toHaveText('Accounts')
+  await openFromRow(page)
+  await settled(page)
+  await back(page).click()
+  await expect(rowLink(page)).toBeFocused()
+  await settled(page)
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await openAvatarMenu(page)
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await expect(heading(page)).toHaveText('Settings')
+  await settled(page)
+}
+
+test('animations off', async ({ page }) => {
+  await recordMotion(page)
+  await page.addInitScript(() => {
+    // What the setting was as the page's body began, before anything could be drawn.
+    new MutationObserver((_, watcher) => {
+      if (!document.body) return
+      Object.assign(window, { __first: document.documentElement.dataset.animations })
+      watcher.disconnect()
+    }).observe(document, { childList: true, subtree: true })
+  })
+  const first = (): Promise<string> => page.evaluate(() => (window as unknown as { __first: string }).__first)
+  await open(page, '/settings')
+  await addRoutes(page, [loginRoute({ access_token: 'another-token', token_type: 'bearer', expires_in: 3600 }), apiRoute('POST', '/auth/logout', {})])
+  await expect(animations(page), 'on by default').toBeChecked()
+  await expect(page.getByTestId('animations-settings')).toContainText('this device only')
+  await expect(page.getByText(LESS_ASKED)).toHaveCount(0)
+  expect(await first()).toBe('on')
+  await moved(page)
+  await useEverything(page)
+  expect(await drawnMoves(page), 'the record sees what moves').toContain('transition:translate 320ms')
+
+  await openSettings(page)
+  await trackOf(animations(page)).click()
+  await expect(animations(page)).not.toBeChecked()
+  await moved(page)
+  await useEverything(page)
+  expect(await drawnMoves(page)).toEqual([])
+
+  // Kept after a reload, and from the page's first frame.
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/Accounts-[^/]*\.js$/, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.reload()
+  expect(await first()).toBe('off')
+  // While the page's own code is on its way.
+  await expect(page.locator('.animate-spin'), 'a spinner stands still').toHaveCSS('animation-name', 'none')
+  release()
+  await settled(page)
+  expect(await drawnMoves(page)).toEqual([])
+
+  // And after signing out and in.
+  await openAvatarMenu(page)
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login/, { timeout: READY_MS })
+  await page.locator('input[type="email"]').fill('mara@example.com')
+  await page.locator('input[type="password"]').fill('made-up-password')
+  await page.locator('button[type="submit"]').click()
+  await expect(heading(page)).toHaveText('Home', { timeout: READY_MS })
+  await useEverything(page)
+  expect(await drawnMoves(page)).toEqual([])
+  await openSettings(page)
+  await expect(animations(page)).not.toBeChecked()
+  await trackOf(animations(page)).click()
+  await expect(animations(page)).toBeChecked()
+  await moved(page)
+  await useEverything(page)
+  expect(await drawnMoves(page), 'on again').toContain('transition:translate 320ms')
+})
+
+test('animations off, with no storage to keep it in', async ({ page }) => {
+  await recordMotion(page)
+  await page.addInitScript(() => {
+    // Only this setting's key is refused, since the faked session is kept in the same place.
+    for (const name of ['getItem', 'setItem'] as const) {
+      const real = Storage.prototype[name] as (...args: string[]) => string | null
+      Storage.prototype[name] = function (this: Storage, ...args: string[]) {
+        if (args[0] === 'studiosc-animations') throw new DOMException('refused', 'SecurityError')
+        return real.apply(this, args)
+      } as never
+    }
+  })
+  await open(page, '/settings')
+  await expect(animations(page)).toBeChecked()
+  await trackOf(animations(page)).click()
+  await expect(animations(page)).not.toBeChecked()
+  await moved(page)
+  await useEverything(page)
+  expect(await drawnMoves(page), 'it holds until the page closes').toEqual([])
+  await openSettings(page)
+  await expect(animations(page)).not.toBeChecked()
+})
+
+test('animations off, with a stored value that means nothing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'OFF?'))
+  await open(page, '/settings')
+  await expect(animations(page)).toBeChecked()
+})
+
+test('animations off, midway', async ({ page }) => {
+  await open(page, '/settings')
+  const state = (): Promise<{ box: string; spinner: string }> =>
+    page.evaluate(() => {
+      const [box, spinner] = [...document.querySelectorAll('[data-midway]')]
+      return { box: `${getComputedStyle(box).opacity} ${box.getAnimations().length}`, spinner: getComputedStyle(spinner).animationName }
+    })
+  // Settings has nothing that moves for longer than the press, so the test brings its own.
+  await page.evaluate(() => {
+    const [box, spinner] = [document.createElement('div'), document.createElement('div')]
+    for (const element of [box, spinner]) {
+      element.dataset.midway = ''
+      document.body.append(element)
+    }
+    box.animate({ opacity: [0, 1] }, { duration: 1_000_000 })
+    spinner.className = 'animate-spin'
+  })
+  expect(await state()).toEqual({ box: expect.stringMatching(/^0.* 1$/), spinner: 'spin' })
+  await trackOf(animations(page)).click()
+  await expect.poll(state, 'it is at its end').toEqual({ box: '1 0', spinner: 'none' })
+})
+
+test('animations off, on the tour', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    Object.assign(window, { __scrolls: seen })
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (how) {
+      if (typeof how === 'object' && how.block === 'center') seen.push(how.behavior ?? 'auto')
+      scroll.call(this, how)
+    }
+  })
+  // Short, so that what the tour points at is below the fold.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 500 })
+  await mockHousehold(page, withOnboarding(DATA))
+  const scrolls = async (): Promise<string[]> => {
+    await page.goto('/')
+    const bubble = page.locator('[data-onboarding-overlay]').getByRole('dialog')
+    for (let step = 1; step < 8; step += 1) {
+      await expect(bubble.getByText(`Step ${step} of 8`, { exact: true })).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      await bubble.getByRole('button', { name: 'Next', exact: true }).click()
+    }
+    await expect(bubble.getByText('Step 8 of 8', { exact: true })).toBeVisible()
+    return page.evaluate(() => [...new Set((window as unknown as { __scrolls: string[] }).__scrolls)])
+  }
+  expect(await scrolls()).toEqual(['smooth'])
+  await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+  expect(await scrolls()).toEqual(['instant'])
+})
 
 test('reduced motion', async ({ page }) => {
+  await recordMotion(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await open(page, '/')
+  await open(page, '/settings')
+  // The switch keeps its own value, and still works.
+  await expect(page.getByText(LESS_ASKED)).toBeVisible()
+  await expect(animations(page)).toBeChecked()
+  await useEverything(page)
+  expect(await drawnMoves(page), 'the switch is on').toEqual([])
+  await openSettings(page)
+  await trackOf(animations(page)).click()
+  await expect(animations(page)).not.toBeChecked()
+  await useEverything(page)
+  expect(await drawnMoves(page), 'the switch is off').toEqual([])
+
+  // The device stops asking: the switch counts, without a reload.
+  await openSettings(page)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(page.getByText(LESS_ASKED)).toHaveCount(0)
+  await expect(animations(page)).not.toBeChecked()
+  await moved(page)
+  await useEverything(page)
+  expect(await drawnMoves(page), 'still off by the switch').toEqual([])
+  await openSettings(page)
+  await trackOf(animations(page)).click()
+  await expect(animations(page)).toBeChecked()
+  await moved(page)
+  await navTab(page, 'Forecast').click()
+  await settled(page)
+  // The slide is stopped as it starts. It goes to its end as soon as the device asks again.
+  await page.evaluate(() => document.addEventListener('transitionrun', (event) => event.propertyName === 'translate' && (event.target as Element).getAnimations().forEach((a) => a.pause()), { once: true, capture: true }))
+  const sliding = (): Promise<number> => page.evaluate(() => document.getAnimations().filter((a) => (a as CSSTransition).transitionProperty === 'translate').length)
+  await daysAhead(page, 90).click()
+  await expect.poll(sliding).toBe(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(sliding).toBe(0)
+  await moved(page)
+  await moves(page)
+
+  await navTab(page, 'Home').click()
+  await expectNoMove(page, '/')
   await navTab(page, 'Activity').click()
   await expectNoMove(page, '/transactions')
   await expect(heading(page)).toHaveText('Activity')
