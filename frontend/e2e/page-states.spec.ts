@@ -98,6 +98,9 @@ test('the checks catch a bad page', async ({ page }) => {
   expect(await check(short, 'empty', false), 'a mouse has no floor').toEqual([])
   expect(await check(madeUp({ ...GOOD, control: '<p>Read <a href="#">more</a>.</p>' })), 'a link in a sentence is exempt').toEqual([])
 
+  const spare = '<p class="lead" hidden>₱500</p><p class="other" hidden>₱20</p>'
+  expect(await check(madeUp({ ...GOOD, lead: spare + GOOD.lead })), 'hidden figures are not ordered or counted').toEqual([])
+
   expect(await check(madeUp(GOOD, ['other', 'lead', 'control', 'wide']))).toEqual(['the leading figure is not first'])
   expect(await check(madeUp({ ...GOOD, lead: '<p class="lead" style="font-size: 18px">₱500</p>' }))).toEqual(['the leading figure is not the largest'])
   expect(await check(madeUp({ ...GOOD, lead: '' }))).toEqual(['the page has 0 leading figures'])

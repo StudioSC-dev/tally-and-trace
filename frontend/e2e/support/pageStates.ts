@@ -65,15 +65,27 @@ export async function problemsOf(page: Page, c: PageCase, state: PageState, { to
 
   if (c.figures) {
     const { leading, others } = c.figures(page)
-    const read = (el: Locator): Promise<{ size: number; top: number }[]> =>
-      el.evaluateAll((els) => els.filter((e) => e.checkVisibility({ checkVisibilityCSS: true })).map((e) => ({ size: parseFloat(getComputedStyle(e).fontSize), top: e.getBoundingClientRect().top })))
-    const [lead, ...extra] = await read(leading)
-    const rest = await read(others)
-    if (!lead || extra.length > 0) problems.push(`the page has ${lead ? extra.length + 1 : 0} leading figures`)
+    // Only the figures a person sees are counted, ordered and sized.
+    const { found, leads, larger } = await page.evaluate(
+      ({ leading, others }) => {
+        const seen = (els: Node[]) => (els as Element[]).filter((e) => e.checkVisibility({ checkVisibilityCSS: true }))
+        const size = (e: Element): number => parseFloat(getComputedStyle(e).fontSize)
+        const [lead, ...extra] = seen(leading)
+        if (!lead || extra.length > 0) return { found: lead ? extra.length + 1 : 0, leads: false, larger: false }
+        const rest = seen(others)
+        const top = lead.getBoundingClientRect().top
+        return {
+          found: 1,
+          leads: rest.every((o) => (lead.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && o.getBoundingClientRect().top >= top),
+          larger: rest.every((o) => size(o) < size(lead)),
+        }
+      },
+      { leading: await leading.elementHandles(), others: await others.elementHandles() },
+    )
+    if (found !== 1) problems.push(`the page has ${found} leading figures`)
     else {
-      const leads = await leading.evaluate((e, all) => all.every((o) => o !== null && (e.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0), await others.elementHandles())
-      if (!leads || rest.some((o) => o.top < lead.top)) problems.push('the leading figure is not first')
-      if (rest.some((o) => o.size >= lead.size)) problems.push('the leading figure is not the largest')
+      if (!leads) problems.push('the leading figure is not first')
+      if (!larger) problems.push('the leading figure is not the largest')
     }
   }
   return problems
