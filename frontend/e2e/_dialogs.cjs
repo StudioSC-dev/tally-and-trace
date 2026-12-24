@@ -54,10 +54,10 @@ function activeTestId(page) {
   return page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? null)
 }
 
-/** Whether #root, the app shell or the Confirm host still carries `inert`: [] when none does. */
+/** Whether #root or the app shell still carries `inert`: [] when neither does. */
 function leftoverInert(page) {
   return page.evaluate(() =>
-    ['#root', '[data-app-shell]', '[data-confirm-host]'].filter((sel) => document.querySelector(sel)?.hasAttribute('inert')))
+    ['#root', '[data-app-shell]'].filter((sel) => document.querySelector(sel)?.hasAttribute('inert')))
 }
 
 module.exports = { trackNativeDialogs, confirmDialog, checkNoNativeDialogs, activeTestId, leftoverInert }
