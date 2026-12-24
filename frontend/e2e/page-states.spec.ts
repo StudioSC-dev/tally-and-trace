@@ -213,6 +213,9 @@ const FINE = {
   extra: '',
   answer: "save.setAttribute('aria-disabled', 'true'); save.textContent = 'Saving…'",
   again: 'if (save.dataset.sent) return; save.dataset.sent = "1"',
+  /** What the action says stays still, and how many requests it says one press sends. */
+  still: '',
+  sends: '1',
 }
 type Made = typeof FINE
 
@@ -220,7 +223,7 @@ const madeUpHtml = (p: Made): string => `<!doctype html><meta name="viewport" co
 <style>button, input { min-height: 44px; min-width: 44px } #back { position: fixed; inset: 0; background: ${p.fill} } #panel { position: absolute; inset: 40px 20px auto; max-height: 300px; overflow: auto; background: white } #save { ${p.press} }</style>
 <button id="open">Open</button><button id="menu" aria-haspopup="true" aria-label="Actions">Actions</button>${p.extra}<button id="save">Save</button><p role="status"></p>
 <div id="back" hidden><div id="panel" role="dialog"><form><input aria-label="Name"><div style="${p.main}"></div><button type="button" id="done">Done</button></form></div></div>
-<div id="items" hidden></div>
+<div id="items" hidden></div><div id="area"><div id="box">Box</div></div>
 <script>
   const by = (id) => document.getElementById(id)
   const save = by('save')
@@ -259,6 +262,8 @@ function madeUpCase(parts: Made): RuleCase {
     name: 'save',
     method: 'POST',
     path: /^\/save$/,
+    sends: Number(parts.sends),
+    still: parts.still ? (page) => page.locator(parts.still) : undefined,
     open: async (page) => {
       await open(page)
       return page.locator('#save')
@@ -286,6 +291,10 @@ test('the rule checks catch a bad page', async ({ page }) => {
   expect(await check({ extra: '<button aria-haspopup="menu">More</button>' }), 'rule 9, an unlisted menu').toEqual(['menu button "More" is not on the list'])
   expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
+  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 200 })`
+  expect(await check({ answer: move }), 'rule 7, an approved move').toEqual([])
+  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 200ms on what stays still'])
+  expect(await check({ sends: '2' }), 'a press that sends fewer than it says').toEqual(['save: sent 1 requests'])
 })
 
 test('the documents hold the rules', () => {
