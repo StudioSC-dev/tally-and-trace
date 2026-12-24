@@ -115,10 +115,19 @@ export function LoadingLine({ children, size = 'sm', className }: LoadingLinePro
 export const SLOW_RELOAD_MS = 20_000
 
 /**
+ * On a touch screen the Reload button is 44px tall on a line of 16px, so it reaches out of the line without moving it:
+ * above and below, or only upwards where controls sit just below.
+ */
+const RELOAD_REACH = {
+  around: 'pointer-coarse:-my-3.5',
+  up: 'pointer-coarse:-mt-7 pointer-coarse:inline-flex pointer-coarse:items-end pointer-coarse:justify-center',
+} as const
+
+/**
  * Inline "Still loading. Reload" for one slow area: shown once `active` has held for
  * SLOW_RELOAD_MS, gone when it ends. Nothing else is blocked meanwhile.
  */
-export function SlowReload({ active, className }: { active: boolean; className?: string }) {
+export function SlowReload({ active, className, reach = 'around' }: { active: boolean; className?: string; reach?: 'around' | 'up' }) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (!active) {
@@ -132,7 +141,7 @@ export function SlowReload({ active, className }: { active: boolean; className?:
   return (
     <span className={join('inline-flex items-center gap-1 text-xs text-muted', className)} data-testid="slow-reload">
       Still loading.
-      <button type="button" onClick={() => window.location.reload()} className="underline focus-ring" data-testid="slow-reload-button">
+      <button type="button" onClick={() => window.location.reload()} className={join('tap-target underline focus-ring', RELOAD_REACH[reach])} data-testid="slow-reload-button">
         Reload
       </button>
     </span>

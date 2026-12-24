@@ -561,6 +561,10 @@ export function TransactionsPage() {
   // in the same render, with no second fetch.
   // A cleared search applies in the render that clears it, so a filter reset sends one fetch.
   const effectiveSearch = searchTerm.trim() === '' ? '' : debouncedSearch.trim()
+  // The search each list last answered, rows or failure. Until it is the one in the box, the list says it is updating,
+  // from the first key (STU-1003), so the pause before the request is covered as well as the request.
+  const [listAnswered, setListAnswered] = useState(() => searchTerm.trim())
+  const [scheduledAnswered, setScheduledAnswered] = useState(() => searchTerm.trim())
   const filterKey = useMemo(
     () => JSON.stringify([startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag ?? null, pageSize, partitionDay]),
     [startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag, pageSize, partitionDay]
@@ -672,6 +676,7 @@ export function TransactionsPage() {
         remember(key, next, startedIn)
         setLoaded({ key: requestKey, page: next })
         setFailedKey(null)
+        setListAnswered(effectiveSearch)
         setMainCurrent(true)
       }
       try {
@@ -701,11 +706,12 @@ export function TransactionsPage() {
           setLoaded(null)
         }
         setFailedKey(requestKey)
+        setListAnswered(effectiveSearch)
       } finally {
         if (isCurrent() && !refetching) setIsMainLoading(false)
       }
     },
-    [beginTransactionsRequest, bounds.main, drainSeqRef, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, triggerTransactions]
+    [beginTransactionsRequest, bounds.main, drainSeqRef, effectiveSearch, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, triggerTransactions]
   )
 
   // After a change the main list is fetched again under the filters and page now on screen; the
@@ -930,6 +936,11 @@ export function TransactionsPage() {
   const listItems = withPendingRows(transactions, pendingRows, page, lastPage)
 
   const listPending = lookupsPending || (shown === undefined && !listError)
+
+  // The month list's outline is its own sign, so the line leaves it to that.
+  const isUpdating = isScheduled
+    ? searchTerm.trim() !== scheduledAnswered
+    : !listPending && (isRefreshing || searchTerm.trim() !== listAnswered)
 
   const viewerName = viewerDisplayName(user)
   const renderTransactionRow = (transaction: Transaction) => {
@@ -1318,6 +1329,16 @@ export function TransactionsPage() {
           period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
           other filters open under it. */}
       <div ref={listCardRef} className="scroll-below-nav card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
+        {/* Always mounted at a fixed height so showing it never moves the list. */}
+        <p className="flex h-4 items-center gap-2 text-xs text-muted" role="status">
+          {isUpdating && (
+            <>
+              <span className="loading-spinner !h-3 !w-3" aria-hidden="true"></span>
+              Updating...
+            </>
+          )}
+          <SlowReload active={!isScheduled && isRefreshing} reach="up" />
+        </p>
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
           <div className="flex items-center justify-between gap-2">
             <SegmentedControl
@@ -1663,21 +1684,12 @@ export function TransactionsPage() {
           localDay={today}
           onOpenTransaction={openActionModal}
           onChanged={() => void refreshListsRef.current()}
+          onSearchAnswered={setScheduledAnswered}
           accountCurrencies={accountCurrencies}
           filtered={hasActiveFilters}
         />
       ) : (
       <>
-      {/* Always mounted at a fixed height so showing it never moves the list. */}
-      <p className="flex h-4 items-center gap-2 text-xs text-muted" role="status">
-        {isRefreshing && (
-          <>
-            <span className="loading-spinner !h-3 !w-3" aria-hidden="true"></span>
-            Updating...
-          </>
-        )}
-        <SlowReload active={isRefreshing} />
-      </p>
       {listPending ? (
         <div className="space-y-6">
           <Outline label="Loading transactions" rows={6} testId="transactions-outline" />

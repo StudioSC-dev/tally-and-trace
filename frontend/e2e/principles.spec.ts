@@ -201,3 +201,138 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
   })
 })
 
+/** Transactions with its rows up, the clock standing still, and every list request after that noted and held. */
+async function onTransactions(page: Page, view: 'to_date' | 'scheduled') {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await signedInHousehold(page)
+  await page.goto(view === 'scheduled' ? '/transactions?view=scheduled' : '/transactions')
+  await expect(heading(page, 'Transactions')).toBeVisible({ timeout: READY_MS })
+  await page.waitForLoadState('networkidle')
+  await page.clock.runFor(1000)
+  const path = view === 'scheduled' ? '/api/v1/transactions/scheduled' : '/api/v1/transactions/'
+  const sent: (string | null)[] = []
+  const waiting: ((ok: boolean) => void)[] = []
+  await page.route((url) => url.pathname === path, async (route) => {
+    sent.push(new URL(route.request().url()).searchParams.get('search'))
+    const ok = await new Promise<boolean>((resolve) => waiting.push(resolve))
+    if (ok) await route.fallback()
+    else await route.fulfill({ status: 500, json: { detail: 'boom' } })
+  })
+  await pause(page)
+  const box = page.getByTestId('transactions-search')
+  const line = page.getByTestId('transactions-list-card').locator(':scope > p[role="status"]')
+  return {
+    box,
+    line,
+    sent,
+    /** Lets the oldest waiting request through, or refuses it. */
+    reply: (ok = true) => waiting.shift()?.(ok),
+  }
+}
+
+/** Where the list starts, under the controls. */
+const listTop = (page: Page): Promise<number> => page.getByTestId('transactions-toolbar').evaluate((toolbar) => toolbar.closest('[data-testid="transactions-list-card"]')!.getBoundingClientRect().bottom)
+
+test.describe('the search answers at the first key (AC3)', () => {
+  for (const view of ['to_date', 'scheduled'] as const) {
+    test(`search answers: ${view}`, async ({ page }) => {
+      const { box, line, sent, reply } = await onTransactions(page, view)
+      await expect(line).toHaveText('')
+      const height = (await line.boundingBox())!.height
+      const top = await listTop(page)
+
+      await box.press('g')
+      await expect(line, 'at the first key, with no time passed').toHaveText('Updating...')
+      expect((await line.boundingBox())!.height).toBe(height)
+      expect(await listTop(page), 'the list does not move').toBe(top)
+      await page.clock.runFor(300)
+      await box.press('r')
+      await page.clock.runFor(300)
+      await box.press('b')
+      // The caret goes where it is put.
+      await box.press('ArrowLeft')
+      await box.press('a')
+      expect(sent, 'no request inside the pause').toEqual([])
+      await page.clock.runFor(460)
+      await expect.poll(() => sent).toEqual(['grab'])
+      await expect(box).toBeFocused()
+      await expect(box).toHaveValue('grab')
+      expect(await box.evaluate((input: HTMLInputElement) => input.selectionStart), 'the caret stays').toBe(3)
+
+      if (view === 'to_date') {
+        // The month list's own loading outline takes over for rows it has not had yet.
+        await expect(page.getByTestId('transactions-outline')).toBeVisible()
+      } else {
+        await expect(page.getByRole('status').filter({ hasText: 'Loading scheduled transactions' })).toBeAttached()
+      }
+      reply()
+      await expect.poll(async () => {
+        await page.clock.runFor(50)
+        return line.textContent()
+      }, { message: 'gone once the rows arrive' }).toBe('')
+      expect(sent, 'one request').toEqual(['grab'])
+
+      // Back to a search whose rows are kept: the line stays from the key until the reply, without blinking.
+      await box.fill('')
+      await expect.poll(() => sent, { message: 'a cleared box asks at once' }).toEqual(['grab', null])
+      reply()
+      await page.clock.runFor(200)
+      await expect(line).toHaveText('')
+      const texts = await line.evaluate((element) => {
+        const seen = window as unknown as { texts: string[] }
+        seen.texts = []
+        new MutationObserver(() => seen.texts.push(element.textContent ?? '')).observe(element, { subtree: true, childList: true, characterData: true })
+        return seen.texts
+      })
+      expect(texts).toEqual([])
+      await box.fill('grab')
+      await expect(line).toHaveText('Updating...')
+      await page.clock.runFor(460)
+      await expect.poll(() => sent).toEqual(['grab', null, 'grab'])
+      await page.clock.runFor(200)
+      await expect(line).toHaveText('Updating...')
+      expect(await page.evaluate(() => (window as unknown as { texts: string[] }).texts.filter((text) => text === '')), 'it never blinks off').toEqual([])
+      // A failed reply ends it too.
+      reply(false)
+      await expect.poll(async () => {
+        await page.clock.runFor(50)
+        return line.textContent()
+      }).toBe('')
+    })
+
+    test(`search undone sends nothing: ${view}`, async ({ page }) => {
+      const { box, line, sent } = await onTransactions(page, view)
+      await box.press('z')
+      await expect(line).toHaveText('Updating...')
+      await page.clock.runFor(200)
+      await box.press('Backspace')
+      await expect(line).toHaveText('')
+      await page.clock.runFor(2000)
+      expect(sent).toEqual([])
+      await expect(box).toBeFocused()
+    })
+  }
+
+  test('search answers with a slow list: reload counts from the request', async ({ page }) => {
+    const { box, line, sent, reply } = await onTransactions(page, 'to_date')
+    // Kept rows for this search, so the next fetch is a refresh of rows on screen.
+    await box.fill('grab')
+    await page.clock.runFor(460)
+    await expect.poll(() => sent).toEqual(['grab'])
+    reply()
+    await page.clock.runFor(200)
+    await box.fill('')
+    await expect.poll(() => sent).toEqual(['grab', null])
+    reply()
+    await page.clock.runFor(200)
+    await box.fill('grab')
+    await page.clock.runFor(450)
+    await expect.poll(() => sent.length).toBe(3)
+    await page.clock.runFor(19_800)
+    await expect(line.getByTestId('slow-reload')).toHaveCount(0)
+    await page.clock.runFor(300)
+    await expect(line.getByTestId('slow-reload')).toBeVisible()
+    await expect(line).toHaveText('Updating...Still loading.Reload')
+  })
+})
+
