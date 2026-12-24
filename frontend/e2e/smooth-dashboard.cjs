@@ -97,8 +97,8 @@ const settledBusy = async (container) => {
 }
 const totalsGroup = (page) => page.locator(tid('actual-totals')).locator('xpath=..')
 const projectionGroup = (page) => page.locator(tid('projection')).locator('xpath=..')
-const netWorthGroup = (page) => page.locator('[data-onboarding="financial-snapshot"] dt', { hasText: /^Net worth$/ })
-  .locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " border-t ")][1]')
+// Home's lead: net worth loads with current liquidity, whose half says so once.
+const leadGroup = (page) => page.locator(`${tid('leading-figure')} [aria-busy]`).first()
 
 const WATCHED = ['net-worth', 'available-cash', 'period-income', 'period-expenses', 'period-net-flow', 'payables-count', 'payable-status']
 
@@ -134,7 +134,7 @@ async function scenarioA(browser) {
       const rows = await page.locator(`${tid('projection')} > div`).count()
       return rows === 4 || `${rows} projection rows`
     })
-    await h.check('a.net-worth-busy', 'B', () => heldBusy(netWorthGroup(page)))
+    await h.check('a.net-worth-busy', 'B', () => heldBusy(leadGroup(page)))
     await h.check('a.projection-busy', 'B', () => heldBusy(projectionGroup(page)))
     await h.check('a.no-empty-payables', 'B', async () =>
       (await h.expectAbsentFor(page, page.getByText('No upcoming payables in the next 30 days.'), 750)) || 'empty payables text shown while held')
@@ -153,7 +153,7 @@ async function scenarioA(browser) {
       const expected = [peso(balance.total), peso(balance.available_cash), String(snap.payables.length)]
       return JSON.stringify(shown) === JSON.stringify(expected) || `shown ${JSON.stringify(shown)} api ${JSON.stringify(expected)}`
     })
-    await h.check('a.net-worth-settled', 'B', () => settledBusy(netWorthGroup(page)))
+    await h.check('a.net-worth-settled', 'B', () => settledBusy(leadGroup(page)))
     await h.check('a.projection-settled', 'B', () => settledBusy(projectionGroup(page)))
     await h.check('a.projection-complete', 'S', async () => ((await page.locator(`${tid('projection')} > div`).count()) === 4) || 'projection did not settle on 4 rows')
     void requests

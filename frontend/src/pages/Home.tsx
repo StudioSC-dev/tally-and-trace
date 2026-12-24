@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { formatCurrency } from '../utils/currency'
-import { amountClass, balanceClass, formatSigned } from '../utils/amount'
+import { amountClass, formatSigned } from '../utils/amount'
 import type { CurrencyCode } from '../utils/currency'
 import { estimateText, estimateTitle } from '../utils/fx'
 import type { EstimateLabels } from '../utils/fx'
@@ -31,8 +31,10 @@ import { SegmentedControl } from '../components/SegmentedControl'
 import { StatusText } from '../components/StatusText'
 import type { StatusTone } from '../components/StatusText'
 import { fullCardChargeKeys, isLimitedEvent, isOtherUpcoming, loggedDays, localToday, statusFromDate, upcomingItemAmount } from '@tally-trace/shared'
-import type { LimitedEvent, Payable, Settlement } from '@tally-trace/shared'
+import type { DashboardSnapshot, LimitedEvent, Payable, Settlement } from '@tally-trace/shared'
 import { Icon } from '../components/Icon'
+import { LeadPanel } from '../components/home/LeadPanel'
+import { useHomeComparison } from '../hooks/useHomeComparison'
 import { readHome } from '../addresses/home'
 
 const MAX_PAYABLES_SHOWN = 6
@@ -171,6 +173,16 @@ export function Dashboard() {
   // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
+  // The balances are whole under every tag, so they stay while another tag's snapshot loads.
+  const balancesRef = useRef<DashboardSnapshot['balances'] | undefined>(undefined)
+  if (snapshot) balancesRef.current = snapshot.balances
+  if (snapshotFailed) balancesRef.current = undefined
+  const balances = snapshot?.balances ?? balancesRef.current
+  const comparison = useHomeComparison(
+    balances?.by_currency,
+    { rows: snapshot?.balances.by_currency, isFetching: snapshotView.retrying, args: tagParam, refetch: snapshotView.retry },
+    !isAuthenticated,
+  )
   // The currency control stays while another tag's snapshot loads.
   const currenciesRef = useRef<CurrencyCode[] | undefined>(undefined)
   if (snapshot) currenciesRef.current = snapshot.currencies
@@ -324,46 +336,45 @@ export function Dashboard() {
 
       <RefreshNotice of={[snapshotView, summaryView, allocationsView]} />
 
-      {/* The leading figure: available cash, then the period's money in, out and net on ruled lines under it. */}
-      <section className="card p-6" aria-labelledby="leading-figure-label" data-testid="leading-figure" data-onboarding="leading-figure">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4" aria-busy={snapshotPhase === 'pending'}>
-          <h2 id="leading-figure-label" className="label leading-5">Available cash</h2>
-          {snapshotPhase === 'pending' ? (
-            <div data-testid="leading-figure-pending">
-              <span role="status" className="sr-only">Loading available cash</span>
-              <Skeleton className="h-10 w-48" />
-            </div>
-          ) : snapshotFailed ? (
-            snapshotFailure('leading-figure-failed')
-          ) : (
-            <p className={`tnum text-3xl font-semibold ${balanceClass(balanceRow?.available_cash ?? 0)}`} data-testid="leading-figure-amount">{format(balanceRow?.available_cash ?? 0)}</p>
-          )}
+      {/* The leading figures: current liquidity and net worth, then the period's money in, out and net. */}
+      <LeadPanel
+        currency={currency}
+        row={balances?.by_currency.find((r) => r.currency === currency)}
+        pending={balances === undefined && snapshotPhase === 'pending'}
+        failure={snapshotFailed ? snapshotFailure('leading-figure-failed') : null}
+        noAccounts={balances?.by_account.length === 0}
+        comparison={comparison}
+        tagged={selectedTag !== undefined}
+      >
+        <div className="md:flex md:items-center md:gap-9">
+          <h3 className="text-sm leading-5 font-medium text-muted md:mr-auto">{periodHeadingLabel}</h3>
+          <div className="mt-2 md:mt-0 md:w-2/3" aria-busy={totalsPending}>
+            {totalsPending && <span role="status" className="sr-only">Loading actual totals</span>}
+            {summaryPhase === 'error' ? (
+              <LoadFailed message="Period totals could not be loaded." onRetry={summaryView.retry} retrying={summaryView.retrying} testId="totals-failed" />
+            ) : (
+              <dl className="md:grid md:grid-cols-3 md:gap-6" data-testid="actual-totals">
+                {[
+                  { id: 'income', label: 'In', value: format(periodIncome), color: 'text-on-spine-ok' },
+                  { id: 'expenses', label: 'Out', value: format(periodExpenses), color: amountClass('out') },
+                  { id: 'net-flow', label: 'Net', value: format(periodNet), color: periodNet >= 0 ? 'text-on-spine-ok' : 'text-on-spine-danger' },
+                ].map(({ id, label, value, color }) => (
+                  <div key={id} className="flex min-h-16 items-center justify-between gap-4 border-spine-mark/15 max-md:not-first:border-t sm:min-h-14 md:min-h-0 md:min-w-0 md:flex-col md:items-stretch md:gap-0.5" data-testid="period-row">
+                    <dt className="text-sm text-muted">{label}</dt>
+                    {totalsPending ? (
+                      <dd data-testid={`period-${id}-pending`}><Skeleton className="h-6 w-24 bg-spine-mark/20!" /></dd>
+                    ) : (
+                      <dd className="min-w-0 flex-1 text-right md:flex-none md:text-left">
+                        <span className={`tnum block text-base font-semibold whitespace-nowrap md:text-lg ${color}`} data-testid={`period-${id}`} data-fit="line">{value}</span>
+                      </dd>
+                    )}
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
         </div>
-        <h3 className="label mt-4 leading-5">{periodHeadingLabel}</h3>
-        <div className="mt-2 border-t border-line" aria-busy={totalsPending}>
-          {totalsPending && <span role="status" className="sr-only">Loading actual totals</span>}
-          {summaryPhase === 'error' ? (
-            <LoadFailed message="Period totals could not be loaded." onRetry={summaryView.retry} retrying={summaryView.retrying} testId="totals-failed" className="py-3" />
-          ) : (
-          <dl className="divide-y divide-line" data-testid="actual-totals">
-            {[
-              { id: 'income', label: 'In', value: format(periodIncome), color: 'text-ok' },
-              { id: 'expenses', label: 'Out', value: format(periodExpenses), color: amountClass('out') },
-              { id: 'net-flow', label: 'Net', value: format(periodNet), color: periodNet >= 0 ? 'text-ok' : 'text-danger' },
-            ].map(({ id, label, value, color }) => (
-              <div key={id} className="flex min-h-16 items-center justify-between gap-4 sm:min-h-14" data-testid="period-row">
-                <dt className="text-sm text-muted">{label}</dt>
-                {totalsPending ? (
-                  <dd data-testid={`period-${id}-pending`}><Skeleton className="h-6 w-24" /></dd>
-                ) : (
-                  <dd className={`tnum text-base font-semibold ${color}`} data-testid={`period-${id}`}>{value}</dd>
-                )}
-              </div>
-            ))}
-          </dl>
-          )}
-        </div>
-      </section>
+      </LeadPanel>
 
       <QuickBalances />
 
@@ -384,26 +395,7 @@ export function Dashboard() {
           </div>
         </div>
         {snapshotFailed ? snapshotFailure('financial-snapshot-failed', 'p-4 sm:p-6') : (
-        <div className="p-4 sm:p-6 grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4">
-            <div className="border-t border-line pt-3" aria-busy={snapshotPhase === 'pending'}>
-              {snapshotPhase === 'pending' && <span role="status" className="sr-only">Loading net worth</span>}
-              <h4 className="text-xs font-semibold text-muted mb-2">Today</h4>
-              <dl>
-                <div className="flex items-center justify-between">
-                  <dt className="text-sm text-muted">Net worth</dt>
-                  {snapshotPhase === 'pending' ? (
-                    <dd data-testid="net-worth-pending"><Skeleton className="h-5 w-24" /></dd>
-                  ) : (
-                    <dd className="text-base font-semibold text-ink" data-testid="net-worth">{format(balanceRow?.total ?? 0)}</dd>
-                  )}
-                </div>
-              </dl>
-              <p className="mt-1 text-xs text-muted">
-                All your accounts, shared and Household accounts, cards and loans included. Not the same as available cash.
-              </p>
-            </div>
-          </div>
+        <div className="p-4 sm:p-6">
           <div className="space-y-4">
             <h3 className="text-xs font-semibold text-muted">
               Projected{projectionEnd ? ` to ${formatDateWithOrdinal(projectionEnd)}` : ''}

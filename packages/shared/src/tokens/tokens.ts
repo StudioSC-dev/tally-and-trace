@@ -37,6 +37,9 @@ export const colours = {
   spine: { light: '#22483A', dark: '#1F3B2D' },
   'on-spine': { light: '#E8EFE8', dark: '#E8EFE8' },
   'on-spine-muted': { light: '#B5CBBE', dark: '#A9C0B2' },
+  // Money in and a figure below zero, on the spine: the dark theme's ok and danger, the same in both themes.
+  'on-spine-ok': { light: '#8CC6A0', dark: '#8CC6A0' },
+  'on-spine-danger': { light: '#F0968C', dark: '#F0968C' },
   // The current page on the spine: laid on it at 17% as a fill and 28% as its edge, the same in both themes.
   'spine-mark': { light: '#FFFFFF', dark: '#FFFFFF' },
 
