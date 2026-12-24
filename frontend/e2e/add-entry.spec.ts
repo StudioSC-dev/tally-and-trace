@@ -9,7 +9,7 @@ import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { openPage } from './support/dialogs'
 import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { acct, household } from './support/fixtures/household'
+import { accountDetailRoutes, acct, household } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -402,9 +402,32 @@ test.describe('one form answers Edit', () => {
 
   /** Every page, a waiting refused expense, and one row that can be changed. */
   async function withDraft(page: Page): Promise<void> {
-    await mockEveryPage(page)
-    await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
+    await mockEveryPage(page, { ...household, transactions: household.transactions.map((t) => (t.id === row.id ? row : t)) })
+    await addRoutes(page, [...accountDetailRoutes(household, row.account_id), apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
     await storeDraft(page, baseline['an expense'].stored)
+  }
+  const editForm = (page: Page): Locator => anyForm(page).filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  /** Opens the row's form from Activity's list. */
+  async function openChange(page: Page): Promise<Locator> {
+    await page.locator(`article[data-transaction-id="${row.id}"]`).first().click()
+    await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
+    await expect(editForm(page)).toHaveCount(1)
+    return editForm(page).getByPlaceholder(DESCRIPTION)
+  }
+  /** Holds what the browser asks for at `address`. Returns what lets it through, once it has been answered. */
+  async function hold(page: Page, address: RegExp): Promise<() => Promise<void>> {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(address, async (route) => {
+      await held
+      await route.fallback()
+    })
+    return async () => {
+      const answered = page.waitForResponse(address)
+      release()
+      await answered
+      await page.waitForLoadState('networkidle')
+    }
   }
 
   test('in place of what is being typed', async ({ page }) => {
@@ -457,6 +480,82 @@ test.describe('one form answers Edit', () => {
     await expect(edited.locator('#transaction-amount')).toHaveValue('77')
     expect(new URL(page.url()).pathname).toBe('/transactions')
   })
+
+  test('slowly, still in place of the change that was open at the press', async ({ page }) => {
+    await withDraft(page)
+    const release = await hold(page, FORM_FILE)
+    await page.goto('/transactions')
+    await openChange(page)
+    await editToast(page).click()
+    await expect(editForm(page)).toHaveCount(1)
+    await release()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+  })
+
+  test('never in place of a change opened since, while its file loads', async ({ page }) => {
+    await withDraft(page)
+    const release = await hold(page, FORM_FILE)
+    await page.goto('/transactions')
+    await editToast(page).click({ timeout: 15_000 })
+    const typed = await openChange(page)
+    await typed.fill('Typed meanwhile')
+    await release()
+    await expect(editForm(page)).toHaveCount(1)
+    await expect(anyForm(page)).toHaveCount(1)
+    await expect(typed).toHaveValue('Typed meanwhile')
+    await expect(typed).toBeFocused()
+    await closeForm(page)
+    await expect(anyForm(page), 'it does not turn up later').toHaveCount(0)
+    await editToast(page).click()
+    await KINDS[0].typed(formOf(page))
+  })
+
+  test('never over a dialog opened since, while its lists load', async ({ page }) => {
+    await withDraft(page)
+    const release = await hold(page, /\/api\/v1\/categories\//)
+    await page.goto('/accounts')
+    await editToast(page).click({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Add account', exact: true }).click()
+    const name = page.getByRole('dialog', { name: 'Create account' }).getByRole('textbox').first()
+    await name.fill('Holiday fund')
+    await release()
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(name).toHaveValue('Holiday fund')
+    await expect(name).toBeFocused()
+    await editToast(page).click()
+    await KINDS[0].typed(formOf(page))
+  })
+
+  for (const last of ['Edit', 'Add'] as const) {
+    test(`of a change and an Add, both waiting, opens the last pressed, ${last}`, async ({ page }) => {
+      await withDraft(page)
+      await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
+        route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
+      )
+      await page.goto(`/transactions?edit=${row.id}`)
+      await editForm(page).locator('#transaction-amount').fill('77', { timeout: 15_000 })
+      await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+      await expect(failedToast(page)).toHaveCount(2)
+      // Both forms wait for the same list.
+      const release = await hold(page, /\/api\/v1\/categories\//)
+      await page.goto('/transactions')
+      const change = failedToast(page).filter({ hasNotText: 'Lunch with Lia' }).getByTestId('save-toast-edit')
+      if (last === 'Edit') await addButton(page).click({ timeout: 15_000 })
+      await change.click({ timeout: 15_000 })
+      if (last === 'Add') await addButton(page).click()
+      await expect(anyForm(page)).toHaveCount(0)
+      await release()
+      await expect(anyForm(page)).toHaveCount(1)
+      if (last === 'Add') {
+        await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+        await closeForm(page)
+        await expect(anyForm(page)).toHaveCount(0)
+        await change.click()
+      }
+      await expect(editForm(page).locator('#transaction-amount')).toHaveValue('77')
+    })
+  }
 
   test('from the unsent row in the list', async ({ page }) => {
     await withDraft(page)
