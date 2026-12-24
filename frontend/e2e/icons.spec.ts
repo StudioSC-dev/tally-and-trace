@@ -35,6 +35,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -135,17 +136,17 @@ interface Surface {
   target: (page: Page) => Locator
 }
 
-const topBar = (page: Page): Locator => page.locator('nav.spine')
+const topBar = (page: Page): Locator => page.locator('nav.safe-area-top')
 const tabBar = (page: Page): Locator => page.locator('nav.fixed.bottom-0')
 /** The top bar's page links on desktop, the tab bar's on a phone: the navigation the project shows. */
-const navIcons = (page: Page): Locator => page.locator('nav.spine a[data-onboarding] svg:visible, nav.fixed.bottom-0 a svg:visible')
+const navIcons = (page: Page): Locator => page.locator('nav.safe-area-top .nav-row a svg:visible, nav.fixed.bottom-0 a svg:visible')
 
 const SURFACES: Surface[] = [
   { key: 'dashboard', page: true, open: (p) => openPage(p, '/', 'Home'), target: (p) => p.getByTestId('payable-status').locator('svg') },
   { key: 'transactions', page: true, open: (p) => openPage(p, '/transactions', 'Activity'), target: (p) => p.getByRole('button', { name: 'View previous month' }).locator('svg') },
   { key: 'allocations', page: true, open: (p) => openPage(p, '/allocations', 'Plans'), target: navIcons },
   { key: 'accounts', page: true, open: (p) => openPage(p, '/accounts', 'Accounts'), target: navIcons },
-  { key: 'settings', page: true, open: (p) => openPage(p, '/settings', 'Settings'), target: (p) => topBar(p).getByRole('button', { name: 'Toggle theme' }).locator('svg') },
+  { key: 'settings', page: true, open: (p) => openPage(p, '/settings', 'Settings'), target: navIcons },
   { key: 'sign-up', page: true, open: openSignUp, target: (p) => p.getByRole('button', { name: 'Show password' }).locator('svg') },
   {
     key: 'sign-up requirements',
@@ -198,11 +199,11 @@ const SURFACES: Surface[] = [
     page: false,
     open: async (p) => {
       await openPage(p, '/', 'Home')
-      await topBar(p).getByRole('button', { name: /MS/ }).click()
+      await avatarButton(p).click()
       await expect(p.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
       await settle(p)
     },
-    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="sign-out"]'),
+    target: (p) => p.getByRole('menu').locator('svg[data-icon="settings"], svg[data-icon="theme-dark"], svg[data-icon="sign-out"]'),
   },
   {
     key: 'transaction filters',
@@ -663,7 +664,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
   test('icon replacement preserves existing behaviour: the user menu opens Settings', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/', 'Home')
-    await topBar(page).getByRole('button', { name: /MS/ }).click()
+    await avatarButton(page).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: 15_000 })
     await viewportShot(page, 'user-menu-settings')
@@ -673,15 +674,18 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
   test('icon replacement preserves existing behaviour: the theme toggle switches the theme', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/', 'Home')
-    const toggle = topBar(page).getByRole('button', { name: 'Toggle theme' })
-    const before = await page.locator('html').getAttribute('data-theme')
-    const iconBefore = await toggle.locator('svg').getAttribute('data-icon')
-    await toggle.click()
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', before ?? '')
+    // The switch is an item of the avatar menu (STU-990): its words and its icon are the theme it turns on.
+    await openAvatarMenu(page)
+    const toDark = page.getByRole('menuitem', { name: 'Dark theme', exact: true })
+    await expect(toDark.locator('svg[data-icon="theme-dark"]')).toBeVisible()
+    await toDark.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await viewportShot(page, 'theme-toggled')
-    const after = await page.locator('html').getAttribute('data-theme')
-    expect([before, after].sort(), 'the toggle swaps light and dark').toEqual(['dark', 'light'])
-    expect(await toggle.locator('svg').getAttribute('data-icon'), 'the icon shows the theme the toggle goes to').not.toBe(iconBefore)
+    await openAvatarMenu(page)
+    const toLight = page.getByRole('menuitem', { name: 'Light theme', exact: true })
+    await expect(toLight.locator('svg[data-icon="theme-light"]')).toBeVisible()
+    await toLight.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
   test('icon replacement preserves existing behaviour: quick balance controls move and remove', async ({ page }) => {

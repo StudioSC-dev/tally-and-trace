@@ -54,6 +54,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { avatarButton } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -1054,7 +1055,8 @@ test.describe('AC2: no hand-rolled fills remain', () => {
               return {
                 control: `${e.tagName.toLowerCase()} "${name}"`,
                 oldFill: bg === green || bg === ink,
-                unstyledFill: e.tagName === 'BUTTON' && bg !== clear && e.getAttribute('data-variant') !== 'primary',
+                // The avatar on Settings carries the bar's current-page mark (STU-990), which is no button fill.
+                unstyledFill: e.tagName === 'BUTTON' && bg !== clear && e.getAttribute('data-variant') !== 'primary' && !e.classList.contains('nav-mark'),
               }
             }),
         { selection: SELECTION, green: OLD_GREEN, ink: INK, clear: TRANSPARENT },
@@ -1472,9 +1474,9 @@ test.describe('STU-989: shared controls come from the library', () => {
   test('shared controls use their specified parts: Menu', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/', 'Home')
-    await page.locator('nav.spine button[aria-haspopup]').click()
+    await avatarButton(page).click()
     await drawnByLibrary(page.getByRole('menu'), 'the user menu', 1)
-    await drawnByLibrary(page.getByRole('menuitem'), 'its items', 2)
+    await drawnByLibrary(page.getByRole('menuitem'), 'its items', 3)
   })
 
   test('shared controls use their specified parts: Tabs', async ({ page }) => {

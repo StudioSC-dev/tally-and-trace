@@ -207,7 +207,7 @@ test.describe('One face: IBM Plex Sans (STU-676)', () => {
     test(`wordmark and label styling stays unchanged (tab bar ${text})`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'phone', 'the tab bar is phone only')
       await open(page, PAGES[0])
-      const label = page.locator('.label:visible', { hasText: new RegExp(`^${text}$`) })
+      const label = page.locator('nav.safe-area-bottom .nav-label', { hasText: new RegExp(`^${text}$`) })
       await expect(label).toHaveText(text)
       await expect.soft(label).toHaveCSS('font-size', '11px')
       // STU-677: no tracked capitals (the tab bar keeps its own 11px size).

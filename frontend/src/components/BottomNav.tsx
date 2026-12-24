@@ -3,14 +3,11 @@ import { Icon } from './Icon'
 import { lastChoices } from '../store/places'
 import { NAV_TABS } from './navTabs'
 
-const tabBase =
-  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 active:bg-sunken'
-
+/** The bar on a phone, below 768px (`md`). From there `Navigation` is the bar. */
 export function BottomNav() {
   return (
-    // Only visible on mobile – hides at sm (640 px) and above
-    <nav className="safe-area-bottom fixed bottom-0 left-0 right-0 z-50 border-t border-line bg-surface sm:hidden">
-      <div className="flex h-16 items-stretch">
+    <nav className="safe-area-bottom spine fixed bottom-0 left-0 right-0 z-50 md:hidden">
+      <div className="tab-row flex h-16 items-stretch">
         {NAV_TABS.map(({ to, label, onboarding, icon }) => (
           <Link
             key={to}
@@ -19,21 +16,18 @@ export function BottomNav() {
             search={() => lastChoices(to)}
             state={{ fromTab: true }}
             data-onboarding={onboarding}
-            className={tabBase}
+            className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1"
             activeOptions={{ exact: to === '/', includeSearch: false }}
-            activeProps={{ className: 'text-ink' }}
-            inactiveProps={{ className: 'text-muted' }}
+            activeProps={{ className: 'font-semibold text-ink' }}
+            inactiveProps={{ className: 'font-medium text-muted active:text-ink' }}
           >
             {({ isActive }) => (
               <>
-                {/* Active state is a rule above the tab plus ink weight — the
-                    blue-on-white fill was the only saturated colour on mobile. */}
-                <span
-                  aria-hidden
-                  className={`absolute inset-x-0 top-0 h-px ${isActive ? 'bg-ink' : 'bg-transparent'}`}
-                />
-                <Icon name={icon} />
-                <span className="label text-[length:min(0.6875rem,11px)]">{label}</span>
+                {/* The fill sits behind the icon: a tab is about 58px wide at 360px, too narrow for one around the name. */}
+                <span className={`tab-mark flex items-center justify-center rounded border ${isActive ? 'nav-mark' : 'border-transparent'}`}>
+                  <Icon name={icon} />
+                </span>
+                <span className="nav-label text-[length:min(0.6875rem,11px)]" data-label={label}>{label}</span>
               </>
             )}
           </Link>

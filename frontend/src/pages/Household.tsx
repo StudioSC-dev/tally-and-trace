@@ -76,7 +76,7 @@ export function HouseholdPage() {
           ) : undefined
         }
       >
-        <Link to="/accounts" className="text-sm text-muted hover:text-ink" data-testid="household-back">
+        <Link to="/accounts" activeOptions={{ exact: true }} className="text-sm text-muted hover:text-ink" data-testid="household-back">
           &larr; Accounts
         </Link>
         {views && views.length > 1 && (

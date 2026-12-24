@@ -467,6 +467,45 @@ body {
 }
 
 /*
+  Below 768px the frame draws the avatar at the end of the page's first 44px line (.avatar-spot), so whatever a page
+  puts there stops short of it: the title block, a back link's line, and a message with no title. Controls that always
+  have their own row under the title (.page-actions-row) take the full width again.
+*/
+.avatar-spot {
+  /* The page's own top padding under .below-nav; the button is 6px wider than its circle, which sits on the gutter. */
+  top: calc(2.5rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem - 6px);
+}
+
+@media (width >= 640px) {
+  .avatar-spot {
+    right: calc(1.5rem - 6px);
+  }
+}
+
+@media (width < 768px) {
+  .page-header,
+  .top-line {
+    padding-right: 3.5rem;
+  }
+
+  .top-line {
+    @apply flex min-h-11 items-center;
+  }
+
+  .top-block {
+    padding-top: 3.25rem;
+  }
+}
+
+@media (width < 640px) {
+  .page-actions-row {
+    flex-basis: calc(100% + 3.5rem);
+    margin-right: -3.5rem;
+  }
+}
+
+/*
   Panels: --surface is lighter than --paper, with a border, the radius and the
   panel shadow. A panel does not move or change on hover: motion answers an
   action.
@@ -1028,7 +1067,7 @@ select.select-field {
 }
 
 /*
-  The top bar is the spine band (docs/design-system.md, "Top bar (the spine)"): a solid
+  The bar is the spine band (docs/design-system.md, "The bar (the spine)"): a solid
   spine background, and inside it the text and rule tokens re-pointed to the on-spine
   values, so the bar's contents keep using text-ink, text-body, text-muted and border-line.
 */
@@ -1041,16 +1080,63 @@ select.select-field {
 }
 
 /*
-  Top offset for <main>, kept in step with .safe-area-top on the nav: the bar is
-  h-16 (4rem) plus whatever inset it padded itself with, and 1rem of air.
+  Where you are: the soft fill and edge of the current tab, and of the avatar on Settings. Only on the spine. It
+  appears at once, so nothing that carries it has a transition.
+*/
+.nav-mark {
+  background-color: rgb(var(--spine-mark) / 0.17);
+  border-color: rgb(var(--spine-mark) / 0.28);
+}
+
+/* The current name is heavier. Each name keeps the room of its heavier self, so no tab moves when the page changes. */
+.nav-label::after {
+  content: attr(data-label);
+  @apply block h-0 overflow-hidden font-semibold;
+  visibility: hidden;
+}
+
+/* The top bar's contents line up with the page under it. */
+.nav-row {
+  @apply mx-auto w-full px-6;
+  max-width: var(--page-max);
+}
+
+/*
+  The phone's row of tabs. The right end is Add's: 48px and its gaps, in px like the 11px names, so a larger text size
+  takes nothing from the tabs.
+*/
+.tab-row {
+  padding-left: 8px;
+  padding-right: 60px;
+}
+
+.tab-mark {
+  width: 56px;
+  max-width: 100%;
+  height: 32px;
+}
+
+/*
+  Top offset for <main>, kept in step with the bar: from 768px the top bar is h-16 (4rem) plus whatever inset it
+  padded itself with, and 1rem of air. A phone has no top bar, so only the inset and the air.
 */
 .below-nav {
-  padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
 }
 
 /* The same offset for an element the page scrolls to, so it stops below the bar and not behind it. */
 .scroll-below-nav {
-  scroll-margin-top: calc(5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-top: calc(1rem + env(safe-area-inset-top, 0px));
+}
+
+@media (width >= 768px) {
+  .below-nav {
+    padding-top: calc(5rem + env(safe-area-inset-top, 0px));
+  }
+
+  .scroll-below-nav {
+    scroll-margin-top: calc(5rem + env(safe-area-inset-top, 0px));
+  }
 }
 
 /*

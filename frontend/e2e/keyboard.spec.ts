@@ -14,6 +14,7 @@ import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import { trackOf } from './support/switch'
+import { avatarButton } from './support/avatarMenu'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -133,7 +134,7 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
 // ─── AC2: the user menu ─────────────────────────────────────────────────────────────────────────
 
 const { user } = household
-const menuButton = (page: Page): Locator => page.locator('nav.spine').getByRole('button', { name: new RegExp(`^${user.first_name[0]}${user.last_name[0]}`) })
+const menuButton = (page: Page): Locator => avatarButton(page).and(page.getByRole('button', { name: new RegExp(`^${user.first_name[0]}${user.last_name[0]}`) }))
 const menuItem = (page: Page, name: string): Locator => page.getByRole('menuitem', { name, exact: true })
 /** Opens the user menu with the keyboard, which starts on its first item. */
 async function openMenuByKey(page: Page, key: 'Enter' | 'Space' | 'ArrowDown'): Promise<void> {
@@ -152,7 +153,10 @@ test('user menu', async ({ page }) => {
   }
   await openMenuByKey(page, 'Enter')
   await page.keyboard.press('ArrowDown')
+  await expect(menuItem(page, 'Dark theme')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(menuItem(page, 'Sign out')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await expect(menuItem(page, 'Settings')).toBeFocused()
   await page.keyboard.press('End')
@@ -183,7 +187,7 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
   await menuButton(page).click()
   const panel = page.getByTestId('menu-panel')
   for (const text of [`${user.first_name} ${user.last_name}`, user.email, `Default ${user.default_currency}`]) await expect(panel.getByText(text, { exact: true })).toBeVisible()
-  await expect(panel.getByRole('menuitem')).toHaveText(['Settings', 'Sign out'])
+  await expect(panel.getByRole('menuitem')).toHaveText(['Settings', 'Dark theme', 'Sign out'])
   await expect(menuItem(page, 'Settings')).toHaveAttribute('href', '/settings')
   await page.evaluate(() => Object.assign(window, { __sameDocument: true }))
   await menuItem(page, 'Settings').click()
@@ -194,7 +198,7 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
   // Sign out asks about the waiting save. Cancel stays signed in.
   const question = page.getByRole('alertdialog', { name: 'Sign out with unsaved changes?' })
   await openMenuByKey(page, 'Enter')
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
   await page.keyboard.press('Enter')
   await expect(question).toContainText('One save is not confirmed yet.')
   await expect(page.getByRole('menu')).toHaveCount(0)
@@ -212,7 +216,7 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
 
 test('user menu closes when the page changes', async ({ page }) => {
   await open(page, '/transactions', 'Activity')
-  await page.locator('nav.spine').locator('a[href="/"]').first().click()
+  await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await openMenuByKey(page, 'Enter')

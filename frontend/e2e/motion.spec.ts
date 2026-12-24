@@ -301,6 +301,44 @@ test('same tab moves nothing', async ({ page }) => {
   await expectNoMove(page)
 })
 
+test('the bar fill does not slide', async ({ page }) => {
+  await open(page, '/')
+  /** Every bar's mark, frame by frame, from before the press until the page has settled. */
+  await page.evaluate(() => {
+    const seen: { page: string; left: number; running: number }[] = []
+    Object.assign(window, { __marks: seen })
+    const look = (): void => {
+      const marks = [...document.querySelectorAll('nav .nav-mark')].filter((el) => el.getClientRects().length > 0)
+      for (const el of marks) {
+        const { left } = el.getBoundingClientRect()
+        const bar = el.closest('nav')
+        const running = document.getAnimations().filter((a) => {
+          const on = a.effect instanceof KeyframeEffect ? a.effect.target : null
+          // A name's colour may fade. The fill, its edge and its place must not.
+          const moves = a instanceof CSSTransition ? !['color', 'fill', 'stroke'].includes(a.transitionProperty) : true
+          return moves && on !== null && bar !== null && bar.contains(on)
+        }).length
+        seen.push({ page: marks.length === 1 ? (el.closest('a')?.getAttribute('href') ?? '') : `${marks.length} marks`, left, running })
+      }
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  for (const name of ['Accounts', 'Forecast', 'Home']) {
+    await navTab(page, name).click()
+    await expect(navTab(page, name)).toHaveAttribute('aria-current', 'page')
+    await settled(page)
+  }
+  const marks = await page.evaluate(() => (window as unknown as { __marks: { page: string; left: number; running: number }[] }).__marks)
+  const order = marks.map((m) => m.page).filter((p, i, all) => p !== all[i - 1])
+  expect(order, 'it goes from tab to tab, one at a time').toEqual(['/', '/accounts', '/forecast', '/'])
+  // One place for each tab: it is never drawn between two.
+  for (const path of ['/', '/accounts', '/forecast']) {
+    expect(new Set(marks.filter((m) => m.page === path).map((m) => Math.round(m.left))).size, `one place for the mark on ${path}`).toBe(1)
+  }
+  expect(marks.filter((m) => m.running > 0), 'nothing on the bar moves or fades but a name').toEqual([])
+})
+
 test('other pages just appear', async ({ page }) => {
   await open(page, '/')
   for (const path of ['/settings', '/accounts', '/accounts/household', '/transactions']) {

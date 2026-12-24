@@ -10,6 +10,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
+import { avatarButton } from './support/avatarMenu'
 
 test.use({ locale: 'en-US' })
 
@@ -142,7 +143,7 @@ const goTransactions = async (page: Page): Promise<void> => {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
 }
 const goSettings = async (page: Page): Promise<void> => {
-  await page.locator('nav.spine').getByRole('button', { name: /MS/ }).click()
+  await avatarButton(page).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: READY_MS })
 }

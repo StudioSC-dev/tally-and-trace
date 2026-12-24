@@ -17,6 +17,7 @@ import {
 import { addRoutes, apiRoute, errorRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { expandDue, openTransactionFilters } from './support/transactions'
+import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -160,11 +161,11 @@ const restingScroll = (page: Page): Promise<number> =>
         look()
       }),
   )
-/** How far the top of `target` is below the fixed top bar: negative when the bar covers it. */
+/** How far the top of `target` is below what stays at the top (the bar, or nothing on a phone): negative when it is covered. */
 const belowTopBar = async (page: Page, target: Locator): Promise<number> => {
-  const [bar, box] = await Promise.all([page.locator('nav.spine').boundingBox(), target.boundingBox()])
-  if (!bar || !box) throw new Error('the top bar or the target has no box')
-  return Math.round(box.y - (bar.y + bar.height))
+  const [bar, box] = await Promise.all([page.locator('nav.safe-area-top').boundingBox(), target.boundingBox()])
+  if (!box) throw new Error('the target has no box')
+  return Math.round(box.y - (bar ? bar.y + bar.height : 0))
 }
 const maxScroll = (page: Page): Promise<number> =>
   page.evaluate(() => Math.round(document.documentElement.scrollHeight - window.innerHeight))
@@ -1121,7 +1122,7 @@ async function leavePlaces(page: Page): Promise<void> {
 }
 
 async function signOut(page: Page): Promise<void> {
-  await page.locator('nav').getByRole('button', { name: /MS/ }).click()
+  await avatarButton(page).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
 

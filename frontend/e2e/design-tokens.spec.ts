@@ -11,6 +11,7 @@ import { expandDue } from './support/transactions'
 import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT_IDS, transactionsFor } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import type { BudgetEntry, CashflowTimelineEvent, PaginatedResponse, Transaction } from '@tally-trace/shared'
+import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -137,10 +138,9 @@ async function openDashboard(page: Page, data: HouseholdData = household): Promi
   await page.waitForLoadState('networkidle')
 }
 
-/** Dark, set the way the theme toggle sets it: a click on the nav's toggle writes `data-theme` on <html>. */
+/** Dark, set the way a reader does: the avatar menu's theme switch writes `data-theme` on <html>. */
 async function toggleDark(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Toggle theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await switchTheme(page, 'dark')
 }
 
 test.describe('Columnar pad design tokens (STU-675)', () => {

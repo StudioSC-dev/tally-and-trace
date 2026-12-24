@@ -45,10 +45,11 @@ const GUTTER: Record<string, number> = { phone: 12, desktop: 24 }
 const SECTION_GAP = 32
 
 /**
- * Where every page's title sits. <main> starts below the 64px spine band with 16px of air (`.below-nav`, 80px), the
- * page pads its top by 24px, and the title's 44px line centres the 32px h1: 80 + 24 + 6 = 110. The same on every page.
+ * Where every page's title sits. On desktop <main> starts below the 64px bar with 16px of air (`.below-nav`, 80px), the
+ * page pads its top by 24px, and the title's 44px line centres the 32px h1: 80 + 24 + 6 = 110. On a phone the bar is at
+ * the bottom (STU-990), so the 64px are the page's: 46. The same on every page.
  */
-const TITLE_TOP = 80 + 24 + (44 - 32) / 2
+const TITLE_TOP: Record<string, number> = { phone: 16 + 24 + (44 - 32) / 2, desktop: 80 + 24 + (44 - 32) / 2 }
 /** From the title's bottom to the next block below it: the rest of the 44px title line, then one section gap. */
 const TITLE_TO_NEXT = (44 - 32) / 2 + SECTION_GAP
 /** The desktop title's left edge: the 1280px page centred in the 1440px viewport, plus the 24px gutter. */
@@ -188,10 +189,11 @@ for (const r of ROUTES) {
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
 
 for (const r of ROUTES) {
-  test(`page containers share one rhythm: ${r.name}`, async ({ page }) => {
+  test(`page containers share one rhythm: ${r.name}`, async ({ page }, testInfo) => {
+    const titleTop = TITLE_TOP[testInfo.project.name]
     await open(page, r)
     const title = await boxOf(page.locator('main h1'))
-    expect(Math.abs(top(title) - TITLE_TOP), `the ${r.name} title's top y (${top(title)}) is ${TITLE_TOP}, as on every page`).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(top(title) - titleTop), `the ${r.name} title's top y (${top(title)}) is ${titleTop}, as on every page`).toBeLessThanOrEqual(0.5)
     const next = await nextBlockTop(page)
     expect(next, `a block follows the ${r.name} title`).not.toBeNull()
     const gap = (next ?? 0) - bottom(title)

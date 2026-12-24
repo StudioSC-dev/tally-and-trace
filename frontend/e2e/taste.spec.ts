@@ -62,7 +62,7 @@ const rows = (page: Page): Locator => page.locator('article[data-transaction-id]
 test('tab labels have room', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
   await open(page, '/', page.getByRole('heading', { level: 1, name: 'Home' }))
-  const labels = page.locator('nav.safe-area-bottom span.label')
+  const labels = page.locator('nav.safe-area-bottom span.nav-label')
   await expect(labels).toHaveCount(TAB_LABELS.length)
   expect((await labels.allInnerTexts()).map((t) => t.trim()), 'the names of the pages, in order').toEqual(TAB_LABELS)
   const boxes = []
@@ -472,7 +472,7 @@ for (const scheme of SCHEMES) {
     await viewportShot(page, `overlay-toast-${scheme}`)
   })
 
-  test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }) => {
+  test(`shadows only where named: a selected tab and a focused control keep their marks, ${scheme}`, async ({ page }, testInfo) => {
     const { accent, edge, sunken } = LOOK[scheme]
     await openLook(page, PAGES[4], scheme)
     const tab = page.locator('main .seg.is-selected').filter({ hasText: 'Recurring' })
@@ -486,10 +486,18 @@ for (const scheme of SCHEMES) {
     await expect(add).toBeFocused()
     await expect(add).toHaveCSS('outline', `2px solid ${accent}`)
     await expect(add).toHaveCSS('outline-offset', '2px')
-    const theme = page.getByRole('button', { name: 'Toggle theme' })
-    for (let i = 0; i < 40 && !(await theme.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
-    await expect(theme).toBeFocused()
-    await expect(theme, 'the ring inside the outline on the top band').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
+    const avatar = page.getByRole('button', { name: /^MS/ })
+    for (let i = 0; i < 40 && !(await avatar.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab')
+    await expect(avatar).toBeFocused()
+if (testInfo.project.name === 'phone') {
+      // The avatar is on the page there, with the page's ring. The bar's own controls are its tabs.
+      await expect(avatar).toHaveCSS('outline', `2px solid ${accent}`)
+      const home = page.locator('nav.safe-area-bottom').getByRole('link', { name: 'Home', exact: true })
+      await home.focus()
+      await expect(home, 'the ring inside the outline on the bar').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
+      return
+    }
+    await expect(avatar, 'the ring inside the outline on the bar').toHaveCSS('box-shadow', 'rgb(232, 239, 232) 0px 0px 0px 2px')
   })
 }
 
@@ -599,14 +607,16 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   // The bar is the phone's; on a wide screen the row is the only one of the two to see.
   if (testInfo.project.name !== 'phone') return
   const bar = page.locator('nav.safe-area-bottom')
-  expect(await fillOf(bar), 'the bar').toBe(surface)
+  expect(await fillOf(bar), 'the bar').toBe('rgb(31, 59, 45)')
   const item = bar.getByRole('link', { name: 'Accounts' })
   expect(await fillOf(item), 'a resting item shows the bar').toBe('rgba(0, 0, 0, 0)')
   const box = await boxOf(item)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  await expect.poll(() => fillOf(item), { message: 'a pressed item is sunken' }).toBe(sunken)
-  await viewportShot(page, 'sunken-pressed')
+  // The bar has no sunken state (STU-990): only the current page is filled, so a press changes nothing.
+  await page.waitForTimeout(200)
+  expect(await fillOf(item), 'nor does a pressed one take a fill').toBe('rgba(0, 0, 0, 0)')
+  await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()
 })
