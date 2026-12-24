@@ -164,7 +164,8 @@ export function Dashboard() {
   const periodSummary = summaryView.data
   const allocationsData = allocationsView.data
 
-  const snapshotPhase = snapshotView.phase
+  // A failed first read stays failed through its retry, until that answers.
+  const snapshotPhase = snapshotView.data === undefined && (snapshotView.failed || snapshotView.refused) ? 'error' : snapshotView.phase
   const summaryPhase = summaryView.phase
   const allocationsPhase = allocationsView.phase
   // Every total is read in the snapshot's currency; until it lands the profile default may be the wrong one.
@@ -175,7 +176,8 @@ export function Dashboard() {
   // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
-  // The balances are whole under every tag, so the newest ones stay while another tag's snapshot loads or fails.
+  // The balances are whole under every tag, so the newest ones stay while another tag's snapshot loads, and when the
+  // read of a tag with a kept copy fails. A tag with nothing kept whose read failed shows the message instead.
   const newestBalances = useNewestBalances(snapshotQuery, snapshotView)
   const balances = snapshotFailed ? undefined : newestBalances
   const comparison = useHomeComparison(

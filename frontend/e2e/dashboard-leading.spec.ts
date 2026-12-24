@@ -999,6 +999,44 @@ test.describe('lead states', () => {
     await expect(figure(page)).toHaveText(peso(BALANCES.liquidity))
   })
 
+  test('lead states: a retry of a failed tag shows no figures', async ({ page }) => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    await mockHousehold(page, household)
+    const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
+    await page.goto('/')
+    await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
+    const failed = page.getByTestId('leading-figure-failed')
+    const button = failed.getByRole('button', { name: 'Try again' })
+    const message = async (): Promise<void> => {
+      await expect(failed).toContainText('Balances and projection could not be loaded.')
+      await expect(figure(page)).toHaveCount(0)
+      await expect(netWorth(page)).toHaveCount(0)
+      await expect(page.getByTestId('leading-figure-pending')).toHaveCount(0)
+      await expect(leading(page)).not.toContainText('owed')
+      await noLines(page)
+    }
+    const retry = async (): Promise<() => void> => {
+      const release = served.snapshot.hold()
+      const asked = served.snapshot.urls.length
+      await button.click()
+      await expect.poll(() => served.snapshot.urls.length).toBe(asked + 1)
+      await page.clock.runFor(1_000)
+      await message()
+      await expect(button).toBeDisabled()
+      return release
+    }
+    served.snapshot.set({ detail: 'no' }, 500)
+    await page.getByTestId('tag-filter').selectOption('41')
+    await message()
+    ;(await retry())()
+    await expect(button).toBeEnabled()
+    await message()
+    served.snapshot.set(household.snapshot)
+    ;(await retry())()
+    await expect(figure(page)).toHaveText(peso(BALANCES.liquidity))
+    await expect(liquidityLine(page)).toBeVisible()
+  })
+
   test('lead states: failed period totals keep the figures', async ({ page }) => {
     await mockHousehold(page, household)
     await page.route((url) => url.pathname.endsWith('/api/v1/transactions/summary/period'), (route) => route.fulfill({ status: 500, json: { detail: 'no' } }))
