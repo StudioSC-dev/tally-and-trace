@@ -981,10 +981,17 @@ select.select-field {
   .seg,
   .switch,
   .tap-target,
+  .swatch,
   .input-field,
   .select-field {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* The colour input fills the inside of its bordered box. */
+  .custom-colour {
+    min-height: 46px;
+    min-width: 46px;
   }
 
   .row-actions {
