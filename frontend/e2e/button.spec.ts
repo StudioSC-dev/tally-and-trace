@@ -8,6 +8,10 @@
 // change: `BUTTON_RECORD=1 pnpm exec playwright test button -g "preserves surrounding" --workers=1`. A recording run
 // only writes the baseline; it asserts nothing about the buttons.
 //
+// `button-boxes.baseline.json` holds where every control on those surfaces sat, and how wide it was, at 2ade730c. It is
+// recorded with this spec on that commit: `BUTTON_RECORD_BOXES=1 pnpm exec playwright test button -g "positions and
+// widths" --workers=1`.
+//
 // STU-687 reorders the Transactions page (a collapsed Due banner, one filter toolbar), so the entries for the surfaces
 // on /transactions were re-recorded at that change: only the page's visible button list and text moved; every
 // recorded request, dialog and row effect stayed the same.
@@ -31,6 +35,7 @@ import {
   householdDialogRoutes,
   householdRoutes,
   householdSaveRoutes,
+  householdViewRoutes,
   householdWishlist,
   householdWishlistRoutes,
   WISHLIST_PAY_FROM_OPTIONS,
@@ -52,6 +57,9 @@ const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 const SRC = path.join(FRONTEND, 'src')
 const BASELINE = fileURLToPath(new URL('./button.baseline.json', import.meta.url))
 const RECORD = process.env.BUTTON_RECORD === '1'
+/** Where each control sat and how wide it was at 2ade730c, before the shared parts came from the library (STU-989). */
+const BOXES = fileURLToPath(new URL('./button-boxes.baseline.json', import.meta.url))
+const RECORD_BOXES = process.env.BUTTON_RECORD_BOXES === '1'
 
 // The baseline holds clock-derived values, such as a new recurring entry's default start (a `datetime-local` field),
 // so every page runs in the time zone the baseline was recorded in, whatever the host's own zone is.
@@ -695,7 +703,7 @@ const surface = (key: string): Surface => {
   if (!s) throw new Error(`no surface ${key}`)
   return s
 }
-const scopeOf = (page: Page, s: Surface): Locator => (s.dialog ? dialogOf(page) : page.locator('body'))
+const scopeOf = (page: Page, s: Pick<Surface, 'dialog'>): Locator => (s.dialog ? dialogOf(page) : page.locator('body'))
 const capture = (page: Page, s: Surface, name: string): Promise<string> => (s.dialog ? viewportShot(page, name) : shot(page, name))
 
 /** One visible `button` or `a` in a scope, as the layout check compares it with the base. */
@@ -733,6 +741,22 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
           }
         }),
     SELECTION,
+  )
+
+/** A control's name, its left and top on the page (a dialog's on the screen) and its width, in px. */
+type Box = [name: string, left: number, top: number, width: number]
+const readBoxes = (): Record<string, Record<string, Box[]>> => (fs.existsSync(BOXES) ? (JSON.parse(fs.readFileSync(BOXES, 'utf8')) as Record<string, Record<string, Box[]>>) : {})
+
+/** The box of every visible control in the scope, in document order. */
+const boxesIn = (scope: Locator): Promise<Box[]> =>
+  scope.evaluate((root) =>
+    Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+      .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
+      .map((e): Box => {
+        const box = e.getBoundingClientRect()
+        const name = (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim()
+        return [name, Math.round(box.left + window.scrollX), Math.round(box.top + window.scrollY), Math.round(box.width)]
+      }),
   )
 
 /** The scope's text, whitespace collapsed: labels, status words and figures, independent of layout. */
@@ -1227,6 +1251,44 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         expect(effect, `activating ${c.name} does what it did at the base`).toEqual(base ?? null)
       })
     }
+  }
+
+  /** The pages with a strip that the surfaces above do not show. */
+  const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
+    { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Cash-flow timeline') },
+    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
+    { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Allocations') },
+    {
+      key: 'transactions-due-open',
+      dialog: false,
+      open: async (p) => {
+        const api = await openPage(p, '/transactions', 'Transactions')
+        await expandDue(p)
+        await settle(p)
+        return api
+      },
+    },
+  ]
+  for (const s of [...SURFACES, ...STRIP_PAGES]) {
+    test(`button migration preserves surrounding behavior and layout: ${s.key} positions and widths`, async ({ page }, testInfo) => {
+      test.skip(RECORD, 'a recording run only writes the baseline')
+      await s.open(page)
+      const boxes = await boxesIn(scopeOf(page, s))
+      const project = testInfo.project.name
+      if (RECORD_BOXES) {
+        const all = readBoxes()
+        all[project] = byKey({ ...all[project], [s.key]: boxes })
+        fs.writeFileSync(BOXES, `${JSON.stringify(byKey(all)).replace(/(\{|\],)("|\[)/g, '$1\n$2')}\n`)
+        return
+      }
+      const base = readBoxes()[project]?.[s.key] ?? []
+      expect(boxes.map(([name]) => name), 'the same controls, in order').toEqual(base.map(([name]) => name))
+      const moved = boxes.flatMap(([name, ...now], i) => {
+        const [, ...was] = base[i]
+        return now.some((v, k) => Math.abs(v - was[k]) > 1) ? [`${name}: left, top and width ${now.join(', ')}, was ${was.join(', ')}`] : []
+      })
+      expect(moved, 'controls more than 1px off their place or width at the base').toEqual([])
+    })
   }
 
   test('button migration preserves surrounding behavior and layout: the page-header primary width', async ({ page }, testInfo) => {
