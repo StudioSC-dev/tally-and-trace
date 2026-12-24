@@ -517,3 +517,71 @@ def test_who_makes_a_row_repeat(sw, sw_client, sw_db, monkeypatch):
     r = _make(client, b, demoted, expect=404)
     assert r["detail"] == "Transaction not found"
     assert _stored(db, demoted) == before and _written(db, b) == (1, 2)
+
+
+# --- STU-1001: a posted row's plan starts at its amount ---------------------------------------
+
+def _posted_edit(account_id, amount, projected, rate, **extra):
+    """The Edit dialog's body for a posted PHP row: the hidden stored
+    ``projected_amount`` goes back with the new ``amount``."""
+    return {"account_id": account_id, "transaction_type": "debit", "amount": amount,
+            "currency": "PHP", "is_posted": True, "projected_amount": projected,
+            "projected_currency": "PHP", "exchange_rate": rate, **extra}
+
+
+def _three_runs(client, who, txn_id, edits=None, **repeat):
+    return _make(client, who, txn_id, edits=edits, end_mode="after_occurrences",
+                 max_occurrences=3, **repeat)["entry"]
+
+
+def test_lowered_amount_sets_plan_amount(world):
+    client, db, me, card = world["client"], world["db"], world["me"], world["card"]
+    txn_id = _saved(client, me, _txn(card, amount=7559.10, projected_amount=7559.10))
+
+    entry = _three_runs(client, me, txn_id,
+                        edits=_posted_edit(card, 2519.7, 7559.1, 0.3333333333333333))
+
+    stored = _entry(client, me, entry["id"])
+    assert (stored["amount"], stored["currency"]) == (2519.7, "PHP")
+    assert stored["max_occurrences"] == 2
+    assert _stored(db, txn_id)["amount"] == Decimal("2519.70")
+
+
+def test_raised_amount_sets_plan_amount(world):
+    client, me, card = world["client"], world["me"], world["card"]
+    txn_id = _saved(client, me, _txn(card, amount=2519.70, projected_amount=2519.70))
+    entry = _three_runs(client, me, txn_id, edits=_posted_edit(card, 7559.1, 2519.7, 3))
+    stored = _entry(client, me, entry["id"])
+    assert (stored["amount"], stored["currency"]) == (7559.1, "PHP")
+
+
+def test_foreign_face_keeps_projected_amount(world):
+    client, me, checking = world["client"], world["me"], world["checking"]
+    txn_id = _saved(client, me, _txn(checking, description="iCloud", amount=580,
+                                     projected_amount=10, projected_currency="USD"))
+    entry = _three_runs(client, me, txn_id, edits={"amount": 600})
+    stored = _entry(client, me, entry["id"])
+    assert (stored["amount"], stored["currency"]) == (10, "USD")
+
+
+@pytest.mark.parametrize("posted, amount, projected, sent, expected", [
+    (False, 100, 250, None, 250),    # unposted: the projected amount
+    (True, 549, 549, None, 549),     # posted, both equal
+    (True, 2519.7, 7559.1, 99, 99),  # an explicit repeat.amount wins
+])
+def test_other_repeat_amounts_unchanged(world, posted, amount, projected, sent, expected):
+    client, me, checking = world["client"], world["me"], world["checking"]
+    txn_id = _saved(client, me, _txn(checking, amount=amount, projected_amount=projected,
+                                     posted=posted))
+    extra = {} if sent is None else {"amount": sent}
+    entry = _three_runs(client, me, txn_id, **extra)
+    stored = _entry(client, me, entry["id"])
+    assert (stored["amount"], stored["currency"]) == (expected, "PHP")
+
+
+def test_stored_mismatch_uses_actual_amount(world):
+    client, me, card = world["client"], world["me"], world["card"]
+    txn_id = _saved(client, me, _txn(card, amount=2519.70, projected_amount=7559.10))
+    entry = _three_runs(client, me, txn_id)
+    stored = _entry(client, me, entry["id"])
+    assert (stored["amount"], stored["currency"]) == (2519.7, "PHP")
