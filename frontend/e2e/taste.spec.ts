@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
+import { addButton } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -433,7 +434,7 @@ for (const scheme of SCHEMES) {
     await viewportShot(page, `overlay-dialog-${scheme}`)
 
     await openLook(page, PAGES[3], scheme)
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     await page.locator('[data-account-select-trigger][data-field="account_id"]').first().click()
     const phone = testInfo.project.name === 'phone'
     const picker = phone ? page.locator('[data-account-select-sheet] > [role="dialog"]') : page.locator('[data-account-select-popup]')

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue, openTransactionFilters } from './support/transactions'
@@ -44,7 +45,7 @@ const metaOf = (page: Page, name: string): Locator =>
 
 async function openAddTransaction(page: Page): Promise<Locator> {
   await open(page, '/transactions')
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   await expect(overlay(page).getByText('Transaction type')).toBeVisible()
   return overlay(page)
 }

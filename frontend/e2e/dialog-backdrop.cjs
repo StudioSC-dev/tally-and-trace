@@ -25,6 +25,7 @@ const path = require('path')
 const { spawnSync } = require('child_process')
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -55,7 +56,7 @@ const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimation
 
 /** Every dialog on the shared overlay that opens from a page: where, how to open it. */
 const DIALOGS = [
-  { name: 'transaction', route: '/transactions', open: (p) => p.getByRole('button', { name: 'Add transaction' }).first() },
+  { name: 'transaction', route: '/transactions', open: (p) => addButton(p) },
   { name: 'account', route: '/accounts', open: (p) => p.getByRole('button', { name: 'Add account', exact: true }) },
   { name: 'recurring', route: '/allocations', open: (p) => p.getByRole('button', { name: 'Add recurring entry' }) },
   { name: 'category', route: '/settings', open: (p) => p.getByRole('button', { name: 'Add category', exact: true }) },

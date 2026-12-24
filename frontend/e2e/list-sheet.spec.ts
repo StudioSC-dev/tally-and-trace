@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { budgetEntriesFor, colouredHousehold, entryOccurrencesRoute, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -436,7 +437,7 @@ test('rows keep an even pitch: many tags while saving', async ({ page }, testInf
 /** Adds an expense from the Add transaction dialog; the API refuses it, so it stays on the list as a pending row, which is returned. */
 async function addRefusedTransaction(page: Page, description: string): Promise<Locator> {
   await addRoutes(page, [errorRoute('POST', '/transactions/', 422, 'The amount is over this account’s limit')])
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
   await expect(form).toBeVisible()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)

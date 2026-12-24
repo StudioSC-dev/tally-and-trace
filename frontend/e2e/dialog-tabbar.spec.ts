@@ -26,6 +26,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { DIALOGS, openCase } from './support/dialogs'
 import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
@@ -195,7 +196,7 @@ const swatches = [
 const transaction: DialogCase = {
   name: 'transaction',
   route: '/transactions',
-  trigger: (p) => p.getByRole('button', { name: 'Add transaction' }).first(),
+  trigger: (p) => addButton(p),
   controls: [
     'Close transaction modal',
     'Add notes about this transaction',

@@ -33,6 +33,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -76,7 +77,7 @@ async function openPage(browser) {
   const native = d.trackNativeDialogs(page)
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native }
 }
@@ -212,7 +213,7 @@ async function scenarioG(browser) {
 async function scenarioE(browser) {
   console.log('\n=== (e) Create with a posted row and no posting date sends the transaction day')
   await withPage(browser, 'e', async (page) => {
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const modal = formModal(page, 'Add transaction')
     await modal.waitFor()
     await h.waitQuiet(page)
@@ -241,7 +242,7 @@ async function scenarioH(browser) {
     billing_cycle_start: Number(closeDay.slice(8)), days_until_due_date: 21,
   })
   await withPage(browser, 'h', async (page) => {
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const modal = formModal(page, 'Add transaction')
     await modal.waitFor()
     await h.waitQuiet(page)

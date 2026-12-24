@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { TransactionInput } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -16,7 +17,7 @@ async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
   await page.goto('/transactions')
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
   return { api, form }

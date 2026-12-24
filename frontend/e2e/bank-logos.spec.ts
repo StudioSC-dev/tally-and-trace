@@ -23,6 +23,7 @@ import type {
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
 import { a11y } from './support/a11y'
+import { addButton } from './support/add'
 import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
 import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -854,7 +855,7 @@ test.describe('Out-of-scope surfaces stay free of bank logos and cash icons', ()
 
     // An unsaved row on a banked account stays plain.
     await addRoutes(page, [errorRoute('POST', '/transactions/', 422, 'The amount is over this account’s limit')])
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
     await expect(form).toBeVisible()
     await form.locator('input[placeholder="Add notes about this transaction"]').fill('Refused card purchase')

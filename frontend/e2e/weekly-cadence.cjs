@@ -28,6 +28,7 @@ const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 const { expandDueCard, useDueCheck, showRow } = require('./_due_pages.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -95,7 +96,7 @@ async function openPage(browser, user, path, ready, contextOptions = {}) {
   return { ctx, page, native, posts }
 }
 const onAllocations = (browser, user) => openPage(browser, user, '/allocations', (p) => p.getByRole('button', { name: 'Add recurring entry' }))
-const onTransactions = (browser, user) => openPage(browser, user, '/transactions', (p) => p.getByRole('button', { name: 'Add transaction' }).first())
+const onTransactions = (browser, user) => openPage(browser, user, '/transactions', (p) => addButton(p))
 
 async function openRecurringForm(page) {
   await page.getByRole('button', { name: 'Add recurring entry' }).click()
@@ -105,7 +106,7 @@ async function openRecurringForm(page) {
   return form
 }
 async function openAdd(page, accountName) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)

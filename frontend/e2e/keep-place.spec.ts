@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CashflowTimeline, FullBudgetEntry, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import {
   HOUSEHOLD_NOW,
   household,
@@ -1480,7 +1481,7 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await page.route('**/api/v1/transactions/', (route) =>
       route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback(),
     )
-    await page.getByTestId('page-header').getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await addButton(page).click()
     const form = page.locator('.modal-backdrop form')
     await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
     await chooseAccount(form, 'account_id', 'BPI Payroll')
