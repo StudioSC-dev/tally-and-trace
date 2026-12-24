@@ -146,6 +146,13 @@ describe('failure and retry', () => {
     expect(classifyOutboxError({ status: 400, data: {} }, '').retryable).toBe(false)
   })
 
+  it('takes the end of the session for no answer, so the save is kept to go out again', () => {
+    const ended = classifyOutboxError({ status: 401, data: { detail: 'Not authenticated' } }, 'Not authenticated')
+    expect(ended).toMatchObject({ retryable: true })
+    const kept = failEntry(markSending(enqueueEntry(emptyOutbox, entry('a')), 'a'), 'a', ended)
+    expect(restoreOutbox(persistOutbox(kept))).toMatchObject([{ clientId: 'a', status: 'failed', error: { message: NOT_CONFIRMED, retryable: true } }])
+  })
+
   it('marks rows with a pending update or delete read-only, not failed ones', () => {
     let s = enqueueEntry(emptyOutbox, entry('u', { kind: 'update', targetId: 7 }))
     s = enqueueEntry(s, entry('d', { kind: 'delete', targetId: 8 }))

@@ -349,14 +349,15 @@ export function isStaleCopy(raw: unknown): boolean {
 
 /**
  * Reads an RTK Query error into an outbox error. A network drop, timeout, 408, 429 or 5xx is
- * retryable (the request may or may not have landed; the key makes a resend safe). Any other
+ * retryable (the request may or may not have landed; the key makes a resend safe). So is a 401: the
+ * session ended, which says nothing about the save, and it goes out again after signing in. Any other
  * status is the server refusing the save as sent: no Retry, the user edits it instead.
  */
 export function classifyOutboxError(raw: unknown, reason: string): OutboxError {
   if (isStaleCopy(raw)) return { message: STALE_COPY, retryable: false, stale: true, raw }
   const status = (raw as { status?: unknown } | undefined)?.status
   if (typeof status === 'number') {
-    const retryable = status >= 500 || status === 408 || status === 429
+    const retryable = status >= 500 || status === 401 || status === 408 || status === 429
     return { message: reason || (retryable ? 'The server had a problem.' : 'The server refused it.'), retryable, raw }
   }
   if (status === 'TIMEOUT_ERROR') return { message: 'It took too long to answer.', retryable: true, raw }
