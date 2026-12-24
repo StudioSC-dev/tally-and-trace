@@ -754,6 +754,8 @@ test('interrupted: the entry form', async ({ page }) => {
   await holdMoves(page)
   await addButton(page).click()
   await expect(description(page)).toHaveCount(1)
+  // The tags take more room once they are in.
+  await expect(entryForm(page).getByText('Loading tags')).toHaveCount(0)
   // Closed on its way in.
   await holdAt(page, 0.6)
   const rising = await formLook(page, 'form')
