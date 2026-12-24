@@ -558,20 +558,47 @@ test.describe('one form answers Edit', () => {
     await KINDS[0].typed(formOf(page))
   })
 
+  /** Has the change refused beside the draft, then holds a list that both forms wait for. Returns its toast's Edit. */
+  async function twoRefused(page: Page): Promise<{ change: Locator; release: () => Promise<void> }> {
+    await withDraft(page)
+    await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
+      route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
+    )
+    await page.goto(`/transactions?edit=${row.id}`)
+    await editForm(page).locator('#transaction-amount').fill('77', { timeout: 15_000 })
+    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect(failedToast(page)).toHaveCount(2)
+    const release = await hold(page, /\/api\/v1\/categories\//)
+    await page.goto('/transactions')
+    return { change: failedToast(page).filter({ hasNotText: 'Lunch with Lia' }).getByTestId('save-toast-edit'), release }
+  }
+
+  test('of a draft, whatever Add is pressed after it', async ({ page }) => {
+    await withDraft(page)
+    const release = await hold(page, FORM_FILE)
+    await page.goto('/transactions')
+    await editToast(page).click({ timeout: 15_000 })
+    await addButton(page).click()
+    await release()
+    await expect(anyForm(page)).toHaveCount(1)
+    await KINDS[0].typed(formOf(page))
+    await closeForm(page)
+    await expect(anyForm(page), 'Add was answered too').toHaveCount(0)
+  })
+
+  test('of a change pressed after a draft and an Add', async ({ page }) => {
+    const { change, release } = await twoRefused(page)
+    await failedToast(page).filter({ hasText: 'Lunch with Lia' }).getByTestId('save-toast-edit').click({ timeout: 15_000 })
+    await addButton(page).click()
+    await change.click()
+    await release()
+    await expect(anyForm(page)).toHaveCount(1)
+    await expect(editForm(page).locator('#transaction-amount')).toHaveValue('77')
+  })
+
   for (const last of ['Edit', 'Add'] as const) {
     test(`of a change and an Add, both waiting, opens the last pressed, ${last}`, async ({ page }) => {
-      await withDraft(page)
-      await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
-        route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
-      )
-      await page.goto(`/transactions?edit=${row.id}`)
-      await editForm(page).locator('#transaction-amount').fill('77', { timeout: 15_000 })
-      await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
-      await expect(failedToast(page)).toHaveCount(2)
-      // Both forms wait for the same list.
-      const release = await hold(page, /\/api\/v1\/categories\//)
-      await page.goto('/transactions')
-      const change = failedToast(page).filter({ hasNotText: 'Lunch with Lia' }).getByTestId('save-toast-edit')
+      const { change, release } = await twoRefused(page)
       if (last === 'Edit') await addButton(page).click({ timeout: 15_000 })
       await change.click({ timeout: 15_000 })
       if (last === 'Add') await addButton(page).click()

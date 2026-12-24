@@ -42,11 +42,11 @@ function EntryFormHost({ pressed, draftId, onAnswered }: EntryFormHostProps) {
   const { page: Form } = useSyncExternalStore(formCode.subscribe, formCode.snapshot)
   const dispatch = useDispatch<AppDispatch>()
   const say = useToast()
-  // A draft wins over an empty form, and answers both.
+  // A draft wins over an empty form, and answers both, whichever was pressed first.
   const request: EntryFormRequest | null = draftId !== null ? 'draft' : pressed ? 'new' : null
   useEffect(() => {
-    if (draftId !== null) onAnswered()
-  }, [draftId, onAnswered])
+    if (draftId !== null && pressed) onAnswered()
+  }, [draftId, pressed, onAnswered])
 
   // Nothing is read for the form until it is first asked for. From then on it stays, so that a save which ends after it
   // closed still counts towards the recent picks.
