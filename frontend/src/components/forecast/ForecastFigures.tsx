@@ -4,7 +4,7 @@ import { useFittedText } from '../../hooks/useFittedText'
 import { formatSigned, formatWhole } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { Skeleton } from '../Loading'
-import { shortDate } from '../../utils/calendarDay'
+import { dayText } from '../../utils/calendarDay'
 import type { UsualBalance } from '../../utils/estimate'
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
   lowest: number
   /** Null: the opening balance is the lowest. */
   lowestOn: string | null
-  /** The period's last day. */
+  /** The period's first day, which is today, and its last. */
+  firstDay: string | undefined
   lastDay: string | undefined
   /** Set while usual spending counts: every figure but "Now" is then an estimate. */
   usual?: UsualBalance
@@ -28,7 +29,7 @@ const AMOUNT = 'min-w-0 whitespace-nowrap tnum text-lg/6 font-semibold sm:text-l
 /** Red for what is scheduled below zero, amber for what only the estimate puts there. */
 const colour = (scheduled: number, estimated = scheduled): string => (scheduled < 0 ? 'text-danger' : estimated < 0 ? 'text-warn' : 'text-ink')
 
-export const ForecastFigures = memo(function ForecastFigures({ currency, opening, closing, lowest, lowestOn, lastDay, usual }: Props) {
+export const ForecastFigures = memo(function ForecastFigures({ currency, opening, closing, lowest, lowestOn, firstDay, lastDay, usual }: Props) {
   const ref = useRef<HTMLDListElement>(null)
   useFittedText(ref)
   const last = usual ? usual.days[usual.days.length - 1].estimated : closing
@@ -40,11 +41,11 @@ export const ForecastFigures = memo(function ForecastFigures({ currency, opening
       <div className="min-w-0">
         <dt className="text-sm text-muted">{usual ? 'Lowest, about' : 'Lowest point'}</dt>
         <dd className={`tnum text-3xl/9 font-semibold whitespace-nowrap ${low.couldRunShort ? 'text-warn' : colour(lowest)}`} data-fit="lead" data-testid="forecast-lowest">{write(low.lowest, currency)}</dd>
-        <dd className="text-sm text-muted">{low.lowestOn === null ? 'now' : shortDate(low.lowestOn)}</dd>
+        <dd className="text-sm text-muted">{low.lowestOn === null ? 'now' : dayText(low.lowestOn, firstDay)}</dd>
       </div>
       {[
         { label: 'Now', text: formatSigned(opening, currency), tone: colour(opening) },
-        { label: name(lastDay === undefined ? 'At the end' : `On ${shortDate(lastDay)}`), text: write(last, currency), tone: colour(closing, last) },
+        { label: name(lastDay === undefined ? 'At the end' : `On ${dayText(lastDay, firstDay)}`), text: write(last, currency), tone: colour(closing, last) },
         { label: name('Change'), text: write(last - opening, currency), tone: closing < opening ? 'text-danger' : last < opening ? 'text-warn' : 'text-ok' },
       ].map(({ label, text, tone }) => (
         <div key={label} className={`min-w-0 ${SMALL}`}>

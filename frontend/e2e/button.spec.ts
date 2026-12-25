@@ -1468,7 +1468,7 @@ test.describe('STU-989: shared controls come from the library', () => {
   test('shared controls use their specified parts: Segment and Swatch', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/forecast', 'Forecast')
-    await drawnByLibrary(page.getByRole('group', { name: 'Days ahead' }).locator('button.seg[aria-pressed]'), 'segments', 3)
+    await drawnByLibrary(page.getByRole('group', { name: 'Days ahead' }).locator('button.seg[aria-pressed]'), 'segments', 5)
     await surface('settings-tag').open(page)
     const form = dialogOf(page)
     await drawnByLibrary(form.locator('button.swatch[aria-pressed]'), 'swatches')

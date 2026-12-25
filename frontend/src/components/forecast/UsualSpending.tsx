@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import type { CashflowTimeline, CurrencyEstimate, CurrencyEstimateFigures, SpendingEstimate } from '@tally-trace/shared'
 import { formatWhole } from '../../utils/amount'
-import { shortDate } from '../../utils/calendarDay'
+import { dayText } from '../../utils/calendarDay'
 import { adjustText, aMonth } from '../../utils/estimate'
 import type { UsualBalance } from '../../utils/estimate'
 import { Switch } from '../Switch'
@@ -19,7 +19,7 @@ export const NotIncluded = ({ className }: { className?: string }) => (
 function linesOf(spent: CurrencyEstimateFigures, estimate: SpendingEstimate, usual: UsualBalance): string[] {
   const { currency, status, months_used, purchases } = spent
   const last = usual.days[usual.days.length - 1]
-  const end = shortDate(last.date)
+  const end = dayText(last.date, usual.days[0].date)
   const between = `between ${formatWhole(last.low, currency)} and ${formatWhole(last.high, currency)}`
   const month = [`About ${formatWhole(aMonth(spent, estimate), currency)} a month`, adjustText(estimate.adjust), status === 'ok' ? `from ${months(months_used)}` : null]
   return [
