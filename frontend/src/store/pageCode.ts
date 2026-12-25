@@ -106,6 +106,10 @@ export function usePageWait(): PageWait {
 }
 
 let router: AnyRouter | undefined
+let held = false
+/** Whether the last page the router was sent to had to be waited for. */
+export const pageWasHeld = (): boolean => held
+
 /** The pages the router has been sent to, by route. */
 const opened = new Map<string, { code: PageCode<unknown>; visitors?: Visitors }>()
 
@@ -175,5 +179,6 @@ export function openPage<T>(code: PageCode<T>, { location, routeId, abortControl
   const showNow = !router.state.matches.length || turnedAway(visitors, signedIn)
   if (!showNow) code.forget()
   const arriving = code.ask()
+  held = !showNow && arriving !== undefined
   return showNow || !arriving ? undefined : arrive(arriving, abortController.signal, visitors)
 }

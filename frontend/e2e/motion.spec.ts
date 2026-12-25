@@ -1,9 +1,9 @@
-// STU-972, STU-1004: what moves and what doesn't. Tab pages are just there, an account opens out of its row and closes back
-// into it, and focus follows. Lengths and directions are read from the browser's own animations. The API is faked.
+// STU-972, STU-1004, STU-995: what moves and what doesn't. Tab pages are just there, an account's row turns into its page
+// and back, and focus follows. Lengths and directions are read from the browser's own animations. The API is faked.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, FullTransaction, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
-import { acct, allAccountDetailRoutes, household, HOUSEHOLD_NOW, householdViewRoutes, mockHousehold, noAccountsHousehold, withOnboarding } from './support/fixtures/household'
+import { acct, accountDetailRoutes, allAccountDetailRoutes, household, HOUSEHOLD_NOW, householdViewRoutes, mockHousehold, noAccountsHousehold, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { openAccountList } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -16,7 +16,8 @@ import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, wo
 import type { Reply, SaveServer } from './support/saves'
 
 const READY_MS = 15_000
-const GROW_MS = 260
+const OPEN_MS = 520
+const STANDARD = 'cubic-bezier(0.3, 0, 0.2, 1)'
 const TAG = household.tags[0] as Tag
 const ACCOUNT_ID = 13
 const ACCOUNT = household.accounts.find((a) => a.id === ACCOUNT_ID) as Account
@@ -31,14 +32,9 @@ interface Rect {
   height: number
 }
 interface Move {
-  on: 'page' | 'box' | 'other'
+  /** The picture of an account that opens or closes, the page it opens into, or a part of that page. */
+  on: 'picture' | 'page' | 'part' | 'other'
   duration: number
-  /** The first and last keyframes' transforms and opacities. */
-  from: { transform?: string; opacity?: string }
-  to: { transform?: string; opacity?: string }
-  /** The box's own size and place, before any transform. */
-  box: Rect
-  scrollY: number
 }
 interface Drawn {
   path: string
@@ -51,8 +47,11 @@ interface Recorder {
   still: Drawn[]
   /** Addresses for which the page being left was scrolled, while it was still the one on screen. */
   jumped: string[]
-  /** Every effect begun on the page or the box, by a script or by CSS, however short. */
+  /** Every effect begun on the page or a picture over it, by a script or by CSS, however short. */
   begun: string[]
+  /** Whether a script's animations are stopped as they start, and those that were. */
+  hold: boolean
+  held: Animation[]
 }
 type WithRecorder = Window & { __pages: Recorder }
 
@@ -61,7 +60,7 @@ type WithRecorder = Window & { __pages: Recorder }
  * Forecast's chart is wiped in on a first visit, which forecast-chart.spec.ts checks, so that one move is left out.
  */
 function record(): void {
-  const recorder: Recorder = { moves: [], still: [], jumped: [], begun: [] }
+  const recorder: Recorder = { moves: [], still: [], jumped: [], begun: [], hold: false, held: [] }
   ;(window as unknown as WithRecorder).__pages = recorder
   const seen = new WeakSet<Animation>()
   let shown: Element | null | undefined
@@ -73,14 +72,19 @@ function record(): void {
   }
   // Told as it begins, since an effect of 1ms can be over between two frames.
   const begin = (kind: string, target: EventTarget | null): void => {
-    if (target instanceof Element && target.matches('[data-route-root], [data-route-root] > *, [data-page-box]')) recorder.begun.push(`${kind} on ${target.tagName}`)
+    if (target instanceof Element && target.matches('[data-route-root], [data-route-root] > *, [data-account-move], [data-account-move] *')) recorder.begun.push(`${kind} on ${target.tagName}`)
   }
   document.addEventListener('animationstart', (event) => begin(event.animationName, event.target), true)
   document.addEventListener('transitionrun', (event) => begin(event.propertyName, event.target), true)
   const animate = Element.prototype.animate
   Element.prototype.animate = function (...args) {
     begin('script', this)
-    return animate.apply(this, args)
+    const made = animate.apply(this, args)
+    if (recorder.hold) {
+      made.pause()
+      recorder.held.push(made)
+    }
+    return made
   }
   const tick = (): void => {
     const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && !(a.effect as KeyframeEffect).target?.matches('[data-testid="forecast-chart-drawing"]'))
@@ -89,15 +93,9 @@ function record(): void {
       seen.add(animation)
       const effect = animation.effect as KeyframeEffect
       const target = effect.target as HTMLElement
-      const frames = effect.getKeyframes()
-      const pick = (frame: ComputedKeyframe) => ({ transform: frame.transform as string | undefined, opacity: frame.opacity as string | undefined })
       recorder.moves.push({
-        on: target.matches('[data-page-box]') ? 'box' : target.matches('[data-route-root]') ? 'page' : 'other',
+        on: target.closest('[data-account-move]') ? 'picture' : target.matches('[data-route-root]') ? 'page' : target.closest('[data-route-root] :is([data-part], [data-account-mark], [data-card-network])') ? 'part' : 'other',
         duration: Number(effect.getComputedTiming().duration),
-        from: pick(frames[0]),
-        to: pick(frames[frames.length - 1]),
-        box: { left: target.offsetLeft, top: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight },
-        scrollY: Math.round(window.scrollY),
       })
     }
     const page = document.querySelector('[data-route-root] > *')
@@ -112,7 +110,7 @@ function record(): void {
 }
 
 /** The moves recorded since the last call. */
-const moves = (page: Page): Promise<Recorder> =>
+const moves = (page: Page): Promise<Pick<Recorder, 'moves' | 'still' | 'jumped' | 'begun'>> =>
   page.evaluate(() => {
     const recorder = (window as unknown as WithRecorder).__pages
     return { moves: recorder.moves.splice(0), still: recorder.still.splice(0), jumped: recorder.jumped.splice(0), begun: recorder.begun.splice(0) }
@@ -124,12 +122,12 @@ async function settled(page: Page): Promise<void> {
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
 }
 
-async function open(page: Page, path: string): Promise<void> {
+async function open(page: Page, path: string, data = DATA): Promise<void> {
   await page.addInitScript(record)
-  await mockHousehold(page, DATA)
+  await mockHousehold(page, data)
   await addRoutes(page, [
-    ...allAccountDetailRoutes(DATA),
-    ...householdViewRoutes(DATA),
+    ...allAccountDetailRoutes(data),
+    ...householdViewRoutes(data),
     queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', () => ({
       items: household.transactions.slice(0, 25),
       total: 60,
@@ -143,7 +141,7 @@ async function open(page: Page, path: string): Promise<void> {
   expect((await moves(page)).moves, 'a load moves nothing').toEqual([])
 }
 
-/** Nothing of a move is left: one page, no box, no transform on it or around it, and no clipping. */
+/** Nothing of a move is left: one page, no picture, no style on it, around it or on its parts, and no clipping. */
 const expectSettled = (page: Page): Promise<void> =>
   expect
     .poll(() =>
@@ -160,15 +158,16 @@ const expectSettled = (page: Page): Promise<void> =>
           inMain: document.querySelectorAll('main > :not(.page-sign)').length,
           contents: root?.children.length,
           headings: document.querySelectorAll('h1').length,
-          boxes: document.querySelectorAll('[data-page-box]').length,
+          pictures: document.querySelectorAll('[data-account-move]').length,
+          parts: [...(root?.querySelectorAll<HTMLElement>('[data-part], [data-account-mark], [data-card-network]') ?? [])].filter((el) => el.hasAttribute('style') || getComputedStyle(el).opacity !== '1').length,
           running: document.getAnimations().filter((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation)).length,
           styled,
         }
       }),
     )
-    .toEqual({ pages: 1, inMain: 1, contents: 1, headings: 1, boxes: 0, running: 0, styled: [] })
+    .toEqual({ pages: 1, inMain: 1, contents: 1, headings: 1, pictures: 0, parts: 0, running: 0, styled: [] })
 
-/** Waits for the navigation just asked for to have moved something. */
+/** Waits for the press just made to have moved something. */
 const started = (page: Page): Promise<void> =>
   expect.poll(() => page.evaluate(() => (window as unknown as WithRecorder).__pages.moves.length), 'a move ran').toBeGreaterThan(0)
 
@@ -179,7 +178,7 @@ async function expectNoMove(page: Page, path?: string): Promise<void> {
   await expectSettled(page)
   const { moves: ran, begun } = await moves(page)
   expect(ran).toEqual([])
-  expect(begun, 'nothing began on the page or a box').toEqual([])
+  expect(begun, 'nothing began on the page or over it').toEqual([])
 }
 
 /** The page at `path` was there the first time it was drawn, scrolled to `top`, and it is still there. */
@@ -195,35 +194,144 @@ async function expectThere(page: Page, path: string, top = 0): Promise<void> {
   expect(now.top).toBe(top)
 }
 
-/** What the box covers at a keyframe. */
-function covered(move: Move, transform: string | undefined): Rect {
-  if (transform === 'none') return move.box
-  const [x, y, sx, sy] = /^translate\((.+?)px, (.+?)px\) scale\((.+?), (.+?)\)$/.exec(transform ?? '')?.slice(1).map(Number) ?? []
-  return { left: move.box.left + x, top: move.box.top + y, width: move.box.width * sx, height: move.box.height * sy }
+const near = (a: Rect | undefined, b: Rect | undefined, about: string): void => {
+  for (const side of ['left', 'top', 'width', 'height'] as const) expect(Math.abs((a?.[side] ?? NaN) - (b?.[side] ?? NaN)), `${about}, ${side}: ${a?.[side]} and ${b?.[side]}`).toBeLessThan(1)
 }
 
-const near = (a: Rect, b: Rect): void => {
-  for (const side of ['left', 'top', 'width', 'height'] as const) expect(Math.abs(a[side] - b[side]), side).toBeLessThan(1.5)
+/** What goes from an account's row to its page and back. The marks are the bank's and the network's logos. */
+const PARTS = {
+  tile: '[data-part="tile"]',
+  logo: '[data-account-name-line] [data-account-mark]',
+  name: '[data-part="name"]',
+  network: ':is([data-account-name-line], [data-cell="balance"]) [data-card-network]',
+  type: '[data-part="type"]',
+  balance: '[data-part="balance"]',
+}
+type PartName = keyof typeof PARTS
+type Places = Partial<Record<PartName, Rect & { colour: string }>>
+
+/** Where each part is on the screen: the edges of a text's own lines, or of a picture. */
+const placesIn = (within: Locator): Promise<Places> =>
+  within.evaluate((root, parts) => {
+    const places: Record<string, Rect & { colour: string }> = {}
+    for (const [name, selector] of Object.entries(parts)) {
+      // In the picture each goes by its name, whatever is left of a page under them.
+      const part = root.querySelector(root.matches('[data-account-move]') ? `[data-part="${name}"]` : selector)
+      if (!part) continue
+      const text = document.createRange()
+      text.selectNodeContents(part)
+      const { left, top, width, height } = (['name', 'type', 'balance'].includes(name) ? text : part).getBoundingClientRect()
+      places[name] = { left, top, width, height, colour: getComputedStyle(part).color }
+    }
+    return places
+  }, PARTS)
+
+const nearParts = (a: Places, b: Places, about: string): void => {
+  expect(Object.keys(a), `${about}: the parts`).toEqual(Object.keys(b))
+  for (const name of Object.keys(b) as PartName[]) near(a[name], b[name], `${about}: ${name}`)
 }
 
-async function expectBox(page: Page, direction: 'grows' | 'shrinks', row: Rect): Promise<void> {
-  await started(page)
-  await expectSettled(page)
-  const { moves: ran, still, jumped } = await moves(page)
-  const boxes = ran.filter((m) => m.on === 'box')
-  expect(boxes, 'one box').toHaveLength(1)
-  expect(ran.filter((m) => m.on !== 'box' && (m.from.transform ?? m.to.transform)), 'the page itself does not slide').toEqual([])
-  for (const move of ran) {
-    expect(move.duration).toBeGreaterThan(1)
-    expect(move.duration).toBeLessThanOrEqual(GROW_MS)
+const rowPicture = (page: Page): Locator => page.locator('[data-account-move]')
+const accountPage = (page: Page): Locator => page.getByTestId('account-detail')
+
+/** Stops every move from now on as it starts, so a test sets its time. */
+const holdRow = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    (window as unknown as WithRecorder).__pages.hold = true
+  })
+/** Puts the moves that were stopped at `ms`. */
+const at = (page: Page, ms: number): Promise<void> =>
+  page.evaluate((time) => {
+    for (const animation of (window as unknown as WithRecorder).__pages.held) if (animation.playState !== 'idle') animation.currentTime = time
+  }, ms)
+const finishMoves = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    for (const animation of (window as unknown as WithRecorder).__pages.held.splice(0)) if (animation.playState !== 'idle') animation.finish()
+  })
+
+/** What the reader sees at `ms`: the balance's colour, how much of the page around the parts shows, and the surface. */
+async function seenAt(page: Page, direction: 'opens' | 'closes', ms: number): Promise<{ colour: string; rest: number; surface: Rect; cut?: Rect }> {
+  await at(page, ms)
+  return page.evaluate((opens) => {
+    const over = document.querySelector('[data-account-move]')
+    const rest = opens ? document.querySelector('[data-route-root]') : over?.querySelector('[data-account-left]')
+    const { left, top, width, height } = over?.querySelector('[data-account-surface]')?.getBoundingClientRect() ?? new DOMRect(NaN)
+    // What shows of the page that closes, in its ground's own cut: from the top, right, bottom and left.
+    const ground = opens ? null : rest?.parentElement
+    const inset = ground ? (/^inset\((.+) round/.exec(getComputedStyle(ground).clipPath)?.[1].split(' ').map(parseFloat) ?? []) : []
+    const [t, r = t, b = t, l = r] = inset
+    const all = ground?.getBoundingClientRect()
+    const cut = all && { left: all.left + l, top: all.top + t, width: all.width - l - r, height: all.height - t - b }
+    return { colour: getComputedStyle(over?.querySelector('[data-part="balance"]') as Element).color, rest: Number(getComputedStyle(rest as Element).opacity), surface: { left, top, width, height }, cut }
+  }, direction === 'opens')
+}
+
+/**
+ * Checks a held move against where its parts were before the press, then lets it end and checks where they are after it.
+ * `to` is what it opens into or closes to.
+ */
+async function expectTravel(page: Page, direction: 'opens' | 'closes', from: Places, box: Rect, to: Locator): Promise<void> {
+  await expect(rowPicture(page)).toHaveCount(1)
+  expect(await rowPicture(page).evaluate((el: HTMLElement) => ({ hidden: el.getAttribute('aria-hidden'), inert: el.inert, presses: getComputedStyle(el).pointerEvents }))).toEqual({ hidden: 'true', inert: true, presses: 'none' })
+  // Each part takes one path, for the approved time.
+  const paths = await rowPicture(page).evaluate((over) =>
+    [...over.querySelectorAll<HTMLElement>('[data-part]')].map((part) => {
+      const path = part.getAnimations().map((a) => a.effect as KeyframeEffect).find((effect) => effect.getKeyframes().some((frame) => frame.transform))
+      return { part: part.dataset.part, ms: path?.getTiming().duration, easing: path?.getTiming().easing, frames: path?.getKeyframes().map((frame) => `${frame.computedOffset} ${frame.easing}`) }
+    }),
+  )
+  expect(paths).toEqual(Object.keys(from).map((part) => ({ part, ms: OPEN_MS, easing: STANDARD, frames: ['0 linear', '1 linear'] })))
+  // Nothing else of the row goes along.
+  const words = await rowPicture(page).evaluate((over) => [...over.children].filter((el) => !el.querySelector('[data-account-left]')).map((el) => el.textContent).filter(Boolean))
+  expect(words).toEqual(await to.evaluate((el) => ['name', 'type', 'balance'].map((name) => el.querySelector(`[data-part="${name}"]`)?.textContent)))
+  // A logo keeps what it draws itself with.
+  const missing = await rowPicture(page).evaluate((over) => [...over.querySelectorAll('svg')].flatMap((svg) => [...svg.outerHTML.matchAll(/(?:url\(|href=")#([^)"]+)/g)].map(([, id]) => id).filter((id) => !svg.querySelector(`[id="${id}"]`))))
+  expect(missing).toEqual([])
+  // On the page itself they wait unseen, so nothing shows twice.
+  if (direction === 'opens') expect(await to.evaluate((el, selectors) => selectors.map((selector) => el.querySelector(selector)).filter((part) => part && getComputedStyle(part).opacity !== '0').length, Object.values(PARTS))).toBe(0)
+
+  const first = await seenAt(page, direction, 0)
+  nearParts(await placesIn(rowPicture(page)), from, 'at its start')
+  const window = { left: first.surface.left, top: 0, width: first.surface.width, height: page.viewportSize()?.height ?? 0 }
+  near(first.surface, direction === 'opens' ? box : window, 'the surface at its start')
+  // The balance changes colour in one step, half way through the page's fade, and the rest of the page has its own times.
+  const step = (direction === 'opens' ? 0.65 : 0.3) * OPEN_MS
+  const [before, after] = [await seenAt(page, direction, step - 0.5), await seenAt(page, direction, step + 0.5)]
+  expect(before.colour, 'the balance before its step').toBe(from.balance?.colour)
+  for (const seen of [before, after]) expect(seen.rest, 'the ground is half there').toBeCloseTo(0.5, 1)
+  if (direction === 'opens') {
+    expect((await seenAt(page, direction, 0.3 * OPEN_MS)).rest).toBe(0)
+    expect((await seenAt(page, direction, 0.3 * OPEN_MS + 5)).rest).toBeGreaterThan(0)
+  } else {
+    // The list shows around it all the way.
+    for (const seen of [first, before, after]) near(seen.cut, seen.surface, 'what shows of the page')
+    expect(first.rest).toBe(1)
+    expect((await seenAt(page, direction, 0.6 * OPEN_MS - 5)).rest).toBeGreaterThan(0)
+    expect((await seenAt(page, direction, 0.6 * OPEN_MS)).rest).toBe(0)
   }
-  const [box] = boxes
-  const [small, large] = direction === 'grows' ? [box.from, box.to] : [box.to, box.from]
-  expect(large.transform).toBe('none')
-  near(covered(box, small.transform), row)
-  expect(box.box.height, 'as tall as the window').toBe(page.viewportSize()?.height)
+  const last = await seenAt(page, direction, OPEN_MS - 0.001)
+  const arrived = await placesIn(rowPicture(page))
+  await finishMoves(page)
+  await expect(rowPicture(page)).toHaveCount(0)
+  await settled(page)
+  await expectSettled(page)
+  const there = await placesIn(to)
+  nearParts(arrived, there, 'at its end')
+  expect(after.colour, 'the balance after its step').toBe(there.balance?.colour)
+  expect(after.colour).not.toBe(before.colour)
+  if (direction === 'closes') near(last.surface, box, 'the surface at its end')
+  const { moves: ran, still, jumped } = await moves(page)
+  expect(ran.map(({ on, duration }) => `${on} ${duration}`).filter((move) => !/^(picture|page|part) 520$/.test(move)), 'only these, for that long').toEqual([])
   expect(still, 'the page is never drawn before it moves').toEqual([])
   expect(jumped, 'the page being left stays where it was').toEqual([])
+}
+
+/** An account just opened from its row, or closed back into it, and nothing of the move is left. */
+async function expectMove(page: Page): Promise<void> {
+  await started(page)
+  await expectSettled(page)
+  const { moves: ran } = await moves(page)
+  expect(ran.some(({ on }) => on === 'picture'), 'the row went along').toBe(true)
 }
 
 const navTab = (page: Page, name: string): Locator =>
@@ -999,78 +1107,345 @@ test('other pages just appear', async ({ page }) => {
   await expectNoMove(page, '/accounts/household')
 })
 
-// ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
+// ─── STU-995, AC16 ──────────────────────────────────────────────────────────────────────────────
 
-test('account grows from its row', async ({ page }) => {
-  await open(page, '/accounts')
-  await expectBox(page, 'grows', await openFromRow(page))
+/** Two cards on one limit, and a name that takes two lines on a phone. */
+const HOLDER = acct({ id: 41, name: 'BPI Gold', account_type: 'credit', balance: -18_742.3, bank: 'bpi', card_network: 'visa' })
+const MEMBER = acct({ id: 42, name: 'BDO Everyday', account_type: 'credit', balance: 500, bank: 'bdo', card_network: 'mastercard', shares_limit_with_account_id: HOLDER.id })
+const LONG = acct({ id: 43, name: 'Emergency fund and the money for the house', account_type: 'savings', balance: 1_212_600.25, bank: 'metrobank' })
+const MOVERS: HouseholdData = { ...DATA, accounts: [...DATA.accounts, HOLDER, MEMBER, LONG] }
 
-  // While the account is still loading too.
+/** Accounts, once the code of an account's page is here: the first page to need it is another account's. */
+async function openAccounts(page: Page, data = MOVERS): Promise<void> {
+  await open(page, '/accounts/11', data)
+  await addRoutes(page, accountDetailRoutes(data, MEMBER.id))
   await navTab(page, 'Accounts').click()
   await expectNoMove(page, '/accounts')
-  let answer = (): void => undefined
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route('**/api/v1/accounts/12', async (route) => {
-    await held
-    await route.fallback()
-  })
-  await rowInView(page, 12)
-  const rect = await rowRect(page, 12)
-  await rowLink(page, 12).click()
-  await expect(page.getByTestId('account-loading')).toBeVisible()
-  await expectNothingLeft(page)
-  answer()
-  await expect(page.getByTestId('account-detail-title')).toBeVisible()
-  await expectBox(page, 'grows', rect)
-})
-
-/** The loading account has no heading yet, so only the move's own traces are checked. */
-const expectNothingLeft = async (page: Page): Promise<void> => {
-  await expect(page.locator('[data-page-box]')).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0)
+}
+/** Presses an account's row, and says where its parts and the row itself were before that. */
+async function pressRow(page: Page, id: number): Promise<{ from: Places; box: Rect }> {
+  await rowInView(page, id)
+  const before = { from: await placesIn(row(page, id)), box: await rowRect(page, id) }
+  await rowLink(page, id).click()
+  return before
 }
 
-test('back link and browser back shrink it', async ({ page }) => {
-  await open(page, '/accounts')
-  await scrollTo(page, 200)
-  for (const leave of [() => back(page).click(), () => page.goBack()]) {
-    const before = await openFromRow(page)
-    await expectBox(page, 'grows', before)
-    const top = await page.evaluate(() => window.scrollY)
-    expect(top, 'the account opens at its top').toBe(0)
-    await leave()
-    await expect(row(page)).toBeVisible()
-    // The list is in its place again, so the box lands where it came from.
-    await expectBox(page, 'shrinks', before)
-    near(await rowRect(page), before)
-  }
+for (const { what, id, parts } of [
+  { what: 'a card in a shared limit', id: MEMBER.id, parts: 6 },
+  { what: 'a long name', id: LONG.id, parts: 5 },
+  { what: 'a wallet', id: ACCOUNT_ID, parts: 4 },
+]) {
+  test(`open an account, ${what}`, async ({ page }) => {
+    await openAccounts(page)
+    await holdRow(page)
+    const { from, box } = await pressRow(page, id)
+    expect(await scrollY(page), 'the account opens at its top').toBe(0)
+    expect(Object.keys(from)).toHaveLength(parts)
+    await expectTravel(page, 'opens', from, box, accountPage(page))
+  })
 
+  test(`back to the row, ${what}`, async ({ page }) => {
+    await openAccounts(page)
+    const { box } = await pressRow(page, id)
+    await expectMove(page)
+    await holdRow(page)
+    for (const leave of [() => back(page).click(), () => page.goBack()]) {
+      // From where its page was read to.
+      await scrollTo(page, 30)
+      const from = await placesIn(accountPage(page))
+      await leave()
+      await expect(row(page, id)).toBeVisible()
+      // The list is in its place again, so the parts land where they came from.
+      near(await rowRect(page, id), box, 'the row')
+      await expectTravel(page, 'closes', from, box, row(page, id))
+      const again = await placesIn(row(page, id))
+      await page.goForward()
+      if (leave.toString().includes('goBack')) await expectTravel(page, 'opens', again, box, accountPage(page))
+      else {
+        // The back link is a visit of its own, so there is nothing to go forward to.
+        await pressRow(page, id)
+        await expectTravel(page, 'opens', again, box, accountPage(page))
+      }
+    }
+  })
+}
+
+test('open an account from a list half under the bar', async ({ page }) => {
+  // One that the page can scroll that far.
+  const id = (page.viewportSize()?.width ?? 0) < 768 ? MEMBER.id : LONG.id
+  await openAccounts(page)
+  // Half of it is out of sight, under the bar at the top, or at the bottom on a phone.
+  await rowInView(page, id)
+  const { top, edge } = await rowLink(page, id).evaluate((el) => {
+    const bars = [...document.querySelectorAll('nav')].filter((nav) => nav.getClientRects().length > 0).map((nav) => nav.getBoundingClientRect())
+    const bar = bars.find((rect) => rect.top <= 0) ?? bars.find((rect) => rect.bottom >= window.innerHeight - 1)
+    if (!bar) throw new Error('no bar')
+    const { top, height } = el.getBoundingClientRect()
+    const edge = bar.top <= 0 ? bar.bottom : bar.top
+    return { top: Math.round(window.scrollY + top + height / 2 - edge), edge: bar.top <= 0 ? edge - 4 : edge + 4 }
+  })
+  await scrollTo(page, top)
+  const from = await placesIn(row(page, id))
+  const box = await rowRect(page, id)
+  await holdRow(page)
+  await rowLink(page, id).evaluate((el: HTMLElement) => el.click())
+  await expect(rowPicture(page)).toHaveCount(1)
+  await at(page, 0)
+  // The bar stays over it. For once it takes presses, so that the browser says what is on top.
+  const over = await rowPicture(page).evaluate((el: HTMLElement, y) => {
+    const { left, top, bottom } = el.querySelector('[data-account-surface]')?.getBoundingClientRect() ?? new DOMRect()
+    el.style.pointerEvents = 'auto'
+    el.inert = false
+    const inBar = (at: number): boolean => document.elementFromPoint(left + 12, at)?.closest('nav') !== null
+    const seen = { under: top < y && bottom > y, bar: inBar(y), beside: inBar(y < window.innerHeight / 2 ? bottom - 4 : top + 4) }
+    el.style.pointerEvents = ''
+    el.inert = true
+    return seen
+  }, edge)
+  expect(over).toEqual({ under: true, bar: true, beside: false })
+  await expectTravel(page, 'opens', from, box, accountPage(page))
+})
+
+test('back to the row, after more of its activity', async ({ page }) => {
+  await openAccounts(page)
+  await pressRow(page, ACCOUNT_ID)
+  await expectMove(page)
   // Another page of the account's transactions is still the same visit to it.
-  const before = await openFromRow(page)
-  await expectBox(page, 'grows', before)
   await page.getByTestId('account-transactions-pager').getByRole('button', { name: '2', exact: true }).click()
   await expect(page).toHaveURL(/page=2/)
   await expectNoMove(page)
   await back(page).click()
-  await expectBox(page, 'shrinks', before)
+  await expectMove(page)
 
   // By the tab it just appears.
-  await expectBox(page, 'grows', await openFromRow(page))
+  await pressRow(page, ACCOUNT_ID)
+  await expectMove(page)
   await navTab(page, 'Accounts').click()
   await expectNoMove(page, '/accounts')
 
   // So does a list that no longer shows the row: the closed accounts are folded away again.
   await page.getByTestId('accounts-inactive-toggle').click()
-  await rowInView(page, CLOSED.id)
-  const folded = await rowRect(page, CLOSED.id)
-  await rowLink(page, CLOSED.id).click()
-  await expectBox(page, 'grows', folded)
+  await pressRow(page, CLOSED.id)
+  await expectMove(page)
+  await page.goBack()
+  await expectNoMove(page, '/accounts')
+  await page.goForward()
+  await expectNoMove(page, `/accounts/${CLOSED.id}`)
   await page.goBack()
   await expectNoMove(page, '/accounts')
 })
 
+// ─── STU-995, AC17 ──────────────────────────────────────────────────────────────────────────────
+
+const holdReply = async (page: Page, path: string): Promise<(answer?: { status: number; json: unknown }) => void> => {
+  let answer: (reply?: { status: number; json: unknown }) => void = () => undefined
+  const held = new Promise<{ status: number; json: unknown } | undefined>((resolve) => (answer = resolve))
+  await page.unroute(`**/api/v1${path}`)
+  await page.route(`**/api/v1${path}`, async (route) => {
+    const reply = await held
+    return reply ? route.fulfill(reply) : route.fallback()
+  })
+  return answer
+}
+
+test('opening never blocks', async ({ page }) => {
+  await openAccounts(page)
+  await holdRow(page)
+  const answer = await holdReply(page, `/accounts/${LONG.id}`)
+  const { from, box } = await pressRow(page, LONG.id)
+  await expect(rowPicture(page)).toHaveCount(1)
+  await at(page, 0)
+  // The page is there and works, with the account as the list had it, before its reply and at the first frame.
+  await expect(heading(page)).toHaveText(LONG.name)
+  await expect(heading(page)).toBeFocused()
+  await expect(page.getByTestId('account-detail-balance')).toHaveText('₱1,212,600.25')
+  const end = await seenAt(page, 'opens', OPEN_MS - 0.001)
+  await expect(page.getByTestId('account-transaction').first()).toBeVisible()
+  await page.evaluate(() => window.scrollBy({ top: 40, behavior: 'instant' }))
+  expect(await scrollY(page)).toBeGreaterThan(0)
+  // The picture goes with the page as it is scrolled.
+  const scrolled = await scrollY(page)
+  const [, place] = [await at(page, OPEN_MS - 0.001), await placesIn(rowPicture(page))]
+  nearParts(place, await placesIn(accountPage(page)), 'after scrolling')
+
+  // The reply says another balance midway: it changes in place, in the picture and under it.
+  await at(page, 260)
+  answer({ status: 200, json: { ...LONG, balance: 9.5, name: 'Emergency fund' } })
+  await expect(page.getByTestId('account-detail-balance')).toHaveText('₱9.50')
+  await expect(rowPicture(page).locator('[data-part="balance"]')).toHaveText('₱9.50')
+  await expect(rowPicture(page).locator('[data-part="name"]')).toHaveText('Emergency fund')
+  await expect(rowPicture(page)).toHaveCount(1)
+  // It still comes from where the row was on the page.
+  await at(page, 0)
+  const tile = (await placesIn(rowPicture(page))).tile
+  near(tile, from.tile && { ...from.tile, top: from.tile.top - scrolled }, 'its start after scrolling')
+  near((await seenAt(page, 'opens', 0)).surface, { ...box, top: box.top - scrolled }, 'the surface at its start after scrolling')
+  near((await seenAt(page, 'opens', OPEN_MS - 0.001)).surface, end.surface, 'the surface at its end, still the window')
+  await at(page, OPEN_MS - 0.001)
+  const arrived = await placesIn(rowPicture(page))
+  await finishMoves(page)
+  await settled(page)
+  await expectSettled(page)
+  nearParts(arrived, await placesIn(accountPage(page)), 'at its new end')
+
+  // A press works from the first frame too. What opens over the page ends the move, as a dialog does.
+  await back(page).click()
+  await expect(rowPicture(page)).toHaveCount(1)
+  await finishMoves(page)
+  await pressRow(page, LONG.id)
+  await expect(rowPicture(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'Account actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Edit account' })).toBeVisible()
+  await expect(rowPicture(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await settled(page)
+  await expectSettled(page)
+})
+
+test('opening keeps the copy when the account fails to load', async ({ page }) => {
+  await openAccounts(page)
+  const answer = await holdReply(page, `/accounts/${LONG.id}`)
+  await pressRow(page, LONG.id)
+  answer({ status: 500, json: { detail: 'Made-up failure' } })
+  const notice = page.getByTestId('refresh-notice')
+  await expect(notice).toHaveText(/Couldn't refresh\. These are the last figures\./)
+  await expect(heading(page)).toHaveText(LONG.name)
+  await expect(page.getByTestId('account-detail-balance')).toHaveText('₱1,212,600.25')
+  ;(await holdReply(page, `/accounts/${LONG.id}`))({ status: 200, json: { ...LONG, balance: 7 } })
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('account-detail-balance')).toHaveText('₱7.00')
+  await expect(notice).toHaveCount(0)
+})
+
+for (const status of [403, 404]) {
+  test(`opening leaves nothing of an account the server refuses with ${status}`, async ({ page }) => {
+    await openAccounts(page)
+    await holdRow(page)
+    const refuse = await holdReply(page, `/accounts/${LONG.id}`)
+    await pressRow(page, LONG.id)
+    await expect(heading(page)).toHaveText(LONG.name)
+    await at(page, 260)
+    refuse({ status, json: { detail: 'Made-up refusal' } })
+    const nothingOfIt = async (): Promise<void> => {
+      const shown = await page.evaluate(() => document.body.innerHTML)
+      for (const trace of [LONG.name, '1,212,600.25', 'metrobank']) expect(shown).not.toContain(trace)
+      await expect(rowPicture(page)).toHaveCount(0)
+    }
+    await expect(heading(page)).toHaveText("This account doesn't exist or isn't shared with you.")
+    await nothingOfIt()
+    await settled(page)
+    await expectSettled(page)
+
+    // The list still has its row. Its page shows none of it before the reply now, and opens without a move, then or later.
+    await navTab(page, 'Accounts').click()
+    await settled(page)
+    await moves(page)
+    const answer = await holdReply(page, `/accounts/${LONG.id}`)
+    await pressRow(page, LONG.id)
+    await expect(page).toHaveURL(new RegExp(`/accounts/${LONG.id}$`))
+    await expect(page.getByTestId('account-detail-back')).toBeVisible()
+    await nothingOfIt()
+    answer()
+    await expect(heading(page)).toHaveText(LONG.name)
+    await expectNoMove(page, `/accounts/${LONG.id}`)
+  })
+}
+
+test('opening without a move, when the page is not here yet', async ({ page }) => {
+  let arrive = (): void => undefined
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(/assets\/AccountDetail-[^/]*\.js/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await open(page, '/accounts')
+  await rowLink(page).click()
+  await expect(page).toHaveURL(new RegExp(`${ACCOUNT_PATH}$`))
+  arrive()
+  await expect(heading(page)).toHaveText(ACCOUNT.name)
+  await expectNoMove(page, ACCOUNT_PATH)
+  // Now that it is, the way back moves.
+  await back(page).click()
+  await expectMove(page)
+})
+
+// ─── STU-995, AC18 ──────────────────────────────────────────────────────────────────────────────
+
+test('opening interrupted', async ({ page }) => {
+  await openAccounts(page)
+  await holdRow(page)
+  await pressRow(page, MEMBER.id)
+  await expect(rowPicture(page)).toHaveCount(1)
+  for (const [direction, leave, ms] of [
+    ['closes', () => page.goBack(), 200],
+    ['opens', () => page.goForward(), 120],
+    ['closes', () => back(page).click(), 330],
+  ] as const) {
+    const midway = await seenAt(page, direction === 'closes' ? 'opens' : 'closes', ms)
+    const from = await placesIn(rowPicture(page))
+    await leave()
+    await expect(direction === 'closes' ? row(page, MEMBER.id) : accountPage(page)).toBeVisible()
+    const now = await seenAt(page, direction, 0)
+    nearParts(await placesIn(rowPicture(page)), from, 'on from where it was')
+    near(now.surface, midway.surface, 'the surface')
+    expect(now.rest).toBeCloseTo(midway.rest, 2)
+    expect(now.colour).toBe(midway.colour)
+  }
+  await at(page, OPEN_MS - 0.001)
+  const arrived = await placesIn(rowPicture(page))
+  await finishMoves(page)
+  await settled(page)
+  await expectSettled(page)
+  nearParts(arrived, await placesIn(row(page, MEMBER.id)), 'at its end')
+  await expect(page).toHaveURL(/\/accounts$/)
+})
+
+test('opening interrupted, ten quick presses', async ({ page }) => {
+  await openAccounts(page)
+  for (const gap of [0, 1, 3]) {
+    // Five accounts opened and closed, with so many frames between two presses.
+    await page.evaluate(
+      async ({ ids, gap }) => {
+        const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        const find = async (selector: string): Promise<HTMLElement> => {
+          for (;;) {
+            const link = document.querySelector<HTMLElement>(selector)
+            if (link) return link
+            await frame()
+          }
+        }
+        for (const id of ids) {
+          for (const selector of [`[data-testid="account-detail-link-${id}"]`, '[data-testid="account-detail-back"]']) {
+            (await find(selector)).click()
+            for (let n = 0; n < gap; n += 1) await frame()
+          }
+        }
+        (await find(`[data-testid="account-detail-link-${ids[0]}"]`)).click()
+      },
+      { ids: [LONG.id, MEMBER.id, LONG.id, 13, 12], gap },
+    )
+    await expect(heading(page)).toHaveText(LONG.name)
+    expect(new URL(page.url()).pathname).toBe(`/accounts/${LONG.id}`)
+    await settled(page)
+    await expectSettled(page)
+    await back(page).click()
+    await expect(rowLink(page, LONG.id)).toBeFocused()
+    await settled(page)
+    await expectSettled(page)
+  }
+})
+
+// ─── STU-995, AC19 ──────────────────────────────────────────────────────────────────────────────
+
 test('direct link just appears', async ({ page }) => {
   await open(page, ACCOUNT_PATH)
+  await back(page).click()
+  await expectNoMove(page, '/accounts')
+  // From Home.
+  await navTab(page, 'Home').click()
+  await expectNoMove(page, '/')
+  await go(page, ACCOUNT_PATH)
+  await expectNoMove(page, ACCOUNT_PATH)
   await back(page).click()
   await expectNoMove(page, '/accounts')
   // From the Accounts page but not from its row, and from another page.
@@ -1085,20 +1460,10 @@ test('direct link just appears', async ({ page }) => {
   await back(page).click()
   await expectNoMove(page, '/accounts')
   // A reload moves nothing, even of an account that was opened from its row.
-  await expectBox(page, 'grows', await openFromRow(page))
+  await openFromRow(page)
+  await expectMove(page)
   await page.reload()
   await expectNoMove(page, ACCOUNT_PATH)
-})
-
-test('from a scrolled list it grows from where the row was', async ({ page }) => {
-  await open(page, '/accounts')
-  const link = rowLink(page)
-  await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-  expect(await scrollY(page)).toBeGreaterThan(100)
-  const before = await rowRect(page)
-  await link.click()
-  await expectBox(page, 'grows', before)
-  expect(await scrollY(page), 'the account opens at its top').toBe(0)
 })
 
 // ─── The Animations setting ─────────────────────────────────────────────────────────────────────
@@ -1157,7 +1522,7 @@ test('animations off', async ({ page }) => {
   expect(await first()).toBe('on')
   await moved(page)
   await useEverything(page)
-  expect(await drawnMoves(page), 'the record sees what moves').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 260ms']))
+  expect(await drawnMoves(page), 'the record sees what moves').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 520ms']))
 
   await openSettings(page)
   await trackOf(animations(page)).click()
@@ -1197,7 +1562,7 @@ test('animations off', async ({ page }) => {
   await expect(animations(page)).toBeChecked()
   await moved(page)
   await useEverything(page)
-  expect(await drawnMoves(page), 'on again').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 260ms']))
+  expect(await drawnMoves(page), 'on again').toEqual(expect.arrayContaining(['transition:translate 320ms', 'move 400ms', 'move 300ms', 'move 520ms']))
 })
 
 test('animations off, with no storage to keep it in', async ({ page }) => {
@@ -1403,8 +1768,8 @@ test('reduced motion', async ({ page }) => {
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
-/** Taps a link that moves a box, then another while the box runs: whether it ran, and the boxes on the last page's first frame. */
-const cutShort = (page: Page, first: string, next: string): Promise<{ ran: boolean; boxes: number }> =>
+/** Taps a link that moves a row, then another midway: whether it moved, and what is left of it on the last page's first frame. */
+const cutShort = (page: Page, first: string, next: string): Promise<{ ran: boolean; left: number }> =>
   page.evaluate(
     async ({ first, next }) => {
       const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -1414,23 +1779,23 @@ const cutShort = (page: Page, first: string, next: string): Promise<{ ran: boole
         link.click()
       }
       const content = () => document.querySelector('[data-route-root] > *')
-      const running = () => document.querySelector('[data-page-box]')?.getAnimations().find((a) => a.playState === 'running' && Number(a.currentTime) > 0)
+      const running = () => (document.querySelector('[data-account-move]')?.getAnimations({ subtree: true }) ?? []).filter((a) => a.playState === 'running' && Number(a.currentTime) > 0)
       tap(first, 'main')
-      while (!running()) await frame()
+      while (!running().length) await frame()
       // Slowed down, so that it cannot be over by itself before the next page is drawn.
-      const move = running()
-      if (move) move.playbackRate = 0.01
-      const left = content()
-      const ran = running() !== undefined
+      for (const move of running()) move.playbackRate = 0.01
+      const from = content()
+      const ran = running().length > 0
       tap(next, 'nav')
-      while (content() === left || location.pathname !== next) await frame()
-      return { ran, boxes: document.querySelectorAll('[data-page-box]').length }
+      while (content() === from || location.pathname !== next) await frame()
+      return { ran, left: document.querySelectorAll('[data-account-move]').length }
     },
     { first, next },
   )
 
 test('fast taps settle', async ({ page }) => {
-  await open(page, '/')
+  // The code of an account's page is here, so opening one moves.
+  await open(page, ACCOUNT_PATH)
   const tap = (hrefs: string[], gap: number): Promise<void> =>
     page.evaluate(
       async ({ hrefs, gap }) => {
@@ -1451,17 +1816,17 @@ test('fast taps settle', async ({ page }) => {
   }
   expect((await moves(page)).moves).toEqual([])
 
-  // A box is cleared away, growing or shrinking, before the next page is first drawn.
+  // A row on its way is cleared away, opening or closing, before the next page is first drawn.
   await navTab(page, 'Accounts').click()
   await settled(page)
-  expect(await cutShort(page, ACCOUNT_PATH, '/transactions')).toEqual({ ran: true, boxes: 0 })
+  expect(await cutShort(page, ACCOUNT_PATH, '/transactions')).toEqual({ ran: true, left: 0 })
   await expect(heading(page)).toHaveText('Activity')
   await expectSettled(page)
   await navTab(page, 'Accounts').click()
   await openFromRow(page)
   await settled(page)
   await expectSettled(page)
-  expect(await cutShort(page, '/accounts', '/')).toEqual({ ran: true, boxes: 0 })
+  expect(await cutShort(page, '/accounts', '/')).toEqual({ ran: true, left: 0 })
   await expect(heading(page)).toHaveText('Home')
   await expectSettled(page)
 })
@@ -1481,7 +1846,7 @@ test('dialog after a move', async ({ page }) => {
           if (!hit || !overlay.contains(hit)) above.push(`${x},${y} ${hit?.tagName ?? ''}`)
         }
       }
-      return { rect: [left, top, width], above, moving: document.querySelectorAll('[data-page-box]').length }
+      return { rect: [left, top, width], above, moving: document.querySelectorAll('[data-account-move]').length }
     })
   const width = page.viewportSize()?.width ?? 0
   await navTab(page, 'Accounts').click()
@@ -1491,20 +1856,20 @@ test('dialog after a move', async ({ page }) => {
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 
-  // Opened while the box is still moving: it gives way before the dialog is drawn.
+  // Opened while the row is on its way back: it gives way before the dialog is drawn.
   await openFromRow(page)
   await settled(page)
   await expectSettled(page)
   const drawn = await page.evaluate(async () => {
     const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const box = () => document.querySelector('[data-page-box]')
+    const moving = () => document.querySelector('[data-account-move]')
     document.querySelector<HTMLElement>('[data-testid="account-detail-back"]')?.click()
-    while (!box()) await frame()
+    while (!moving()) await frame()
     ;[...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent?.trim() === 'Add account')?.click()
     while (!document.querySelector('.modal-backdrop')) await frame()
-    return { box: box() !== null, left: document.querySelector('.modal-backdrop')?.getBoundingClientRect().left }
+    return { moving: moving() !== null, left: document.querySelector('.modal-backdrop')?.getBoundingClientRect().left }
   })
-  expect(drawn).toEqual({ box: false, left: 0 })
+  expect(drawn).toEqual({ moving: false, left: 0 })
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
 })
 
@@ -1597,7 +1962,8 @@ test('focus waits for the account, unless the reader acts first', async ({ page 
       await held
       await route.fallback()
     })
-    await rowLink(page, id).click()
+    // By its address: from its row it is there at once, as the list had it.
+    await go(page, `/accounts/${id}`)
     await expect(page.getByTestId('account-loading')).toBeVisible()
     await acts?.()
     answer()
@@ -1619,7 +1985,9 @@ for (const { name, status, detail, text } of [
   test(`focus lands on the message of ${name}`, async ({ page }) => {
     await open(page, '/accounts')
     await addRoutes(page, [errorRoute('GET', ACCOUNT_PATH, status, detail)])
-    await rowLink(page).click()
+    // From its row, one that fails keeps what the list had.
+    if (status === 500) await go(page, ACCOUNT_PATH)
+    else await rowLink(page).click()
     await expect(page.locator('main').getByText(text, { exact: true })).toBeVisible()
     await expect(heading(page)).toHaveText(text)
     await expect(heading(page)).toBeFocused()

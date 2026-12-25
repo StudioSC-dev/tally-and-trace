@@ -55,6 +55,11 @@ export function sentOrder(requestId: string | undefined): number {
   return sentAt.get(requestId ?? '') ?? 0
 }
 
+/** Every view of one account starts with this. */
+export const accountViews = (id: number | null): string => `account:${id}:`
+/** The account itself, as its page keeps it. */
+export const accountRecord = (id: number | null): string => `${accountViews(id)}record`
+
 export function recall<T>(key: string): T | undefined {
   startVisitIfChanged()
   return shown.get(key) as T | undefined
