@@ -1162,17 +1162,19 @@ test('a revert being saved locks the dialog', async ({ page }) => {
   await openActions(page)
   await chooseReceipt(page)
   const actions = ['Mark as not posted', 'Edit transaction', 'Delete transaction', 'Upload receipt']
+  // The button that saves says so.
+  const saving = ['Saving…', ...actions.slice(1)]
   await expectActions(page, actions, 'on')
   server.holdNextReply()
   await revert(page)
   await expect.poll(() => server.writes()).toBe(1)
-  await expectActions(page, actions, 'off')
+  await expectActions(page, saving, 'off')
 
   // Closed and opened again meanwhile, it is still locked.
   await closeActions(page)
   await openActions(page)
   await chooseReceipt(page)
-  await expectActions(page, actions, 'off')
+  await expectActions(page, saving, 'off')
   server.release()
   await expectActions(page, ['Mark as posted', 'Edit transaction', 'Delete transaction', 'Upload receipt'], 'on')
   await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
