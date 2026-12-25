@@ -33,6 +33,7 @@ import type { ApiMock } from './support/mockApi'
 
 const HOUSEHOLD_TAG: TagRef = { id: 41, name: 'Household', color: '#5B7553', is_system: true }
 const TYPES = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', loan: 'Loan', e_wallet: 'E-wallet', cash: 'Cash' } as const
+const ICONS = { checking: 'accounts', savings: 'savings', credit: 'card', loan: 'loan', e_wallet: 'e-wallet', cash: 'cash' } as const
 const ROLES: Record<AccountRole, string | null> = { owner: null, admin: 'Admin', editor: 'Editor', viewer: 'Viewer', tag_viewer: 'Household' }
 const DESCRIPTION = 'For the house and the trips'
 const WALLET_SENTENCE = "Its balance isn't counted in Forecast or in the month-end figures."
@@ -91,8 +92,9 @@ test.describe('title line', () => {
           await expect(page.getByTestId('account-type-tile')).toHaveAttribute('data-type', kind)
           await expect(page.getByTestId('account-type')).toHaveText(TYPES[kind])
           await expect(page.getByTestId('account-currency')).toHaveText('PHP')
-          // Cash is its own mark, on the tile. Anything else has its bank's, or none.
-          await expect(page.locator('[data-account-mark="cash"]')).toHaveCount(kind === 'cash' ? 1 : 0)
+          // Cash's own icon is on the tile, so no mark repeats it by the name. Anything else has its bank's, or none.
+          await expect(page.getByTestId('account-type-tile').locator('svg')).toHaveAttribute('data-icon', ICONS[kind])
+          await expect(page.locator('[data-account-name-line] [data-account-mark="cash"]')).toHaveCount(0)
           await expect(page.locator('[data-account-name-line] [data-account-mark="bank"]')).toHaveCount(account.bank ? 1 : 0)
           await expect(page.locator('[data-account-name-line] [data-card-network]')).toHaveCount(account.card_network ? 1 : 0)
           const badge = page.getByTestId('account-role-badge')
