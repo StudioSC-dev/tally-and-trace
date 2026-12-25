@@ -248,6 +248,9 @@ class MissedFields(BaseModel):
     unlinked_count: int
     oldest_unlinked: Nullable[Day]
     pending_transaction_ids: List[int]
+    to_pay_count: int = Field(description=(
+        "Of `count`, the dates left to pay: less those a held payment on the entry's own "
+        "account covers, or for a bill a payment of the caller's own on any account"))
     can_mark_paid: bool
     due_marker: str = row_marker()
     # A card installment's row only.

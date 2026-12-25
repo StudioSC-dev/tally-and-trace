@@ -1524,12 +1524,15 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
       and the row's creator (409), ``already_posted`` the entry's write rule on the
       entry's accounts as the request found them and no narrower view of the
       transaction than the answer gave (a full or shared view the caller would now get
-      as limited: a first request would answer with that) (404);
+      as limited: a first request would answer with that) (404); and whatever its
+      outcome and view, the caller can still read it (404): a payment on another account
+      (``posting.payments_by_day``) needs none of the entry's accounts;
     - last, Pay from's entry-update checks when it made the funding account the entry's
       (each account the entry then touched, for the caller and the entry's creator).
     """
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
-    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+    access = RecordAccess(db, current_user)
+    if not access.permissions(entry)["can_edit"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
     if idem.legacy:
         raise HTTPException(status_code=409, detail=LEGACY_KEY_MESSAGE)
@@ -1558,6 +1561,8 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
                   and _editable(db, original_entry["creator"], original_entry["accounts"])
                   and not _view_narrowed(db, current_user, txn, item)):
             raise HTTPException(status_code=404, detail="Budget entry not found")
+        if not access.readable(txn):
+            raise HTTPException(status_code=404, detail="Budget entry not found")
     for account_id, detail in meta.get("entry_update", []):
         require_account(db, current_user, account_id, detail, owner=original_entry["creator"])
 
@@ -1572,8 +1577,8 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
                  **payment_responses(
                      "`due_changed`: the date or amount confirmed is not the occurrence's now, "
                      "the schedule no longer has it, or the card or loan it pays changed since "
-                     "`due_marker` was read. Nothing was recorded; the body says what is owed "
-                     "now. A sentence for any other conflict",
+                     "`due_marker` was read; or, with nothing confirmed, the date is not left to "
+                     "pay. Nothing was recorded; the body says what is owed now. A sentence for any other conflict",
                      invalid=", or only part of what was confirmed was sent"),
              })
 def materialize_budget_entry(
@@ -1606,6 +1611,13 @@ def materialize_budget_entry(
     - One posted linked row: nothing new is recorded and the schedule moves on
       (200, ``already_posted``); with ``advance`` False a 409.
     - More than one linked row: 409.
+    - No posted linked row, but a payment of an expense on another account (STU-1018,
+      ``posting.paid_elsewhere``; a pending linked row then stays as it is): nothing is
+      recorded. When the caller can read that payment it is the answer and the schedule moves
+      on (200, ``already_posted``), or a 409 "This occurrence is already recorded" with
+      ``advance`` False, for an entry with a last payment and with ``is_posted`` False. When
+      they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
+      out and doesn't mention a payment.
 
     With ``is_posted`` False (Charged, a card expense only: 400 for any other
     entry) the occurrence gets one new pending debit linked to it (201,
@@ -1720,7 +1732,12 @@ def materialize_budget_entry(
                 detail="An installment's payment always advances its schedule")
 
     occurrence, skipped = posting.resolve_occurrence(db, entry, payload.occurrence_date)
-    recorded = posting.record_occurrence(db, entry, current_user, payload, occurrence)
+    # A confirmed one was found unpaid above, whatever account it could be paid from.
+    elsewhere = ({} if payload.confirmed else
+                 posting.paid_elsewhere(db, entry, current_user, [occurrence.date()]))
+    if None in elsewhere.values():
+        raise due_confirmation.already_paid(db, current_user, entry, occurrence.date())
+    recorded = posting.record_occurrence(db, entry, current_user, payload, occurrence, elsewhere)
     # The transaction, its balance and budget effects, its tags and the schedule's
     # advance commit together: a failure anywhere leaves none of them.
     db.flush()
@@ -1746,10 +1763,12 @@ def materialize_due_budget_entry(
     calendar. Each occurrence is recorded as Mark paid records it
     (services/posting.py ``materialize_due``, ``record_occurrence``), dated on
     its own day: a linked pending row is posted, a linked posted row only moves
-    the schedule on, anything else gets a new row. One commit covers them all;
-    a 409 on any (more than one row linked to an occurrence, or a pending row
-    the caller cannot edit) leaves nothing. Nothing due is a 200 with no
-    results.
+    the schedule on, anything else gets a new row. An occurrence paid on another
+    account (STU-1018) is not recorded again either: the schedule moves past it, and
+    it is in the results as ``already_posted`` with that payment, or left out of them
+    when the caller can't read it. One commit covers them all; a 409 on any (more
+    than one row linked to an occurrence, or a pending row the caller cannot edit)
+    leaves nothing. Nothing due is a 200 with no results.
 
     Only a non-capped subscription or cash expense in its account's currency:
     an installment is marked paid month by month, a bill and a foreign entry
@@ -1779,7 +1798,10 @@ def materialize_due_budget_entry(
     if kind not in ("subscription", "cash"):
         raise HTTPException(status_code=400, detail="Post N due is for recurring expenses")
 
-    recorded = posting.materialize_due(db, entry, current_user)
+    # A date paid on another account by a payment the caller can't read is passed in silence:
+    # it is in neither the answer nor what is stored for a replay.
+    recorded = [item for item in posting.materialize_due(db, entry, current_user)
+                if item.transaction is not None]
     db.flush()
     for item in recorded:
         db.refresh(item.transaction)

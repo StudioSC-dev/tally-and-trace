@@ -29,7 +29,7 @@ REF = datetime(2026, 10, 18, 2, 0)
 MISSED_KEYS = {"view", "entry_id", "name", "entry_type", "kind", "plan_kind", "is_transfer", "capped",
                "account_name", "count", "oldest", "oldest_effective", "unlinked_count",
                "oldest_unlinked",
-               "pending_transaction_ids", "can_mark_paid"}
+               "pending_transaction_ids", "to_pay_count", "can_mark_paid"}
 # A card installment's row also carries its auto-post state (STU-343 Plan B).
 INSTALLMENT_KEYS = MISSED_KEYS | {"auto_post", "block_reason", "can_review"}
 
@@ -112,7 +112,8 @@ def test_rule_counts_occurrences_before_today_and_splits_pending_links(me):
         "kind": "cash", "plan_kind": None, "is_transfer": False, "capped": False,
         "account_name": "Checking",
         "count": 2, "oldest": "2026-08-18", "oldest_effective": "2026-08-18", "unlinked_count": 2,
-        "oldest_unlinked": "2026-08-18", "pending_transaction_ids": [], "can_mark_paid": True}
+        "oldest_unlinked": "2026-08-18", "pending_transaction_ids": [], "to_pay_count": 2,
+        "can_mark_paid": True}
 
     # A pending row linked by hand to a missed day: still missed, but not unlinked.
     pending = _debit(client, who, me.checking, "2026-08-18", "Rent Aug", budget_entry_id=rent)
@@ -326,6 +327,26 @@ def test_a_shared_full_pending_row_stays_unlinked(sw, sw_client, monkeypatch):
 
     assert links(a) == ("full", 2, 1, "2026-10-05", [pending])
     assert links(b) == ("shared_full", 2, 2, "2026-09-05", [])
+
+
+@pytest.mark.parametrize("posted", [False, True], ids=["held", "posted"])
+def test_a_private_payment_changes_nothing_for_an_editor(sw, sw_client, monkeypatch, posted):
+    """A pays September from a private account and ties the payment to the bill: B's missed
+    rows are the same as before it, whole."""
+    client, a, b = sw_client, sw["a"], sw["b"]
+    rent = _entry(client, a, sw["joint"], "2026-09-05", "Joint rent")
+    pin_clock(monkeypatch, REF)
+
+    before = _snapshot(client, b)["missed"]
+    _debit(client, a, sw["a_private"], "2026-09-05", f"{PRIVATE} payment", posted=posted,
+           budget_entry_id=rent)
+    after = _snapshot(client, b)["missed"]
+
+    assert after == before
+    assert [(row["entry_id"], row["count"], row["unlinked_count"], row["to_pay_count"])
+            for row in after] == [(rent, 2, 2, 2)]
+    # The payment does count for A.
+    assert _missed(_snapshot(client, a))[rent]["to_pay_count"] == 1
 
 
 def test_row_fields_on_snapshot_rows_only(sw, sw_client, sw_db, monkeypatch):

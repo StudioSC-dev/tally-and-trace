@@ -10,6 +10,7 @@
 - ``split_pending_links``: of each entry's missed occurrences, the ones a
   pending linked row already stands for, so a list can show each such
   occurrence once, as its pending row. Used by both missed lists.
+- ``dates_to_pay``: of each entry's missed occurrences, how many are left to pay.
 - ``entry_row_fields``: ``kind``, ``plan_kind``, ``settlement`` and ``can_mark_paid`` on the snapshot's full
   budget-entry rows (``payables`` and ``upcoming_this_month``), so a list can
   offer an entry's actions without loading the entries itself.
@@ -40,7 +41,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.context import RequestContext
+from app.core.context import RequestContext, context_of
 from app.core.access import (
     MANAGE_ROLES, VIEW_ROLES, access_map, editable_account_ids, readable_criterion,
     record_account_ids, touches_accounts,
@@ -65,6 +66,15 @@ from app.services.recurring_kinds import (
 )
 
 
+def _transactions(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
+    """``{id: transaction}``, each read once per request."""
+    ids = list(ids)
+    ctx = context_of(db)
+    if ctx is not None:
+        return ctx.records(Transaction, ids)
+    return {t.id: t for t in db.query(Transaction).filter(Transaction.id.in_(ids))} if ids else {}
+
+
 def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetime]],
                         redactor: Redactor) -> Dict[int, dict]:
     """``{entry id: {"unlinked_count", "oldest_unlinked", "pending_transaction_ids"}}``.
@@ -83,8 +93,7 @@ def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetim
     entries = list(entries)
     linked = [(entry_id, when, txn_id) for entry_id, when, txn_id, is_posted in fc._linked_rows(
         db, [e.id for e in entries], occurrence_match=True) if not is_posted]
-    txns = {t.id: t for t in db.query(Transaction).filter(
-        Transaction.id.in_([txn_id for _, _, txn_id in linked]))} if linked else {}
+    txns = _transactions(db, [txn_id for _, _, txn_id in linked])
     pending: Dict[tuple, List[int]] = defaultdict(list)
     for entry_id, when, txn_id in linked:
         txn = txns.get(txn_id)
@@ -108,6 +117,42 @@ def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetim
             "pending_transaction_ids": sorted(taken[entry.id]),
         }
     return out
+
+
+def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
+                 redactor: Redactor) -> Dict[int, int]:
+    """``{entry id: missed occurrences left to pay}`` for the caller (STU-1018), each day once.
+
+    A day isn't left to pay when a row they can read stands for it: a pending one that
+    counts by the projection's rule (``_linked_rows`` with ``occurrence_match``), whoever
+    made it, so everyone who sees it in the list counts it once; or, for an expense that is
+    no transfer, a row of their own on any account, pending or posted, of the kind that pays
+    the entry and in full view. The number names no row, unlike ``pending_transaction_ids``,
+    and a payment on an account the caller can't see never changes it."""
+    entries = {e.id: e for e in entries}
+    access = redactor.access
+    missed = {(entry_id, occ.date()) for entry_id in entries
+              for occ in unrecorded.get(entry_id, [])}
+    own = [e.id for e in entries.values()
+           if e.user_id == access.uid and posting_svc.paid_from_any_account(e)]
+
+    def on_missed_days(linked) -> Dict[int, tuple]:
+        keyed = {txn_id: (entry_id, fc._naive(when).date()) for entry_id, when, txn_id in linked}
+        return {txn_id: key for txn_id, key in keyed.items() if key in missed}
+
+    pending = on_missed_days(row[:3] for row in fc._linked_rows(
+        db, list(entries), occurrence_match=True) if not row[3])
+    mine = on_missed_days(row[:3] for row in fc._linked_rows(db, own, any_account=True))
+    txns = _transactions(db, {**pending, **mine})
+    for txn in txns.values():
+        access.load(record_account_ids(txn))
+    stood_for = {key for txn_id, key in pending.items()
+                 if txn_id in txns and access.readable(txns[txn_id])}
+    stood_for |= {key for txn_id, key in mine.items()
+                  if txn_id in txns and posting_svc.can_stand_for(entries[key[0]], txns[txn_id])
+                  and redactor.view(txns[txn_id]) == FULL}
+    left = Counter(entry_id for entry_id, _ in missed - stood_for)
+    return {entry_id: left[entry_id] for entry_id in entries}
 
 
 def _card_missed_covers(entry: BudgetEntry, account) -> bool:
@@ -450,7 +495,7 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
     ``oldest`` the first: its nominal date, which Mark paid sends back, and
     ``oldest_effective`` the date to show. A pending
     linked row records nothing yet; ``split_pending_links`` adds the occurrences
-    without one. With ``tag_id`` only entries carrying it effectively are kept,
+    without one, and ``to_pay_count`` is ``dates_to_pay``. With ``tag_id`` only entries carrying it effectively are kept,
     as the payables are. A card installment's row also carries ``auto_post`` (its
     ``installment_state``), ``block_reason`` and ``can_review`` (the caller can
     edit and ``auto_post_block`` is None, the rule that admits an entry to
@@ -477,6 +522,7 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
     today = ctx.today
     unrecorded = fc.unrecorded_occurrences(db, entries, through=today - timedelta(days=1))
     links = split_pending_links(db, entries, unrecorded, redactor)
+    to_pay = dates_to_pay(db, entries, unrecorded, redactor)
     forced = load_entry_overrides(db, [e.id for e in entries])
     out = []
     for entry in entries:
@@ -500,6 +546,7 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
             "oldest": missed[0].date().isoformat(),
             "oldest_effective": effective(forced.get(entry.id), missed[0].date()).isoformat(),
             **links[entry.id],
+            "to_pay_count": to_pay[entry.id],
             "can_mark_paid": bool(access.permissions(entry)["can_post"]),
             **({"auto_post": info.state, "block_reason": info.block_reason,
                 "can_review": info.can_edit and auto_post_block(entry, account) is None}

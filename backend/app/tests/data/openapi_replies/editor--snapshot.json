@@ -667,6 +667,7 @@
     "oldest_unlinked": "2026-10-04",
     "pending_transaction_ids": [],
     "plan_kind": null,
+    "to_pay_count": 1,
     "unlinked_count": 2,
     "view": "shared_full"
    },
@@ -685,6 +686,7 @@
     "oldest_unlinked": "2026-11-05",
     "pending_transaction_ids": [],
     "plan_kind": null,
+    "to_pay_count": 1,
     "unlinked_count": 1,
     "view": "shared_full"
    },
@@ -706,6 +708,7 @@
     "oldest_unlinked": "2026-11-12",
     "pending_transaction_ids": [],
     "plan_kind": "installment",
+    "to_pay_count": 1,
     "unlinked_count": 1,
     "view": "shared_full"
    }
