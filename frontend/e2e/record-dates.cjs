@@ -45,6 +45,7 @@ const { expandDueCard, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const { addButton } = require('./_add.cjs')
+const { openFromAccounts, statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -427,7 +428,7 @@ async function cardPay(browser) {
   const { ctx, page, sent, mark } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/accounts/${card.id}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
   await page.locator('[data-testid="card-pay-open"]').click()
   const dialog = page.locator('[data-testid="card-pay-dialog"]')
@@ -455,9 +456,9 @@ async function loanPayment(browser) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
   await settle(page)
-  await page.locator('article').filter({ has: page.getByText('Dates Loan', { exact: true }) }).locator('[role="button"]').first().click()
+  await openFromAccounts(page, 'Dates Loan')
   await page.getByRole('button', { name: 'Record payment', exact: true }).first().click()
-  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Record payment', exact: true }) })
+  const form = page.locator('[data-testid="loan-payment-dialog"]')
   const input = form.locator('input[type="date"]')
   await input.waitFor()
   await waitQuiet(page)
@@ -468,7 +469,7 @@ async function loanPayment(browser) {
   mark()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.waitForTimeout(2000)
-  check('(f) the panel shows the message', await text(form.getByRole('alert')), MESSAGE)
+  check('(f) the dialog shows the message', await text(form.getByRole('alert')), MESSAGE)
   check('(f) no request to /accounts/{id}/loan-payment', sent('POST', `/accounts/${loan.id}/loan-payment`), 0)
   await ctx.close()
 }

@@ -38,6 +38,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const { expandDueCard, allDueRows, rowsOf, showRow } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { accountShown, accountOptions } = require('./_picker.cjs')
+const { statementsReady, statementLine, chooseOnStatement } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -171,7 +172,7 @@ async function openAccount(page, accountId) {
 }
 async function openPanel(page, cardId) {
   await openAccount(page, cardId)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
 }
 async function openDialog(page) {
   await page.locator('[data-testid="card-pay-open"]').click()
@@ -300,8 +301,8 @@ async function plannedPayment(browser) {
   await dialog.waitFor({ state: 'detached' })
   const credit = (await detailOf(owner, card.id)).credit
   check('(b) the API counts the planned payment', credit.planned_by, day)
-  await page.locator('[data-testid="card-credit-panel"] [data-testid="credit-with-planned"]').waitFor()
-  check('(b) the panel shows the planned flag', await text(page.locator('[data-testid="card-credit-panel"] [data-testid="credit-with-planned"]')),
+  await page.locator('[data-testid="account-statements"] [data-testid="credit-with-planned"]').waitFor()
+  check('(b) the panel shows the planned flag', await text(page.locator('[data-testid="account-statements"] [data-testid="credit-with-planned"]')),
     `${peso(credit.available_with_planned)} with planned payment by ${fmt(day)}`)
   await ctx.close()
 }
@@ -315,7 +316,7 @@ async function overrideMinimum(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, owner)
   await openPanel(page, card.id)
-  const row = page.locator(`[data-testid="card-statement"][data-close="${close}"]`)
+  const row = statementLine(page, close)
   check('(c) the panel lists the closed statement as an estimate', await text(row.locator('[data-testid="card-statement-minimum-source"]')), '(estimate)')
   check('(c) with the fee hint', await row.locator('[data-testid="card-statement-fee-hint"]').count(), 1)
   let dialog = await openDialog(page)
@@ -323,12 +324,13 @@ async function overrideMinimum(browser) {
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })
 
-  await row.locator('[data-testid="card-minimum-edit"]').click()
-  await row.locator('[data-testid="card-minimum-input"]').fill('321.45')
+  await chooseOnStatement(page, close, 'Enter the minimum')
+  await page.locator('[data-testid="card-minimum-input"]').fill('321.45')
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(`/cards/${card.id}/statements/${close}/minimum-due`))
-  await row.locator('[data-testid="card-minimum-save"]').click()
+  await page.locator('[data-testid="card-minimum-save"]').click()
   check('(c) the save is 200', (await saved).status(), 200)
-  await row.locator('[data-testid="card-minimum-clear"]').waitFor()
+  await page.locator('[data-testid="card-minimum-dialog"]').waitFor({ state: 'detached' })
+  await row.locator('[data-testid="card-statement-minimum-source"]').filter({ hasText: 'from your statement' }).waitFor({ state: 'attached' })
   const after = latest(await detailOf(owner, card.id))
   check('(c) the API now takes the minimum from the statement', [after.minimum_due.source, after.minimum_due.amount], ['statement', 321.45])
   check('(c) the panel reads "from your statement"', await text(row.locator('[data-testid="card-statement-minimum-source"]')), '(from your statement)')
@@ -395,8 +397,8 @@ async function othersGetNoPanel(browser) {
     await uiLogin(page, u)
     await openAccount(page, card.id)
     check(`(f) ${who}: the account page shows the card`, await text(page.locator('[data-testid="account-detail-title"]')), 'Card F')
-    check(`(f) ${who}: no credit panel and no Pay`,
-      await page.locator('[data-testid="card-credit-panel"], [data-testid="card-pay-open"], [data-testid="card-credit-panel-loading"]').count(), 0)
+    check(`(f) ${who}: no credit figures, no Pay and no statement menu`,
+      await page.locator('[data-testid="credit-facts"], [data-testid="card-pay-open"], [data-testid="credit-summary"], [data-testid="card-statement-actions"]').count(), 0)
     check(`(f) ${who}: the snapshot lists no card statement`, (await get(u.token, '/dashboard/snapshot')).card_statements_due, [])
     // Nothing is owed to this caller, so the card is not rendered at all (STU-687): the absence is asserted, not assumed.
     // The card stays mounted until all five badges settle, so absence is read after settling and must hold for 1.5 s.
@@ -549,9 +551,11 @@ async function dayRollover(browser) {
   await page.clock.install({ time: new Date(`${close}T15:59:00Z`) })
   await uiLogin(page, owner)
   await openPanel(page, card.id)
-  const panel = page.locator('[data-testid="card-credit-panel"]')
+  // The closed ones: the current cycle is the list's first line.
+  const closed = page.locator('[data-testid="card-statement"]:not([data-current])')
   check('(k) before midnight the panel lists only the older statement',
-    await panel.locator('[data-testid="card-statement"]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-close'))), [prevClose])
+    // The API's own day is later, so it also has the cycle after.
+    (await closed.evaluateAll((rows) => rows.map((r) => r.getAttribute('data-close')))).filter((day) => day <= close), [prevClose])
   const dialog = await openDialog(page)
   check('(k) before midnight the dialog suggests the older statement', await text(dialog.locator('[data-testid="card-pay-title"]')),
     `Pay Card K: ${fmt(prevClose)} statement, due ${fmt(older.due_date)}`)
@@ -570,7 +574,7 @@ async function dayRollover(browser) {
   check('(k) the date rolls over', await dialog.locator('[data-testid="card-pay-date"]').inputValue(), addDays(close, 1))
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   check('(k) the panel lists both statements, newest first',
-    await panel.locator('[data-testid="card-statement"]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-close'))), [close, prevClose])
+    await closed.evaluateAll((rows) => rows.map((r) => r.getAttribute('data-close'))), [close, prevClose])
   await ctx.close()
 }
 

@@ -18,6 +18,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { pick, accountShown, accountOptions } = require('./_picker.cjs')
+const { statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -114,7 +115,7 @@ async function scenario(browser, viewport) {
     await uiLogin(page, u)
     const open = async () => {
       await page.goto(`${stack.webUrl}/accounts/${card.id}`)
-      await page.locator('[data-testid="card-credit-panel"]').waitFor()
+      await statementsReady(page)
       await waitQuiet(page)
       await page.locator('[data-testid="card-pay-open"]').click()
       const dialog = page.locator('[data-testid="card-pay-dialog"]')

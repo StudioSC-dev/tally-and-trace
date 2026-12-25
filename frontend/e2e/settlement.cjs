@@ -30,6 +30,7 @@ const { waitQuiet } = require('./_smooth.cjs')
 const { expandDueCard } = require('./_due_pages.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
+const { openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -175,12 +176,12 @@ async function openLoan(page, name) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
   await settle(page)
-  await page.locator('article').filter({ has: page.getByText(name, { exact: true }) }).locator('[role="button"]').first().click()
+  await openFromAccounts(page, name)
   await page.locator('[data-testid="loan-due-dates"], [data-testid="settlement-control"]').first().waitFor()
   await waitQuiet(page)
 }
 const loanControl = (page) => page.locator('[data-testid="settlement-control"]')
-const loanState = (page) => loanControl(page).locator('[data-testid="settlement-state"]').textContent().then((t) => t?.trim())
+const loanState = (page) => loanControl(page).getByTestId('settlement-toggle').isChecked().then((on) => (on ? 'Autopay' : 'Manual'))
 const noCode = (text) => !/[a-z]+_[a-z_]+/.test(text ?? '')
 
 // (a) Every cash entry and loan row names its settlement; the rest read Scheduled.
