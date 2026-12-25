@@ -92,7 +92,7 @@ import { SectionIntro } from '../components/SectionIntro'
 import { EmptyState } from '../components/EmptyState'
 import { Row } from '../components/Row'
 import { TagFilter } from '../components/TagFilter'
-import { Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
@@ -949,13 +949,14 @@ export function AllocationsPage() {
     setIsCreateModalOpen(true)
   }, [activeTab, createAllocationDefaults])
 
-  // Asked for by another page's button (Forecast's). It is cleared at once, so Back and a reload don't open it again.
+  // Asked for by another page's button (Forecast's). It waits for the accounts, also past a read that failed, and is
+  // cleared as the form opens, so Back and a reload don't open it again.
   const askedForRecurring = useRouterState({ select: ({ location }) => location.pathname === '/allocations' && location.state.addRecurring === true })
   useEffect(() => {
-    if (!askedForRecurring || !accountsSettled) return
+    if (!askedForRecurring || !accountsLoaded) return
     if (canCreateRecurring) openCreateModal()
     void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true })
-  }, [askedForRecurring, accountsSettled, canCreateRecurring, openCreateModal, navigate])
+  }, [askedForRecurring, accountsLoaded, canCreateRecurring, openCreateModal, navigate])
 
   const openAllocationFromWishlist = useCallback(
     (item: WishlistItem, kind: 'budget' | 'savings') => {
@@ -2453,6 +2454,11 @@ export function AllocationsPage() {
       )}
 
       <RefreshNotice of={[accountsView, categoriesView]} />
+
+      {/* The form asked for can't open without the accounts, so the page says why and offers to read them again. */}
+      {askedForRecurring && !accountsLoaded && (accountsView.failed || accountsView.refused) && (
+        <LoadFailed message="Couldn't load your accounts" onRetry={accountsView.retry} retrying={accountsView.retrying} stays testId="recurring-accounts-failed" />
+      )}
 
       {activeTab === 'subscriptions' && renderRecurringKindSections()}
 

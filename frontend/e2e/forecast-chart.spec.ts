@@ -1617,6 +1617,50 @@ test.describe('empty, error and tiny', () => {
     await expect(form).toHaveCount(0)
   })
 
+  test('the recurring form opens after its accounts could not be read', async ({ page }) => {
+    await mockHousehold(page, bare(none, empty))
+    let failing = false
+    await page.route(/\/api\/v1\/accounts\/\?/, (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback()))
+    await page.goto('/forecast')
+    const add = emptyState(page).getByRole('button', { name: 'Add your pay or a bill' })
+    await expect(add).toBeVisible({ timeout: READY_MS })
+    failing = true
+    await add.click()
+    const form = page.getByRole('dialog')
+    const failed = page.getByTestId('recurring-accounts-failed')
+    const again = failed.getByRole('button')
+    await expect(failed.getByRole('alert')).toHaveText("Couldn't load your accounts", { timeout: READY_MS })
+    await expect(form).toHaveCount(0)
+    // It fails once more, and the form is still asked for.
+    const second = page.waitForResponse((r) => /\/api\/v1\/accounts\/\?/.test(r.url()) && r.status() === 500)
+    await again.click()
+    await second
+    await expect(again).toHaveText('Try again')
+    await expect(form).toHaveCount(0)
+    failing = false
+    await again.click()
+    await expect(form.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+    await expect(failed).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    const settled = async (): Promise<void> => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      await expect(form, 'not again').toHaveCount(0)
+    }
+    await page.reload()
+    await settled()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/forecast$/)
+    await page.goForward()
+    await settled()
+    // Plans opened by itself says nothing about accounts it could not read, as before.
+    failing = true
+    await page.reload()
+    await settled()
+    await expect(failed).toHaveCount(0)
+  })
+
   test('no account counts, and none can be added to', async ({ page }) => {
     // Another currency that dips is still named.
     const dollars = withDollarItems(none, 100, [inDollars(day(20), 'Hosting', -220)]).timeline.by_currency[1]
