@@ -6,6 +6,7 @@ import { household, householdViewRoutes, householdWishlistRoutes, mockHousehold,
 import { addRoutes } from './support/mockApi'
 import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
 import type { Move } from './support/moves'
+import { stopClock } from './support/saves'
 import { shot } from './support/shot'
 
 // STU-787: the Savings tab's "Savings goals" section. The user's ranked goals sit in rank order above the paged list;
@@ -480,12 +481,15 @@ async function finger(page: Page) {
 
 test.describe('moving a goal (STU-993)', () => {
   test('the order changes and is sent on release, before the row has settled', async ({ page }) => {
+    await page.clock.install()
     const fake = await open(page, [], true)
     const height = await heightOf(page, JAPAN.name)
     await takeHold(page, JAPAN.name, height + 20)
     await expect(rowOf(page, JAPAN.name)).toHaveAttribute('data-dragging', 'true')
     expect(fake.puts, 'nothing is sent while it is held').toHaveLength(0)
     expect(await namesOf(page)).toEqual(START_NAMES)
+    // With the clock stopped, what waits for a timer never comes.
+    await stopClock(page)
     await page.mouse.up()
     await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, LAPTOP.id, JAPAN.id, GIFTS.id, CAR.id] }])
     await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
@@ -584,17 +588,18 @@ test.describe('moving a goal (STU-993)', () => {
     expect(await topOf(page, JAPAN.name)).toBeCloseTo(own + (await heightOf(page, LAPTOP.name)), 0)
   })
 
-  test("the drag's moves: past the end the row gives way less and less, 44 px at most", async ({ page }) => {
+  for (const [end, name, way] of [['first', EMERGENCY.name, -1], ['last', CAR.name, 1]] as const)
+  test(`the drag's moves: past the ${end} place the row gives way less and less, 44 px at most`, async ({ page }) => {
     const fake = await open(page, [], true)
-    const grip = await gripOf(page, EMERGENCY.name)
-    const top = await topOf(page, EMERGENCY.name)
+    const grip = await gripOf(page, name)
+    const top = await topOf(page, name)
     await page.mouse.move(grip.x, grip.y)
     await page.mouse.down()
     const outs: number[] = []
-    // Up to the top of the screen, and out of it.
+    // Up to the edge of the screen, and out of it.
     for (const dy of [10, 40, 100, 300, 900]) {
-      await page.mouse.move(grip.x, grip.y - dy)
-      outs.push(top - (await topOf(page, EMERGENCY.name)))
+      await page.mouse.move(grip.x, grip.y + way * dy)
+      outs.push(way * ((await topOf(page, name)) - top))
     }
     const pulls = [10, 40, 100, 300, 900]
     expect(outs[0]).toBeGreaterThan(3)
@@ -604,17 +609,17 @@ test.describe('moving a goal (STU-993)', () => {
     }
     expect(outs[outs.length - 1]).toBeLessThanOrEqual(44)
     // Let go, it springs back. Caught on its way, it goes on from there.
-    await page.mouse.move(grip.x, grip.y - 40)
+    await page.mouse.move(grip.x, grip.y + way * 40)
     await page.mouse.up()
-    await expect.poll(async () => kinds(await movesOf(page))).toEqual([{ on: EMERGENCY.name, duration: 640, easing: SPRING }])
+    await expect.poll(async () => kinds(await movesOf(page))).toEqual([{ on: name, duration: 640, easing: SPRING }])
     await seekMoves(page, 60)
-    const midway = await topOf(page, EMERGENCY.name)
-    expect(top - midway).toBeGreaterThan(1)
+    const midway = await topOf(page, name)
+    expect(way * (midway - top)).toBeGreaterThan(1)
     await page.mouse.move(grip.x, grip.y)
     await page.mouse.down()
-    expect(await topOf(page, EMERGENCY.name), 'caught where it is').toBeCloseTo(midway, 0)
-    await page.mouse.move(grip.x, grip.y + 1)
-    expect(Math.abs((await topOf(page, EMERGENCY.name)) - midway), 'and goes on from there').toBeLessThanOrEqual(1.5)
+    expect(await topOf(page, name), 'caught where it is').toBeCloseTo(midway, 0)
+    await page.mouse.move(grip.x, grip.y + way)
+    expect(Math.abs((await topOf(page, name)) - midway), 'and goes on from there').toBeLessThanOrEqual(1.5)
     await page.mouse.up()
     await endMoves(page)
     expect(fake.puts).toHaveLength(0)
