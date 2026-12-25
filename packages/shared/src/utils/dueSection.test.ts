@@ -1767,12 +1767,16 @@ describe('to pay by', () => {
     })
 
     it('a bill with a last payment and one date held', () => {
-      const capped = [entry(40, 1000, { end_mode: 'after_occurrences', max_occurrences: 5 })]
-      // The server lists the overdue dates nothing is held for as payables too.
-      const dates = ['2026-08-05', '2026-09-05'].map((day) => payable({ name: 'Water', source_id: 40, amount: 1000, ...overdue(day) }))
-      const row = { capped: true, count: 3, oldest: '2026-08-05', oldest_unlinked: '2026-08-05', to_pay_count: 2 }
-      expect(totalOf([...dates, held], waterRow({ ...row, unlinked_count: 2, pending_transaction_ids: [90] }), capped).totals).toEqual(php(3000))
-      expect(totalOf([...dates, heldForEditor], waterRow({ ...row, view: 'shared_full', unlinked_count: 3 }), capped).totals).toEqual(php(3000))
+      // 1,200 a month and 600 for the last one. August is held, and the server lists the other two as payables: only
+      // those know the last payment's amount, so 3,000 is what they and the held one add up to.
+      const capped = [entry(40, 1200, { end_mode: 'after_occurrences', max_occurrences: 3 })]
+      const dates = [payable({ name: 'Water', source_id: 40, amount: 1200, ...overdue('2026-09-05') }), payable({ name: 'Water', source_id: 40, amount: 600, ...overdue('2026-10-05') })]
+      const august = { ...held, amount: 1200, ...overdue('2026-08-05') }
+      const augustForEditor = { ...heldForEditor, face_amount: 1200, cash_delta: -1200 }
+      const row = { capped: true, count: 3, oldest: '2026-08-05', to_pay_count: 2 }
+      const total = { totals: php(3000), withoutAmount: 0 }
+      expect(totalOf([...dates, august], waterRow({ ...row, unlinked_count: 2, oldest_unlinked: '2026-09-05', pending_transaction_ids: [90] }), capped)).toEqual(total)
+      expect(totalOf([...dates, augustForEditor], waterRow({ ...row, view: 'shared_full', unlinked_count: 3, oldest_unlinked: '2026-08-05' }), capped)).toEqual(total)
     })
 
     it('no dates left to pay', () => {
