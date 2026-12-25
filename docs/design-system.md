@@ -603,7 +603,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - The bills an account can't cover (`FundingShortfalls`) and the overflow pulls (`OverflowPulls`) show all they have. Past
     90 days each starts with eight, then twelve more at a press (`useShowMore`), and its title says how many there are.
 - **Forecast's periods** are one strip: "30 days", "60 days", "90 days", "6 months" and "End of 2026", always this year by the
-  date in Manila. On a phone it says "30d", "60d", "90d", "6 mo" and "End 2026" at 13px, with the full names for a screen
+  date in the Philippines. On a phone it says "30d", "60d", "90d", "6 mo" and "End 2026" at 13px, with the full names for a screen
   reader, and the currencies beside it are a select, so all of it is one row at 360px. A date of another year shows its year.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
