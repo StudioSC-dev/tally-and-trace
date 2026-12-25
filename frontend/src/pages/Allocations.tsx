@@ -399,6 +399,8 @@ export function AllocationsPage() {
   // viewer never sees an action that then goes.
   const accountsSettled = accountsLoaded || accountsFailed
   const canCreateAllocation = ownAccounts.length > 0
+  // Every account they see is one they can only read: no recurring entry could be saved, so its Add isn't offered.
+  const onlyReads = accounts.length > 0 && !accounts.some((a) => a.permissions.can_add_transactions)
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // An expense or income category may share the name, so the transfer "Savings" wins.
   const savingsCategory = useMemo(
@@ -1405,14 +1407,16 @@ export function AllocationsPage() {
   return (
     <div className="page">
       <PageHeader title="Plans">
-        <Button
-          variant="primary"
-          onClick={activeTab === 'wishlist' ? () => setWishlistCreateOpen(true) : openCreateModal}
-          // The longest label's width on a phone, so the button reads the same on every tab.
-          className="w-40 sm:w-auto justify-center"
-        >
-          {ADD_LABEL[activeTab]}
-        </Button>
+        {!(activeTab === 'subscriptions' && onlyReads) && (
+          <Button
+            variant="primary"
+            onClick={activeTab === 'wishlist' ? () => setWishlistCreateOpen(true) : openCreateModal}
+            // The longest label's width on a phone, so the button reads the same on every tab.
+            className="w-40 sm:w-auto justify-center"
+          >
+            {ADD_LABEL[activeTab]}
+          </Button>
+        )}
       </PageHeader>
           <nav className="grid grid-cols-4 gap-1 sm:flex">
             {[
