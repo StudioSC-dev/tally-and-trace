@@ -22,7 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, gotoDue } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
@@ -56,12 +56,11 @@ const withRows = (parts: Parameters<typeof withDueRows>[1], extra: readonly Tran
   return { ...data, transactions: [...extra, ...data.transactions] }
 }
 
-/** Signs in, fakes the API from `data` (the faked list reads `data` on each call), opens Transactions and the Due card. */
+/** Signs in, fakes the API from `data` (the faked list reads `data` on each call), opens Plans and the due list. */
 async function openDue(page: Page, data: HouseholdData, tab: Tab = 'upcoming', extraRoutes: Parameters<typeof addRoutes>[1] = []): Promise<ApiMock> {
   const api = await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data), ...extraRoutes])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await expandDue(page)
   const button = page.getByTestId(`due-tab-${tab}`)
   await button.click()
@@ -203,8 +202,7 @@ test('A posted-only window with nothing else due hides the whole card', async ({
     const url = new URL(r.url())
     return url.pathname === '/api/v1/transactions/' && url.searchParams.get('start_date') === WINDOW_START && url.searchParams.get('is_posted') === 'false'
   })
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await answered
   await page.waitForLoadState('networkidle')
   await expect(page.getByTestId('due-section')).toHaveCount(0)
@@ -225,7 +223,7 @@ test('Scheduled still lists a posted future transaction', async ({ page }) => {
       return { ...base, items, total: items.length, transactions_total: inRange ? 1 : 0 }
     }),
   ])
-  await page.getByTestId('view-scheduled').click()
+  await page.getByTestId('see-scheduled-link').click()
   const row = page.getByTestId('scheduled-list').getByTestId('due-row').filter({ hasText: POSTED_NAME })
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('Posted')

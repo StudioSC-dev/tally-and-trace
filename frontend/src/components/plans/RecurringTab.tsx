@@ -78,6 +78,7 @@ import { Button } from '../Button'
 import { StatusText } from '../StatusText'
 import type { StatusTone } from '../StatusText'
 import type { AllocationsSearch } from '../../addresses/allocations'
+import { PlansDue } from './PlansDue'
 import { startOfDay } from '../../utils/startOfDay'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
@@ -177,7 +178,7 @@ interface Props {
   children: ReactNode
 }
 
-/** Plans' Recurring tab: the entries by kind, with their search, filters and dialogs. */
+/** Plans' Recurring tab: what is due, then the entries by kind, with their search, filters and dialogs. */
 export function RecurringTab({
   active,
   choices,
@@ -1051,6 +1052,14 @@ export function RecurringTab({
 
   return (
     <>
+      {active && (
+        <PlansDue
+          filter={choices.due}
+          onFilter={(due) => choose({ due: due === 'due' ? undefined : due })}
+          onChanged={() => void loadBudgetEntriesRef.current()}
+        />
+      )}
+
       {active && <SectionIntro title="Recurring entries" description="Regular income, bills and subscriptions." />}
 
       {active && (

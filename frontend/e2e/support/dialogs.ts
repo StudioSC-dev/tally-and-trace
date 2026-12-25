@@ -200,8 +200,8 @@ const pressChoice = (button: (panel: Locator) => Locator): Pick<FormCase, 'choos
 })
 const firstText = (panel: Locator): Locator => panel.locator('input[type="text"]').first()
 
-const transactionsPage = async (page: Page, data?: HouseholdData): Promise<ApiMock> => {
-  const api = await openPage(page, '/transactions', 'Activity', data)
+const duePage = async (page: Page, data?: HouseholdData): Promise<ApiMock> => {
+  const api = await openPage(page, '/allocations?tab=recurring', 'Plans', data)
   await expandDue(page)
   return api
 }
@@ -259,7 +259,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Pay/,
     overlay: byId('card-pay-overlay'),
     outside: true,
-    ready: (page) => transactionsPage(page),
+    ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('due-pay').first(),
     starts: close,
   },
@@ -292,7 +292,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /./,
     overlay: byId('mark-paid-overlay'),
     outside: true,
-    ready: (page) => transactionsPage(page),
+    ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('due-mark-paid').first(),
     starts: close,
   },
@@ -303,7 +303,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /date/i,
     overlay: byId('force-date-overlay'),
     outside: true,
-    ready: (page) => transactionsPage(page),
+    ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('row-change-date').first(),
     starts: (panel) => panel.locator('input[type="date"]'),
   },
@@ -315,7 +315,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('installment-review-overlay'),
     outside: true,
     ready: async (page) => {
-      const api = await transactionsPage(page, withInstallmentReview(household))
+      const api = await duePage(page, withInstallmentReview(household))
       await page.getByRole('tab', { name: /^Installments/ }).click()
       return api
     },

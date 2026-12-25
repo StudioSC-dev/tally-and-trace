@@ -415,7 +415,7 @@ const PAGES: Surface[] = [
     // STU-687: the Due card opens collapsed, so it is expanded to show its row actions; the list's controls are the
     // view switch with Spending breakdown, then one toolbar row ending in Filters.
     open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Activity')
+      const api = await openPage(p, '/allocations?tab=recurring', 'Plans')
       await expandDue(p)
       return api
     },
@@ -558,19 +558,19 @@ const DIALOGS: Surface[] = [
   {
     key: 'due-mark-paid',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
     migrated: ['Close', 'Mark paid', 'Cancel'],
   },
   {
     key: 'due-pay',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
     migrated: ['Close', 'Pay', 'Cancel'],
   },
   {
     key: 'due-change-date',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
     migrated: ['Close', 'Save'],
   },
   {
@@ -633,7 +633,7 @@ const DIALOGS: Surface[] = [
     key: 'installment-review',
     dialog: true,
     open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Activity', [], withInstallmentReview(household))
+      const api = await openPage(p, '/allocations?tab=recurring', 'Plans', [], withInstallmentReview(household))
       await expandDue(p)
       await p.getByRole('tab', { name: /^Installments/ }).click()
       await p.getByTestId('due-review').first().click()
@@ -978,7 +978,7 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
   {
     variant: 'secondary',
     open: async (p) => {
-      await openPage(p, '/transactions', 'Activity')
+      await openPage(p, '/allocations?tab=recurring', 'Plans')
       await expandDue(p)
       return p.getByTestId('due-mark-paid').first()
     },
@@ -1086,7 +1086,7 @@ test.describe('AC3: row actions are secondary', () => {
 
   test('row actions are secondary: Due card Hide, Mark paid and Change date', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/transactions', 'Activity')
+    await openPage(page, '/allocations?tab=recurring', 'Plans')
     // STU-687: the Due card opens collapsed; its row actions show once it is expanded.
     await expandDue(page)
     for (const id of ['due-section-toggle', 'due-mark-paid', 'row-change-date']) {
@@ -1286,7 +1286,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
       key: 'transactions-due-open',
       dialog: false,
       open: async (p) => {
-        const api = await openPage(p, '/transactions', 'Activity')
+        const api = await openPage(p, '/allocations?tab=recurring', 'Plans')
         await expandDue(p)
         await settle(p)
         return api
@@ -1496,7 +1496,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
     await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
-    await openPage(page, '/transactions', 'Activity')
+    await openPage(page, '/allocations?tab=recurring', 'Plans')
     await expandDue(page)
     await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
     await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)

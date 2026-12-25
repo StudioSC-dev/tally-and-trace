@@ -663,8 +663,8 @@ const STATES = [
   },
   {
     state: 'Charged (completed)',
-    url: '/transactions',
-    heading: 'Activity',
+    url: '/allocations?tab=recurring',
+    heading: 'Plans',
     colour: OK,
     find: (p: Page) => p.locator(`[data-testid="due-row"][data-source="transaction:${STATUS_STATE_IDS.chargedTransaction}"]`).getByTestId('due-pending-state'),
     // STU-687: the Due card opens collapsed; its rows show once it is expanded.

@@ -36,7 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
-import { expandDue } from './support/transactions'
+import { expandDue, gotoDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -617,8 +617,7 @@ async function openDue(page: Page, server: Server, refuse: ApiRoute): Promise<{ 
     ),
     refuse,
   ])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await page.getByTestId('due-tab-upcoming').click()

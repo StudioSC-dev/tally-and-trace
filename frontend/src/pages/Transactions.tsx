@@ -28,8 +28,6 @@ import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useEntryForm, useEntryFormAsked } from '../hooks/useEntryForm'
 import { topDialog } from '../components/openDialogs'
-import { DueAndOverdueSection } from '../components/transactions/DueAndOverdueSection'
-import type { TransactionOffer } from '../components/transactions/DueAndOverdueSection'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { SlowReload, Spinner } from '../components/Loading'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
@@ -47,7 +45,7 @@ import { Icon } from '../components/Icon'
 import { RowAccountMark } from '../components/bankLogo/BankMark'
 import { hasRowMark } from '../components/bankLogo/banks'
 import { StatusText } from '../components/StatusText'
-import { STATUS_LABELS, TRANSACTION_TYPE_LABELS, lockedBy, useTransactionDialogs } from '../components/transactions/useTransactionDialogs'
+import { STATUS_LABELS, TRANSACTION_TYPE_LABELS, useTransactionDialogs } from '../components/transactions/useTransactionDialogs'
 import { TransactionActionsModal } from '../components/transactions/TransactionActionsModal'
 import { useAccountLookups } from '../components/transactions/useAccountLookups'
 import { transactionMeta } from '../components/transactions/transactionMeta'
@@ -495,23 +493,18 @@ export function TransactionsPage() {
     () => new Map(accounts.map((account) => [account.id, account.currency as CurrencyCode])),
     [accounts],
   )
-  const accountNames = useMemo(
-    () => new Map(accounts.map((account) => [account.id, account.name])),
-    [accounts],
-  )
   // The form pickers' recent choices on this device, written only after a save succeeds.
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
   // The Accounts filter offers every account the caller can see.
   const filterAccountGroups = useMemo(() => accountPickerGroups(accounts), [accounts])
-  // The page's one account lookup: transfer destinations (the dialogs' loan lock), the Due card's rows and the logos.
+  // The page's one account lookup: transfer destinations (the dialogs' loan lock) and the logos.
   const {
     resolvedDestinations,
     freshAccounts,
     resetLookups,
     loanPaymentStatus,
     lookUpDestination,
-    lookUpDueDestination,
     lookUpLogoAccount,
   } = useAccountLookups(accounts, accountsData !== undefined)
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
@@ -646,23 +639,15 @@ export function TransactionsPage() {
     () => scheduledRange(partitionDay, scheduledFrom, scheduledThrough),
     [partitionDay, scheduledFrom, scheduledThrough]
   )
-  const listCardRef = useRef<HTMLDivElement>(null)
   const showView = useCallback(
-    (next: 'to_date' | 'scheduled', state?: { keepScroll: true }) => {
+    (next: 'to_date' | 'scheduled') => {
       void navigate({
         to: '/transactions',
         search: { ...choices, view: next === 'scheduled' ? 'scheduled' : undefined },
-        state,
       })
     },
     [navigate, choices]
   )
-  // "See everything scheduled" on the Due card: switch the list and bring it into view.
-  // At once, before the list on screen is taken away: later, the page can be too short to get there.
-  const seeScheduled = useCallback(() => {
-    showView('scheduled', { keepScroll: true })
-    listCardRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
-  }, [showView])
 
   const loadTransactions = useCallback(
     async (save?: number) => {
@@ -719,10 +704,9 @@ export function TransactionsPage() {
     [beginTransactionsRequest, bounds.main, drainSeqRef, effectiveSearch, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, readPage, triggerTransactions]
   )
 
-  // After a change the main list is fetched again under the filters and page now on screen; the
-  // Due card's queries refetch on their own (the `Transaction` tag).
+  // After a change the main list is fetched again under the filters and page now on screen.
   const refreshLists = useCallback(async (save?: number) => {
-    // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
+    // Every account is asked for again, once, as the rows next need it (STU-813).
     resetLookups()
     await loadTransactions(save)
   }, [loadTransactions, resetLookups])
@@ -753,24 +737,6 @@ export function TransactionsPage() {
     void loadTransactions()
   }, [authLoading, isAuthenticated, loadTransactions])
 
-  // What the action modal would offer an unposted row, as its buttons decide (STU-811): Delete transaction follows
-  // its permission alone; Mark as posted and Edit transaction also wait for the row to be classified, so a transfer
-  // whose destination is still being looked up is `checking`, and one whose destination can't be found has neither.
-  const transactionOffer = useCallback(
-    (transaction: Transaction): TransactionOffer => {
-      const { can_post, can_edit, can_delete } = transaction.permissions
-      if (can_delete) {
-        return 'actions'
-      }
-      if (!can_edit && (transaction.is_posted || !can_post)) {
-        return 'read_only'
-      }
-      const status = loanPaymentStatus(transaction)
-      return status === 'pending' ? 'checking' : lockedBy(status) ? 'read_only' : 'actions'
-    },
-    [loanPaymentStatus]
-  )
-
   const getTransactionMeta = useCallback(
     (transaction: Transaction) => transactionMeta(transaction, { accounts, categories, budgetEntries, fallbackCurrency }),
     [accounts, categories, fallbackCurrency, budgetEntries]
@@ -800,7 +766,6 @@ export function TransactionsPage() {
     isActionModalOpen,
     writableAccounts,
     openActionModal,
-    handleInitPostingForm,
   } = dialogs
 
   // Every account a listed row names is looked up for its logo when `accounts` lacks it (`useAccountLookups`).
@@ -1304,33 +1269,19 @@ export function TransactionsPage() {
         <LoadFailed message="Could not load accounts and categories." onRetry={() => failedLookups.forEach((view) => view.retry())} />
       )}
 
-      {lookupsPending ? (
-        <div className="card p-4">
-          <Outline label="Loading what is due" testId="due-outline" />
-        </div>
-      ) : (
-      <DueAndOverdueSection
-        today={partitionDay}
-        onPost={(transaction) => {
-          openActionModal(transaction)
-          handleInitPostingForm(transaction)
-        }}
-        onChanged={() => void refreshListsRef.current()}
-        onOpenTransaction={openActionModal}
-        transactionOffer={transactionOffer}
-        onCheckTransaction={lookUpDueDestination}
-        onSeeScheduled={seeScheduled}
-        accountCurrencies={accountCurrencies}
-        accountNames={accountNames}
-        accountOf={accountOf}
-        onLookUpAccount={lookUpLogoAccount}
-      />
-      )}
+      <Link
+        to="/allocations"
+        search={{ tab: 'recurring' }}
+        className="inline-flex min-h-11 items-center text-sm underline focus-ring"
+        data-testid="due-in-plans-link"
+      >
+        Due and overdue bills are in Plans
+      </Link>
 
       {/* The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
           period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
           other filters open under it. */}
-      <div ref={listCardRef} className="scroll-below-nav card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
+      <div className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
         {/* Always mounted at a fixed height so showing it never moves the list. */}
         <p className="flex h-4 items-center gap-2 text-xs text-muted" role="status">
           {isUpdating && (

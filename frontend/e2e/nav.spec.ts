@@ -600,7 +600,7 @@ test('sentences name the pages as they are now', async ({ page }) => {
   await page.goto('about:blank')
   const form = await dialog('recurring entry form')
   await chooseAccount(form, 'account_id', 'BPI Payroll')
-  await expect(form.getByText('A subscription is listed under Subscriptions on Activity; anything else, such as rent, stays in Due and overdue.')).toBeVisible()
+  await expect(form.getByText('A subscription is listed under Subscriptions in Plans; anything else, such as rent, stays in Due and overdue.')).toBeVisible()
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────

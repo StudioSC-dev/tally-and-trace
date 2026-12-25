@@ -6,7 +6,7 @@ import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
   /** The page that lists the saved row (View) and hosts the form (Edit, unless `editTarget` names another or it `isNewEntry`). */
-  path: '/transactions'
+  path: '/transactions' | '/allocations'
   /** The page Edit reopens the draft on, read from the draft, when it is not `path`. */
   editTarget?: (draft: unknown) => OutboxEditTarget | null
   /** The delete that undoes a create, or null when the create named no row. */
@@ -159,9 +159,9 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
     undo: (completion) =>
       completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
   },
-  // The Due card's dialogs: Edit reopens them on Transactions (DueAndOverdueSection).
-  [DUE_ENTRY_FORM]: { path: '/transactions' },
-  [CARD_PAY_FORM]: { path: '/transactions' },
+  // The due list's dialogs: Edit reopens them in Plans, on the Recurring tab (DueAndOverdueSection).
+  [DUE_ENTRY_FORM]: { path: '/allocations' },
+  [CARD_PAY_FORM]: { path: '/allocations' },
   [INSTALLMENT_PLAN_FORM]: {
     path: '/transactions',
     savedState: 'Installment plan saved',

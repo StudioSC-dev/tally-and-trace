@@ -392,7 +392,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const secondary = page.locator('[data-variant="secondary"]:visible').first()
     await expect(secondary).toBeVisible()
     expect.soft(await style(secondary, 'border-radius'), 'a rendered secondary button radius').toBe('12px')
-    // STU-687: the Due card opens collapsed; its ruled rows show once it is expanded.
+    // STU-687 and STU-993: the due list is on Plans and opens collapsed; its ruled rows show once it is expanded.
     await expandDue(page)
     const row = page.locator('[data-testid="due-row"]:visible').first()
     await expect(row).toBeVisible()
@@ -637,7 +637,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
           const wanted = data.entries.map((e) => e.id).sort((x, y) => x - y)
           expect.soft(idsOf(first), 'the cursor list holds every entry in id order').toEqual(wanted)
           expect.soft(first?.has_more, 'one page was enough').toBe(false)
-          expect.soft(api.count('GET', '/budget-entries/'), 'the list went through the counted mock once').toBe(1)
+          expect.soft(api.count('GET', '/budget-entries/'), 'the list went through the counted mock once for the tab, and once for the due list above it').toBe(2)
         }
         expect(api.requests().length, 'the page called the faked API').toBeGreaterThan(0)
         // mockApi soft-fails any unmocked call; this names the calls in the report as well.

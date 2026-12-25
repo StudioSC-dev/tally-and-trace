@@ -285,7 +285,7 @@ for (const { width, height } of VIEWPORTS) {
       expect(api.bodies('PUT', `/accounts/${CARD_ID}`)[0]).toHaveProperty('billing_cycle_start', NEW_CLOSE)
 
       // The installment's next date shown in the app is on the new close.
-      await page.goto('/transactions')
+      await page.goto('/allocations?tab=recurring')
       await expandDue(page)
       await page.getByTestId('due-tab-installments').click()
       const plan = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${ENTRY_ID}"]`)

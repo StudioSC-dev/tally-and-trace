@@ -136,9 +136,9 @@ async function openDialog(page: Page, route: string, trigger: (page: Page) => Lo
   await expect(top(page)).toBeVisible()
 }
 
-/** STU-687: opens Transactions, expands the collapsed Due card, then clicks one of its row actions. */
+/** STU-687: opens Plans, expands the collapsed due list, then clicks one of its row actions. */
 async function openDueDialog(page: Page, trigger: (page: Page) => Locator): Promise<void> {
-  await openPage(page, '/transactions')
+  await openPage(page, '/allocations?tab=recurring')
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await trigger(page).click()
@@ -219,12 +219,20 @@ const SURFACES: Surface[] = [
   { name: 'transactions', open: (p) => openPage(p, '/transactions') },
   {
     name: 'transactions, filters shown',
-    // STU-687: the Due card opens collapsed and Filters is one toolbar button; this surface opens both, so the Due
-    // card's tabs and row actions are read here while the plain page reads the collapsed banner.
+    // STU-687: Filters is one toolbar button; this surface opens it.
     open: async (p) => {
       await openPage(p, '/transactions')
-      await expandDue(p)
       await openTransactionFilters(p)
+    },
+  },
+  {
+    // STU-993: the due list is on Plans. It opens collapsed, so its tabs and row actions are read here, while the plain
+    // page reads the one-line banner.
+    name: 'allocations, due list shown',
+    open: async (p) => {
+      await openPage(p, '/allocations?tab=recurring')
+      await p.waitForLoadState('networkidle')
+      await expandDue(p)
     },
   },
   { name: 'transactions, scheduled view', open: (p) => openPage(p, '/transactions?view=scheduled') },
@@ -416,7 +424,7 @@ const SURFACES: Surface[] = [
     name: 'installment review dialog',
     dialog: true,
     open: async (p) => {
-      await openPage(p, '/transactions', withInstallmentReview(household))
+      await openPage(p, '/allocations?tab=recurring', withInstallmentReview(household))
       await expandDue(p)
       await p.getByRole('tab', { name: /^Installments/ }).click()
       await p.getByTestId('due-review').first().click()

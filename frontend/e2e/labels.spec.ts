@@ -293,7 +293,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   })
 
   test('counts read as numbers', async ({ page }) => {
-    await open(page, '/transactions', allUpcomingHousehold)
+    await open(page, '/allocations?tab=recurring', allUpcomingHousehold)
     // STU-687: the Due card opens collapsed; its tab counts show once it is expanded.
     await expandDue(page)
     const ids = ['due-count', 'due-not-posted-count', 'due-upcoming-count', 'due-subscriptions-count', 'due-installments-count']

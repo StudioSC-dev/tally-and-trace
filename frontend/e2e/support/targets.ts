@@ -237,7 +237,7 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const data = withInstallmentReview(household)
       const review = [{ entry_id: 795, name: 'Laptop, 12 months', account_name: 'HSBC Red Mastercard', missed_count: 1, clean_review: null }]
-      await openPage(page, '/transactions', 'Activity', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
+      await openPage(page, '/allocations?tab=recurring', 'Plans', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
       await expandDue(page)
       return page.getByTestId('due-review-notice-toggle')
     },
