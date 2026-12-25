@@ -317,62 +317,62 @@
    [
     "the pop-up",
     496,
-    247,
+    235,
     448,
-    405
+    429
    ],
    [
     "Mark Emergency fund top-up as paid",
     521,
-    272,
+    260,
     307,
     26
    ],
    [
     "Close",
     849,
-    272,
+    260,
     70,
     38
    ],
    [
     "SELECT",
     521,
-    347,
+    335,
     398,
     40
    ],
    [
     "BPI PayrollCheckingPHP",
     521,
-    424,
+    436,
     398,
     53
    ],
    [
     "INPUT",
     521,
-    534,
+    546,
     398,
     40
    ],
    [
     "Mark paid",
     521,
-    590,
+    602,
     98,
     38
    ],
    [
     "Cancel",
     627,
-    590,
+    602,
     77,
     38
    ]
   ],
   "sent": [
-   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\",\"confirmed_due_date\":\"2026-03-08\",\"confirmed_amount\":10000}"
   ]
  },
  "desktop | change date": {
@@ -866,62 +866,62 @@
    [
     "the pop-up",
     16,
-    209,
+    197,
     358,
-    425
+    449
    ],
    [
     "Mark Emergency fund top-up as paid",
     37,
-    230,
+    218,
     238,
     52
    ],
    [
     "Close",
     291,
-    230,
+    218,
     62,
     44
    ],
    [
     "SELECT",
     37,
-    319,
+    307,
     316,
     44
    ],
    [
     "BPI PayrollCheckingPHP",
     37,
-    400,
+    412,
     316,
     53
    ],
    [
     "INPUT",
     37,
-    510,
+    522,
     316,
     44
    ],
    [
     "Mark paid",
     37,
-    570,
+    582,
     98,
     44
    ],
    [
     "Cancel",
     143,
-    570,
+    582,
     77,
     44
    ]
   ],
   "sent": [
-   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\"}"
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\",\"confirmed_due_date\":\"2026-03-08\",\"confirmed_amount\":10000}"
   ]
  },
  "phone | change date": {
