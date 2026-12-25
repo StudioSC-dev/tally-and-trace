@@ -66,10 +66,10 @@ with six and has three. What it lost is in the row's details.
 | # | Already complies | To change |
 |---|---|---|
 | 1 | The entry form's Save says "Saved" and pulses once the server has the entry. When the form has closed by then, the toast's check does. A due row's button says "Paid" and pulses once, though its form closes at once | The Save of every other form and dialog, which close at once and leave it to the toast |
-| 2 | An account's row turns into its page, and back. Its icon, name, logos, type and balance stay on screen the whole way. A budget's card opens in place, and its name, amount and bar go to their new places | More bills, with Home's |
+| 2 | An account's row turns into its page, and back. Its icon, name, logos, type and balance stay on screen the whole way. A budget's card opens in place, and its name, amount and bar go to their new places. The rest of what is due opens under Home's first five rows, which stay where they are | Nothing |
 | 3 | "Show password" and "Hide password" on sign-up turn into each other | "Pin to Home" swaps at once, until one account's new page |
 | 4 | A savings goal dragged past the first or last place gives way less and less, to 44 px at most, and springs back when it is let go | No sheet can be dragged yet. It comes with its own step |
-| 5 | Loading outlines are still, and content replaces them at once. Forecast's chart is wiped in, once for each visit | More bills on Home |
+| 5 | Loading outlines are still, and content replaces them at once. Forecast's chart is wiped in, once for each visit, and so are Home's other bills each time they open | Nothing |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and changing tab are instant. The entry form's move, an account opening and the sliding choice hold nothing up. Panels never move on hover, and Settings has a switch that turns every move off. A toast arrives in one short move and never again | Nothing |
 | 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links. Add is in the bar on every page: at the top from 768px, and by the thumb on a phone, where it is 48 by 48 px. A savings goal's handle and its two buttons are 44 px, and a budget's button covers the head of its card | Some standalone links are under 44 px on touch: Home's closing-balance account names |

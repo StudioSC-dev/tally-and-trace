@@ -502,6 +502,17 @@ test('the documents hold the rules', () => {
   expect([...groups.matchAll(/^\| (.+?) \|/gm)].map(([, name]) => name).slice(1)).toEqual(['Bank accounts', 'Cards and loans', 'Wallets and cash', 'Shared'])
   expect(design).toContain('**A row** is one link to the account\'s page, and one stop for the keyboard')
   expect(design).toContain('it says "No one shares with you yet"')
+  // Home's Due next (STU-997).
+  expect(row(2)).toContain("The rest of what is due opens under Home's first five rows, which stay where they are")
+  expect(row(2).split('|').at(-2)).toBe(' Nothing ')
+  expect(row(5)).toContain("so are Home's other bills each time they open")
+  expect(row(5).split('|').at(-2)).toBe(' Nothing ')
+  for (const [move, where] of [['A card opening or closing in place', "the rest of Home's due rows"], ['Content wiped in', "Home's other due rows as they open"]])
+    expect(moves.find((line) => line.includes(`| ${move}`)), move).toContain(where)
+  const parts = design.split("\n## Home's parts\n")[1].split('\n## ')[0].replace(/\s+/g, ' ')
+  for (const words of ['the lead, **Due next**, Quick balances', '"The next 30 days. Subscriptions are in Plans."', 'a payment sends the same request from either page', '"3 more in the next 30 days"', 'only the new rows are wiped in', 'the height of five rows', '"No bills yet" with "Add a bill"', '"Only subscriptions are due"', "A payment autopay couldn't post"]) expect(parts).toContain(words)
+  const list = documentAt('dashboard-due.md').split("## Home's list")[1].split('\n## ')[0].replace(/\s+/g, ' ')
+  for (const words of ['no request of its own', 'lists each of these once, by day', "so a row's form sends what Plans sends for it"]) expect(list).toContain(words)
   // Forecast's chart (STU-991).
   expect(row(5).split('|').at(-3)).toContain("Forecast's chart is wiped in, once for each visit")
   expect(row(5).split('|').at(-2)).not.toContain('Forecast')
