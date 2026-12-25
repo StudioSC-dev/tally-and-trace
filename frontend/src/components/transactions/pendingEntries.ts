@@ -1,5 +1,5 @@
 // The rows of a list for new entries whose own save is not in it yet (STU-605).
-import { completionShown, transactionDate } from '@tally-trace/shared'
+import { completionShown, transactionDate, wallDay } from '@tally-trace/shared'
 import type { ListRange, Transaction } from '@tally-trace/shared'
 import type { RootState } from '../../store'
 
@@ -15,14 +15,19 @@ export type PendingListRow = {
   editClientId: string | null
 }
 
+/** One row of the list: an entry, or a new one that is not in it yet. */
+export type ListItem = { kind: 'row'; row: Transaction } | { kind: 'pending'; row: PendingListRow }
+
+/** The day a row stands under, `YYYY-MM-DD`. */
+export const itemDay = (item: ListItem): string => wallDay(item.kind === 'row' ? transactionDate(item.row) : item.row.date)
+
 /**
  * Places the "Saving…" rows among a date-descending page of rows: before the first row dated
  * earlier. A row dated before the whole page goes at its end only on the last page, and one
  * dated after it only on page 1, so it shows on the page it will land on.
  */
-export function withPendingRows(rows: Transaction[], pending: PendingListRow[], page: number, lastPage: boolean) {
-  type Item = { kind: 'row'; row: Transaction } | { kind: 'pending'; row: PendingListRow }
-  const items: Item[] = rows.map((row) => ({ kind: 'row', row }))
+export function withPendingRows(rows: Transaction[], pending: PendingListRow[], page: number, lastPage: boolean): ListItem[] {
+  const items: ListItem[] = rows.map((row) => ({ kind: 'row', row }))
   const firstDay = rows.length > 0 ? transactionDate(rows[0]) : null
   for (const p of pending) {
     if (firstDay !== null && p.date > firstDay && page !== 1) continue

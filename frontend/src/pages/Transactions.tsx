@@ -389,7 +389,8 @@ export function TransactionsPage() {
           pendingRows={pendingRows}
           pending={listPending}
           lastPage={page >= pageWindow(list.total, page, pageSize).pages}
-          sources={{ accounts, accountOf, getMeta: getTransactionMeta, viewerName: viewerDisplayName(user), today }}
+          sources={{ accounts, categories, accountOf, getMeta: getTransactionMeta, viewerName: viewerDisplayName(user), today }}
+          mainCurrency={fallbackCurrency}
           rowTargets={rowTargets}
           highlightedId={highlightedId}
           onOpen={openActionModal}

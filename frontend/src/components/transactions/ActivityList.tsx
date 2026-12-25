@@ -1,14 +1,17 @@
 import { Button } from '../Button'
 import { Icon } from '../Icon'
 import { Outline } from '../Kept'
-import { ListSheet } from '../ListSheet'
+import { useTopBar } from '../../hooks/useTopBar'
 import type { EntryFormButton } from '../../hooks/useEntryForm'
 import type { Transaction } from '../../store/api'
+import { cutDays } from '../../utils/dayTotals'
+import type { CurrencyCode } from '../../utils/currency'
 import { ActivityPager } from './ActivityPager'
-import { ActivityRow, PendingEntryRow } from './ActivityRow'
-import type { RowSources } from './ActivityRow'
+import { EntryDays } from './EntryDays'
+import { EntryTable } from './EntryTable'
+import type { RowSources } from './entryFacts'
 import { withPendingRows } from './pendingEntries'
-import type { PendingListRow } from './pendingEntries'
+import type { ListItem, PendingListRow } from './pendingEntries'
 import type { useActivityList } from './useActivityList'
 
 interface Props {
@@ -18,6 +21,8 @@ interface Props {
   pending: boolean
   lastPage: boolean
   sources: RowSources
+  /** The currency that comes first in a day's total. */
+  mainCurrency: CurrencyCode
   /** The rows with a save of their own under way, and which. */
   rowTargets: ReadonlyMap<number, string>
   highlightedId: number | null
@@ -29,11 +34,21 @@ interface Props {
   onRetry: () => void
 }
 
+const TOTALS_NOTE = 'Day totals add up the posted income and expenses listed. Transfers aren\'t counted.'
+
 /** Activity's To date list, in each of its states. */
-export function ActivityList({ list, pendingRows, pending, lastPage, sources, rowTargets, highlightedId, onOpen, onEditPending, hasActiveFilters, addTransaction, onRetry }: Props) {
+export function ActivityList({ list, pendingRows, pending, lastPage, sources, mainCurrency, rowTargets, highlightedId, onOpen, onEditPending, hasActiveFilters, addTransaction, onRetry }: Props) {
   const { transactions, page, isRefreshing } = list
   const listItems = withPendingRows(transactions, pendingRows, page, lastPage)
-  const renderPendingRow = (row: PendingListRow) => <PendingEntryRow key={row.key} row={row} onEdit={onEditPending} />
+  const wide = useTopBar()
+  const rows = (items: ListItem[]) => {
+    const props = { items, sources, rowTargets, highlightedId, onOpen, onEditPending }
+    return wide ? (
+      <EntryTable {...props} />
+    ) : (
+      <EntryDays {...props} mainCurrency={mainCurrency} cut={cutDays(transactions, { offset: (page - 1) * list.pageSize, total: list.total })} />
+    )
+  }
 
   const emptyState = (
     <div className="card p-6 text-center space-y-4">
@@ -79,34 +94,20 @@ export function ActivityList({ list, pendingRows, pending, lastPage, sources, ro
 
   if (pending) {
     return (
-      <div className="space-y-6">
-        <Outline label="Loading transactions" rows={6} testId="transactions-outline" />
+      <div className="space-y-4">
+        <Outline label="Loading transactions" rows={10} testId="transactions-outline" />
         {/* A save in progress still shows while the rows load. */}
-        {pendingRows.length > 0 && (
-          <ListSheet>
-            {withPendingRows([], pendingRows, page, lastPage).flatMap((item) => (item.kind === 'row' ? [] : [renderPendingRow(item.row)]))}
-          </ListSheet>
-        )}
+        {pendingRows.length > 0 && rows(withPendingRows([], pendingRows, page, lastPage))}
         {pager}
       </div>
     )
   }
   if (listItems.length === 0) return list.failed ? loadErrorAlert : emptyState
   return (
-    <div className={`space-y-6 transition-opacity ${isRefreshing ? 'opacity-60' : ''}`} aria-busy={isRefreshing}>
+    <div className="space-y-4" aria-busy={isRefreshing}>
       {list.failed && !list.listsCurrent && loadErrorAlert}
-      <ListSheet>
-        {listItems.map((item) => (item.kind === 'row' ? (
-          <ActivityRow
-            key={item.row.id}
-            transaction={item.row}
-            sources={sources}
-            pendingKind={rowTargets.get(item.row.id)}
-            highlighted={highlightedId === item.row.id}
-            onOpen={onOpen}
-          />
-        ) : renderPendingRow(item.row)))}
-      </ListSheet>
+      {rows(listItems)}
+      {!wide && <p className="px-3 text-sm text-muted">{TOTALS_NOTE}</p>}
       {pager}
     </div>
   )
