@@ -1,4 +1,4 @@
-import { Link, useCanGoBack, useNavigate, useRouter, getRouteApi } from '@tanstack/react-router'
+import { useCanGoBack, useNavigate, useRouter, getRouteApi } from '@tanstack/react-router'
 import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useGetTransactionQuery } from '../store/api'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
@@ -24,6 +24,7 @@ import { topDialog } from '../components/openDialogs'
 import { ActivityFilters } from '../components/transactions/ActivityFilters'
 import { ActivityList } from '../components/transactions/ActivityList'
 import { ActivityToolbar } from '../components/transactions/ActivityToolbar'
+import { BillsLine } from '../components/transactions/BillsLine'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
@@ -341,14 +342,7 @@ export function TransactionsPage() {
         <LoadFailed message="Could not load accounts and categories." onRetry={() => failedLookups.forEach((view) => view.retry())} />
       )}
 
-      <Link
-        to="/allocations"
-        search={{ tab: 'recurring' }}
-        className="inline-flex min-h-11 items-center text-sm underline focus-ring"
-        data-testid="due-in-plans-link"
-      >
-        Due and overdue bills are in Plans
-      </Link>
+      <BillsLine today={partitionDay} skip={!isAuthenticated} />
 
       <ActivityToolbar
         filters={filters}
