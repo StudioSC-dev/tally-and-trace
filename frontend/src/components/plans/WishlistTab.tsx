@@ -337,7 +337,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
         {planFailed ? (
           <LoadFailed message="Couldn't load your wishlist plan" onRetry={planView.retry} retrying={planView.retrying} stays className="border-b border-line p-4" testId="wishlist-plan-failed" />
         ) : (
-          plan && flowRows.length > 0 && (plan.items.length > 0 || plan.installments.length > 0) && (
+          plan && flowRows.length > 0 && (
             <div className="space-y-4 border-b border-line p-4" data-testid="wishlist-figures">
               {flowRows.map((row, index) => <FlowSummary key={row.currency} row={row} main={index === 0} showCurrency={flowRows.length > 1} />)}
             </div>

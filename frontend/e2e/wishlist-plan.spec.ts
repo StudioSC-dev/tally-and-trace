@@ -130,6 +130,28 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await shot(page, 'figures')
   })
 
+  test('Free for the wishlist shows with nothing on the list, and stays once the last item is bought', async ({ page }) => {
+    const [last] = ITEMS.filter((item) => item.id === IDS.desk)
+    const none: WishlistPlan = { ...PLAN_OK, items: [], installments: [] }
+    let bought = false
+    await open(page, PLAN_OK, [
+      queryRoute<WishlistItem[]>('GET', '/wishlist/', () => (bought ? [] : [last])),
+      queryRoute<WishlistPlan>('GET', PLAN_PATH, () => (bought ? none : { ...PLAN_OK, items: PLAN_OK.items.filter((item) => item.item_id === last.id) })),
+    ])
+    await page.route(`**/api/v1/wishlist/${last.id}`, (route) => { bought = true; return route.fallback() })
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
+    const planRead = page.waitForResponse((response) => response.url().endsWith(PLAN_PATH))
+    await purchase(rowOf(page, last.id)).click()
+    await planRead
+    await expect(page.getByTestId('wishlist-empty')).toBeVisible()
+    for (const which of ['net', 'kept', 'free'] as const) await expect(figure(page, which)).toBeVisible()
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
+    // The same on opening the page with an empty list.
+    await page.reload()
+    await expect(page.getByTestId('wishlist-empty')).toBeVisible()
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
+  })
+
   test('AC1: no sample note once the figures rest on a full 12 months', async ({ page }) => {
     await open(page, PLAN_YEAR)
     await expect(figureValue(page, 'net')).toBeVisible()

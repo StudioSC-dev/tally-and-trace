@@ -848,7 +848,8 @@ says "Paused", a finished installment "Fully paid", and a wishlist item that was
 ## The wishlist
 
 One panel. **The number it leads with** is "Free for the wishlist", after net flow and what is kept for saving, in the
-person's own currency. Every other currency has a line of its own, and they are never added up.
+person's own currency. Every other currency has a line of its own, and they are never added up. It stays when nothing is
+left to buy.
 
 **The items** stand in up to four groups: Urgent needs, Wants, Paid by installments and, when shown, Purchased.
 
