@@ -853,6 +853,119 @@ test('crossing 768px moves the one avatar', async ({ page }, testInfo) => {
   await openAvatarMenu(page)
 })
 
+// ─── STU-1007: an upright tablet ───
+
+/** The boxes of the top bar at 1024px as they were before STU-1007, as [left, top, width, height]. A mouse and touch differ only in the wordmark. */
+const BAR_AT_1024 = {
+  tabs: [[190, 10, 96, 44], [288, 10, 117, 44], [407, 10, 106, 44], [515, 10, 94, 44], [611, 10, 115, 44]],
+  add: [817, 10, 85, 44],
+  avatar: [926, 10, 74, 44],
+}
+const WORDMARK_AT_1024 = { touch: [24, 10, 142, 44], mouse: [24, 18, 142, 28] }
+
+const boxOf = async (el: Locator): Promise<[number, number, number, number]> => {
+  const b = await el.boundingBox()
+  if (!b) throw new Error('not drawn')
+  return [b.x, b.y, b.width, b.height]
+}
+
+/** The top bar's tabs, the strip around them, Add and the account button. */
+function partsOf(page: Page) {
+  const bar = topBar(page)
+  const tabs = DESTINATIONS.map((d) => bar.getByRole('link', { name: d.title, exact: true }))
+  return { tabs, strip: tabs[0].locator('..'), add: bar.getByRole('button', { name: 'Add', exact: true }), avatar: avatarButton(page) }
+}
+
+/** The tab lies inside the strip and stops short of Add. Half a pixel is layout rounding. */
+async function expectWhole(page: Page, i: number, where: string): Promise<void> {
+  const { tabs, strip, add } = partsOf(page)
+  const [[x, , width], [left, , room], [addLeft]] = [await boxOf(tabs[i]), await boxOf(strip), await boxOf(add)]
+  expect(x, `${where}: starts inside the strip`).toBeGreaterThanOrEqual(left - 0.5)
+  expect(x + width, `${where}: ends inside the strip`).toBeLessThanOrEqual(left + room + 0.5)
+  expect(x + width, `${where}: does not touch Add`).toBeLessThan(addLeft)
+}
+
+for (const touch of [true, false]) {
+  test.describe(touch ? 'on a tablet with touch' : 'on a tablet-wide window with a mouse', () => {
+    test.use({ hasTouch: touch })
+    // The phone project stops short of 768px: these set their own widths and pointer.
+    test.skip(({ viewport }) => (viewport?.width ?? 0) < 768, 'the top bar starts at 768px')
+
+    for (const width of [768, 820, 834, 1023]) {
+      test(`every tab is whole at ${width}px`, async ({ page }) => {
+        await at(page, width)
+        await open(page, '/')
+        const { tabs, strip, add, avatar } = partsOf(page)
+        for (const current of DESTINATIONS) {
+          await topBar(page).getByRole('link', { name: current.title, exact: true }).click()
+          await expect(page.locator('main h1')).toHaveText(current.title)
+          await expect(topBar(page).locator('[aria-current="page"]')).toHaveText(current.title)
+          expect(await strip.evaluate((e) => e.scrollLeft), `the strip has nothing to scroll on ${current.title}`).toBe(0)
+          for (const [i, d] of DESTINATIONS.entries()) {
+            await expectWhole(page, i, `${d.title} on ${current.title}`)
+            await expect(tabs[i].locator('.nav-label')).toHaveText(d.title)
+            await expect(tabs[i].locator('.nav-label')).toBeVisible()
+          }
+          await expect(add).toHaveText('Add')
+          if (!touch) continue
+          for (const [name, el] of [...DESTINATIONS.map((d, i) => [d.title, tabs[i]] as const), ['Add', add] as const, ['the account button', avatar] as const]) {
+            const [, , w, h] = await boxOf(el)
+            expect(Math.min(w, h), `${name} is a fingertip on ${current.title}`).toBeGreaterThanOrEqual(44)
+          }
+        }
+        if (width === 768) await viewportShot(page, `tablet-${touch ? 'touch' : 'mouse'}`)
+      })
+    }
+
+    for (const what of ['a long name', '200% text'] as const) {
+      test(`tabs in reach with ${what}`, async ({ page }) => {
+        await at(page, 768)
+        if (what === '200% text') {
+          await page.addInitScript(() =>
+            document.addEventListener('DOMContentLoaded', () => {
+              const style = document.createElement('style')
+              style.textContent = 'html { font-size: 200% !important; }'
+              document.head.append(style)
+            }),
+          )
+        }
+        const data = what === 'a long name' ? { ...household, user: { ...household.user, first_name: 'Maria Cristina Alejandra', last_name: 'Santos-Villanueva de los Reyes' } } : household
+        await mockHousehold(page, data)
+        await page.goto('/forecast')
+        await expect(page.locator('main h1')).toHaveText('Forecast')
+        await page.waitForLoadState('networkidle')
+        await page.evaluate(() => document.fonts.ready)
+        const { strip } = partsOf(page)
+        await expect.poll(async () => {
+          const [[x, , w], [left, , room]] = [await boxOf(partsOf(page).tabs[4]), await boxOf(strip)]
+          return x >= left - 0.5 && x + w <= left + room + 0.5
+        }, { message: 'Forecast is in view before any scrolling' }).toBe(true)
+        await expectWhole(page, 4, 'Forecast opened directly')
+        await viewportShot(page, `tablet-${what === '200% text' ? 'large-text' : 'long-name'}-${touch ? 'touch' : 'mouse'}`)
+        for (const [i, d] of DESTINATIONS.entries()) {
+          await topBar(page).getByRole('link', { name: d.title, exact: true }).click()
+          await expect(page.locator('main h1')).toHaveText(d.title)
+          await expectWhole(page, i, `${d.title}, current`)
+        }
+      })
+    }
+
+    test('the bar is as before at 1024px', async ({ page }) => {
+      await at(page, 1024)
+      await open(page, '/')
+      const { tabs, add, avatar } = partsOf(page)
+      const near = async (el: Locator, was: number[], name: string) => {
+        const now = await boxOf(el)
+        for (const [i, v] of now.entries()) expect(Math.abs(v - was[i]), `${name}: ${now.join(', ')} was ${was.join(', ')}`).toBeLessThanOrEqual(1)
+      }
+      await near(topBar(page).getByRole('link', { name: /Tally & Trace/ }), WORDMARK_AT_1024[touch ? 'touch' : 'mouse'], 'the wordmark')
+      for (const [i, d] of DESTINATIONS.entries()) await near(tabs[i], BAR_AT_1024.tabs[i], d.title)
+      await near(add, BAR_AT_1024.add, 'Add')
+      await near(avatar, BAR_AT_1024.avatar, 'the account button')
+    })
+  })
+}
+
 // ─── AC17 ───
 
 test('tour points at the bar', async ({ page }, testInfo) => {

@@ -381,7 +381,8 @@ the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/compo
 list, `NAV_TABS`, and only one shows at a time.
 
 - **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs, Add and the avatar menu. Its
-  contents line up with the page under it.
+  contents line up with the page under it, and are 8px apart, 24px from 1024px. Where a large text size leaves the tabs
+  no room, their strip scrolls, and the current tab is scrolled into it.
 - **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
   tab has its icon over its name in 11px. Add is at the right end of the row.
 - **Add** (`AddButton`) opens the form for a new entry over any page. It is in the bar on every page from the first paint, for everyone,
