@@ -40,7 +40,7 @@ import { estimateText, estimateTitle } from '../../utils/fx'
 import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
 import { entryAmount, entryFacts, missedAmount } from './dueItemFacts'
-import { ENTRY_TEST_IDS, daysBetween, dueWhen, kindOf, missedRowItem, movedNote, ofEntry, overdueNote, recordAction, reviewAction } from './dueItemParts'
+import { ENTRY_TEST_IDS, daysBetween, dueWhen, earlierNote, kindOf, mayBeLow, missedRowItem, movedNote, ofEntry, overdueNote, payAction, recordAction, reviewAction } from './dueItemParts'
 
 /**
  * One due item, whatever list it came from (STU-993): what its row shows, what it can do, and what its details say.
@@ -51,7 +51,7 @@ export interface DueItem {
   /** The row's own, which holds across reloads of the list. */
   key: string
   /** What the row's element says of it (`data-kind`, `data-view` and so on). */
-  kind: 'pending' | 'recurring' | 'missed' | 'statement' | 'occurrence' | 'upcoming' | 'installment' | 'entry'
+  kind: 'pending' | 'recurring' | 'missed' | 'statement' | 'occurrence' | 'upcoming' | 'installment' | 'entry' | 'loan'
   view: string
   source?: string | undefined
   plan?: string | undefined
@@ -67,6 +67,8 @@ export interface DueItem {
   when: { text: string; tone: StatusTone } | null
   account: Account | undefined
   accountText: string | null
+  /** The account its details offer to open, where that isn't `account`; null for none. */
+  opensAccount?: number | null | undefined
   autopay: boolean
   tags: readonly TagRef[]
   /** Null when the server sent none. */
@@ -86,10 +88,17 @@ export interface DueItem {
   entry: BudgetEntry | undefined
   cardId: number | null
   transaction: Transaction | null
-  /** What a press on the row opens. */
-  opens: 'details' | 'transaction' | 'review' | 'nothing'
+  /** The held payment behind it, for a list that knows its id and not the transaction. */
+  heldId?: number | undefined
+  /** What a press on the row opens. `payment` is the page that lists a held payment, as its main action does. */
+  opens: 'details' | 'transaction' | 'review' | 'payment' | 'nothing'
   /** Its details, in pairs. */
   facts: [label: string, value: string][]
+  /**
+   * The item with its recurring entry, for a list that doesn't have the entries: its details read the entry each time
+   * they open, and show the item as it is until then.
+   */
+  withEntry?: ((entry: BudgetEntry, categoryOf: DueLookups['categoryOf']) => DueItem) | undefined
 }
 
 export interface DueNote {
@@ -113,6 +122,7 @@ export type DueAction = {
   | { does: 'post'; transaction: Transaction }
   | { does: 'pay'; cardId: number }
   | { does: 'post_due' }
+  | { does: 'open'; transactionId: number; view?: 'scheduled' | undefined }
 )
 
 /** What the rows are read with. */
@@ -282,19 +292,17 @@ export function upcomingTransactionItem(txn: Transaction, key: string, look: Due
   }
 }
 
-const MAY_BE_LOW = 'May be low: some foreign charges have no exchange rate'
-
 export function statementItem(row: DueStatementRow, look: DueLookups): DueItem {
   const shown = statementRowText(row)
   const account = look.accountOf(row.cardId)
   const day = row.overdue ? row.oldestDue : row.dueDate
   const amount = shown.unpostedOnly ? null : { text: formatCurrency(row.amount, row.currency), className: amountClass('out') }
   const notes: DueNote[] = [...overdueNote(row.overdue)]
-  if (row.statements > 1) notes.push({ id: 'earlier', text: `includes ${row.statements - 1} earlier ${row.statements === 2 ? 'statement' : 'statements'}`, tone: 'muted', testId: 'due-earlier-statements' })
+  if (row.statements > 1) notes.push(earlierNote(row.statements - 1))
   if (shown.unpostedOnly && shown.text) notes.push({ id: 'unposted', text: shown.text, tone: 'warn', testId: 'due-unposted-text' })
   if (shown.note) notes.push({ id: 'note', text: shown.note, tone: 'warn', testId: 'due-unposted-note' })
   if (shown.guidance) notes.push({ id: 'guidance', text: shown.guidance, tone: 'warn', testId: 'due-unposted-guidance' })
-  if (amount !== null && row.incomplete) notes.push({ id: 'low', text: MAY_BE_LOW, tone: 'warn', testId: 'due-may-be-low' })
+  if (amount !== null && row.incomplete) notes.push(mayBeLow)
   return {
     key: row.key,
     kind: 'statement',
@@ -312,7 +320,7 @@ export function statementItem(row: DueStatementRow, look: DueLookups): DueItem {
     amount,
     notes,
     actions: [
-      ...(shown.pay ? [{ does: 'pay', cardId: row.cardId, label: 'Pay', saved: 'Paid', testId: 'due-pay' } as const] : []),
+      ...(shown.pay ? [payAction(row.cardId)] : []),
       ...(shown.post ? [{ does: 'post_due', label: 'Post due installments now', saved: 'Posted', testId: 'due-unposted-post' } as const] : []),
     ],
     changeDate: null,

@@ -6,6 +6,12 @@ import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
 import type { DueAction, DueItem, DueLookups, DueNote } from './dueItem'
 
+/** The two choices of a row's menu that need nothing but the row. */
+export const DUE_CHOICES = {
+  amount: { label: 'Change amount or account', testId: 'change-amount' },
+  date: { label: 'Change date', testId: 'change-date' },
+} as const
+
 /** What a recorded payment says on its row: the word for the button that recorded it. */
 export const SAVED_WORDS: Record<RecurringAction, string> = { mark_paid: 'Paid', mark_received: 'Received', charged: 'Charged', posted: 'Posted' }
 
@@ -51,6 +57,7 @@ export function kindOf({ type, kind, planKind, entry }: Repeating, accountOf: Du
 export const recordAction = (action: RecurringAction, entryId: number, occurrenceDate: string, testIds: Record<RecurringAction, string>): DueAction => ({
   does: 'record', action, entryId, occurrenceDate, label: RECURRING_ACTION_LABELS[action], saved: SAVED_WORDS[action], testId: testIds[action],
 })
+export const payAction = (cardId: number): DueAction => ({ does: 'pay', cardId, label: 'Pay', saved: 'Paid', testId: 'due-pay' })
 export const reviewAction = (entryId: number, testId: string, waits = false): DueAction => ({ does: 'review', entryId, waits, label: 'Review', saved: 'Saved', testId })
 
 export const ENTRY_TEST_IDS: Record<RecurringAction, string> = { mark_paid: 'due-mark-paid', mark_received: 'due-mark-received', charged: 'due-charged', posted: 'due-posted' }
@@ -97,3 +104,6 @@ export function missedRowItem(row: DueMissedRow, look: DueLookups, plan?: string
     opens: 'details',
   }
 }
+
+export const mayBeLow: DueNote = { id: 'low', text: 'May be low: some foreign charges have no exchange rate', tone: 'warn', testId: 'due-may-be-low' }
+export const earlierNote = (earlier: number): DueNote => ({ id: 'earlier', text: `includes ${earlier} earlier ${earlier === 1 ? 'statement' : 'statements'}`, tone: 'muted', testId: 'due-earlier-statements' })
