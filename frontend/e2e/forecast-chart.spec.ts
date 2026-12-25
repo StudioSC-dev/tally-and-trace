@@ -923,7 +923,7 @@ test('same request', async ({ page }) => {
   await page.locator('nav').getByRole('link', { name: 'Forecast', exact: true }).filter({ visible: true }).first().click()
   await drawn(page)
   await page.waitForLoadState('networkidle')
-  expect(asked, 'the page asks for the forecast once, and nothing else: Home has read the accounts').toEqual(['GET /forecast/timeline?horizon=60d&account_id=11'])
+  expect(asked, 'the page asks for the forecast once, and nothing else: Home has read the accounts').toEqual(['GET /forecast/timeline?horizon=60d&estimate=true&account_id=11'])
 
   /** The four figures and every field of every item, as the page writes them, against the answer to what was asked. */
   const same = async (request: string): Promise<void> => {
@@ -981,7 +981,7 @@ test('same request', async ({ page }) => {
     await expect.poll(timelines).toHaveLength(1)
     await page.waitForLoadState('networkidle')
     expect(asked, query).toHaveLength(1)
-    expect(asked[0].replace(/tag=\d+/, 'tag=')).toBe(`GET /forecast/timeline?${query}`)
+    expect(asked[0].replace(/tag=\d+/, 'tag=')).toBe(`GET /forecast/timeline?${query.replace(/^horizon=\d+d/, '$&&estimate=true')}`)
     await drawn(page)
     await same(asked[0])
   }
