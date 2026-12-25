@@ -56,7 +56,10 @@ interface Recorder {
 }
 type WithRecorder = Window & { __pages: Recorder }
 
-/** Runs in the page before its own scripts: records each script animation once, on the first frame it is drawn. */
+/**
+ * Runs in the page before its own scripts: records each script animation once, on the first frame it is drawn.
+ * Forecast's chart is wiped in on a first visit, which forecast-chart.spec.ts checks, so that one move is left out.
+ */
 function record(): void {
   const recorder: Recorder = { moves: [], still: [], jumped: [], begun: [] }
   ;(window as unknown as WithRecorder).__pages = recorder
@@ -80,7 +83,7 @@ function record(): void {
     return animate.apply(this, args)
   }
   const tick = (): void => {
-    const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition))
+    const running = document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && !(a.effect as KeyframeEffect).target?.matches('[data-testid="forecast-chart-drawing"]'))
     for (const animation of running) {
       if (seen.has(animation)) continue
       seen.add(animation)
@@ -447,6 +450,8 @@ const holdMoves = (page: Page): Promise<void> =>
     const animate = Element.prototype.animate
     Element.prototype.animate = function (...args) {
       const animation = animate.apply(this, args)
+      // Not the wipe of Forecast's chart, as in `record`.
+      if (this.matches('[data-testid="forecast-chart-drawing"]')) return animation
       animation.pause()
       animation.currentTime = 0
       const effect = animation.effect as KeyframeEffect

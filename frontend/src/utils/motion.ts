@@ -83,6 +83,11 @@ export const mayMove = (): boolean => animationsOn() && !deviceAsksForLess() && 
 export const move = (element: Element, frames: Keyframe[], { ms, easing }: { ms: number; easing: string }, fill: FillMode = 'none'): Animation =>
   element.animate(frames, { duration: ms, easing, fill })
 
+/** Wipes in what has just been put on the page, from left to right. */
+export function wipeIn(element: Element): void {
+  if (mayMove()) move(element, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], MOTION.wipe)
+}
+
 /** Answers a save that succeeded: the element grows and goes back, once. Each way eases by itself. */
 export function pulse(element: Element, to: number = MOTION.pulse.to): void {
   if (!mayMove()) return

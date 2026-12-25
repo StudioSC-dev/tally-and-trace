@@ -1737,10 +1737,45 @@ export interface TimelineAccountBalance {
   currency?: CurrencyCode
 }
 
-/** One currency's timeline: every figure and event is in `currency`. */
+/** Money moved in one group of a forecast's days, `start` to `end` inclusive. Both amounts are zero or more. */
+export interface CashflowGroup {
+  start: string
+  end: string
+  money_in: number
+  money_out: number
+}
+
+/** The balance after a day's last event, or the day before's when nothing happens. */
+export interface CashflowDayBalance {
+  date: string
+  balance: number
+}
+
+/** A currency's first shortfall explained: the days until income comes and the largest bills up to it. */
+export interface CashflowShortfallFacts {
+  status: 'shortfall' | 'no_shortfall' | 'no_events'
+  /** Only with `shortfall`. */
+  first?: CashflowShortfall & {
+    /** 0 => later the same day; null => none comes in the period. */
+    days_until_income: number | null
+    bills: { date: string; name: string | null; amount: number }[]
+  }
+}
+
+/**
+ * One currency's timeline: every figure and event is in `currency`. The last three are there only when the request
+ * names a `horizon`.
+ */
 export interface CashflowTimelineCurrencyRow extends CashflowTimelineBody {
   currency: CurrencyCode
+  groups?: CashflowGroup[]
+  /** Every day of the period, in order. */
+  daily_balances?: CashflowDayBalance[]
+  shortfall_facts?: CashflowShortfallFacts
 }
+
+/** The periods a forecast can be asked for by name. */
+export type ForecastHorizon = '30d' | '60d' | '90d'
 
 /**
  * GET /forecast/timeline. The scalars (balances, shortfalls, events) are the default
@@ -1754,6 +1789,10 @@ export interface CashflowTimeline extends CashflowTimelineBody, ProjectionMeta {
   window_end: string
   by_currency: CashflowTimelineCurrencyRow[]
   account?: TimelineAccountScope | null
+  /** With a `horizon` only: whether today is the period's last day. */
+  ends_today?: boolean
+  /** With a `horizon` only: what each of `groups` spans. */
+  grouping?: 'day' | 'week' | 'month'
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────

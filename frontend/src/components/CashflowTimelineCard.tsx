@@ -61,7 +61,7 @@ export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency
           <>
             <ShortfallBanner rows={data.by_currency} selected={currency} compact />
 
-            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={150} compact />
+            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={150} />
 
             {shortfalls.length > 0 && (
               <div className="flex items-start gap-2 text-xs text-warn">
