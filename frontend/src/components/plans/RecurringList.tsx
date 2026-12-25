@@ -64,9 +64,10 @@ interface Props {
   onRetry: () => Promise<void>
   choices: AllocationsSearch
   choose: (patch: Partial<AllocationsSearch>) => void
+  /** The person's accounts, and those the entries' transfers go into. */
   accountsById: ReadonlyMap<number, Account>
   accountsLoaded: boolean
-  /** The accounts have loaded or failed. A transfer's group depends on the account it goes into, so the groups wait. */
+  /** Those accounts have loaded or failed. A transfer's group depends on the account it goes into, so the groups wait. */
   accountsSettled: boolean
   look: RecurringLookups
   credit: RecurringCredit

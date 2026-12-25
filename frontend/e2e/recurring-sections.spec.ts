@@ -4,8 +4,8 @@
 // order and offset paging), and for the delete and update of one entry. It can hold or fail a request so a test acts
 // while one is in flight. There is no backend.
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
-import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
+import type { Locator, Page, Route } from '@playwright/test'
+import type { Account, Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, housingLoan, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -171,6 +171,8 @@ interface OpenOptions {
   loan?: boolean
   /** Holds every answer about the accounts until it settles. */
   accounts?: Promise<void>
+  /** Answers a read of one account by its id. */
+  account?: (id: number, route: Route) => Promise<void>
 }
 
 async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {}): Promise<Fake> {
@@ -185,6 +187,8 @@ async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {
       return route.fallback()
     })
   }
+  const { account } = options
+  if (account) await page.route(/\/api\/v1\/accounts\/\d+$/, (route) => account(Number(new URL(route.request().url()).pathname.split('/').pop()), route))
   await page.goto(`/allocations${options.query ?? '?tab=recurring'}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   // The Recurring tab shows its sections once the first load has settled.
@@ -453,6 +457,70 @@ test('one list: the groups wait for the accounts, which tell a payment of a card
   await expect(page.locator('[data-testid^="kind-section-"]')).toHaveCount(0)
   accounts.open()
   await expect.poll(async () => (await groupsShown(page)).map((group) => group.count)).toEqual(['2', '3', '2', '3', '2'])
+})
+
+/** Opens the list with accounts it goes into missing from the page's own (inactive, or past its first 100): `answer` gives each by its id. */
+async function openWithMissing(page: Page, entries: BudgetEntry[], answer: (id: number, route: Route) => Promise<void>): Promise<{ asked: number[]; landed: Promise<unknown> }> {
+  const asked: number[] = []
+  // Before the page opens: the list's answer is what the groups would be drawn from.
+  const landed = page.waitForResponse((response) => response.url().includes('after_id='))
+  await open(page, entries, {
+    query: '?tab=recurring',
+    account: (id, route) => {
+      asked.push(id)
+      return answer(id, route)
+    },
+  })
+  return { asked, landed }
+}
+const CLOSED_LOAN: Account = { ...housingLoan, id: 71, name: 'Old car loan', is_active: false }
+const FAR_CARD: Account = { ...household.accounts.find((a) => a.id === CARD)!, id: 72, name: 'Travel card' }
+const intoMissing = (): FullBudgetEntry[] => [
+  entry('Car loan, paused', { kind: null, transfer_to_account_id: CLOSED_LOAN.id, is_active: false, next_occurrence: day(5) }),
+  entry('Pay the travel card', { kind: null, transfer_to_account_id: FAR_CARD.id, next_occurrence: day(6) }),
+  entry('To savings', { kind: null, transfer_to_account_id: SAVINGS, next_occurrence: day(7) }),
+]
+
+test('one list: a transfer into an inactive loan, or into a card past the first hundred accounts, is under Cards and loans', async ({ page }) => {
+  const held = gate()
+  const { asked, landed } = await openWithMissing(page, intoMissing(), async (id, route) => {
+    await held.wait
+    return route.fulfill(json(id === CLOSED_LOAN.id ? CLOSED_LOAN : FAR_CARD))
+  })
+  await landed
+  await expect.poll(() => [...asked].sort()).toEqual([CLOSED_LOAN.id, FAR_CARD.id])
+  await settle(page)
+  // No group is drawn from what isn't known yet.
+  await expect(page.getByTestId('recurring-pending')).toBeVisible()
+  await expect(page.locator('[data-testid^="kind-section-"]')).toHaveCount(0)
+  held.open()
+  await expect.poll(() => groupsShown(page)).toEqual([
+    { group: 'Bills', count: '1', rows: ['To savings'] },
+    { group: 'Cards and loans', count: '2', rows: ['Car loan, paused', 'Pay the travel card'] },
+  ])
+  // The search and the details know its name.
+  await searchBox(page).fill('old car')
+  expect((await groupsShown(page)).flatMap((group) => group.rows)).toEqual(['Car loan, paused'])
+  await expect((await openDetails(rowOf(page, 'Car loan, paused'))).locator('[data-fact="Account"]')).toContainText('BPI Payroll to Old car loan')
+  expect(asked, 'each is asked for once').toHaveLength(2)
+})
+
+for (const [what, status] of [['fails', 500], ['may not be seen', 404]] as const) {
+  test(`one list: a destination that ${what} holds nothing up`, async ({ page }) => {
+    await openWithMissing(page, intoMissing(), (id, route) => route.fulfill(id === FAR_CARD.id ? json(FAR_CARD) : json({ detail: 'no' }, status)))
+    await expect.poll(() => groupsShown(page)).toEqual([
+      { group: 'Bills', count: '2', rows: ['Car loan, paused', 'To savings'] },
+      { group: 'Cards and loans', count: '1', rows: ['Pay the travel card'] },
+    ])
+    await expect(page.getByTestId('recurring-pending')).toHaveCount(0)
+  })
+}
+
+test('one list: no account is asked for by itself when the list has every one', async ({ page }) => {
+  const { asked } = await openWithMissing(page, [entry('Pay the card', { kind: null, transfer_to_account_id: CARD }), entry('Water')], (_, route) => route.fulfill(json({ detail: 'no' }, 404)))
+  await expect.poll(async () => (await groupsShown(page)).map((group) => group.group)).toEqual(['Bills', 'Cards and loans'])
+  await settle(page)
+  expect(asked).toEqual([])
 })
 
 test('one list: an address with a filter for each kind opens with none, and the new one holds one of each', async ({ page }) => {

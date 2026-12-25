@@ -28,6 +28,7 @@ import { PlansDue } from './PlansDue'
 import { RecurringList } from './RecurringList'
 import { FIRST_PLACE } from './recurringItem'
 import type { RecurringLookups } from './recurringItem'
+import { useMissingAccounts } from './useMissingAccounts'
 
 /** The most entries one `GET budget-entries/` returns: the API's own cap, so the fewest requests load the tab. */
 const RECURRING_FETCH_LIMIT = 200
@@ -263,16 +264,23 @@ export function RecurringTab({
     await loadBudgetEntriesRef.current()
   }, [loadBudgetEntriesRef, setRecurringModal])
   const viewer = viewerDisplayName(user)
+  // A transfer's group is told by the account it goes into, which the page's list may lack.
+  const missingIds = useMemo(
+    () => (active && accountsLoaded ? (shownRecurring ?? []).flatMap((entry) => (entry.view !== 'limited' && entry.transfer_to_account_id != null && !accountsById.has(entry.transfer_to_account_id) ? [entry.transfer_to_account_id] : [])) : []),
+    [active, accountsLoaded, shownRecurring, accountsById],
+  )
+  const missing = useMissingAccounts(missingIds)
+  const namedAccounts = useMemo(() => (missing.found.size > 0 ? new Map([...accountsById, ...missing.found]) : accountsById), [accountsById, missing.found])
   const look = useMemo<RecurringLookups>(
     () => ({
       today,
-      accountOf: (id) => accountsById.get(id),
+      accountOf: (id) => namedAccounts.get(id),
       categoryOf: (id) => categoriesById.get(id)?.name,
       envelopeOf: (id) => allocationsById.get(id)?.name,
       creditOf: (id) => creditByCard.get(id),
       viewer,
     }),
-    [today, accountsById, categoriesById, allocationsById, creditByCard, viewer],
+    [today, namedAccounts, categoriesById, allocationsById, creditByCard, viewer],
   )
   const entryActions: DueEntryActions = {
     edit: openRecurringModal,
@@ -303,9 +311,9 @@ export function RecurringTab({
           onRetry={() => loadBudgetEntries()}
           choices={choices}
           choose={choose}
-          accountsById={accountsById}
+          accountsById={namedAccounts}
           accountsLoaded={accountsLoaded}
-          accountsSettled={accountsSettled}
+          accountsSettled={accountsSettled && !missing.waiting}
           look={look}
           credit={{ byCard: creditByCard, loaded: creditData !== undefined, failed: creditError !== undefined, retry: () => void refetchCredit() }}
           entryActions={entryActions}
