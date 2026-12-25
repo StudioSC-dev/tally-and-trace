@@ -3560,5 +3560,327 @@
   "sent": [
    "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
   ]
+ },
+ "desktop | usual spending": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    24,
+    512,
+    852
+   ],
+   [
+    "Usual spending",
+    489,
+    43,
+    129,
+    26
+   ],
+   [
+    "Close",
+    881,
+    37,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    720,
+    258,
+    129,
+    16
+   ],
+   [
+    "Count Groceries",
+    907,
+    361,
+    44,
+    24
+   ],
+   [
+    "Count Transportation",
+    907,
+    406,
+    44,
+    24
+   ],
+   [
+    "Count Dining out",
+    907,
+    450,
+    44,
+    24
+   ],
+   [
+    "Count Travel",
+    907,
+    582,
+    44,
+    24
+   ],
+   [
+    "Leave out Household supplies, Feb 16",
+    839,
+    841,
+    95,
+    38
+   ],
+   [
+    "Leave out Transportation, Jan 8",
+    839,
+    898,
+    95,
+    38
+   ],
+   [
+    "Leave out Travel, Dec 19, 2025",
+    839,
+    955,
+    95,
+    38
+   ],
+   [
+    "Leave out Dining out, Nov 21, 2025",
+    839,
+    1012,
+    95,
+    38
+   ],
+   [
+    "Leave out Transportation, Oct 3, 2025",
+    839,
+    1069,
+    95,
+    38
+   ],
+   [
+    "Show more: One-off buys",
+    489,
+    1125,
+    105,
+    38
+   ],
+   [
+    "Count it Streaming, Feb 5",
+    850,
+    1257,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Jan 5",
+    850,
+    1314,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Dec 5, 2025",
+    850,
+    1371,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Nov 5, 2025",
+    850,
+    1428,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Oct 5, 2025",
+    850,
+    1485,
+    84,
+    38
+   ],
+   [
+    "Show more: Same amount every month",
+    489,
+    1541,
+    105,
+    38
+   ],
+   [
+    "Reset",
+    489,
+    801,
+    71,
+    38
+   ],
+   [
+    "Use this",
+    572,
+    801,
+    379,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
+  ]
+ },
+ "phone | usual spending": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    796
+   ],
+   [
+    "Usual spending",
+    33,
+    46,
+    129,
+    26
+   ],
+   [
+    "Close",
+    287,
+    37,
+    70,
+    44
+   ],
+   [
+    "INPUT",
+    195,
+    284,
+    129,
+    16
+   ],
+   [
+    "Count Groceries",
+    313,
+    381,
+    44,
+    44
+   ],
+   [
+    "Count Transportation",
+    313,
+    434,
+    44,
+    44
+   ],
+   [
+    "Count Dining out",
+    313,
+    487,
+    44,
+    44
+   ],
+   [
+    "Count Travel",
+    313,
+    628,
+    44,
+    44
+   ],
+   [
+    "Leave out Household supplies, Feb 16",
+    245,
+    903,
+    95,
+    44
+   ],
+   [
+    "Leave out Transportation, Jan 8",
+    245,
+    968,
+    95,
+    44
+   ],
+   [
+    "Leave out Travel, Dec 19, 2025",
+    245,
+    1049,
+    95,
+    44
+   ],
+   [
+    "Leave out Dining out, Nov 21, 2025",
+    245,
+    1130,
+    95,
+    44
+   ],
+   [
+    "Leave out Transportation, Oct 3, 2025",
+    245,
+    1195,
+    95,
+    44
+   ],
+   [
+    "Show more: One-off buys",
+    33,
+    1258,
+    105,
+    44
+   ],
+   [
+    "Count it Streaming, Feb 5",
+    256,
+    1425,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Jan 5",
+    256,
+    1506,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Dec 5, 2025",
+    256,
+    1587,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Nov 5, 2025",
+    256,
+    1668,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Oct 5, 2025",
+    256,
+    1749,
+    84,
+    44
+   ],
+   [
+    "Show more: Same amount every month",
+    33,
+    1820,
+    105,
+    44
+   ],
+   [
+    "Reset",
+    33,
+    739,
+    71,
+    44
+   ],
+   [
+    "Use this",
+    116,
+    739,
+    241,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
+  ]
  }
 }

@@ -644,8 +644,9 @@ test('migrated dialogs use the shared dialog', () => {
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
   expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
   // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004), and `accountMove.ts`
-  // the picture of an account that opens or closes (STU-995).
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'entryFormMoves.ts'])
+  // the picture of an account that opens or closes (STU-995). `UsualWindow.tsx` switches off its own choices while they
+  // are saved (STU-992).
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'entryFormMoves.ts', 'forecast/UsualWindow.tsx'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
