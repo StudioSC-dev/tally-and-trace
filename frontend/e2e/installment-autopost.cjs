@@ -634,7 +634,7 @@ async function unpostedPanel(browser) {
   await uiLogin(p2, off.me)
   await openPanel(p2, off.card.id)
   check('(g2) the block points to Installments', await text(testId(p2, 'card-unposted-review')), 'Review or Mark paid them in Installments')
-  check('(g2) the link goes to Transactions', await testId(p2, 'card-unposted-review').locator('a').getAttribute('href'), '/transactions')
+  check('(g2) the link goes to the due list in Plans', await testId(p2, 'card-unposted-review').locator('a').getAttribute('href'), '/allocations?tab=recurring&due=installments')
   check('(g2) no Post now', await testId(p2, 'card-unposted-post').count(), 0)
   check('(g2) Pay says why', await text(testId(p2, 'card-pay-disabled-reason')), 'Review or Mark paid the installment months in Installments first')
 
