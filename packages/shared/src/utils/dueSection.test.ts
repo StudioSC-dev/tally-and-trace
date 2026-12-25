@@ -1738,6 +1738,63 @@ describe('to pay by', () => {
     })
   })
 
+  // Water, 1,000 a month, as the server lists it for the bill's owner and for an editor of its account.
+  describe('missed dates with a payment', () => {
+    const water = [entry(40, 1000)]
+    const held = payable({ name: 'Water', source: 'transaction', source_id: 90, amount: 1000, ...overdue('2026-10-05') })
+    const heldForEditor: LimitedEvent = { ...limitedEvent('w1', true), display_name: 'Water', face_amount: 1000, cash_delta: -1000, account: { id: 1, name: 'Joint' } }
+    const waterRow = (over: Partial<RecurringMissed>) =>
+      missed({ entry_id: 40, name: 'Water', count: 1, oldest: '2026-10-05', unlinked_count: 1, oldest_unlinked: '2026-10-05', ...over })
+    const linked = { unlinked_count: 0, oldest_unlinked: null, pending_transaction_ids: [90] }
+    const totalOf = (payables: DashboardSnapshot['payables'], row: RecurringMissed, list: readonly BudgetEntry[] = water) => {
+      const { totals, withoutAmount } = toPayBy(snap({ payables, missed: [row] }), list, accountOf, TODAY, 'PHP')
+      return { totals, withoutAmount }
+    }
+
+    it('a missed date with a held payment counts once for everyone', () => {
+      const once = { totals: php(1000), withoutAmount: 0 }
+      expect(totalOf([held], waterRow({ ...linked, to_pay_count: 0 }))).toEqual(once)
+      // The editor isn't told that the two belong together, only that no date is left.
+      expect(totalOf([heldForEditor], waterRow({ view: 'shared_full', to_pay_count: 0 }))).toEqual(once)
+      // Held on the owner's private account: theirs alone to see, so the date is still left for the editor.
+      expect(totalOf([held], waterRow({ to_pay_count: 0 }))).toEqual(once)
+      expect(totalOf([], waterRow({ view: 'shared_full', to_pay_count: 1 }))).toEqual(once)
+      // September is missed too, with nothing held for it: one of the two dates is left, and October's payment.
+      const both = { totals: php(2000), withoutAmount: 0 }
+      const two = { count: 2, oldest: '2026-09-05', unlinked_count: 2, oldest_unlinked: '2026-09-05', to_pay_count: 1 }
+      expect(totalOf([held], waterRow(two))).toEqual(both)
+      expect(totalOf([heldForEditor], waterRow({ ...two, view: 'shared_full' }))).toEqual(both)
+    })
+
+    it('a bill with a last payment and one date held', () => {
+      const capped = [entry(40, 1000, { end_mode: 'after_occurrences', max_occurrences: 5 })]
+      // The server lists the overdue dates nothing is held for as payables too.
+      const dates = ['2026-08-05', '2026-09-05'].map((day) => payable({ name: 'Water', source_id: 40, amount: 1000, ...overdue(day) }))
+      const row = { capped: true, count: 3, oldest: '2026-08-05', oldest_unlinked: '2026-08-05', to_pay_count: 2 }
+      expect(totalOf([...dates, held], waterRow({ ...row, unlinked_count: 2, pending_transaction_ids: [90] }), capped).totals).toEqual(php(3000))
+      expect(totalOf([...dates, heldForEditor], waterRow({ ...row, view: 'shared_full', unlinked_count: 3 }), capped).totals).toEqual(php(3000))
+    })
+
+    it('no dates left to pay', () => {
+      const left = payable({ name: 'Water', source_id: 40, amount: 1000, ...overdue('2026-10-05') })
+      const once = { totals: php(1000), withoutAmount: 0 }
+      for (const row of [waterRow({ to_pay_count: 0 }), waterRow({ ...linked, to_pay_count: 0 })]) {
+        expect(totalOf([left, held], row)).toEqual(once)
+        expect(totalOf([left, held], row, [])).toEqual(once)
+        expect(totalOf([left, held], row, [entry(40, 1000, { currency: 'USD' })])).toEqual(once)
+      }
+    })
+
+    it('an older server without the count', () => {
+      expect(totalOf([held], waterRow(linked))).toEqual({ totals: php(1000), withoutAmount: 0 })
+      expect(totalOf([heldForEditor], waterRow({ view: 'shared_full' }))).toEqual({ totals: php(2000), withoutAmount: 0 })
+      expect(totalOf([], waterRow({}), [])).toEqual({ totals: php(0), withoutAmount: 1 })
+      // It says nothing of a payable that stays in the list with every date held.
+      const left = payable({ name: 'Water', source_id: 40, amount: 1000, ...overdue('2026-10-05') })
+      expect(totalOf([left, held], waterRow(linked))).toEqual({ totals: php(2000), withoutAmount: 0 })
+    })
+  })
+
   it('adds to the cent', () => {
     const list = snap({ payables: [0.1, 0.2, 1.1].map((amount, i) => payable({ name: `P${i}`, source_id: 30 + i, amount })) })
     expect(toPayBy(list, [], accountOf, TODAY, 'PHP').totals).toEqual(php(1.4))

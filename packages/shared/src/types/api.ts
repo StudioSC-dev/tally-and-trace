@@ -2418,6 +2418,11 @@ export interface RecurringMissed {
   oldest_unlinked: string | null
   /** The readable pending rows linked to missed occurrences. */
   pending_transaction_ids: number[]
+  /**
+   * Of `count`, the dates left to pay: less those a held payment stands for, and for a bill those the caller paid or
+   * holds a payment for on another account. Absent from an older API.
+   */
+  to_pay_count?: number
   can_mark_paid: boolean
   /** Card installments: the auto-post state; null for any other entry. */
   auto_post: InstallmentAutoPostState | null

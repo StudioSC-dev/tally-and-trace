@@ -1096,9 +1096,10 @@ export interface ToPay {
  * "To pay by": the money that will leave a cash account up to the third day after `today`, once each, everything overdue
  * included. The server's `payables` has that already (card statements and loans less what a planned payment covers, and
  * no income or card charge), except for the missed dates of an entry with no last payment, which it leaves out. So an
- * expense from a cash account counts at its own amount for each of its missed dates nothing is held for (a held payment
- * is a payable itself), in place of its overdue payables. Those are kept where they are all there, because they have the
- * last payment's own amount. A missed transfer into a card or loan adds nothing: what it pays is a payable.
+ * expense from a cash account counts at its own amount for each of its missed dates left to pay (`to_pay_count`: a held
+ * payment is a payable itself), in place of its overdue payables. Those are kept where they are all there, because they
+ * have the last payment's own amount. An older server only says how many dates have no held payment that the caller sees
+ * in full (`unlinked_count`). A missed transfer into a card or loan adds nothing: what it pays is a payable.
  *
  * Someone else's payable counts as the caller's own does: by the cash that leaves, a transfer's fee with it. The server
  * sends that as `cash_delta`, in the currency of the account it leaves, while `currency` is the one of `face_amount`.
@@ -1117,9 +1118,11 @@ export function toPayBy(
   const add = (currency: CurrencyCode, amount: number, times = 1) =>
     cents.set(currency, (cents.get(currency) ?? 0) + Math.round(amount * 100) * times)
 
+  const left = (m: DueLists['missed'][number]) => m.to_pay_count ?? m.unlinked_count
   // A card's missed charges are in `card_charges`, but for an installment's, which `missed` has with its kind.
   const missed = due.missed.filter(
-    (m) => m.entry_type === 'expense' && !m.is_transfer && m.kind === 'cash' && m.unlinked_count > 0 && overduePayables(due, m.entry_id).length !== m.unlinked_count,
+    (m) =>
+      m.entry_type === 'expense' && !m.is_transfer && m.kind === 'cash' && (m.to_pay_count !== undefined || m.unlinked_count > 0) && overduePayables(due, m.entry_id).length !== left(m),
   )
   const replaced = new Set<PayableOrEvent>(missed.flatMap((m) => overduePayables(due, m.entry_id)))
 
@@ -1135,8 +1138,9 @@ export function toPayBy(
   }
   let withoutAmount = 0
   for (const m of missed) {
+    if (left(m) === 0) continue
     const entry = entries.find((e) => e.id === m.entry_id)
-    if (entry) add(entry.currency, entry.amount, m.unlinked_count)
+    if (entry) add(entry.currency, entry.amount, left(m))
     else withoutAmount += 1
   }
 
