@@ -196,7 +196,7 @@ export function entryFacts({ amount, due, what, type, kind, entry, accountText }
     ['Category', category],
     ['Settled by', full && settlementLabel(full.settlement)],
     ['Fixed or estimate', varies(type, kind) ? 'Estimate' : 'Fixed'],
-    ['Tags', full && full.tags.length > 0 ? full.tags.map((tag) => tag.name).join(', ') : null],
+    ['Tags', full && full.tags.length > 0 ? full.tags.map((tag) => (tag.archived ? `${tag.name} (archived)` : tag.name)).join(', ') : null],
   ]
   return facts.filter((fact): fact is [string, string] => typeof fact[1] === 'string' && fact[1] !== '')
 }

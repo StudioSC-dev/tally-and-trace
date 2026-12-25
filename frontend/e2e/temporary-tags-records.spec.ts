@@ -14,6 +14,7 @@ import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
+import { editEntry, entryRow, onPhone, openDetails } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -289,14 +290,21 @@ test.describe('Archived tags on records', () => {
     world.fake.now = before
     await page.clock.setFixedTime(before)
     await page.goto('/allocations?tab=recurring')
-    const entryRow = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Taiwan fund', { exact: true }) })
-    await expect(entryRow.getByTestId('row-tags')).toContainText('Taiwan Trip')
-    await expect(entryRow.locator('[data-archived="true"]')).toHaveCount(0)
+    const row = entryRow(page, 'Taiwan fund')
+    // On a phone a row leaves its tags to the details it opens (STU-993).
+    const tagSays = async (): Promise<string> => {
+      if (!onPhone(page)) return (await row.getByTestId('due-tag').getByTestId('tag-chip').getAttribute('aria-label')) ?? row.getByTestId('due-tag').innerText()
+      const details = await openDetails(row)
+      const said = await details.locator('[data-fact="Tags"] dd').innerText()
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      return said
+    }
+    await expect(row).toBeVisible()
+    expect(await tagSays()).toBe('Taiwan Trip')
     world.fake.now = after
     await page.clock.setFixedTime(after)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    // On a phone the row may fold its one tag behind "+1", so the chip is found by its marker, whoever draws it.
-    await expect(entryRow.locator('[data-archived="true"]').first(), 'the open recurring list reloaded').toBeAttached()
+    await expect.poll(tagSays, 'the open recurring list reloaded').toBe('Taiwan Trip (archived)')
   })
 
   test('draws archived tags on transactions as archived chips', async ({ page }) => {
@@ -404,8 +412,7 @@ test.describe('Archived tags on records', () => {
     await navLink(page, 'Plans').click()
     await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
     await page.goto('/allocations?tab=recurring')
-    const entryRow = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Taiwan fund', { exact: true }) })
-    await entryRow.click({ position: { x: 8, y: 8 } })
+    await editEntry(page, 'Taiwan fund')
     const entryForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
     await expect(entryForm).toBeVisible()
     await expect(option(entryForm, 'Taiwan Trip', true)).toHaveAttribute('aria-pressed', 'true')
@@ -418,7 +425,7 @@ test.describe('Archived tags on records', () => {
     await expect.poll(() => world.writes.length).toBe(3)
     expect(world.writes[2]).toMatchObject({ method: 'PUT', path: `/budget-entries/${taiwanEntry.id}`, body: { tag_ids: [] } })
     await expect(entryForm).toBeHidden()
-    await entryRow.click({ position: { x: 8, y: 8 } })
+    await editEntry(page, 'Taiwan fund')
     await expect(entryForm).toBeVisible()
     await expect(option(entryForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
     await expect(option(entryForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)
