@@ -243,10 +243,15 @@ jobs:
           VITE_API_URL: https://tally-and-trace-api.onrender.com
 
   # ---------------------------------------------------------------------------
-  # E2E – Playwright suite (required check: a failed test fails the job)
+  # E2E – Playwright suite in four parts, and one job that judges them
   # ---------------------------------------------------------------------------
-  e2e:
-    name: e2e
+  e2e-parts:
+    name: e2e (part ${{ matrix.part }} of 4)
+    strategy:
+      # Let every part finish, so the counts cover all of them.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -273,14 +278,53 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
+      # What a whole run would collect. The "e2e" job compares the parts with it.
+      - name: Collect the full test list
+        if: matrix.part == 1
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-list.json
+        run: pnpm exec playwright test --list --reporter=json
+
+      - name: Upload the full test list
+        if: matrix.part == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-collection
+          path: frontend/e2e-list.json
+          retention-days: 14
+          overwrite: true
+
       - name: Run e2e suite
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.part }}/4
 
       - name: Upload e2e results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-part-${{ matrix.part }}
+          overwrite: true
           path: frontend/test-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  # The merge gate. It always runs, for the same reason as the "Backend" job.
+  e2e:
+    name: e2e
+    needs: [e2e-parts]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download e2e results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-*
+          path: results
+
+      - name: Check the parts
+        if: always()
+        run: >-
+          python3 scripts/ci_parts.py check --suite e2e --parts 4 --dir results
+          --need e2e-parts=${{ needs.e2e-parts.result }}
