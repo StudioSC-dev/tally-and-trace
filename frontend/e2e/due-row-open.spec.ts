@@ -714,6 +714,21 @@ for (const c of ACTION_CASES) {
   })
 }
 
+test('Work started in one row\'s details closes those and no others', async ({ page }) => {
+  await open(page, withDueRows(household, ['statementPostable', 'payableNoRecord']), 'due')
+  const held = await hold(page, /\/budget-entries\/post-due-installments$/)
+  await opener(rowNamed(page, 'due', `${CARD_NAME} statement`)).click()
+  await actionInside(page, 'due-unposted-post').click()
+  await held.reached
+  await expect(actionInside(page, 'due-unposted-post')).toHaveAttribute('data-pending', 'true')
+  await details(page).getByRole('button', { name: 'Close' }).click()
+  await opener(rowNamed(page, 'due', 'Rent')).click()
+  held.release()
+  await expect(page.getByTestId('due-post-now-result')).toHaveText('Posted 1')
+  await page.waitForLoadState('networkidle')
+  await expect(details(page).getByTestId('due-details-title')).toHaveText('Rent')
+})
+
 // ─── AC4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface BlockedCase {

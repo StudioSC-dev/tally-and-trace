@@ -106,11 +106,11 @@ export function useDueActions(host: DueHost): DueActions {
     return waits(item) || paying(item)
   }
 
-  /** The details stay until this work is done, as their button is what says that it is under way. */
-  const staysFor = (work: Promise<void>): void => void work.then(() => setDetails(null))
+  /** The item's details stay until this work is done, as their button is what says that it is under way. Others opened since stay open. */
+  const staysFor = (item: DueItem, work: Promise<void>): void => void work.then(() => setDetails((open) => (open === item ? null : open)))
 
   const act = (item: DueItem, action: DueAction, focusAmount = false) => {
-    if (action.does === 'post_due') return staysFor(postDue.run())
+    if (action.does === 'post_due') return staysFor(item, postDue.run())
     setDetails(null)
     setReviewed(null)
     switch (action.does) {
@@ -175,12 +175,12 @@ export function useDueActions(host: DueHost): DueActions {
     const busy = isBusy(entry) !== null
     if (entry.permissions.can_edit && entry.kind === 'installment' && entry.is_active && entry.max_occurrences !== 0) {
       if (entry.auto_post_enabled) {
-        rest.push({ label: 'Turn off auto-post', run: () => staysFor(turnOffAutoPost(entry)), off: busy, ...(isBusy(entry) === 'auto-post' ? { busy: 'Saving…' } : {}), testId: 'auto-post-off' })
+        rest.push({ label: 'Turn off auto-post', run: () => staysFor(item, turnOffAutoPost(entry)), off: busy, ...(isBusy(entry) === 'auto-post' ? { busy: 'Saving…' } : {}), testId: 'auto-post-off' })
       } else if (!item.actions.some((action) => action.does === 'review')) {
         rest.push({ label: entry.installment_reviewed ? 'Turn on auto-post' : 'Review', run: () => { setDetails(null); review(entry.id, item.name, item) }, off: false, testId: 'auto-post-on' })
       }
     }
-    if (canArchive(entry)) rest.push({ label: 'Archive', run: () => staysFor(archive(entry)), off: busy, ...(isBusy(entry) === 'archive' ? { busy: 'Archiving…' } : {}), testId: 'archive' })
+    if (canArchive(entry)) rest.push({ label: 'Archive', run: () => staysFor(item, archive(entry)), off: busy, ...(isBusy(entry) === 'archive' ? { busy: 'Archiving…' } : {}), testId: 'archive' })
     return rest
   }
 
