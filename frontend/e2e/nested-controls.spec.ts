@@ -8,6 +8,8 @@
 // ticket's app change): `NESTED_RECORD=1 pnpm exec playwright test nested-controls -g "appearance" --workers=1`. A
 // recording run only writes the baseline; it asserts nothing about the rows. The Transactions rows' baseline is
 // recorded the same way, on the same base, with `-g "transaction rows preserve appearance and pointer behaviour: appearance"`.
+// The recurring rows' baseline was recorded again for STU-993, which draws them as the due row in one list: a press on
+// one opens its details, and only its main action stands beside its title.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,7 +36,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { actionInside, entryRow, entryRows, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 
 const BASELINE = fileURLToPath(new URL('./nested-controls.baseline.json', import.meta.url))
 const RECORD = process.env.NESTED_RECORD === '1'
@@ -94,13 +96,13 @@ async function open(page: Page, url: string, heading: string, data: HouseholdDat
 /** Allocations on its Recurring tab, once every entry, full and limited, is listed. */
 async function openRecurring(page: Page): Promise<ApiMock> {
   const api = await open(page, '/allocations?tab=recurring', 'Plans')
-  const rows = page.locator('[data-testid^="kind-section-"]').getByTestId('row')
+  const rows = entryRows(page)
   await expect(rows.first()).toBeVisible()
-  // STU-799: the headers count every entry (the tab has loaded them all); a section lists 5 of them a page.
+  // The headings count every entry (the tab has loaded them all); a group lists 10 of them a page.
   const counts = (): Promise<number[]> =>
-    page.locator('[data-testid^="kind-section-"] header span').evaluateAll((els) => els.map((e) => Number(e.textContent)))
+    page.locator('[data-testid^="kind-section-"] h3 [data-testid$="-count"]').evaluateAll((els) => els.map((e) => Number(e.textContent)))
   await expect.poll(async () => (await counts()).reduce((a, b) => a + b, 0), { message: 'every recurring entry counted' }).toBe(recurring.entries.length)
-  await expect.poll(async () => rows.count(), { message: 'the first page of each section listed' }).toBe((await counts()).reduce((a, n) => a + Math.min(5, n), 0))
+  await expect.poll(async () => rows.count(), { message: 'the first page of each section listed' }).toBe((await counts()).reduce((a, n) => a + Math.min(10, n), 0))
   await page.mouse.move(0, 0)
   return api
 }
@@ -108,16 +110,14 @@ async function openRecurring(page: Page): Promise<ApiMock> {
 /** The title a row draws for an entry. */
 const rowTitle = (e: BudgetEntry): string => (e.view === 'limited' ? (e.display_name ?? '') : e.name)
 
-/** The recurring row whose title is `name`. */
-const recurringRow = (page: Page, name: string): Locator =>
-  page.locator('[data-testid^="kind-section-"]').getByTestId('row').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) })
-
-/** STU-799: a section lists 5 entries a page, so a row past page 1 is reached through the page search. */
+/** A group lists 10 entries a page, so a row past page 1 is reached through the page search. */
 async function findRow(page: Page, name: string): Promise<Locator> {
   await page.getByLabel('Search recurring entries').fill(name)
-  return recurringRow(page, name)
+  return entryRow(page, name)
 }
 
+/** A row's open details. */
+const detailsOf = (page: Page): Locator => page.getByTestId('due-details')
 /** The open recurring-entry edit dialog. */
 const editDialog = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
 
@@ -125,8 +125,8 @@ const editDialog = (page: Page): Locator => page.locator('form').filter({ has: p
 
 test('recurring rows contain no nested controls', async ({ page }) => {
   await openRecurring(page)
-  const rows = page.locator('[data-testid^="kind-section-"]').getByTestId('row')
-  // Every row form is on the page: actions, details with their own buttons, and a "+N" on the phone.
+  const rows = entryRows(page)
+  // Every row form is on the page: with its action, with More beside it, and with neither.
   expect(await rows.locator('button').count(), 'buttons drawn inside recurring rows').toBeGreaterThan(5)
   await shot(page, 'recurring')
   const nested = await page.locator(NESTED).evaluateAll((all) => all.map((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim().slice(0, 40)}"`))
@@ -149,13 +149,13 @@ test('the row title is the control: one control per row, named after the entry',
 
 type Gesture = 'click' | 'Enter' | 'Space'
 const GESTURES: Gesture[] = ['click', 'Enter', 'Space']
-/** An entry with Charged and Posted beside its title, so the title is not the row's only control. */
+/** An entry with Charged beside its title, so the title is not the row's only control, and Posted in its details. */
 const WITH_ACTIONS = 'Netflix Standard'
-/** An editable entry that draws a tag chip on its title line (STU-799: found by the page search, as it may not be on page 1). */
+/** An editable entry that draws a tag chip on its row (found by the page search, as it may not be on page 1). */
 const TAGGED = (editable.find((e) => e.tags.length > 0) ?? editable[0]).name
 
 for (const gesture of GESTURES) {
-  test(`the row title is the control: ${gesture} opens the edit dialog`, async ({ page }) => {
+  test(`the row title is the control: ${gesture} opens the entry`, async ({ page }) => {
     await openRecurring(page)
     const title = (await findRow(page, WITH_ACTIONS)).getByRole('button', { name: WITH_ACTIONS, exact: true })
     if (gesture === 'click') await title.click()
@@ -164,10 +164,9 @@ for (const gesture of GESTURES) {
       await expect(title).toBeFocused()
       await page.keyboard.press(gesture)
     }
-    await expect(editDialog(page)).toBeVisible()
-    await expect(editDialog(page).locator('[data-field="name"]')).toHaveValue(WITH_ACTIONS)
+    await expect(detailsOf(page).getByRole('heading', { name: WITH_ACTIONS, exact: true })).toBeVisible()
     await viewportShot(page, `title-${gesture.toLowerCase()}`)
-    expect(await editDialog(page).count(), 'edit dialogs open').toBe(1)
+    expect(await detailsOf(page).count(), 'details open').toBe(1)
     expect(await page.getByTestId('mark-paid-dialog').count(), 'opening the entry records nothing').toBe(0)
   })
 }
@@ -175,12 +174,12 @@ for (const gesture of GESTURES) {
 // ─── AC3 ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Each card action on its row, the button in the record dialog that sends it, and what the request says about posting:
+ * Each card action, on its row or in its details, the button in the record dialog that sends it, and what the request says about posting:
  * Charged sends `is_posted: false` (charged, not yet posted); Posted sends no `is_posted` field, so the record is posted.
  */
 const ACTIONS = [
-  { label: 'Charged', testId: 'entry-charged-button', submit: 'mark-paid-charged', sendsIsPosted: true },
-  { label: 'Posted', testId: 'entry-posted-button', submit: 'mark-paid-submit', sendsIsPosted: false },
+  { label: 'Charged', testId: 'entry-charged-button', submit: 'mark-paid-charged', sendsIsPosted: true, inside: false },
+  { label: 'Posted', testId: 'entry-posted-button', submit: 'mark-paid-submit', sendsIsPosted: false, inside: true },
 ] as const
 
 for (const a of ACTIONS) {
@@ -188,13 +187,18 @@ for (const a of ACTIONS) {
     const entry = entryNamed(WITH_ACTIONS)
     const path = `/budget-entries/${entry.id}/materialize`
     const api = await openRecurring(page)
-    const button = (await findRow(page, WITH_ACTIONS)).getByTestId(a.testId)
-    await expect(button).toHaveText(a.label)
+    const row = await findRow(page, WITH_ACTIONS)
+    if (a.inside) await openDetails(row)
+    const button = a.inside ? actionInside(page, a.testId) : row.getByTestId(a.testId)
+    // On a phone the row's button is an icon, so it is named after its entry.
+    if (onPhone(page) && !a.inside) await expect(button).toHaveAccessibleName(`${a.label}: ${WITH_ACTIONS}`)
+    else await expect(button).toHaveText(a.label)
     await button.click()
     const dialog = page.getByTestId('mark-paid-dialog')
     await expect(dialog).toBeVisible()
     expect(await dialog.getByRole('heading').first().textContent(), 'the record dialog is for the row').toBe(`Record ${WITH_ACTIONS}`)
     expect(await editDialog(page).count(), `${a.label} opens no edit dialog`).toBe(0)
+    await expect(detailsOf(page), `${a.label} leaves no details open`).toHaveCount(0)
     await expect(dialog.getByTestId('mark-paid-occurrence').first()).toBeVisible()
     await dialog.getByTestId(a.submit).click()
     await expect(dialog).toBeHidden()
@@ -210,6 +214,7 @@ for (const a of ACTIONS) {
     expect(Object.hasOwn(sent ?? {}, 'is_posted'), `${a.label}: is_posted is sent`).toBe(a.sendsIsPosted)
     if (a.sendsIsPosted) expect(sent?.is_posted, `${a.label}: is_posted`).toBe(false)
     expect(await editDialog(page).count(), `${a.label}: edit dialogs open`).toBe(0)
+    expect(await detailsOf(page).count(), `${a.label}: details open`).toBe(0)
   })
 }
 
@@ -223,11 +228,13 @@ test('keyboard order is title then actions', async ({ page }) => {
   await expect(title).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(row.getByTestId('entry-charged-button')).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(row.getByTestId('entry-posted-button')).toBeFocused()
+  if (!onPhone(page)) {
+    await page.keyboard.press('Tab')
+    await expect(row.getByTestId('due-more')).toBeFocused()
+  }
   await viewportShot(page, 'keyboard-order')
   await page.keyboard.press('Tab')
-  expect(await row.evaluate((r) => r.contains(document.activeElement)), 'focus has left the row after Posted').toBe(false)
+  expect(await row.evaluate((r) => r.contains(document.activeElement)), 'focus has left the row after its last button').toBe(false)
 })
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
@@ -324,7 +331,7 @@ interface RowLook {
   x: number
   /** The row's top in the document: recorded, not compared (see `sy`). */
   y: number
-  /** The row's top inside its list sheet, which is what the comparison uses for the row's vertical place. */
+  /** The row's top inside its list sheet, or its recurring group, which is what the comparison uses for the row's vertical place. */
   sy: number
   w: number
   h: number
@@ -337,7 +344,7 @@ interface RowLook {
 
 /**
  * Reads a row's look: everything is relative to the row's own box; the row's box is relative to the document, and its
- * top also relative to the list sheet that holds it.
+ * top also relative to the list sheet or the recurring group that holds it.
  */
 const lookOf = (row: Locator): Promise<RowLook> =>
   row.evaluate((r) => {
@@ -373,10 +380,10 @@ const lookOf = (row: Locator): Promise<RowLook> =>
     }
     const s = getComputedStyle(r)
     return {
-      name: (r.querySelector('[data-row-title]')?.textContent ?? '').trim(),
+      name: (r.querySelector('[data-row-title], [data-testid="due-name"]')?.textContent ?? '').trim(),
       x: round(box.left + window.scrollX),
       y: round(box.top + window.scrollY),
-      sy: round(box.top - (r.closest('[data-testid="list-sheet"]') ?? document.documentElement).getBoundingClientRect().top),
+      sy: round(box.top - (r.closest('[data-testid="list-sheet"], [data-testid^="kind-section-"]') ?? document.documentElement).getBoundingClientRect().top),
       w: round(box.width),
       h: round(box.height),
       row: [s.backgroundColor, s.opacity, s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' | '),
@@ -434,10 +441,10 @@ test('recurring rows preserve appearance and pointer behaviour: appearance', asy
   for (const id of await sections.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''))) {
     const section = page.getByTestId(id)
     const next = page.getByTestId(`${id.replace('kind-section-', '')}-pager`).getByRole('button', { name: 'Next', exact: true })
-    const pages = Math.ceil(Number(await section.locator('header span').first().textContent()) / 5)
+    const pages = Math.ceil(Number(await section.locator('h3 [data-testid$="-count"]').textContent()) / 10)
     for (let n = 1; n <= pages; n += 1) {
       if (n > 1) await next.click()
-      const rows = section.getByTestId('row')
+      const rows = section.getByTestId('due-row')
       for (let i = 0; i < (await rows.count()); i += 1) {
         const row = rows.nth(i)
         const look = await lookOf(row)
@@ -452,15 +459,13 @@ test('recurring rows preserve appearance and pointer behaviour: appearance', asy
   expect(looks.map((l) => l.name).sort(), 'the measured rows are the fixture rows').toEqual(recurring.entries.map(rowTitle).sort())
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, 'appearance')
-  for (const [i, s] of (await page.locator('[data-testid^="kind-section-"]').getByTestId('list-sheet').all()).entries()) {
-    await s.screenshot({ path: path.join(testInfo.project.outputDir, 'screens', `nested-controls-appearance-sheet-${i + 1}-${testInfo.project.name}.png`), animations: 'disabled' })
-  }
+  await page.getByTestId('recurring-list').screenshot({ path: path.join(testInfo.project.outputDir, 'screens', `nested-controls-appearance-list-${testInfo.project.name}.png`), animations: 'disabled' })
   if (RECORD) {
     recordBaseline(testInfo.project.name, looks)
     return
   }
   const base = readBaseline()[testInfo.project.name] ?? []
-  // STU-804: the baseline holds every Recurring row, each section paged through (STU-799 lists 5 entries a page).
+  // STU-804: the baseline holds every Recurring row, each group paged through.
   expect(base.length, `the baseline has the ${testInfo.project.name} rows`).toBe(looks.length)
   expect(looks.map((l) => l.name), 'the same rows in the same order').toEqual(base.map((l) => l.name))
   const changed = base.flatMap((b, i) => (looks[i] ? differences(b, looks[i]) : [`${b.name}: missing`]))
@@ -479,41 +484,46 @@ const AREAS = [
 ] as const
 type Box = { x: number; y: number; width: number; height: number }
 
-for (const area of AREAS) {
+/** The same places on a recurring row. */
+const ENTRY_AREAS = [
+  AREAS[0],
+  { ...AREAS[1], find: (row: Locator) => row.getByTestId('due-facts') },
+  { ...AREAS[2], find: (row: Locator) => row.getByTestId('due-amount') },
+  { ...AREAS[3], find: (row: Locator) => row.getByTestId('due-tag').getByTestId('tag-chip') },
+] as const
+
+for (const area of ENTRY_AREAS) {
   test(`recurring rows preserve appearance and pointer behaviour: a click on the ${area.name} opens the entry once`, async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
+    test.skip(area.name === 'tag chip' && onPhone(page), "a phone's row leaves its tags to its details")
     await openRecurring(page)
     let opened = 0
     await page.exposeFunction('__opened', () => {
       opened += 1
     })
-    // Counts each time an edit dialog is added to the page.
+    // Counts each time a row's details are added to the page.
     await page.evaluate(() => {
       const w = window as unknown as { __opened: () => void }
       new MutationObserver((records) => {
         for (const r of records)
           for (const n of Array.from(r.addedNodes))
-            if (n instanceof Element && [n, ...Array.from(n.querySelectorAll('button'))].some((b) => b.textContent === 'Update recurring entry')) w.__opened()
+            if (n instanceof Element && [n, ...Array.from(n.querySelectorAll('*'))].some((e) => e.getAttribute('data-testid') === 'due-details')) w.__opened()
       }).observe(document.body, { childList: true, subtree: true })
     })
-    // Netflix Standard draws no chip on its title line, so the chip is clicked on the first editable row that does.
-    const row =
-      area.name === 'tag chip'
-        ? (await findRow(page, TAGGED)).filter({ has: page.getByTestId('row-tags').getByTestId('tag-chip') }).first()
-        : await findRow(page, WITH_ACTIONS)
-    const name = ((await row.locator('[data-row-title]').textContent()) ?? '').trim()
+    // Netflix Standard has no tag, so the chip is clicked on the first editable row that has one.
+    const name = area.name === 'tag chip' ? TAGGED : WITH_ACTIONS
+    const row = await findRow(page, name)
     const target = area.find(row)
     await target.scrollIntoViewIfNeeded()
     const box = await target.boundingBox()
     if (!box) throw new Error(`no box for the ${area.name}`)
     const at = area.at(box)
     await page.mouse.click(box.x + at.x, box.y + at.y)
-    await expect(editDialog(page)).toBeVisible()
-    await expect(editDialog(page).locator('[data-field="name"]')).toHaveValue(name)
+    await expect(detailsOf(page).getByRole('heading', { name, exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     await viewportShot(page, `click-${slug(area.name)}`)
-    expect(opened, 'edit dialogs opened by one click').toBe(1)
-    expect(await editDialog(page).count(), 'edit dialogs on the page').toBe(1)
+    expect(opened, 'details opened by one click').toBe(1)
+    expect(await detailsOf(page).count(), 'details on the page').toBe(1)
     expect(await page.getByTestId('mark-paid-dialog').count(), 'the click records nothing').toBe(0)
   })
 }

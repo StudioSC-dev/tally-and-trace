@@ -1,6 +1,7 @@
 // STU-1003 AC9: each control of `targets.ts` as `[left, top, width, height]`, measured with a mouse at 1440x900
 // on 7108ff0f, the commit this ticket started from (`boxesOf` in `principles.spec.ts`).
 // The four on Plans' Recurring tab that the due list moved down or brought there were measured again for STU-993: same sizes.
+// All recurring entries (STU-993) made buttons of two that were words, and the last five of the list are its own and the wishlist's.
 export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])[]>> = {
   // Add came to the bar with STU-990.
   'Add in the bar': [[1069, 10, 85, 44]],
@@ -22,8 +23,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
   'close: transaction form on its way': [[532, 24, 20, 24]],
   'close: wishlist item form': [[403, 27, 20, 24]],
-  'delete recurring entry: card': [[1097, 785, 138, 20]],
-  'delete recurring entry: limited': [[121, 835, 138, 20]],
+  'delete recurring entry: card': [[248, 719, 164, 30]],
+  'delete recurring entry: limited': [[161, 719, 164, 30]],
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
   // On the list since Add brought its form to every page (STU-990).
@@ -35,7 +36,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'receipt download': [[138, 292, 111, 18]],
   'reload on a slow page': [[258, 348, 38, 16]],
   'resend verification': [[547, 247.6, 160, 20]],
-  'show and hide: archived entries': [[104, 804, 83, 20]],
+  'show and hide: archived entries': [[105, 704, 115, 36]],
   'show and hide: archived tags': [[129, 1619.8, 83, 20]],
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
   // 160px up since the cards are shorter (STU-995).
@@ -48,4 +49,9 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'switch to transfer': [[65, 529.2, 99, 16]],
   // 16px higher since STU-1004: a save's toast says its state on a line of its own.
   'toast dismiss': [[1375, 789, 28, 24]],
+  'mark purchased: wishlist': [[1183, 455, 136, 30], [1183, 512, 136, 30]],
+  "link: a wishlist item's own": [[25, 296, 50, 20]],
+  'what a wishlist item offers': [[25, 334, 138, 38], [171, 334, 59, 38], [238, 334, 155, 38], [25, 380, 123, 38], [156, 380, 76, 38]],
+  'posted: recurring entry': [[122, 367, 78, 38]],
+  'auto-post: recurring entry': [[25, 516, 148, 38]],
 }

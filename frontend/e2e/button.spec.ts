@@ -40,7 +40,8 @@ import { addButton } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { chooseFromRow, expandDue, filterDue, onPhone } from './support/transactions'
+import { chooseFromRow, entryRow, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
+import { openWish, purchase, wishRows } from './support/wishlist'
 import {
   accountSharesRoute,
   createAccountRoute,
@@ -436,20 +437,15 @@ const PAGES: Surface[] = [
       await expandDue(p)
       return api
     },
-    // The due list's row actions, then the entries. STU-799: each section lists 5 entries a page, so the first pages hold
-    // five Mark paid rows and the Cash pager's two buttons.
+    // The due list's buttons, then the entries': the salary, nine bills and two subscriptions that can be recorded.
     migrated: [
       'Add recurring entry',
       'Mark paid',
       'Pay',
-      'Charged',
-      'Posted',
-      'Charged',
-      'Posted',
-      ...Array<string>(5).fill('Mark paid'),
-      'Previous',
-      'Next',
       'Mark received',
+      ...Array<string>(9).fill('Mark paid'),
+      'Charged',
+      'Charged',
     ],
   },
   { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Add account'] },
@@ -480,7 +476,7 @@ const PAGES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: ['Add wishlist item', ...householdWishlist.flatMap(() => ['Savings target', 'Budget envelope', 'Mark as purchased', 'Edit', 'Delete'])],
+    migrated: ['Add wishlist item', ...householdWishlist.map(() => 'Mark purchased')],
   },
 ]
 
@@ -995,8 +991,8 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
     open: async (p) => {
       await openPage(p, '/allocations?tab=recurring', 'Plans')
       await expandDue(p)
-      // On a phone a due row's button is a check without an edge, so there it is an entry's own.
-      return p.getByTestId(onPhone(p) ? 'entry-charged-button' : 'due-mark-paid').first()
+      // On a phone a due row's button is a check without an edge, so there it is one in its details.
+      return onPhone(p) ? (await openDetails(entryRow(p, 'Netflix Standard'))).getByRole('button', { name: 'Posted', exact: true }) : p.getByTestId('due-mark-paid').first()
     },
   },
   {
@@ -1110,29 +1106,29 @@ test.describe('AC3: row actions are secondary', () => {
     await shot(page, 'row-actions-due')
   })
 
-  test('row actions are secondary: recurring rows Charged and Posted', async ({ page }) => {
+  test('row actions are secondary: the recurring entries, and one main button in what they open', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await surface('allocations-recurring').open(page)
-    for (const id of ['entry-charged-button', 'entry-posted-button']) {
-      const all = page.getByTestId(id)
-      expect(await all.count(), `the Recurring tab shows ${id}`).toBeGreaterThan(0)
-      for (const el of await all.all()) await expect(el).toHaveAttribute('data-variant', ROW_VARIANTS)
-    }
+    const all = page.getByTestId('recurring-list').locator('[data-due-main]')
+    expect(await all.count(), 'the entries show main buttons').toBeGreaterThan(0)
+    for (const el of await all.all()) await expect(el).toHaveAttribute('data-variant', ROW_VARIANTS)
     await shot(page, 'row-actions-recurring')
+    const details = await openDetails(entryRow(page, 'Netflix Standard'))
+    await expect(details.locator('[data-variant="primary"]')).toHaveText(['Charged'])
+    await expect(details.getByRole('button', { name: 'Posted', exact: true })).toHaveAttribute('data-variant', ROW_VARIANTS)
   })
 
-  test('row actions are secondary: Wishlist row Edit, Mark as purchased and the allocation shortcuts', async ({ page }) => {
+  test('row actions are secondary: the Wishlist rows, and one main button in what they open', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await surface('allocations-wishlist').open(page)
-    const rows = page.locator('article').filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) })
-    expect(await rows.count(), 'wishlist rows with an Edit').toBe(householdWishlist.length)
-    for (const item of householdWishlist) {
-      const row = rows.filter({ has: page.getByText(item.name, { exact: true }) })
-      for (const name of ['Edit', 'Mark as purchased', 'Savings target', 'Budget envelope']) {
-        await expect(row.getByRole('button', { name, exact: true }), `${item.name}: ${name}`).toHaveAttribute('data-variant', ROW_VARIANTS)
-      }
-    }
+    await expect(wishRows(page)).toHaveCount(householdWishlist.length)
+    for (const el of await purchase(page).all()) await expect(el).toHaveAttribute('data-variant', ROW_VARIANTS)
+    await expect(purchase(page)).toHaveCount(householdWishlist.length)
     await shot(page, 'row-actions-wishlist')
+    const item = await openWish(page, 'Work laptop')
+    await expect(item.locator('[data-variant="primary"]')).toHaveText(['Mark purchased'])
+    for (const name of ['Edit', 'Create savings goal', 'Create budget']) await expect(item.getByRole('button', { name, exact: true }), name).toHaveAttribute('data-variant', ROW_VARIANTS)
+    await expect(item.getByRole('button', { name: 'Delete', exact: true })).toHaveAttribute('data-variant', 'danger')
   })
 
   test('row actions are secondary: every row-level Edit', async ({ page }) => {

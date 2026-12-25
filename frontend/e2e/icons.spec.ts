@@ -7,6 +7,7 @@
 // behaviour: .* text and names" --workers=1`. A recording run only writes the baseline; it asserts nothing.
 // STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page. Again
 // when that list became rows in groups, under the net worth panel.
+// STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +40,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { openWish, wishRows } from './support/wishlist'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 
@@ -328,7 +330,18 @@ const SURFACES: Surface[] = [
       await expect(p.getByText(householdWishlistWithLink[0].name, { exact: true })).toBeVisible()
       await settle(p)
     },
-    target: (p) => p.getByRole('link', { name: 'Link' }).locator('svg').or(p.getByRole('button', { name: 'Mark as purchased' }).locator('svg')),
+    // On a phone the row's button is a check.
+    target: (p) => wishRows(p).locator('svg'),
+  },
+  {
+    key: 'wishlist details',
+    page: false,
+    open: async (p) => {
+      await openPage(p, '/allocations?tab=wishlist', 'Plans', household, householdWishlistRoutes(householdWishlistWithLink))
+      await openWish(p, householdWishlistWithLink[0].name)
+      await settle(p)
+    },
+    target: (p) => p.getByRole('link', { name: 'Link' }).locator('svg'),
   },
   {
     key: 'wishlist item',

@@ -500,6 +500,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // at 2ade730c, before any had moved: `DIALOG_RECORD=1`, one worker, with this file and its support files copied there.
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
 // STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
+// The due list's details and a wishlist item's view were recorded as STU-993 made them.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */
@@ -566,6 +567,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.locator('input[type="number"]').first().fill('12000')
     await panel.getByRole('button', { name: 'Add', exact: true }).click()
   },
+  'wishlist item': (panel) => panel.getByTestId('wishlist-details-actions').getByRole('button', { name: 'Mark purchased', exact: true }).click(),
   'transaction actions': (panel) => panel.getByRole('button', { name: 'Mark as not posted', exact: true }).click(),
   'statement minimum': async (panel) => {
     await panel.getByTestId('card-minimum-input').fill('500')
