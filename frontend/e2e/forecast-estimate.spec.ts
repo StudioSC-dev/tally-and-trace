@@ -1211,13 +1211,28 @@ test.describe('month opens with its day', () => {
     await openOn(page, TODAY, 'eoy', LONG)
     await inTheMiddle(page)
     const at = await scrolled(page)
-    await page.touchscreen.tap((await daysAcross(page, DAYS))(atOf('2026-08-06')), (await boxOf(chart(page))).y + 100)
-    // Under 1 px a day: the nearest day is read, and its month opens.
-    await expect(readDate(page)).toHaveText(/^Aug \d+, 2026$/)
-    expect(await openMonths(page)).toEqual(['August 2026'])
+    const { events } = withHorizon(LONG.timeline, 'eoy').by_currency[0]
+    const [first, , last] = [0, 1, DAYS - 1].map(await daysAcross(page, DAYS))
+    const y = (await boxOf(chart(page))).y + 100
+    /** Taps a whole pixel near `iso` and expects the day drawn there, and what is on it. */
+    const tap = async (iso: string, open: string[]): Promise<void> => {
+      const x = Math.round((await daysAcross(page, DAYS))(atOf(iso)))
+      await page.touchscreen.tap(x, y)
+      // Under 1 px a day, so a day either way is rounding.
+      const there = Math.round(((x - first) / (last - first)) * (DAYS - 1))
+      const near = [there, there - 1, there + 1].map((n) => dayAfter(TODAY, n))
+      await expect.poll(async () => near.map(longDate).indexOf((await readDate(page).textContent())!), { message: `the day at ${x} px, about ${near[0]}` }).toBeGreaterThanOrEqual(0)
+      const shown = await readDate(page).textContent()
+      const read = near.find((d) => longDate(d) === shown)!
+      await expect.poll(() => openMonths(page), { message: read }).toEqual(open)
+      expect(await chosenRows(page).evaluateAll((rows) => rows.map((r) => r.querySelector('[data-testid="timeline-date"]')!.textContent)), read).toEqual(events.filter((e) => e.date === read).map(() => longDate(read)))
+      expect(await scrolled(page), 'the page stays').toBe(at)
+    }
+    await tap('2026-08-09', ['August 2026'])
     await expect(chosenRows(page)).toHaveCount(1)
-    await expect(chosenRows(page)).toContainText((await readDate(page).textContent())!)
-    expect(await scrolled(page), 'the page stays').toBe(at)
+    // Two days from the end of a month and from the start of the next, on either side of it.
+    await tap('2026-04-29', ['April 2026', 'August 2026'])
+    await tap('2026-05-02', ['April 2026', 'May 2026', 'August 2026'])
   })
 
   test('not by a mouse', async ({ page }) => {
