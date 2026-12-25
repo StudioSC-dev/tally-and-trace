@@ -589,6 +589,13 @@ test.describe('budget card (STU-798)', () => {
     await expect(own).toContainText('₱2,500.00 of ₱8,500.00 available')
   })
 
+  test('The bar fills from the left, as far as is spent', async ({ page }) => {
+    const own = await openCard(page, envelope({ current_amount: 2000 }))
+    const [track, fill] = [(await own.getByTestId('budget-usage-track').boundingBox())!, (await own.getByTestId('budget-usage-fill').boundingBox())!]
+    expect(fill.x).toBeCloseTo(track.x, 0)
+    expect(fill.width / track.width).toBeCloseTo(2000 / 8000, 2)
+  })
+
   test('Overspent envelopes show the overage without a usage ratio', async ({ page }) => {
     const own = await openCard(page, envelope({ current_amount: 9000, available: 8000 }))
     await expect(own.getByTestId('card-over')).toHaveText('Over by ₱1,000.00')
