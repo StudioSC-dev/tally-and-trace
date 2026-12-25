@@ -68,6 +68,7 @@ import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { Dialog } from '../components/Dialog'
+import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -952,11 +953,18 @@ export function AllocationsPage() {
   // Asked for by another page's button (Forecast's). It waits for the accounts, also past a read that failed, and is
   // cleared as the form opens, so Back and a reload don't open it again.
   const askedForRecurring = useRouterState({ select: ({ location }) => location.pathname === '/allocations' && location.state.addRecurring === true })
+  const forgetAsked = useCallback(
+    () => void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true, resetScroll: false }),
+    [navigate]
+  )
   useEffect(() => {
     if (!askedForRecurring || !accountsLoaded) return
     if (canCreateRecurring) openCreateModal()
-    void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true })
-  }, [askedForRecurring, accountsLoaded, canCreateRecurring, openCreateModal, navigate])
+    forgetAsked()
+  }, [askedForRecurring, accountsLoaded, canCreateRecurring, openCreateModal, forgetAsked])
+  // Whatever the reader opens by hand while it waits takes its place. A change of section drops it by itself, as
+  // the move starts a history state of its own.
+  useEffect(() => (askedForRecurring && !accountsLoaded ? onDialogOpened(forgetAsked) : undefined), [askedForRecurring, accountsLoaded, forgetAsked])
 
   const openAllocationFromWishlist = useCallback(
     (item: WishlistItem, kind: 'budget' | 'savings') => {

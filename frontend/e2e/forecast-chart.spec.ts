@@ -7,6 +7,7 @@ import { household, mockHousehold, viewerEmptyHousehold, withDollarTimeline, wit
 import type { HouseholdData } from './support/fixtures/household'
 import { dayAfter, forecastOf, planned, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
+import { addButton } from './support/add'
 import { addRoutes, errorRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { shot } from './support/shot'
@@ -1660,6 +1661,51 @@ test.describe('empty, error and tiny', () => {
     await settled()
     await expect(failed).toHaveCount(0)
   })
+
+  for (const [what, act] of [
+    ['a form opened by hand', async (page: Page) => {
+      await page.getByTestId('page-header').getByRole('button', { name: 'Add recurring entry' }).click()
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+      await page.keyboard.press('Escape')
+    }],
+    ['Add in the bar', async (page: Page) => {
+      await addButton(page).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+    }],
+    ['a change of section', async (page: Page) => {
+      await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+      await expect(page.getByText('Budget envelopes', { exact: true })).toBeVisible()
+    }],
+  ] as const) {
+    test(`the recurring form asked for gives way to ${what}`, async ({ page }) => {
+      await mockHousehold(page, bare(none, empty))
+      let holding = false
+      let release = (): void => undefined
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      await page.route(/\/api\/v1\/accounts\/\?/, async (route) => {
+        if (holding) await gate
+        await route.fallback()
+      })
+      await page.goto('/forecast')
+      const add = emptyState(page).getByRole('button', { name: 'Add your pay or a bill' })
+      await expect(add).toBeVisible({ timeout: READY_MS })
+      holding = true
+      const asked = (): Promise<unknown> => page.evaluate(() => (window.history.state as { addRecurring?: true }).addRecurring)
+      const accounts = page.waitForResponse((r) => /\/api\/v1\/accounts\/\?/.test(r.url()) && r.url().includes('limit=100') && !r.url().includes('limit=1000'))
+      await add.click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+      expect(await asked(), 'the form waits for the accounts').toBe(true)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await act(page)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect.poll(asked, 'the request is gone').toBeUndefined()
+      release()
+      await (await accounts).finished()
+      await page.waitForLoadState('networkidle')
+      await expect(page.getByRole('dialog'), 'it stays closed').toHaveCount(0)
+    })
+  }
 
   test('no account counts, and none can be added to', async ({ page }) => {
     // Another currency that dips is still named.
