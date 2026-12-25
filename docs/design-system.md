@@ -284,18 +284,18 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   JCB, UnionPay and Discover logos in their own full colour, from the pinned upstream
   artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
-  not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
-  (cards) and the title of an account's page, Home's quick
+  not a Phosphor icon, and shows only in a credit card's row on Accounts and in a
+  Household, the title of an account's page, Home's quick
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
-  exempt this one file and these rendered marks, nothing else. On cards, headers and
+  exempt this one file and these rendered marks, nothing else. On
   quick-balance tiles it sits at the right edge of the name's line, on an account's page
-  right after the name where there is room; on rows it gives its
+  right after the name where there is room, in an account's row after the word over its balance; on rows it gives its
   slot to the card's bank logo when the card has one.
 - **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
   shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
   bank, never redrawn or recoloured), contained in a small white tile left of the
-  account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
+  account's name: 72×28 on headers, 44×16 on rows, Due statement rows and
   quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
   the cash tile, named "Cash"; on its own page the type's tile has that icon, and no mark
   stands beside the name. The tile colours are the `--logo-tile` and `--cash-tile`
@@ -393,7 +393,7 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
   weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow. The fill slides to the new
-  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
+  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and a Household mark Accounts; a tag's page marks nothing. The
   wordmark goes to Home and is never marked.
 - **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
   whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it
@@ -655,6 +655,42 @@ when it is a year ago; before that the compared day ends the first month on reco
 
 A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
 there is nothing to say.
+
+## Accounts
+
+The title, with "Whose accounts" (Mine, Household) and "Add account" beside it, or under it on a phone. Then the tag
+filter, net worth, the groups, the inactive accounts, how many show, and "Shared with me".
+
+**Net worth** is the page's leading figure, in one panel: Net worth at 36px, then "Have" and "Owe" at 18px, one line from
+768px. Have is every account but cards and loans, Owe is the cards and loans, and Net worth is Have less Owe. They add up
+every active account the person sees, the same ones as Home's. Each currency has its own, picked with the currency
+control. They don't follow the tag filter, and with a tag on the panel says so: "All your accounts, whatever the tag."
+There is no panel when the list holds fewer accounts than there are.
+
+**The groups** are panels, in this order, each left out when it has nothing:
+
+| Group | Holds | Sum at the right end of its title |
+|---|---|---|
+| Bank accounts | Checking, debit and savings | Per currency |
+| Cards and loans | Cards, the ones on one limit outlined together under their shared credit, then loans | "Owed", per currency |
+| Wallets and cash | E-wallets and cash | Per currency |
+| Shared | What isn't yours alone, of any type | None: "Manage household sharing" |
+
+**A row** is one link to the account's page, and one stop for the keyboard. It has the type's icon on its tile, the logos
+and name, the type and currency, and the balance at the right end in the words of the table below. In between:
+
+| | From 768px | On a phone |
+|---|---|---|
+| Card | "₱43,738.25 available of ₱50,000.00" over a bar of how much is used, and what a planned payment brings it to | What is available |
+| Loan | Payments left and Next due | The same, on a line of its own |
+| Tags, "Not in Forecast", description, statement day | Shown | Only "Not in Forecast", after the currency |
+
+A row keeps its height when these figures arrive. When they can't be read it says so in their place, and Try again stands
+beside the link, not in it.
+
+**A Household** is the other side of the switch, with an address of its own, and read-only. Its accounts are the same
+rows, without a link, and without credit, payments, a description or "Not in Forecast". Which Household it is stands
+under the title. With none, it says "No one shares with you yet".
 
 ## An account's page
 
