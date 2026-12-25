@@ -2112,11 +2112,12 @@ def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
 
 
 def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
-                 only=None) -> List[tuple]:
+                 only=None, any_account: bool = False) -> List[tuple]:
     """``[(entry id, day, transaction id, is_posted)]``: ``linked_transactions``
     with each row's id and whether it is posted, under the same rule. ``only``, a
     condition on ``Transaction``, reads just the rows it allows, outside the
-    request's shared read."""
+    request's shared read. ``any_account`` takes every row naming the entry, whatever
+    account it is on: only for what is told to the rows' own creator."""
     entry_ids = list(entry_ids)
     if not entry_ids:
         return []
@@ -2140,6 +2141,9 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
         shared = {acc for acc, is_shared in ctx.by_id(
             "shared_account", touched,
             lambda ids: {acc: True for acc in _shared_accounts(db, ids)}).items() if is_shared}
+
+    if any_account:
+        return [(row[0], row[1], row[10], bool(row[11])) for row in rows]
 
     def on_entry_accounts(row) -> bool:
         _, _, kind, account, src, dst, entry_account, entry_dst, _, _ = row[:10]

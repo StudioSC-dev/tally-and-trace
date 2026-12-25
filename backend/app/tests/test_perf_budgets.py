@@ -145,8 +145,12 @@ class Budget(NamedTuple):
 # STU-982 added ``due_marker`` to every row a card or loan can be paid from (``,"due_marker":
 # "0123456789abcdef"``, 32 bytes each): the snapshot byte ceilings rose
 # by exactly those bytes (4,288, 134 rows). No statement ceiling moved.
+# STU-1018 added ``to_pay_count`` to every ``missed`` row (``"to_pay_count":1,``, 17 bytes
+# each, from the rows already loaded: no statement, no instance): the snapshot byte ceilings
+# rose by exactly those bytes (the owner's by 68, 4 rows, with and without a wishlist; the
+# editor's by 34, 2 rows).
 BUDGETS: Dict[Tuple[str, str], Budget] = {
-    ("owner", "snapshot"): Budget(66, 115_466, 328, 1, 929),
+    ("owner", "snapshot"): Budget(66, 115_534, 328, 1, 929),
     ("owner", "due"): Budget(60, 173_828, 308, 1, 992),
     ("owner", "installment-plans"): Budget(15, 2_119, 0, 0, 21),
     ("owner", "budget-entries"): Budget(16, 15_956, 0, 0, 29),
@@ -157,7 +161,7 @@ BUDGETS: Dict[Tuple[str, str], Budget] = {
     ("owner", TIMELINE_YEAR): Budget(52, 299_061, 261, 2, 358),
     ("owner", "statements"): Budget(11, 47_893, 431, 0, 435),
     ("owner", "card-credit"): Budget(29, 11_618, 431, 0, 543),
-    ("editor", "snapshot"): Budget(64, 36_083, 54, 1, 197),
+    ("editor", "snapshot"): Budget(64, 36_117, 54, 1, 197),
     ("editor", "due"): Budget(60, 50_386, 45, 1, 223),
     ("editor", "installment-plans"): Budget(17, 765, 0, 0, 7),
     ("editor", "budget-entries"): Budget(16, 4_637, 0, 0, 10),
@@ -435,7 +439,7 @@ def test_timeline_estimate_budget(new_year):
 # The measured figures for the populated fixture, set by owner ruling on 2026-11-26; the
 # bytes rose from 111,935 by the 21 that ``liquidity`` adds (STU-966) and
 # the 4,288 of the due markers (STU-982).
-WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=116_244)
+WISHLIST_SNAPSHOT_BUDGET = BUDGETS[("owner", "snapshot")]._replace(statements=67, bytes=116_312)
 
 
 @needs_db

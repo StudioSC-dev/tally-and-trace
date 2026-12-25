@@ -3,7 +3,7 @@
 Each case of the ticket's matrix, with exact amounts and dates, through
 ``collect_events`` and the views built on it, at a fixed reference date.
 """
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -518,23 +518,53 @@ def test_a_private_row_never_counts_as_a_paid_installment_on_a_shared_account(
         sw, sw_client, sw_db):
     """The same rule for ``occurrences_paid``, which the owner is shown on the
     partner's installment on the joint account."""
+    from app.models.account import Account
+    from app.models.budget_entry import BudgetEntry
+    from app.models.transaction import Transaction
+
     b, joint = sw["b"], sw["joint"]
     entry = sw_post(sw_client, b, "/budget-entries/", {
         "name": "Bea installment", "entry_type": "expense", "amount": 100,
         "cadence": "monthly", "next_occurrence": "2026-10-25T00:00:00", "account_id": joint,
         "end_mode": "after_occurrences", "max_occurrences": 6})["id"]
-    _txn(sw_client, b, sw["b_private"], 100, "2026-10-25T00:00:00", posted=True,
-         budget_entry_id=entry)
+    payment = _txn(sw_client, b, sw["b_private"], 100, "2026-10-25T00:00:00", posted=True,
+                   budget_entry_id=entry)
 
     def paid(who):
         r = sw_client.get(f"{API}/budget-entries/{entry}", headers=sw[who]["headers"])
         assert r.status_code == 200, r.text
         return r.json()["occurrences_paid"]
 
+    def state():
+        """The rows tied to the installment, both balances and the date it is on."""
+        sw_db.expire_all()
+        rows = [(t.id, (t.occurrence_date or t.transaction_date).date()) for t in
+                sw_db.query(Transaction).filter(Transaction.budget_entry_id == entry)]
+        balances = [sw_db.get(Account, i).balance for i in (joint, sw["b_private"])]
+        return rows, balances, sw_db.get(BudgetEntry, entry).next_occurrence.date()
+
+    def mark_paid():
+        return sw_client.post(f"{API}/budget-entries/{entry}/materialize",
+                              headers=b["headers"], json={})
+
+    before = state()
+    assert before[0] == [(payment, date(2026, 10, 25))]
+    assert before[2] == date(2026, 10, 25)
     assert (paid("a"), paid("b")) == (0, 0)
-    r = sw_client.post(f"{API}/budget-entries/{entry}/materialize", headers=b["headers"],
-                       json={})
-    assert r.status_code in (200, 201), r.text
+    # It is paid all the same, so it isn't recorded a second time (STU-1018).
+    r = mark_paid()
+    assert (r.status_code, r.json()["detail"]) == (409, "This occurrence is already recorded")
+    assert state() == before
+    assert (paid("a"), paid("b")) == (0, 0)
+    # On the installment's own account the payment counts, and the schedule can move on.
+    r = sw_client.put(f"{API}/transactions/{payment}", headers=b["headers"],
+                      json={"account_id": joint})
+    assert r.status_code == 200, r.text
+    assert (paid("a"), paid("b")) == (1, 1)
+    moved = state()
+    r = mark_paid()
+    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (200, "already_posted")
+    assert state() == (before[0], moved[1], date(2026, 11, 25))
     assert (paid("a"), paid("b")) == (1, 1)
 
 
