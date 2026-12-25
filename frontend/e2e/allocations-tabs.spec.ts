@@ -5,13 +5,16 @@
 // `recurring-search.cjs` checks. The API is faked in the browser with the shared household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { offeredBy, showDue } from './support/dueOffers'
-import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, withDueRows } from './support/fixtures/household'
+import type { WishlistPlan } from '@tally-trace/shared'
+import { offeredBy, pressable, showDue } from './support/dueOffers'
+import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, reviewPlanEntry, withDueRows } from './support/fixtures/household'
 import type { DuePartName, HouseholdData } from './support/fixtures/household'
-import { addRoutes } from './support/mockApi'
+import { PLAN_OK } from './support/fixtures/wishlistPlan'
+import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { DUE_URL, expandDue, filterDue, onPhone } from './support/transactions'
 import type { DueFilter } from './support/transactions'
+import { openWish, wishRow } from './support/wishlist'
 
 /** The four tabs in order, the `?tab=` value that opens each, and a line only its panel shows (fixture data). */
 const TABS = [
@@ -352,6 +355,91 @@ for (const kind of EACH_KIND) {
   })
 }
 
+// ─── All recurring entries: what each row offers ────────────────────────────────────────────────
+
+type Entry = HouseholdData['entries'][number]
+/** One of the household's own entries, changed. */
+const own = (name: string, more: object = {}): Entry => ({ ...household.entries.find((e) => e.view === 'full' && e.name === name)!, ...more }) as Entry
+const months = (more: Partial<typeof reviewPlanEntry>): Entry => ({ ...reviewPlanEntry, ...more })
+const PAID_OFF = { max_occurrences: 0, occurrences_paid: 12, is_active: false }
+const READ_ONLY = { can_edit: false, can_delete: false, can_post: false }
+
+/** `was` is each entry's buttons in the lists this one replaced, where the press on its name opened its form. */
+const EACH_ENTRY: readonly { name: string; entry: Entry; was: readonly string[]; main: string | null; menu: readonly string[]; more: readonly string[]; opens?: false; archived?: true }[] = [
+  { name: 'a bill', entry: own('Meralco'), was: ['Mark paid'], main: 'Mark paid', menu: CHANGE, more: [] },
+  { name: 'income', entry: own('Payroll'), was: ['Mark received'], main: 'Mark received', menu: CHANGE, more: [] },
+  { name: 'a card subscription', entry: own('Netflix Standard'), was: ['Charged', 'Posted'], main: 'Charged', menu: CHANGE, more: [] },
+  { name: 'an installment not reviewed', entry: months({ auto_post_enabled: false, installment_reviewed: false }), was: ['Review', 'Charged', 'Posted'], main: 'Review', menu: CHANGE, more: [] },
+  { name: 'an installment that posts by itself', entry: months({ auto_post_enabled: true, installment_reviewed: true }), was: ['Turn off', 'Charged', 'Posted'], main: 'Charged', menu: CHANGE, more: ['Turn off auto-post'] },
+  { name: 'an installment turned off', entry: months({ auto_post_enabled: false, installment_reviewed: true }), was: ['Review', 'Charged', 'Posted'], main: 'Charged', menu: CHANGE, more: ['Turn on auto-post'] },
+  { name: 'a paused entry', entry: own('Meralco', { is_active: false }), was: [], main: null, menu: ['Edit recurring entry'], more: [] },
+  { name: 'an installment paid in full', entry: months({ ...PAID_OFF, archived: false, archive_state: null }), was: ['Archive'], main: null, menu: ['Edit recurring entry'], more: ['Archive'] },
+  { name: 'an archived installment', entry: months({ ...PAID_OFF, archived: true, archive_state: 'archived' }), was: ['Unarchive'], main: null, menu: ['Edit recurring entry'], more: ['Unarchive'], archived: true },
+  { name: 'one the reader can only delete', entry: own('Meralco', { permissions: { ...READ_ONLY, can_delete: true } }), was: ['Delete recurring entry'], main: 'Delete recurring entry', menu: [], more: [], opens: false },
+  { name: 'one to read', entry: own('Meralco', { permissions: READ_ONLY }), was: [], main: null, menu: [], more: [], opens: false },
+  { name: "someone else's", entry: { ...limitedRecurring[0], permissions: { ...limitedRecurring[0].permissions, can_delete: false } }, was: [], main: null, menu: [], more: [], opens: false },
+  { name: "someone else's that the reader can delete", entry: { ...limitedRecurring[0], permissions: { ...limitedRecurring[0].permissions, can_delete: true } }, was: ['Delete recurring entry'], main: 'Delete recurring entry', menu: [], more: [], opens: false },
+]
+/** What an entry's menu and details have that its row had not: its date, and the ways into the forms it had. */
+const NEW_ON_ENTRIES = [...NEW, 'Change date']
+/** The same button by a fuller name. */
+const RENAMED: Readonly<Record<string, readonly string[]>> = { 'Turn off': ['Turn off auto-post'], Review: ['Review', 'Turn on auto-post'] }
+
+for (const { name, entry, was, main, menu, more, opens = true, archived = false } of EACH_ENTRY) {
+  test(`few choices: in the list of recurring entries, ${name}`, async ({ page }) => {
+    await openRecurring(page, { ...household, entries: [entry] })
+    if (archived) await page.getByTestId(/-archived-toggle$/).click()
+    const row = page.getByTestId('recurring-list').getByTestId('due-row')
+    await expect(row).toHaveCount(1)
+    const title = await row.getByTestId('due-name').innerText()
+    const offered = await offeredBy(page, row)
+
+    const wide = !onPhone(page)
+    // Delete keeps its words on a phone. Every other main button is a check there.
+    expect(offered.row).toEqual([
+      ...(opens ? [title] : []),
+      ...(main === null ? [] : [wide || !opens ? main : `${main}: ${title}`]),
+      ...(wide && menu.length > 0 ? [`More for ${title}`] : []),
+    ])
+    expect(offered.menu).toEqual(wide ? menu : [])
+    const others = was.includes('Posted') ? (main === 'Review' ? ['Charged', 'Posted'] : ['Posted']) : []
+    expect(offered.inside).toEqual(opens ? ['Close', ...(main === null ? [] : [main]), ...others, ...menu, ...more, 'View account'] : [])
+
+    // Nothing is lost, and nothing is there that was not.
+    const said = [...new Set([...(main === null ? [] : [main]), ...offered.menu, ...offered.inside])]
+    for (const button of was) expect(said.filter((one) => (RENAMED[button] ?? [button]).includes(one)), button).toHaveLength(1)
+    const kept = was.flatMap((button) => RENAMED[button] ?? [button])
+    expect(said.filter((one) => !kept.includes(one) && !NEW_ON_ENTRIES.includes(one))).toEqual([])
+  })
+}
+
+// ─── The wishlist: one action on a row, the others in the item it opens ─────────────────────────
+
+const [WISH] = householdWishlist
+for (const { name, more, main, inside } of [
+  { name: 'an item', more: {}, main: 'Mark purchased', inside: ['Edit', 'Create savings goal', 'Create budget', 'Delete'] },
+  { name: 'an item with a link', more: { url: 'https://shop.example.com/work-laptop' }, main: 'Mark purchased', inside: ['Edit', 'Create savings goal', 'Create budget', 'Delete'] },
+  { name: 'a purchased item', more: { is_purchased: true, purchased_at: '2026-03-02T09:00:00Z' }, main: 'Not purchased', inside: ['Edit', 'Delete'] },
+]) {
+  test(`few choices: on the wishlist, ${name}`, async ({ page }) => {
+    const item = { ...WISH, ...more }
+    await mockHousehold(page, household)
+    await addRoutes(page, [...householdDialogRoutes(household), ...householdWishlistRoutes([item])])
+    await page.goto('/allocations?tab=wishlist')
+    await page.getByLabel('Show purchased').check()
+    const row = wishRow(page, WISH.name)
+    await expect(row).toHaveCount(1)
+    // A phone has a check in place of "Mark purchased", and no other button either.
+    expect(await pressable(row)).toEqual([WISH.name, onPhone(page) && !item.is_purchased ? `${main}: ${WISH.name}` : main])
+
+    const opened = await openWish(page, WISH.name)
+    expect(await pressable(opened.getByTestId('wishlist-details-actions'))).toEqual([main, ...inside])
+    expect(await pressable(opened)).toEqual(['Close', ...('url' in item && item.url ? ['Link'] : []), main, ...inside])
+    // One button leads.
+    await expect(opened.locator('.button-primary')).toHaveText([main], { useInnerText: true })
+  })
+}
+
 // ─── AC21 ───────────────────────────────────────────────────────────────────────────────────────
 
 /** Opens Recurring with `data`; the paths in `down` answer 500 until the test takes them out. */
@@ -410,13 +498,72 @@ test('a failed part leaves the others working: the installments', async ({ page 
 })
 
 test('a failed part leaves the others working: the recurring entries', async ({ page }) => {
-  await openRecurring(page, WITH_ALL, new Set(['/budget-entries/']))
+  const down = new Set(['/budget-entries/'])
+  await openRecurring(page, WITH_ALL, down)
   // What a missed date of an entry adds up to can't be known without them, so no total is said. The rows are there.
   await expect(page.getByTestId('to-pay-unknown')).toBeVisible()
   await expect(page.getByTestId('due-panel-due').getByTestId('due-row')).toHaveCount(2)
+  const failed = page.getByTestId('recurring-load-error')
+  await expect(failed).toContainText("Couldn't load your recurring entries")
   await page.getByTestId('due-mark-paid').first().click()
   await expect(page.getByTestId('mark-paid-dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await tabOf(page, 'Budgets').click()
   await expect(TABS[1].panel(page)).toBeVisible()
+  // The list below the due list has its own way back.
+  await tabOf(page, 'Recurring').click()
+  await expect(failed).toBeVisible()
+  await expect(page.getByTestId('recurring-list').getByTestId('due-row')).toHaveCount(0)
+  down.clear()
+  await failed.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByTestId('recurring-list').getByTestId('due-row').first()).toBeVisible()
+  await expect(failed).toHaveCount(0)
+})
+
+/** Opens the Wishlist with one of its reads failing, until `mend` is called. */
+async function openWishlist(page: Page, down: string): Promise<{ mend: () => Promise<void> }> {
+  await mockHousehold(page, household)
+  const answers = [...householdWishlistRoutes(), apiRoute<WishlistPlan>('GET', '/wishlist/plan', PLAN_OK)]
+  await addRoutes(page, [...householdDialogRoutes(household), ...answers, errorRoute('GET', down, 500, 'boom')])
+  await page.goto('/allocations?tab=wishlist')
+  await expect(page.getByTestId('wishlist-panel')).toBeVisible()
+  return { mend: async () => void (await addRoutes(page, answers)) }
+}
+
+test('a failed part leaves the others working: the wishlist', async ({ page }) => {
+  const { mend } = await openWishlist(page, '/wishlist/')
+  await expect(page.getByTestId('wishlist-error')).toContainText("Couldn't load your wishlist")
+  // Its figures are read on their own, and an item can still be added.
+  await expect(page.getByTestId('wishlist-figures')).toBeVisible()
+  await expect(page.getByTestId('wishlist-plan-failed')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add wishlist item', exact: true })).toBeEnabled()
+  await mend()
+  await page.getByTestId('wishlist-error').getByRole('button', { name: 'Try again' }).click()
+  await expect(wishRow(page, WISH.name)).toBeVisible()
+  await expect(page.getByTestId('wishlist-error')).toHaveCount(0)
+})
+
+test("a failed part leaves the others working: the wishlist's figures", async ({ page }) => {
+  const { mend } = await openWishlist(page, '/wishlist/plan')
+  await expect(page.getByTestId('wishlist-plan-failed')).toContainText("Couldn't load your wishlist plan")
+  await expect(page.getByTestId('wishlist-figures')).toHaveCount(0)
+  await expect((await openWish(page, WISH.name)).getByTestId('budget-badge')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await mend()
+  await page.getByTestId('wishlist-plan-failed').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('wishlist-figures')).toBeVisible()
+  await expect(page.getByTestId('wishlist-plan-failed')).toHaveCount(0)
+})
+
+test('a failed part leaves the others working: what fits, in an opened item', async ({ page }) => {
+  const { mend } = await openWishlist(page, `/wishlist/${WISH.id}/outlook`)
+  const opened = await openWish(page, WISH.name)
+  await expect(opened.getByTestId('wishlist-outlook-failed')).toContainText("Couldn't load what fits")
+  await expect(opened.locator('[data-fact="Budget"] dd')).toHaveText('Not loaded')
+  await expect(opened.locator('[data-fact="Cost"] dd')).toHaveText('₱65,000.00')
+  for (const name of ['Mark purchased', 'Edit', 'Delete']) await expect(opened.getByRole('button', { name, exact: true })).toBeEnabled()
+  await mend()
+  await opened.getByTestId('wishlist-outlook-failed').getByRole('button', { name: 'Try again' }).click()
+  await expect(opened.getByTestId('budget-badge')).toBeVisible()
+  await expect(opened.getByTestId('wishlist-outlook-failed')).toHaveCount(0)
 })

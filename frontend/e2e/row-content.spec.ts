@@ -22,6 +22,7 @@ import {
 } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { entryRow, entryRows, openDetails } from './support/transactions'
 
 // Design-system tokens (docs/design-system.md, light theme) as getComputedStyle reports them.
 const SUNKEN = 'rgb(217, 225, 214)'
@@ -58,13 +59,13 @@ async function openRecurring(page: Page): Promise<void> {
   await mockHousehold(page, data)
   await addRoutes(page, [queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => budgetEntriesFor(data, q))])
   await page.goto('/allocations?tab=recurring')
-  await expect(page.locator('[data-testid^="kind-section-"] article').first()).toBeVisible()
+  await expect(entryRows(page).first()).toBeVisible()
   for (const e of limitedRecurring) await expect(page.getByText(e.display_name ?? '', { exact: true })).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
 }
 
-/** STU-799: a Recurring section lists 5 entries a page, so a row past page 1 is reached through the page search. */
+/** A Recurring group lists 10 entries a page, so a row past page 1 is reached through the page search. */
 async function searchRecurring(page: Page, name: string): Promise<void> {
   await page.getByLabel('Search recurring entries').fill(name)
 }
@@ -72,19 +73,19 @@ async function searchRecurring(page: Page, name: string): Promise<void> {
 const rowNamed = (page: Page, name: string): Locator =>
   page.locator('article[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: name }) }).first()
 
-/** Every `by <name>` on the page's rows, as a count of the attribution hook. */
+/** Every `by <name>` on the Transactions rows, as a count of the attribution hook. */
 const attributions = (page: Page): Locator => page.locator('article[data-testid="row"] [data-testid="created-by"]')
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
 const TYPE_UNDER_HEADING = /Recurring (expense|income)/i
-const SECTIONS_THAT_SAY_EXPENSE = ['subscription', 'installment', 'cash', 'bill'] as const
+const GROUPS_THAT_SAY_THE_TYPE = ['income', 'subscriptions', 'cards', 'bills'] as const
 
-for (const key of SECTIONS_THAT_SAY_EXPENSE) {
+for (const key of GROUPS_THAT_SAY_THE_TYPE) {
   test(`kind is not repeated under its heading: ${key}`, async ({ page }) => {
     await openRecurring(page)
     const section = page.getByTestId(`kind-section-${key}`)
-    const rows = section.locator('article[data-testid="row"]')
+    const rows = section.getByTestId('due-row')
     const texts = await rows.evaluateAll((all) => all.map((r) => (r as HTMLElement).innerText))
     expect(texts.length, `rows under ${key}`).toBeGreaterThan(0)
     for (const text of texts) expect.soft(text, 'no row repeats its heading as a type').not.toMatch(TYPE_UNDER_HEADING)
@@ -98,7 +99,7 @@ test('kind is not repeated under its heading: a row whose kind differs from its 
   const shared = page.getByTestId('kind-section-shared')
   for (const e of limitedRecurring) {
     const label = e.entry_type === 'income' ? 'Recurring income' : 'Recurring expense'
-    const row = shared.locator('article[data-testid="row"]').filter({ has: page.getByText(e.display_name ?? '', { exact: true }) })
+    const row = shared.getByTestId('due-row').filter({ has: page.getByText(e.display_name ?? '', { exact: true }) })
     expect.soft(await row.innerText(), `${e.display_name} keeps its kind`).toContain(label)
   }
   expect(await shared.getByText(TYPE_UNDER_HEADING).count(), 'every row in the shared section names its kind').toBe(limitedRecurring.length)
@@ -110,17 +111,21 @@ test('kind is not repeated under its heading: a row whose kind differs from its 
 
 for (const e of data.entries) {
   const name = e.view === 'limited' ? e.display_name ?? '' : e.name
-  test(`cadence appears once per row: ${name}`, async ({ page }) => {
+  test(`cadence appears once per entry: ${name}`, async ({ page }) => {
     await openRecurring(page)
     await searchRecurring(page, name)
     const word = CADENCE_WORD[e.cadence]
     expect(word, `a cadence word for ${e.cadence}`).toBeTruthy()
-    const row = rowNamed(page, name)
+    const row = entryRow(page, name)
     await expect(row).toBeVisible()
-    const meta = (await row.getByTestId('row-meta').evaluateAll((all) => all.map((m) => (m as HTMLElement).innerText))).join(' ')
-    expect(meta.match(new RegExp(word, 'gi'))?.length ?? 0, `${name}: "${word}" in its meta`).toBe(1)
-    await row.scrollIntoViewIfNeeded()
-    await shot(page, `cadence-once-${e.id}`)
+    const times = (text: string): number => text.match(new RegExp(word, 'gi'))?.length ?? 0
+    const onRow = times(await row.innerText())
+    // STU-993: a row that opens leaves its cadence to its details. One that opens nothing says it itself.
+    if (e.view === 'limited' || !e.permissions.can_edit) return expect(onRow, `${name}: "${word}" on its row`).toBe(1)
+    expect(onRow, `${name}: "${word}" isn't on its row`).toBe(0)
+    const details = await openDetails(row)
+    await expect(details.locator('[data-fact="Repeats"] dd'), `${name} says how often it comes`).toContainText(word)
+    expect(times(await details.innerText()), `${name}: "${word}" in its details`).toBe(1)
   })
 }
 
@@ -162,7 +167,7 @@ for (const c of ENTRY_COMBOS) {
   test(`by follows creator and sharing rules: Allocations, ${c.combo}`, async ({ page }) => {
     await openRecurring(page)
     await searchRecurring(page, c.name)
-    const row = rowNamed(page, c.name)
+    const row = entryRow(page, c.name)
     await expect(row).toBeVisible()
     const by = row.getByTestId('created-by')
     if (c.by) await expect(by, `${c.name} names its creator`).toHaveText(c.by)
@@ -190,10 +195,9 @@ test('by follows creator and sharing rules: every Recurring row', async ({ page 
   await openRecurring(page)
   const wantsBy = (e: (typeof data.entries)[number]): boolean =>
     e.view === 'limited' ? e.created_by !== null : showsBy(e.created_by, [e.account_id, e.transfer_to_account_id])
-  // STU-799: a section lists 5 entries a page, so the rows on the page are checked against the fixture one by one.
-  const rows = page.locator('article[data-testid="row"]')
-  const seen = await rows.evaluateAll((all) =>
-    all.map((r) => ({ name: (r.querySelector('[data-row-title]')?.textContent ?? '').trim(), by: r.querySelectorAll('[data-testid="created-by"]').length })),
+  // A group lists 10 entries a page, so the rows on the page are checked against the fixture one by one.
+  const seen = await entryRows(page).evaluateAll((all) =>
+    all.map((r) => ({ name: (r.querySelector('[data-testid="due-name"]')?.textContent ?? '').trim(), by: r.querySelectorAll('[data-testid="created-by"]').length })),
   )
   expect(seen.length, 'rows on the first pages').toBeGreaterThan(5)
   for (const r of seen) {
@@ -239,12 +243,33 @@ const metaOf = (rows: Locator): Promise<RowMeta[]> =>
     })),
   )
 
+/** A recurring row's facts line, and its states and warnings, as the same items. The dots between them are not items. */
+const dueMetaOf = (rows: Locator): Promise<RowMeta[]> =>
+  rows.evaluateAll((all) =>
+    all.map((row) => {
+      const read = (c: Element): MetaItem => {
+        const s = getComputedStyle(c)
+        return { text: (c as HTMLElement).innerText.trim(), background: s.backgroundColor, radius: s.borderTopLeftRadius, tag: false }
+      }
+      return {
+        name: (row.querySelector('[data-testid="due-name"]')?.textContent ?? '').trim(),
+        lines: [
+          [...row.querySelectorAll('[data-testid="due-facts"] > [data-testid]')].filter((c) => (c as HTMLElement).innerText.trim() !== '').map(read),
+          ...[...row.querySelectorAll('[data-testid="due-notes"] > span > *')].map((c) => [read(c)]),
+        ],
+      }
+    }),
+  )
+
 for (const surface of ['transactions', 'recurring'] as const) {
   test(`meta is plain text and tags are chips: ${surface}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the desktop layout')
     if (surface === 'transactions') await openTransactions(page)
     else await openRecurring(page)
-    const rows = await metaOf(page.locator('main').getByTestId('list-sheet').locator('article[data-testid="row"]'))
+    const rows =
+      surface === 'transactions'
+        ? await metaOf(page.locator('main').getByTestId('list-sheet').locator('article[data-testid="row"]'))
+        : await dueMetaOf(entryRows(page))
     expect(rows.length, `${surface} rows`).toBeGreaterThan(5)
     for (const r of rows) {
       for (const [i, all] of r.lines.entries()) {
@@ -255,7 +280,7 @@ for (const surface of ['transactions', 'recurring'] as const) {
         }
       }
     }
-    const chips = await page.locator('main').getByTestId('tag-chip').evaluateAll((all) =>
+    const chips = await (surface === 'transactions' ? page.locator('main') : entryRows(page)).getByTestId('tag-chip').evaluateAll((all) =>
       all.map((c) => ({ background: getComputedStyle(c).backgroundColor, radius: getComputedStyle(c).borderTopLeftRadius, plain: c.classList.contains('bg-sunken') })),
     )
     expect(chips.length, `${surface} rows carry tag chips`).toBeGreaterThan(0)
@@ -273,23 +298,19 @@ for (const e of data.entries) {
     test.skip(testInfo.project.name !== 'phone', 'the 390px layout')
     await openRecurring(page)
     await searchRecurring(page, name)
-    const row = rowNamed(page, name)
+    const row = entryRow(page, name)
     await expect(row).toBeVisible()
-    // A limited entry has no opener, so its facts wrap onto a line of their own by design (STU-681: every fact stays
-    // readable); its first meta line is measured, and the no-taller guard below holds its whole height. Every other
-    // row cuts its meta to the one line, so all of its meta lines together are measured.
-    const limited = e.view === 'limited'
-    const m = await row.evaluate((r, onlyFirst) => ({
-      amount: (r.querySelector('[data-testid="row-amount"]') as HTMLElement).getBoundingClientRect().height,
-      meta: [...r.querySelectorAll('[data-testid="row-meta"]')]
-        .filter((m) => m.querySelector('button') === null)
-        .slice(0, onlyFirst ? 1 : undefined)
-        .reduce((h, m) => h + m.getBoundingClientRect().height, 0),
+    // An entry that opens nothing says every fact on its row, so its facts wrap (STU-681: every fact stays readable).
+    const cut = e.view !== 'limited' && e.permissions.can_edit
+    const m = await row.evaluate((r) => ({
+      amount: r.querySelector('.text-right .font-semibold')?.getBoundingClientRect().height ?? 0,
+      facts: r.querySelector('[data-testid="due-facts"]')?.getBoundingClientRect().height ?? 0,
       scroll: r.scrollWidth,
       client: r.clientWidth,
-    }), limited)
+    }))
+    expect.soft(m.amount, `${name}: its amount is drawn`).toBeGreaterThan(0)
     expect.soft(m.amount, `${name}: the amount is one line`).toBeLessThanOrEqual(28)
-    expect.soft(m.meta, `${name}: the meta lines together (a line that holds a control is the row's action, not meta) are at most two lines`).toBeLessThanOrEqual(40)
+    if (cut) expect.soft(m.facts, `${name}: its date and account are one line`).toBeLessThanOrEqual(20)
     expect.soft(m.scroll, `${name}: no horizontal overflow`).toBeLessThanOrEqual(m.client)
     await row.scrollIntoViewIfNeeded()
     await shot(page, `rows-390-${e.id}`)
@@ -307,11 +328,10 @@ for (const surface of ['transactions', 'recurring'] as const) {
   test(`trimmed rows reach the ruled pitch: ${surface}`, async ({ page }, testInfo) => {
     if (surface === 'transactions') await openTransactions(page)
     else await openRecurring(page)
-    const heights = await page
-      .locator('main')
-      .getByTestId('list-sheet')
-      .locator('article[data-testid="row"]')
-      .evaluateAll((all) => all.map((r) => r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderBottomWidth)))
+    const rows = surface === 'transactions' ? page.locator('main').getByTestId('list-sheet').locator('article[data-testid="row"]') : entryRows(page)
+    const heights = await rows.evaluateAll((all) =>
+      all.map((r) => r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderTopWidth) - parseFloat(getComputedStyle(r).borderBottomWidth)),
+    )
     expect(heights.length, `${surface} rows`).toBeGreaterThan(5)
     expect(median(heights), `median ${surface} row height`).toBeCloseTo(PITCH[testInfo.project.name], 0)
     await shot(page, `pitch-${surface}`)
@@ -330,6 +350,12 @@ const BEFORE = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./row-content.h
  */
 const MARKED_ROW_LINE = 16
 
+/**
+ * Recurring's allowance (STU-993): a row with a state, a warning or a fact under its date has a line of its own for it, and a
+ * long name takes two lines on a phone, so either may be one 16px line taller than recorded.
+ */
+const OWN_LINE = 16
+
 /** The datasets the baseline was recorded on. */
 const recordedRecurring = { ...withStatusStates(household), entries: [...withStatusStates(household).entries, ...limitedRecurring] }
 const recordedTransactions = withTagOverflow(withStatusStates(household))
@@ -340,12 +366,17 @@ for (const surface of ['recurring', 'transactions'] as const) {
     await mockHousehold(page, set)
     await addRoutes(page, [queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => budgetEntriesFor(set, q))])
     await page.goto(surface === 'recurring' ? '/allocations?tab=recurring' : '/transactions')
-    const rows = surface === 'recurring' ? page.locator('[data-testid^="kind-section-"]').getByTestId('row') : page.locator('article[data-transaction-id]')
+    const rows = surface === 'recurring' ? entryRows(page) : page.locator('article[data-transaction-id]')
     await expect(rows.first()).toBeVisible()
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     const now = await rows.evaluateAll((all) =>
-      all.map((r) => ({ name: (r.querySelector('[data-row-title]')?.textContent ?? '').trim(), h: r.getBoundingClientRect().height, marked: r.querySelector('[data-row-accounts]') !== null })),
+      all.map((r) => ({
+        name: (r.querySelector('[data-row-title], [data-testid="due-name"]')?.textContent ?? '').trim(),
+        h: r.getBoundingClientRect().height,
+        marked: r.querySelector('[data-row-accounts]') !== null,
+        ownLine: r.querySelector('[data-testid="due-notes"]') !== null || (r.querySelector('[data-testid="due-name"]')?.getBoundingClientRect().height ?? 0) > 30,
+      })),
     )
     const before = BEFORE[surface === 'recurring' ? testInfo.project.name : `transactions:${testInfo.project.name}`]
     const seen: Record<string, number> = {}
@@ -354,10 +385,10 @@ for (const surface of ['recurring', 'transactions'] as const) {
       const i = (seen[r.name] = (seen[r.name] ?? -1) + 1)
       const was = before[r.name]?.[i]
       expect.soft(was, `${r.name} is in the recorded heights`).toBeDefined()
-      const allowance = surface === 'transactions' && testInfo.project.name === 'phone' && r.marked ? MARKED_ROW_LINE : 0
+      const allowance = surface === 'transactions' ? (testInfo.project.name === 'phone' && r.marked ? MARKED_ROW_LINE : 0) : r.ownLine ? OWN_LINE : 0
       if (was !== undefined && r.h > was + allowance + 1) taller.push(`${r.name}: ${was}px -> ${r.h}px`)
     }
-    // STU-799: Recurring lists 5 entries a page, so its first pages hold some of the recorded rows.
+    // Recurring's groups list 10 entries a page, so their first pages hold some of the recorded rows.
     if (surface === 'recurring') expect(now.length, `${surface} rows`).toBeGreaterThan(5)
     else expect(now.length, `${surface} rows`).toBe(Object.values(before).flat().length)
     expect(taller, `${surface} rows taller than at 0f24527`).toEqual([])

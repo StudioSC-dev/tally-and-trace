@@ -18,7 +18,7 @@ import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
-import { PLANS_CASES, PLANS_RULES } from './support/plansRules'
+import { PLANS_CASES, PLANS_RULES, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -118,6 +118,7 @@ const CASES: PageCase[] = [
   ...ACCOUNT_CASES,
   ...FORECAST_CASES,
   ...PLANS_CASES,
+  WISHLIST_CASE,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -138,6 +139,19 @@ for (const c of CASES) {
       })
     }
   }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`plans, wishlist: its number leads, ${theme}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(sizeOf(testInfo.project.name))
+    await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+    expect(await problemsOf(page, WISHLIST_FULL, 'empty', { touch: testInfo.project.name === 'phone' })).toEqual([])
+    // What it is made of stands beside it, in smaller type.
+    const sizes = await page.getByTestId('wishlist-figures').getByTestId('flow-PHP').locator('dd').evaluateAll((all) => all.map((el) => parseFloat(getComputedStyle(el).fontSize)))
+    expect(sizes).toHaveLength(3)
+    expect(sizes[2]).toBeGreaterThan(Math.max(sizes[0], sizes[1]))
+    await shot(page, `plans, wishlist-full-${theme}`)
+  })
 }
 
 /** A made-up page that passes, in parts, so a test can swap one part for a bad one. */
@@ -357,9 +371,15 @@ test('the documents hold the rules', () => {
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
   // What is left is named, not claimed done: these send with no working words yet.
-  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Mark as not posted'])
+  for (const name of ['Pause allocation', 'Resume allocation', 'Skip', 'Get started', 'Mark as not posted'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
-  expect(row(8).split('|').at(-2)).toContain('"Link"')
+  // What the lists of recurring entries and of the wishlist have put right is gone from it (STU-993).
+  for (const name of ['Mark as purchased', 'Archive', 'Unarchive', 'Turn off', 'Mark purchased']) expect(row(10).split('|').at(-2), name).not.toContain(`"${name}`)
+  for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"']) expect(row(10)).toContain(words)
+  expect(row(8)).not.toContain('"Link"')
+  expect(row(9)).toContain("a wishlist row's one action")
+  expect(row(9).split('|').at(-2)).toBe(' Nothing ')
+  expect(principles).toContain('no set is over five')
   expect(row(8), 'Forecast has none left').not.toContain('Forecast')
   // What an account's page has put right is gone from the list (STU-995).
   for (const name of ['Account active', 'Switch to manual', 'Turn on autopay']) expect(row(10), name).not.toContain(name)
@@ -412,7 +432,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' Recurring tab, and one account as a card, a loan and a wallet.')
+  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' Recurring and Wishlist tabs, and one account as a card, a loan and a wallet.')
   // The due list (STU-993).
   expect(times.split('\n').find((line) => line.includes('| The pulse of a save that worked'))).toContain('the main button of a due row')
   expect(row(1)).toContain('A due row\'s button says "Paid" and pulses once')
@@ -420,7 +440,12 @@ test('the documents hold the rules', () => {
   expect(row(9).split('|').at(-2)).not.toContain('due row')
   expect(row(10)).toContain('a due row says "Saving…" while its payment is on its way')
   expect(design).toContain('\n## The due list\n')
-  for (const words of ['"To pay by Mar 15"', 'three choices at most', 'on a phone under it', 'everything the row and its entry can do', '"Nothing left to pay"', 'says "Paused" on its title line and is never faded']) expect(design.replace(/\s+/g, ' ')).toContain(words)
+  for (const words of ['"To pay by Mar 15"', 'three choices at most', 'on a phone under it', 'everything the row and its entry can do', '"Nothing left to pay"', 'a row is 56px from 768px and 64px on a phone']) expect(design.replace(/\s+/g, ' ')).toContain(words)
+  // All recurring entries, and the wishlist.
+  const [entries, wishes] = ['All recurring entries', 'The wishlist'].map((name) => design.split(`\n## ${name}\n`)[1].split('\n## ')[0].replace(/\s+/g, ' '))
+  for (const words of ['(Next due, Largest first, Name)', '(All statuses, Active, Paused)', 'Income, Bills, Subscriptions, Cards and loans, Shared with you', 'ten entries a page', '"No match", with "Clear filters"', '**No row is faded.**', '4.5 to 1 or more, light and dark', 'a paused entry says "Paused"']) expect(entries).toContain(words)
+  for (const words of ['"Free for the wishlist"', 'they are never added up', '"Mark purchased" (a check on a phone) or "Not purchased"', 'What fits is asked for as the item opens, not before.']) expect(wishes).toContain(words)
+  expect(design).toContain('**Empty and failed panels (`PanelMessage`')
   expect(row(7).split('|').at(-2)).toBe(' Nothing ')
   expect(row(2)).toContain("An account's row turns into its page, and back")
   expect(design).toContain('## Home\'s lead')
@@ -465,7 +490,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain('A period longer than 90 days has its dates at the starts of months')
   expect(design).toContain("**Forecast's periods** are one strip")
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-panel`'))).not.toContain('Forecast')
-  expect(design).toContain('Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast.')
+  expect(design).toContain('Used by Accounts, the Budgets and Savings lists and Forecast.')
   expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-overlay`'))).not.toContain('chart')
   expect(design).toContain('## An account\'s page')

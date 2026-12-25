@@ -63,6 +63,7 @@ const { waitQuiet } = h
 const { pick } = require('./_picker.cjs')
 const { addButton } = require('./_add.cjs')
 const { statementsReady, statementLine } = require('./_account_page.cjs')
+const { listed, entryRow, editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -332,9 +333,9 @@ async function dashboardReadOnly(browser) {
 
   await page.goto(`${stack.webUrl}/allocations`)
   await settle(page)
-  const rentCard = page.locator('article').filter({ has: page.getByText('Rent', { exact: true }) })
-  check('(a) Allocations lists Rent once', await rentCard.count(), 1)
-  await rentCard.click()
+  await listed(page).waitFor()
+  check('(a) Allocations lists Rent once', await entryRow(page, 'Rent').count(), 1)
+  await editEntry(page, 'Rent')
   await page.getByRole('button', { name: 'Delete recurring entry' }).waitFor()
   check('(a) Rent opens its form with a delete control', await page.getByRole('button', { name: 'Delete recurring entry' }).count(), 1)
   await ctx.close()
@@ -833,8 +834,8 @@ async function pausedEntry(browser) {
   check('(i) the API lists no missed Gym', missedFor(await snapshotOf(w.u), w.gym.id), undefined)
 
   await page.goto(`${stack.webUrl}/allocations`)
-  await page.locator('[data-testid^="kind-section-"]').first().waitFor()
-  await page.locator('[data-testid="kind-section-cash"] article').filter({ has: page.getByText('Gym', { exact: true }) }).click()
+  await listed(page).waitFor()
+  await editEntry(page, 'Gym')
   // The entry form's status toggle; the page's status filters have "Paused" buttons too.
   const pausedToggle = page.locator('form').getByRole('button', { name: 'Paused', exact: true })
   await pausedToggle.waitFor()

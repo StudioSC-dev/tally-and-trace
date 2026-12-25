@@ -36,7 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
-import { expandDue, filterDue, gotoDue, pressRowAction } from './support/transactions'
+import { expandDue, filterDue, gotoDue, pressRowAction, entryRow, openDetails } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -222,16 +222,25 @@ async function openAllocations(page: Page, extra: (data: HouseholdData) => ApiRo
   return { api, data }
 }
 
-const rowOf = (page: Page, name: string): Locator =>
-  page.locator('article[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name}$`) }) })
+const rowOf = entryRow
 const dialogOf = (page: Page): Locator => page.getByTestId('mark-paid-dialog')
 
-/** Clicks the row's action button and waits for the dialog to finish loading. */
+/** Presses the action, on the row or in its details, and waits for the dialog to finish loading. */
 async function openMarkPaid(page: Page, name: string, button: string): Promise<Locator> {
-  await rowOf(page, name).getByTestId(button).click()
+  await pressRowAction(rowOf(page, name), button)
   const dialog = dialogOf(page)
   await expect(dialog.getByTestId('mark-paid-date')).toBeVisible()
   return dialog
+}
+
+/** The account the entry is on, as its details say once the list is read again. */
+async function paidFrom(page: Page, name: string, account: string): Promise<void> {
+  await expect(async () => {
+    const details = await openDetails(rowOf(page, name))
+    const said = await details.locator('[data-fact="Account"] dd').innerText()
+    await details.getByRole('button', { name: 'Close', exact: true }).click()
+    expect(said.trim()).toBe(account)
+  }).toPass()
 }
 
 const payFrom = (dialog: Locator): Locator => accountTrigger(dialog, FIELD)
@@ -315,7 +324,7 @@ test.describe('Mark paid: Pay from', () => {
       await closeDialog(dialog)
     }
     // More than one linked transaction blocks the occurrence: no Pay from either.
-    await rowOf(page, AMBIGUOUS.name).getByTestId('entry-posted-button').click()
+    await pressRowAction(rowOf(page, AMBIGUOUS.name), 'entry-posted-button')
     await expect(dialogOf(page).getByTestId('mark-paid-linked')).toHaveText(
       'More than one transaction is linked to this occurrence. Resolve them on the Activity page.',
     )
@@ -383,7 +392,7 @@ test.describe('Mark paid: Pay from', () => {
     // The save refreshes the entries and the balances (accounts A and B), and the entry is still on card A.
     await expect.poll(() => api.count('GET', '/budget-entries/')).toBeGreaterThan(entriesBefore)
     await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountsBefore)
-    await expect(rowOf(page, GLOBE.name)).toContainText(`Account: ${CARD_A_NAME}`)
+    await paidFrom(page, GLOBE.name, CARD_A_NAME)
   })
 
   test('Pay from in another currency asks for the amount charged, and Charged needs a card', async ({ page }) => {
@@ -496,7 +505,7 @@ test.describe('Mark paid: Pay from', () => {
         ),
       ),
     ])
-    await expect(rowOf(page, GLOBE.name)).toContainText(`Account: ${CARD_A_NAME}`)
+    await paidFrom(page, GLOBE.name, CARD_A_NAME)
     const dialog = await openMarkPaid(page, GLOBE.name, 'entry-posted-button')
 
     // The checkbox shows only while the pick differs, starts unticked, and resets when the pick goes back.
@@ -522,7 +531,7 @@ test.describe('Mark paid: Pay from', () => {
     expect(sent(api, GLOBE)).toHaveLength(1)
     expect(sent(api, GLOBE)[0]).toMatchObject({ account_id: CARD_B, make_entry_account: true, amount: 1450 })
     // Allocations > Recurring now shows the new account.
-    await expect(rowOf(page, GLOBE.name)).toContainText(`Account: ${CARD_B_NAME}`)
+    await paidFrom(page, GLOBE.name, CARD_B_NAME)
   })
 
   test('hides Post all while Pay from is another account', async ({ page }) => {
@@ -545,6 +554,8 @@ test.describe('Mark paid: Pay from', () => {
 
   test('an editor who is not the creator sees plain Mark paid', async ({ page }) => {
     const { api } = await openAllocations(page, (d) => [saved(d, SHARED, JOINT, 2200)])
+    // The bills are more than a page, and it is on the second.
+    await page.getByTestId('recurring-search').fill(SHARED.name)
     const dialog = await openMarkPaid(page, SHARED.name, 'entry-mark-paid-button')
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(`Mark ${SHARED.name} as paid`)
     await expect(payFrom(dialog)).toHaveCount(0)

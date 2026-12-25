@@ -11,7 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { expandDue, filterDue, entryRows } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -68,16 +68,17 @@ async function openTransactions(page: Page, data: HouseholdData = household): Pr
 /** Allocations on its Recurring tab, once its entries are listed. */
 async function openRecurring(page: Page, data: HouseholdData = household): Promise<Locator> {
   await open(page, '/allocations?tab=recurring', data)
-  await expect(page.locator('article').first()).toBeVisible()
+  await expect(entryRows(page).first()).toBeVisible()
   return page.locator('main')
 }
 
-const amountOf = (rows: Locator): Locator => rows.locator('p.text-lg.font-bold')
-// STU-689: a recurring row no longer repeats its type under a heading that says it, so the Recurring tab's rows are told
-// apart by their section: "Income & transfers" holds the income, the four expense kinds hold the expenses.
-const EXPENSE_SECTIONS = ['subscription', 'installment', 'cash', 'bill'].map((k) => `[data-testid="kind-section-${k}"] article`).join(', ')
-const expenseRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ee]xpense/ }).or(scope.locator(EXPENSE_SECTIONS))
-const incomeRows = (scope: Locator): Locator => scope.locator('article').filter({ hasText: /[Ii]ncome/ }).or(scope.locator('[data-testid="kind-section-other"] article'))
+const amountOf = (rows: Locator): Locator => rows.locator('p.text-lg.font-bold, [data-testid="due-amount"]')
+// A recurring row does not say its type under a heading that does (STU-689), so its group tells the rows apart (STU-993):
+// Income holds the income, the next three the expenses and the transfers, and a row of Shared with you says which it is.
+const group = (...keys: string[]): string => keys.map((key) => `[data-testid="kind-section-${key}"] [data-testid="due-row"]`).join(', ')
+const typed = (scope: Locator, word: RegExp): Locator => scope.locator(`article, ${group('shared')}`).filter({ hasText: word })
+const expenseRows = (scope: Locator): Locator => typed(scope, /[Ee]xpense/).or(scope.locator(group('bills', 'subscriptions', 'cards')))
+const incomeRows = (scope: Locator): Locator => typed(scope, /[Ii]ncome/).or(scope.locator(group('income')))
 
 /** A viewport screenshot (for overlays), saved under `shot()`'s naming. */
 async function viewportShot(page: Page, name: string): Promise<void> {
@@ -370,7 +371,7 @@ test.describe('amount classes', () => {
     const sites = [
       'src/pages/Transactions.tsx',
       'src/pages/Allocations.tsx',
-      'src/components/plans/RecurringTab.tsx',
+      'src/components/plans/recurringItem.ts',
       'src/pages/Home.tsx',
       'src/pages/Accounts.tsx',
       'src/components/AccountTransactionList.tsx',
@@ -395,10 +396,11 @@ test.describe('amount classes', () => {
     const expectCalls = (site: string, pattern: RegExp, n: number, what: string): void => {
       expect(count(sourceOf[site], pattern), `${site}: ${what}`).toBe(n)
     }
-    expectCalls('src/components/plans/RecurringTab.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
+    expectCalls('src/components/plans/recurringItem.ts', /className: amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
+    expect(count(readFrontend('src/components/due/DueRow.tsx'), /<DueRowAmount [^>]*className=\{item\.amount\.className\}/g), 'the due row draws what it is given').toBe(1)
     // The budget card and snapshot dialog share one figures block (STU-798), which owns the Spent amount.
     expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
-    expectCalls('src/components/plans/RecurringTab.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
+    expectCalls('src/components/plans/recurringItem.ts', /formatAmount\(/g, 3, 'both recurring entry amounts, and a next one that differs, are formatted with formatAmount(')
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
@@ -424,7 +426,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: recurring entries', async ({ page }) => {
     const main = await openRecurring(page)
-    const full = main.locator('article:not([data-row-kind="limited-entry"])')
+    const full = main.locator('[data-testid="due-row"]:not([data-view="limited"])')
     for (const [kind, cls] of [['Income', 'amount-in'], ['Expense', 'amount-out']] as const) {
       const amounts = amountOf(kind === 'Income' ? incomeRows(main).and(full) : expenseRows(main).and(full))
       const count = await amounts.count()
@@ -439,7 +441,7 @@ test.describe('amount classes', () => {
     const withLimited = { ...household, entries: [...household.entries, ...limitedRecurring] }
     await addRoutes(page, [queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => budgetEntriesFor(withLimited, q))])
     await page.goto('/allocations?tab=recurring')
-    const limited = page.locator('[data-row-kind="limited-entry"]')
+    const limited = page.locator('[data-testid="due-row"][data-view="limited"]')
     await expect(limited.first()).toBeVisible()
     expect(await limited.count(), 'the limited renderer lists both entries').toBe(2)
     for (const [kind, cls] of [['Income', 'amount-in'], ['Expense', 'amount-out']] as const) {

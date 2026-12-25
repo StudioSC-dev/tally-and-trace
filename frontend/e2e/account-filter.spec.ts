@@ -25,9 +25,10 @@ import {
   savedAllocation,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes } from './support/mockApi'
-import type { ApiMock } from './support/mockApi'
+import { addRoutes, errorRoute } from './support/mockApi'
+import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { entryRows } from './support/transactions'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -73,9 +74,9 @@ const body = (page: Page): Locator => page.locator('body')
 const filterTrigger = (page: Page): Locator => accountTrigger(body(page), 'filter_accounts')
 const lastFilter = (seen: string[][]): string[] => seen[seen.length - 1] ?? []
 
-async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurring', data: HouseholdData = world): Promise<ApiMock> {
+async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurring', data: HouseholdData = world, more: ApiRoute[] = []): Promise<ApiMock> {
   const api = await mockHousehold(page, data)
-  await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...householdCreateRoutes(data), ...householdSaveRoutes(data)])
+  await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...householdCreateRoutes(data), ...householdSaveRoutes(data), ...more])
   await page.goto(`/allocations?tab=${tab}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
@@ -762,11 +763,11 @@ const transferEntry = (over: Partial<FullBudgetEntry>): FullBudgetEntry => ({
   ...over,
 })
 
-test('AC8 a section filter enriches a loaded account and keeps an unresolved reference as a name-only row, held across a search', async ({ page }) => {
+test('AC8 the recurring list’s filter enriches a loaded account and keeps an unresolved reference as a name-only row, held across a search', async ({ page }) => {
   const entries: BudgetEntry[] = [transferEntry({ transfer_to_account_id: 999 }), transferEntry({ id: 3902, name: 'Card pay-down', account_id: PAYROLL, transfer_to_account_id: 15 })]
-  await openAllocations(page, 'recurring', { ...world, entries })
+  await openAllocations(page, 'recurring', { ...world, entries }, [errorRoute('GET', '/accounts/999', 404, 'Account not found')])
   const main = page.locator('main')
-  const list = await openAccountList(main, 'other-account')
+  const list = await openAccountList(main, 'recurring-account')
   // Maya is loaded: its row has the logo slot, the bank and type line, and sits in the E-wallet group.
   const known = list.locator('[data-account-group] [data-account-id="406"]')
   await expect(known.locator('[data-account-option-detail]')).toContainText('E-wallet')
@@ -777,12 +778,12 @@ test('AC8 a section filter enriches a loaded account and keeps an unresolved ref
   await expect(unresolved.locator('[data-account-option-name]')).toHaveText('Account 999')
   await expect(unresolved.locator('[data-account-option-detail]')).toHaveCount(0)
   await shot(page, 'section-filter')
-  await chooseAccount(main, 'other-account', 'Account 999')
-  await expect(page.getByTestId('kind-section-other').locator('[data-row-title]')).toHaveText(['Wallet top-up'])
+  await chooseAccount(main, 'recurring-account', 'Account 999')
+  await expect(entryRows(page).getByTestId('due-name')).toHaveText(['Wallet top-up'])
   // A page search that hides the entry keeps the filter's choice.
   await page.getByTestId('recurring-search').fill('Card pay-down')
-  await expect(accountTrigger(main, 'other-account')).toHaveAccessibleName(/Account 999$/)
-  const again = await openAccountList(main, 'other-account')
+  await expect(accountTrigger(main, 'recurring-account')).toHaveAccessibleName(/Account 999$/)
+  const again = await openAccountList(main, 'recurring-account')
   await expect(again.locator('[data-account-id="999"][aria-selected="true"]')).toHaveCount(1)
 })
 

@@ -23,6 +23,8 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { editEntry } from './support/transactions'
+import { editWish } from './support/wishlist'
 
 const READY_MS = 15_000
 
@@ -340,7 +342,7 @@ async function openWishlist(page: Page, items: WishlistItem[]): Promise<void> {
 const wishlistForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByPlaceholder('What are you saving for?') })
 
 async function editWishlistItem(page: Page, item: WishlistItem): Promise<Locator> {
-  await page.getByTestId(`wishlist-item-${item.id}`).getByRole('button', { name: 'Edit', exact: true }).click()
+  await editWish(page, item.name)
   const form = wishlistForm(page)
   await expect(form).toBeVisible()
   return form
@@ -881,7 +883,7 @@ test.describe('Recurring fields with a value their list no longer offers', () =>
     await page.goto('/allocations?tab=recurring')
     await page.waitForLoadState('networkidle')
     await page.getByLabel('Search recurring entries').fill('Meralco')
-    await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Meralco', { exact: true }) }).first().getByText('Meralco', { exact: true }).click()
+    await editEntry(page, 'Meralco')
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
     await expect(accountTrigger(dialog, 'account_id')).toContainText('Select account')
@@ -961,7 +963,7 @@ test.describe('Recurring leading row clears a value the list no longer offers', 
     await page.goto('/allocations?tab=recurring')
     await page.waitForLoadState('networkidle')
     await page.getByLabel('Search recurring entries').fill('Meralco')
-    await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Meralco', { exact: true }) }).first().getByText('Meralco', { exact: true }).click()
+    await editEntry(page, 'Meralco')
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
     await expect(accountTrigger(dialog, 'transfer_to_account_id')).toContainText('None (a payment)')
@@ -984,7 +986,7 @@ test.describe('Recurring leading row clears a value the list no longer offers', 
     await page.goto('/allocations?tab=recurring')
     await page.waitForLoadState('networkidle')
     await page.getByLabel('Search recurring entries').fill('Meralco')
-    await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Meralco', { exact: true }) }).first().getByText('Meralco', { exact: true }).click()
+    await editEntry(page, 'Meralco')
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
     await expect(dialog.getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
     await expect(accountTrigger(dialog, 'account_id')).toContainText('Select account')

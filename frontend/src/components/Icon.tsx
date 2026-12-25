@@ -24,6 +24,7 @@ import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { FunnelIcon } from '@phosphor-icons/react/dist/csr/Funnel'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { HandCoinsIcon } from '@phosphor-icons/react/dist/csr/HandCoins'
+import { HandbagIcon } from '@phosphor-icons/react/dist/csr/Handbag'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
@@ -97,6 +98,7 @@ const ICONS = {
   transactions: ArrowsLeftRightIcon,
   up: ArrowUpIcon,
   warning: WarningIcon,
+  wishlist: HandbagIcon,
 } satisfies Record<string, PhosphorIcon>
 
 export type IconName = keyof typeof ICONS

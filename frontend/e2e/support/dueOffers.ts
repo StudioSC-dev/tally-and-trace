@@ -59,3 +59,12 @@ export async function offeredByAll(page: Page): Promise<Record<string, Offered>>
   }
   return offered
 }
+
+/** The same for every row that "All recurring entries" shows, by its name. */
+export async function offeredByEntries(page: Page): Promise<Record<string, Offered>> {
+  const offered: Record<string, Offered> = {}
+  const rows = page.locator('[data-testid^="kind-section-"]').getByTestId('due-row')
+  await expect(rows.first()).toBeVisible()
+  for (let i = 0; i < (await rows.count()); i += 1) offered[await rows.nth(i).getByTestId('due-name').innerText()] = await offeredBy(page, rows.nth(i))
+  return offered
+}

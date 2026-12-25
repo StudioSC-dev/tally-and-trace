@@ -9,7 +9,7 @@ import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, onPhone, openTransactionFilters } from './support/transactions'
+import { entryRow, expandDue, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 
@@ -39,10 +39,6 @@ async function viewportShot(page: Page, name: string): Promise<void> {
 
 /** The overlay of the open dialog (the shared `fixed inset-0` scrim around it). */
 const overlay = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
-/** The first meta line of the list row titled `name` (the `Row` hooks from STU-681). */
-const metaOf = (page: Page, name: string): Locator =>
-  page.getByTestId('row').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name}$`) }) }).first().getByTestId('row-meta').first()
-
 async function openAddTransaction(page: Page): Promise<Locator> {
   await open(page, '/transactions')
   await addButton(page).click()
@@ -148,7 +144,8 @@ const TRANSACTIONS: Surface = {
   labels: [],
   captions: [],
 }
-const ALLOCATIONS: Surface = { name: 'allocations', route: '/allocations?tab=recurring', labels: [], captions: [] }
+// STU-993: the recurring list's groups are headed by a kind and how many of it there are.
+const ALLOCATIONS: Surface = { name: 'allocations', route: '/allocations?tab=recurring', labels: [], captions: ['Income\n1', 'Bills\n10', 'Subscriptions\n3'] }
 
 const RECURRING_LABELS = [
   'Name',
@@ -339,7 +336,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     { name: 'dashboard', anchor: 'Cash-flow timeline', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
     // STU-687: the Date range line lives only inside the open Filters disclosure.
     { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), p.locator('main').innerText()) },
-    { name: 'allocations', anchor: 'Next Apr 9th, 2026', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
+    { name: 'allocations', anchor: 'All recurring entries', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
     { name: 'add transaction dialog', anchor: 'Transaction type', text: async (p) => (await openAddTransaction(p)).innerText() },
     { name: 'recurring entry dialog', anchor: 'Add recurring entry', text: async (p) => (await openRecurringEntry(p)).innerText() },
     {
@@ -423,14 +420,13 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   test('meta strings use layout', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'the 390px layout')
     await open(page, '/allocations?tab=recurring')
-    const meta = metaOf(page, 'Netflix Standard')
-    await expect.soft(meta, 'the line under the name').toBeVisible()
-    expect.soft(await meta.locator(':scope > *').count(), 'the meta line is separate elements').toBeGreaterThan(1)
-    expect.soft(await meta.innerText(), 'the meta line has no bullet').not.toContain('•')
-    const boxes = await meta.locator(':scope > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, right: r.right, bottom: r.bottom })))
-    expect.soft(boxes.length, 'three items: schedule, next date, account').toBe(3)
-    // STU-689: the type is left out under a heading that says it, and the cadence shows once, with its settlement.
-    expect.soft(await meta.locator(':scope > *').evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText)), 'schedule, next date and account make the line').toEqual(['Monthly · day 9 · Scheduled', 'Next Apr 9th, 2026 · In 28 days', 'Account: HSBC Red Mastercard'])
+    const facts = entryRow(page, 'Netflix Standard').getByTestId('due-facts')
+    await expect.soft(facts, 'the line under the name').toBeVisible()
+    expect.soft(await facts.innerText(), 'the line has no bullet').not.toContain('•')
+    // STU-993: the row says its date and its account. On a phone a bank's logo stands for the account's name, and an account without one is named.
+    expect.soft((await facts.innerText()).replace(/\s+/g, ' ').trim(), 'the date and the account make the line').toBe('Apr 9 · HSBC Red Mastercard')
+    const boxes = await facts.locator(':scope > :not([aria-hidden])').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, right: r.right, bottom: r.bottom })))
+    expect.soft(boxes.length, 'two items: the date and the account').toBe(2)
     // Each fact sits on its own box: a gap of 8px or more beside the one before it, or on the line below it.
     boxes.slice(1).forEach((b, i) => {
       const before = boxes[i]
@@ -441,22 +437,25 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   })
 
   test('chrome cleanup preserves facts and actions', async ({ page }) => {
-    // Allocations: each recurring entry's meta line keeps its cadence and settlement (STU-689: the type is left out under its heading).
+    // Allocations: each recurring entry keeps its cadence and settlement, in its details (STU-993).
     await open(page, '/allocations?tab=recurring')
-    const entries: [string, string[]][] = [
-      ['Netflix Standard', ['Monthly · day 9', 'Scheduled']],
-      ['Rent', ['Monthly · day 1', 'Manual']],
-      ['PLDT Fibr', ['Monthly · day 6', 'Auto-pay']],
+    const entries: [string, string, string][] = [
+      ['Netflix Standard', 'Monthly · day 9', 'Scheduled'],
+      ['Rent', 'Monthly · day 1', 'Manual'],
+      ['PLDT Fibr', 'Monthly · day 6', 'Auto-pay'],
     ]
     const search = page.getByLabel('Search recurring entries')
-    for (const [name, facts] of entries) {
-      // STU-799: a section lists 5 entries a page, so each entry is reached through the page search.
+    for (const [name, repeats, settled] of entries) {
+      // A group lists 10 entries a page, so each entry is reached through the page search.
       await search.fill(name)
-      const meta = await metaOf(page, name).innerText()
-      for (const fact of facts) expect.soft(meta, `${name} keeps "${fact}"`).toContain(fact)
+      const details = await openDetails(entryRow(page, name))
+      await expect.soft(details.locator('[data-fact="Repeats"] dd'), `${name} keeps "${repeats}"`).toHaveText(repeats)
+      await expect.soft(details.locator('[data-fact="Settled by"] dd'), `${name} keeps "${settled}"`).toHaveText(settled)
+      await page.keyboard.press('Escape')
+      await expect(details).toBeHidden()
     }
     await search.fill('')
-    await expect.soft(page.getByTestId('kind-section-other').getByText('Payroll', { exact: true }), 'an income entry keeps its place under Income & transfers').toBeVisible()
+    await expect.soft(page.getByTestId('kind-section-income').getByText('Payroll', { exact: true }), 'an income entry keeps its place under Income').toBeVisible()
     await shot(page, 'facts-allocations')
 
     // Transactions: a transfer row keeps both accounts and its category (STU-689: not who entered it, on Mara's own accounts); the range keeps both ends.

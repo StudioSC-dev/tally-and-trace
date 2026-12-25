@@ -41,7 +41,7 @@ export function TagChip({ tag, measure = false }: { tag: TagRef; measure?: boole
 }
 
 /** A record's own tags as small chips (colour dot + name). Renders nothing when there are none. */
-export function TagChips({ tags, className = '' }: { tags: TagRef[] | undefined; className?: string }) {
+export function TagChips({ tags, className = '' }: { tags: readonly TagRef[] | undefined; className?: string }) {
   if (!tags || tags.length === 0) return null
   return (
     <span className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${className}`} data-testid="tag-chips">

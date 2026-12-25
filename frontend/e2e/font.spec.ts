@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { mockHousehold } from './support/fixtures/household'
 import { shot } from './support/shot'
-import { openTransactionFilters } from './support/transactions'
+import { openTransactionFilters, entryRows } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -32,7 +32,7 @@ interface PageCase {
 const PAGES: PageCase[] = [
   { name: 'dashboard', path: '/', row: (page) => page.getByTestId('quick-balance-tile').first(), late: (page) => page.getByTestId('payables'), label: (row) => row.getByTestId('quick-balance-name'), amount: (row) => row.getByTestId('quick-balance-balance') },
   { name: 'transactions', path: '/transactions', row: (page) => page.locator('article[data-transaction-id]').first(), label: (row) => row.locator('[data-row-title]'), amount: (row) => row.locator('p.text-lg') },
-  { name: 'allocations', path: '/allocations', row: (page) => page.locator('[data-testid^="kind-section-"] article').first(), label: (row) => row.locator('[data-row-title]'), amount: (row) => row.locator('p.text-lg') },
+  { name: 'allocations', path: '/allocations', row: (page) => entryRows(page).first(), label: (row) => row.getByTestId('due-name'), amount: (row) => row.getByTestId('due-amount') },
 ]
 
 async function open(page: Page, c: PageCase): Promise<void> {

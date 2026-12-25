@@ -2310,7 +2310,7 @@ const dueTransfer = (id: number, day: string, description: string, to: number, g
   })
 
 /** The installment plan with Review: the entry its record buttons open (`householdDialogRoutes` answers it). */
-const reviewPlanEntry: FullBudgetEntry = {
+export const reviewPlanEntry: FullBudgetEntry = {
   view: 'full',
   id: REVIEW_PLAN_ID,
   entry_type: 'expense',

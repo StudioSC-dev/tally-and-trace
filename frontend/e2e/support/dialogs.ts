@@ -487,7 +487,7 @@ export const DIALOGS: readonly DialogCase[] = [
   },
   {
     name: 'wishlist item form',
-    source: 'WishlistPanel.tsx',
+    source: 'plans/WishlistTab.tsx',
     role: 'dialog',
     label: 'Add item',
     overlay: titled('Add item'),
@@ -496,6 +496,17 @@ export const DIALOGS: readonly DialogCase[] = [
     opener: (page) => page.getByRole('button', { name: 'Add wishlist item', exact: true }),
     starts: close,
     form: { text: firstText, ...selectChoice((panel) => panel.getByLabel('Currency'), 'USD') },
+  },
+  {
+    name: 'wishlist item',
+    source: 'plans/WishlistDetails.tsx',
+    role: 'dialog',
+    label: 'Work laptop',
+    overlay: byId('wishlist-details-overlay'),
+    outside: true,
+    ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Plans'),
+    opener: (page) => page.getByTestId('wishlist-name').getByRole('button', { name: 'Work laptop', exact: true }),
+    starts: close,
   },
   {
     name: 'transaction actions',

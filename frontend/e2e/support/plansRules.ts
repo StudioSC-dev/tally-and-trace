@@ -1,16 +1,22 @@
-// STU-993: Plans' Recurring tab, for the test every page takes: its states, and its dialogs, menus and actions, listed by
-// name for the five rules. Every figure is made up.
+// STU-993: Plans' Recurring and Wishlist tabs, for the test every page takes: their states, and their dialogs, menus and
+// actions, listed by name for the five rules. Every figure is made up.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { avatarButton } from './avatarMenu'
 import { DIALOGS, dialogRoutes, openCase, panelOf } from './dialogs'
-import { dueRowRoutes, emptyHousehold, household, householdDialogRoutes, householdWishlistRoutes, mockHousehold, withDueRows } from './fixtures/household'
-import { addRoutes, errorRoute } from './mockApi'
+import { dueRowRoutes, emptyHousehold, household, householdDialogRoutes, householdWishlistRoutes, mockHousehold, reviewPlanEntry, withDueRows } from './fixtures/household'
+import { IDS, ITEMS, PLAN_TWO_CURRENCIES, outlookOf } from './fixtures/wishlistPlan'
+import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
-import { chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './transactions'
+import { chooseFromRow, DUE_URL, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './transactions'
+import { openWish, purchase, wishRow } from './wishlist'
 
-const DATA = withDueRows(household, ['overduePayable', 'statementPostable', 'oneOff', 'occurrence', 'planReview'])
+const LISTED = withDueRows(household, ['overduePayable', 'statementPostable', 'oneOff', 'occurrence', 'planReview'])
+/** An installment that posts by itself, and one paid in full. */
+const POSTS = { ...reviewPlanEntry, id: 9941, name: 'Aircon, 12 months', auto_post_enabled: true, installment_reviewed: true }
+const PAID_OFF = { ...reviewPlanEntry, id: 9942, name: 'Phone, 6 months', max_occurrences: 0, occurrences_paid: 6, is_active: false }
+const DATA = { ...LISTED, entries: [...LISTED.entries.filter((e) => e.view !== 'limited' && ['Emergency fund top-up', 'Netflix Standard'].includes(e.name)), POSTS, PAID_OFF] }
 /** What the tab reads for itself, and what the due list does. */
 const READS = ['/dashboard/due', '/budget-entries/installment-plans', '/budget-entries/'] as const
 
@@ -40,7 +46,7 @@ export const PLANS_CASES: readonly PageCase[] = [
     },
     figures: (page) => ({
       leading: page.locator('[data-testid="to-pay-total"], [data-testid="to-pay-pending"], [data-testid="to-pay-unknown"]'),
-      others: page.locator('[data-testid="to-pay-other"], [data-testid="due-amount"], [data-testid^="kind-section-"] .text-lg'),
+      others: page.locator('[data-testid="to-pay-other"], [data-testid="due-amount"]'),
     }),
   },
 ]
@@ -52,7 +58,7 @@ const openPlans = async (page: Page): Promise<void> => {
   await expandDue(page)
   await page.waitForLoadState('networkidle')
 }
-const rowOf = (page: Page, name: string): Locator => page.getByTestId('due-row').filter({ hasText: name })
+const rowOf = (page: Page, name: string): Locator => page.getByTestId('due-list').getByTestId('due-row').filter({ hasText: name })
 const [BILL, CARD, HELD, PLAN] = ['Emergency fund top-up', 'HSBC Red Mastercard statement', 'Lazada order, pending', 'Laptop, 12 months']
 
 /** A dialog from the list every one is on, as this page opens it. */
@@ -100,6 +106,7 @@ const RECURRING: RuleCase = {
     { name: 'User menu', button: avatarButton },
     // On a touch screen its choices are in the details.
     { name: "a due row's More", button: (page) => rowOf(page, BILL).getByTestId('due-more'), mouseOnly: true },
+    ...[BILL, 'Netflix Standard', POSTS.name, PAID_OFF.name].map((name) => ({ name: `More on the entry ${name}`, button: (page: Page) => entryRow(page, name).getByTestId('due-more'), mouseOnly: true })),
   ],
   actions: [
     act('filter', 'GET', ANY, async (page) => (onPhone(page) ? page.getByTestId('due-filter') : page.getByTestId('due-tab-upcoming')), {
@@ -134,7 +141,110 @@ const RECURRING: RuleCase = {
       await rowOf(page, PLAN).locator('[data-due-main]').click()
       return page.getByTestId('installment-review-submit')
     }),
+    // All recurring entries.
+    act('filter the entries', 'GET', ANY, async (page) => {
+      await entryRow(page, 'Netflix Standard').waitFor()
+      const status = page.getByTestId('recurring-status')
+      // Clear of a phone's tab bar, which would take the second press.
+      await status.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      return status
+    }, { sends: 0, press: async (page) => void (await page.getByTestId('recurring-status').selectOption('paused')) }),
+    act("record an entry's payment", 'POST', /\/budget-entries\/\d+\/materialize$/, async (page) => {
+      await pressRowAction(entryRow(page, 'Netflix Standard'), 'entry-charged-button')
+      return page.getByTestId('mark-paid-submit')
+    }),
+    act('turn auto-post off', 'POST', /\/budget-entries\/\d+\/auto-post$/, async (page) => {
+      await openDetails(entryRow(page, POSTS.name))
+      return page.getByTestId('due-details-auto-post-off')
+    }),
+    act('archive an installment', 'POST', /\/budget-entries\/\d+\/archive$/, async (page) => {
+      await openDetails(entryRow(page, PAID_OFF.name))
+      return page.getByTestId('due-details-archive')
+    }),
   ],
 }
 
-export const PLANS_RULES: readonly RuleCase[] = [RECURRING]
+// ─── The wishlist ───────────────────────────────────────────────────────────────────────────────
+
+const WISHLIST_URL = '/allocations?tab=wishlist'
+const BOUGHT = { ...ITEMS[0], id: 991, name: 'Office chair', is_purchased: true, purchased_at: '2026-03-02T09:00:00Z' }
+/** The list with its figures in two currencies, each item's outlook, and one bought item. */
+const wishes = [
+  ...householdWishlistRoutes([...ITEMS, BOUGHT]),
+  apiRoute('GET', '/wishlist/plan', PLAN_TWO_CURRENCIES),
+  ...ITEMS.map((item) => apiRoute('GET', `/wishlist/${item.id}/outlook`, outlookOf(item, 18000))),
+]
+const openWishes = async (page: Page): Promise<void> => {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...dialogRoutes(household), ...wishes])
+  await page.goto(WISHLIST_URL)
+  await wishRow(page, DESK).waitFor()
+  await page.waitForLoadState('networkidle')
+}
+const DESK = ITEMS.find((item) => item.id === IDS.desk)!.name
+
+export const WISHLIST_CASE: PageCase = {
+  name: 'plans, wishlist',
+  open: async (page, state) => {
+    await mockHousehold(page, household)
+    await addRoutes(page, [...householdDialogRoutes(household), ...householdWishlistRoutes([])])
+    for (const path of ['/wishlist/', '/wishlist/plan']) {
+      if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
+      if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
+    }
+    await page.goto(WISHLIST_URL)
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
+  },
+  proof: {
+    empty: (page) => ({ 'nothing on the list': page.getByText('Nothing on the list'), 'the way to a first item': page.getByRole('button', { name: 'Add an item', exact: true }) }),
+    loading: (page) => ({ 'the outline of the list': page.getByTestId('wishlist-panel').getByTestId('outline').filter({ hasText: 'Loading your wishlist' }) }),
+    error: (page) => ({ 'the message': page.getByText("Couldn't load your wishlist", { exact: true }), 'Try again': page.getByTestId('wishlist-retry'), "the figures' message": page.getByTestId('wishlist-plan-failed') }),
+  },
+  // None of the three has a figure. The full list does: see WISHLIST_FULL.
+  figures: null,
+}
+
+/** The full list, where "Free for the wishlist" leads: one currency's own, over the other currency's and every price. */
+export const WISHLIST_FULL: PageCase = {
+  name: 'plans, wishlist, full',
+  open: openWishes,
+  proof: { empty: () => ({}), loading: () => ({}), error: () => ({}) },
+  figures: (page) => {
+    const figures = page.getByTestId('wishlist-figures')
+    return { leading: figures.getByTestId('flow-PHP').getByTestId('flow-free').locator('dd'), others: figures.getByTestId('flow-USD').locator('dd').or(page.getByTestId('wishlist-cost')) }
+  },
+}
+
+const asks = (name: string, show: (page: Page) => Promise<void>): DialogRule => ({ name, open: openWishes, show, panel: (page) => page.getByTestId('confirm-dialog'), close: (page) => page.getByTestId('confirm-dialog-cancel').click() })
+const wish = (name: string, method: string, path: RegExp, open: ActionRule['open'], more: Partial<ActionRule> = {}): ActionRule => ({ name, method, path, open: async (page) => { await openWishes(page); return open(page) }, ...more })
+const inItem = async (page: Page, name: string): Promise<Locator> => (await openWish(page, DESK)).getByRole('button', { name, exact: true })
+const unmark = async (page: Page): Promise<void> => {
+  await page.getByLabel('Show purchased').check()
+  await purchase(wishRow(page, BOUGHT.name)).click()
+}
+
+const WISHLIST: RuleCase = {
+  name: 'plans, wishlist',
+  open: openWishes,
+  dialogs: [
+    { name: 'an item', open: openWishes, show: async (page) => void (await openWish(page, DESK)), panel: (page) => page.getByTestId('wishlist-details'), close: (page) => page.keyboard.press('Escape') },
+    listed('wishlist item form', { last: (page) => page.getByRole('dialog').locator('textarea').last(), main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }) }),
+    asks('delete an item', async (page) => (await inItem(page, 'Delete')).click()),
+    asks('mark as not purchased', unmark),
+  ],
+  menus: [{ name: 'User menu', button: avatarButton }],
+  actions: [
+    wish('mark purchased, on the row', 'PUT', /\/wishlist\/\d+$/, async (page) => purchase(wishRow(page, DESK))),
+    wish('mark purchased, in the item', 'PUT', /\/wishlist\/\d+$/, (page) => inItem(page, 'Mark purchased')),
+    wish('mark as not purchased', 'PUT', /\/wishlist\/\d+$/, async (page) => {
+      await unmark(page)
+      return page.getByTestId('confirm-dialog-confirm')
+    }),
+    wish('delete an item', 'DELETE', /\/wishlist\/\d+$/, async (page) => {
+      await (await inItem(page, 'Delete')).click()
+      return page.getByTestId('confirm-dialog-confirm')
+    }),
+  ],
+}
+
+export const PLANS_RULES: readonly RuleCase[] = [RECURRING, WISHLIST]

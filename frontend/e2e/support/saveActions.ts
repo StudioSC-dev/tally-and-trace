@@ -8,6 +8,8 @@ import { household } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { apiRoute, mockApi } from './mockApi'
 import { temporaryTag } from './tagsFake'
+import { editEntry } from './transactions'
+import { wishRows } from './wishlist'
 
 export const TRIP = temporaryTag(61, 'Palawan trip')
 export const OLD_TRIP = temporaryTag(62, 'Cebu trip', { archive_state: 'archived', archived: true, archived_on: '2026-02-01' })
@@ -232,10 +234,24 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/wishlist\/\d+$/,
     open: async (page) => {
       await openPage(page, '/allocations?tab=wishlist', 'Plans')
-      const open = () => page.getByRole('button', { name: /^Edit/ }).first().click()
+      const open = async () => {
+        await wishRows(page).getByTestId('wishlist-name').first().click()
+        await named(page.getByTestId('wishlist-details'), 'Edit').click()
+      }
       await open()
       const button = () => named(dialog(page), 'Update')
       return { button: button(), ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Work laptop')), reopen: reopening(page, open, button) }
+    },
+  },
+  {
+    name: 'mark a wishlist item purchased',
+    method: 'PUT',
+    path: /\/wishlist\/\d+$/,
+    open: async (page) => {
+      await openPage(page, '/allocations?tab=wishlist', 'Plans')
+      const open = () => wishRows(page).getByTestId('wishlist-name').first().click()
+      await open()
+      return { button: page.getByTestId('wishlist-details-actions').locator('.button-primary') }
     },
   },
   {
@@ -405,7 +421,7 @@ async function openEntryEdit(page: Page): Promise<() => Promise<void>> {
     apiRoute('GET', `/budget-entries/${bill.id}/auto-post-preview`, { block: null, due_count: 0, due: [] }),
     apiRoute('POST', `/budget-entries/${bill.id}/auto-post`, bill),
   ])
-  const open = () => named(page, 'Maynilad water').first().click()
+  const open = () => editEntry(page, 'Maynilad water')
   await open()
   return open
 }
