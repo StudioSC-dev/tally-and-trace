@@ -1061,6 +1061,12 @@ export function RecurringTab({
           filter={choices.due}
           onFilter={(due) => choose({ due: due === 'due' ? undefined : due })}
           onChanged={() => void loadBudgetEntriesRef.current()}
+          entryActions={{
+            edit: openRecurringModal,
+            turnOffAutoPost: handleTurnOffAutoPost,
+            archive: (entry) => handleArchive(entry, true),
+            busy: (entry) => (turningOffId === entry.id ? 'auto-post' : archivingIds.has(entry.id) ? 'archive' : null),
+          }}
         />
       )}
 

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import {
   CAP_REASON,
-  pendingTargets,
   DUE_PAGE_SIZE,
   atCap,
   batchConfirmMessage,
@@ -13,8 +12,6 @@ import {
   effectiveDuePage,
   effectiveSelection,
   LIMITED_ROWS,
-  RECURRING_ACTION_LABELS,
-  PENDING_POST_LABELS,
   cardDueMarker,
   dayEndWire,
   dueRecurringRows,
@@ -23,12 +20,9 @@ import {
   dueStatementRows,
   dueTodayLines,
   formatEntryDate,
-  movedText,
   dueTabBadge,
   entryDue,
   freshFor,
-  installmentPlanView,
-  isOverdueRow,
   mergeUpcoming,
   occurrenceCreditCheck,
   orderSubscriptionRows,
@@ -41,16 +35,14 @@ import {
   postedResultText,
   postNowCount,
   postNowText,
-  readDueChanged,
   reviewBatchItems,
   reviewSelectedText,
-  rowAmount,
   selectAll,
   selectAllState,
   shouldPostOnOpen,
-  statementRowText,
+  TO_PAY_DAYS,
   toggleSelection,
-  transactionDescription,
+  toPayBy,
   UPCOMING_LIMIT,
   upcomingShownText,
   upcomingWindow,
@@ -58,32 +50,20 @@ import {
 import type {
   Account,
   BatchFailure,
+  BudgetEntry,
   DueBadge,
   DuePageState,
-  DueEntryRow,
-  DueLimitedRow,
-  DueMissedRow,
-  DuePendingRow,
-  DueRecurringRow,
-  DueSectionRow,
-  DueStatementRow,
-  NotPostedRow,
-  RecurringAction,
+  EntryDue,
   Transaction,
-  FullTransaction,
-  SharedFullTransaction,
   CreditCheck,
   DashboardDue,
   DueLists,
-  InstallmentPlan,
-  SubscriptionRow,
-  UpcomingOccurrence,
-  UpcomingRow,
 } from '@tally-trace/shared'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useManilaDay } from '../../hooks/useManilaDay'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useToday } from '../../hooks/useToday'
+import { useTopBar } from '../../hooks/useTopBar'
 import {
   accountingApi,
   useGetDashboardDueQuery,
@@ -96,36 +76,27 @@ import {
   useReviewInstallmentsMutation,
 } from '../../store/api'
 import type { AppDispatch, RootState } from '../../store'
-import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { apiErrorMessage } from '../../utils/apiError'
 import { useKept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
-import { estimateText, estimateTitle } from '../../utils/fx'
-import { CardPayDialog } from '../CardPayDialog'
-import type { CardDue, CardPayRestore } from '../CardPayDialog'
-import { CreditCheckBadge } from '../CreditSummary'
 import { SlowReload } from '../Loading'
 import { Pager } from '../Pager'
-import { UpcomingOccurrenceRow } from './UpcomingOccurrenceRow'
-import { UpcomingTransactionRow } from './UpcomingTransactionRow'
-import { DueRowAmount } from './DueRowAmount'
-import { DueRowTitle } from './DueRowTitle'
-import { dueRowOpenerClass } from './dueRowOpener'
-import { useOccurrenceDialogs } from './useOccurrenceDialogs'
-import { CARD_PAY_FORM, DUE_ENTRY_FORM } from '../../store/outboxForms'
-import type { CardPayDraft } from '../../store/outboxForms'
+import { DueEmpty } from '../due/DueEmpty'
+import { DueRow } from '../due/DueRow'
+import { DueToPay } from '../due/DueToPay'
+import { entryItem, limitedItem, missedItem, notPostedItem, occurrenceItem, pendingItem, planItem, statementItem, upcomingTransactionItem } from '../due/dueItem'
+import type { DueItem, DueLookups } from '../due/dueItem'
+import { useDueSaves } from '../due/dueSaves'
+import { useDueActions } from '../due/useDueActions'
+import type { DueEntryActions } from '../due/useDueActions'
 import type { DueTab } from '../../addresses/allocations'
-import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
-import { LoadFailed, RefreshNotice } from '../Kept'
-import { StatusText } from '../StatusText'
-import { RowAccountMark } from '../bankLogo/BankMark'
-import { hasRowMark } from '../bankLogo/banks'
+import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 
 /**
- * "Due and overdue": every recurring occurrence the caller can record and every pending
+ * The due list: every recurring occurrence the caller can record and every pending
  * transaction that is overdue or tied to the schedule, in one place. Everything comes from one
  * request, `GET /dashboard/due` (STU-599, STU-603; `docs/dashboard-due.md`): the due lists, the
  * unposted rows ("Load more" is its next `unposted_page`), the rows missed occurrences link and the
@@ -142,8 +113,9 @@ import { hasRowMark } from '../bankLogo/banks'
  * month the snapshot counts as postable (`postNowCount`); and a card's statement row
  * counts its installment months not posted yet, listing a card for those alone.
  *
- * ARIA tabs share the card, built from `TABS` (STU-485, STU-511): "Due and overdue" (the
- * default) holds what is owed, with the review notice, today lines, the page-open status and
+ * It is always open (STU-993). Its title has "To pay by" beside it, which no filter changes, and its filters are ARIA tabs
+ * from 768 px and a picker on a phone, built from `TABS` (STU-485, STU-511). Every row is a `DueRow`, whose look, menu,
+ * details and forms (`components/due`) know nothing of this list. "Due and overdue" (the default) holds what is owed, with the review notice, today lines, the page-open status and
  * Post now; "Not posted yet" holds the one-off pending rows (no recurring link) dated today or
  * earlier, each with "logged N days ago" on the Manila day; "Upcoming" holds the fixed window
  * from the Manila day (T+1 to T+30, whatever the page's month and filters): the unposted
@@ -152,12 +124,10 @@ import { hasRowMark } from '../bankLogo/banks'
  * rows; "Subscriptions" holds the open-ended subscriptions (`plan_kind` `subscription`):
  * missed, today's and overdue rows from the snapshot and the same window's occurrences, card
  * rows with the owner's credit check; "Installments" holds one row per active installment plan
- * with its next charge and "N of M left". A transaction row opens the page's action modal;
- * every recurring action opens this card's dialogs. Each windowed tab reads `currentData` for
+ * with its next charge and "N of M left". Each windowed tab reads `currentData` for
  * arguments built from `today`, and the snapshot and the plans must be for that day
  * (`freshFor`), so a new Manila day reads "…" until its data lands. Every panel shell stays
- * mounted; only the selected panel of an open card has content. The tab and each tab's page are
- * component state only.
+ * mounted; only the selected panel has content. The page keeps the filter; each filter's page is component state only.
  */
 
 const WINDOW_DAYS = 30
@@ -168,13 +138,6 @@ const NO_PAGES: readonly number[] = []
 const IDS_PER_REQUEST = 500
 /** The most occurrences one window request lists (the API's `limit` maximum); its `total` stays exact. */
 const OCCURRENCE_LIMIT = 500
-
-const ACTION_TEST_IDS: Record<RecurringAction, string> = {
-  mark_paid: 'due-mark-paid',
-  mark_received: 'due-mark-received',
-  charged: 'due-charged',
-  posted: 'due-posted',
-}
 
 /** The tabs whose badge `dueTabBadge` decides from their sources. */
 type WindowBadgeTab = 'upcoming' | 'subscriptions' | 'installments'
@@ -195,36 +158,6 @@ const TABS: readonly TabSpec[] = [
   { id: 'subscriptions', label: 'Subscriptions', slug: 'subscriptions', badgeTestId: 'due-subscriptions-count', usesWindow: false },
   { id: 'installments', label: 'Installments', slug: 'installments', badgeTestId: 'due-installments-count', usesWindow: false },
 ]
-
-/** A Due and overdue row's name, as its row shows it. */
-const dueRowName = (row: DueSectionRow): string =>
-  row.kind === 'pending' ? (transactionDescription(row.transaction) ?? 'Pending transaction') : row.name
-
-/** The day a Due and overdue row is placed on. */
-const dueRowDay = (row: DueSectionRow): string => {
-  switch (row.kind) {
-    case 'pending':
-      return row.date
-    case 'statement':
-      return row.oldestDue
-    case 'missed':
-      return row.oldestEffective
-    default:
-      return row.view === 'limited' ? row.date : row.effectiveDate
-  }
-}
-
-/** A count with its noun, singular for one: "1 subscription", "2 subscriptions". */
-const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-
-/** The banner's one line: the lead tab's count, the state of its first row, then that row's name, cut to fit. */
-const bannerLine = (count: string, name: string, state: ReactNode): ReactNode => (
-  <p className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-sm text-ink" data-testid="due-banner-text">
-    <span className="shrink-0 font-semibold" data-testid="due-banner-count">{count}</span>
-    {state}
-    <span className="min-w-0 truncate" data-testid="due-banner-item">{name}</span>
-  </p>
-)
 
 const addDays = (day: string, n: number): string => {
   const d = new Date(`${day}T00:00:00Z`)
@@ -365,6 +298,8 @@ interface Props {
   onPost: (transaction: Transaction) => void
   /** After a recurring occurrence is recorded: refresh the page's lists. */
   onChanged: () => void
+  /** What can be done to the recurring entry behind a row. */
+  entryActions?: DueEntryActions | undefined
   /** Open an Upcoming transaction in the page's action modal (Edit, Delete, Post). */
   onOpenTransaction: (transaction: Transaction) => void
   /** What that modal would offer a transaction: a pending row opens it only for `actions`. */
@@ -375,12 +310,16 @@ interface Props {
    * another answer arrives.
    */
   onCheckTransaction: (transaction: Transaction, answer: string | undefined) => void
-  /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
-  accountCurrencies?: ReadonlyMap<number, CurrencyCode>
-  /** Each account's name by id, so a one-off pending row shows the account it is tagged to. */
-  accountNames?: ReadonlyMap<number, string>
-  /** An account by id, from the page's list or its lookup: a statement row's card network logo reads its card (STU-813). */
-  accountOf?: (id: number) => Account | undefined
+  /** The recurring entries, for what a row's details say and what "To pay by" adds up. Undefined until they have loaded. */
+  entries: readonly BudgetEntry[] | undefined
+  /** They could not be loaded. */
+  entriesFailed: boolean
+  /** A category's name by id. */
+  categoryOf: (id: number) => string | undefined
+  /** The currency "To pay by" leads with. */
+  mainCurrency: CurrencyCode
+  /** An account by id, from the page's list or its lookup: its name, logo and currency on the rows (STU-813). */
+  accountOf: (id: number) => Account | undefined
   /** Asks the page to look up a card a statement row names, for its logo; the page asks for each account once. */
   onLookUpAccount?: (id: number) => void
 }
@@ -410,39 +349,20 @@ export function DueAndOverdueSection({
   onOpenTransaction,
   transactionOffer,
   onCheckTransaction,
-  accountCurrencies,
-  accountNames,
+  entryActions,
+  entries,
+  entriesFailed,
+  categoryOf,
+  mainCurrency,
   accountOf,
   onLookUpAccount,
 }: Props) {
   const panelId = useId()
-  // Collapsed on every mount (STU-687): the card is a one-line banner until the reader expands it.
-  const [open, setOpen] = useState(false)
-  // The tab shown: the one the reader chose, else the one the banner led with when the card was opened.
-  const [led, setLed] = useState<DueTab>('due')
-  const tab = filter ?? led
-  // The card whose statement is being paid.
-  const [payCardId, setPayCardId] = useState<number | null>(null)
-  // Edit on a refused background payment: Pay reopens with its input and the server's reason.
-  const [payRestore, setPayRestore] = useState<(CardPayRestore & { of: string }) | null>(null)
-  // The marker its row had as Pay opened (STU-993): what the payment is checked against.
-  const [payDue, setPayDue] = useState<CardDue | null>(null)
-  const payEditEntry = useSelector((state: RootState) =>
-    state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
-  )
-  const payDispatch = useDispatch<AppDispatch>()
-  useEffect(() => {
-    if (!payEditEntry || payEditEntry.form !== CARD_PAY_FORM || payEditEntry.draft === null) return
-    const draft = payEditEntry.draft as CardPayDraft
-    const error = apiErrorMessage(payEditEntry.error?.raw) || payEditEntry.error?.message || 'Could not record the payment.'
-    payDispatch(outboxActions.editHandled(payEditEntry.clientId))
-    setPayRestore({ draft, error, changed: readDueChanged(payEditEntry.error?.raw), of: payEditEntry.clientId })
-    setPayCardId(draft.cardId)
-  }, [payEditEntry, payDispatch])
+  const wide = useTopBar()
+  const tab = filter ?? 'due'
   // Whether the review notice is expanded.
   const [noticeOpen, setNoticeOpen] = useState(false)
   // Batch review: the ticked ids, whether a batch runs, and the last run's result (kept until the next run or the next day).
-  const { openRecord, openChangeDate, openReview, dialogs } = useOccurrenceDialogs(onChanged, { background: true })
   const askConfirm = useConfirm()
   const [reviewBatch] = useReviewInstallmentsMutation()
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set())
@@ -459,6 +379,8 @@ export function DueAndOverdueSection({
   // How many batches of the window query are loaded ("Load more") and the day they were: a new day is one batch.
   const [loaded, setLoaded] = useState({ count: 1, day: today })
   const batchCount = loaded.day === today ? loaded.count : 1
+  // A payment was just recorded on a shown row: the rows stand still for a moment, and so does the page they are on.
+  const still = useSelector((state: RootState) => state.outbox.onRows.some((save) => save.outcome !== undefined))
   // Each tab's page the reader chose and the day they chose it on: a new day is page 1, whatever else is loading.
   const [pageStates, setPageStates] = useState<Record<DueTab, DuePageState>>(() => ({
     due: { page: 1, day: today },
@@ -621,7 +543,7 @@ export function DueAndOverdueSection({
   const loading = snapshotLoading || windowState.loading
   // First-load flags only: a refetch keeps the previous rows. A linked batch that lands adds rows, so the count waits for it.
   const countPending = loading || linkedLoading
-  const view = useClampedPage(count, 'due', pageStates.due, setPageState, today, !countPending && !windowState.fetching)
+  const view = useClampedPage(count, 'due', pageStates.due, setPageState, today, !countPending && !windowState.fetching && !still)
   const visible = count > 0 ? rows.slice(view.from - 1, view.to) : []
   // Not posted yet: the window's one-off rows only, so its count never waits for the linked batches.
   const notPosted = useMemo(() => notPostedRows(windowTxns, today), [windowTxns, today])
@@ -632,7 +554,7 @@ export function DueAndOverdueSection({
     pageStates.not_posted,
     setPageState,
     today,
-    !loading && !windowState.fetching,
+    !loading && !windowState.fetching && !still,
   )
   const notPostedVisible = notPostedCount > 0 ? notPosted.slice(notPostedView.from - 1, notPostedView.to) : []
   // The Upcoming, Subscriptions and Installments badges are decided by `dueTabBadge` from each source's
@@ -672,7 +594,7 @@ export function DueAndOverdueSection({
     pageStates.upcoming,
     setPageState,
     today,
-    !upcomingPending && !upcomingTxnResult.isFetching && !upcomingOccFetching,
+    !upcomingPending && !upcomingTxnResult.isFetching && !upcomingOccFetching && !still,
   )
   const upcomingVisible = upcomingCount > 0 ? upcomingRows.slice(upcomingView.from - 1, upcomingView.to) : []
   const retryUpcoming = () => {
@@ -710,7 +632,7 @@ export function DueAndOverdueSection({
     pageStates.subscriptions,
     setPageState,
     today,
-    !subscriptionPending && !listsFetching && !subscriptionOccFetching,
+    !subscriptionPending && !listsFetching && !subscriptionOccFetching && !still,
   )
   const subscriptionVisible =
     subscriptionCount > 0 ? subscriptionRows.slice(subscriptionView.from - 1, subscriptionView.to) : []
@@ -741,7 +663,7 @@ export function DueAndOverdueSection({
     pageStates.installments,
     setPageState,
     today,
-    !plansPending && !plansResult.isFetching,
+    !plansPending && !plansResult.isFetching && !still,
   )
   const planVisible = planCount > 0 ? planItems.slice(planView.from - 1, planView.to) : []
   // Each tab's badge: "…" while its count is not settled.
@@ -758,95 +680,6 @@ export function DueAndOverdueSection({
   const titleId = `${panelId}-title`
   const tabId = (id: DueTab) => `${panelId}-tab-${id}`
   const tabPanelId = (id: DueTab) => `${panelId}-panel-${id}`
-  // Selecting a tab, by click or key, also opens a collapsed card.
-  const selectTab = (id: DueTab) => {
-    setLed(id)
-    onFilter(id)
-    setOpen(true)
-  }
-
-  // The collapsed banner (STU-687). The first tab, in the card's order, that lists anything leads it, with that tab's
-  // count and the row the tab lists first; expanding the card opens on that tab, unless the reader has chosen one. A tab still counting holds the lead
-  // until it settles. With all five settled and empty, and nothing else to say, the section is not shown at all.
-  const lists: Record<DueTab, boolean> = {
-    due: badges.due.count > 0 && rows.length > 0,
-    not_posted: badges.not_posted.count > 0 && notPosted.length > 0,
-    upcoming: badges.upcoming.count > 0 && upcomingRows.length > 0,
-    subscriptions: badges.subscriptions.count > 0 && subscriptionRows.length > 0,
-    installments: badges.installments.count > 0 && planItems.length > 0,
-  }
-  const firstOpen = TABS.find((spec) => badges[spec.id].pending || lists[spec.id])?.id
-  const bannerSettled = firstOpen === undefined || !badges[firstOpen].pending
-  const leadTab: DueTab | null = firstOpen !== undefined && !badges[firstOpen].pending ? firstOpen : null
-  const bannerError =
-    Boolean(snapshotError) || windowState.failed || linkedFailed || upcomingFailed || subscriptionFailed || plansFailed
-  // What the Due tab shows besides its rows: the review notice, today's lines, Post now and the page-open result.
-  const dueNote = reviewNotice?.text ?? todayLines[0]?.text ?? postNow ?? openPostedText
-  const sectionEmpty = bannerSettled && leadTab === null && !bannerError && dueNote === null && batchResult === null
-  const expand = () => {
-    if (!open && leadTab !== null) setLed(leadTab)
-    setOpen((prev) => !prev)
-  }
-  const banner = (): ReactNode => {
-    if (leadTab === 'due') {
-      const first = rows[0]
-      return bannerLine(
-        `${badges.due.count} due`,
-        dueRowName(first),
-        isOverdueRow(first) ? (
-          <StatusText tone="danger">Overdue</StatusText>
-        ) : dueRowDay(first) <= today ? (
-          <StatusText tone="warn">Due today</StatusText>
-        ) : null,
-      )
-    }
-    if (leadTab === 'not_posted') {
-      const first = notPosted[0]
-      return bannerLine(`${badges.not_posted.count} not posted yet`, transactionDescription(first.transaction) ?? 'Pending transaction', null)
-    }
-    if (leadTab === 'upcoming') {
-      const first = upcomingRows[0]
-      const name = first.kind === 'occurrence' ? first.occurrence.name : (transactionDescription(first.transaction) ?? 'Planned transaction')
-      return bannerLine(`${badges.upcoming.count} upcoming`, name, <span className="shrink-0 text-xs text-muted">{formatEntryDate(first.day)}</span>)
-    }
-    if (leadTab === 'subscriptions') {
-      const first = subscriptionRows[0]
-      const count = counted(badges.subscriptions.count, 'subscription', 'subscriptions')
-      if (first.kind === 'occurrence') {
-        return bannerLine(count, first.occurrence.name, <span className="shrink-0 text-xs text-muted">{formatEntryDate(first.day)}</span>)
-      }
-      return bannerLine(
-        count,
-        first.name,
-        isOverdueRow(first) ? (
-          <StatusText tone="danger">Overdue</StatusText>
-        ) : dueRowDay(first) <= today ? (
-          <StatusText tone="warn">Due today</StatusText>
-        ) : null,
-      )
-    }
-    if (leadTab === 'installments') {
-      const first = planItems[0]
-      const shown = installmentPlanView(first, today, plans?.auto_post_scheduled ?? false)
-      return bannerLine(
-        counted(badges.installments.count, 'installment plan', 'installment plans'),
-        first.name,
-        shown.overdue ? (
-          <StatusText tone="danger">Overdue</StatusText>
-        ) : first.next_charge !== null ? (
-          <span className="shrink-0 text-xs text-muted">{formatEntryDate(first.next_charge)}</span>
-        ) : null,
-      )
-    }
-    if (bannerError) {
-      return <p className="min-w-0 flex-1 truncate text-sm text-danger" role="alert" data-testid="due-banner-text">Could not load what is due.</p>
-    }
-    if (dueNote !== null) {
-      return <p className="min-w-0 flex-1 truncate text-sm text-ink" data-testid="due-banner-text">{dueNote}</p>
-    }
-    return <p className="min-w-0 flex-1 truncate text-sm text-muted" data-testid="due-banner-text">Checking what is due…</p>
-  }
-
   const loadMore = () => setLoaded({ count: batchCount + 1, day: today })
 
   const postDueNow = async () => {
@@ -889,61 +722,94 @@ export function DueAndOverdueSection({
     })
   }
 
-  const review = openReview
-
   // Stale-data guard (STU-605, STU-603): while any query the rows come from refetches (`listsFetching`: the
-  // Due read, its later pages, or on an older API the snapshot, window and linked batches), or while a row's own
-  // save is still queued, its record, post and pay actions wait, so nothing is recorded from figures about to change.
-  const outbox = useSelector((state: RootState) => state.outbox)
-  const pendingEntries = useMemo(() => pendingTargets(outbox, DUE_ENTRY_FORM), [outbox])
-  const pendingCards = useMemo(() => pendingTargets(outbox, CARD_PAY_FORM), [outbox])
-  const pendingTransactions = useMemo(() => pendingTargets(outbox, 'transaction'), [outbox])
-  const entryActionsOff = (entryId: number) => listsFetching || pendingEntries.has(entryId)
-  // Upcoming and Subscriptions occurrences come from the Due read (or, on an older API, their own queries).
-  const occurrenceActionsOff = listsFetching || upcomingOccFetching || subscriptionOccFetching
+  // Due read, its later pages, or on an older API the snapshot, window and linked batches), a row's record, post and
+  // pay actions wait, so nothing is recorded from figures about to change. Upcoming and Subscriptions occurrences come
+  // from the Due read or, on an older API, from their own queries.
+  const occurrencesFetching = listsFetching || upcomingOccFetching || subscriptionOccFetching
 
   // The form confirms what the list shows as it opens: the marker of the entry's row and its held payments (STU-993).
-  const recordEntry = (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined) =>
-    openRecord(
+  const entryDueOf = (entryId: number): EntryDue | undefined =>
+    snapshot &&
+    entryDue(
+      {
+        ...snapshot,
+        linked_pending: [...linkedTxns],
+        unposted: { items: windowTxns },
+        ...(upcomingOccs ? { upcoming_occurrences: upcomingOccs } : {}),
+        ...(subscriptionOccs ? { subscription_occurrences: subscriptionOccs } : {}),
+      },
       entryId,
-      name,
-      occurrenceDate,
-      action,
-      snapshot &&
-        entryDue(
-          {
-            ...snapshot,
-            linked_pending: [...linkedTxns],
-            unposted: { items: windowTxns },
-            ...(upcomingOccs ? { upcoming_occurrences: upcomingOccs } : {}),
-            ...(subscriptionOccs ? { subscription_occurrences: subscriptionOccs } : {}),
-          },
-          entryId,
-        ),
     )
-  const payCard = (cardId: number) => {
-    setPayDue({ marker: snapshot ? cardDueMarker(snapshot, cardId) : null })
-    setPayCardId(cardId)
-  }
-  const record = (row: DueEntryRow | DueMissedRow, action: RecurringAction | undefined) =>
-    recordEntry(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
 
-  // Row openers (STU-811): each row's title opens the record behind it, through the same gate and handler as the
-  // row's own control for it; a row with no usable target keeps a plain title.
-  const navigate = useNavigate()
-  // A pending row opens the page's action modal once the lists are settled, no save of its own is queued, and the
-  // modal would offer an enabled change.
-  const openTransaction = (txn: Transaction) =>
-    !listsFetching && !pendingTransactions.has(txn.id) && transactionOffer(txn) === 'actions' ? () => onOpenTransaction(txn) : undefined
-  // A recurring or missed row opens its first record button's dialog, while that button is enabled.
-  const openEntry = (row: DueEntryRow | DueMissedRow) => {
-    const first = row.actions[0]
-    return first !== undefined && !entryActionsOff(row.entryId) ? () => record(row, first) : undefined
+  // The shown page's rows, as the due row takes them: `dueSection.ts` made them, and these add the names they are read with.
+  const entriesById = useMemo(() => new Map((entries ?? []).map((entry) => [entry.id, entry])), [entries])
+  const look: DueLookups = { today, localDay, entryOf: (id) => entriesById.get(id), accountOf, categoryOf, creditFor }
+  const listed: Record<DueTab, () => DueItem[]> = {
+    due: () =>
+      visible.map((row) => {
+        if (row.kind === 'pending') return pendingItem(row, look)
+        if (row.kind === 'statement') return statementItem(row, look)
+        if (row.view === 'limited') return limitedItem(row, look)
+        return row.kind === 'missed' ? missedItem(row, look) : entryItem(row, look)
+      }),
+    not_posted: () => notPostedVisible.map((row) => notPostedItem(row, look)),
+    upcoming: () =>
+      upcomingVisible.map((row) =>
+        row.kind === 'transaction'
+          ? upcomingTransactionItem(row.transaction, row.key, look)
+          : occurrenceItem(row.occurrence, row.key, upcomingOccs?.auto_post_scheduled ?? false, look),
+      ),
+    subscriptions: () =>
+      subscriptionVisible.map((row) => {
+        if (row.kind === 'missed') return missedItem(row, look, 'subscription')
+        if (row.kind === 'recurring') return entryItem(row, look, 'subscription')
+        const occ = row.occurrence
+        return occurrenceItem(occ, row.key, subscriptionOccs?.auto_post_scheduled ?? false, look, creditFor(occ.entry_id, occ.occurrence_date))
+      }),
+    installments: () => planVisible.map((plan) => planItem(plan, plans?.auto_post_scheduled ?? false, look)),
   }
+  // The read each filter's rows come from, by its request: what tells a payment's row that the new list is there.
+  const read = (result: { isSuccess: boolean; isFetching: boolean; requestId?: string | undefined }): string | undefined =>
+    result.isSuccess && !result.isFetching ? result.requestId : undefined
+  const listRead = snapshotSuccess && !listsFetching ? source.requestId : undefined
+  const reads: Record<DueTab, (string | undefined)[]> = {
+    due: [listRead],
+    not_posted: [listRead],
+    upcoming: [read(upcomingTxnResult), listRead],
+    subscriptions: [listRead],
+    installments: [read(plansResult)],
+  }
+  const answers = reads[tab]
+  const { items, still: standing, stateOf } = useDueSaves({
+    items: listed[tab](),
+    // The page as chosen: a shorter list moves it back only once the rows have had their say.
+    view: `${tab} ${effectiveDuePage(pageStates[tab], today)}`,
+    answer: answers.includes(undefined) ? undefined : answers.join(' '),
+  })
+
+  const actions = useDueActions({
+    // Rows that stand still while the new list is there are out of date.
+    waits: (item) =>
+      (item.kind === 'occurrence' ? occurrencesFetching : listsFetching || (item.kind === 'installment' && plansResult.isFetching)) ||
+      (standing && !answers.includes(undefined)),
+    stateOf,
+    entryDueOf,
+    cardDueOf: (cardId) => ({ marker: snapshot ? cardDueMarker(snapshot, cardId) : null }),
+    onChanged,
+    onPost,
+    // A held row opens the page's action dialog once the lists are settled and the dialog would offer an enabled
+    // change; an upcoming one opens it always, as in the Scheduled view.
+    openTransaction: (txn) =>
+      tab === 'upcoming' || (!listsFetching && transactionOffer(txn) === 'actions') ? () => onOpenTransaction(txn) : null,
+    postDue: { run: postDueNow, busy: posting },
+    ...(entryActions ? { entryActions } : {}),
+  })
+  const { review } = actions
+
   // The pending transactions on the shown tab's page: one waiting on its transfer's destination starts the lookup.
-  const shownTransactions: readonly Transaction[] = !open
-    ? NO_TRANSACTIONS
-    : tab === 'due'
+  const shownTransactions: readonly Transaction[] =
+    tab === 'due'
       ? visible.flatMap((row) => (row.kind === 'pending' ? [row.transaction] : []))
       : tab === 'not_posted'
         ? notPostedVisible.map((row) => row.transaction)
@@ -955,382 +821,19 @@ export function DueAndOverdueSection({
     for (const txn of shownTransactions) if (transactionOffer(txn) === 'checking') onCheckTransaction(txn, answer)
   }, [shownTransactions, transactionOffer, onCheckTransaction, answer])
 
-  // Change date: the occurrence's date, for a caller who can record it (the server's `can_mark_paid`).
-  const changeDateButton = (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => (
-    <Button
-      variant="secondary"
-      onClick={() => openChangeDate(entryId, name, occurrenceDate, effectiveDate)}
-      className={ROW_ACTION}
-      data-testid="row-change-date"
-    >
-      Change date
-    </Button>
+  const toPay = snapshot !== undefined && entries !== undefined ? toPayBy(snapshot, entries, today, mainCurrency) : null
+
+  const list = (
+    <ul className="divide-y divide-line" data-testid="due-list">
+      {items.map((item) => (
+        <DueRow key={item.key} item={item} actions={actions} />
+      ))}
+    </ul>
   )
 
-  const actionButtons = (row: DueEntryRow | DueMissedRow) =>
-    row.actions.map((action, index) => (
-      <Button
-        variant="secondary"
-        key={action}
-        onClick={() => record(row, action)}
-        disabled={entryActionsOff(row.entryId)}
-        className={index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}
-        data-testid={ACTION_TEST_IDS[action]}
-      >
-        {RECURRING_ACTION_LABELS[action]}
-      </Button>
-    ))
-
-  // The account a one-off row is tagged to, by id; undefined when the page does not list it.
-  const transactionAccountName = (txn: FullTransaction | SharedFullTransaction) => accountNames?.get(txn.account_id)
-
-  const pendingRow = (row: DuePendingRow) => {
-    const txn = row.transaction
-    const accountName = transactionAccountName(txn)
-    const accountCurrency = accountCurrencies?.get(txn.account_id)
-    const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
-    const opener = openTransaction(txn)
-    return (
-      <li
-        key={row.key}
-        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
-        data-testid="due-row"
-        data-kind="pending"
-        data-view={row.view}
-        data-source={`transaction:${txn.id}`}
-      >
-        <div>
-          <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
-          <p className="text-xs text-muted">
-            {formatEntryDate(row.date)}
-            {accountName && ` · ${accountName}`} ·{' '}
-            {/* A recurring card charge the card already took is Charged (done); any other tied row is still Pending. */}
-            {row.action === 'posted' ? (
-              <StatusText tone="ok" data-testid="due-pending-state">Charged</StatusText>
-            ) : (
-              <StatusText tone="muted" data-testid="due-pending-state">Pending</StatusText>
-            )}
-            {row.overdue && (
-              <>
-                {' · '}
-                <StatusText tone="danger" data-testid="due-overdue">Overdue</StatusText>
-              </>
-            )}
-          </p>
-        </div>
-        <div className="shrink-0 space-y-1 text-right">
-          <p className="text-sm font-semibold text-ink">{formatCurrency(shown.amount, shown.currency)}</p>
-          {row.action && (
-            <Button
-              variant="secondary"
-              onClick={() => onPost(txn)}
-              disabled={listsFetching || pendingTransactions.has(txn.id)}
-              className={WAS_FILLED_ROW_ACTION}
-              data-testid={row.action === 'posted' ? 'due-posted' : 'due-mark-posted'}
-            >
-              {PENDING_POST_LABELS[row.action]}
-            </Button>
-          )}
-        </div>
-      </li>
-    )
-  }
-
-  // A one-off pending row in Not posted yet: never overdue, no edit link, "{date} · {account} · logged …" (no account when the page does not list it).
-  const notPostedRow = (row: NotPostedRow) => {
-    const txn = row.transaction
-    const accountName = transactionAccountName(txn)
-    const accountCurrency = accountCurrencies?.get(txn.account_id)
-    const shown = accountCurrency ? rowAmount(txn, accountCurrency) : { amount: txn.amount, currency: txn.currency }
-    const opener = openTransaction(txn)
-    return (
-      <li
-        key={row.key}
-        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
-        data-testid="due-row"
-        data-kind="pending"
-        data-view={row.view}
-        data-source={`transaction:${txn.id}`}
-        data-logged-days={row.daysAgo ?? undefined}
-      >
-        <div>
-          <DueRowTitle onOpen={opener}>{transactionDescription(txn) ?? 'Pending transaction'}</DueRowTitle>
-          <p className="text-xs text-muted">
-            {formatEntryDate(row.date)}
-            {accountName && ` · ${accountName}`} · <span data-testid="due-logged">{row.logged}</span>
-          </p>
-        </div>
-        <div className="shrink-0 space-y-1 text-right">
-          <p className="text-sm font-semibold text-ink">{formatCurrency(shown.amount, shown.currency)}</p>
-          {row.action && (
-            <Button variant="secondary" onClick={() => onPost(txn)} disabled={listsFetching || pendingTransactions.has(txn.id)} className={WAS_FILLED_ROW_ACTION} data-testid="due-mark-posted">
-              {PENDING_POST_LABELS[row.action]}
-            </Button>
-          )}
-        </div>
-      </li>
-    )
-  }
-
-  const limitedRow = (row: DueLimitedRow) => (
-    <li
-      key={row.key}
-      className="flex items-start justify-between gap-3 px-4 py-3"
-      data-testid="due-row"
-      data-kind="recurring"
-      data-view="limited"
-    >
-      <div>
-        <p className="text-sm font-medium text-ink">{row.name}</p>
-        <p className="text-xs text-muted">{formatEntryDate(row.date)} · {row.accountName ? `${row.accountName} · ` : ''}Shared item</p>
-      </div>
-      {row.overdue && <StatusText tone="danger" className="shrink-0" data-testid="due-overdue">Overdue</StatusText>}
-    </li>
-  )
-
-  // `plan` marks a row of the Subscriptions tab (`data-plan`).
-  const missedRow = (row: DueMissedRow, plan?: string) => (
-    <li
-      key={row.key}
-      className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(openEntry(row))}`}
-      data-testid="due-row"
-      data-kind="missed"
-      data-view={row.view ?? 'full'}
-      data-source={`budget_entry:${row.entryId}`}
-      data-plan={plan}
-    >
-      <div>
-        <DueRowTitle onOpen={openEntry(row)}>{row.name}</DueRowTitle>
-        <p className="text-xs text-warn" data-testid="due-missed-text">{row.text}</p>
-        {row.autoPostLabel && (
-          <p className="text-xs text-muted" data-testid="due-auto-post" data-state={row.autoPost ?? undefined}>
-            {row.autoPostLabel}
-          </p>
-        )}
-      </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2">
-        {row.review && (
-          <Button variant="secondary" onClick={() => review(row.entryId, row.name)} className={ROW_ACTION} data-testid="due-review">
-            Review
-          </Button>
-        )}
-        {actionButtons(row)}
-        {row.can_mark_paid && changeDateButton(row.entryId, row.name, row.oldest, row.oldestEffectiveKnown ? row.oldestEffective : undefined)}
-      </div>
-    </li>
-  )
-
-  // `plan` marks a row of the Subscriptions tab (`data-plan`); `credit` is its card credit check.
-  const entryRow = (row: DueEntryRow, plan?: string, credit?: CreditCheck) => (
-    <li
-      key={row.key}
-      className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(openEntry(row))}`}
-      data-testid="due-row"
-      data-kind="recurring"
-      data-view={row.view ?? 'full'}
-      data-source={`budget_entry:${row.entryId}`}
-      data-plan={plan}
-    >
-      <div>
-        <DueRowTitle onOpen={openEntry(row)}>{row.name}</DueRowTitle>
-        <p className="text-xs text-muted">
-          <span data-testid="due-date">{movedText(row.occurrenceDate, row.effectiveDate)}</span>
-          {row.accountName && ` · ${row.accountName}`}
-          {row.overdue && (
-              <>
-                {' · '}
-                <StatusText tone="danger" data-testid="due-overdue">Overdue</StatusText>
-              </>
-            )}
-        </p>
-        {credit && <CreditCheckBadge check={credit} />}
-      </div>
-      <div className="shrink-0 space-y-1 text-right">
-        {row.currency !== null && (row.amount !== null || row.estimate.unconverted) && (
-          <DueRowAmount tip={estimateTitle(row.estimate)} onOpen={openEntry(row)}>
-            {estimateText(row.amount, row.currency, row.estimate)}
-          </DueRowAmount>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          {actionButtons(row)}
-          {row.can_mark_paid && changeDateButton(row.entryId, row.name, row.occurrenceDate, row.effectiveDate)}
-        </div>
-      </div>
-    </li>
-  )
-
-  const statementRow = (row: DueStatementRow) => {
-    const shown = statementRowText(row)
-    const postButton = shown.post && (
-      <Button variant="secondary" onClick={() => void postDueNow()} disabled={posting || listsFetching} className={ROW_ACTION} data-testid="due-unposted-post">
-        {posting ? 'Posting…' : 'Post due installments now'}
-      </Button>
-    )
-    // A statement row always opens its card's account page.
-    const opener = () => void navigate({ to: '/accounts/$accountId', params: { accountId: String(row.cardId) } })
-    // The card's mark sits beside its name: its bank's logo, or its network's when it has no bank (STU-813, STU-815).
-    const card = accountOf?.(row.cardId)
-    const title = shown.unpostedOnly ? (
-      <DueRowTitle onOpen={opener} data-testid="due-unposted-text">{`${row.name} · ${shown.text ?? ''}`}</DueRowTitle>
-    ) : (
-      <DueRowTitle onOpen={opener}>{row.name} statement</DueRowTitle>
-    )
-    return (
-      <li
-        key={row.key}
-        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
-        data-testid="due-row"
-        data-kind="statement"
-        data-view="full"
-        data-source={`statement:${row.cardId}`}
-      >
-        <div>
-          {hasRowMark(card) ? (
-            <div className="flex items-center gap-2">
-              <RowAccountMark account={card} className="shrink-0" />
-              {title}
-            </div>
-          ) : (
-            title
-          )}
-          <p className="text-xs text-muted">
-            Closed {formatEntryDate(row.closeDate)} · due {formatEntryDate(row.dueDate)}
-            {row.overdue && (
-              <>
-                {' · '}
-                <StatusText tone="danger" data-testid="due-overdue">Overdue</StatusText>
-              </>
-            )}
-            {row.statements > 1 && (
-              <span data-testid="due-earlier-statements">
-                {` · includes ${row.statements - 1} earlier ${row.statements - 1 === 1 ? 'statement' : 'statements'}`}
-              </span>
-            )}
-          </p>
-          {shown.note && <p className="text-xs text-warn" data-testid="due-unposted-note">{shown.note}</p>}
-          {shown.guidance && <p className="text-xs text-warn" data-testid="due-unposted-guidance">{shown.guidance}</p>}
-        </div>
-        <div className="shrink-0 space-y-1 text-right">
-          {!shown.unpostedOnly && (
-            <DueRowAmount tip={row.incomplete ? 'may be low: some foreign charges have no exchange rate' : undefined} onOpen={opener}>
-              {formatCurrency(row.amount, row.currency)}
-            </DueRowAmount>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            {postButton}
-            {shown.pay && (
-              <Button variant="secondary" onClick={() => payCard(row.cardId)} disabled={listsFetching || pendingCards.has(row.cardId)} className={WAS_FILLED_ROW_ACTION} data-testid="due-pay">
-                Pay
-              </Button>
-            )}
-          </div>
-        </div>
-      </li>
-    )
-  }
-
-  const upcomingRow = (row: UpcomingRow) =>
-    row.kind === 'transaction'
-      ? <UpcomingTransactionRow key={row.key} transaction={row.transaction} localDay={localDay} onOpen={onOpenTransaction} accountCurrencies={accountCurrencies} />
-      : occurrenceRow(row.occurrence, row.key, upcomingOccs?.auto_post_scheduled ?? false)
-
-  // A future occurrence as a compact row, in Upcoming or Subscriptions; its actions open this card's dialogs.
-  const occurrenceRow = (occurrence: UpcomingOccurrence, key: string, scheduled: boolean, credit?: CreditCheck) => (
-    <UpcomingOccurrenceRow
-      key={key}
-      occurrence={occurrence}
-      scheduled={scheduled}
-      credit={credit}
-      disabled={occurrenceActionsOff}
-      opens
-      onRecord={(action) => recordEntry(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
-      onReview={() => review(occurrence.entry_id, occurrence.name)}
-      onChangeDate={() =>
-        openChangeDate(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, occurrence.effective_date ?? undefined)
-      }
-    />
-  )
-
-  const subscriptionRow = (row: SubscriptionRow) => {
-    if (row.kind === 'occurrence') {
-      const occ = row.occurrence
-      return occurrenceRow(occ, row.key, subscriptionOccs?.auto_post_scheduled ?? false, creditFor(occ.entry_id, occ.occurrence_date))
-    }
-    if (row.kind === 'missed') return missedRow(row, 'subscription')
-    return entryRow(row, 'subscription', creditFor(row.entryId, row.occurrenceDate))
-  }
-
-  // One installment plan: its next charge, "N of M left", and the actions on that charge.
-  const planRow = (plan: InstallmentPlan) => {
-    const shown = installmentPlanView(plan, today, plans?.auto_post_scheduled ?? false)
-    const next = plan.next_charge
-    // The plan opens its review exactly when the row shows Review.
-    const opener = next !== null && shown.review ? () => review(plan.entry_id, plan.name) : undefined
-    return (
-      <li
-        key={plan.entry_id}
-        className={`flex items-start justify-between gap-3 px-4 py-3 ${dueRowOpenerClass(opener)}`}
-        data-testid="due-row"
-        data-kind="installment"
-        data-view={plan.view}
-        data-source={`budget_entry:${plan.entry_id}`}
-        data-day={next ?? undefined}
-        data-plan="installment"
-      >
-        <div className="min-w-0">
-          <DueRowTitle onOpen={opener}>{plan.name}</DueRowTitle>
-          <p className="text-sm font-semibold text-ink" data-testid="due-payments-left">{shown.leftText}</p>
-          <p className="text-xs text-muted">
-            {shown.nextText}
-            {shown.overdue && (
-              <>
-                {' · '}
-                <StatusText tone="danger" data-testid="due-overdue">Overdue</StatusText>
-              </>
-            )}
-            {shown.missedText !== null && (
-              <span className="text-warn" data-testid="due-installment-missed">{` · ${shown.missedText}`}</span>
-            )}
-            {plan.account_name && ` · ${plan.account_name}`}
-          </p>
-          {shown.autoPostLabel && (
-            <p className="text-xs text-muted" data-testid="due-auto-post" data-state={plan.auto_post ?? undefined}>
-              {shown.autoPostLabel}
-            </p>
-          )}
-        </div>
-        <div className="shrink-0 space-y-1 text-right">
-          <p className="text-sm font-semibold text-ink" data-testid="due-amount">
-            {formatCurrency(plan.amount, plan.currency as CurrencyCode)}
-          </p>
-          {next !== null && (shown.review || shown.actions.length > 0) && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {shown.review && (
-                <Button variant="secondary" onClick={() => review(plan.entry_id, plan.name)} className={ROW_ACTION} data-testid="due-review">
-                  Review
-                </Button>
-              )}
-              {shown.actions.map((action, index) => (
-                <Button
-                  variant="secondary"
-                  key={action}
-                  onClick={() => recordEntry(plan.entry_id, plan.name, next, action)}
-                  disabled={entryActionsOff(plan.entry_id)}
-                  className={index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}
-                  data-testid={ACTION_TEST_IDS[action]}
-                >
-                  {RECURRING_ACTION_LABELS[action]}
-                </Button>
-              ))}
-            </div>
-          )}
-          {next !== null && plan.can_mark_paid && (
-            <div className="flex flex-wrap justify-end gap-2">{changeDateButton(plan.entry_id, plan.name, next)}</div>
-          )}
-        </div>
-      </li>
-    )
-  }
+  /** What a filter shows until its rows are there, or have failed. */
+  const outline = (loadingRows: boolean) =>
+    loadingRows && !snapshotError && items.length === 0 ? <Outline label="Loading what is due" className="p-4" testId="due-rows-outline" /> : null
 
   // The Upcoming and Subscriptions panels are a 30-day glance: this opens the browsable list.
   const seeScheduledLink = (
@@ -1366,13 +869,7 @@ export function DueAndOverdueSection({
     </div>
   )
 
-  const recurringRow = (row: DueRecurringRow) => {
-    if (row.view === 'limited') return limitedRow(row)
-    if (row.kind === 'missed') return missedRow(row)
-    return entryRow(row)
-  }
-
-  // Each tab's content, mounted only in its own panel while the card is open and the tab selected.
+  // Each tab's content, mounted only in its own panel while the tab is selected.
   const panels: Record<DueTab, () => ReactNode> = {
     due: () => (
       <>
@@ -1545,16 +1042,11 @@ export function DueAndOverdueSection({
             )}
           </div>
         )}
-        {!countPending && !snapshotError && count === 0 && (
-          <p className="px-4 py-3 text-sm text-muted" data-testid="due-empty">Nothing due or overdue in the next 30 days.</p>
+        {outline(countPending)}
+        {!countPending && !snapshotError && items.length === 0 && (
+          <DueEmpty message="Nothing left to pay" note="You're clear for now" testId="due-empty" />
         )}
-        {count > 0 && (
-          <ul className="divide-y divide-line" data-testid="due-list">
-            {visible.map((row) =>
-              row.kind === 'pending' ? pendingRow(row) : row.kind === 'statement' ? statementRow(row) : recurringRow(row),
-            )}
-          </ul>
-        )}
+        {items.length > 0 && list}
         {count > DUE_PAGE_SIZE && (
           <div className="px-4 py-3">
             <Pager
@@ -1572,14 +1064,9 @@ export function DueAndOverdueSection({
     ),
     not_posted: () => (
       <>
-        {!loading && !snapshotError && notPostedCount === 0 && (
-          <p className="px-4 py-3 text-sm text-muted" data-testid="due-not-posted-empty">Nothing waiting to post.</p>
-        )}
-        {notPostedCount > 0 && (
-          <ul className="divide-y divide-line" data-testid="due-list">
-            {notPostedVisible.map((row) => notPostedRow(row))}
-          </ul>
-        )}
+        {outline(loading)}
+        {!loading && !snapshotError && items.length === 0 && <DueEmpty message="Nothing waiting to post" testId="due-not-posted-empty" />}
+        {items.length > 0 && list}
         {notPostedCount > DUE_PAGE_SIZE && (
           <div className="px-4 py-3">
             <Pager
@@ -1600,14 +1087,9 @@ export function DueAndOverdueSection({
         {throughLine(upcomingShown !== null && <span data-testid="upcoming-shown">{` · ${upcomingShown}`}</span>)}
         {cappedNote(upcomingOccs)}
         {upcomingFailed && windowError(retryUpcoming)}
-        {!upcomingPending && !upcomingFailed && upcomingCount === 0 && (
-          <p className="px-4 py-3 text-sm text-muted" data-testid="due-upcoming-empty">Nothing coming up in the next 30 days.</p>
-        )}
-        {upcomingCount > 0 && (
-          <ul className="divide-y divide-line" data-testid="due-list">
-            {upcomingVisible.map((row) => upcomingRow(row))}
-          </ul>
-        )}
+        {outline(upcomingPending && !upcomingFailed)}
+        {!upcomingPending && !upcomingFailed && items.length === 0 && <DueEmpty message="Nothing coming up in the next 30 days" testId="due-upcoming-empty" />}
+        {items.length > 0 && list}
         {upcomingCount > DUE_PAGE_SIZE && (
           <div className="px-4 py-3">
             <Pager
@@ -1629,16 +1111,11 @@ export function DueAndOverdueSection({
         {throughLine(null)}
         {cappedNote(subscriptionOccs)}
         {subscriptionFailed && windowError(() => (legacy ? void subscriptionOccResult.refetch() : refetchSource()))}
-        {!subscriptionPending && !subscriptionFailed && !snapshotError && subscriptionCount === 0 && (
-          <p className="px-4 py-3 text-sm text-muted" data-testid="due-subscriptions-empty">
-            No subscription charges due or in the next 30 days.
-          </p>
+        {outline(subscriptionPending && !subscriptionFailed)}
+        {!subscriptionPending && !subscriptionFailed && !snapshotError && items.length === 0 && (
+          <DueEmpty message="No subscription charges due or in the next 30 days" testId="due-subscriptions-empty" />
         )}
-        {subscriptionCount > 0 && (
-          <ul className="divide-y divide-line" data-testid="due-list">
-            {subscriptionVisible.map((row) => subscriptionRow(row))}
-          </ul>
-        )}
+        {items.length > 0 && list}
         {subscriptionCount > DUE_PAGE_SIZE && (
           <div className="px-4 py-3">
             <Pager
@@ -1665,14 +1142,11 @@ export function DueAndOverdueSection({
             </Button>
           </div>
         )}
-        {!plansPending && !plansFailed && planCount === 0 && (
-          <p className="px-4 py-3 text-sm text-muted" data-testid="due-installments-empty">No active installment plans.</p>
+        {outline(plansPending)}
+        {!plansPending && !plansFailed && items.length === 0 && (
+          <DueEmpty message="No active installment plans" note="Split a card purchase into months and it shows here." testId="due-installments-empty" />
         )}
-        {planCount > 0 && (
-          <ul className="divide-y divide-line" data-testid="due-list">
-            {planVisible.map((plan) => planRow(plan))}
-          </ul>
-        )}
+        {items.length > 0 && list}
         {planCount > DUE_PAGE_SIZE && (
           <div className="px-4 py-3">
             <Pager
@@ -1690,58 +1164,16 @@ export function DueAndOverdueSection({
     ),
   }
 
-  const payDialog = payCardId !== null && (
-    <CardPayDialog
-      key={payRestore?.of ?? payCardId}
-      cardId={payCardId}
-      onClose={() => {
-        setPayCardId(null)
-        setPayRestore(null)
-        setPayDue(null)
-      }}
-      onPaid={onChanged}
-      background
-      {...(payRestore ? { restore: payRestore } : {})}
-      {...(payDue ? { due: payDue } : {})}
-    />
-  )
-
-  // Nothing due, waiting to post or coming up: no section, only the dialogs a finished action may still hold.
-  if (sectionEmpty) {
-    return (
-      <>
-        {payDialog}
-        {dialogs}
-      </>
-    )
-  }
+  const filterId = `${panelId}-filter`
 
   return (
-    <section
-      className="card"
-      data-testid="due-section"
-      data-state={open ? 'expanded' : 'collapsed'}
-      data-limited-rows={LIMITED_ROWS}
-      aria-labelledby={titleId}
-    >
-      <h2 id={titleId} className="sr-only">Due and overdue</h2>
-      <div className="flex min-h-10 items-center gap-3 px-3 py-0.5 sm:px-4" data-testid="due-banner">
-        {banner()}
-        <Button
-          variant="secondary"
-          onClick={expand}
-          aria-expanded={open}
-          aria-label={open ? 'Hide due items' : 'Show due items'}
-          // The tab panels mount only while the card is open, so the toggle names them only then.
-          aria-controls={open ? TABS.map(({ id }) => tabPanelId(id)).join(' ') : undefined}
-          className={`${ROW_ACTION} shrink-0`}
-          data-testid="due-section-toggle"
-        >
-          {open ? 'Hide' : 'Show'}
-        </Button>
+    <section className="card" data-testid="due-section" data-limited-rows={LIMITED_ROWS} aria-labelledby={titleId}>
+      <div className="flex flex-col gap-1 px-3 py-3 md:flex-row md:items-start md:justify-between md:gap-4 md:px-4">
+        <h2 id={titleId} className="text-lg font-semibold text-ink">Due list</h2>
+        <DueToPay by={addDays(today, TO_PAY_DAYS)} today={today} toPay={toPay} failed={entriesFailed || snapshotError !== undefined} />
       </div>
-      {open && (
-        <Tabs value={tab} onChange={selectTab} aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto rounded-none border-t border-line p-1" data-testid="due-tabs">
+      {wide ? (
+        <Tabs value={tab} onChange={onFilter} aria-labelledby={titleId} className="flex flex-nowrap gap-1 overflow-x-auto rounded-none border-t border-line p-1" data-testid="due-tabs">
           {TABS.map(({ id, label, slug, badgeTestId }) => {
             const badge = badges[id]
             return (
@@ -1759,6 +1191,15 @@ export function DueAndOverdueSection({
             )
           })}
         </Tabs>
+      ) : (
+        <div className="border-t border-line px-3 py-2">
+          <label htmlFor={filterId} className="sr-only">Show</label>
+          <select id={filterId} value={tab} onChange={(event) => onFilter(event.target.value as DueTab)} className="select-field w-full focus-ring" data-testid="due-filter">
+            {TABS.map(({ id, label }) => (
+              <option key={id} value={id}>{`${label} (${badges[id].pending ? '…' : badges[id].count})`}</option>
+            ))}
+          </select>
+        </div>
       )}
       <RefreshNotice
         className="mx-3 my-2"
@@ -1769,7 +1210,7 @@ export function DueAndOverdueSection({
           plansView,
         ]}
       />
-      {open && snapshotError && (
+      {snapshotError && (
         <LoadFailed
           message="Could not load what is due."
           onRetry={refetchSource}
@@ -1778,15 +1219,7 @@ export function DueAndOverdueSection({
           testId="due-load-failed"
         />
       )}
-      {/* Closed, the banner line already says so. */}
-      {!open && snapshotError && (
-        <div className="border-t border-line px-4 py-3" data-testid="due-load-failed">
-          <Button variant="secondary" onClick={refetchSource} disabled={sourceFetching}>
-            Try again
-          </Button>
-        </div>
-      )}
-      {open && !snapshotError && (windowState.failed || linkedFailed) && (
+      {!snapshotError && (windowState.failed || linkedFailed) && (
         <p className="border-t border-line px-4 py-3 text-sm text-danger" role="alert" data-testid="due-pending-error">
           Could not load some pending transactions.
         </p>
@@ -1794,26 +1227,23 @@ export function DueAndOverdueSection({
       {TABS.map(({ id, slug }) => (
         <div
           key={id}
-          role="tabpanel"
+          {...(wide ? { role: 'tabpanel', 'aria-labelledby': tabId(id), tabIndex: 0 } : {})}
           id={tabPanelId(id)}
-          aria-labelledby={tabId(id)}
-          tabIndex={0}
-          hidden={!open || tab !== id}
+          hidden={tab !== id}
           className="border-t border-line focus-ring"
           data-testid={`due-panel-${slug}`}
         >
-          {open && tab === id && panels[id]()}
+          {tab === id && panels[id]()}
         </div>
       ))}
-      {open && hasMore && selectedUsesWindow && (
+      {hasMore && selectedUsesWindow && (
         <div className="border-t border-line px-4 py-3">
           <Button variant="secondary" onClick={loadMore} className={ROW_ACTION} data-testid="due-load-more">
             Load more
           </Button>
         </div>
       )}
-      {payDialog}
-      {dialogs}
+      {actions.dialogs}
     </section>
   )
 }
