@@ -7,13 +7,13 @@ import { household, mockHousehold, viewerEmptyHousehold, withDollarTimeline, wit
 import type { HouseholdData } from './support/fixtures/household'
 import { dayAfter, forecastOf, planned, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
+import { balancePlot, boxOf, chart, corners, dayLine, daysAcross, drawing, drawn, HINT, inSight, items, line, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken, TOUCH_HINT, written } from './support/forecastChart'
+import type { Box } from './support/forecastChart'
 import { addButton } from './support/add'
 import { addRoutes, errorRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { shot } from './support/shot'
 
-/** How long a page may take to first render. */
-const READY_MS = 15_000
 const TODAY = household.timeline.window_start
 /** The made-up day `n`: 0 is today. */
 const day = (n: number): string => dayAfter(TODAY, n)
@@ -52,131 +52,11 @@ const sent = (data: HouseholdData, count: number) => {
   return { grouping: reply.grouping, row, days: row.daily_balances, groups: row.groups }
 }
 
-const chart = (page: Page): Locator => page.getByTestId('forecast-chart')
-const drawing = (page: Page): Locator => page.getByTestId('forecast-chart-drawing')
-const balancePlot = (page: Page): Locator => page.getByTestId('chart-balance').locator('svg')
-const line = (page: Page): Locator => page.locator('.chart-line path')
-const dayLine = (page: Page): Locator => page.getByTestId('day-line')
-const spoken = (page: Page): Locator => page.getByTestId('day-line-spoken')
-const items = (page: Page): Locator => page.getByTestId('day-line-item')
-const period = (page: Page, count: number): Locator => page.getByRole('button', { name: `${count} days`, exact: true })
-const HINT = 'Point at the chart, or use the arrow keys, to read any day'
-const TOUCH_HINT = 'Touch the chart to read any day'
-
-async function drawn(page: Page): Promise<void> {
-  // The chart's file is waited for by its mark on the page.
-  await expect(line(page)).toBeAttached({ timeout: READY_MS })
-  await page.evaluate(() => document.fonts.ready.then(() => undefined))
-  // And until two frames in a row show the same chart.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        let was = ''
-        const look = (): void => {
-          const now = document.querySelector('[data-testid="forecast-chart-drawing"]')?.innerHTML ?? ''
-          if (now !== '' && now === was) resolve()
-          else {
-            was = now
-            requestAnimationFrame(look)
-          }
-        }
-        look()
-      }),
-  )
-}
-
 async function openForecast(page: Page, data: HouseholdData = DATA, count = 60): Promise<void> {
   await mockHousehold(page, data)
   await page.goto(count === 60 ? '/forecast' : `/forecast?days=${count}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: READY_MS })
   await drawn(page)
-}
-
-/** `Mar 28, 2026`, as the page writes a date. */
-const longDate = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
-/** `Mar 28`, as the chart and the sentence write a date. */
-const shortDate = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
-const peso = (n: number): string => `${n < 0 ? '−' : ''}₱${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-
-interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-const boxOf = async (locator: Locator): Promise<Box> => {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('it has no box')
-  return box
-}
-interface Written extends Box {
-  text: string
-  size: string
-}
-/** Every matching text with its box and its size. */
-const written = (locator: Locator): Promise<Written[]> =>
-  locator.evaluateAll((texts) =>
-    texts.map((text) => {
-      const { x, y, width, height } = text.getBoundingClientRect()
-      return { x, y, width, height, text: text.textContent ?? '', size: getComputedStyle(text).fontSize }
-    }),
-  )
-const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-/** The amount a step's text stands for: `−₱2.5k` is −2500. */
-function amountOf(text: string): number {
-  const [, minus, digits, unit] = /^(−?)₱([\d.]+)([kMBT]?)$/.exec(text) ?? []
-  if (digits === undefined) throw new Error(`not a step: ${text}`)
-  return (minus ? -1 : 1) * Number(digits) * { '': 1, k: 1e3, M: 1e6, B: 1e9, T: 1e12 }[unit as '' | 'k']
-}
-
-/** Reads heights in one plot as amounts, from two of its steps as they are written on the page. */
-async function scaleOf(page: Page, plot: 'chart-balance' | 'chart-bars'): Promise<{ toY: (amount: number) => number; steps: number[] }> {
-  const steps = (await written(page.getByTestId(plot).getByTestId('chart-amount'))).map(({ text, y, height }) => ({ amount: amountOf(text), y: y + height / 2 }))
-  expect(steps.length, 'at least two steps').toBeGreaterThanOrEqual(2)
-  // Zero has a line of its own, which says exactly where it is.
-  const zero = await boxOf(page.getByTestId(plot).locator('.recharts-reference-line line').first())
-  const far = steps.reduce((a, b) => (Math.abs(b.amount) > Math.abs(a.amount) ? b : a))
-  const near = steps.find(({ amount }) => amount === 0)
-  if (!near) throw new Error('zero is not among the steps')
-  const perAmount = (far.y - near.y) / far.amount
-  return { toY: (amount) => zero.y + zero.height / 2 + amount * perAmount, steps: steps.map((s) => s.amount) }
-}
-
-/** The corners of the line's path, on the page. */
-const corners = (page: Page): Promise<{ x: number; y: number }[]> =>
-  // Looked up inside the page, in one step: Recharts puts each mark on the page a second time once its layers are there.
-  page.evaluate(() => {
-    const path = document.querySelector<SVGPathElement>('.chart-line path')
-    const at = path?.getScreenCTM()
-    if (!path || !at) throw new Error('the line is not drawn')
-    let x = 0
-    let y = 0
-    return (path.getAttribute('d') ?? '').split(/(?=[MLHV])/).map((part) => {
-      const [a, b] = part.slice(1).split(',').map(Number)
-      if (part[0] === 'H') x = a
-      else if (part[0] === 'V') y = a
-      else [x, y] = [a, b]
-      return { x: x + at.e, y: y + at.f }
-    })
-  })
-
-/** Where day `n` of `count` is, across the page, and how wide the days are together. */
-async function daysAcross(page: Page, count: number): Promise<(n: number) => number> {
-  const points = await corners(page)
-  const left = points[0].x
-  const right = points[points.length - 1].x
-  return (n) => left + ((n + 0.5) / count) * (right - left)
-}
-
-/** Scrolls to the chart, if any of it is out of sight. */
-const inSight = (page: Page): Promise<void> => chart(page).evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
-
-/** Points at day `n` of `count` with the mouse. */
-async function pointAt(page: Page, n: number, count: number): Promise<void> {
-  await inSight(page)
-  const box = await boxOf(chart(page))
-  await page.mouse.move((await daysAcross(page, count))(n), box.y + 100)
 }
 
 const tableRow = (page: Page, item: string): Locator => page.getByTestId('timeline-row').filter({ hasText: item }).first()
