@@ -15,6 +15,7 @@ import { DIALOGS, openCase } from './support/dialogs'
 import { household, mockHousehold, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { slowReplies } from './support/saves'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -364,7 +365,14 @@ for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
         const link = bar.getByRole('link', { name: d.title, exact: true })
         const on = d.title === p.marked
         const where = `${p.name}: ${d.title}`
-        expect(await markOf(fillOf(link, phone)), `${where} ${on ? 'has the fill and its edge' : 'has none'}`).toEqual(on ? mark(FILL, EDGE) : mark(CLEAR, CLEAR))
+        const box = fillOf(link, phone)
+        expect(await markOf(box), `${where}: its own box is clear`).toEqual(mark(CLEAR, CLEAR))
+        const fill = box.locator('.nav-mark')
+        await expect(fill, `${where} ${on ? 'has the fill' : 'has none'}`).toHaveCount(on ? 1 : 0)
+        if (on) {
+          expect(await markOf(fill), `${where}: the fill and its edge`).toEqual(mark(FILL, EDGE))
+          expect(await fill.boundingBox(), `${where}: the fill is all of its box`).toEqual(await box.boundingBox())
+        }
         const label = link.locator('.nav-label')
         expect(await css(label, 'font-weight'), `${where} weight`).toBe(on ? '600' : '500')
         expect(await css(label, 'color'), `${where} colour`).toBe(on ? t.onSpine : t.onSpineMuted)
@@ -731,6 +739,7 @@ test('phone frame', async ({ page }, testInfo) => {
   test.setTimeout(180_000)
   await mockEveryPage(page)
   await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback()))
+  await slowReplies(page)
   const strip = page.locator('[data-status-strip]')
   const cdp = await page.context().newCDPSession(page)
   const insets = (top: number, bottom: number) => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom, left: 0, right: 0 } })

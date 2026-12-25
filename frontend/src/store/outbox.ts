@@ -6,6 +6,7 @@
 import { createListenerMiddleware, createSlice, current } from '@reduxjs/toolkit'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import {
+  MAX_COMPLETIONS,
   classifyOutboxError,
   discardEntry,
   drainOutbox,
@@ -49,9 +50,16 @@ export interface OutboxSliceState extends OutboxState {
    * version is unknown, so no other change of the row may start.
    */
   lockedRows: number[]
+  /**
+   * The save the open entry form is still answering for itself (STU-1004), by client id: it has no toast until the form
+   * lets go of it. It isn't stored, so after a reload every save has its toast.
+   */
+  held: string | null
+  /** Successes that a form showed itself, by client id: their toast says so without the pulse. */
+  answered: string[]
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [] }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, answered: [] }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -70,7 +78,9 @@ const outboxSlice = createSlice({
       return applyRule(state, (s) => markSending(s, action.payload))
     },
     succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number }>) {
-      return applyRule(state, (s) => succeedEntry(s, action.payload.clientId, action.payload.serverId))
+      const { clientId, serverId } = action.payload
+      const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId))
+      return next.held === clientId ? { ...next, answered: [...next.answered, clientId].slice(-MAX_COMPLETIONS) } : next
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
       return applyRule(state, (s) => failEntry(s, action.payload.clientId, action.payload.error))
@@ -109,8 +119,16 @@ const outboxSlice = createSlice({
     editRequested(state, action: PayloadAction<string>) {
       state.editRequest = action.payload
     },
+    /** The form answers for this save: dispatched before `enqueued`, so its toast never shows. */
+    held(state, action: PayloadAction<string>) {
+      state.held = action.payload
+    },
+    /** The form lets go: the toast takes over with whatever is true by now. */
+    released(state, action: PayloadAction<string>) {
+      if (state.held === action.payload) state.held = null
+    },
     editHandled(state, action: PayloadAction<string>) {
-      // The draft is in the form again: the failed entry is replaced by whatever it saves next.
+      // The draft is in the form (again): the failed entry is replaced by whatever it saves next.
       state.entries = state.entries.filter((e) => e.clientId !== action.payload)
       if (state.editRequest === action.payload) state.editRequest = null
     },

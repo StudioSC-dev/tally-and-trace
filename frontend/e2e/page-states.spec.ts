@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
 import { avatarButton } from './support/avatarMenu'
+import { MOTION } from '../src/utils/motion'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
@@ -229,7 +230,7 @@ const madeUpHtml = (p: Made): string => `<!doctype html><meta name="viewport" co
 <style>button, input { min-height: 44px; min-width: 44px } #back { position: fixed; inset: 0; background: ${p.fill} } #panel { position: absolute; inset: 40px 20px auto; max-height: 300px; overflow: auto; background: white } #save { ${p.press} }</style>
 <button id="open">Open</button><button id="menu" aria-haspopup="true" aria-label="Actions">Actions</button>${p.extra}<button id="save">Save</button><p role="status"></p>
 <div id="back" hidden><div id="panel" role="dialog"><form><input aria-label="Name"><div style="${p.main}"></div><button type="button" id="done">Done</button></form></div></div>
-<div id="items" hidden></div><div id="area"><div id="box">Box</div></div>
+<div id="items" hidden></div><div id="area"><div id="box" data-page-box>Box</div></div>
 <script>
   const by = (id) => document.getElementById(id)
   const save = by('save')
@@ -291,15 +292,47 @@ test('the rule checks catch a bad page', async ({ page }) => {
 
   expect(await check({ fill: 'transparent' }), 'rule 6').toEqual(['form: nothing dims the page behind it'])
   expect(await check({ press: 'transition: transform 300ms' }), 'rule 7').toEqual(['save: transition:transform runs 300ms'])
+  // What is on the list moves, each part for its own time. Nothing else does.
+  const save = async (parts: Partial<Made>): Promise<string[]> => {
+    await page.unrouteAll()
+    return actionProblems(page, madeUpCase({ ...FINE, ...parts }), HOUSEHOLD_NOW)
+  }
+  const form = '<div class="modal-backdrop" data-moves><button aria-label="Close transaction modal"></button></div>'
+  for (const [html, ms, listed] of [
+    ['<i data-page-box data-moves></i>', 260, true],
+    ['<i data-page-box data-moves></i>', 520, false],
+    [form, 400, true],
+    [form, 300, true],
+    [form, 480, false],
+    ['<div class="modal-backdrop" data-moves></div>', 400, false],
+    ['<div data-form-picture><i data-moves></i></div>', 400, true],
+    ['<span data-icon-swap><span data-moves><svg data-icon="show"></svg></span></span>', 360, true],
+    ['<a class="seg-tab"><span class="tab-mark" data-moves><svg data-icon="home"></svg></span></a>', 360, false],
+    ['<button class="button" data-saved data-moves></button>', 480, true],
+    ['<button class="button" data-moves></button>', 480, false],
+    ['<div data-testid="save-toast"><span data-saved-check data-moves></span></div>', 480, true],
+    ['<div data-testid="save-toast" data-moves></div>', 320, true],
+    ['<div data-testid="toast" data-moves></div>', 320, true],
+    ['<div data-testid="save-toast" data-moves></div>', 480, false],
+    ['<i data-moves></i>', 200, false],
+    ['<i data-moves></i>', 260, false],
+  ] as const) {
+    const answer = `${FINE.answer}; document.body.insertAdjacentHTML('beforeend', '${html}'); document.querySelector('[data-moves]').animate({ opacity: [0, 1] }, ${ms})`
+    expect(await save({ answer }), `${html} for ${ms}ms`).toEqual(listed ? [] : [`save: move runs ${ms}ms`])
+  }
+  const slide = (what: string, ms: number): string => `${FINE.answer}; document.body.insertAdjacentHTML('beforeend', '<i class="${what}" style="transition: translate ${ms}ms"></i>'); const it = document.body.lastElementChild; it.offsetWidth; it.style.translate = '9px'`
+  expect(await save({ answer: slide('seg-pill', 320) }), 'the fill').toEqual([])
+  expect(await save({ answer: slide('seg-pill', 160) }), 'the fill as it was').toEqual(['save: transition:translate runs 160ms'])
+  expect(await save({ answer: slide('selection-fill', 320) }), 'no part of the app').toEqual(['save: transition:translate runs 320ms'])
   expect(await check({ item: 'height: 30px; width: 200px' }), 'rule 8, a menu item').toEqual(['tap target "Choice 0" is 200 by 30', 'tap target "Choice 1" is 200 by 30', 'tap target "Choice 2" is 200 by 30'])
   expect(await check({ main: 'height: 900px' }), 'rule 8, a form').toEqual(['form: its main button is off the screen with the last field at the top'])
   expect(await check({ choices: '6' }), 'rule 9').toEqual(['menu "Actions" has 6 choices and no reason'])
   expect(await check({ extra: '<button aria-haspopup="menu">More</button>' }), 'rule 9, an unlisted menu').toEqual(['menu button "More" is not on the list'])
   expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
-  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 200 })`
+  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 260 })`
   expect(await check({ answer: move }), 'rule 7, an approved move').toEqual([])
-  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 200ms on what stays still'])
+  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 260ms on what stays still'])
   expect(await check({ sends: '2' }), 'a press that sends fewer than it says').toEqual(['save: sent 1 requests'])
 })
 
@@ -322,7 +355,40 @@ test('the documents hold the rules', () => {
   for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Review or Mark paid them']) expect(row(8), name).not.toContain(name)
   expect(row(9)).toContain('"Account actions" has four (Edit account, Share account, Make inactive, Delete account)')
   expect(row(9)).toContain('a statement\'s has up to five (Edit dates, Enter the due date, Enter the minimum, and Clear for each one entered)')
+  expect(principles).toContain('approved all five on 25 December 2026')
+  expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
+  expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
+  expect(row(7)).toContain('The entry form\'s move and the sliding choice hold nothing up')
   const design = documentAt('design-system.md')
+  // The table of times says what the code has.
+  const times = design.split('\n## Motion\n')[1].split('\n## ')[0]
+  const easing = { standard: MOTION.fill.easing, spring: MOTION.pull.easing, 'in and out': MOTION.form.easing }
+  for (const [name, move] of [
+    ['The fill sliding to the new choice', MOTION.fill],
+    ['The entry form opening or closing', MOTION.form],
+    ['The dim behind the entry form', MOTION.formDim],
+    ['One icon turning into another', MOTION.icon],
+    ['The pulse of a save that worked', MOTION.pulse],
+    ['A toast arriving', MOTION.toast],
+    ['A card opening or closing in place', MOTION.card],
+    ['A pull past the end springing back', MOTION.pull],
+    ['The other rows moving aside', MOTION.aside],
+    ['A sheet opening', MOTION.sheetOpen],
+    ['A sheet closing', MOTION.sheetClose],
+    ['Content wiped in', MOTION.wipe],
+    ['An account opening into its page', MOTION.account],
+  ] as const) {
+    const [, , time, ease] = times.split('\n').find((line) => line.trim().startsWith(`| ${name}`))?.split('|').map((cell) => cell.trim()) ?? []
+    expect([time, easing[ease as keyof typeof easing]], name).toEqual([`${move.ms}ms`, move.easing])
+  }
+  expect(times).toContain('**The Animations setting,** a switch on Settings, turns every move off on this device')
+  expect(times).toContain('Changing tab is instant')
+  expect(times).toContain(`the button grows to ${MOTION.pulse.to}, a toast's check to ${MOTION.pulse.check}`)
+  expect(times).toContain(`A toast arriving: ${MOTION.toast.rise}px up`)
+  expect(times).toContain('It never answers a press, a failure or a delete')
+  expect(row(1)).toContain('says "Saved" and pulses once the server has the entry')
+  expect(row(10)).toContain('at 400 ms it closes and a toast goes on')
+  for (const words of ['**Saved within 400ms:**', '**No reply after 400ms:**', '**Refused within 400ms:**', '**No answer within 400ms**']) expect(design).toContain(words)
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')

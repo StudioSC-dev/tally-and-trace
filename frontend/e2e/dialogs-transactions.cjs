@@ -56,6 +56,7 @@ const isFocused = (locator) => locator.evaluate((el) => el === document.activeEl
 async function openTransactions(browser) {
   const { ctx, page } = await h.newPage(browser)
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const log = h.logRequests(page)
   await h.uiLogin(page, stack, owner)

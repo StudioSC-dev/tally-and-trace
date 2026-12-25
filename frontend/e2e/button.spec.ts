@@ -64,6 +64,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -221,6 +222,7 @@ async function openPage(page: Page, route: string, heading: string, extra: ApiRo
   await page.goto(route)
   // The dev server compiles a route's chunk on its first visit; under a full parallel run that can pass 5s.
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: 15_000 })
+  if (route === '/settings') await withoutAnimationsCard(page)
   await settle(page)
   return api
 }
@@ -734,15 +736,19 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
         .map((e) => {
           const cs = getComputedStyle(e)
           const isSelection = (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) !== null
-          // In a strip the fill, edge and corners are the pill's.
-          const fill = getComputedStyle(e.querySelector('.seg-pill') ?? e)
+          // In a strip the fill, edge and corners are the pill's, and a switch's are its track's. The current tab's edge is
+          // a border. On a phone its pill is round the icon, not the tab, and isn't the tab's own look.
+          const track = e.querySelector('.switch-track')
+          const pill = e.querySelector(':scope > .seg-pill')
+          const edge = getComputedStyle(track ?? (pill?.matches('.nav-mark') ? pill : e))
+          const fill = getComputedStyle(pill ?? track ?? e)
           return {
             name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
             selection: isSelection,
-            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, cs.borderTopColor, fill.borderRadius].join(' | ') : '',
+            look: isSelection ? [fill.backgroundColor, cs.color, cs.fontWeight, fill.boxShadow, edge.borderTopColor, fill.borderRadius].join(' | ') : '',
             floored: e.matches('.button, .seg, .tap-target, .swatch'),
           }
         }),
@@ -895,6 +901,8 @@ async function effectOf(page: Page, target: Locator, row?: Locator): Promise<Eff
     const count = seen.length
     await settle(page)
     await page.waitForTimeout(QUIET_MS)
+    // A save button says "Saved" for a moment and then has its own words back (STU-1004).
+    await expect(page.locator('[data-saved]')).toHaveCount(0)
     const next = await screenOf(page, row)
     const still = seen.length === count && JSON.stringify(next) === JSON.stringify(screen)
     screen = next
@@ -1618,14 +1626,14 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
     const create = dialogOf(page).getByTestId('account-form-submit')
     const boxBefore = await create.boundingBox()
-    // What is announced, each time it is.
+    // What is announced, each time it is. The library adds its empty region first and speaks in one of its logs 100 ms later.
     await page.evaluate(() => {
       const w = window as unknown as { announced: string[] }
       w.announced = []
       new MutationObserver((changes) => {
         for (const change of changes)
           for (const node of change.addedNodes)
-            if (node instanceof Element && node.closest('[data-live-announcer]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
+            if (node instanceof Element && node.parentElement?.closest('[data-live-announcer] [role="log"]')) w.announced.push(node.textContent || node.getAttribute('aria-labelledby') || '')
       }).observe(document.body, { subtree: true, childList: true })
     })
     await create.focus()

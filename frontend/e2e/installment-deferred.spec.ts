@@ -38,6 +38,7 @@ import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -677,6 +678,7 @@ test('preview_and_save_use_selected_close_and_card_anchor', async ({ page }) => 
 test('deferred_save_retry_reuses_idempotency_key', async ({ page }) => {
   // The first send loses its connection (the outcome is unknown); Retry sends it again.
   const { api, plans } = await openApp(page, ['drop', 'ok'])
+  await slowReplies(page)
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { total: '10000', months: 3 })
   await deferToggle(dialog).check()
@@ -702,6 +704,7 @@ test('deferred_save_retry_reuses_idempotency_key', async ({ page }) => {
 
 test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   const { api, plans, holdAccounts } = await openApp(page, ['stale', 'ok'])
+  await slowReplies(page)
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { description: 'Laptop', total: '10000', months: 3 })
   await deferToggle(dialog).check()
@@ -754,6 +757,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
 
 test('background_close_day_change_keeps_choice_and_sends_original_anchor', async ({ page }) => {
   const app = await openApp(page, ['stale'], { recordable: true })
+  await slowReplies(page)
   const { api, world, plans } = app
   const releasePosted = await postEarlierPlanHeld(page, app)
   const dialog = await openAdd(page)
@@ -887,7 +891,8 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
   const toast = savedToast(page)
-  await expect(toast).toHaveText(/Installment plan saved: "Laptop"/)
+  await expect(toast.getByTestId('save-toast-state')).toHaveText('Installment plan saved')
+  await expect(toast.getByTestId('save-toast-message')).toHaveText('Laptop')
   await expect(toast.getByTestId('save-toast-undo')).toHaveCount(0)
   await expect(toast.getByTestId('save-toast-view')).toHaveCount(0)
   expect(plans).toHaveLength(1)

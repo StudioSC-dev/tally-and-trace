@@ -7,6 +7,7 @@ import { lastChoices } from '../store/places'
 import { buttonClass } from './Button'
 import { Dialog } from './Dialog'
 import { EmptyState } from './EmptyState'
+import { leaveEntryForms, showEntryForm } from './entryFormMoves'
 import { Icon } from './Icon'
 import { Skeleton } from './Loading'
 import { focusOpenDialog } from './openDialogs'
@@ -44,12 +45,17 @@ interface EntryFormWaitProps {
 
 export function EntryFormWait({ step, onClose, onTryAgain, returnFocus }: EntryFormWaitProps) {
   const titleId = useId()
+  const goElsewhere = () => {
+    leaveEntryForms()
+    onClose()
+  }
   // Try again goes as it is pressed: the focus stays in the dialog.
   useEffect(focusOpenDialog, [step])
   return (
     <Dialog
       onClose={onClose}
       returnFocus={returnFocus}
+      moves={showEntryForm}
       aria-labelledby={titleId}
       aria-busy={step === 'loading' ? 'true' : undefined}
       width="max-w-xl"
@@ -71,7 +77,7 @@ export function EntryFormWait({ step, onClose, onTryAgain, returnFocus }: EntryF
         <div role="alert" className="space-y-3">
           <p className="text-base text-body">{NOBODY}</p>
           {/* Closed by hand too: on Accounts itself the link leaves for nowhere. */}
-          <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true }} onClick={onClose} className={buttonClass('primary')} data-variant="primary">
+          <Link to="/accounts" search={() => lastChoices('/accounts')} state={{ fromTab: true }} onClick={goElsewhere} className={buttonClass('primary')} data-variant="primary">
             Go to Accounts
           </Link>
         </div>

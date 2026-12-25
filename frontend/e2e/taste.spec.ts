@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -321,7 +321,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
         check('round', el, got, all('9999px'))
         // A circle, a thin bar, or a switch: nothing else is round.
         const bar = box.height <= 12 && box.width > box.height
-        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
+        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch-track')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
       else if (is('.seg, .seg-pill')) check('selection rule', el, got, all('12px'))
       else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
@@ -386,9 +386,9 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
         ? 'add'
         : isPanel(el)
         ? isNested(el) ? 'nested' : 'panel'
-        : el.matches('.seg-pill, .seg.is-selected:not(.seg-strip *)')
+        : el.matches('.seg-pill:not(.nav-mark), .seg.is-selected:not(.seg-strip *)')
           ? 'selected'
-          : el.matches('.switch.is-selected') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
+          : el.matches('.switch.is-selected > .switch-track') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
       const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
       const drawn = shadow === 'none' || shadow === '' ? '' : shadow
@@ -404,11 +404,11 @@ for (const p of [...PAGES, { name: 'household', url: '/household', title: 'House
     await openLook(page, p)
     for (const scheme of SCHEMES) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
-      const { add, panel, edge } = LOOK[scheme]
+      const { add, panel, edge, accent } = LOOK[scheme]
       const found = await shadowsOf(page)
       expect(found.filter((f) => f.what === 'panel').length, 'the panels on the page background').toBeGreaterThanOrEqual(PANELS[p.name])
       expect(found.filter((f) => f.what === 'add'), 'one Add, which glows').toHaveLength(1)
-      const wanted: Record<string, string> = { add: `${add} 0px 0px 18px -4px`, panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset` }
+      const wanted: Record<string, string> = { add: `${add} 0px 0px 18px -4px`, panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset`, switch: `${accent} 0px -2px 0px 0px inset` }
       // A theme change moves the edge's colour at 100ms.
       await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
     }
@@ -469,6 +469,8 @@ for (const scheme of SCHEMES) {
     await expect(toast).toBeVisible()
     await expect(toast).toHaveCSS('border-top-left-radius', '12px')
     expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
+    // It rises as it arrives.
+    await endMoves(page)
     // Nothing cuts the shadow off, and the toast is 24px from the corner, or 16px from each side.
     await expect(page.getByTestId('toast-stack')).toHaveCSS('overflow', 'visible')
     const [box, size] = [await boxOf(toast), page.viewportSize()]
@@ -508,8 +510,8 @@ if (testInfo.project.name === 'phone') {
 }
 
 test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
-  // Six edits, all refused once the last one is sent.
-  await page.setViewportSize({ width: 390, height: 800 })
+  // Six edits, all refused once the last one is sent. The window is tall enough for four toasts of three lines (STU-1004).
+  await page.setViewportSize({ width: 390, height: 1000 })
   await openLook(page, PAGES[3])
   let refuse: () => void = () => undefined
   const held = new Promise<void>((resolve) => (refuse = resolve))
@@ -624,7 +626,7 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   expect(await fillOf(item), 'a pressed item is filled at once').toBe('rgba(255, 255, 255, 0.08)')
-  expect(await fillOf(filled('Activity')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
+  expect(await fillOf(filled('Activity').locator('.nav-mark')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
   await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()

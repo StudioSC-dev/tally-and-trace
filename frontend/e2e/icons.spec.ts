@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -38,6 +38,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -75,6 +76,8 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
   // A pointer left on a control would show its hover colour; park it off every control.
   await page.mouse.move(0, 400)
+  // The entry form opens and closes with a move, and leaves a picture meanwhile.
+  await endMoves(page)
   await transitionsDone(page)
 }
 
@@ -93,6 +96,7 @@ async function openPage(page: Page, route: string, heading: string, data: Househ
   await mockApi(page, [...extraRoutes(data), ...extra])
   await page.goto(route)
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: 15_000 })
+  if (route === '/settings') await withoutAnimationsCard(page)
   await settle(page)
   return api
 }
@@ -649,7 +653,8 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
       expect(base, `the baseline has ${s.key} for ${project}`).toBeDefined()
       if (!base) return
       // Visible text loses only the icon characters (and the emoji before the account-type words).
-      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(base.text))
+      // STU-1004: a toast says its state on one line, and the name and amount on the next.
+      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(base.text.replace('Saved "Icon check"', 'Saved Icon check · ₱120.00')))
       // Every control keeps its name; one that had none (an icon-only close) may now have one.
       expect(names.length, 'the same controls').toBe(base.names.length)
       const changed = names.flatMap((name, i) => (normalise(base.names[i]) === '' || normalise(name) === normalise(base.names[i]) ? [] : [`${base.names[i]} -> ${name}`]))

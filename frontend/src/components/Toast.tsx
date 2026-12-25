@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import type { OutboxCompletion, OutboxEntry, Transaction } from '@tally-trace/shared'
+import type { OutboxEntry, Transaction } from '@tally-trace/shared'
 import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
 import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId, isNewEntry } from '../store/outboxForms'
 import type { OutboxEditTarget } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
+import { MOTION, mayMove, move, pulse } from '../utils/motion'
 import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
@@ -19,10 +20,11 @@ import { focusOpenDialog } from './openDialogs'
 // The in-app toast stack. Two sources share it:
 // - `useToast(message)` (STU-410): one message at a time, for an outcome with no dialog or form
 //   to hold it; it stays until dismissed, and a newer one replaces it.
-// - The save outbox (STU-605): one toast per background save, turning in place from pending
-//   (spinner) to "Saved" (gone after 4 s, with View and Undo) or to a failure that stays until
-//   acted on (Retry, Edit, Discard). A change made from an outdated copy (STU-973) offers Load the
-//   latest and Save mine anyway in place of Retry and Edit.
+// - The save outbox (STU-605): one toast per background save. Its first line says the state, its second what was saved.
+//   It turns in place from "Saving…" to "Saved" (gone after 6 s, with View and Undo) or to a failure that stays until
+//   acted on (Retry, Edit, Discard). A change made from an outdated copy (STU-973) offers Load the latest and Save mine
+//   anyway in place of Retry and Edit. A save that the open entry form still answers for has no toast yet (STU-1004).
+// A toast rises as it arrives, and moves no more: a save that succeeds pulses its check, unless its form did.
 // Newest at the bottom; at most four are shown, the rest behind "+N more". It lives in Layout,
 // so it outlasts a move between pages. Its mobile bottom offset is the tab bar clearance (6rem)
 // plus the device safe-area inset, since BottomNav pads itself by that inset.
@@ -31,8 +33,8 @@ import { focusOpenDialog } from './openDialogs'
 // index.css for the overlays. It is drawn on <body> and marked for React Aria, which would
 // otherwise switch it off with the rest of the page while a dialog is open.
 
-/** How long a "Saved" toast stays. */
-export const SAVED_TOAST_MS = 4000
+/** How long a "Saved" toast stays from when it is first on screen. */
+export const SAVED_TOAST_MS = 6000
 /** Toasts shown before the rest fold into "+N more". */
 export const MAX_VISIBLE_TOASTS = 4
 /** Space kept between the last content and the top of the stack, in px. */
@@ -51,6 +53,8 @@ interface Item {
   key: string
   seq: number
   variant: Variant
+  /** What became of the save, in words. */
+  state?: string
   message: string
   /** Why the last try at one of its actions did nothing. */
   note?: string | undefined
@@ -76,8 +80,36 @@ function failureMessage(entry: OutboxEntry): string {
   return `Couldn't ${verb(entry.kind)} "${entry.description}": ${error?.message ?? 'Something went wrong.'}`
 }
 
-function savedMessage(completion: OutboxCompletion): string {
-  return completion.kind === 'delete' ? `Deleted "${completion.description}"` : `Saved "${completion.description}"`
+/** What the save was of, and the amount where it has one. A description made up from the amount says it already. */
+function savedOf({ description, display }: Pick<OutboxEntry, 'description' | 'display'>): string {
+  const amount = display?.amount
+  return !amount || description.endsWith(amount) ? description : `${description} · ${amount}`
+}
+
+const stateOf = (entry: OutboxEntry): string => {
+  if (entry.status !== 'failed') return entry.kind === 'delete' ? 'Deleting…' : 'Saving…'
+  return entry.error?.retryable ? 'Not confirmed' : 'Not saved'
+}
+
+/** What goes with the state's words: a spinner, a check or a warning, in the same room. `onSaved` is told once a check shows. */
+function StateIcon({ variant, onSaved }: { variant: Variant; onSaved: (check: Element) => void }) {
+  const check = useRef<HTMLSpanElement>(null)
+  const told = useRef(onSaved)
+  const saved = variant === 'success'
+  useLayoutEffect(() => {
+    if (saved && check.current) told.current(check.current)
+  }, [saved])
+  return (
+    <span className={`flex h-5 w-5 shrink-0 items-center justify-center ${saved ? 'text-ok' : variant === 'error' ? 'text-danger' : ''}`}>
+      {variant === 'pending' && <Spinner size="sm" />}
+      {variant === 'error' && <Icon name="warning" />}
+      {saved && (
+        <span ref={check} className="inline-flex" data-saved-check="">
+          <Icon name="check" />
+        </span>
+      )}
+    </span>
+  )
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -88,6 +120,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const completions = useSelector((state: RootState) => state.outbox.completions)
   const lockedRows = useSelector((state: RootState) => state.outbox.lockedRows)
+  const held = useSelector((state: RootState) => state.outbox.held)
   const [info, setInfo] = useState<{ id: number; seq: number; message: string } | null>(null)
   const [expanded, setExpanded] = useState(false)
   // The stack element, once shown, so its height can be reported to the page (STU-629).
@@ -123,23 +156,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setHiddenSaved((prev) => (prev.has(clientId) ? prev : new Set([...prev, clientId])))
   }, [])
 
-  // Each new "Saved" toast goes after SAVED_TOAST_MS.
-  useEffect(() => {
-    for (const completion of completions) {
-      if (timers.current.has(completion.clientId)) continue
-      timers.current.set(
-        completion.clientId,
-        setTimeout(() => hideSaved(completion.clientId), SAVED_TOAST_MS),
-      )
-    }
-  }, [completions, hideSaved])
+  // A toast rises once, when it is first on screen, and its check pulses once. Folding and unfolding the stack does neither again.
+  const arrived = useRef(new Set<string>())
+  const arrive = useCallback((toast: HTMLDivElement | null) => {
+    const key = toast?.dataset.toastKey
+    if (!toast || key === undefined || arrived.current.has(key)) return
+    arrived.current.add(key)
+    if (mayMove()) move(toast, [{ translate: `0 ${MOTION.toast.rise}px`, opacity: 0 }, { translate: '0 0', opacity: 1 }], MOTION.toast)
+  }, [])
+  const pulsed = useRef(new Set<string>())
+  const pulseOnce = (clientId: string, check: Element) => {
+    if (pulsed.current.has(clientId)) return
+    pulsed.current.add(clientId)
+    const { completions: done, answered } = store.getState().outbox
+    // A delete is no success to cheer, and a save that its form pulsed for has had its one.
+    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && c.kind === 'delete')) return
+    pulse(check, MOTION.pulse.check)
+  }
   // Room the page keeps under its content while the stack is up (STU-629): the distance from the
   // bottom of the viewport to the top of the stack, as `--toast-room` on <html>. Layout's <main>
   // pads its bottom with it, so a list scrolled to its end clears the stack. Removed with the stack.
   const measure = useCallback(() => {
     if (!stackEl) return
     // A stack scrolls only when it is taller than its box, because a scroller cuts off its toasts' shadow.
-    stackEl.style.overflowY = stackEl.scrollHeight > stackEl.clientHeight + 1 ? 'auto' : ''
+    // Read from where the last one is laid out: one still rising is drawn lower, which would count as taller.
+    const last = stackEl.lastElementChild as HTMLElement
+    stackEl.style.overflowY = last.offsetTop + last.offsetHeight > stackEl.clientHeight + 1 ? 'auto' : ''
     const root = document.documentElement
     const top = stackEl.getBoundingClientRect().top
     root.style.setProperty('--toast-room', `${Math.max(0, Math.ceil(root.clientHeight - top)) + TOAST_ROOM_GAP_PX}px`)
@@ -279,6 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   }
   for (const entry of entries) {
+    if (entry.clientId === held) continue
     const handlers = OUTBOX_FORMS[entry.form]
     const failed = entry.status === 'failed'
     const stale = failed && entry.error?.stale === true
@@ -318,7 +361,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key: entry.clientId,
       seq: seqOf(entry.clientId),
       variant: failed ? 'error' : 'pending',
-      message: failed ? failureMessage(entry) : entry.label,
+      state: stateOf(entry),
+      message: failed ? failureMessage(entry) : savedOf(entry),
       note: stale ? latestNotes.get(entry.clientId) : undefined,
       actions,
       onDismiss: null,
@@ -326,7 +370,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   }
   for (const completion of completions) {
-    if (hiddenSaved.has(completion.clientId)) continue
+    if (hiddenSaved.has(completion.clientId) || completion.clientId === held) continue
     const handlers = OUTBOX_FORMS[completion.form]
     const actions: Action[] = []
     const serverId = completion.serverId ?? completion.targetId
@@ -355,7 +399,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key: completion.clientId,
       seq: seqOf(completion.clientId),
       variant: 'success',
-      message: handlers?.savedMessage?.(completion) ?? savedMessage(completion),
+      state: completion.kind === 'delete' ? 'Deleted' : handlers?.savedState ?? 'Saved',
+      message: savedOf(completion),
       actions,
       onDismiss: () => hideSaved(completion.clientId),
       clientId: completion.clientId,
@@ -364,6 +409,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   items.sort((a, b) => a.seq - b.seq)
   const hiddenCount = expanded ? 0 : Math.max(0, items.length - MAX_VISIBLE_TOASTS)
   const visible = items.slice(hiddenCount)
+  // Each "Saved" toast goes SAVED_TOAST_MS after it is first on screen, which one behind "+N more" isn't yet.
+  useEffect(() => {
+    for (const { variant, clientId } of visible) {
+      if (variant !== 'success' || clientId === undefined || timers.current.has(clientId)) continue
+      timers.current.set(clientId, setTimeout(() => hideSaved(clientId), SAVED_TOAST_MS))
+    }
+  })
 
   return (
     <ToastContext.Provider value={show}>
@@ -398,6 +450,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   // Keyed by id, so a newer message is a new alert and is announced again.
                   <div
                     key={item.key}
+                    ref={arrive}
+                    data-toast-key={item.key}
                     role="alert"
                     data-testid="toast"
                     className="flex items-start gap-3 rounded border border-line bg-surface p-4 shadow-overlay"
@@ -412,6 +466,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 ) : (
                   <div
                     key={item.key}
+                    ref={arrive}
+                    data-toast-key={item.key}
                     role={item.variant === 'error' ? 'alert' : 'status'}
                     data-testid="save-toast"
                     data-state={STATE_OF[item.variant]}
@@ -419,10 +475,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     className={`flex flex-col gap-2 rounded border bg-surface p-3 shadow-overlay ${VARIANT_CLASSES[item.variant]}`}
                   >
                     <div className="flex items-start gap-2">
-                      {item.variant === 'pending' && <Spinner size="sm" className="mt-0.5 shrink-0" />}
-                      <p className={`flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`} data-testid="save-toast-message">
-                        {item.message}
-                      </p>
+                      <StateIcon variant={item.variant} onSaved={(check) => pulseOnce(item.key, check)} />
+                      <div className={`min-w-0 flex-1 text-sm ${item.variant === 'error' ? 'text-danger' : 'text-body'}`}>
+                        <p className="font-semibold" data-testid="save-toast-state">
+                          {item.state}
+                        </p>
+                        <p className="break-words" data-testid="save-toast-message">
+                          {item.message}
+                        </p>
+                      </div>
                       {item.onDismiss && (
                         <button
                           type="button"

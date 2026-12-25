@@ -11,8 +11,8 @@ export interface OutboxFormHandlers {
   editTarget?: (draft: unknown) => OutboxEditTarget | null
   /** The delete that undoes a create, or null when the create named no row. */
   undo?: (completion: OutboxCompletion) => NewOutboxEntry | null
-  /** The success toast's text, when it is not `Saved "<description>"`. */
-  savedMessage?: (completion: OutboxCompletion) => string
+  /** The success toast's first line, when it is not "Saved". */
+  savedState?: string
 }
 
 /** A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on. */
@@ -164,6 +164,6 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
   [CARD_PAY_FORM]: { path: '/transactions' },
   [INSTALLMENT_PLAN_FORM]: {
     path: '/transactions',
-    savedMessage: (completion) => `Installment plan saved: "${completion.description}"`,
+    savedState: 'Installment plan saved',
   },
 }

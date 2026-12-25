@@ -48,12 +48,12 @@ export interface RuleCase {
 }
 
 /** Something that moved: what, and for how long. */
-interface Motion {
+export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** Whether it is on a strip's fill or a switch's knob, which may move. */
-  piece: 'fill' | 'knob' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob, the account box, a button that says "Saved", a toast's check, a toast, the entry form or an icon that changes. */
+  piece: 'fill' | 'knob' | 'box' | 'button' | 'check' | 'toast' | 'form' | 'icon' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -63,7 +63,18 @@ export async function recordMotion(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const seen: Motion[] = []
     ;(window as unknown as { motion: Motion[] }).motion = seen
-    const piece = (element: Element): Motion['piece'] => (element.matches('.selection-fill, .seg-pill') ? 'fill' : element.matches('.switch *') ? 'knob' : null)
+    const parts: Record<NonNullable<Motion['piece']>, string> = {
+      fill: '.seg-pill',
+      knob: '.switch-track > *',
+      box: '[data-page-box]',
+      // Before the form, which has two such buttons in it.
+      button: '.button[data-saved]',
+      check: '[data-saved-check]',
+      toast: '[data-testid="save-toast"], [data-testid="toast"]',
+      form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
+      icon: '[data-icon-swap] > *',
+    }
+    const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
     const still = (element: Element): boolean => element.closest('[data-still]') !== null
     const lasts = (animation: Animation | undefined): number => {
       const timing = animation?.effect?.getTiming()
@@ -102,23 +113,31 @@ export async function recordMotion(page: Page): Promise<void> {
   })
 }
 
-/** `docs/design-system.md` "Motion": --dur-fast, --dur-base and the two page moves. */
+/** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
+const FILL = 320
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { box: [260], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */
 function approved({ what, ms, piece }: Motion): boolean {
   if (COLOUR.test(what) || what === 'animation:fadeIn') return ms <= DUR_BASE
-  if (piece) return ms <= DUR_BASE
-  if (what === 'animation:spin') return true
-  return what === 'move' && (ms === 200 || ms === 260)
+  if (piece === 'fill' && what === 'transition:translate') return ms === FILL
+  if (what === 'move') return piece !== null && MOVES[piece]?.includes(ms) === true
+  if (piece === 'fill' || piece === 'knob') return ms <= DUR_BASE
+  return what === 'animation:spin'
+}
+
+/** What has moved since the last call, of a page that `recordMotion` watches. */
+export async function moved(page: Page): Promise<Motion[]> {
+  // A moment of real time for what starts with the next paint: the page's own frames may be on a stopped clock.
+  await page.waitForTimeout(60)
+  return page.evaluate(() => (window as unknown as { motion: Motion[] }).motion.splice(0))
 }
 
 /** What has moved since the last call that is not on the list. */
 async function unapproved(page: Page, name: string): Promise<string[]> {
-  // A moment of real time for what starts with the next paint: the page's own frames may be on a stopped clock.
-  await page.waitForTimeout(60)
-  const seen = await page.evaluate(() => (window as unknown as { motion: Motion[] }).motion.splice(0))
+  const seen = await moved(page)
   return [...new Set(seen.filter((m) => m.still || !approved(m)).map((m) => `${name}: ${m.what} runs ${Math.round(m.ms)}ms${m.still ? ' on what stays still' : ''}`))]
 }
 

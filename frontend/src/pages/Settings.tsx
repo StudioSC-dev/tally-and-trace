@@ -19,6 +19,7 @@ import {
 } from '../store/api'
 import type { Category, Tag } from '../store/api'
 import { downloadAuthed } from '../utils/download'
+import { AnimationsSetting } from '../components/AnimationsSetting'
 import { HouseholdShares } from '../components/HouseholdShares'
 import { SkeletonRows } from '../components/Loading'
 import { Segment, Swatch } from '../components/SegmentedControl'
@@ -344,6 +345,8 @@ export function SettingsPage() {
         </div>
         {mainError && <p role="alert" className="px-4 sm:px-6 pb-3 text-sm text-danger">{mainError}</p>}
       </section>
+
+      <AnimationsSetting />
 
       {/* Export */}
       <section className="card">

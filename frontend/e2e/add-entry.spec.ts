@@ -7,14 +7,18 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
-import { openPage } from './support/dialogs'
+import { dialogRoutes, openPage } from './support/dialogs'
+import { expandDue } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
+import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute } from './support/mockApi'
+import { addRoutes, apiRoute, loginRoute } from './support/mockApi'
+import { moved, recordMotion } from './support/pageRules'
+import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, stored, words } from './support/saves'
+import type { SaveServer, Try } from './support/saves'
 
 test.use({ timezoneId: 'Asia/Manila' })
 
@@ -226,6 +230,7 @@ for (const kind of KINDS) {
     const [first, second] = sent.map(({ method, address, body }) => ({ method, address, body }))
     if (RECORD) {
       await refuse(page, kind.url)
+      await slowReplies(page)
       await kind.fill(await openForm(page))
       await saveButton(form).click()
       await expect(page.locator('[data-testid="save-toast"][data-state="failed"]')).toBeVisible()
@@ -345,6 +350,7 @@ for (const kind of KINDS) {
   test(`failed save keeps input: ${kind.name}`, async ({ page }) => {
     await mockEveryPage(page)
     await refuse(page, kind.url)
+    await slowReplies(page)
     await page.goto('/transactions')
     await kind.fill(await openForm(page))
     await saveButton(formOf(page)).click()
@@ -468,6 +474,7 @@ test.describe('one form answers Edit', () => {
     await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
       route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
     )
+    await slowReplies(page)
     await page.goto(`/transactions?edit=${row.id}`)
     const edited = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
     await edited.locator('#transaction-amount').fill('77', { timeout: 15_000 })
@@ -568,6 +575,7 @@ test.describe('one form answers Edit', () => {
     await page.route(`**/api/v1/transactions/${row.id}`, (route) =>
       route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: REFUSAL } }) : route.fallback(),
     )
+    await slowReplies(page)
     await page.goto(`/transactions?edit=${row.id}`)
     await editForm(page).locator('#transaction-amount').fill('77', { timeout: 15_000 })
     await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
@@ -777,6 +785,7 @@ const untilOutline = (page: Page): Promise<number> =>
 
 /** The dialog and its title, so that nothing seems to move when the form takes the outline's place. */
 const titlePlace = async (page: Page) => {
+  await endMoves(page)
   const box = await anyForm(page).getByRole('heading', { level: 2, name: 'Add transaction' }).boundingBox()
   if (!box) throw new Error('the dialog has no title')
   return box
@@ -1389,6 +1398,54 @@ test.describe('saves once', () => {
     })
   }
 
+  for (const [first, second] of [['Add transaction', 'Save and add another'], ['Save and add another', 'Add transaction']] as const) {
+    test(`one press on each save button, ${first} first`, async ({ page }) => {
+      const server = await openForSaves(page)
+      await KINDS[0].fill(await openForm(page))
+      await ready(page)
+      const reply = server.hold()
+      // In the same instant: nothing is drawn between the two.
+      await anyForm(page).evaluate((form, names) => {
+        for (const name of names) [...form.querySelectorAll('button')].find((b) => b.textContent === name)?.click()
+      }, [first, second])
+      await reply()
+      await expect.poll(() => server.made.length).toBe(1)
+      await page.clock.runFor(2_000)
+      await page.clock.resume()
+      await page.waitForLoadState('networkidle')
+      expect(server.tries).toHaveLength(1)
+    })
+  }
+
+  test('presses while it says Saving and Saved', async ({ page }) => {
+    const server = await openForSaves(page)
+    await KINDS[0].fill(await openForm(page))
+    await ready(page)
+    const reply = server.hold()
+    const pressAll = async (): Promise<void> => {
+      await anyForm(page).getByPlaceholder(DESCRIPTION).press('Enter')
+      // It says it is unavailable, which a reader can press all the same.
+      await mainButton(page).dblclick({ force: true })
+      await anotherButton(page).click({ force: true })
+      await mainButton(page).press('Enter')
+    }
+    await mainButton(page).click()
+    await pressAll()
+    await page.clock.runFor(399)
+    await pressAll()
+    await reply()
+    await expect(mainButton(page)).toHaveText(/Saved$/)
+    await pressAll()
+    await page.clock.runFor(479)
+    await pressAll()
+    await page.clock.runFor(1)
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(toastState(page)).toHaveText(['Saved'])
+    await page.clock.resume()
+    await page.waitForLoadState('networkidle')
+    expect(server.tries).toHaveLength(1)
+  })
+
   test('a retry after a lost reply', async ({ page }) => {
     await openPage(page, '/transactions', 'Activity')
     const sent = watchWrites(page)
@@ -1396,6 +1453,7 @@ test.describe('saves once', () => {
     await page.route('**/api/v1/transactions/', (route) =>
       route.request().method() === 'POST' && lost ? route.abort('connectionreset') : route.fallback(),
     )
+    await slowReplies(page)
     await KINDS[0].fill(await openForm(page))
     await saveButton(formOf(page)).click()
     await expect(failedToast(page)).toBeVisible({ timeout: 30_000 })
@@ -1451,3 +1509,835 @@ test('recent picks after closing', async ({ page }) => {
   await page.keyboard.press('Escape')
   expect(await recentIn(await openAccountList(await openForm(page), 'account_id'))).toEqual(['13'])
 })
+
+// ─── Between Save and the reply (STU-1004) ──────────────────────────────────────────────────────
+
+const CHANGED_NAME = 'Water bill'
+const changed: FullTransaction = (() => {
+  const found = household.transactions.find((t): t is FullTransaction => t.view === 'full' && t.transaction_type === 'debit' && t.id !== savedRow.id)
+  if (!found) throw new Error('no debit to change in the household fixture')
+  return { ...found, updated_at: '2026-03-01T00:00:00', description: CHANGED_NAME, permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true } }
+})()
+
+/** What the server makes of each kind: a row that is in Activity's list, so View has something to show. */
+function savedAs({ method, path }: Try): { status: number; json: unknown } {
+  if (method === 'DELETE') return { status: 200, json: { message: 'Transaction deleted successfully' } }
+  if (method === 'PUT') return { status: 200, json: { ...changed, description: 'Changed' } }
+  return { status: 201, json: path === '/budget-entries/' ? { ...household.entries[0], id: 7900 } : savedRow }
+}
+
+/** Opens a page whose clock can be stopped, with everything that is said and everything that moves on record. */
+async function openForSaves(page: Page, url = '/forecast', refusal?: unknown, row = changed): Promise<SaveServer> {
+  await recordMotion(page)
+  await recordWords(page)
+  await mockEveryPage(page, { ...household, transactions: household.transactions.map((t) => (t.id === row.id ? row : t)) })
+  await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row), apiRoute('POST', '/auth/logout', {})])
+  const server = await saveServer(page, savedAs, refusal)
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await page.goto(url)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  return server
+}
+
+/** The page is still but for what the test does next, and nothing before it is on record. */
+async function ready(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle')
+  await stopClock(page)
+  await endMoves(page)
+  await moved(page)
+  await words(page)
+}
+
+/** The button that saves and closes, by its place: its words change. */
+const mainButton = (page: Page): Locator => anyForm(page).locator('form > :last-child > [data-variant="primary"]')
+const anotherButton = (page: Page): Locator => anyForm(page).getByTestId('save-and-add-another')
+const formError = (page: Page): Locator => anyForm(page).getByTestId('transaction-form-error')
+const toastState = (page: Page): Locator => saveToast(page).getByTestId('save-toast-state')
+const toastMessage = (page: Page): Locator => saveToast(page).getByTestId('save-toast-message')
+/** What a toast offers, in order. */
+const offers = (page: Page): Promise<string[]> => saveToast(page).locator('button.button').allInnerTexts()
+/** The pulses since the last call, and how often a toast arrived. */
+async function answered(page: Page): Promise<string[]> {
+  return (await moved(page)).filter((m) => m.what === 'move' && ['button', 'check', 'toast'].includes(m.piece ?? '')).map((m) => `${m.piece} ${m.ms}ms`)
+}
+/** Waits for the page to have a reply, whose words are then all there are since the last call. */
+async function says(page: Page, expected: string[]): Promise<void> {
+  const said: string[] = []
+  await expect.poll(async () => said.push(...(await words(page))) && said).toEqual(expected)
+}
+
+test('saved and closed', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  const sizeOf = async (): Promise<(number | undefined)[]> => {
+    const box = await mainButton(page).boundingBox()
+    return [box?.width, box?.height]
+  }
+  const size = await sizeOf()
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  expect(await sizeOf(), 'the button keeps its size').toEqual(size)
+  await page.clock.runFor(399)
+  expect(await answered(page), 'nothing before the reply').toEqual([])
+  expect(await words(page)).toEqual([])
+  await expect(saveToast(page)).toHaveCount(0)
+  await reply()
+  await says(page, ['reply', 'save: Saved'])
+  expect(await answered(page)).toEqual(['button 480ms'])
+  await endMoves(page)
+  expect(await sizeOf()).toEqual(size)
+  await expect(mainButton(page)).toHaveAccessibleName('Saved')
+  await expect(mainButton(page)).toBeFocused()
+  await page.clock.runFor(479)
+  await expect(anyForm(page), 'long enough to be seen').toHaveCount(1)
+  await expect(saveToast(page), 'the button says it').toHaveCount(0)
+  await page.clock.runFor(1)
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(addButton(page)).toBeFocused()
+  await expect(toastState(page)).toHaveText('Saved')
+  await expect(toastMessage(page)).toHaveText('Lunch with Lia · ₱420.50')
+  expect(await offers(page)).toEqual(['View', 'Undo'])
+  expect(await answered(page), 'the check does not pulse as well').toEqual(['toast 320ms'])
+  expect(server.made).toHaveLength(1)
+
+  await page.clock.resume()
+  await saveToast(page).getByTestId('save-toast-view').click()
+  await expect(page.locator(`[data-transaction-id="${savedRow.id}"][data-highlighted]`).first()).toBeVisible()
+  await openForm(page)
+  await KINDS[0].fill(formOf(page))
+  await mainButton(page).click()
+  await expect(anyForm(page)).toHaveCount(0)
+  await saveToast(page).last().getByTestId('save-toast-undo').click()
+  await expect(toastState(page).last()).toHaveText('Deleted')
+  expect(server.made.map((m) => `${m.method} ${m.path}`)).toEqual(['POST /transactions/', 'POST /transactions/', `DELETE /transactions/${savedRow.id}`])
+})
+
+/** Holds the reply until the form has closed by itself, at 400 ms and not before. */
+async function closesAt400(page: Page): Promise<void> {
+  await page.clock.runFor(399)
+  await expect(anyForm(page), 'open at 399 ms').toHaveCount(1)
+  await expect(saveToast(page)).toHaveCount(0)
+  await page.clock.runFor(1)
+  await expect(anyForm(page), 'closed at 400 ms').toHaveCount(0)
+}
+
+test('slow save', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  await closesAt400(page)
+  await says(page, ['toast: Saving…'])
+  await expect(toastMessage(page)).toHaveText('Lunch with Lia · ₱420.50')
+  expect(await offers(page)).toEqual([])
+  await page.clock.runFor(60_000)
+  expect(await words(page), 'for as long as there is no reply').toEqual([])
+  expect(await answered(page)).toEqual(['toast 320ms'])
+  await endMoves(page)
+  const bottom = async (): Promise<number> => saveToast(page).evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+  const [id, at] = [await saveToast(page).getAttribute('data-client-id'), await bottom()]
+  await reply()
+  await says(page, ['reply', 'toast: Saved'])
+  expect([await saveToast(page).getAttribute('data-client-id'), await bottom()], 'the same toast, in its place').toEqual([id, at])
+  expect(await answered(page)).toEqual(['check 480ms'])
+  expect(await offers(page)).toEqual(['View', 'Undo'])
+  await page.clock.runFor(5999)
+  await expect(saveToast(page)).toHaveCount(1)
+  await page.clock.runFor(1)
+  await expect(saveToast(page)).toHaveCount(0)
+  expect(await answered(page)).toEqual([])
+})
+
+test('slow save, counted from the answer when a date in the future is asked about', async ({ page }) => {
+  const server = await openForSaves(page)
+  const form = await openForm(page)
+  await KINDS[0].fill(form)
+  await form.getByTestId('transaction-date').fill('2026-03-20')
+  await form.getByRole('checkbox', { name: 'Mark as posted' }).check()
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await expect(page.getByTestId('confirm-dialog-title')).toHaveText('Save with a future date?')
+  await page.clock.runFor(5_000)
+  expect(await words(page), 'nothing is being saved yet').toEqual([])
+  expect(server.tries).toHaveLength(0)
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await says(page, ['save: Saving…'])
+  await closesAt400(page)
+  await reply()
+  await says(page, ['toast: Saving…', 'reply', 'toast: Saved'])
+})
+
+test('failed save', async ({ page }) => {
+  const refusal = [{ loc: ['body', 'repeat', 'cadence'], msg: 'Made-up refusal of the cadence', type: 'value_error' }]
+  const server = await openForSaves(page, '/forecast', refusal)
+  const kind = KINDS[3]
+  await kind.fill(await openForm(page))
+  await ready(page)
+  server.reply = 'refused'
+  const reply = server.hold()
+  await mainButton(page).click()
+  await reply()
+  await says(page, ['save: Saving…', 'reply', 'save: Add transaction'])
+  await kind.typed(formOf(page))
+  await expect(anyForm(page).getByTestId('repeat-error-cadence')).toHaveText('Made-up refusal of the cadence')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-describedby') ?? ''), 'the focus is on that field').toContain('repeat-cadence-error')
+  await expect(saveToast(page)).toHaveCount(0)
+  expect(await stored(page), 'it has left the outbox').toBe(0)
+  await page.clock.runFor(1_000)
+  await expect(anyForm(page), 'and nothing closes the form later').toHaveCount(1)
+  await expect(saveToast(page)).toHaveCount(0)
+  expect(await answered(page)).toEqual([])
+
+  // The next is a new entry. Refused late, it is the toast's, whose Edit brings all of it back.
+  const later = server.hold()
+  await mainButton(page).click()
+  await closesAt400(page)
+  await later()
+  await expect(toastState(page)).toHaveText('Not saved')
+  await expect(toastMessage(page)).toContainText('Gym membership')
+  expect(await offers(page)).toEqual(['Edit', 'Discard'])
+  expect(await answered(page)).toEqual(['toast 320ms'])
+  await editToast(page).click()
+  await kind.typed(formOf(page))
+  await expect(anyForm(page).getByTestId('repeat-error-cadence')).toHaveText('Made-up refusal of the cadence')
+  await expect(saveToast(page)).toHaveCount(0)
+  server.reply = 'saved'
+  await mainButton(page).click()
+  await expect(mainButton(page)).toHaveText(/Saved$/)
+  expect(server.tries).toHaveLength(3)
+  expect(new Set(server.tries.map((t) => t.key)).size, 'each with its own key').toBe(3)
+  expect(server.made).toHaveLength(1)
+})
+
+/** Opens the form on a row, and changes its amount unless it is only opened. */
+async function openChanged(page: Page, change = true): Promise<void> {
+  await page.goto(`/transactions?edit=${changed.id}`)
+  await expect(anyForm(page).getByPlaceholder(DESCRIPTION)).toHaveValue(CHANGED_NAME, { timeout: 15_000 })
+  if (change) await anyForm(page).locator('#transaction-amount').fill('77')
+}
+
+const NO_ANSWER = /^Couldn't confirm that ".+" was saved\. Save tries again, and can't save it twice\. To change it, save it first\.$/
+
+for (const [what, first] of [['offline', 'offline'], ['a dropped line', 'dropped'], ['a server error', 'error'], ['a lost reply', 'lost']] as const) {
+  for (const entry of ['a new entry', 'an edit'] as const) {
+    test(`no answer: ${what}, ${entry}`, async ({ page }) => {
+      const server = await openForSaves(page)
+      if (entry === 'an edit') await openChanged(page)
+      else await KINDS[0].fill(await openForm(page))
+      await ready(page)
+      server.reply = first
+      const reply = server.hold()
+      const description = anyForm(page).getByPlaceholder(DESCRIPTION)
+      const amount = anyForm(page).locator('#transaction-amount')
+      const was = [await description.inputValue(), await amount.inputValue()]
+      await description.focus()
+      await page.keyboard.press('Enter')
+      await reply()
+      const own = entry === 'an edit' ? 'Save changes' : 'Add transaction'
+      await says(page, ['save: Saving…', 'reply', `save: ${own}`])
+      await expect(formError(page)).toHaveText(NO_ANSWER)
+      await expect(description, 'the focus stays').toBeFocused()
+      // It may have been saved, so nothing in it changes, and nothing is switched off.
+      await page.keyboard.type('x')
+      await expect(description).toBeEnabled()
+      await amount.focus()
+      await page.keyboard.type('9')
+      await anyForm(page).getByRole('button', { name: 'Income', exact: true }).click({ force: true })
+      expect([await description.inputValue(), await amount.inputValue()]).toEqual(was)
+      await expect(anyForm(page).getByRole('button', { name: 'Expense', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await page.clock.runFor(60_000)
+      await expect(anyForm(page), 'nothing closes it, and nothing is sent by itself').toHaveCount(1)
+      await expect(saveToast(page)).toHaveCount(0)
+      expect(server.tries).toHaveLength(1)
+      expect(await stored(page), 'it is kept on this device').toBe(1)
+
+      server.reply = 'saved'
+      await mainButton(page).click()
+      await says(page, ['save: Saving…', 'save: Saved'])
+      expect(await answered(page)).toEqual(['button 480ms'])
+      await page.clock.runFor(480)
+      await expect(anyForm(page)).toHaveCount(0)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(server.tries[1], 'the same request with the same key').toEqual(server.tries[0])
+      expect(server.tries[0].key).toMatch(UUID)
+      expect(server.made, 'one entry').toHaveLength(1)
+    })
+  }
+}
+
+test('no answer: closed instead, the toast offers to try again', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'lost'
+  await mainButton(page).click()
+  await expect(formError(page)).toHaveText(NO_ANSWER)
+  await closeForm(page)
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(toastState(page)).toHaveText('Not confirmed')
+  expect(await offers(page)).toEqual(['Retry', 'Discard'])
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(server.tries).toHaveLength(2)
+  expect(server.made, 'one entry').toHaveLength(1)
+  expect(await answered(page)).toEqual(['toast 320ms', 'check 480ms'])
+})
+
+test('no answer: a refusal of the next try gives the form back', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'dropped'
+  await mainButton(page).click()
+  await expect(formError(page)).toHaveText(NO_ANSWER)
+  server.reply = 'refused'
+  await mainButton(page).click()
+  await expect(formError(page)).toHaveText(REFUSED)
+  await expect(saveToast(page)).toHaveCount(0)
+  expect(await stored(page)).toBe(0)
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Dinner with Lia')
+  server.reply = 'saved'
+  await mainButton(page).click()
+  await expect(mainButton(page)).toHaveText(/Saved$/)
+  const keys = server.tries.map((t) => t.key)
+  expect(keys[1]).toBe(keys[0])
+  expect(keys[2], 'a new entry').not.toBe(keys[0])
+  expect(server.made.map((m) => (m.body as { description: string }).description)).toEqual(['Dinner with Lia'])
+})
+
+test('no answer: closed after 400 ms, the toast offers to try again', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'dropped'
+  const reply = server.hold()
+  await mainButton(page).click()
+  await closesAt400(page)
+  await reply()
+  await expect(toastState(page)).toHaveText('Not confirmed')
+  await expect(toastMessage(page)).toHaveText(/^Couldn't save "Lunch with Lia": /)
+  expect(await offers(page)).toEqual(['Retry', 'Discard'])
+  expect(await answered(page), 'no pulse for a failure').toEqual(['toast 320ms'])
+})
+
+// ─── Closing while it saves ─────────────────────────────────────────────────────────────────────
+
+const CLOSINGS = [
+  ['Close', closeForm],
+  ['Cancel', (page: Page) => anyForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()],
+] as const
+
+for (const [how, close] of CLOSINGS) {
+  test(`closing while it saves: ${how}`, async ({ page }) => {
+    const server = await openForSaves(page)
+    await KINDS[0].fill(await openForm(page))
+    await ready(page)
+    const reply = server.hold()
+    await mainButton(page).click()
+    await says(page, ['save: Saving…'])
+    await close(page)
+    await expect(anyForm(page), 'at once').toHaveCount(0)
+    await expect(addButton(page)).toBeFocused()
+    await says(page, ['toast: Saving…'])
+    await reply()
+    await says(page, ['reply', 'toast: Saved'])
+    expect(await answered(page)).toEqual(['toast 320ms', 'check 480ms'])
+    // The same once it says "Saved", when the pulse has been seen already.
+    await openForm(page)
+    await KINDS[0].fill(formOf(page))
+    await ready(page)
+    await mainButton(page).click()
+    await says(page, ['save: Saving…', 'save: Saved'])
+    await close(page)
+    await expect(anyForm(page), 'during the pulse').toHaveCount(0)
+    await expect(toastState(page).last()).toHaveText('Saved')
+    expect(await answered(page)).toEqual(['button 480ms', 'toast 320ms'])
+    await page.clock.runFor(1_000)
+    expect(server.made).toHaveLength(2)
+  })
+}
+
+test('closing while it saves: Escape', async ({ page }) => {
+  // As ever, it closes only a form in which nothing was changed. The others close by themselves, and nothing is lost.
+  const server = await openForSaves(page)
+  await openChanged(page, false)
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  await page.keyboard.press('Escape')
+  await expect(anyForm(page), 'at once').toHaveCount(0)
+  await says(page, ['toast: Saving…'])
+  await reply()
+  await says(page, ['reply', 'toast: Saved'])
+  await page.clock.resume()
+  await openForm(page)
+  await KINDS[0].fill(formOf(page))
+  await ready(page)
+  await mainButton(page).click()
+  await page.keyboard.press('Escape')
+  await says(page, ['save: Saving…', 'save: Saved'])
+  await page.keyboard.press('Escape')
+  await expect(anyForm(page)).toHaveCount(1)
+  await page.clock.runFor(480)
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(toastState(page).last()).toHaveText('Saved')
+  expect(server.made).toHaveLength(2)
+})
+
+for (const how of ['Back', 'a link'] as const) {
+  test(`closing while it saves: ${how}`, async ({ page }) => {
+    const server = await openForSaves(page, '/')
+    await navTab(page, 'Forecast').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast')
+    await KINDS[0].fill(await openForm(page))
+    await ready(page)
+    const reply = server.hold()
+    await mainButton(page).click()
+    await says(page, ['save: Saving…'])
+    if (how === 'Back') await page.goBack()
+    // The page behind a dialog takes no press, but an address can still change under it.
+    else await navTab(page, 'Accounts').evaluate((link: HTMLElement) => link.click())
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(how === 'Back' ? 'Home' : 'Accounts')
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(toastState(page)).toHaveText('Saving…')
+    await reply()
+    await expect(toastState(page)).toHaveText('Saved')
+    await page.clock.runFor(5_000)
+    expect(server.tries).toHaveLength(1)
+    expect(server.made).toHaveLength(1)
+  })
+}
+
+test('closing while it saves: an edit whose page goes', async ({ page }) => {
+  // The form of a row belongs to its page, and goes with it.
+  const server = await openForSaves(page)
+  await openChanged(page)
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  await navTab(page, 'Accounts').evaluate((link: HTMLElement) => link.click())
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(toastState(page)).toHaveText('Saving…')
+  await reply()
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(server.tries).toHaveLength(1)
+})
+
+test('closing while it saves: a reload, and Retry makes it once', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  // The server has it, and the page is gone before it hears so.
+  const reply = server.hold()
+  await mainButton(page).click()
+  await expect.poll(() => server.tries.length).toBe(1)
+  await page.reload()
+  await reply()
+  await expect.poll(() => server.made.length).toBe(1)
+  await expect(toastState(page)).toHaveText('Not confirmed', { timeout: 15_000 })
+  expect(await offers(page)).toEqual(['Retry', 'Discard'])
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(server.tries[1]).toEqual(server.tries[0])
+  expect(server.made, 'one entry').toHaveLength(1)
+})
+
+for (const at of ['with the form open', 'once the form has closed'] as const) {
+  test(`closing while it saves: the session ends, ${at}`, async ({ page }) => {
+    const server = await openForSaves(page)
+    await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 401, json: { detail: 'Signed out' } }))
+    // The pages loaded from here on don't start signed in again.
+    await page.addInitScript(() => {
+      for (const key of ['access_token', 'user']) window.localStorage.removeItem(key)
+    })
+    await KINDS[0].fill(await openForm(page))
+    await ready(page)
+    server.reply = 'signed out'
+    const reply = server.hold()
+    await mainButton(page).click()
+    if (at === 'once the form has closed') await closesAt400(page)
+    await reply()
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 })
+    await page.clock.resume()
+    expect(await stored(page), 'it stays on this device').toBe(1)
+    await expect(saveToast(page)).toHaveCount(0)
+    await addRoutes(page, [loginRoute({ access_token: 'another-token', token_type: 'bearer', expires_in: 3600 })])
+    await page.locator('input[type="email"]').fill('mara@example.com')
+    await page.locator('input[type="password"]').fill('made-up-password')
+    await page.locator('button[type="submit"]').click()
+    await expect(toastState(page)).toHaveText('Not confirmed', { timeout: 15_000 })
+    expect(await offers(page)).toEqual(['Retry', 'Discard'])
+    server.reply = 'saved'
+    await saveToast(page).getByTestId('save-toast-retry').click()
+    await expect(toastState(page)).toHaveText('Saved')
+    expect(server.tries.every((t) => t.key === server.tries[0].key)).toBe(true)
+    expect(server.made).toHaveLength(1)
+  })
+}
+
+// ─── Save and add another ───────────────────────────────────────────────────────────────────────
+
+const typedIn = (page: Page): Promise<string[]> =>
+  Promise.all([formOf(page).getByPlaceholder(DESCRIPTION).inputValue(), formOf(page).locator('#transaction-amount').inputValue()])
+
+test('save and add another: quick, and the next one during the pulse', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  const reply = server.hold()
+  await anotherButton(page).click()
+  await says(page, ['another: Saving…'])
+  expect(await typedIn(page), 'nothing is cleared before the reply').toEqual(['Lunch with Lia', '420.5'])
+  // Typed for the next one while the first is on its way.
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await reply()
+  await says(page, ['reply', 'another: Saved', 'toast: Saved'])
+  await expect(toastMessage(page)).toHaveText('Lunch with Lia · ₱420.50')
+  expect(await offers(page)).toEqual(['View', 'Undo'])
+  expect((await answered(page)).sort(), 'one pulse, on the button').toEqual(['button 480ms', 'toast 320ms'])
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'what was changed since stays').toHaveValue('Coffee')
+  await expect(formOf(page).locator('#transaction-amount')).toHaveValue('')
+  await expect(account(formOf(page)), 'as today').toContainText('GCash')
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toBeFocused()
+  await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('Saved "Lunch with Lia ₱420.50"')
+  await formOf(page).locator('#transaction-amount').fill('90')
+  await anotherButton(page).click()
+  await expect.poll(() => server.made.length).toBe(2)
+  await expect(anotherButton(page)).toHaveText(/Saved$/)
+  expect(server.made.map((m) => (m.body as { description: string; amount: number }).description)).toEqual(['Lunch with Lia', 'Coffee'])
+  expect(server.made[1].key).not.toBe(server.made[0].key)
+  await words(page)
+  await page.clock.runFor(1_599)
+  expect(await words(page)).toEqual([])
+  await page.clock.runFor(1)
+  await says(page, ['another: Save and add another'])
+  await expect(anyForm(page), 'it stays open').toHaveCount(1)
+})
+
+test('save and add another: slow, and then refused', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'refused'
+  const reply = server.hold()
+  await anotherButton(page).click()
+  await formOf(page).locator('#transaction-amount').fill('95')
+  await page.clock.runFor(399)
+  expect(await typedIn(page)).toEqual(['Lunch with Lia', '95'])
+  await expect(saveToast(page)).toHaveCount(0)
+  await page.clock.runFor(1)
+  await says(page, ['another: Saving…', 'another: Save and add another', 'toast: Saving…'])
+  expect(await typedIn(page), 'cleared, but for what was changed since').toEqual(['', '95'])
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toBeFocused()
+  await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('Saving "Lunch with Lia ₱420.50"…')
+  // The next goes behind it, with a key of its own.
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await mainButton(page).click()
+  await reply()
+  await expect(toastState(page).first()).toHaveText('Not saved')
+  server.reply = 'saved'
+  await expect.poll(() => server.tries.length).toBe(2)
+  expect(server.tries[1].key).not.toBe(server.tries[0].key)
+  expect((server.tries[1].body as { description: string }).description).toBe('Coffee')
+  await closeForm(page)
+  expect(await saveToast(page).first().locator('button.button').allInnerTexts()).toEqual(['Edit', 'Discard'])
+  await editToast(page).first().click()
+  await KINDS[0].typed(formOf(page))
+})
+
+test('save and add another: a slow one gets no answer', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'lost'
+  const reply = server.hold()
+  await anotherButton(page).click()
+  await page.clock.runFor(400)
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await reply()
+  await expect(toastState(page)).toHaveText('Not confirmed')
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'the next one is left alone').toHaveValue('Coffee')
+  await expect(formError(page)).toHaveCount(0)
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(await answered(page), 'the pulse is the check\'s').toEqual(['toast 320ms', 'check 480ms'])
+  expect(server.made).toHaveLength(1)
+})
+
+test('save and add another: a quick failure clears nothing', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'refused'
+  await anotherButton(page).click()
+  await expect(formError(page)).toHaveText(REFUSED)
+  await KINDS[0].typed(formOf(page))
+  await expect(saveToast(page)).toHaveCount(0)
+  server.reply = 'dropped'
+  await anotherButton(page).click()
+  await expect(formError(page)).toHaveText(NO_ANSWER)
+  await formOf(page).getByPlaceholder(DESCRIPTION).focus()
+  await page.keyboard.type('x')
+  await KINDS[0].typed(formOf(page))
+  server.reply = 'saved'
+  await anotherButton(page).click()
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(server.tries[2]).toEqual(server.tries[1])
+  expect(server.tries[1].key).not.toBe(server.tries[0].key)
+  expect(server.made).toHaveLength(1)
+})
+
+// ─── Every kind of save, in the four cases ──────────────────────────────────────────────────────
+
+const EDIT: Kind = {
+  name: 'an edit',
+  url: `/transactions/${changed.id}`,
+  fill: async (form) => form.locator('#transaction-amount').fill('77'),
+  typed: async (form) => {
+    await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue(CHANGED_NAME)
+    await expect(form.locator('#transaction-amount')).toHaveValue('77')
+  },
+}
+/** What the toast says and offers once each is saved. */
+const SAVED: Record<string, [string, string[]]> = {
+  'an expense': ['Saved', ['View', 'Undo']],
+  'an income': ['Saved', ['View', 'Undo']],
+  'a transfer': ['Saved', ['View', 'Undo']],
+  'a repeating entry': ['Saved', ['View']],
+  // It starts with its first payment, which is an entry to view.
+  'an installment plan': ['Saved', ['View']],
+  'an installment plan that starts later': ['Installment plan saved', []],
+  'an edit': ['Saved', ['View']],
+}
+
+for (const kind of [...KINDS, EDIT]) {
+  test(`every kind of save: ${kind.name}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    const server = await openForSaves(page, '/transactions')
+    const open = async (): Promise<void> => {
+      await page.clock.resume()
+      if (kind === EDIT) await openChanged(page)
+      else await kind.fill(await openForm(page))
+      await ready(page)
+    }
+    const [state, buttons] = SAVED[kind.name]
+    // Refused, then no answer, then saved: all in the one form.
+    await open()
+    server.reply = 'refused'
+    await mainButton(page).click()
+    await expect(anyForm(page).getByText(REFUSED)).toBeVisible()
+    await kind.typed(formOf(page))
+    await expect(mainButton(page), 'a plan reads its card again first').toBeEnabled()
+    server.reply = 'dropped'
+    await mainButton(page).click()
+    await expect(formError(page)).toHaveText(NO_ANSWER)
+    await kind.typed(formOf(page))
+    await expect(saveToast(page)).toHaveCount(0)
+    server.reply = 'saved'
+    await words(page)
+    await mainButton(page).click()
+    await says(page, ['save: Saving…', 'save: Saved'])
+    await page.clock.runFor(480)
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(toastState(page)).toHaveText(state)
+    expect(await offers(page)).toEqual(buttons)
+    const keys = server.tries.map((t) => t.key)
+    expect([keys[1] === keys[0], keys[2] === keys[1]]).toEqual([false, true])
+    expect(server.made).toHaveLength(1)
+    await page.clock.runFor(6_000)
+    await expect(saveToast(page)).toHaveCount(0)
+
+    // And slow, saved or refused.
+    await open()
+    let reply = server.hold()
+    await mainButton(page).click()
+    await closesAt400(page)
+    await expect(toastState(page)).toHaveText('Saving…')
+    await reply()
+    await expect(toastState(page)).toHaveText(state)
+    expect(await offers(page)).toEqual(buttons)
+    await page.clock.runFor(6_000)
+    await open()
+    server.reply = 'refused'
+    reply = server.hold()
+    await mainButton(page).click()
+    await closesAt400(page)
+    await reply()
+    await expect(toastState(page)).toHaveText('Not saved')
+    await expect(toastMessage(page)).toContainText(REFUSED)
+    expect(await offers(page)).toEqual(['Edit', 'Discard'])
+    await editToast(page).click()
+    await kind.typed(formOf(page))
+    await expect(anyForm(page).getByText(REFUSED)).toBeVisible()
+  })
+}
+
+for (const at of ['with the form open', 'once the form has closed'] as const) {
+  test(`every kind of save: an edit changed by someone else, ${at}`, async ({ page }) => {
+    const server = await openForSaves(page, '/transactions')
+    await openChanged(page)
+    await ready(page)
+    server.reply = 'changed'
+    const reply = server.hold()
+    await mainButton(page).click()
+    if (at === 'once the form has closed') await closesAt400(page)
+    await reply()
+    await expect(anyForm(page), 'the toast has the choices').toHaveCount(0)
+    await expect(toastState(page)).toHaveText('Not saved')
+    expect(await offers(page)).toEqual(['Load the latest', 'Save mine anyway', 'Discard'])
+    expect(await answered(page)).toEqual(['toast 320ms'])
+  })
+}
+
+// ─── Several saves, and the other dialogs ───────────────────────────────────────────────────────
+
+/**
+ * Makes these entries with "Save and add another", each reply held, and closes the form. What it returns lets the replies
+ * go. The first one's goes after `answerAfter` of them.
+ */
+async function saveSeveral(page: Page, server: SaveServer, names: string[], answerAfter?: number): Promise<(() => Promise<void>)[]> {
+  const form = await openForm(page)
+  await KINDS[0].fill(form)
+  await ready(page)
+  const replies: (() => Promise<void>)[] = []
+  for (const name of names) {
+    await form.getByPlaceholder(DESCRIPTION).fill(name)
+    await form.locator('#transaction-amount').fill('10')
+    replies.push(server.hold())
+    await anotherButton(page).click()
+    await page.clock.runFor(400)
+    await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('')
+    if (replies.length === 1) await expect.poll(() => server.tries.length).toBe(1)
+    if (replies.length === answerAfter) {
+      await replies[0]()
+      await expect(toastState(page).first()).toHaveText('Saved')
+    }
+  }
+  await closeForm(page)
+  await endMoves(page)
+  return replies
+}
+
+test('several saves', async ({ page }) => {
+  const server = await openForSaves(page)
+  const replies = await saveSeveral(page, server, ['First', 'Second', 'Third'])
+  const seen = (): Promise<string[]> => saveToast(page).evaluateAll((all) => all.map((t) => [...t.querySelectorAll('[data-testid^="save-toast-"]:is(p)')].map((p) => (p as HTMLElement).innerText).join(', ')))
+  const ids = (): Promise<(string | null)[]> => saveToast(page).evaluateAll((all) => all.map((t) => t.getAttribute('data-client-id')))
+  expect(await seen()).toEqual(['Saving…, First · ₱10.00', 'Saving…, Second · ₱10.00', 'Saving…, Third · ₱10.00'])
+  expect(await answered(page), 'each moves once').toEqual(['toast 320ms', 'toast 320ms', 'toast 320ms'])
+  const order = await ids()
+  expect(server.tries, 'one at a time').toHaveLength(1)
+  // The second and third wait at the last gate, so all are let go, the last one last.
+  await replies[0]()
+  await expect(toastState(page).first()).toHaveText('Saved')
+  expect(await answered(page)).toEqual(['check 480ms'])
+  expect(await ids(), 'in their places').toEqual(order)
+  await page.clock.runFor(5_999)
+  await expect(saveToast(page)).toHaveCount(3)
+  await page.clock.runFor(1)
+  await expect(saveToast(page), 'gone 6 seconds after it could be seen').toHaveCount(2)
+  await replies[2]()
+  await expect(toastState(page)).toHaveText(['Saved', 'Saved'])
+  expect(await ids()).toEqual(order.slice(1))
+  expect(await answered(page)).toEqual(['check 480ms', 'check 480ms'])
+  expect(server.made.map((m) => (m.body as { description: string }).description)).toEqual(['First', 'Second', 'Third'])
+})
+
+test('several saves: one behind the others', async ({ page }) => {
+  const server = await openForSaves(page)
+  const replies = await saveSeveral(page, server, ['First', 'Second', 'Third', 'Fourth', 'Fifth'])
+  expect(await answered(page)).toEqual(Array(5).fill('toast 320ms'))
+  await expect(saveToast(page), 'four at most').toHaveCount(4)
+  // Its reply comes while it can't be seen, so its 6 seconds don't begin.
+  await replies[0]()
+  await expect.poll(() => server.tries.length).toBe(2)
+  await page.clock.runFor(10_000)
+  expect(await answered(page)).toEqual([])
+  await page.getByTestId('toast-more').click()
+  await expect(toastState(page)).toHaveText(['Saved', 'Saving…', 'Saving…', 'Saving…', 'Saving…'])
+  expect(await answered(page), 'it came before, so only its check moves').toEqual(['check 480ms'])
+  await page.clock.runFor(5_999)
+  await expect(saveToast(page)).toHaveCount(5)
+  await page.clock.runFor(1)
+  await expect(saveToast(page)).toHaveCount(4)
+})
+
+test('several saves: one that later ones push behind', async ({ page }) => {
+  const server = await openForSaves(page)
+  await saveSeveral(page, server, ['First', 'Second', 'Third', 'Fourth', 'Fifth'], 4)
+  await expect(toastState(page)).toHaveText(Array(4).fill('Saving…'))
+  expect((await answered(page)).sort()).toEqual(['check 480ms', ...Array<string>(5).fill('toast 320ms')])
+  await page.getByTestId('toast-more').click()
+  await expect(toastState(page)).toHaveText(['Saved', ...Array<string>(4).fill('Saving…')])
+  expect(await answered(page), 'back in sight, nothing moves again').toEqual([])
+})
+
+for (const [what, open, submit, first, last] of [
+  ['Mark paid', (page: Page) => page.getByTestId('due-mark-paid').first().click(), (page: Page) => page.getByTestId('mark-paid-submit').click(), 'Saving…', 'Saved'],
+  [
+    'Pay card',
+    async (page: Page) => {
+      await page.getByTestId('due-pay').first().click()
+      await page.getByTestId('card-pay-amount').fill('750')
+    },
+    (page: Page) => page.getByTestId('card-pay-submit').click(),
+    'Saving…',
+    'Saved',
+  ],
+  [
+    'Post',
+    async (page: Page) => {
+      await page.locator(`article[data-transaction-id="${changed.id}"]`).first().click()
+      await page.locator('.modal-backdrop').getByRole('button', { name: 'Mark as posted' }).click()
+    },
+    (page: Page) => page.locator('.modal-backdrop').getByRole('button', { name: 'Save posted amount' }).click(),
+    'Saving…',
+    'Saved',
+  ],
+  [
+    'Delete',
+    async (page: Page) => {
+      await page.locator(`article[data-transaction-id="${changed.id}"]`).first().click()
+      await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+    },
+    (page: Page) => page.getByTestId('confirm-dialog-confirm').click(),
+    'Deleting…',
+    'Deleted',
+  ],
+] as const) {
+  test(`several saves: ${what} closes at once, with the new toast`, async ({ page }) => {
+    await openForSaves(page, '/transactions', undefined, what === 'Post' ? { ...changed, is_posted: false, posting_date: undefined } : changed)
+    await addRoutes(page, dialogRoutes())
+    await expandDue(page)
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/v1/**', async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      await held
+      return route.fulfill({ status: 200, json: changed })
+    })
+    await open(page)
+    await ready(page)
+    await submit(page)
+    await expect(page.locator('.modal-backdrop'), 'at once').toHaveCount(0)
+    await expect(toastState(page)).toHaveText(first)
+    await page.clock.runFor(10_000)
+    await expect(toastState(page)).toHaveText(first)
+    answer()
+    await expect(toastState(page)).toHaveText(last)
+    expect(await answered(page), 'a delete does not pulse').toEqual(what === 'Delete' ? ['toast 320ms'] : ['toast 320ms', 'check 480ms'])
+  })
+}

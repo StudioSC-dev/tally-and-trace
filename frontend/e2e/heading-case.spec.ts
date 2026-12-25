@@ -34,6 +34,7 @@ import {
   withUnpostedRide,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { slowReplies } from './support/saves'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -174,6 +175,7 @@ async function pickAccount(page: Page, name: string): Promise<void> {
 async function refusedSave(page: Page): Promise<void> {
   await openAdd(page)
   await mockApi(page, [errorRoute('POST', '/transactions/', 400, 'The amount is over the account limit.')])
+  await slowReplies(page)
   await top(page).getByPlaceholder('Add notes about this transaction').fill('Heading case check')
   await pickAccount(page, 'BPI Payroll')
   await top(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
@@ -1033,6 +1035,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: [
       'Settings',
       'Cash-flow timeline',
+      'Animations',
       'Export your data',
       'Categories',
       'Tags',
@@ -1046,6 +1049,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'MS Mara Santos Settings is the current page',
       // STU-819: the Main account dropdown's trigger shows its leading row.
       'None (all cash accounts)',
+      'Animations',
       'JSON',
       'CSV (ZIP)',
       'Add category',
@@ -1059,6 +1063,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       buttons: [
         'MS Settings is the current page',
         'None (all cash accounts)',
+        'Animations',
         'JSON',
         'CSV (ZIP)',
         'Add category',

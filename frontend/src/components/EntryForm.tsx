@@ -2,9 +2,10 @@
 // them. This part is always there and light: it holds what was asked for, a press or a refused save's Edit, and brings
 // in the form (transactions/NewEntryForm.tsx, a file of its own) and what it reads only then. A press is answered at
 // once, by a dialog that holds the form's place until it can open (EntryFormWait.tsx).
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { useRouterState } from '@tanstack/react-router'
 import { EntryFormAskedContext, EntryFormContext } from '../hooks/useEntryForm'
 import type { EntryFormButton } from '../hooks/useEntryForm'
 import { useOnLeave } from '../hooks/useOnLeave'
@@ -18,6 +19,7 @@ import { isNewEntry } from '../store/outboxForms'
 import { pageCode } from '../store/pageCode'
 import { CODE_FAILED, EntryFormWait, LISTS_FAILED } from './EntryFormWait'
 import type { EntryFormStep } from './EntryFormWait'
+import { leaveEntryForms } from './entryFormMoves'
 import { onDialogOpened, topDialog } from './openDialogs'
 
 /** What the form is asked to open with: nothing typed yet, or the draft of the refused save whose Edit was pressed. */
@@ -80,6 +82,8 @@ function EntryFormHost({ pressed, draftId, onAnswered, returnFocus }: EntryFormH
   }, [dispatch, draftId, onAnswered])
   // Whoever leaves before the form is there does not meet it on the next page.
   useOnLeave(cancel)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  useLayoutEffect(() => leaveEntryForms, [pathname])
   // Nor does it take the place of what they opened since. What was open at the press is replaced, as they asked, and the
   // dialog that waits for the form opened before this listens.
   useEffect(() => (request === null ? undefined : onDialogOpened(cancel)), [request, cancel])

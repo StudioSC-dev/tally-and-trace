@@ -5,6 +5,7 @@ import { SpotlightOverlay, type SpotlightRect } from './SpotlightOverlay'
 import { resolveOnboardingTarget } from './resolveTarget'
 import { placeBubble, BUBBLE_VIEWPORT_MARGIN } from './placeBubble'
 import { Button } from '../Button'
+import { mayMove } from '../../utils/motion'
 
 interface OnboardingStep {
   id: number
@@ -76,7 +77,7 @@ function scrollTargetIntoView(element: HTMLElement) {
   }
   const rect = element.getBoundingClientRect()
   if (rect.top >= CHROME_CLEARANCE && rect.bottom <= window.innerHeight - CHROME_CLEARANCE) return
-  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' })
+  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: mayMove() ? 'smooth' : 'instant' })
 }
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex="0"]'

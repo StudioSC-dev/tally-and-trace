@@ -35,6 +35,19 @@
       })();
     </script>
 
+    <!-- The same for the Animations setting (src/utils/motion.ts), so nothing moves before the app has started. -->
+    <script>
+      (function () {
+        var animations = 'on';
+        try {
+          if (localStorage.getItem('studiosc-animations') === 'off') animations = 'off';
+        } catch (e) {
+          // Unreadable storage: on.
+        }
+        document.documentElement.setAttribute('data-animations', animations);
+      })();
+    </script>
+
     <!--
       The stylesheet needs three CSS features: colour mixing, registered custom properties and cascade layers. All three
       are in Safari from 16.4, Chrome from 111 and Firefox from 128. A browser without one of them shows the message at

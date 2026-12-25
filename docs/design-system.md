@@ -64,10 +64,9 @@ copy, and a test fails when it differs.
    tracked capitals, no mono labels, no "A • B • C" meta strings, and no "→" on links.
 5. **One radius.** Every box with corners has the same 12px (see Radius).
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
-7. **Motion answers an action.** Going to another page is one, and has two moves: tabs
-   slide the way you went, and an account opens out of its row. A page load has no
-   entrance choreography. `prefers-reduced-motion` turns both moves off and reduces
-   every other duration to 1ms.
+7. **Motion answers an action.** Going to another page is instant, except that an
+   account opens out of its row. A page load has no entrance choreography.
+   `prefers-reduced-motion` and the Animations setting each turn every move off and reduce every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
    in `index.css`. `Button`, segments and tabs, switches, colour choices, the pager, fields and `.tap-target` (a link
@@ -308,23 +307,55 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 What may move, and why, follows `docs/interaction-principles.md`. This section is the full list of
 approved motion: anything not on it is instant.
 
-- **Durations:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
-  (dialog fade; `duration-base`).
-- **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
-- **Where:** no hover changes on panels, and no scale or slide except two moves between
-  pages. Between tab pages the new page slides 28px in 200ms, from the right for a later
-  tab and from the left for an earlier one. An account opens out of its row on the
-  Accounts page, and closes back into it, as a plain box in 260ms. The fill of a
-  strip's choice slides to the new one at `dur-base`; reduced motion stops that slide.
-- **Page load:** nothing animates on a direct load or a reload, and a page outside those
-  two moves just appears. There is no entrance fade on a page, and a loading
+- **The times.** The owner approved these on a page of live examples. They are in one file, `MOTION` in
+  `frontend/src/utils/motion.ts`, and no other file states one of its own. A page that is the first to need a move
+  marked "Later" builds it with the time from there.
+
+  | Move | Time | Easing | Where |
+  |---|---|---|---|
+  | The fill sliding to the new choice | 320ms | standard | Every strip, and the current tab in both bars |
+  | The entry form opening or closing: 40px and a fade | 400ms | in and out | From Add, a row's Edit and a toast's Edit |
+  | The dim behind the entry form | 300ms | in and out | With it |
+  | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
+  | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, and a toast that says "Saved" |
+  | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
+  | A card opening or closing in place | 480ms | standard | Later |
+  | A pull past the end springing back, 44px at most | 640ms | spring | Later |
+  | The other rows moving aside while one is dragged | 360ms | standard | Later |
+  | A sheet opening | 480ms | standard | Later |
+  | A sheet closing | 400ms | standard | Later |
+  | Content wiped in | 400ms | standard | Later |
+  | An account opening into its page | 520ms | standard | Later: today it is a plain box, 260ms |
+
+- **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
+  `cubic-bezier(.22,1,.36,1)`. In and out is `cubic-bezier(.4,0,.2,1)`.
+- **In the stylesheet:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
+  (a fade; `duration-base`) and `--dur-fill`, the fill's 320ms.
+- **Where:** no hover changes on panels. Changing tab is instant, whether by a tab, a link, the
+  wordmark, Back or Forward: the new page is just there, and only the bar's fill slides. To and from a page
+  with no tab it doesn't. An account opens out of its row on the Accounts page, and closes back into it, as a
+  plain box in 260ms.
+- **The entry form** is open, focused and takes typing and presses from the press on, while its panel rises.
+  It moves once: the form takes the place of its loading outline, or of a message, without a move of its own. On
+  closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
+  picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
+  link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, else on the
+  toast's check. It never answers a press, a failure or a delete.
+- **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
+  from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
+- **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
+  off, it outlives signing out, and it is set before the first frame, like the theme. The device's reduced motion
+  wins over it. Turned off midway, what is moving goes to its end at once.
+- **Page load:** nothing animates on a direct load or a reload, and any other page
+  just appears. There is no entrance fade on a page, and a loading
   `Skeleton` is a still block (no pulse); a spinner is the one thing that turns.
   `.fade-in`, for an element that appears in answer to an action, is an opacity fade
   at `dur-base` with no transform.
 - **Hover:** a `.card`, `.stat-card`, `ListSheet` or `Row` has no transition and keeps
   its border, shadow and position; a card keeps its background too, and only a row may
   take the `sunken` background, at once.
-- **Reduced motion:** under `prefers-reduced-motion: reduce` every animation and
+- **Reduced motion:** under `prefers-reduced-motion: reduce`, or with the setting off, every animation and
   transition takes 1ms and runs once, smooth scrolling stops, and a spinner
   (`Spinner`, `.animate-spin`, `.loading-spinner`) does not turn at all.
 
@@ -361,8 +392,8 @@ list, `NAV_TABS`, and only one shows at a time.
 - Everything that leaves room for a bar changes at the same 768px: the page's padding, the toasts and where a scroll stops.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
-  weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow, and the fill appears at once: it
-  doesn't slide. The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
+  weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow. The fill slides to the new
+  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
   wordmark goes to Home and is never marked.
 - **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
   whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it
@@ -382,6 +413,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - The one radius. Height 44px on coarse pointers.
   - **`pending`:** the button's request is running. It shows `pendingLabel` ("Saving…") in the same width, keeps
     focus, and takes no press (`aria-disabled`, not `disabled`).
+  - **`saved`:** the request worked. It shows a check and "Saved" in the same width, and pulses once.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
   weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a
@@ -404,8 +436,9 @@ list, `NAV_TABS`, and only one shows at a time.
   - `Swatch`: a colour choice. It keeps its own fill and is ringed in `ink`.
   - `selectionClass` (`frontend/src/utils/selection.ts`): for a control that marks its choice another
     way, the pager's current page (`aria-current="page"`) and the account list's rows.
-- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a round track:
-  Space turns it, Enter does not. While it saves it is read-only and keeps its focus.
+- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
+  Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
+  size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu
   and on an account's page. `iconOnly` is for a button that shows only an icon, which then takes the menu's name.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
@@ -426,6 +459,21 @@ list, `NAV_TABS`, and only one shows at a time.
   A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
   are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
   message with a link to Accounts (`EntryFormWait`).
+- **Saving an entry** (`useEntrySave`). The button says "Saving…" from the press, and nothing says "Saved" before the
+  server's reply:
+  - **Saved within 400ms:** the button says "Saved" and pulses, and the form closes 480ms later. A toast then says it too.
+  - **No reply after 400ms:** the form closes and the toast goes on, "Saving…" and then what the reply says.
+  - **Refused within 400ms:** the form stays, with everything in it and the reason. There is no toast.
+  - **No answer within 400ms** (offline, a dropped line, a server error): the form stays, says so and takes no changes,
+    because the entry may have been saved. Save sends the same request with the same key, so it can't be made twice.
+    Closing hands it to a toast, "Not confirmed".
+  - The form takes one press and no changes while it saves. "Save and add another" stays open instead: it clears what was
+    sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
+  - With animations off the words are the same, and the form closes as soon as the reply is there.
+- **Toast (`Toaster`):** one for each save. The first line is its state ("Saving…", "Saved", "Deleting…", "Deleted", "Not
+  saved" or "Not confirmed", and "Installment plan saved" for a plan) with a spinner, a check or a warning icon. The
+  second is the description and the amount, or why it failed. It arrives once, and after that its words change in place.
+  "Saved" goes 6 seconds after it could first be seen. The others stay until they are settled. Four show at most.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -664,5 +712,5 @@ Home (desktop)
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
 | elevation | `--shadow-panel`, `--shadow-overlay`, `--shadow-glow` | `shadow-panel`, `shadow-overlay`, `shadow-glow` |
-| motion | `--dur-fast`, `--dur-base`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
+| motion | `--dur-fast`, `--dur-base`, `--dur-fill`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
 | type | (Tailwind scale) | `text-xs` … `text-3xl` |

@@ -12,6 +12,7 @@ import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './su
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
 const ID = 98973
@@ -453,6 +454,7 @@ test('a due post and a limited delete send the version they opened', async ({ pa
 test('retry repeats the same request', async ({ page }) => {
   for (const kind of Object.keys(KINDS) as KindName[]) {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.refuseNext(503, 'The server is busy')
     await KINDS[kind].act(page)
@@ -547,6 +549,30 @@ test('load the latest', async ({ page }) => {
 
 const addForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
+
+test('load the latest does not wait for a form that is fading away', async ({ page }) => {
+  await makeStale(page, 'edit')
+  const picture = page.locator('[data-form-picture]')
+  await expect(picture, 'the saved form has faded').toHaveCount(0)
+  // Every scripted move stays at its first frame, so the picture a closed form leaves stays too.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      animation.pause()
+      animation.currentTime = 0
+      return animation
+    }
+  })
+  await addButton(page).click()
+  await expect(addForm(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await expect(addForm(page)).toHaveCount(0)
+  await expect(picture.locator('input').first(), 'its fields are still in the picture').toBeAttached()
+  await press(page, 'Load the latest')
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+})
 
 test('load the latest waits for an open form', async ({ page }) => {
   const server = await makeStale(page, 'edit')
@@ -759,6 +785,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await page.route('**/api/v1/transactions/', (route) =>
     route.request().method() === 'POST' ? json(route, 422, { detail: 'Made-up refusal' }) : route.fallback(),
   )
+  await slowReplies(page)
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   const text = form.getByPlaceholder('Add notes about this transaction')
@@ -970,9 +997,12 @@ async function expectDescriptionWarns(page: Page, server: Server): Promise<void>
 
 test('a second edit from a copy opened before the first save finished warns', async ({ page }) => {
   const server = await startServer(page, [row()])
+  const quick = await slowReplies(page)
   await openTransactions(page)
   server.refuseNext(503, 'The server is busy')
   await edit(page, '1000')
+  await expect(failedToast(page)).toBeVisible()
+  await quick()
   await openForm(page)
   await press(page, 'Retry')
   await expect(savedToast(page)).toBeVisible()
@@ -1286,6 +1316,7 @@ test('a double press of revert sends it once', async ({ page }) => {
 for (const kind of ['edit', 'delete'] as const) {
   test(`lost reply then retry: ${kind}`, async ({ page }) => {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.loseNextReply()
     await KINDS[kind].act(page)
@@ -1311,6 +1342,7 @@ for (const kind of ['edit', 'delete'] as const) {
 
   test(`retry without a stored outcome: ${kind}`, async ({ page }) => {
     const server = await startServer(page, [KINDS[kind].start()])
+    await slowReplies(page)
     await openTransactions(page)
     server.loseNextReply()
     await KINDS[kind].act(page)
@@ -1322,7 +1354,8 @@ for (const kind of ['edit', 'delete'] as const) {
       await expect(failedToast(page)).toContainText(WARNING)
       await expect(toastButtons(page)).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
     } else {
-      await expect(savedToast(page)).toHaveText(new RegExp(`Deleted "${NAME}"`))
+      await expect(savedToast(page).getByTestId('save-toast-state')).toHaveText('Deleted')
+      await expect(savedToast(page).getByTestId('save-toast-message')).toContainText(NAME)
       await expect(failedToast(page)).toHaveCount(0)
     }
     expect(server.writes()).toBe(1)
@@ -1464,6 +1497,7 @@ test('save mine anyway without the right to change', async ({ page }) => {
 
 test('already linked shows the refusal', async ({ page }) => {
   const server = await startServer(page, [row()])
+  await slowReplies(page)
   await openTransactions(page)
   server.link()
   await makeRepeat(page)

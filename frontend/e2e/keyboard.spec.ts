@@ -644,13 +644,15 @@ test('migrated dialogs use the shared dialog', () => {
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
   // A question only names its role, and the page moves look for what is open.
   // The account lists, category picker, suggestions, chart tooltip and tour keep their own, and dragging a goal is cancelled by Escape.
+  // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
-  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx'])
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts'])
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
+  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
-  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx'].sort())
+  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/TransactionFormModal.tsx'].sort())
   // The rules for pop-ups drawn inside their page are gone.
   const css = fs.readFileSync(`${SRC}assets/index.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const overlayRules = [...css.matchAll(/([^{}]*bg-scrim[^{}]*)\{([^{}]*)\}/g)].map(([, , body]) => body)

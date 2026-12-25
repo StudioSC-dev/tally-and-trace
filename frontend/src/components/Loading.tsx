@@ -67,7 +67,7 @@ export function Spinner({ size = 'md', tone = 'default', className }: SpinnerPro
     <span
       data-testid="spinner"
       aria-hidden="true"
-      className={join('inline-block animate-spin motion-reduce:animate-none rounded-full', SPINNER_SIZE[size], SPINNER_TONE[tone], className)}
+      className={join('inline-block animate-spin rounded-full', SPINNER_SIZE[size], SPINNER_TONE[tone], className)}
     />
   )
 }

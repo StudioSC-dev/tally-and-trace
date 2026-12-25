@@ -1513,7 +1513,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         // Every chosen control on the page, and the group's own (a pager's current page is marked by aria-current).
         const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], label:has([role="switch"]:checked)').or(optionOf(page, g, g.selected))
         await expect(optionOf(page, g, g.selected)).toBeVisible()
-        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill') ?? e).backgroundColor}`))
+        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill, .switch-track') ?? e).backgroundColor}`))
         expect(fills.length, 'chosen controls on the page').toBeGreaterThan(0)
         expect(fills.filter((f) => f.endsWith(`: ${primary}`) || f.endsWith(`: ${ink}`)), `no chosen control is filled with the primary (${primary}) or ink (${ink})`).toEqual([])
         await evidence(page, g, `primary-${g.key}-${theme}`, optionOf(page, g, g.selected))
@@ -1597,17 +1597,19 @@ test.describe('Selection is not an action (STU-679)', () => {
         const [from, to] = [await optionOf(page, g, g.selected).boundingBox(), await optionOf(page, g, g.other).boundingBox()]
         // Holds the slide half-way as it starts and notes where the pill is then, so no frame has to be caught in time.
         await page.evaluate(() => {
-          const w = window as unknown as { __half: number[] }
+          const w = window as unknown as { __half: { left: number; ms: number; easing: string; frames: string[] }[] }
           w.__half = []
           document.addEventListener('transitionrun', (event) => {
             const pill = event.target as Element
             if (!pill.matches('.seg-pill') || event.propertyName !== 'translate') return
             const slide = pill.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
-            const length = Number(slide?.effect?.getComputedTiming().duration)
-            if (!slide || !(length > 1)) return
+            const effect = slide?.effect as KeyframeEffect | undefined
+            const timing = effect?.getTiming()
+            const length = Number(timing?.duration)
+            if (!slide || !effect || !timing || !(length > 1)) return
             slide.pause()
             slide.currentTime = length / 2
-            w.__half.push(pill.getBoundingClientRect().left)
+            w.__half.push({ left: pill.getBoundingClientRect().left, ms: length, easing: timing.easing ?? '', frames: effect.getKeyframes().map((frame) => String(frame.translate)) })
             slide.play()
           })
         })
@@ -1616,14 +1618,18 @@ test.describe('Selection is not an action (STU-679)', () => {
         const apart = (): Promise<number> =>
           optionOf(page, g, g.other).evaluate((el) => Math.abs((el.querySelector('.seg-pill')?.getBoundingClientRect().left ?? Infinity) - el.getBoundingClientRect().left))
         await expect.poll(apart, 'the pill ends under the new choice').toBe(0)
-        const half = await page.evaluate(() => (window as unknown as { __half: number[] }).__half)
+        const half = await page.evaluate(() => (window as unknown as { __half: { left: number; ms: number; easing: string; frames: string[] }[] }).__half)
         if (motion === 'reduce') {
           expect(half, 'nothing slides').toEqual([])
           return
         }
         expect(half, 'it slides once').toHaveLength(1)
-        expect(half[0]).toBeGreaterThan(Math.min(from?.x ?? 0, to?.x ?? 0) + 1)
-        expect(half[0]).toBeLessThan(Math.max(from?.x ?? 0, to?.x ?? 0) - 1)
+        expect(half[0].ms, 'in its time').toBe(320)
+        expect(half[0].easing.replaceAll(' ', '')).toBe('cubic-bezier(0.3,0,0.2,1)')
+        // One length: a second one would be a move up or down.
+        for (const frame of half[0].frames) expect(frame, 'only sideways').toMatch(/^(none|-?[\d.]+(e-\d+)?px)$/)
+        expect(half[0].left).toBeGreaterThan(Math.min(from?.x ?? 0, to?.x ?? 0) + 1)
+        expect(half[0].left).toBeLessThan(Math.max(from?.x ?? 0, to?.x ?? 0) - 1)
       })
     }
   }

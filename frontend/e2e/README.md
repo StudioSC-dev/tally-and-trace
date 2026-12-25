@@ -29,6 +29,9 @@ The standalone `*.cjs` scripts are unchanged and still run by hand against a loc
 API. They are not part of `pnpm build`, the lint, or CI. Run them by hand when you
 change the auth or session code.
 
+The entry form answers for a save whose reply comes within 400 ms (STU-1004). The scripts that check what a toast
+says call `slowReplies` (`_smooth.cjs`), which keeps every reply for longer than that.
+
 | Script | Covers |
 |---|---|
 | `refresh-session-switch.cjs` | STU-239: a token refresh stays bound to the session that started it |
