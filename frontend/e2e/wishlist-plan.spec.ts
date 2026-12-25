@@ -466,7 +466,9 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
   test("AC7: an urgent need's net flow lines read in its own currency", async ({ page }) => {
     const dollarRepair = repairItem({ currency: 'USD', estimated_cost: 800, net_flow_after: 100, from_saving: 50 })
     const plan: WishlistPlan = { ...PLAN_TWO_CURRENCIES, items: [dollarRepair, ...PLAN_TWO_CURRENCIES.items] }
-    await open(page, plan)
+    // The list has the same price as the plan, as the server sends them: a plan about another price says nothing of the item.
+    const items = ITEMS.map((item): WishlistItem => (item.id === IDS.repair ? { ...item, currency: 'USD', estimated_cost: 800 } : item))
+    await open(page, plan, [queryRoute<WishlistItem[]>('GET', '/wishlist/', () => items)])
     const repair = await openItem(page, IDS.repair)
     await expect(repair.getByTestId('plan-net-flow-after')).toHaveText('$100.00 instead of $900.00')
     await expect(repair.getByTestId('plan-from-saving')).toHaveText('About $50.00 of it comes out of saving')
