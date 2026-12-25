@@ -1079,19 +1079,18 @@ test('year ends soon', async ({ page }) => {
   await mockHousehold(page, bare)
   await addRoutes(page, [timelineRoute(bare.timeline), settingsRoute])
   await page.clock.setFixedTime(new Date('2026-12-31T10:00:00+08:00'))
-  await page.goto('/forecast?days=eoy')
-  await expect(page.getByText('Not enough to forecast yet')).toBeVisible({ timeout: READY_MS })
-  await expect(line).toHaveText('The year ends today, so this shows one day.')
-  await period(page, 30).click()
-  await expect(line).toHaveCount(0)
-  await expect(page.getByText('Not enough to forecast yet')).toBeVisible()
+  for (const [days, words] of [['30', []], ['eoy', ['The year ends today, so this shows one day.']]] as const) {
+    await page.goto(`/forecast?days=${days}`)
+    await expect(page.getByText('Not enough to forecast yet')).toBeVisible({ timeout: READY_MS })
+    await expect(line).toHaveText([...words])
+  }
 
   // Another period that day has more than one.
   await openOn(page, '2026-12-31', 'eoy', asOf('2026-12-31', 20_000, []), FINE)
   await expect(line).toHaveCount(1)
   await period(page, 30).click()
-  await expect(line).toHaveCount(0)
   await expect(page.getByTestId('forecast-figures')).toContainText('On Jan 29, 2027')
+  await expect(line).toHaveCount(0)
 })
 
 /** The row of a limited item, whose cash is a part of what it is about. */
