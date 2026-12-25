@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import type {
+  BudgetEntry,
   DashboardDue,
   InstallmentAutoPostRow,
   CardCharges,
   CardStatementDue,
   DashboardSnapshot,
+  FullBudgetEntry,
   FullCharge,
   FullTransaction,
   InstallmentPlan,
@@ -53,6 +55,7 @@ import {
   installmentPlanView,
   orderSubscriptionRows,
   subscriptionPastRows,
+  toPayBy,
 } from './dueSection'
 import { pageWindow } from './transactionList'
 
@@ -576,6 +579,12 @@ describe('dueRecurringRows: Limited rows', () => {
     expect(rows.find((r) => r.publicId === 'p1')?.accountName).toBe('Other account')
     expect(rows.find((r) => r.publicId === 'p2')).not.toHaveProperty('accountName')
     expect(rows.find((r) => r.publicId === 'c1')).not.toHaveProperty('accountName')
+  })
+
+  it("carries what a Limited payable costs, and nothing for a card charge, which comes without", () => {
+    const rows = limitedOf(dueRecurringRows(snap({ payables: [limitedEvent('p1')], card_charges: [card({ charges: [limitedCharge('c1')] })] }), TODAY, 'text'))
+    expect(rows.find((r) => r.publicId === 'p1')).toMatchObject({ amount: 100, currency: 'PHP' })
+    expect(rows.find((r) => r.publicId === 'c1')).not.toHaveProperty('amount')
   })
 
   it('defaults to LIMITED_ROWS', () => {
@@ -1591,5 +1600,99 @@ describe('the due helpers read a /dashboard/due body as they read a snapshot (ST
   it('reads its own day for freshness', () => {
     expect(freshFor(due.today, TODAY)).toBe(true)
     expect(freshFor(due.today, '2026-10-21')).toBe(false)
+  })
+})
+
+describe('to pay by', () => {
+  const entry = (id: number, amount: number, more: Partial<FullBudgetEntry> = {}): BudgetEntry => ({
+    view: 'full',
+    id,
+    name: `Entry ${id}`,
+    entry_type: 'expense',
+    amount,
+    currency: 'PHP',
+    cadence: 'monthly',
+    next_occurrence: '2026-10-05T00:00:00Z',
+    lead_time_days: 0,
+    end_mode: 'indefinite',
+    is_active: true,
+    tags: [],
+    created_at: '2026-01-01T00:00:00Z',
+    permissions: canPost,
+    created_by: 'Owner O.',
+    ...more,
+  })
+  const overdue = (day: string) => ({ due_date: TODAY, original_date: day, occurrence_date: day, overdue: true })
+  const php = (amount: number) => [{ currency: 'PHP', amount }]
+
+  // One of each kind the ticket names, as the server lists them (`payables_by_currency` and `recurring_missed`).
+  const due = snap({
+    payables: [
+      payable({ name: 'Cloud storage', source_id: 2, amount: 549, plan_kind: 'subscription' }),
+      // The card owes 2,000 since Oct 15, and 5,000 on Oct 22 of which a planned transfer covers 1,200.
+      payable({ name: 'Visa statement', source: 'statement', source_id: 9, amount: 2000, ...overdue('2026-10-15') }),
+      payable({ name: 'Pay Visa', source: 'transaction', source_id: 71, amount: 1200, due_date: '2026-10-21' }),
+      payable({ name: 'Visa statement', source: 'statement', source_id: 9, amount: 3800, due_date: '2026-10-22' }),
+      payable({ name: 'Car loan', source: 'loan', source_id: 12, amount: 4100, ...overdue('2026-10-18') }),
+      payable({ name: 'Dentist', source: 'transaction', source_id: 72, amount: 350, due_date: '2026-10-21' }),
+      // The one missed date of Internet that a payment is held for.
+      payable({ name: 'Internet', source: 'transaction', source_id: 73, amount: 950, ...overdue('2026-08-05') }),
+      payable({ name: 'Water, day three', source_id: 3, amount: 1000, due_date: '2026-10-23' }),
+      payable({ name: 'Tuition, day four', source_id: 4, amount: 70000, due_date: '2026-10-24' }),
+      payable({ name: 'Server', source_id: 5, amount: 25.5, currency: 'USD' }),
+      limitedEvent('shared'),
+    ],
+    missed: [
+      missed({ entry_id: 1, name: 'Rent', count: 1, unlinked_count: 1 }),
+      missed({ entry_id: 6, name: 'Internet', count: 3, unlinked_count: 2, pending_transaction_ids: [73] }),
+      missed({ entry_id: 7, name: 'Domain', count: 1, unlinked_count: 1 }),
+      missed({ entry_id: 8, name: 'Not to be seen' }),
+      missed({ entry_id: 10, name: 'Payroll', entry_type: 'income', kind: null }),
+      missed({ entry_id: 11, name: 'Pay the car loan', is_transfer: true, kind: null }),
+      missed({ entry_id: 13, name: 'Phone in 24 parts', kind: 'installment', plan_kind: 'installment' }),
+    ],
+    upcoming_this_month: [upcoming({ name: 'Payroll', source_id: 10, entry_type: 'income', amount: 45000 })],
+    card_charges: [card({ charges: [charge({ name: 'Video', source_id: 14, amount: 777 })], missed: [cardMissed({ entry_id: 14, name: 'Video' })] })],
+  })
+  const entries = [entry(1, 1500), entry(6, 900), entry(7, 10, { currency: 'USD' }), entry(10, 45000), entry(11, 4100), entry(13, 2500), entry(14, 777)]
+
+  it('adds up what leaves cash by the third day, once each', () => {
+    // 1,500 Rent + 549 + 2,000 + 1,200 + 3,800 + 4,100 + 350 + 950 held + 2 x 900 Internet + 1,000 + 100 shared.
+    expect(toPayBy(due, entries, TODAY, 'PHP')).toEqual({
+      by: '2026-10-23',
+      totals: [{ currency: 'PHP', amount: 17349 }, { currency: 'USD', amount: 35.5 }],
+      withoutAmount: 1,
+    })
+  })
+
+  it('leads with the main currency, or with the first there is', () => {
+    expect(toPayBy(due, entries, TODAY, 'USD').totals.map((t) => t.currency)).toEqual(['USD', 'PHP'])
+    expect(toPayBy(due, entries, TODAY, 'EUR').totals.map((t) => t.currency)).toEqual(['PHP', 'USD'])
+  })
+
+  it('is nothing in the main currency for an empty list', () => {
+    expect(toPayBy(snap({}), entries, TODAY, 'PHP')).toEqual({ by: '2026-10-23', totals: php(0), withoutAmount: 0 })
+  })
+
+  it("counts an entry with a last payment once: by its overdue rows, the last payment's own amount among them", () => {
+    const rows = [
+      payable({ name: 'Course', source_id: 20, amount: 500, ...overdue('2026-08-20') }),
+      payable({ name: 'Course', source_id: 20, amount: 480, ...overdue('2026-09-20') }),
+    ]
+    const missedRow = missed({ entry_id: 20, name: 'Course', capped: true, unlinked_count: 2 })
+    const course = [entry(20, 500, { end_mode: 'after_occurrences', max_occurrences: 2, final_amount: 480 })]
+    expect(toPayBy(snap({ payables: rows, missed: [missedRow] }), course, TODAY, 'PHP').totals).toEqual(php(980))
+    // One of the rows is not there: the entry's own amount for each date takes the place of the other.
+    expect(toPayBy(snap({ payables: rows.slice(0, 1), missed: [missedRow] }), course, TODAY, 'PHP').totals).toEqual(php(1000))
+  })
+
+  it("leaves today's date of an entry with missed ones where it is", () => {
+    const list = snap({ payables: [payable({ name: 'Gym', source_id: 21, amount: 700 })], missed: [missed({ entry_id: 21, name: 'Gym', unlinked_count: 2 })] })
+    expect(toPayBy(list, [entry(21, 700)], TODAY, 'PHP').totals).toEqual(php(2100))
+  })
+
+  it('adds to the cent', () => {
+    const list = snap({ payables: [0.1, 0.2, 1.1].map((amount, i) => payable({ name: `P${i}`, source_id: 30 + i, amount })) })
+    expect(toPayBy(list, [], TODAY, 'PHP').totals).toEqual(php(1.4))
   })
 })
