@@ -363,6 +363,25 @@ test.describe('make inactive', () => {
     await expect(accountCard(page.getByTestId('accounts-inactive'), account.name)).toBeVisible()
   })
 
+  test('the list follows a change that settles after the page was left', async ({ page }) => {
+    let account = checking()
+    await mockAccount(page, account, [
+      now(`/accounts/${account.id}`, () => account),
+      listOf(() => [account, savings()]),
+      { method: 'PUT', path: `/accounts/${account.id}`, body: account, respond: () => (account = { ...account, is_active: !account.is_active }) },
+    ])
+    await page.goto(`/accounts/${account.id}`)
+    const save = await hold(page, 'PUT', `/accounts/${account.id}`)
+    await chooseAction(page, 'Make inactive')
+    await expect(page.getByTestId('account-status')).toHaveText('Saving…')
+    await page.getByTestId('account-detail-back').click()
+    // The list has read the account as it was, and nobody presses anything from here on.
+    await expect(accountCard(page, account.name)).toBeVisible()
+    await expect(page.getByTestId('accounts-inactive-toggle')).toHaveCount(0)
+    save.release()
+    await expect(page.getByTestId('accounts-inactive-toggle')).toHaveText(/Inactive accounts \(1\)/)
+  })
+
   test('refused', async ({ page }) => {
     const account = checking()
     await openAccount(page, account, [
