@@ -825,6 +825,13 @@ select.select-field {
   cursor: default;
 }
 
+.slider-track,
+.slider-thumb {
+  cursor: pointer;
+}
+
+/* The ring is on the round knob that is drawn, not on the square that is pressed. */
+.slider-thumb[data-focus-visible] > .slider-knob,
 .switch[data-focus-visible] > .switch-track {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
