@@ -32,6 +32,13 @@ describe('the changes', () => {
     }, saved)
   })
 
+  it('have what failed once more, as it is wanted now', () => {
+    const failed = [{ kind: 'adjust', adjust: -5 }, { kind: 'category', id: 4, leftOut: true }, { kind: 'purchase', id: 71, choice: 'leave_out' }, { kind: 'purchase', id: 70, choice: null }] as const
+    expect(changesBetween(saved, saved, failed)).toEqual([{ kind: 'purchase', id: 71, choice: null }, { kind: 'purchase', id: 70, choice: 'keep' }, { kind: 'category', id: 4, leftOut: false }, { kind: 'adjust', adjust: 12 }])
+    // Once each, where it differs as well.
+    expect(changesBetween(saved, withChange(saved, failed[2]), [failed[2]])).toEqual([failed[2]])
+  })
+
   it('of a reset leave the purchases', () => expect(changesBetween(saved, asUsual(saved))).toEqual([{ kind: 'category', id: 9, leftOut: false }, { kind: 'adjust', adjust: 0 }]))
 })
 

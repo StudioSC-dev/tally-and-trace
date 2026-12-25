@@ -20,14 +20,22 @@ export const choicesIn = ({ adjust, categories_left_out, entries }: EstimateSett
 /** One thing to save. A purchase with a `choice` of null goes back to being up to the server. */
 export type Change = { kind: 'purchase'; id: number; choice: EstimateChoice | null } | { kind: 'category'; id: number; leftOut: boolean } | { kind: 'adjust'; adjust: number }
 
-/** What differs between two sets of choices, in the order it is saved: purchases, categories, then the percentage. */
-export function changesBetween(saved: Choices, wanted: Choices): Change[] {
-  const purchases = [...new Set([...saved.purchases.keys(), ...wanted.purchases.keys()])]
-  const categories = [...new Set([...saved.leftOut, ...wanted.leftOut])]
+/** Whether two changes are to the same purchase, the same category, or both to the percentage. */
+export const sameThing = (a: Change, b: Change): boolean => a.kind === b.kind && (a.kind === 'adjust' || b.kind === 'adjust' || a.id === b.id)
+
+/**
+ * What differs between two sets of choices, in the order it is saved: purchases, categories, then the percentage. What
+ * `unknown` is about is always there as it is wanted now: whether it was saved isn't known.
+ */
+export function changesBetween(saved: Choices, wanted: Choices, unknown: readonly Change[] = []): Change[] {
+  const ids = (kind: 'purchase' | 'category'): number[] => unknown.flatMap((c) => (c.kind === kind ? [c.id] : []))
+  const [purchasesAgain, categoriesAgain] = [ids('purchase'), ids('category')]
+  const purchases = [...new Set([...saved.purchases.keys(), ...wanted.purchases.keys(), ...purchasesAgain])]
+  const categories = [...new Set([...saved.leftOut, ...wanted.leftOut, ...categoriesAgain])]
   return [
-    ...purchases.filter((id) => saved.purchases.get(id) !== wanted.purchases.get(id)).map((id): Change => ({ kind: 'purchase', id, choice: wanted.purchases.get(id) ?? null })),
-    ...categories.filter((id) => saved.leftOut.has(id) !== wanted.leftOut.has(id)).map((id): Change => ({ kind: 'category', id, leftOut: wanted.leftOut.has(id) })),
-    ...(saved.adjust === wanted.adjust ? [] : [{ kind: 'adjust', adjust: wanted.adjust } as const]),
+    ...purchases.filter((id) => saved.purchases.get(id) !== wanted.purchases.get(id) || purchasesAgain.includes(id)).map((id): Change => ({ kind: 'purchase', id, choice: wanted.purchases.get(id) ?? null })),
+    ...categories.filter((id) => saved.leftOut.has(id) !== wanted.leftOut.has(id) || categoriesAgain.includes(id)).map((id): Change => ({ kind: 'category', id, leftOut: wanted.leftOut.has(id) })),
+    ...(saved.adjust === wanted.adjust && !unknown.some((c) => c.kind === 'adjust') ? [] : [{ kind: 'adjust', adjust: wanted.adjust } as const]),
   ]
 }
 

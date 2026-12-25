@@ -67,12 +67,14 @@ export const FULL = (more: Partial<CurrencyEstimateFigures> = {}): CurrencyEstim
 
 const ACCOUNTS: Partial<Record<number, string>> = { 11: 'BPI Payroll', 15: 'HSBC Red Mastercard' }
 
+type Answer = number | null | 'lost'
+
 export interface UsualServer {
   /** What was asked of it, as `PUT entries/501 {"choice":"leave_out"}`. */
   sent: () => string[]
   settings: () => EstimateSettings
-  /** The next changes are answered so, in order: a status, or null for a proper answer. */
-  answerWith: (...statuses: (number | null)[]) => void
+  /** The next changes are answered so, in order: a status, null for a proper answer, or `lost` for one that is saved with its answer lost. */
+  answerWith: (...answers: Answer[]) => void
   /** Holds each answer to a change by itself. What it returns lets the first one held go. */
   hold: () => () => void
 }
@@ -80,7 +82,7 @@ export interface UsualServer {
 /** Keeps the choices sent to it, and answers with all of them, as the server does. */
 export async function usualServer(page: Page, start: EstimateSettings = settingsWith()): Promise<UsualServer> {
   let kept = structuredClone(start)
-  let next: (number | null)[] = []
+  let next: Answer[] = []
   let held: (() => void)[] | null = null
   const sent: string[] = []
   await page.route((url) => url.pathname.startsWith(`/api/v1${SETTINGS}`), async (route: Route) => {
@@ -91,7 +93,7 @@ export async function usualServer(page: Page, start: EstimateSettings = settings
     sent.push([method, path, body && JSON.stringify(body)].filter(Boolean).join(' '))
     const status = method === 'GET' ? null : next.shift() ?? null
     if (method !== 'GET' && held) await new Promise<void>((release) => held!.push(release))
-    if (status !== null) return route.fulfill({ status, json: { detail: 'made up' } })
+    if (typeof status === 'number') return route.fulfill({ status, json: { detail: 'made up' } })
     const [what, text] = path.split('/')
     const id = Number(text)
     if (what === 'categories') kept = { ...kept, categories_left_out: [...kept.categories_left_out.filter((c) => c.category_id !== id), ...(method === 'PUT' ? [{ category_id: id, name: CATEGORIES.find((c) => c.category_id === id)?.name ?? `Category ${id}` }] : [])] }
@@ -100,13 +102,13 @@ export async function usualServer(page: Page, start: EstimateSettings = settings
       const entry = kept.entries.find((e) => e.transaction_id === id) ?? chosen(id, 'keep', found?.date ?? '2026-01-01', { ...(found && { amount: found.amount, category: found.category, account_id: found.account_id, account_name: ACCOUNTS[found.account_id ?? 0] ?? null }), description: null })
       kept = { ...kept, entries: [...kept.entries.filter((e) => e.transaction_id !== id), ...(method === 'PUT' ? [{ ...entry, choice: body!.choice! }] : [])] }
     } else if (method === 'PATCH') kept = { ...kept, ...body }
-    return route.fulfill({ json: kept })
+    return status === 'lost' ? route.abort('connectionreset') : route.fulfill({ json: kept })
   })
   return {
     sent: () => sent,
     settings: () => kept,
-    answerWith: (...statuses) => {
-      next = statuses
+    answerWith: (...answers) => {
+      next = answers
     },
     hold: () => {
       const waiting: (() => void)[] = (held = [])

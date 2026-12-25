@@ -1803,26 +1803,63 @@ test.describe('partly saved', () => {
     expect(changed(server).slice(2)).toEqual(['DELETE entries/505', ...THREE.slice(1)])
   })
 
-  test('closing instead reads the timeline once, if anything went in', async ({ page }) => {
+  // The first may have gone in all the same: a failure doesn't say.
+  for (const [what, ...answers] of [['one went in', null, 500], ['the first failed', 500], ['the first answer was lost', 'lost']] as const)
+    test(`closing instead reads the timeline once, ${what}`, async ({ page }) => {
+      const server = await openWindow(page)
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
+      await changeThree(page)
+      server.answerWith(...answers)
+      await saveButton(page).click()
+      await expect(failed(page)).toHaveText(NOT_SAVED)
+      await closeWindow(page)
+      await expect.poll(() => timelines.sent().length).toBe(1)
+      await timelines.release()
+      await expect(words(page).first()).toContainText('About ₱12,100 a month')
+      expect(timelines.sent()).toHaveLength(1)
+    })
+
+  test('what was saved with its answer lost is sent again as it is wanted by then', async ({ page }) => {
     const server = await openWindow(page)
     const timelines = await hold(page, 'GET', '/forecast/timeline')
-    await changeThree(page)
-    server.answerWith(500)
+    await pressOn(page, 'Leave out Travel, Dec 19, 2025')
+    server.answerWith('lost')
     await saveButton(page).click()
     await expect(failed(page)).toHaveText(NOT_SAVED)
-    await closeWindow(page)
-    await openUsualWindow(page)
-    expect(timelines.sent(), 'nothing went in').toEqual([])
-
-    await changeThree(page)
-    server.answerWith(null, 500)
+    expect(server.settings().entries).toHaveLength(1)
+    // Back to how it was when the window opened, which is not how the server has it.
+    await pressOn(page, 'Undo Travel, Dec 19, 2025')
     await saveButton(page).click()
-    await expect(failed(page)).toHaveText(NOT_SAVED)
-    await closeWindow(page)
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual([THREE[0], 'DELETE entries/505'])
+    expect(server.settings().entries).toEqual([])
     await expect.poll(() => timelines.sent().length).toBe(1)
     await timelines.release()
-    await expect(words(page).first()).toContainText('About ₱12,100 a month')
-    expect(timelines.sent()).toHaveLength(1)
+  })
+
+  test('a category and the percentage are sent again too, once each', async ({ page }) => {
+    const server = await openWindow(page)
+    await pressCategory(page, 'Dining out')
+    await slider(page).press('ArrowLeft')
+    server.answerWith('lost')
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    await usualWindow(page).getByRole('button', { name: 'Reset' }).click()
+    // The percentage was never sent, so only the category goes.
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(['PUT categories/103', 'DELETE categories/103'])
+
+    await openUsualWindow(page)
+    server.answerWith('lost')
+    await slider(page).press('ArrowLeft')
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    await slider(page).press('ArrowRight')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server).slice(2)).toEqual(['PATCH {"adjust":-5}', 'PATCH {"adjust":0}'])
+    expect(server.settings()).toMatchObject({ adjust: 0, categories_left_out: [] })
   })
 
   test('what is gone is passed over', async ({ page }) => {
