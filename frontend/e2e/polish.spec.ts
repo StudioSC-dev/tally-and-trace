@@ -22,7 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
 
 // Token values from docs/design-system.md, as computed rgb().
 const ACCENT = { light: 'rgb(34, 72, 58)', dark: 'rgb(147, 205, 169)' }
@@ -31,7 +31,6 @@ const WARN = 'rgb(135, 80, 0)'
 const OK = 'rgb(42, 100, 64)'
 const MUTED = 'rgb(74, 89, 80)'
 const SURFACE = 'rgb(250, 252, 249)'
-const LINE = 'rgb(188, 201, 184)'
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
 type Scheme = 'light' | 'dark'
@@ -209,7 +208,7 @@ const HOVER_TARGETS: HoverTarget[] = [
   },
   { name: 'transactions list panel', url: '/transactions', heading: 'Activity', target: (p) => p.getByTestId('list-sheet').first() },
   { name: 'transaction list row', url: '/transactions', heading: 'Activity', target: (p) => p.locator('article[data-transaction-id]').first() },
-  { name: 'recurring list row', url: '/allocations?tab=recurring', heading: 'Plans', target: (p) => p.locator('[data-testid^="kind-section-"] article').first() },
+  { name: 'recurring list row', url: '/allocations?tab=recurring', heading: 'Plans', target: (p) => entryRows(p).first() },
 ]
 
 for (const h of HOVER_TARGETS) {
@@ -424,15 +423,16 @@ test('every control shows a keyboard focus ring: no .focus-ring:focus rule', asy
  * focus there: the row's title, which is the row's control (STU-683).
  */
 const SHEET_ROWS = [
-  { name: 'first transaction row', url: '/transactions', heading: 'Activity', which: 'first', focus: 'title' },
-  { name: 'last transaction row', url: '/transactions', heading: 'Activity', which: 'last', focus: 'title' },
-  { name: 'first recurring row', url: '/allocations?tab=recurring', heading: 'Plans', which: 'first', focus: 'title' },
+  { name: 'first transaction row', url: '/transactions', heading: 'Activity', which: 'first', focus: 'title', list: 'list-sheet', row: 'row' },
+  { name: 'last transaction row', url: '/transactions', heading: 'Activity', which: 'last', focus: 'title', list: 'list-sheet', row: 'row' },
+  { name: 'first recurring row', url: '/allocations?tab=recurring', heading: 'Plans', which: 'first', focus: 'title', list: 'recurring-list', row: 'due-row' },
+  { name: 'last recurring row', url: '/allocations?tab=recurring', heading: 'Plans', which: 'last', focus: 'title', list: 'recurring-list', row: 'due-row' },
 ] as const
 
 for (const c of SHEET_ROWS) {
   test(`every control shows a keyboard focus ring: nothing clips the ${c.name}`, async ({ page }) => {
     await open(page, c.url, c.heading)
-    const rows = page.getByTestId('list-sheet').first().getByTestId('row')
+    const rows = page.getByTestId(c.list).first().getByTestId(c.row)
     const row = c.which === 'first' ? rows.first() : rows.last()
     await expect(row).toBeVisible()
     const target = c.focus === 'title' ? row.locator('button[data-row-title]') : row
@@ -490,24 +490,12 @@ const EMPTY_STATES = [
     sentence: 'No savings or goal envelopes yet. Create one to start building your future plans.',
     dialog: 'Create savings tracker',
   },
-  {
-    state: 'Recurring',
-    url: '/allocations?tab=recurring',
-    heading: 'Plans',
-    data: emptyHousehold,
-    extra: [],
-    sentence: 'No recurring entries yet. Add your regular income, bills and subscriptions to stay ahead.',
-    dialog: 'Add recurring entry',
-  },
-  {
-    state: 'Wishlist',
-    url: '/allocations?tab=wishlist',
-    heading: 'Plans',
-    data: emptyHousehold,
-    extra: householdWishlistRoutes([]),
-    sentence: 'Nothing on your wishlist yet.',
-    dialog: 'Add item',
-  },
+] as const
+
+/** Plans' two lists say it in their own panel, in the middle and in the drawing's words (STU-993). */
+const EMPTY_PANELS = [
+  { state: 'Recurring', url: '/allocations?tab=recurring', panel: 'recurring-empty', data: emptyHousehold, extra: [], says: ['No bills yet', "Add rent, pay and subscriptions to see what's coming."], action: 'Add a recurring entry', dialog: 'Add recurring entry' },
+  { state: 'Wishlist', url: '/allocations?tab=wishlist', panel: 'wishlist-empty', data: emptyHousehold, extra: householdWishlistRoutes([]), says: ['Nothing on the list', 'Park something you want and see when it fits.'], action: 'Add an item', dialog: 'Add item' },
 ] as const
 
 /** The empty state's own box, then every ancestor up to <main> that is a card, as their chrome. */
@@ -553,8 +541,32 @@ for (const s of EMPTY_STATES) {
   })
 }
 
+for (const s of EMPTY_PANELS) {
+  test(`empty states invite the next step: ${s.state}`, async ({ page }) => {
+    await open(page, s.url, 'Plans', { data: s.data, extra: [...s.extra] })
+    const empty = page.getByTestId(s.panel)
+    await expect(empty.locator('p')).toHaveText([...s.says])
+    await expect(empty.getByRole('button')).toHaveText([s.action])
+    const chrome = await chromeOf(empty)
+    expect(chrome.textAlign).toBe('center')
+    expect([chrome.own.background, chrome.own.borders, chrome.own.shadow], 'no box of its own').toEqual([TRANSPARENT, '0px 0px 0px 0px', 'none'])
+    expect(chrome.cards, 'the one panel around it').toHaveLength(1)
+    await shot(page, `empty-state-${slug(s.state)}`)
+    await empty.locator('[data-variant="primary"]').click()
+    await expect(page.getByRole('heading', { name: s.dialog, exact: true })).toBeVisible()
+  })
+}
+
+test('empty states invite the next step: Recurring, viewer', async ({ page }) => {
+  await open(page, '/allocations?tab=recurring', 'Plans', { data: viewerEmptyHousehold })
+  const empty = page.getByTestId('recurring-empty')
+  await expect(empty.locator('p')).toHaveText([...EMPTY_PANELS[0].says])
+  await expect(empty.getByRole('button')).toHaveCount(0)
+  await shot(page, 'empty-state-recurring-viewer')
+})
+
 /** A viewer owns no account and can add records to none, so these lists offer no create action. */
-const VIEWER_STATES = EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings' || s.state === 'Recurring')
+const VIEWER_STATES = EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings')
 
 for (const s of VIEWER_STATES) {
   test(`empty states invite the next step: ${s.state}, viewer`, async ({ page }) => {
@@ -588,21 +600,24 @@ for (const [who, data, buttons] of [
 }
 
 /** The lists whose create action depends on the caller's accounts. */
-const ACCOUNT_GATED = EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings' || s.state === 'Recurring')
+const ACCOUNT_GATED = [
+  ...EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings').map((s) => ({ ...s, panel: 'empty-state', listPath: '/api/v1/allocations/' })),
+  { ...EMPTY_PANELS[0], heading: 'Plans', listPath: '/api/v1/budget-entries/' },
+]
 
 for (const s of ACCOUNT_GATED) {
   test(`empty states invite the next step: ${s.state} waits for the accounts`, async ({ page }) => {
     // Records the empty state as it first reaches the DOM: with its action, or the sentence alone.
-    await page.addInitScript(() => {
+    await page.addInitScript((panel) => {
       const w = window as unknown as { firstEmpty?: string }
       const observer = new MutationObserver(() => {
-        const e = document.querySelector('[data-testid="empty-state"]')
+        const e = document.querySelector(`[data-testid="${panel}"]`)
         if (!e) return
         w.firstEmpty = e.querySelector('[data-variant="primary"]') ? 'with its action' : 'the sentence alone'
         observer.disconnect()
       })
       document.addEventListener('DOMContentLoaded', () => observer.observe(document.body, { childList: true, subtree: true }))
-    })
+    }, s.panel)
     await mockHousehold(page, s.data)
     await addRoutes(page, householdWishlistRoutes())
     // Routes added later answer first: the accounts list is held until the list itself has loaded, then the mock answers.
@@ -619,16 +634,15 @@ for (const s of ACCOUNT_GATED) {
         await route.fallback()
       },
     )
-    const listPath = s.state === 'Recurring' ? '/api/v1/budget-entries/' : '/api/v1/allocations/'
-    const list = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(listPath))
+    const list = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(s.listPath))
     await page.goto(s.url)
     await expect(page.getByRole('heading', { level: 1, name: s.heading })).toBeVisible({ timeout: 15_000 })
     await list
     expect(asked, 'the accounts request is held').toBeGreaterThan(0)
-    await expect(page.getByTestId('empty-state'), 'no empty state while the accounts load').toHaveCount(0)
+    await expect(page.getByTestId(s.panel), 'no empty state while the accounts load').toHaveCount(0)
     await viewportShot(page, `empty-state-${slug(s.state)}-accounts-loading`)
     release()
-    const empty = page.getByTestId('empty-state')
+    const empty = page.getByTestId(s.panel)
     await expect(empty).toHaveCount(1)
     await expect(empty.locator('[data-variant="primary"]')).toHaveCount(1)
     expect(await page.evaluate(() => (window as unknown as { firstEmpty?: string }).firstEmpty), 'the empty state first appears').toBe('with its action')
@@ -842,9 +856,9 @@ for (const s of STATES) {
 // ─── AC8 ────────────────────────────────────────────────────────────────────────────────────────
 
 const ACTIONS = [
-  { label: 'Mark paid', testId: 'entry-mark-paid-button', name: 'Rent' },
-  { label: 'Charged', testId: 'entry-charged-button', name: 'Netflix Standard' },
-  { label: 'Posted', testId: 'entry-posted-button', name: 'Netflix Standard' },
+  { label: 'Mark paid', testId: 'entry-mark-paid-button', name: 'Rent', inside: false },
+  { label: 'Charged', testId: 'entry-charged-button', name: 'Netflix Standard', inside: false },
+  { label: 'Posted', testId: 'entry-posted-button', name: 'Netflix Standard', inside: true },
 ] as const
 
 for (const a of ACTIONS) {
@@ -852,13 +866,22 @@ for (const a of ACTIONS) {
     const entry = household.entries.find((e) => e.view !== 'limited' && e.name === a.name)
     if (!entry) throw new Error(`no entry ${a.name} in the fixture`)
     const api = await open(page, '/allocations?tab=recurring', 'Plans', { extra: [...householdDialogRoutes(household), ...householdSaveRoutes(household)] })
-    // STU-799: a section lists 5 entries a page, so the entry is reached through the page search.
+    // A group lists 10 entries a page, so the entry is reached through the search.
     await page.getByLabel('Search recurring entries').fill(a.name)
-    const row = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(a.name, { exact: true }) })
-    const button = row.getByTestId(a.testId)
-    await expect(button).toHaveText(a.label)
-    await expect(button).toHaveAttribute('data-variant', 'secondary')
-    await button.click()
+    const row = entryRow(page, a.name)
+    if (a.inside) {
+      const button = (await openDetails(row)).getByTestId(`due-details-${a.testId}`)
+      await expect(button).toHaveText(a.label)
+      await expect(button).toHaveAttribute('data-variant', 'secondary')
+      await button.click()
+    } else {
+      // On a phone the row's button is a check, named with the entry.
+      const button = row.getByTestId(a.testId)
+      if (onPhone(page)) await expect(button).toHaveAccessibleName(`${a.label}: ${a.name}`)
+      else await expect(button).toHaveText(a.label)
+      await expect(button).toHaveAttribute('data-variant', 'secondary')
+      await button.click()
+    }
     const dialog = page.getByTestId('mark-paid-dialog')
     await expect(dialog).toBeVisible()
     await viewportShot(page, `status-action-${slug(a.label)}-dialog`)
@@ -871,32 +894,26 @@ for (const a of ACTIONS) {
 
 // ─── AC9 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('recurring search no match unchanged', async ({ page }) => {
+test('recurring search no match says so and offers to clear', async ({ page }) => {
   await open(page, '/allocations?tab=recurring', 'Plans')
-  await expect(page.locator('[data-testid^="kind-section-"] article').first()).toBeVisible()
+  await expect(entryRows(page).first()).toBeVisible()
   await page.getByTestId('recurring-search').fill('zzz no such entry')
-  const none = page.getByTestId('recurring-search-empty')
+  const none = page.getByTestId('recurring-no-match')
   await expect(none).toBeVisible()
-  await expect(none).toHaveText('No recurring entries match')
-  // A card with centred muted text.
-  await expect(none).toHaveAttribute('class', 'card p-6 text-center text-muted')
+  await expect(none.getByText('No match', { exact: true })).toBeVisible()
+  await expect(none.getByText('No recurring entry fits these filters.', { exact: true })).toBeVisible()
+  await expect(entryRows(page), 'no row is left').toHaveCount(0)
+  // STU-993: the message sits in the list's one panel, so it draws no box of its own.
   const look = await none.evaluate((e) => {
     const s = getComputedStyle(e)
+    const panel = e.closest('[data-testid="recurring-list"]')
     return {
-      background: s.backgroundColor,
-      borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' '),
-      borderColor: [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor].join(' '),
-      shadow: s.boxShadow,
-      align: s.textAlign,
-      color: s.color,
+      own: [s.backgroundColor, s.boxShadow, s.borderTopWidth].join(' | '),
+      panel: panel ? getComputedStyle(panel).backgroundColor : 'none',
     }
   })
-  expect(look.background, 'background').toBe(SURFACE)
-  expect(look.borders, 'border widths').toBe('1px 1px 1px 1px')
-  expect(look.borderColor, 'border colour').toBe([LINE, LINE, LINE, LINE].join(' '))
-  expect(look.shadow, 'the panel shadow').toMatch(/rgba\(12, 19, 15, 0\.14\) 0px 1px 2px 0px$/)
-  expect(look.align, 'text-align').toBe('center')
-  expect(look.color, 'text colour').toBe(MUTED)
-  expect(await none.locator('button, a, input, select, textarea, [role="button"]').count(), 'controls inside the no-match line').toBe(0)
+  expect(look.own, 'the message has no ground, shadow or border').toBe('rgba(0, 0, 0, 0) | none | 0px')
+  expect(look.panel, 'the panel under it').toBe(SURFACE)
+  expect(await none.locator('button, a, input, select, textarea, [role="button"]').allInnerTexts(), 'its one control').toEqual(['Clear filters'])
   await shot(page, 'recurring-search-no-match')
 })

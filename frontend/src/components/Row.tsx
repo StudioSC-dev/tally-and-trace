@@ -43,7 +43,7 @@ interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   actions?: ReactNode
   /** The figure, right-aligned in its own slot so every row's amount shares one edge. */
   amount?: ReactNode
-  /** What the row lists, as `data-row-kind` (for example `limited-entry` or `pending-row`); the `row` hook stays fixed. */
+  /** What the row lists, as `data-row-kind` (for example `pending-row`); the `row` hook stays fixed. */
   kind?: string
   /** Let the meta lines wrap rather than cut, for a row with no opener: every fact it carries stays readable. */
   wrap?: boolean

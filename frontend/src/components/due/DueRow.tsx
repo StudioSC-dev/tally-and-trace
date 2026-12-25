@@ -27,7 +27,7 @@ export function DueNotes({ item, className = '' }: { item: DueItem; className?: 
         <span key={note.id}>
           {index > 0 && ' · '}
           {note.dot ? (
-            <StatusText tone={note.tone} data-testid={note.testId}>{note.text}</StatusText>
+            <StatusText tone={note.tone} data-testid={note.testId} data-state={note.state}>{note.text}</StatusText>
           ) : (
             <span className={TONES[note.tone]} data-testid={note.testId} data-state={note.state}>{note.text}</span>
           )}
@@ -76,7 +76,7 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
 
   return (
     <li
-      className={`grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto_2.75rem] items-center gap-x-3 px-3 py-2 md:min-h-14 md:grid-cols-[2.5rem_minmax(0,1fr)_6.5rem_minmax(6.5rem,auto)_minmax(8.5rem,auto)_2.75rem] md:px-4 ${dueRowOpenerClass(open)}`}
+      className={`grid min-h-16 max-md:not-first:min-h-[calc(4rem+1px)] grid-cols-[2.5rem_minmax(0,1fr)_auto_2.75rem] items-center gap-x-3 px-3 py-2 md:min-h-14 md:grid-cols-[2.5rem_minmax(0,1fr)_6.5rem_minmax(6.5rem,auto)_minmax(8.5rem,auto)_2.75rem] md:px-4 ${dueRowOpenerClass(open)}`}
       data-testid="due-row"
       data-kind={item.kind}
       data-view={item.view}
@@ -143,8 +143,9 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
         {main && <DueButton label={actions.labelOf(main)} testId={main.testId} name={item.name} state={state} disabled={actions.offOf(item, main)} iconOnly={!wide} onPress={() => actions.run(item, main)} />}
       </div>
 
+      {/* 44 px to press in a row of 56, whose padding leaves 40. */}
       {wide && (
-        <div>
+        <div className="-my-0.5">
           {more.length > 0 && (
             <Menu
               iconOnly
