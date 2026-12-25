@@ -8,5 +8,10 @@ export function dayText(value: string, thisYear?: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' })
 }
 
-/** The same day without its year, for a forecast, which is about the days just ahead. */
+/** The same day without its year, for the dates along a chart. */
 export const shortDate = (value: string): string => dayText(value, value)
+
+const LONG_FROM_DAYS = 90
+
+/** Whether a period of so many days, its first and last counted, is read by its months. */
+export const isLong = (days: number): boolean => days > LONG_FROM_DAYS

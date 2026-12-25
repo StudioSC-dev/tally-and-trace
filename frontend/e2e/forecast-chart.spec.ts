@@ -7,7 +7,7 @@ import { household, mockHousehold, viewerEmptyHousehold, withDollarTimeline, wit
 import type { HouseholdData } from './support/fixtures/household'
 import { dayAfter, forecastOf, planned, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
-import { balancePlot, boxOf, chart, corners, dayLine, daysAcross, drawing, drawn, HINT, inSight, items, line, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken, TOUCH_HINT, written } from './support/forecastChart'
+import { balancePlot, boxOf, chart, chooseCurrency, corners, dayLine, daysAcross, drawing, drawn, HINT, inSight, items, line, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken, TOUCH_HINT, written } from './support/forecastChart'
 import type { Box } from './support/forecastChart'
 import { addButton } from './support/add'
 import { addRoutes, errorRoute } from './support/mockApi'
@@ -429,7 +429,7 @@ test.describe('detail line', () => {
       ['the period, back to one already here', () => period(page, 60).click()],
       ['the account', () => scope.getByRole('button', { name: 'All cash accounts' }).click()],
       ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
-      ['the currency', () => page.getByRole('button', { name: 'USD', exact: true }).click()],
+      ['the currency', () => chooseCurrency(page, 'USD')],
     ]
     for (const [what, change] of changes) {
       await chart(page).focus()
@@ -457,7 +457,8 @@ test('keyboard', async ({ page }) => {
       return at
     })
   const count = 60
-  await period(page, 90).focus()
+  // The last of the periods.
+  await period(page, 'End of 2026').focus()
   await page.keyboard.press('Tab')
   await expect(chart(page), 'the next stop').toBeFocused()
   expect(await chart(page).evaluate((el) => getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none'), 'focus shows').toBe(true)
@@ -817,8 +818,8 @@ test.describe('arrives once', () => {
       ['the period again', () => period(page, 30).click()],
       ['the account', () => page.getByTestId('timeline-scope').getByRole('button', { name: 'All cash accounts' }).click()],
       ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
-      ['the currency', () => page.getByRole('button', { name: 'USD', exact: true }).click()],
-      ['the currency, back', () => page.getByRole('button', { name: 'PHP', exact: true }).click()],
+      ['the currency', () => chooseCurrency(page, 'USD')],
+      ['the currency, back', () => chooseCurrency(page, 'PHP')],
     ]
     for (const [what, change] of changes) {
       const path = await line(page).getAttribute('d')
@@ -900,7 +901,7 @@ test('chart file fails', async ({ page }) => {
  * the period. `days=60` and `horizon=60d` ask for the same one.
  */
 function answerTo(q: URLSearchParams): CashflowTimeline {
-  const count = parseInt(q.get('horizon') ?? q.get('days') ?? '60', 10)
+  const count = withHorizon(household.timeline, q.get('horizon') ?? '60d').by_currency[0].daily_balances!.length
   const own = count + (q.has('account_id') ? 1_000 : 0) + (q.has('tag') ? 200 : 0)
   const more = (amount: number): number => amount + Math.sign(amount) * own
   const items = MIXED.filter((e) => e.date < day(count)).map((e): Planned | PlannedLimited =>
@@ -936,8 +937,10 @@ test('same request', async ({ page }) => {
   /** The four figures and every field of every item, as the page writes them, against the answer to what was asked. */
   const same = async (request: string): Promise<void> => {
     const q = new URLSearchParams(request.split('?')[1])
-    const { account, by_currency } = answerTo(q)
-    const row = by_currency[0]
+    const answer = answerTo(q)
+    const { account } = answer
+    const row = withHorizon(answer, q.get('horizon')!).by_currency[0]
+    const days = row.daily_balances!
     await expect(page.getByTestId('forecast-sentence-account')).toHaveText(account ? ['This is BPI Payroll alone, before overflow.'] : [])
     await showAll(page)
     await expect
@@ -945,7 +948,7 @@ test('same request', async ({ page }) => {
       .toEqual([
         ['Lowest point', peso(row.lowest_balance)],
         ['Now', peso(row.opening_balance)],
-        [`On ${shortDate(day(parseInt(q.get('horizon')!, 10) - 1))}`, peso(row.closing_balance)],
+        [`On ${shortDate(days[days.length - 1].date)}`, peso(row.closing_balance)],
         ['Change', peso(row.closing_balance - row.opening_balance)],
       ])
     const signed = (amount: number): string => `${amount > 0 ? '+' : ''}${peso(amount)}`
@@ -982,6 +985,8 @@ test('same request', async ({ page }) => {
     ['horizon=90d&tag=', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
     ['horizon=30d&tag=', () => period(page, 30).click()],
     ['horizon=60d&tag=', () => period(page, 60).click()],
+    ['horizon=6m&tag=', () => period(page, '6 months').click()],
+    ['horizon=eoy&tag=', () => period(page, 'End of 2026').click()],
   ]
   for (const [query, change] of steps) {
     asked.length = 0
@@ -989,11 +994,12 @@ test('same request', async ({ page }) => {
     await expect.poll(timelines).toHaveLength(1)
     await page.waitForLoadState('networkidle')
     expect(asked, query).toHaveLength(1)
-    expect(asked[0].replace(/tag=\d+/, 'tag=')).toBe(`GET /forecast/timeline?${query.replace(/^horizon=\d+d/, '$&&estimate=true')}`)
+    expect(asked[0].replace(/tag=\d+/, 'tag=')).toBe(`GET /forecast/timeline?${query.replace(/^horizon=\w+/, '$&&estimate=true')}`)
     await drawn(page)
     await same(asked[0])
   }
-  // The address names the period as before.
+  // There are five, and the address names a period as before.
+  await expect(page.getByRole('group', { name: 'Days ahead' }).getByRole('button')).toHaveCount(5)
   await period(page, 90).click()
   await expect(page).toHaveURL(/\/forecast\?.*days=90/)
 
@@ -1071,7 +1077,6 @@ const inDollars = (date: string, name: string, amount: number): Planned => plann
 
 test('other currencies and main account', async ({ page }) => {
   const other = (code: string): Locator => page.getByTestId(`forecast-short-${code}`)
-  const currency = (code: string): Locator => page.getByTestId('currency-control').getByRole('button', { name: code, exact: true })
   const onTrack = withItems(9_000, [planned(day(16), 'Rent', -7_800)])
   // Pesos on track, dollars short: named while pesos are chosen.
   await openForecast(page, withDollarItems(onTrack, 100, [inDollars(day(20), 'Hosting', -220)]), 30)
@@ -1084,7 +1089,7 @@ test('other currencies and main account', async ({ page }) => {
     expect(await sentence(page).locator('span').filter({ hasText: /^−/ }).evaluateAll((all) => all.map((el) => el.getClientRects().length)), `at ${width} px`).toEqual([1])
   }
   // With dollars chosen the sentence is about them, and pesos have nothing to say.
-  await currency('USD').click()
+  await chooseCurrency(page, 'USD')
   await expect(title(page)).toHaveText(`Will run short on ${shortDate(day(20))}`)
   await expect(text(page)).toContainText(`Hosting leaves it at ${dollar(-120)}.`)
   await expect(sentence(page).locator('[data-testid^="forecast-short-"]')).toHaveCount(0)
@@ -1092,7 +1097,7 @@ test('other currencies and main account', async ({ page }) => {
   // The other way round, and already short.
   await openForecast(page, withDollarItems(withItems(-500, []), 100, []), 30)
   await expect(sentence(page).locator('[data-testid^="forecast-short-"]')).toHaveCount(0)
-  await currency('USD').click()
+  await chooseCurrency(page, 'USD')
   await expect(title(page)).toHaveText('On track')
   await expect(other('PHP')).toHaveText('PHP is short now. Its lowest point is −₱500.00, now.')
 

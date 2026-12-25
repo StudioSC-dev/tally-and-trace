@@ -12,15 +12,14 @@ interface Props {
    * the row (the dashboard header). From `sm` up, and with two currencies, the segments stay.
    */
   compactOnPhone?: boolean
+  /** With `compactOnPhone`, how many currencies still show as segments there: two, or fewer in a fuller row. */
+  phoneSegments?: number
 }
 
-/** Segments that still fit a phone row beside the dashboard's tag filter and period group. */
-const PHONE_SEGMENTS = 2
-
 /** A segmented control over the currencies a projection holds; hidden when there is only one. */
-export function CurrencyControl({ currencies, value, onChange, segmentClassName = 'px-4 py-1.5 text-sm', compactOnPhone = false }: Props) {
+export function CurrencyControl({ currencies, value, onChange, segmentClassName = 'px-4 py-1.5 text-sm', compactOnPhone = false, phoneSegments = 2 }: Props) {
   if (!currencies || currencies.length <= 1) return null
-  const asSelect = compactOnPhone && currencies.length > PHONE_SEGMENTS
+  const asSelect = compactOnPhone && currencies.length > phoneSegments
   return (
     <>
       {asSelect && (

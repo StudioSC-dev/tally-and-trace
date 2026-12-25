@@ -8,7 +8,7 @@ import { formatSigned, formatWhole } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { Icon } from '../Icon'
 import type { IconName } from '../Icon'
-import { shortDate } from '../../utils/calendarDay'
+import { dayText } from '../../utils/calendarDay'
 import type { UsualBalance } from '../../utils/estimate'
 
 interface Props {
@@ -17,12 +17,14 @@ interface Props {
   currency: CurrencyCode
   /** Set for the forecast of one account alone: its name. */
   account?: string
+  /** The period is the last day of the year alone. */
+  endsToday?: boolean
   /** The balances with usual spending, of the currencies it counts for. */
   usual?: ReadonlyMap<CurrencyCode, UsualBalance>
 }
 
 /** ` on Mar 28`, or `, now` when nothing goes below the balance there is. */
-const when = ({ trough_date }: CashflowTimelineCurrencyRow): string => (trough_date === null ? ', now' : ` on ${shortDate(trough_date)}`)
+const when = ({ trough_date, daily_balances }: CashflowTimelineCurrencyRow): string => (trough_date === null ? ', now' : ` on ${dayText(trough_date, daily_balances?.[0]?.date)}`)
 const nameOf = (name: string | null): string => name || 'An item'
 
 /** An amount in a sentence. It never breaks after its minus sign. */
@@ -32,7 +34,7 @@ const Money = ({ amount, currency }: { amount: number; currency: CurrencyCode })
 const About = ({ amount, currency }: { amount: number; currency: CurrencyCode }) => <>about <span className="whitespace-nowrap">{formatWhole(amount, currency)}</span></>
 
 /** A day of the estimate: `on Mar 28`, or `today`. */
-const onDay = (day: string, first: string | undefined): string => (day.slice(0, 10) === first?.slice(0, 10) ? 'today' : `on ${shortDate(day)}`)
+const onDay = (day: string, first: string | undefined): string => (day.slice(0, 10) === first?.slice(0, 10) ? 'today' : `on ${dayText(day, first)}`)
 /** The lowest point with usual spending: `about ₱4,000 on Mar 28`. */
 const Lowest = ({ usual, currency }: { usual: UsualBalance; currency: CurrencyCode }) => (
   <>
@@ -51,20 +53,21 @@ const LOOKS = {
 function wordsOf(row: CashflowTimelineCurrencyRow, usual: UsualBalance | undefined): { look: keyof typeof LOOKS; title: ReactNode; text: ReactNode } | null {
   const { shortfall_facts: facts, daily_balances: days = [], currency } = row
   if (!facts) return null
+  const dayOf = (day: string): string => dayText(day, days[0]?.date)
   const money = (amount: number) => <Money amount={amount} currency={currency} />
   const lowest = <>The lowest point is {money(row.lowest_balance)}{when(row)}.</>
   if (row.opening_balance < 0) return { look: 'will', title: 'Short now', text: <>The balance is {money(row.opening_balance)}. {lowest}</> }
   if (facts.status === 'shortfall' && facts.first) {
     const { date, name, balance_after, days_until_income: wait, bills } = facts.first
     const income =
-      wait === null ? `No income comes in before ${shortDate(days[days.length - 1]?.date ?? date)}.`
+      wait === null ? `No income comes in before ${dayOf(days[days.length - 1]?.date ?? date)}.`
       : wait === 0 ? 'Income arrives later that day.'
       : `The next income is ${wait} ${wait === 1 ? 'day' : 'days'} later.`
     const first = usual?.belowZeroOn?.slice(0, 10)
     const earlier = first !== undefined && first < date.slice(0, 10) ? onDay(first, usual?.days[0]?.date).replace(/^on /, '') : null
     return {
       look: 'will',
-      title: `Will run short on ${shortDate(date)}`,
+      title: `Will run short on ${dayOf(date)}`,
       text: (
         <>
           {nameOf(name)} leaves it at {money(balance_after)}. {income}
@@ -137,7 +140,7 @@ export function SentenceSpace({ account = false, children, ...rest }: { account?
   )
 }
 
-export function ForecastSentence({ rows, currency, account, usual }: Props) {
+export function ForecastSentence({ rows, currency, account, endsToday = false, usual }: Props) {
   const row = rows.find((r) => r.currency === currency)
   const words = row && wordsOf(row, usual?.get(currency))
   if (!words) return null
@@ -148,7 +151,10 @@ export function ForecastSentence({ rows, currency, account, usual }: Props) {
         <Icon name={LOOKS[look].icon} />
         <span data-testid="forecast-sentence-title">{title}</span>
       </h2>
-      <p className="text-sm text-body wrap-anywhere" data-testid="forecast-sentence-text">{text}</p>
+      <p className="text-sm text-body wrap-anywhere" data-testid="forecast-sentence-text">
+        {text}
+        {endsToday && <span data-testid="forecast-ends-today"> The year ends today, so this shows one day.</span>}
+      </p>
       {account !== undefined && <p className="text-sm text-muted wrap-anywhere" data-testid="forecast-sentence-account">This is {account} alone, before overflow.</p>}
       <OtherShortfalls rows={rows} currency={currency} usual={usual} />
     </SentenceSpace>

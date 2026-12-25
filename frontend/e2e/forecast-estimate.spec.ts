@@ -7,8 +7,8 @@ import type { CashflowTimeline, CurrencyCode, CurrencyEstimate, EstimateMode, Es
 import { household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, dayAfter, estimateOf, forecastOf, planned, spends, timelineRoute, withHorizon } from './support/forecast'
-import type { Planned } from './support/forecast'
-import { balancePlot, boxOf, chart, corners, dayLine, daysAcross, drawing, drawn, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken } from './support/forecastChart'
+import type { Planned, PlannedLimited } from './support/forecast'
+import { balancePlot, boxOf, chart, chooseCurrency, corners, dayLine, daysAcross, drawing, drawn, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken, written } from './support/forecastChart'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
@@ -23,7 +23,7 @@ const whole = (n: number, sign = '₱'): string => `${n < 0 ? '−' : ''}${sign}
 
 type Estimate = (timeline: CashflowTimeline, query: URLSearchParams) => SpendingEstimate
 
-const withItems = (opening: number, items: readonly Planned[], data: HouseholdData = household): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, items) })
+const withItems = (opening: number, items: readonly (Planned | PlannedLimited)[], data: HouseholdData = household): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, items) })
 /** `data` with dollars of its own beside the pesos. */
 const withDollars = (data: HouseholdData, opening: number, items: readonly Planned[]): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, items, 'USD') })
 const RENT = planned(day(12), 'Rent', -15_000)
@@ -72,7 +72,6 @@ const text = (page: Page): Locator => page.getByTestId('forecast-sentence-text')
 const lowLabel = (page: Page): Locator => page.getByTestId('chart-low-label')
 const lowest = (page: Page): Locator => page.getByTestId('forecast-lowest')
 const other = (page: Page, code: string): Locator => page.getByTestId(`forecast-short-${code}`)
-const currency = (page: Page, code: string): Locator => page.getByTestId('currency-control').getByRole('button', { name: code, exact: true })
 
 /** With usual spending there is the dashed line, the band and their names. Without it there is none of them. */
 async function counted(page: Page, yes: boolean, why = ''): Promise<void> {
@@ -375,7 +374,7 @@ test('other currencies could', async ({ page }) => {
   expect(answer(both, pair()).estimate.balances[1].estimated_below_zero_on).toBe(day(20))
 
   // Chosen, it is the one the page is about.
-  await currency(page, 'USD').click()
+  await chooseCurrency(page, 'USD')
   await expect(title(page)).toHaveText(`Could run short: about −$21 on ${on(29)}`)
   await expect(sentence(page).locator('[data-testid^="forecast-short-"]')).toHaveCount(0)
 
@@ -606,14 +605,14 @@ test.describe('switch is remembered', () => {
       const { bodies } = await remembering(page, dollars, {}, start)
       await go(page)
       for (const [code, yes, mode, another, follows] of steps) {
-        await currency(page, code).click()
+        await chooseCurrency(page, code)
         await isOn(page, !yes, `${what}: ${code} before`)
         const answered = page.waitForResponse((r) => r.url().includes(SETTINGS))
         await press(page)
         await answered
         await isOn(page, yes, `${what}: ${code} after`)
         expect(bodies.at(-1), `${what}: ${code}`).toEqual({ mode })
-        await currency(page, another).click()
+        await chooseCurrency(page, another)
         await isOn(page, follows, `${what}: ${another} with ${code}`)
       }
       expect(bodies).toHaveLength(steps.length)
@@ -643,9 +642,9 @@ test.describe('switch is remembered', () => {
     const timelines = await hold(page, 'GET', '/forecast/timeline')
     await period(page, 60).click()
     await isOn(page, false, '60 days from before, with the new ones held back')
-    await currency(page, 'USD').click()
+    await chooseCurrency(page, 'USD')
     await isOn(page, false, 'another currency')
-    await currency(page, 'PHP').click()
+    await chooseCurrency(page, 'PHP')
     // Another page and back: these figures are the same kept ones.
     await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).first().click()
     await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toHaveCount(0)
@@ -830,4 +829,243 @@ test('no second wipe', async ({ page }) => {
     expect(await picture!.evaluate((el) => el.isConnected), 'the same drawing').toBe(true)
     expect(await place(), 'the switch stays where it was pressed').toBe(at)
   }
+})
+
+// ─── Longer periods ─────────────────────────────────────────────────────────────────────────────
+
+/** `data` as it would be on another day. */
+const asOf = (today: string, opening: number, items: readonly (Planned | PlannedLimited)[], data: HouseholdData = household): HouseholdData =>
+  withItems(opening, items, { ...data, timeline: { ...data.timeline, window_start: today } })
+/** Opens Forecast on `now`, a moment in Manila, for the period `days` has in the address. */
+async function openOn(page: Page, now: string, days: string, data: HouseholdData, estimate?: Estimate): Promise<void> {
+  await mockHousehold(page, data)
+  await addRoutes(page, [timelineRoute(data.timeline, estimate), settingsRoute])
+  await page.clock.setFixedTime(new Date(now.includes('T') ? now : `${now}T10:00:00+08:00`))
+  await page.goto(`/forecast?days=${days}`)
+  await drawn(page)
+}
+const PERIODS: [short: string, name: string][] = [['30d', '30 days'], ['60d', '60 days'], ['90d', '90 days'], ['6 mo', '6 months'], ['End 2026', 'End of 2026']]
+const strip = (page: Page): Locator => page.getByRole('group', { name: 'Days ahead' })
+const barsTitle = (page: Page): Locator => page.getByTestId('chart-bars-title')
+const readDate = (page: Page): Locator => page.getByTestId('day-line-date')
+const rowsIn = (within: Locator | Page): Locator => within.getByTestId('timeline-row')
+/** The rent on the 5th, the pay on the 15th and the 30th, and a bill of its own amount on the 20th, for `count` months. */
+const monthly = (first: string, count: number): Planned[] =>
+  Array.from({ length: count }, (_, m) => {
+    const on = (date: number): string => new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + m, date)).toISOString().slice(0, 10)
+    return [planned(on(5), 'Rent', -15_000), planned(on(15), 'Salary', 14_500.25), planned(on(20), `Card ${m + 1}`, -(9_000.5 + m * 100)), ...(on(28).slice(5, 7) === '02' ? [] : [planned(on(30), 'Salary', 14_500.25)])]
+  }).flat()
+/** Those of them from `first` to `last`. */
+const within = (first: string, last: string, count = 13): Planned[] => monthly(first, count).filter(({ date }) => date >= first && date <= last)
+
+test.describe('long periods', () => {
+  test('are asked for by name, and kept in the address', async ({ page }) => {
+    const asked: (string | null)[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.endsWith('/forecast/timeline')) asked.push(url.searchParams.get('horizon'))
+    })
+    await openChart(page, asOf(TODAY, 20_000, within(TODAY, '2026-12-31')), undefined, '/forecast')
+    await expect(period(page, 60), 'the usual one').toHaveAttribute('aria-pressed', 'true')
+    for (const [name, value, last] of [['6 months', '6m', '2026-09-12'], ['End of 2026', 'eoy', '2026-12-31']] as const) {
+      const chosen = async (what: string): Promise<void> => {
+        await drawn(page)
+        await expect(period(page, name), what).toHaveAttribute('aria-pressed', 'true')
+        await expect(strip(page).locator('[aria-pressed="true"]')).toHaveCount(1)
+        await expect(page.getByTestId('forecast-figures'), what).toContainText(`On ${shortDate(last)}`)
+        await expect(page).toHaveURL(new RegExp(`\\?days=${value}$`))
+      }
+      asked.length = 0
+      await period(page, name).click()
+      await chosen(name)
+      expect(asked, `${name} is asked for once`).toEqual([value])
+      asked.length = 0
+      await page.reload()
+      await chosen(`${name}, after a reload`)
+      expect(asked[0]).toBe(value)
+      await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+      await page.goBack()
+      await chosen(`${name}, on coming back`)
+    }
+    await period(page, 60).click()
+    await expect(page, 'the usual one is not in the address').toHaveURL(/\/forecast$/)
+  })
+
+  test('five fit 360 px in one row', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const phone = test.info().project.name === 'phone'
+    const one = asOf(TODAY, 20_000, within(TODAY, '2026-12-31'))
+    for (const [what, data] of [['one currency', one], ['two currencies', withDollars(one, 100, [])]] as const) {
+      await openChart(page, data, undefined, '/forecast?days=eoy')
+      const buttons = strip(page).getByRole('button')
+      // Every one has its full name for a screen reader.
+      await expect(buttons).toHaveCount(5)
+      for (const [i, [short, name]] of PERIODS.entries()) {
+        await expect(buttons.nth(i), what).toHaveAccessibleName(name)
+        await expect(buttons.nth(i).getByText(short, { exact: true })).toBeVisible()
+      }
+      const row = await boxOf(page.getByTestId('forecast-period'))
+      const controls = [...(await buttons.all()), ...(what === 'two currencies' ? [page.getByTestId('currency-select')] : [])]
+      const boxes = await Promise.all(controls.map(boxOf))
+      for (const [i, box] of boxes.entries()) {
+        expect(box.x + box.width, `${what}: ${i} is inside the row`).toBeLessThanOrEqual(row.x + row.width + 0.5)
+        if (i > 0) expect(box.x, `${what}: ${i} is beside the one before`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 0.5)
+        // One 44 px row, with the 4 px a strip has around its choices.
+        if (phone) expect(box.height, `${what}: ${i} can be tapped`).toBeGreaterThanOrEqual(44)
+      }
+      expect(row.height, `${what}: one row`).toBeLessThanOrEqual(52)
+      for (const button of await buttons.all()) {
+        await expect(button).toHaveCSS('font-size', '13px')
+        expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), 'its words fit').toBeLessThanOrEqual(0)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing runs past the side').toBeLessThanOrEqual(0)
+    }
+    if (phone) return
+    await page.setViewportSize({ width: 1440, height: 900 })
+    for (const [short, name] of PERIODS) {
+      await expect(strip(page).getByText(name, { exact: true })).toBeVisible()
+      await expect(strip(page).getByText(short, { exact: true })).toBeHidden()
+    }
+  })
+
+  test.describe('name the year in Manila', () => {
+    // Half a day and more behind Manila, so its own year is not the one that counts.
+    test.use({ timezoneId: 'America/Los_Angeles' })
+
+    test('on both sides of New Year', async ({ page }) => {
+      await openOn(page, '2026-12-31T23:30:00+08:00', 'eoy', asOf('2026-12-31', 20_000, []))
+      expect(await page.evaluate(() => new Date().getFullYear()), 'in the browser').toBe(2026)
+      await expect(period(page, 'End of 2026')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByTestId('forecast-ends-today')).toBeVisible()
+      // The page is open as the year begins in Manila.
+      await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+08:00'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(period(page, 'End of 2027')).toHaveAttribute('aria-pressed', 'true')
+      await expect(strip(page).getByRole('button')).toHaveCount(5)
+
+      // Opened then, the browser is still in the old year.
+      await openOn(page, '2027-01-01T00:30:00+08:00', 'eoy', asOf('2027-01-01', 20_000, within('2027-01-01', '2027-12-31')))
+      expect(await page.evaluate(() => new Date().getFullYear()), 'in the browser').toBe(2026)
+      await expect(period(page, 'End of 2027')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByTestId('forecast-ends-today')).toHaveCount(0)
+      await expect(page.getByTestId('forecast-figures')).toContainText(`On ${shortDate('2027-12-31')}`)
+      await chart(page).focus()
+      await page.keyboard.press('End')
+      await expect(readDate(page)).toHaveText('Dec 31, 2027')
+    })
+  })
+
+  for (const [what, today, value, count, by] of [
+    ['a year of days', '2026-01-01', 'eoy', 365, 'month'],
+    ['six months', '2026-08-31', '6m', 182, 'week'],
+    ['eleven days', '2026-12-21', 'eoy', 11, 'day'],
+    ['one day', '2026-12-31', 'eoy', 1, 'day'],
+  ] as const) {
+    test(`${what} can be drawn and read`, async ({ page }) => {
+      const long = count > 90
+      const last = dayAfter(today, count - 1)
+      const data = asOf(today, 20_000, count === 1 ? [planned(today, 'Rent', -15_000)] : within(today, last))
+      const reply = withHorizon(data.timeline, value)
+      const { groups, daily_balances: days } = reply.by_currency[0]
+      if (!groups || !days) throw new Error('the fake sends no days')
+      expect([days.length, reply.grouping], 'what the server sends').toEqual([count, by])
+      for (const width of [360, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await openOn(page, today, value, data, FINE)
+        // The line ends with the last day's balance, at the plot's right end.
+        const { toY } = await scaleOf(page, 'chart-balance')
+        const line = await corners(page)
+        expect(Math.abs(line[line.length - 1].y - toY(days[count - 1].balance)), `${width}: the last balance`).toBeLessThan(1)
+        await expect(page.locator('.chart-usual path')).toHaveCount(1)
+        // A bar for each group with money in or out, none over the next.
+        await expect(barsTitle(page)).toHaveText(`Money in and out, by ${by}`)
+        for (const [mark, amounts] of [['chart-in', groups.map((g) => g.money_in)], ['chart-out', groups.map((g) => g.money_out)]] as const) {
+          const bars = page.getByTestId(mark)
+          await expect(bars).toHaveCount(amounts.filter((a) => a > 0).length)
+          const boxes = (await Promise.all((await bars.all()).map(boxOf))).sort((a, b) => a.x - b.x)
+          for (const [i, box] of boxes.entries()) if (i > 0) expect(box.x, `${width}: bar ${i}`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width)
+        }
+        // The dates stand at their days: the starts of months in a long period.
+        const across = await daysAcross(page, count)
+        const dates = await written(page.getByTestId('chart-date'))
+        expect(dates.length, `${width}: has dates`).toBeGreaterThanOrEqual(Math.min(count, 2))
+        for (const { text, x, width: wide } of dates) {
+          const at = days.findIndex(({ date }, i) => Math.abs(across(i) - (x + wide / 2)) < 1 && (!long || date.endsWith('-01')))
+          expect(at, `${width}: "${text}" is at a day`).toBeGreaterThanOrEqual(0)
+          expect(text).toBe(long ? shortDate(days[at].date).slice(0, 3) : shortDate(days[at].date))
+        }
+        // Each day has its turn with the keys, both ends included.
+        await chart(page).focus()
+        await page.keyboard.press('End')
+        await expect(readDate(page)).toHaveText(longDate(last))
+        await expect(page.getByTestId('day-line-balance')).toHaveText(peso(days[count - 1].balance))
+        await page.keyboard.press('ArrowLeft')
+        await expect(readDate(page)).toHaveText(longDate(days[Math.max(0, count - 2)].date))
+        await page.keyboard.press('Home')
+        await expect(readDate(page)).toHaveText(longDate(today))
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing runs past the side').toBeLessThanOrEqual(0)
+      }
+    })
+  }
+
+  test('show the year of a date past this one', async ({ page }) => {
+    const bill = planned('2027-01-20', 'Tuition', -30_000)
+    const more = [planned('2026-11-05', 'Rent', -15_000), bill, planned('2027-02-15', 'Salary', 42_500)]
+    const last = 'Apr 5, 2027'
+    // Short on schedule, next year.
+    await openOn(page, '2026-10-05', '6m', asOf('2026-10-05', 20_000, more))
+    await expect(title(page)).toHaveText('Will run short on Jan 20, 2027')
+    await expect(page.getByTestId('forecast-figures')).toContainText('Jan 20, 2027')
+    await expect(page.getByTestId('forecast-figures')).toContainText(`On ${last}`)
+    await expect(lowLabel(page)).toHaveText(`Low ${peso(-25_000)}, Jan 20, 2027`)
+    await openOn(page, '2026-10-05', '6m', asOf('2026-10-05', 20_000, more.slice(0, 2)))
+    await expect(text(page)).toContainText(`No income comes in before ${last}.`)
+    // With usual spending, and in another currency.
+    const estimate: Estimate = (t) => estimateOf([spends('PHP')], [balanceWith(t, 'PHP', (i) => 100 * (i + 1), spread)])
+    await openOn(page, '2026-10-05', '6m', withDollars(asOf('2026-10-05', 50_000, more), 100, [planned('2027-03-01', 'Hosting', -220, { currency: 'USD' })]), estimate)
+    await expect(title(page)).toHaveText(`Could run short: about ${whole(50_000 - 45_000 - 100 * 133)} on Feb 14, 2027`)
+    await expect(text(page)).toContainText('it first dips below zero on Jan 20, 2027.')
+    await expect(other(page, 'USD')).toContainText('on Mar 1, 2027.')
+    await expect(words(page).filter({ hasText: '8 in 10' })).toContainText(`On ${last}, about 8 in 10 times`)
+    // A date of this year stays short, in the same period.
+    await openOn(page, '2026-10-05', '6m', asOf('2026-10-05', 9_000, [more[0], planned('2026-11-15', 'Salary', 42_500)]))
+    await expect(title(page)).toHaveText('Will run short on Nov 5')
+    await expect(lowLabel(page)).toHaveText(`Low ${peso(-6_000)}, Nov 5`)
+    // Short periods cross the year too.
+    await openOn(page, '2026-12-28', '30', asOf('2026-12-28', 20_000, [bill]))
+    await expect(title(page)).toHaveText('Will run short on Jan 20, 2027')
+  })
+
+  test('work with no history', async ({ page }) => {
+    const data = asOf(TODAY, 40_000, within(TODAY, '2026-12-31'))
+    for (const value of ['6m', 'eoy']) {
+      await openOn(page, TODAY, value, data)
+      await counted(page, false, value)
+      await expect(control(page)).toHaveCount(0)
+      await expect(words(page).last()).toHaveText(NOT_INCLUDED)
+    }
+  })
+})
+
+test('year ends soon', async ({ page }) => {
+  const line = page.getByTestId('forecast-ends-today')
+  // Eleven days are like any short period.
+  await openOn(page, '2026-12-21', 'eoy', asOf('2026-12-21', 20_000, [planned('2026-12-28', 'Rent', -15_000)]))
+  await expect(page.getByTestId('forecast-figures')).toContainText('On Dec 31')
+  await expect(line).toHaveCount(0)
+  await expect(rowsIn(page)).toHaveCount(1)
+  // The last day alone, with something on it and with nothing.
+  const room = (await boxOf(sentence(page))).height
+  for (const items of [[planned('2026-12-31', 'Rent', -15_000)], []]) {
+    await openOn(page, '2026-12-31', 'eoy', asOf('2026-12-31', 20_000, items), FINE)
+    await expect(line).toHaveText('The year ends today, so this shows one day.')
+    await expect(rowsIn(page)).toHaveCount(items.length)
+    await expect(page.getByTestId('forecast-figures')).toContainText('On Dec 31')
+    expect((await boxOf(sentence(page))).height, 'the line has room in the sentence').toBe(room)
+  }
+  // Another period that day has more than one.
+  await period(page, 30).click()
+  await expect(line).toHaveCount(0)
+  await expect(page.getByTestId('forecast-figures')).toContainText('On Jan 29, 2027')
 })

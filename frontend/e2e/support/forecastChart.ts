@@ -12,7 +12,15 @@ export const line = (page: Page): Locator => page.locator('.chart-line path')
 export const dayLine = (page: Page): Locator => page.getByTestId('day-line')
 export const spoken = (page: Page): Locator => page.getByTestId('day-line-spoken')
 export const items = (page: Page): Locator => page.getByTestId('day-line-item')
-export const period = (page: Page, count: number): Locator => page.getByRole('button', { name: `${count} days`, exact: true })
+/** The button of a period: so many days, or its name. */
+export const period = (page: Page, which: number | string): Locator => page.getByRole('button', { name: typeof which === 'number' ? `${which} days` : which, exact: true })
+/** Chooses a currency: in its strip, or in the select a phone has in its place. */
+export async function chooseCurrency(page: Page, code: string): Promise<void> {
+  await page.getByTestId('currency-control').waitFor({ state: 'attached' })
+  const select = page.getByTestId('currency-select')
+  if (await select.isVisible()) await select.selectOption(code)
+  else await page.getByTestId('currency-control').getByRole('button', { name: code, exact: true }).click()
+}
 export const HINT = 'Point at the chart, or use the arrow keys, to read any day'
 export const TOUCH_HINT = 'Touch the chart to read any day'
 
