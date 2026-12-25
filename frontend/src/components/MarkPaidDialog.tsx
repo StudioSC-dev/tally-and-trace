@@ -435,12 +435,17 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   }
   const retryingLoad = rereadingDue || failedReads.some((q) => q.isFetching)
   const entryRefetched = useFreshAnswer(entryLookup, entry !== undefined || restore === undefined)
-  const occurrencesRefetched = useFreshAnswer(occurrencesQuery, restore === undefined)
+  const occurrencesFresh = useFreshAnswer(occurrencesQuery, false)
+  const occurrencesRefetched = restore === undefined || occurrencesFresh
   const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
   const restoreReady =
     listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched && due !== null
+  // A list from before, without the one asked for, is waited out: what the form shows first is what it is then for.
+  const opensOnCached =
+    restored && selectedInput === null && occurrences.length > 0 && !occurrencesFresh && !occurrences.some((o) => o.occurrence_date === requested)
   const loading =
     (occurrencesQuery.isFetching && !listing) ||
+    opensOnCached ||
     (detailed === undefined && !entryLookup.error) ||
     accountsLoading ||
     accountsPending ||
