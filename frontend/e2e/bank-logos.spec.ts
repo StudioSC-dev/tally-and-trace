@@ -485,9 +485,13 @@ async function expectCash(scope: Locator): Promise<Locator> {
 /** The tile a mark sits on: the bank logo's tile, or the cash mark itself. */
 const tileAround = (mark: Locator): Locator => mark.locator('xpath=ancestor-or-self::*[@data-account-mark][1]')
 
-/** `mark` sits just before `name`, on the same line. */
+/** `mark` sits just before `name`, on the same line: the first one, where a name on a phone's row wraps under its logo. */
 async function expectLeftOf(mark: Locator, name: Locator): Promise<void> {
-  const [m, n] = await Promise.all([mark.boundingBox(), name.boundingBox()])
+  const firstLine = (el: Element): { x: number; y: number; width: number; height: number } | null => {
+    const r = el.getClientRects()[0]
+    return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
+  }
+  const [m, n] = await Promise.all([mark.evaluate(firstLine), name.evaluate(firstLine)])
   if (!m || !n) throw new Error('the mark or the name is not laid out')
   const gap = n.x - (m.x + m.width)
   expect(gap, `the mark ends before the name starts (gap ${gap}px)`).toBeGreaterThanOrEqual(-0.5)
@@ -512,6 +516,14 @@ async function expectAtLineEnd(logo: Locator, name: Locator, line: Locator): Pro
   expect(l.x, 'the network logo starts after the name ends').toBeGreaterThanOrEqual(n.x + n.width - 0.5)
   expect(l.y < n.y + n.height && n.y < l.y + l.height, 'the network logo and the name share a line').toBe(true)
   expect(Math.abs(l.x + l.width - (box.x + box.width)), 'the network logo ends at the line\'s right edge').toBeLessThanOrEqual(1)
+}
+
+/** On Accounts (STU-995): `logo` ends where the balance under it does, at the right end of `row`. */
+async function expectByAmount(logo: Locator, row: Locator): Promise<void> {
+  const [l, b] = await Promise.all([logo.boundingBox(), row.getByTestId('account-balance').boundingBox()])
+  if (!l || !b) throw new Error('the logo or the balance is not laid out')
+  expect(Math.abs(l.x + l.width - (b.x + b.width)), "the network logo ends at the balance's right edge").toBeLessThanOrEqual(1)
+  expect(l.y + l.height, 'the network logo is over the balance').toBeLessThanOrEqual(b.y + 1)
 }
 
 /** A tile's size and background colour as drawn. */
@@ -617,7 +629,7 @@ interface Surface {
   key: string
   /** Opens the surface and returns the scope holding `account`'s marks, the element showing its name and its line. */
   show: (page: Page, account: Account) => Promise<{ scope: Locator; name: Locator; line: Locator }>
-  /** The tile's size there: `card` on cards and headers, `meta` on quick-balance tiles. */
+  /** The tile's size there: `card` on an account's page, `meta` on Accounts' rows and quick-balance tiles. */
   size: { width: number; height: number }
 }
 
@@ -627,7 +639,7 @@ const META_TILE = { width: 44, height: 16 }
 const SURFACES: Surface[] = [
   {
     key: 'accounts-card',
-    size: CARD_TILE,
+    size: META_TILE,
     show: async (page, account) => {
       await openAccounts(page, surfaces)
       const scope = cardOf(page, account.name)
@@ -663,8 +675,8 @@ const AC1_ACCOUNTS: { key: string; account: Account; bank: Bank | null; network?
 
 test.describe('Bank logo shows left of the name on cards, headers and tiles', () => {
   for (const a of AC1_ACCOUNTS) {
-    // An account's page has the cash icon in the tile of its type (STU-995): the case below.
-    for (const surface of SURFACES.filter((x) => x.key !== 'account-detail-header' || a.bank !== null)) {
+    // Accounts and an account's page have the cash icon in the tile of its type (STU-995): the cases below.
+    for (const surface of SURFACES.filter((x) => x.key === 'quick-balance-tile' || a.bank !== null)) {
       test(`Bank logo shows left of the name on cards, headers and tiles: ${a.key}, ${surface.key}`, async ({ page }, testInfo) => {
         const { scope, name, line } = await surface.show(page, a.account)
         await expect(name).toContainText(a.account.name)
@@ -683,6 +695,8 @@ test.describe('Bank logo shows left of the name on cards, headers and tiles', ()
             await expect(network).toHaveAttribute('data-card-network', a.network)
             // On an account's page it follows the name where there is room (STU-995).
             if (surface.key === 'account-detail-header' && testInfo.project.name === 'desktop') await expectRightOf(network, name)
+            // On Accounts it is beside the amount (STU-995).
+            else if (surface.key === 'accounts-card') await expectByAmount(network, scope)
             else await expectAtLineEnd(network, name, line)
           } else {
             await expect(scope.locator(CARD_LOGO_ROOT), 'no network logo').toHaveCount(0)
@@ -707,6 +721,19 @@ test.describe('Bank logo shows left of the name on cards, headers and tiles', ()
     }
   })
 
+  test('Bank logo shows left of the name on cards, headers and tiles: cash, the tile on Accounts', async ({ page }) => {
+    await openAccounts(page, surfaces)
+    const row = cardOf(page, cash.name)
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme)
+      const tile = row.getByTestId('account-type-tile')
+      await expect(tile.locator('svg[data-icon="cash"]'), 'the Money icon through Icon').toHaveCount(1)
+      await expect(row.locator(ANY_MARK), 'and no mark beside the name').toHaveCount(0)
+      await expectLeftOf(tile, row.getByTestId('account-name'))
+      await shot(page, `accounts-tile-cash-${theme}`)
+    }
+  })
+
   test('Bank logo shows left of the name on cards, headers and tiles: banked shared-limit member card', async ({ page }) => {
     await openAccounts(page, surfaces)
     const group = page.getByTestId(`shared-limit-group-${holder.id}`)
@@ -720,7 +747,7 @@ test.describe('Bank logo shows left of the name on cards, headers and tiles', ()
       expect((await tileFacts(tileAround(logo))).background, `the logo tile is white in the ${theme} theme`).toBe('rgb(255, 255, 255)')
       const network = memberCard.getByRole('img', { name: 'Mastercard', exact: true })
       await expect(network).toHaveAttribute('data-card-network', 'mastercard')
-      await expectAtLineEnd(network, name, memberCard.locator('[data-account-name-line]'))
+      await expectByAmount(network, memberCard)
       await expectBank(cardOf(group, holder.name), 'unionbank')
       await shot(page, `shared-limit-member-${theme}`)
     }
@@ -801,7 +828,6 @@ test.describe('No mark without bank, network or cash', () => {
     await openAccounts(page, surfaces)
     for (const a of [payroll, plainCard]) {
       await expect(marks(cardOf(page, a.name)), `${a.name}'s card has no mark`).toHaveCount(0)
-      await expect(cardOf(page, a.name).getByTestId('account-logo-slot'), 'the empty slot takes no room').toBeHidden()
       await openFromList(page, a.name)
       await expect(marks(page.getByTestId('account-detail')), `${a.name}'s page has no mark`).toHaveCount(0)
       await backToList(page)
@@ -1069,7 +1095,7 @@ test.describe('Bank form', () => {
 
     await reload(page)
     expect(api.stored(bdoSavings.id), 'stored as cash with no bank').toMatchObject({ account_type: 'cash', bank: null })
-    await expectCash(cardOf(page, bdoSavings.name))
+    await expect(cardOf(page, bdoSavings.name).getByTestId('account-type-tile').locator('svg[data-icon="cash"]'), 'the cash icon').toHaveCount(1)
     await expect(cardOf(page, bdoSavings.name).locator('img[data-bank]'), 'no bank logo after reload').toHaveCount(0)
     await startEdit(page, bdoSavings.name)
     await expect(typeSelect(page)).toHaveValue('cash')
@@ -1756,7 +1782,8 @@ test.describe('Bank logo layout, guards and axe', () => {
       show: async (page) => {
         await openAccounts(page, { ...surfaces, accounts: [...base, UNBROKEN] })
         const scope = cardOf(page, UNBROKEN.name)
-        return { name: scope.getByTestId('account-name'), line: scope.locator('[data-account-name-line]') }
+        // The logo is beside the amount (STU-995).
+        return { name: scope.getByTestId('account-name'), line: scope }
       },
     },
     {
@@ -1813,21 +1840,24 @@ test.describe('Bank logo layout, guards and axe', () => {
     expect(css, 'the cash tile is a token').toMatch(/--cash-tile: /)
     // In the page, every svg but the charts and the card logos is a 20px Phosphor icon: the cash mark's too.
     await openAccounts(page, surfaces)
-    await expectCash(cardOf(page, cash.name))
+    await expect(cardOf(page, cash.name).locator('svg[data-icon="cash"]')).toHaveCount(1)
     const facts = await page.evaluate((root) => {
       const svgs = Array.from(document.querySelectorAll('svg')).filter((s) => !s.matches(root))
       return {
         offGrid: svgs.filter((s) => s.getAttribute('viewBox') !== '0 0 256 256').map((s) => s.getAttribute('data-icon') ?? s.outerHTML.slice(0, 60)),
         offSize: svgs.filter((s) => s.getAttribute('width') !== '20' || s.getAttribute('height') !== '20').map((s) => s.getAttribute('data-icon')),
-        cash: Array.from(document.querySelectorAll('[data-account-mark="cash"] svg')).map((s) => `${s.getAttribute('data-icon')} ${Math.round(s.getBoundingClientRect().width)}x${Math.round(s.getBoundingClientRect().height)}`),
         bankSvgs: document.querySelectorAll('[data-account-mark="bank"] svg').length,
       }
     }, CARD_LOGO_ROOT)
     expect(facts.offGrid, 'svgs off the Phosphor grid').toEqual([])
     expect(facts.offSize, 'svgs not sized 20').toEqual([])
-    expect(facts.cash.length, 'the page shows the cash mark').toBeGreaterThan(0)
-    expect(new Set(facts.cash), 'the cash mark is the 20px Money icon').toEqual(new Set(['cash 20x20']))
     expect(facts.bankSvgs, 'no bank logo is drawn as svg').toBe(0)
+    // Accounts has the icon in the type's tile, so the mark is looked for on Activity.
+    await openTransactions(page, surfaces)
+    const cashMarks = await page.locator('[data-account-mark="cash"] svg').evaluateAll((all) =>
+      all.map((s) => `${s.getAttribute('data-icon')} ${Math.round(s.getBoundingClientRect().width)}x${Math.round(s.getBoundingClientRect().height)}`),
+    )
+    expect(new Set(cashMarks), 'the cash mark is the 20px Money icon').toEqual(new Set(['cash 20x20']))
     await shot(page, 'guards')
   })
 

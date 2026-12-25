@@ -5,7 +5,8 @@
 // AC7's text and names check compares each surface with `icons.baseline.json`, recorded once on the PR base, before
 // the icons changed: `ICONS_RECORD=1 pnpm exec playwright test icons -g "icon replacement preserves existing
 // behaviour: .* text and names" --workers=1`. A recording run only writes the baseline; it asserts nothing.
-// STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page.
+// STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page. Again
+// when that list became rows in groups, under the net worth panel.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

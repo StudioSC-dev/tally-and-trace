@@ -76,9 +76,9 @@ async function scenarioA(browser) {
   }
 }
 
-// (a2) The views fail: the existing "Household" fallback and the alert.
+// (a2) The views fail: the page's own title and the alert, and no Household named.
 async function scenarioA2(browser) {
-  console.log('\n=== (a2) views fail: the "Household" title and an alert')
+  console.log('\n=== (a2) views fail: the page title alone and an alert')
   const w = await seedShare('hh-a2')
   const { ctx, page } = await openPage(browser)
   let f
@@ -88,9 +88,9 @@ async function scenarioA2(browser) {
     await page.goto(`${stack.webUrl}/accounts/household`)
     await page.getByRole('alert').first().waitFor()
     await h.waitQuiet(page)
-    await h.check('a2.fallback-title', 'G', async () => {
-      const shown = ((await page.locator(tid('household-title')).textContent().catch(() => null)) || '').trim()
-      return shown === 'Household' || `title "${shown}"`
+    await h.check('a2.page-title', 'G', async () => {
+      const shown = [(await page.locator('main h1').textContent()).trim(), await page.locator(tid('household-title')).count()]
+      return (shown[0] === 'Accounts' && shown[1] === 0) || `title "${shown[0]}", ${shown[1]} Household names`
     })
     await h.check('a2.alert', 'G', async () => (await page.getByRole('alert').count()) >= 1 || 'no alert')
     await h.check('a2.no-endless-placeholder', 'G', async () => (await page.locator(tid('household-title-pending')).count()) === 0 || 'placeholder still shown after the failure')
@@ -237,7 +237,7 @@ async function detailsShown(browser, who, accounts) {
     await h.uiLogin(page, stack, who)
     for (const account of accounts) {
       await page.goto(`${stack.webUrl}/accounts`)
-      const row = page.locator('article', { has: page.locator(tid(`account-detail-link-${account.id}`)) })
+      const row = page.locator(`${tid('account-card')}[data-account-id="${account.id}"]`)
       await row.waitFor()
       await h.waitQuiet(page)
       await openFromAccounts(page, account.name)

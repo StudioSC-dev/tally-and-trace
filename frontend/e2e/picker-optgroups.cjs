@@ -215,7 +215,7 @@ async function scenarioD(browser) {
   const { ctx, page } = await newPage(browser)
   try {
     await page.goto(`${stack.webUrl}/accounts`)
-    await page.locator('article').first().waitFor()
+    await page.locator('[data-testid="account-card"]').first().waitFor()
     await h.waitQuiet(page)
     await openFromAccounts(page, 'Car Loan')
     await page.getByRole('button', { name: 'Record payment', exact: true }).first().click()
@@ -302,7 +302,7 @@ async function scenarioG(browser) {
   const { ctx, page } = await newPage(browser)
   try {
     await page.goto(`${stack.webUrl}/accounts`)
-    await page.locator('article').first().waitFor()
+    await page.locator('[data-testid="account-card"]').first().waitFor()
     await h.waitQuiet(page)
     await openFromAccounts(page, 'Orphan Card')
     await chooseAction(page, 'Edit account')

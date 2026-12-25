@@ -1,7 +1,7 @@
 {
   "desktop": {
     "account create": {
-      "text": "₱\nTally & Trace\nHome\nAccounts\nActivity\nPlans\nForecast\nAdd\nMS\nMara Santos\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot in Forecast\nBalance\n₱3,415.75\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot in Forecast\nBalance\n₱1,860.00\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nCreate account\nAccount name\nAccount type\nChecking\nSavings\nCredit Card\nCash\nE-Wallet\nLoan\nBank\nNone\nBDO\nBPI\nMetrobank\nUnionBank\nSecurity Bank\nRCBC\nLandbank\nPNB\nChina Bank\nEastWest\nAUB\nGoTyme\nGCash\nMaya\nHSBC\nCIMB\nTonik\nMariBank\nAccount currency\nPHP (₱)\nUSD ($)\nEUR (€)\nGBP (£)\nJPY (¥)\nAUD (A$)\nCAD (C$)\nCHF (CHF)\nCNY (¥)\nSGD (S$)\nTWD (NT$)\nInitial balance\n₱\n\nA credit card's balance is negative while money is owed (for example -500).\n\nTags (optional)\nHousehold\nJapan trip\nDescription (optional)\nCredit card settings\nShow details\n\nActive\n\nShown in lists and pickers\n\nCreate account\nCancel",
+      "text": "₱\nTally & Trace\nHome\nAccounts\nActivity\nPlans\nForecast\nAdd\nMS\nMara Santos\nAccounts\nMine\nHousehold\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nNet worth\n\n₱329,764.35\n\nHave\n₱348,506.65\nOwe\n₱18,742.30\nBank accounts (2)\n\n₱296,850.40\n\nBPI Payroll\n\nChecking\nPHP\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n₱212,600.00\nCards and loans (1)\n\nOwed ₱18,742.30\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nStatement closes on the 20th · due 21 days later\n\nLimit ₱120,000.00\nOwed\n₱18,742.30\nWallets and cash (2)\n\n₱5,275.75\n\nGCash\n\nE-wallet\nPHP\nNot in Forecast\n₱3,415.75\n\nCash on hand\n\nCash\nPHP\nNot in Forecast\n₱1,860.00\nShared (1)\n\nBDO Joint household\n\nChecking\nPHP\nEditor\nShared by Jun R.\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nCreate account\nAccount name\nAccount type\nChecking\nSavings\nCredit Card\nCash\nE-Wallet\nLoan\nBank\nNone\nBDO\nBPI\nMetrobank\nUnionBank\nSecurity Bank\nRCBC\nLandbank\nPNB\nChina Bank\nEastWest\nAUB\nGoTyme\nGCash\nMaya\nHSBC\nCIMB\nTonik\nMariBank\nAccount currency\nPHP (₱)\nUSD ($)\nEUR (€)\nGBP (£)\nJPY (¥)\nAUD (A$)\nCAD (C$)\nCHF (CHF)\nCNY (¥)\nSGD (S$)\nTWD (NT$)\nInitial balance\n₱\n\nA credit card's balance is negative while money is owed (for example -500).\n\nTags (optional)\nHousehold\nJapan trip\nDescription (optional)\nCredit card settings\nShow details\n\nActive\n\nShown in lists and pickers\n\nCreate account\nCancel",
       "names": [
         "₱Tally & Trace",
         "Home",
@@ -11,13 +11,15 @@
         "Forecast",
         "Add",
         "MSMara Santos",
+        "Mine",
+        "Household",
         "Add account",
-        "BPI PayrollCheckingPHPActiveBalance₱84,250.40",
-        "Metrobank SavingsSavingsPHPActiveBalance₱212,600.00",
-        "HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days later",
-        "GCashE-walletPHPActiveNot in ForecastBalance₱3,415.75",
-        "Cash on handCashPHPActiveNot in ForecastBalance₱1,860.00",
-        "BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50",
+        "BPI PayrollCheckingPHP₱84,250.40",
+        "Metrobank SavingsSavingsPHP₱212,600.00",
+        "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+        "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+        "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+        "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
         "Close account modal",
         "Household",
         "Japan trip",
@@ -55,7 +57,7 @@
       ]
     },
     "accounts": {
-      "text": "₱\nTally & Trace\nHome\nAccounts\nActivity\nPlans\nForecast\nAdd\nMS\nMara Santos\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot in Forecast\nBalance\n₱3,415.75\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot in Forecast\nBalance\n₱1,860.00\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\n\nShowing 6 of 6 accounts",
+      "text": "₱\nTally & Trace\nHome\nAccounts\nActivity\nPlans\nForecast\nAdd\nMS\nMara Santos\nAccounts\nMine\nHousehold\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nNet worth\n\n₱329,764.35\n\nHave\n₱348,506.65\nOwe\n₱18,742.30\nBank accounts (2)\n\n₱296,850.40\n\nBPI Payroll\n\nChecking\nPHP\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n₱212,600.00\nCards and loans (1)\n\nOwed ₱18,742.30\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nStatement closes on the 20th · due 21 days later\n\nLimit ₱120,000.00\nOwed\n₱18,742.30\nWallets and cash (2)\n\n₱5,275.75\n\nGCash\n\nE-wallet\nPHP\nNot in Forecast\n₱3,415.75\n\nCash on hand\n\nCash\nPHP\nNot in Forecast\n₱1,860.00\nShared (1)\n\nBDO Joint household\n\nChecking\nPHP\nEditor\nShared by Jun R.\n₱46,380.50\n\nShowing 6 of 6 accounts",
       "names": [
         "₱Tally & Trace",
         "Home",
@@ -65,13 +67,15 @@
         "Forecast",
         "Add",
         "MSMara Santos",
+        "Mine",
+        "Household",
         "Add account",
-        "BPI PayrollCheckingPHPActiveBalance₱84,250.40",
-        "Metrobank SavingsSavingsPHPActiveBalance₱212,600.00",
-        "HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days later",
-        "GCashE-walletPHPActiveNot in ForecastBalance₱3,415.75",
-        "Cash on handCashPHPActiveNot in ForecastBalance₱1,860.00",
-        "BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50"
+        "BPI PayrollCheckingPHP₱84,250.40",
+        "Metrobank SavingsSavingsPHP₱212,600.00",
+        "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+        "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+        "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+        "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50"
       ]
     },
     "allocation actions": {
@@ -890,16 +894,18 @@
   },
   "phone": {
     "account create": {
-      "text": "MS\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot in Forecast\nBalance\n₱3,415.75\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot in Forecast\nBalance\n₱1,860.00\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nHome\nAccounts\nActivity\nPlans\nForecast\nCreate account\nAccount name\nAccount type\nChecking\nSavings\nCredit Card\nCash\nE-Wallet\nLoan\nBank\nNone\nBDO\nBPI\nMetrobank\nUnionBank\nSecurity Bank\nRCBC\nLandbank\nPNB\nChina Bank\nEastWest\nAUB\nGoTyme\nGCash\nMaya\nHSBC\nCIMB\nTonik\nMariBank\nAccount currency\nPHP (₱)\nUSD ($)\nEUR (€)\nGBP (£)\nJPY (¥)\nAUD (A$)\nCAD (C$)\nCHF (CHF)\nCNY (¥)\nSGD (S$)\nTWD (NT$)\nInitial balance\n₱\n\nA credit card's balance is negative while money is owed (for example -500).\n\nTags (optional)\nHousehold\nJapan trip\nDescription (optional)\nCredit card settings\nShow details\n\nActive\n\nShown in lists and pickers\n\nCreate account\nCancel",
+      "text": "MS\nAccounts\nMine\nHousehold\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nNet worth\n\n₱329,764.35\n\nHave\n₱348,506.65\nOwe\n₱18,742.30\nBank accounts (2)\n\n₱296,850.40\n\nBPI Payroll\n\nChecking\nPHP\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n₱212,600.00\nCards and loans (1)\n\nOwed ₱18,742.30\n\nHSBC Red Mastercard\n\nCredit card\nPHP\nOwed\n₱18,742.30\nWallets and cash (2)\n\n₱5,275.75\n\nGCash\n\nE-wallet\nPHP\nNot in Forecast\n₱3,415.75\n\nCash on hand\n\nCash\nPHP\nNot in Forecast\n₱1,860.00\nShared (1)\n\nBDO Joint household\n\nChecking\nPHP\nEditor\nShared by Jun R.\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nHome\nAccounts\nActivity\nPlans\nForecast\nCreate account\nAccount name\nAccount type\nChecking\nSavings\nCredit Card\nCash\nE-Wallet\nLoan\nBank\nNone\nBDO\nBPI\nMetrobank\nUnionBank\nSecurity Bank\nRCBC\nLandbank\nPNB\nChina Bank\nEastWest\nAUB\nGoTyme\nGCash\nMaya\nHSBC\nCIMB\nTonik\nMariBank\nAccount currency\nPHP (₱)\nUSD ($)\nEUR (€)\nGBP (£)\nJPY (¥)\nAUD (A$)\nCAD (C$)\nCHF (CHF)\nCNY (¥)\nSGD (S$)\nTWD (NT$)\nInitial balance\n₱\n\nA credit card's balance is negative while money is owed (for example -500).\n\nTags (optional)\nHousehold\nJapan trip\nDescription (optional)\nCredit card settings\nShow details\n\nActive\n\nShown in lists and pickers\n\nCreate account\nCancel",
       "names": [
         "MSMara Santos",
+        "Mine",
+        "Household",
         "Add account",
-        "BPI PayrollCheckingPHPActiveBalance₱84,250.40",
-        "Metrobank SavingsSavingsPHPActiveBalance₱212,600.00",
-        "HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days later",
-        "GCashE-walletPHPActiveNot in ForecastBalance₱3,415.75",
-        "Cash on handCashPHPActiveNot in ForecastBalance₱1,860.00",
-        "BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50",
+        "BPI PayrollCheckingPHP₱84,250.40",
+        "Metrobank SavingsSavingsPHP₱212,600.00",
+        "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+        "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+        "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+        "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
         "Home",
         "Accounts",
         "Activity",
@@ -942,16 +948,18 @@
       ]
     },
     "accounts": {
-      "text": "MS\nAccounts\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nIndividual (5)\nDebit (2)\n\nBPI Payroll\n\nChecking\nPHP\n\nActive\nBalance\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n\nActive\nBalance\n₱212,600.00\nCredit (1)\n\nHSBC Red Mastercard\n\nCredit card\nPHP\n\nActive\nBalance\n−₱18,742.30\nLimit\n₱120,000.00\n\nStatement closes on the 20th · due 21 days later\n\nE-wallet (1)\n\nGCash\n\nE-wallet\nPHP\n\nActive\nNot in Forecast\nBalance\n₱3,415.75\nCash (1)\n\nCash on hand\n\nCash\nPHP\n\nActive\nNot in Forecast\nBalance\n₱1,860.00\nShared (1)\nDebit (1)\n\nBDO Joint household\n\nChecking\nPHP\n\nActive\nEditor\nShared by Jun R.\nBalance\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nHome\nAccounts\nActivity\nPlans\nForecast",
+      "text": "MS\nAccounts\nMine\nHousehold\nAdd account\nTag\nAll tags\nHousehold\nJapan trip\nNet worth\n\n₱329,764.35\n\nHave\n₱348,506.65\nOwe\n₱18,742.30\nBank accounts (2)\n\n₱296,850.40\n\nBPI Payroll\n\nChecking\nPHP\n₱84,250.40\n\nMetrobank Savings\n\nSavings\nPHP\n₱212,600.00\nCards and loans (1)\n\nOwed ₱18,742.30\n\nHSBC Red Mastercard\n\nCredit card\nPHP\nOwed\n₱18,742.30\nWallets and cash (2)\n\n₱5,275.75\n\nGCash\n\nE-wallet\nPHP\nNot in Forecast\n₱3,415.75\n\nCash on hand\n\nCash\nPHP\nNot in Forecast\n₱1,860.00\nShared (1)\n\nBDO Joint household\n\nChecking\nPHP\nEditor\nShared by Jun R.\n₱46,380.50\n\nShowing 6 of 6 accounts\n\nHome\nAccounts\nActivity\nPlans\nForecast",
       "names": [
         "MSMara Santos",
+        "Mine",
+        "Household",
         "Add account",
-        "BPI PayrollCheckingPHPActiveBalance₱84,250.40",
-        "Metrobank SavingsSavingsPHPActiveBalance₱212,600.00",
-        "HSBC Red MastercardCredit cardPHPActiveBalance−₱18,742.30Limit₱120,000.00Statement closes on the 20th · due 21 days later",
-        "GCashE-walletPHPActiveNot in ForecastBalance₱3,415.75",
-        "Cash on handCashPHPActiveNot in ForecastBalance₱1,860.00",
-        "BDO Joint householdCheckingPHPActiveEditorShared by Jun R.Balance₱46,380.50",
+        "BPI PayrollCheckingPHP₱84,250.40",
+        "Metrobank SavingsSavingsPHP₱212,600.00",
+        "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+        "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+        "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+        "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
         "Home",
         "Accounts",
         "Activity",

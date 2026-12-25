@@ -70,3 +70,42 @@ export function groupAccounts<T extends Groupable>(list: T[]): Array<AccountSect
   }
   return out
 }
+
+/** The Accounts page's groups. "Shared" holds every type; the others hold only what the caller owns and shares with no one. */
+export type AccountListGroup = 'bank' | 'owed' | 'cash' | 'shared'
+
+const LIST_GROUP_OF: Readonly<Record<AccountGroup, Exclude<AccountListGroup, 'shared'>>> = {
+  debit: 'bank',
+  credit: 'owed',
+  loan: 'owed',
+  e_wallet: 'cash',
+  cash: 'cash',
+}
+
+export const ACCOUNT_LIST_GROUPS: ReadonlyArray<{ group: AccountListGroup; label: string }> = [
+  { group: 'bank', label: 'Bank accounts' },
+  { group: 'owed', label: 'Cards and loans' },
+  { group: 'cash', label: 'Wallets and cash' },
+  { group: 'shared', label: 'Shared' },
+]
+
+export interface AccountListBucket<T> {
+  group: AccountListGroup
+  label: string
+  accounts: T[]
+}
+
+/**
+ * Splits accounts into the page's groups in fixed order, without the empty ones. Inside a group the types keep
+ * `ACCOUNT_GROUPS` order, and accounts of one type the order they came in, so the caller sorts.
+ */
+export function accountListGroups<T extends Groupable>(list: T[]): Array<AccountListBucket<T>> {
+  const placed = groupAccounts(list).flatMap(({ section, groups }) =>
+    groups.map(({ group, accounts }) => ({ group: section === 'shared' ? ('shared' as const) : LIST_GROUP_OF[group], accounts })),
+  )
+  return ACCOUNT_LIST_GROUPS.map(({ group, label }) => ({
+    group,
+    label,
+    accounts: placed.filter((bucket) => bucket.group === group).flatMap((bucket) => bucket.accounts),
+  })).filter((bucket) => bucket.accounts.length > 0)
+}
