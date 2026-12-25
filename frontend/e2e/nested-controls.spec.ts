@@ -9,7 +9,7 @@
 // recording run only writes the baseline; it asserts nothing about the rows. The Transactions rows' baseline is
 // recorded the same way, on the same base, with `-g "transaction rows preserve appearance and pointer behaviour: appearance"`.
 // The recurring rows' baseline was recorded again for STU-993, which draws them as the due row in one list: a press on
-// one opens its details, and only its main action stands beside its title.
+// one opens its details, and only its main action stands beside its title. One that is paid off has no next date to show.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

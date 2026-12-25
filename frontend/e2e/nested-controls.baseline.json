@@ -1894,24 +1894,8 @@
           "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 14px | 500 | normal | 20px | normal | none | none | clip | 1"
         },
         {
-          "text": "Mar 20",
-          "x": 68,
-          "y": 29,
-          "w": 37,
-          "h": 15,
-          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
-        },
-        {
-          "text": "·",
-          "x": 111,
-          "y": 29,
-          "w": 4,
-          "h": 15,
-          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
-        },
-        {
           "text": "HSBC Red Mastercard",
-          "x": 121,
+          "x": 68,
           "y": 29,
           "w": 118,
           "h": 15,
@@ -3642,24 +3626,8 @@
           "style": "rgb(22, 36, 28) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 14px | 500 | normal | 20px | normal | none | none | clip | 1"
         },
         {
-          "text": "Mar 20",
-          "x": 64,
-          "y": 31,
-          "w": 37,
-          "h": 15,
-          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
-        },
-        {
-          "text": "·",
-          "x": 107,
-          "y": 31,
-          "w": 4,
-          "h": 15,
-          "style": "rgb(74, 89, 80) | \"IBM Plex Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif | 12px | 400 | normal | 16px | normal | none | none | clip | 1"
-        },
-        {
           "text": "HSBC Red Mastercard",
-          "x": 117,
+          "x": 64,
           "y": 31,
           "w": 118,
           "h": 15,
