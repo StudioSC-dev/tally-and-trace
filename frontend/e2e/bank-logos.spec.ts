@@ -32,7 +32,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, gotoDue } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -239,6 +239,8 @@ interface World {
   /** Listed ahead of the household's rows. */
   transactions?: Transaction[]
   statements?: CardStatementDue[]
+  /** The due list's Not posted yet rows. */
+  unposted?: Transaction[]
   tiles?: QuickBalanceTile[]
 }
 
@@ -282,7 +284,7 @@ async function fake(page: Page, world: World): Promise<Api> {
     ...household,
     accounts: world.accounts.filter((a) => !unlisted.has(a.id)),
     transactions: [...(world.transactions ?? []), ...household.transactions],
-    due: { ...household.due, card_statements_due: statements },
+    due: { ...household.due, card_statements_due: statements, unposted: { ...household.due.unposted, items: world.unposted ?? [], total: world.unposted?.length ?? 0 } },
     snapshot: { ...household.snapshot, card_statements_due: statements },
     quickBalances: world.tiles ? { pinned: true, max_tiles: 6, tiles: world.tiles } : household.quickBalances,
   }
@@ -413,9 +415,11 @@ async function openTransactions(page: Page, world: World): Promise<Api> {
   return api
 }
 
-/** Transactions with the Due card expanded on its Due tab. */
+/** Plans with the due list expanded on its Due tab. */
 async function openDue(page: Page, world: World): Promise<Api> {
-  const api = await openTransactions(page, world)
+  const api = await fake(page, world)
+  await gotoDue(page)
+  await page.waitForLoadState('networkidle')
   await expandDue(page)
   const tab = page.getByTestId('due-tab-due')
   await tab.click()
@@ -840,10 +844,11 @@ test.describe('No mark without bank, network or cash', () => {
     await openDashboard(page, surfaces)
     await expect(marks(tileOfId(page, payroll.id)), 'the payroll tile has no mark').toHaveCount(0)
     await expect(marks(tileOfId(page, bdoSavings.id)), 'the page has marks to compare').toHaveCount(1)
-    await openDue(page, surfaces)
+    await openTransactions(page, surfaces)
     await expect(marks(rowOf(page, ROWS.noBank.id)), 'no mark on the payroll row').toHaveCount(0)
     await expect(marks(rowOf(page, ROWS.plainCard.id)), 'no mark on the plain card row').toHaveCount(0)
     expect(await accountLine(rowOf(page, ROWS.noBank.id))).toContain(payroll.name)
+    await openDue(page, surfaces)
     await expect(marks(await showStatement(page, plainCard.id)), 'no mark on the plain card statement').toHaveCount(0)
     await shot(page, 'no-mark-rows')
   })
@@ -1165,7 +1170,7 @@ test.describe('Bank form', () => {
 
 // ─── AC6 ────────────────────────────────────────────────────────────────────────────────────────
 
-/** A banked card the loaded lists leave out: past the Transactions page's first 100. */
+/** A banked card the loaded lists leave out: past a page's first 100. */
 const farCard = card({ id: 120, name: 'EastWest Platinum Visa', bank: 'eastwest', card_network: 'visa' })
 /** A banked savings account no list holds. */
 const farSavings = acct({ id: 121, name: 'Tonik Time Deposit', account_type: 'savings', balance: 50000, bank: 'tonik' })
@@ -1173,22 +1178,28 @@ const farSavings = acct({ id: 121, name: 'Tonik Time Deposit', account_type: 'sa
 const fillers = Array.from({ length: 100 }, (_, i) => acct({ id: 1001 + i, name: `Envelope ${i + 1}`, account_type: 'savings', balance: 0 }))
 
 test.describe('Unlisted accounts keep their bank logo', () => {
-  test('Unlisted accounts keep their bank logo: a row beyond the first 100 and a Due row share one lookup', async ({ page }) => {
+  test('Unlisted accounts keep their bank logo: rows beyond the first 100 share one lookup, and so does a Due row', async ({ page }) => {
     const world: World = {
       accounts: [...base, ...fillers, farCard],
       transactions: [expense(9701, 'EastWest groceries', farCard.id), expense(9702, 'EastWest pharmacy', farCard.id)],
       statements: [statementOf(farCard)],
     }
-    const api = await openDue(page, world)
+    const api = await openTransactions(page, world)
     for (const id of [9701, 9702]) {
       await expectBank(rowOf(page, id), 'eastwest')
       expect(await accountLine(rowOf(page, id))).toMatch(new RegExp(`^\\[eastwest\\]${escape(farCard.name)}\\b`))
     }
+    await page.waitForLoadState('networkidle')
+    expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
+    expect(api.detailGets(farCard.id), 'the rows share one lookup').toBe(1)
+
+    // STU-993: the Due row is on Plans, a page of its own.
+    const plans = await openDue(page, world)
     const statement = await showStatement(page, farCard.id)
     expect(await markKinds(statement), 'the Due row shows the bank logo').toEqual(['eastwest'])
     await page.waitForLoadState('networkidle')
-    expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
-    expect(api.detailGets(farCard.id), 'the rows and the Due row share one lookup').toBe(1)
+    expect(plans.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
+    expect(plans.detailGets(farCard.id), 'looked up once').toBe(1)
     await shot(page, 'unlisted-rows-and-due')
   })
 
@@ -1219,13 +1230,12 @@ async function refuseDetail(page: Page, id: number, status: number): Promise<() 
 
 test.describe('Bank logos disappear when refreshed account access ends', () => {
   for (const status of [404, 403]) {
-    test(`Bank logos disappear when refreshed account access ends: rows and Due row, detail answers ${status}`, async ({ page }) => {
+    test(`Bank logos disappear when refreshed account access ends: rows, detail answers ${status}`, async ({ page }) => {
       const groceries = 'EastWest groceries'
       const row = expense(9801, groceries, farCard.id)
       const world: World = { accounts: [...base, farCard], unlisted: [farCard.id], transactions: [row], statements: [statementOf(farCard)] }
-      const api = await openDue(page, world)
+      const api = await openTransactions(page, world)
       await expectBank(rowOf(page, row.id), 'eastwest')
-      await expectBank(await showStatement(page, farCard.id), 'eastwest')
       expect(api.detailGets(farCard.id)).toBe(1)
 
       const refused = await refuseDetail(page, farCard.id, status)
@@ -1240,9 +1250,28 @@ test.describe('Bank logos disappear when refreshed account access ends', () => {
 
       await expect(rowOf(page, row.id)).toContainText(groceries)
       await expect(marks(rowOf(page, row.id)), 'the row shows no mark').toHaveCount(0)
-      await expect(marks(await showStatement(page, farCard.id)), 'the Due row shows no mark').toHaveCount(0)
-      expect(refused(), 'one lookup for the refresh, shared by the row and the Due row').toBe(1)
+      expect(refused(), 'one lookup for the refresh').toBe(1)
       await shot(page, `access-ended-rows-${status}`)
+    })
+
+    test(`Bank logos disappear when refreshed account access ends: Due row, detail answers ${status}`, async ({ page }) => {
+      const waiting: FullTransaction = { ...expense(9811, 'EastWest parking', farCard.id), is_posted: false, permissions: { ...template.permissions, can_edit: false, can_delete: false, can_post: true } }
+      const api = await openDue(page, { accounts: [...base, farCard], unlisted: [farCard.id], statements: [statementOf(farCard)], unposted: [waiting] })
+      await addRoutes(page, [apiRoute('PUT', `/transactions/${waiting.id}`, { ...waiting, is_posted: true })])
+      await expectBank(await showStatement(page, farCard.id), 'eastwest')
+      expect(api.detailGets(farCard.id)).toBe(1)
+
+      const refused = await refuseDetail(page, farCard.id, status)
+      // A save refreshes the list.
+      await page.getByTestId('due-tab-not-posted').click()
+      await page.getByTestId('due-panel-not-posted').getByRole('button', { name: 'Mark posted', exact: true }).click()
+      await expect.poll(() => api.mock.count('PUT', '/transactions/9811'), { message: 'the save went out' }).toBe(1)
+      await expect.poll(refused, { message: 'the account is asked for again after the refresh' }).toBe(1)
+      await page.waitForLoadState('networkidle')
+      await page.getByTestId('due-tab-due').click()
+      await expect(marks(await showStatement(page, farCard.id)), 'the Due row shows no mark').toHaveCount(0)
+      expect(refused(), 'one lookup for the refresh').toBe(1)
+      await shot(page, `access-ended-due-${status}`)
     })
 
     test(`Bank logos disappear when refreshed account access ends: pinned savings tile, detail answers ${status}`, async ({ page }) => {

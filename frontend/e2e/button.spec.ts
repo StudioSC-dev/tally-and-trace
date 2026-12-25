@@ -24,6 +24,10 @@
 // was re-recorded: a card on that list is one link and has no "Transactions" of its own, sharing and a loan's payment open
 // over the account's page, and on a phone the account form's Spending wallet line is 44px tall. Its list then became rows in
 // groups with the Mine and Household switch, so Accounts and a Household were re-recorded once more.
+//
+// STU-993 moved the due list to Plans, so the entries for both pages and for the dialogs the list opens were recorded
+// again: the list's controls went from one page to the other as they were, a line that says so took their place, and
+// Mark paid shows and sends the date and amount it confirms.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -418,36 +422,37 @@ const PAGES: Surface[] = [
   {
     key: 'transactions',
     dialog: false,
-    // STU-687: the Due card opens collapsed, so it is expanded to show its row actions; the list's controls are the
-    // view switch with Spending breakdown, then one toolbar row ending in Filters.
-    open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Activity')
-      await expandDue(p)
-      return api
-    },
-    migrated: [
-      'Hide due items',
-      'Mark paid',
-      'Change date',
-      'Pay',
-      'Spending breakdown',
-      'View previous month',
-      'View next month',
-      'Filters',
-      'Previous',
-      'Next',
-    ],
+    // The list's controls are the view switch with Spending breakdown, then one toolbar row ending in Filters.
+    open: (p) => openPage(p, '/transactions', 'Activity'),
+    migrated: ['Spending breakdown', 'View previous month', 'View next month', 'Filters', 'Previous', 'Next'],
   },
   {
     key: 'allocations-recurring',
     dialog: false,
+    // The due list opens collapsed (STU-687), so it is expanded to show its row actions.
     open: async (p) => {
       const api = await openPage(p, '/allocations', 'Plans')
       await expect(p.getByRole('button', { name: 'Recurring', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expandDue(p)
       return api
     },
-    // STU-799: each section lists 5 entries a page, so the first pages hold five Mark paid rows and the Cash pager's two buttons.
-    migrated: ['Add recurring entry', 'Charged', 'Posted', 'Charged', 'Posted', ...Array<string>(5).fill('Mark paid'), 'Previous', 'Next', 'Mark received'],
+    // The due list's row actions, then the entries. STU-799: each section lists 5 entries a page, so the first pages hold
+    // five Mark paid rows and the Cash pager's two buttons.
+    migrated: [
+      'Add recurring entry',
+      'Hide due items',
+      'Mark paid',
+      'Change date',
+      'Pay',
+      'Charged',
+      'Posted',
+      'Charged',
+      'Posted',
+      ...Array<string>(5).fill('Mark paid'),
+      'Previous',
+      'Next',
+      'Mark received',
+    ],
   },
   { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Add account'] },
   {
@@ -564,19 +569,19 @@ const DIALOGS: Surface[] = [
   {
     key: 'due-mark-paid',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('due-mark-paid').first()), /./),
     migrated: ['Close', 'Mark paid', 'Cancel'],
   },
   {
     key: 'due-pay',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('due-pay').first()), /./),
     migrated: ['Close', 'Pay', 'Cancel'],
   },
   {
     key: 'due-change-date',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
+    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
     migrated: ['Close', 'Save'],
   },
   {
@@ -634,7 +639,7 @@ const DIALOGS: Surface[] = [
     key: 'installment-review',
     dialog: true,
     open: async (p) => {
-      const api = await openPage(p, '/transactions', 'Activity', [], withInstallmentReview(household))
+      const api = await openPage(p, '/allocations?tab=recurring', 'Plans', [], withInstallmentReview(household))
       await expandDue(p)
       await p.getByRole('tab', { name: /^Installments/ }).click()
       await p.getByTestId('due-review').first().click()
@@ -979,7 +984,7 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
   {
     variant: 'secondary',
     open: async (p) => {
-      await openPage(p, '/transactions', 'Activity')
+      await openPage(p, '/allocations?tab=recurring', 'Plans')
       await expandDue(p)
       return p.getByTestId('due-mark-paid').first()
     },
@@ -1087,7 +1092,7 @@ test.describe('AC3: row actions are secondary', () => {
 
   test('row actions are secondary: Due card Hide, Mark paid and Change date', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/transactions', 'Activity')
+    await openPage(page, '/allocations?tab=recurring', 'Plans')
     // STU-687: the Due card opens collapsed; its row actions show once it is expanded.
     await expandDue(page)
     for (const id of ['due-section-toggle', 'due-mark-paid', 'row-change-date']) {
@@ -1283,16 +1288,6 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Forecast') },
     { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Accounts', householdViewRoutes(household)) },
     { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Plans') },
-    {
-      key: 'transactions-due-open',
-      dialog: false,
-      open: async (p) => {
-        const api = await openPage(p, '/transactions', 'Activity')
-        await expandDue(p)
-        await settle(p)
-        return api
-      },
-    },
     {
       key: 'loan-payment-form',
       dialog: true,
@@ -1499,7 +1494,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     await openPage(page, '/accounts/household', 'Accounts', householdViewRoutes(household))
     await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
-    await openPage(page, '/transactions', 'Activity')
+    await openPage(page, '/allocations?tab=recurring', 'Plans')
     await expandDue(page)
     await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
     await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)

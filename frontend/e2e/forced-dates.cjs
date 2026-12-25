@@ -162,7 +162,7 @@ async function uiLogin(page, u) {
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page)
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()

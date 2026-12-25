@@ -292,11 +292,11 @@ const duePanel = (page: Page, slug: string): Locator => page.getByTestId(`due-pa
 /** A Due card tab's pager, in the variant where every tab holds more than one page of three. */
 const duePager = (slug: string, tab: string, range: string, firstOnPage2: string): Group => ({
   key: `due-${slug}-pager`,
-  route: '/transactions',
+  route: '/allocations',
   what: `Due card ${tab} pager's current page (Pager.tsx, aria-current)`,
   kind: 'current',
   open: async (page) => {
-    const api = await openPage(page, '/transactions', 'Activity', withLongDueLists(household))
+    const api = await openPage(page, '/allocations?tab=recurring', 'Plans', withLongDueLists(household))
     await expandDue(page)
     await page.getByTestId(`due-tab-${slug}`).click()
     await expect(visiblePager(page)).toBeVisible()
@@ -438,12 +438,12 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'due-tabs',
-    route: '/transactions',
+    route: '/allocations',
     what: 'Due card tabs (Tabs, role=tab)',
     kind: 'tab',
     // STU-687: the Due card opens collapsed; its tabs show once it is expanded.
     open: async (page) => {
-      const api = await openPage(page, '/transactions', 'Activity')
+      const api = await openPage(page, '/allocations?tab=recurring', 'Plans')
       await expandDue(page)
       return api
     },
@@ -464,11 +464,11 @@ const INVENTORY: Group[] = [
   duePager('not-posted', 'Not posted yet', '4–4 of 4', 'Shopee order, pending'),
   {
     key: 'due-pager',
-    route: '/transactions',
+    route: '/allocations',
     what: "Due card Upcoming pager's current page (Pager.tsx, aria-current)",
     kind: 'current',
     open: async (page) => {
-      const api = await openPage(page, '/transactions', 'Activity')
+      const api = await openPage(page, '/allocations?tab=recurring', 'Plans')
       await expandDue(page)
       await page.getByTestId('due-tab-upcoming').click()
       await expect(visiblePager(page)).toBeVisible()
@@ -1682,7 +1682,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   })
 
   test('due tabs keep their keyboard behaviour', async ({ page }) => {
-    await openPage(page, '/transactions', 'Activity')
+    await openPage(page, '/allocations?tab=recurring', 'Plans')
     await expandDue(page)
     const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('due-tab-due') }).getByRole('tab')
     await expect(tabs).toHaveCount(5)

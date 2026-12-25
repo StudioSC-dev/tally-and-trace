@@ -1,6 +1,7 @@
-// STU-687: on Transactions the list leads. The Due card is a one-line banner (count and most urgent item, with an
-// expand control) and is absent only when all five of its tabs are empty; the list's controls
-// are one toolbar row (search, month picker, Filters) and every other filter opens in a disclosure under it. The API is
+// STU-687: on Transactions the list leads; the list's controls
+// are one toolbar row (search, month picker, Filters) and every other filter opens in a disclosure under it. The due
+// list is on Plans (STU-993): a one-line banner (count and most urgent item, with an expand control), absent only when
+// all five of its tabs are empty. Activity has one line that leads there. The API is
 // faked in the browser with the shared household fixture; there is no backend.
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -11,6 +12,7 @@ import { addButton } from './support/add'
 import { household, mockHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
+import { gotoDue } from './support/transactions'
 
 /** The first list row's highest allowed top, per project (AC1; 882 and 614 before this change). */
 const FOLD: Record<string, number> = { phone: 460, desktop: 420 }
@@ -47,6 +49,15 @@ async function open(page: Page, data: HouseholdData = household): Promise<void> 
   await page.goto('/transactions')
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await expect(rows(page).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** Opens Plans on its Recurring tab, where the due list is, once its entries are listed and the data has settled. */
+async function openPlans(page: Page, data: HouseholdData = household): Promise<void> {
+  await mockHousehold(page, data)
+  await gotoDue(page)
+  await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
 }
@@ -109,7 +120,7 @@ test('first transaction row is above the fold', async ({ page }, testInfo) => {
 // ─── AC2 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test('due card is a one-line banner', async ({ page }) => {
-  await open(page)
+  await openPlans(page)
   const section = dueSection(page)
   await expect(section).toHaveAttribute('data-state', 'collapsed')
   const banner = await boxOf(section)
@@ -147,10 +158,11 @@ test('due card is a one-line banner', async ({ page }) => {
 // ─── AC3 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test('due card is absent when empty', async ({ page, context }) => {
-  await open(page)
+  const entries = (p: Page): Locator => p.locator('[data-testid^="kind-section-"]')
+  await openPlans(page)
   await expect(dueSection(page)).toHaveCount(1)
   const bannerHeight = (await boxOf(dueSection(page))).height
-  const withBanner = (await boxOf(rows(page).first())).y
+  const withBanner = (await boxOf(entries(page).first())).y
   await shot(page, 'absent-banner-run')
 
   const empty = await context.newPage()
@@ -159,13 +171,38 @@ test('due card is absent when empty', async ({ page, context }) => {
   expect(nothing.due.payables.length + nothing.due.card_statements_due.length + nothing.due.upcoming_this_month.length, 'nothing due').toBe(0)
   expect(nothing.due.upcoming_occurrences.items.length + nothing.due.subscription_occurrences.items.length, 'no occurrences').toBe(0)
   expect(nothing.installmentPlans.length, 'no installment plans').toBe(0)
-  await open(empty, nothing)
+  await openPlans(empty, nothing)
   await expect(empty.getByTestId('due-section')).toHaveCount(0)
-  const withoutBanner = (await boxOf(rows(empty).first())).y
+  const withoutBanner = (await boxOf(entries(empty).first())).y
   await shot(empty, 'absent-empty-run')
   expect(await empty.getByTestId('due-section').count(), 'the empty run renders no Due section').toBe(0)
-  expect(withBanner - withoutBanner, `the list moves up by at least the banner's height (${bannerHeight})`).toBeGreaterThanOrEqual(bannerHeight)
-  expect(await listedIds(empty), 'the same transactions are listed in both runs').toEqual(await listedIds(page))
+  expect(withBanner - withoutBanner, `the entries move up by at least the banner's height (${bannerHeight})`).toBeGreaterThanOrEqual(bannerHeight)
+  expect(await entries(empty).allInnerTexts(), 'the same entries are listed in both runs').toEqual(await entries(page).allInnerTexts())
+})
+
+// ─── STU-993 AC1 ─────────────────────────────────────────────────────────────────────────────────────────────
+
+test('due list is in Plans', async ({ page }) => {
+  const DUE_READS = ['/dashboard/due', '/budget-entries/installment-plans', '/budget-entries/post-due-installments']
+  const asked: string[] = []
+  page.on('request', (r) => {
+    const url = new URL(r.url())
+    if (url.pathname.startsWith('/api/v1/')) asked.push(url.pathname.slice('/api/v1'.length))
+  })
+  await open(page)
+  const link = page.getByTestId('due-in-plans-link')
+  await expect(link).toHaveText('Due and overdue bills are in Plans')
+  await expect(link).toHaveAttribute('href', '/allocations?tab=recurring')
+  await expect(dueSection(page)).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(asked, 'the page did ask for its own list').toContain('/transactions/')
+  expect(asked.filter((path) => DUE_READS.includes(path)), 'Activity asks for nothing of the due list').toEqual([])
+  await shot(page, 'due-in-plans')
+
+  await link.click()
+  await expect(page).toHaveURL(/\/allocations\?tab=recurring$/)
+  await expect(dueSection(page)).toBeVisible()
+  await expect.poll(() => ['/dashboard/due', '/budget-entries/installment-plans'].filter((path) => !asked.includes(path)), 'Plans asks for them').toEqual([])
 })
 
 // ─── AC4 ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -227,7 +264,7 @@ test('every filter is still reachable', async ({ page }) => {
 
 test('due tabs sit on one row at 390', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'AC6 is about the 390px phone')
-  await open(page)
+  await openPlans(page)
   await dueToggle(page).click()
   const tablist = dueSection(page).getByRole('tablist')
   const tabs = tablist.getByRole('tab')
@@ -270,7 +307,7 @@ test('due tabs sit on one row at 390', async ({ page }, testInfo) => {
 test('upcoming-only items keep the due banner', async ({ page }) => {
   const data = withOnlyUpcoming(household)
   const item = data.due.upcoming_occurrences.items[0]
-  await open(page, data)
+  await openPlans(page, data)
   const section = dueSection(page)
   await expect(section).toBeVisible()
   await expect(page.getByTestId('due-banner-item')).toHaveText(item.name)
@@ -292,7 +329,7 @@ test('upcoming-only items keep the due banner', async ({ page }) => {
 test('installments-only items keep the due banner', async ({ page }) => {
   const data = withOnlyInstallments(household)
   const item = data.installmentPlans[0]
-  await open(page, data)
+  await openPlans(page, data)
   const section = dueSection(page)
   await expect(section).toBeVisible()
   await expect(page.getByTestId('due-banner-item')).toHaveText(item.name)

@@ -67,7 +67,7 @@ const BASE_TOTALS = {
   'available-cash': '₱343,230.90',
 }
 // STU-1003 moved the "Updating..." status line into the list card, above the choice between the two views.
-const BASE_TRANSACTIONS_SECTIONS = ['due-section', 'transactions-list-card', 'holds:list-sheet']
+const BASE_TRANSACTIONS_SECTIONS = ['due-in-plans-link', 'transactions-list-card', 'holds:list-sheet']
 /**
  * The Allocations tabs, in order, with each tab's create button (in the page header) and its `SectionIntro` heading
  * (STU-796: one layout on every tab).
@@ -423,12 +423,15 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
 
     const first = await nav.evaluate((n) => {
       const intro = document.querySelector('[data-testid="section-intro"]')
-      // The block right after the nav is, or opens with, the intro.
-      let el: Element | null = n.nextElementSibling
+      // The block right after the nav is, or opens with, the intro. STU-993: on Recurring the due list comes before it.
+      const due = document.querySelector('[data-testid="due-section"]')
+      if (due && !(n.compareDocumentPosition(due) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+      let el: Element | null = (due ?? n).nextElementSibling
       while (el && el !== intro && el.firstElementChild) el = el.firstElementChild
       return el === intro
     })
-    expect(first, `the ${tab.label} intro is the first block after the nav`).toBe(true)
+    expect(first, `the ${tab.label} intro is the first block after the nav${tab.param === 'recurring' ? ' and the due list' : ''}`).toBe(true)
+    await expect(page.getByTestId('due-section'), `the due list is on Recurring only`).toHaveCount(tab.param === 'recurring' ? 1 : 0)
 
     // Toolbars: present exactly where the tab has one, each the next block after the one before it.
     const counts = {

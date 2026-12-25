@@ -2,7 +2,7 @@
 // that account the entry's own. The API is faked in the browser with the shared household fixture plus a few made-up
 // accounts and entries, and every request body Mark paid sends is captured, so each test asserts what was sent. The
 // database effects (the balances, the entry's account) are proven by the API's own tests, not here. Dialogs are opened
-// from Allocations > Recurring (a direct save) or, for the refused-draft tests, from the Transactions page's Due card,
+// from Allocations > Recurring (a direct save) or, for the refused-draft tests, from the due list in Plans,
 // whose Mark paid saves in the background and reopens a refused save on Edit.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
@@ -36,7 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
-import { expandDue } from './support/transactions'
+import { expandDue, gotoDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -617,8 +617,7 @@ async function openDue(page: Page, server: Server, refuse: ApiRoute): Promise<{ 
     ),
     refuse,
   ])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await page.getByTestId('due-tab-upcoming').click()
@@ -681,6 +680,15 @@ test.describe('Mark paid: a refused background save', () => {
     expect(api.count('GET', `/budget-entries/${DUE_BILL.id}/occurrences`)).toBeGreaterThan(occurrencesBefore)
   })
 
+  /** The form asks which occurrence is being paid, and a press before that sends nothing. */
+  async function expectAsked(dialog: Locator, api: ApiMock): Promise<void> {
+    const before = sent(api, DUE_BILL).length
+    await expect(dialog.getByTestId('mark-paid-occurrence')).toHaveValue('')
+    await dialog.getByTestId('mark-paid-submit').click()
+    await expect(dialog.getByTestId('mark-paid-error')).toHaveText('Choose the occurrence you are paying')
+    expect(sent(api, DUE_BILL)).toHaveLength(before)
+  }
+
   test("a stale refused draft reopens on the entry's account", async ({ page }) => {
     const server: Server = { occurrences: [{ day: DUE_DAY }], inactive: new Set() }
     const reason = 'This account is inactive'
@@ -695,12 +703,12 @@ test.describe('Mark paid: a refused background save', () => {
       // By the time Edit is clicked the month was recorded elsewhere and only the next one is listed.
       server.occurrences = [{ day: '2026-04-18' }]
       const reopened = await refuseAndEdit(page, dialog, reason)
-      await expect(reopened.getByTestId('mark-paid-occurrence')).toHaveValue('2026-04-18')
-      await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
-      await expect(tick(reopened)).toHaveCount(0)
-      // Nothing typed for the gone occurrence carries to this one: its own default date and amount.
-      await expect(reopened.getByTestId('mark-paid-date')).not.toHaveValue('2026-03-05')
-      await expect(amountField(reopened)).toHaveValue('1699')
+      // Nothing carries to the next one by itself: what was typed stays, and nothing is sent until one is chosen.
+      await expectAsked(reopened, api)
+      await expect(payFrom(reopened)).toContainText(CARD_B_NAME)
+      await expect(tick(reopened)).toBeChecked()
+      await expect(reopened.getByTestId('mark-paid-date')).toHaveValue('2026-03-05')
+      await expect(amountField(reopened)).toHaveValue('1750')
       await closeDialog(reopened)
     })
 
@@ -772,11 +780,12 @@ test.describe('Mark paid: a refused background save', () => {
       // By Edit, March and April were recorded elsewhere: only May is listed, and April is refused with a 422.
       server.occurrences = [{ day: '2026-05-18' }]
       const reopened = await refuseAndEdit(page, dialog, reason)
-      // The fresh plain listing decides, not the cached one: May, on the entry's account, with its own amount.
-      await expect(reopened.getByTestId('mark-paid-occurrence')).toHaveValue('2026-05-18')
-      await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
-      await expect(tick(reopened)).toHaveCount(0)
-      await expect(amountField(reopened)).toHaveValue('1699')
+      // The fresh plain listing decides, not the cached one, which still has April: only May can be chosen.
+      await expectAsked(reopened, api)
+      await expect(reopened.getByTestId('mark-paid-occurrence').locator('option:enabled')).toHaveCount(1)
+      await expect(payFrom(reopened)).toContainText('BDO Joint household')
+      await expect(tick(reopened)).toBeChecked()
+      await expect(amountField(reopened)).toHaveValue('1750')
       await closeDialog(reopened)
       await page.unroute(isOccurrences, refuseInclude)
     })

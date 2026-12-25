@@ -39,7 +39,7 @@
 //       exactly 7 rows): the pager, the order, Next and Previous, the first page
 //       on a fresh load, and the last page emptying (Mark paid) lands on the
 //       new last page and stays there when the list grows again
-//   (o) opening Transactions in-app from the dashboard refetches the snapshot
+//   (o) opening Plans in-app from the dashboard refetches the snapshot
 //       (a day can turn while the dashboard is open)
 //   (p) Load more batches stay live: a row posted from an earlier batch leaves,
 //       a row that slides across the batch boundary stays, and a new day
@@ -213,7 +213,7 @@ async function openDue(browser, u, { expand = true } = {}) {
 }
 /** The card opens collapsed, its tabs and their counts unmounted (STU-687): it is expanded before its rows are read. */
 async function openTransactions(page, { expand = true } = {}) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   if (expand) await expandDue(page)
   else await settle(page)
@@ -623,6 +623,7 @@ async function postingDefaultDay(browser) {
     check('(e5) the PUT sends the Manila day', put.request().postDataJSON().posting_date.startsWith(D), true)
     const txn = (await allTransactions(u)).find((t) => t.id === pinned.id)
     check('(e5) the stored posting date is the Manila day', txn?.posting_date?.startsWith(D), true)
+    await page.goto(`${stack.webUrl}/transactions`)
     const card = page.locator('article').filter({ hasText: 'E5 Pinned' }).first()
     await card.waitFor()
     await card.getByText(/^Posted /).waitFor()
@@ -642,7 +643,7 @@ async function postingDefaultDay(browser) {
     await page.clock.install({ time: new Date(start.getTime() - 5000) })
     await page.clock.pauseAt(start)
     await uiLogin(page, u)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     const startedAt = await page.evaluate(() => Date.now())
     // The page cannot finish loading without ticks: release it 100 ms at a time (capped at 3 s)
     // until the section has its count. No screen loader ever shields input (STU-605).
@@ -1095,15 +1096,15 @@ async function pagination(browser) {
 
 // (o) In-app navigation from the dashboard to Transactions.
 async function inAppRefetch(browser) {
-  console.log('\n=== (o) opening Transactions in-app from the dashboard refetches the snapshot')
+  console.log('\n=== (o) opening Plans in-app from the dashboard refetches the snapshot')
   const w = await seed()
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.u)
   await page.locator('[data-testid="payables"]').waitFor()
   await settle(page)
   const snap = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/api/v1/dashboard/snapshot'), { timeout: 15000 }).catch(() => null)
-  await page.locator('a[data-onboarding="nav-transactions"]:visible').first().click()
-  await page.waitForURL((url) => url.pathname === '/transactions')
+  await page.locator('a[data-onboarding="nav-allocations"]:visible').first().click()
+  await page.waitForURL((url) => url.pathname === '/allocations')
   check('(o) the section asks for a fresh snapshot after the in-app navigation', (await snap)?.status() ?? null, 200)
   await ctx.close()
 }
@@ -1382,7 +1383,7 @@ async function manyLinkedIdsDue(browser) {
 
   // /due failing (not 404): the section says so.
   await page.route((url) => isDueUrl(url), (route) => route.fulfill({ status: 500, json: { detail: 'boom' } }))
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await page.getByText('Could not load what is due.').waitFor({ timeout: 15000 }).catch(() => {})
   check('(m, /due) a failed /due shows the section error', await page.getByText('Could not load what is due.').count() > 0, true)
@@ -1391,15 +1392,15 @@ async function manyLinkedIdsDue(browser) {
 
 // (o) on /due: in-app navigation from the dashboard to Transactions.
 async function inAppRefetchDue(browser) {
-  console.log('\n=== (o, /due) opening Transactions in-app from the dashboard reads /dashboard/due')
+  console.log('\n=== (o, /due) opening Plans in-app from the dashboard reads /dashboard/due')
   const w = await seed()
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.u)
   await page.locator('[data-testid="payables"]').waitFor()
   await settle(page)
   const due = page.waitForResponse((r) => isDueRequest(r.request()), { timeout: 15000 }).catch(() => null)
-  await page.locator('a[data-onboarding="nav-transactions"]:visible').first().click()
-  await page.waitForURL((url) => url.pathname === '/transactions')
+  await page.locator('a[data-onboarding="nav-allocations"]:visible').first().click()
+  await page.waitForURL((url) => url.pathname === '/allocations')
   check('(o, /due) the section asks for /dashboard/due after the in-app navigation', (await due)?.status() ?? null, 200)
   await ctx.close()
 }

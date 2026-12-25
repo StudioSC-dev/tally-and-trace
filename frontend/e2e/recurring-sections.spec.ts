@@ -8,9 +8,10 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, RecordPermissions, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
-import { household, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation } from './support/fixtures/household'
+import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { expandDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -81,8 +82,10 @@ function answer(entries: BudgetEntry[], query: URLSearchParams): PaginatedRespon
 
 interface Fake {
   entries: BudgetEntry[]
-  /** The query of every list request, in order. */
+  /** The query of every list request of the entries, in order. */
   gets: URLSearchParams[]
+  /** The due list's reads of the entries its rows are named by (STU-993): the first 200 active ones, with no cursor. */
+  named: number
   /** The ids each answered list request returned. */
   served: number[][]
   /** Runs before the nth list request (1-based) is answered; `fail` answers it with a 500. */
@@ -96,13 +99,17 @@ const json = (body: unknown, status = 200): { status: number; contentType: strin
 })
 
 async function installEntries(page: Page, entries: BudgetEntry[], hook?: Fake['hook']): Promise<Fake> {
-  const fake: Fake = { entries: [...entries], gets: [], served: [], hook }
+  const fake: Fake = { entries: [...entries], gets: [], named: 0, served: [], hook }
   await page.route(
     (url) => url.pathname === '/api/v1/budget-entries/',
     async (route) => {
       const request = route.request()
       if (request.method() !== 'GET') return route.fallback()
       const query = new URL(request.url()).searchParams
+      if (!query.has('after_id')) {
+        fake.named += 1
+        return route.fulfill(json(answer(fake.entries, query)))
+      }
       fake.gets.push(query)
       const verdict = await fake.hook?.(fake.gets.length, query, fake)
       if (verdict === 'fail') return route.fulfill(json({ detail: 'The page failed' }, 500))
@@ -205,6 +212,73 @@ function gate(): { wait: Promise<void>; open: () => void } {
 
 const settle = (page: Page): Promise<void> => page.waitForTimeout(400)
 
+// STU-993: the due list leads Plans' Recurring tab, as it was on Activity.
+test('due list', async ({ page }) => {
+  const data = withDueRows(household, ['overduePayable', 'tied', 'statement', 'oneOff', 'postOnly', 'occurrence', 'incomeOccurrence', 'upcomingFull', 'subscription', 'planReview'])
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+  await page.goto('/allocations?tab=recurring')
+  await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
+  const due = page.getByTestId('due-section')
+  await expect(due).toHaveCount(1)
+  await expect(page.getByTestId('due-section-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('due-tabs')).toHaveCount(0)
+  await expandDue(page)
+  const [list, search, first] = await Promise.all([due.boundingBox(), searchBox(page).boundingBox(), page.locator('[data-testid^="kind-section-"]').first().boundingBox()])
+  if (!list || !search || !first) throw new Error('nothing drawn')
+  expect(list.y + list.height, 'above the search').toBeLessThanOrEqual(search.y)
+  expect(search.y + search.height, 'and the entries').toBeLessThanOrEqual(first.y)
+
+  const tabs = page.getByTestId('due-tabs').getByRole('tab')
+  const shown: { tab: string; badge: string; rows: string[] }[] = []
+  for (let i = 0; i < (await tabs.count()); i += 1) {
+    await tabs.nth(i).click()
+    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true')
+    const rows = page.getByTestId('due-list').getByTestId('due-row')
+    await expect(rows.first()).toBeVisible()
+    const badge = await tabs.nth(i).locator('.badge').innerText()
+    const label = (await tabs.nth(i).innerText()).replace(badge, '').trim()
+    // A row's name is the first text it draws.
+    shown.push({ tab: label, badge, rows: await rows.evaluateAll((els) => els.map((el) => el.querySelector<HTMLElement>('p, button')?.innerText.split('\n')[0] ?? '')) })
+  }
+  expect(shown).toEqual([
+    { tab: 'Due and overdue', badge: '3', rows: ['Emergency fund top-up', 'Meralco February bill, pending', 'HSBC Red Mastercard statement'] },
+    { tab: 'Not posted yet', badge: '2', rows: ['Angkas ride, pending', 'Lazada order, pending'] },
+    { tab: 'Upcoming', badge: '3', rows: ['Palengke run', 'Payroll', 'Condo dues'] },
+    { tab: 'Subscriptions', badge: '1', rows: ['Spotify Duo'] },
+    { tab: 'Installments', badge: '1', rows: ['Laptop, 12 months'] },
+  ])
+
+  // The other tabs have none of it.
+  for (const name of ['Budgets', 'Savings', 'Wishlist']) {
+    await tab(page, name).click()
+    await expect(due).toHaveCount(0)
+  }
+})
+
+// Forecast's "Add your pay or a bill" asks Plans for the form (STU-991), and the due list now comes first here.
+test('the notice about a form that waits for the accounts is over the due list', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, householdWishlistRoutes())
+  let failing = false
+  await page.route(/\/api\/v1\/accounts\/\?/, (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback()))
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  failing = true
+  await page.evaluate(() => window.history.pushState({ addRecurring: true }, '', '/allocations'))
+  const notice = page.getByTestId('recurring-accounts-failed')
+  await expect(notice.getByRole('alert')).toHaveText("Couldn't load your accounts")
+  await expect(page.getByTestId('due-section')).toBeVisible()
+  const [said, list] = await Promise.all([notice.boundingBox(), page.getByTestId('due-section').boundingBox()])
+  if (!said || !list) throw new Error('nothing drawn')
+  expect(said.y + said.height).toBeLessThanOrEqual(list.y)
+  failing = false
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
+
 test.describe('Recurring sections', () => {
   test('loads more than 200 entries across API pages while Recurring is open', async ({ page }) => {
     // Display order (next date) runs against id order, so only a cursor on the id returns every entry once.
@@ -268,6 +342,7 @@ test.describe('Recurring sections', () => {
     await tab(page, 'Wishlist').click()
     await settle(page)
     expect(fake.gets).toHaveLength(0)
+    expect(fake.named, 'nor the due list its names').toBe(0)
   })
 
   test('loads every surviving match after an earlier entry is deleted or reordered', async ({ page }) => {

@@ -91,8 +91,8 @@ const SURFACES: readonly {
   { name: 'allocations budgets', url: '/allocations?tab=budgets', ready: (page) => page.locator('main').getByText('Transport', { exact: true }).first() },
   { name: 'accounts', url: '/accounts', ready: (page) => page.locator('main').getByText('HSBC Red Mastercard').first() },
   {
-    name: 'transactions upcoming',
-    url: '/transactions',
+    name: 'due list upcoming',
+    url: '/allocations?tab=recurring',
     ready: (page) => page.getByTestId('due-section-toggle'),
     then: async (page) => {
       // STU-687: the Due card opens collapsed, with no tabs until it is expanded.

@@ -6,11 +6,13 @@ import { outboxActions } from '../../store/outbox'
 import { DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { MarkPaidDraft } from '../../store/outboxForms'
 import { apiErrorMessage } from '../../utils/apiError'
-import type { RecurringAction } from '@tally-trace/shared'
+import { readDueChanged } from '@tally-trace/shared'
+import type { EntryDue, RecurringAction } from '@tally-trace/shared'
 import { ForceDateDialog } from '../ForceDateDialog'
 import type { ForceDateTarget } from '../ForceDateDialog'
 import { InstallmentReviewDialog } from '../InstallmentReviewDialog'
 import { MarkPaidDialog } from '../MarkPaidDialog'
+import type { MarkPaidRestore } from '../MarkPaidDialog'
 
 interface RecordTarget {
   entryId: number
@@ -18,7 +20,11 @@ interface RecordTarget {
   occurrenceDate: string | null
   action: RecurringAction | undefined
   /** Edit on a refused background save: its input and the server's reason. */
-  restore?: { draft: MarkPaidDraft; error: string }
+  restore?: MarkPaidRestore
+  /** The refused save being edited: its form is a new one, whatever was open. */
+  editOf?: string
+  /** What the due list showed for the entry (STU-993); `'read'` on Edit, which reads it again. */
+  due?: EntryDue | 'read'
 }
 
 interface ReviewTarget {
@@ -27,8 +33,8 @@ interface ReviewTarget {
 }
 
 export interface OccurrenceDialogs {
-  /** Open Mark paid / Mark received / Charged / Posted for an occurrence. */
-  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined) => void
+  /** Open Mark paid / Mark received / Charged / Posted for an occurrence, with what the due list showed for its entry if it is one of its rows. */
+  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined, due?: EntryDue) => void
   /** Open the Change date dialog for an occurrence. */
   openChangeDate: (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => void
   /** Open the installment review dialog. */
@@ -61,11 +67,11 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
     const draft = editEntry.draft as MarkPaidDraft
     const error = apiErrorMessage(editEntry.error?.raw) || editEntry.error?.message || 'Could not record the entry.'
     dispatch(outboxActions.editHandled(editEntry.clientId))
-    setTarget({ entryId: draft.entryId, name: draft.name, occurrenceDate: draft.occurrenceDate, action: draft.action ?? undefined, restore: { draft, error } })
+    setTarget({ entryId: draft.entryId, name: draft.name, occurrenceDate: draft.occurrenceDate, action: draft.action ?? undefined, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, due: 'read', editOf: editEntry.clientId })
   }, [background, editEntry, dispatch])
 
   const openRecord = useCallback<OccurrenceDialogs['openRecord']>(
-    (entryId, name, occurrenceDate, action) => setTarget({ entryId, name, occurrenceDate, action }),
+    (entryId, name, occurrenceDate, action, due) => setTarget({ entryId, name, occurrenceDate, action, ...(due ? { due } : {}) }),
     [],
   )
   const openChangeDate = useCallback<OccurrenceDialogs['openChangeDate']>(
@@ -82,6 +88,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
     <>
       {target && (
         <MarkPaidDialog
+          key={target.editOf ?? 'record'}
           entryId={target.entryId}
           name={target.name}
           occurrenceDate={target.occurrenceDate}
@@ -90,6 +97,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
           onPaid={onChanged}
           background={background}
           {...(target.restore ? { restore: target.restore } : {})}
+          {...(target.due ? { due: target.due } : {})}
         />
       )}
       {forceTarget && (

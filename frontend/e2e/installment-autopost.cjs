@@ -226,7 +226,7 @@ async function uiLogin(page, u) {
 }
 
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page)
   await waitQuiet(page)
@@ -502,7 +502,8 @@ async function roles(browser) {
 // ─── (f) Allocations: auto-post state, Review and Turn off ───────────────────
 async function allocationsAutoPost(browser) {
   console.log('(f) Allocations shows auto-post; an editor turns it off; a viewer cannot')
-  // Allocations opens no page-open POST, so no consumePageOpen is needed.
+  // The due list is on this tab (STU-993), so opening it posts the month due today; what is checked at the end is that
+  // turning auto-post off stops the job from posting another.
   const owner = await makeUser('f-owner')
   const editor = await makeUser('f-editor')
   const viewer = await makeUser('f-viewer')
@@ -519,7 +520,7 @@ async function allocationsAutoPost(browser) {
   const stateText = (page) => state(page).locator('[data-testid="installment-auto-post-state"]')
   const openAllocations = async (page) => {
     await page.goto(`${stack.webUrl}/allocations`)
-    await page.getByRole('button', { name: 'Add recurring entry' }).waitFor()
+    await testId(page, 'recurring-search').waitFor()
     await waitQuiet(page)
   }
 
@@ -555,8 +556,10 @@ async function allocationsAutoPost(browser) {
   check('(f) editor: Review opened its dialog, and closing it leaves the edit form shut',
     [await waitCount(page, reviewDialog(page), 0), await editForm.count()], [0, 0])
   check('(f) the API shows it reviewed and off', flags(await entryNow(owner, entry.id)), { reviewed: true, on: false })
+  const months = async () => [(await linkedRows(owner, card, entry.id)).length, (await entryNow(owner, entry.id)).max_occurrences]
+  check('(f) opening the tab posted the month due today, once', await months(), [1, 5])
   const job = await api('', 'POST', '/jobs/post-due-installments', undefined, { 'X-Job-Token': 'local-e2e-only' })
-  check('(f) the job ran and posted nothing for it', [job.status, (await linkedRows(owner, card, entry.id)).length, (await entryNow(owner, entry.id)).max_occurrences], [200, 0, 6])
+  check('(f) the job ran and posted nothing for it', [job.status, ...(await months())], [200, 1, 5])
   await ctx.close()
 }
 
@@ -631,7 +634,7 @@ async function unpostedPanel(browser) {
   await uiLogin(p2, off.me)
   await openPanel(p2, off.card.id)
   check('(g2) the block points to Installments', await text(testId(p2, 'card-unposted-review')), 'Review or Mark paid them in Installments')
-  check('(g2) the link goes to Transactions', await testId(p2, 'card-unposted-review').locator('a').getAttribute('href'), '/transactions')
+  check('(g2) the link goes to the due list in Plans', await testId(p2, 'card-unposted-review').locator('a').getAttribute('href'), '/allocations?tab=recurring&due=installments')
   check('(g2) no Post now', await testId(p2, 'card-unposted-post').count(), 0)
   check('(g2) Pay says why', await text(testId(p2, 'card-pay-disabled-reason')), 'Review or Mark paid the installment months in Installments first')
 
@@ -740,7 +743,7 @@ async function postOnOpen(browser) {
   const { ctx, page } = await newPage(browser)
   const watch = watchPostDue(page)
   await uiLogin(page, owner)
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await testId(page, 'due-section').waitFor()
   // Navigation alone sends the page-open request: it is seen before the card is opened or anything is clicked.
   for (const until = Date.now() + 15000; watch.count() < 1 && Date.now() < until;) await sleep(100)
@@ -793,7 +796,7 @@ async function pageOpenIsQuiet(browser) {
     await recordTexts(page, ['busy-overlay'])
     await uiLogin(page, me)
     openGate = await gate(page, isPostDue)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await testId(page, 'due-section').waitFor()
     await expandDueCard(page) // the card opens collapsed (STU-687); the toggle check below starts from open
     await waitQuiet(page)
@@ -828,8 +831,8 @@ async function pageOpenIsQuiet(browser) {
 }
 
 // ─── (j) the page-open POST is decided by a fresh snapshot ───────────────────
-const navToTransactions = async (page) => {
-  await page.locator('a[data-onboarding="nav-transactions"]:visible').first().click()
+const navToDueList = async (page) => {
+  await page.locator('a[data-onboarding="nav-allocations"]:visible').first().click()
   await testId(page, 'due-section').waitFor()
 }
 /** A user with a card, logged in on the dashboard, whose snapshot is cached there. */
@@ -858,7 +861,7 @@ async function freshSnapshot(browser) {
     const s = await onDashboard(browser, 'j1', false)
     // Node-side, so the browser's cache is not invalidated: the dashboard's snapshot still says nothing is postable.
     const entry = await installment(s.me, s.card, 'Lamp', 1200, manilaToday(), 6)
-    await navToTransactions(s.page)
+    await navToDueList(s.page)
     await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)
@@ -873,7 +876,7 @@ async function freshSnapshot(browser) {
     const s = await onDashboard(browser, 'j2', true)
     const backstop = await post(s.me.token, '/budget-entries/post-due-installments', { trigger: 'button' })
     check('(j.2) the backstop posted the month and took no throttle claim', [backstop.throttled, backstop.posted], [false, 1])
-    await navToTransactions(s.page)
+    await navToDueList(s.page)
     await waitQuiet(s.page)
     await s.page.waitForTimeout(1500)
     check('(j.fresh-skips) the fresh snapshot has nothing: no page-open request, the month posted once',
@@ -885,7 +888,7 @@ async function freshSnapshot(browser) {
   {
     const s = await onDashboard(browser, 'j3', true)
     const before = s.snapshots.length
-    await navToTransactions(s.page)
+    await navToDueList(s.page)
     await openDueTab(s.page, 'due') // the card opens collapsed (STU-687), on the first tab that lists anything
     const line = await waitText(openResult(s.page), POSTED_ONE)
     await waitQuiet(s.page)

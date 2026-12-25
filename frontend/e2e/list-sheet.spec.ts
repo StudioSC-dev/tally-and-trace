@@ -786,10 +786,10 @@ test('list sheet is a component and other allocation panels are unchanged: sourc
   const transactions = read('src/pages/Transactions.tsx')
   const rowCards = transactions.split('\n').filter((l) => /className=/.test(l) && /\bcard\b/.test(l) && l.includes('p-4 sm:p-5'))
   expect(rowCards, 'transactions.tsx classNames with both card and p-4 sm:p-5').toEqual([])
-  for (const site of ['src/pages/Transactions.tsx', 'src/pages/Allocations.tsx']) {
+  for (const site of ['src/pages/Transactions.tsx', 'src/components/plans/RecurringTab.tsx']) {
     const source = read(site)
-    expect(source, `${site} imports ListSheet`).toMatch(/import \{ ListSheet \} from '\.\.\/components\/ListSheet'/)
-    expect(source, `${site} imports Row`).toMatch(/import \{ Row \} from '\.\.\/components\/Row'/)
+    expect(source, `${site} imports ListSheet`).toMatch(/import \{ ListSheet \} from '\.\.\/(components\/)?ListSheet'/)
+    expect(source, `${site} imports Row`).toMatch(/import \{ Row \} from '\.\.\/(components\/)?Row'/)
   }
   expect(read('src/components/Row.tsx'), 'Row carries the row hook').toContain('data-testid="row"')
   expect(read('src/components/Row.tsx'), 'Row carries the meta hook').toContain('data-testid="row-meta"')

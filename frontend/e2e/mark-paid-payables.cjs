@@ -1,6 +1,6 @@
 // Browser check for STU-343 (ported by STU-384): expandable payables on the
 // dashboard, and Mark paid on a chosen occurrence and date, recorded from the
-// Transactions page's "Due and overdue" section (the dashboard is read-only).
+// "Due and overdue" section of Plans (the dashboard is read-only).
 // Starts its own API and web app against a throwaway
 // database (./_local_stack.cjs). Not wired into CI and not part of `pnpm build`.
 // Run steps: see ./README.md.
@@ -151,7 +151,7 @@ const parseBody = (raw) => { try { return JSON.parse(raw) } catch { return null 
 
 /** Opens Transactions with the "Due and overdue" section loaded. The card opens collapsed, its counts unmounted (STU-687), so it is expanded first. */
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
   await page.locator('[data-testid="due-section-toggle"]').waitFor()
@@ -505,7 +505,7 @@ async function missingSourceAccount(browser) {
   await p2.route((url) => url.pathname === accountPath, (route) => route.fulfill({ status: 500, json: { detail: 'Account lookup failed' } }))
   await openTransactions(p2)
   await (await showRow(p2, dueRows(p2, 'Cloud'))).first().locator('[data-testid="due-mark-paid"]').click()
-  const loadError = dialog(p2).locator('[data-testid="mark-paid-load-error"]')
+  const loadError = dialog(p2).locator('[data-testid="mark-paid-load-error"] [role="alert"]')
   await loadError.waitFor()
   check('(g) a failed lookup shows its error', (await loadError.textContent())?.trim(), 'Account lookup failed')
   check('(g) Mark paid stays disabled', await dialog(p2).locator('[data-testid="mark-paid-submit"]').isDisabled(), true)

@@ -1,12 +1,13 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
-import type { NewOutboxEntry, OutboxCompletion, OutboxEntry, RecurringAction } from '@tally-trace/shared'
+import { HELD_PAYMENT_FORM } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxCompletion, OutboxEntry, RecurringAction, Transaction } from '@tally-trace/shared'
 import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
 export interface OutboxFormHandlers {
   /** The page that lists the saved row (View) and hosts the form (Edit, unless `editTarget` names another or it `isNewEntry`). */
-  path: '/transactions'
+  path: '/transactions' | '/allocations'
   /** The page Edit reopens the draft on, read from the draft, when it is not `path`. */
   editTarget?: (draft: unknown) => OutboxEditTarget | null
   /** The delete that undoes a create, or null when the create named no row. */
@@ -15,11 +16,11 @@ export interface OutboxFormHandlers {
   savedState?: string
 }
 
-/** A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on. */
-export interface OutboxEditTarget {
-  to: '/accounts/$accountId'
-  params: { accountId: string }
-}
+/**
+ * A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on, or Plans,
+ * where a held payment was posted.
+ */
+export type OutboxEditTarget = { to: '/accounts/$accountId'; params: { accountId: string } } | { to: '/allocations' }
 
 /** An account's page, as an edit target. */
 export const accountTarget = (accountId: number): OutboxEditTarget => ({ to: '/accounts/$accountId', params: { accountId: String(accountId) } })
@@ -94,6 +95,8 @@ export interface MarkPaidDraft {
   make_entry_account?: boolean
   /** The currency the typed amount was in, so a restore never carries it to another currency. */
   charge_currency?: CurrencyCode
+  /** Whether it was sent with what the form showed (STU-993): then it is never sent again without. */
+  checked?: boolean
 }
 
 /** What a card payment was sent with: Edit on a refusal reopens Pay with it. */
@@ -104,12 +107,27 @@ export interface CardPayDraft {
   paymentDate: string
   /** The amount sent, in the payer's currency, when it differs from the card's (`amount` is then the card's). */
   sent?: string
+  /** Whether the amount was the full one: it then follows what is owed (STU-993). */
+  full?: boolean
+  /** Whether it was sent with its row's marker (STU-993): then it is never sent again without. */
+  checked?: boolean
+}
+
+/** What posting a held payment on Plans was sent with (STU-993): Edit reopens its action dialog with it. */
+export interface HeldPaymentDraft {
+  /** The payment as it was when posted, which the dialog shows until it is read again. */
+  transaction: Transaction
+  /** The posting form as typed; null for one that needed no figure. */
+  posting: { amount: string; received: string; postedOn: string } | null
+  /** Whether it was sent with its row's marker: then it is never sent again without. */
+  checked?: boolean
 }
 
 /**
  * Queues a Due-card POST (Mark paid, Post all due, Pay card): sent with its own client id as the
  * idempotency key, so Retry after an unknown outcome cannot record it twice. `draft` is the
- * dialog's input, for Edit after a refusal.
+ * dialog's input, for Edit after a refusal. `onlyAdvances`: the form said the occurrence is already
+ * recorded, so an answer that says the same is no news.
  */
 export function dueAction(
   form: typeof DUE_ENTRY_FORM | typeof CARD_PAY_FORM,
@@ -119,6 +137,7 @@ export function dueAction(
   url: string,
   draft: MarkPaidDraft | CardPayDraft,
   body?: unknown,
+  { onlyAdvances = false }: Pick<OutboxEntry, 'onlyAdvances'> = {},
 ): NewOutboxEntry {
   const clientId = newOutboxId()
   return {
@@ -132,6 +151,7 @@ export function dueAction(
     request: body === undefined ? { method: 'POST', url } : { method: 'POST', url, body },
     idempotencyKey: clientId,
     tags: DUE_TAGS,
+    ...(onlyAdvances ? { onlyAdvances } : {}),
   }
 }
 
@@ -159,9 +179,11 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
     undo: (completion) =>
       completion.serverId === undefined ? null : transactionDelete(completion.serverId, completion.description),
   },
-  // The Due card's dialogs: Edit reopens them on Transactions (DueAndOverdueSection).
-  [DUE_ENTRY_FORM]: { path: '/transactions' },
-  [CARD_PAY_FORM]: { path: '/transactions' },
+  // The due list's dialogs: Edit reopens them in Plans, on the Recurring tab (DueAndOverdueSection).
+  [DUE_ENTRY_FORM]: { path: '/allocations' },
+  [CARD_PAY_FORM]: { path: '/allocations' },
+  // A held payment posted there: View shows the transaction it is, on Activity, and Edit its dialog in Plans.
+  [HELD_PAYMENT_FORM]: { path: '/transactions', editTarget: () => ({ to: '/allocations' }) },
   [INSTALLMENT_PLAN_FORM]: {
     path: '/transactions',
     savedState: 'Installment plan saved',

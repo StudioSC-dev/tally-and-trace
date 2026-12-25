@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { strictAppDir } from './e2e/support/strictApp'
 
 const port = Number(process.env.E2E_PORT ?? 4317)
 const baseURL = `http://localhost:${port}`
@@ -30,9 +31,9 @@ export default defineConfig({
   // Pages come from a production build served statically (STU-771): the dev server transforms each module on request,
   // which on a busy host can keep a page from rendering in time. The build runs once, then `vite preview` serves it.
   // `--minify false` keeps names readable in a failure. Tailwind's own build step still rewrites the CSS (`100ms` as
-  // `.1s`), as it does in the deployed build.
+  // `.1s`), as it does in the deployed build. The second build is for the tests that need React's development copy.
   webServer: {
-    command: `VITE_E2E=1 pnpm exec vite build --minify false --outDir ${outDir} && pnpm exec vite preview --outDir ${outDir} --port ${port} --strictPort`,
+    command: `VITE_E2E=1 pnpm exec vite build --minify false --outDir ${outDir} && NODE_ENV=development pnpm exec vite build --minify false --outDir ${strictAppDir(port)} && pnpm exec vite preview --outDir ${outDir} --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 300_000,

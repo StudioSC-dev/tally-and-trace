@@ -23,7 +23,8 @@ that save. The routes that honour it are listed in `OUTBOX_ENDPOINTS` (`core/ide
 | `POST /budget-entries/{id}/materialize` | Mark paid, Charged (Due card Record) |
 | `POST /budget-entries/{id}/materialize-due` | Post N due |
 
-The Due card's Post of a pending row is `PUT /transactions/{id}` with `{"is_posted": true}`. The web
+The due list's Post of a pending row, in Plans, is `PUT /transactions/{id}` with `{"is_posted": true}`, and its row's
+`due_marker` when it pays a card or loan (see "Payments from the due list"). The web
 app sends its queued edits, Posts and deletes of a transaction with a key and the version of the copy they were made
 from (STU-973), and without either when the copy has no `updated_at`; Mark as not posted sends the version alone. A retried `DELETE` that gets 404 is a
 success.
@@ -79,6 +80,14 @@ changed since the list was read.
   [{"due_date", "amount"}], "total"}}`, what is owed now. A loan with nothing due in the next 30 days shows its next
   payment. Nothing is stored, so the same key may be used again.
 - Without a marker and a confirmation, nothing is checked.
+- **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
+  form showed. Mark paid, Mark received and Posted send the chosen occurrence's date and amount, and the marker of the
+  entry's row when it pays a card or loan. Pay on a card's row, and posting a held payment into a card or loan in Plans,
+  send the row's marker. Charged, Post all due, any other held row, a payment from an account page and posting on
+  Activity send neither. So does Mark paid of an entry that pays a card or loan when no row of the list has its marker,
+  or from Activity's Scheduled view, whose rows have none. After a
+  `due_changed`, Edit reads the list again and shows `items` as "What is owed now", and the next press sends the new values
+  with a new key. A payment that went with a marker is never sent again without one.
 
 ## For a route author
 
