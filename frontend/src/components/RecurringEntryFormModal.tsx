@@ -634,7 +634,7 @@ export function RecurringEntryFormModal({
                         category_id: parseInt(e.target.value) || undefined,
                       }))
                     }
-                    className="mt-1 block w-full border border-line px-3 py-2"
+                    className="tap-target mt-1 block w-full border border-line px-3 py-2"
                   >
                     <option value={0}>Uncategorized</option>
                     <PickerOptGroups groups={categoryPickerGroups(categories)} />
@@ -696,7 +696,7 @@ export function RecurringEntryFormModal({
                       currency: e.target.value as CurrencyCode,
                     }))
                   }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="tap-target mt-1 block w-full border border-line px-3 py-2"
                   // A recurring loan payment is in the loan's currency.
                   disabled={
                     !!subscriptionForm.transfer_to_account_id &&
@@ -845,7 +845,7 @@ export function RecurringEntryFormModal({
                         allocation_id: parseInt(e.target.value, 10) || undefined,
                       }))
                     }
-                    className="mt-1 block w-full border border-line px-3 py-2"
+                    className="tap-target mt-1 block w-full border border-line px-3 py-2"
                   >
                     <option value={0}>No linked envelope</option>
                     {budgetEnvelopes.map((allocation) => (
