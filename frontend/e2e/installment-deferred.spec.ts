@@ -418,7 +418,8 @@ const dialogOf = (page: Page): Locator => page.locator('.modal-backdrop').last()
 
 /** Opens Add Transaction on the Transactions page. */
 async function openAdd(page: Page): Promise<Locator> {
-  if (!page.url().endsWith('/transactions')) await page.goto('/transactions')
+  // The bar's Add opens over Activity, or over Plans where the due list is (STU-993).
+  if (!/\/(transactions|allocations\?.*)$/.test(page.url())) await page.goto('/transactions')
   await addButton(page).click()
   const dialog = dialogOf(page)
   await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
@@ -857,20 +858,13 @@ test('deferred_plan_disables_posting_date_and_skips_its_check', async ({ page })
 
 test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row_or_undo', async ({ page }) => {
   const { api, plans, holdPlan } = await openApp(page)
-  // The card's credit is read first (on its page), then the app moves to Transactions without a reload, so a
-  // credit figure shown later comes from a refetch, not from the first read.
+  // The card's credit is read first (on its page), then the app moves to Plans, where the due list is (STU-993), without
+  // a reload, so a credit figure shown later comes from a refetch, not from the first read.
   await page.goto(`/accounts/${CARD_ID}`)
   await expect(page.getByTestId('credit-available')).toHaveText('₱100,000.00')
-  await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
-  await expect(page).toHaveURL(/\/transactions$/)
   await expandDue(page)
   await page.getByTestId('due-tab-installments').click()
   await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
-  const before = {
-    plans: api.count('GET', '/budget-entries/installment-plans'),
-    credit: api.count('GET', `/cards/${CARD_ID}/credit`),
-    due: api.count('GET', '/dashboard/due'),
-  }
 
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { total: '10000', months: 3 })
@@ -881,12 +875,30 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   const releasePlan = holdPlan()
   await save(dialog)
 
-  // While the plan's answer is held (the save is in flight), no transaction placeholder or row is shown.
+  // While the plan's answer is held (the save is in flight), no transaction placeholder or row is shown on Activity.
+  const noRows = async (): Promise<void> => {
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await expect(page).toHaveURL(/\/transactions$/)
+    await expect(page.getByText('No transactions found')).toBeVisible()
+    await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
+    await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
+    await page.goBack()
+  }
   await expect.poll(() => plans.length).toBe(1)
   await expect(dialog).toBeHidden()
   await expect(savedToast(page)).toHaveCount(0)
-  await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
-  await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
+  const reads = () => ({
+    plans: api.count('GET', '/budget-entries/installment-plans'),
+    credit: api.count('GET', `/cards/${CARD_ID}/credit`),
+    due: api.count('GET', '/dashboard/due'),
+  })
+  const away = reads()
+  await noRows()
+  await expandDue(page)
+  await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
+  // Coming back to Plans reads its lists again: what is counted below is asked for after the save.
+  await expect.poll(() => reads().plans > away.plans && reads().due > away.due).toBe(true)
+  const before = reads()
   releasePlan()
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
@@ -897,15 +909,15 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await expect(toast.getByTestId('save-toast-view')).toHaveCount(0)
   expect(plans).toHaveLength(1)
 
-  // No transaction row or "Saving…" placeholder after the save either, and no transaction request.
-  await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
-  await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
+  // No transaction request.
   expect(requests.filter((r) => r.method() !== 'GET' && /\/api\/v1\/transactions/.test(r.url()))).toHaveLength(0)
 
   // The card's Installments tab, its credit figures and the Due data are fetched again.
   await expect.poll(() => api.count('GET', '/budget-entries/installment-plans')).toBeGreaterThan(before.plans)
   await expect.poll(() => api.count('GET', '/dashboard/due')).toBeGreaterThan(before.due)
   await expect(page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${PLAN_ID}"]`)).toBeVisible()
+  // No transaction row or "Saving…" placeholder in Activity's list after the save either.
+  await noRows()
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/accounts/${CARD_ID}$`))
   await expect(page.getByTestId('credit-available')).toHaveText('₱90,000.00')

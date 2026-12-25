@@ -180,7 +180,7 @@ async function uiLogin(page, u) {
   await waitQuiet(page)
 }
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page)
   await waitQuiet(page)

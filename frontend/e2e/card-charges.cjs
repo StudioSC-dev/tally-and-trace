@@ -1,6 +1,6 @@
 // Browser check for STU-343 (ported by STU-384): upcoming charges by card on
 // the dashboard, which is read-only; recording (Posted, Charged, Post all due)
-// happens in the Transactions page's "Due and overdue" section. Starts its own API and web app against a
+// happens in the "Due and overdue" section of Plans. Starts its own API and web app against a
 // throwaway database (./_local_stack.cjs). Not wired into CI and not part of
 // `pnpm build`. Run steps: see ./README.md.
 //
@@ -149,7 +149,7 @@ async function uiLogin(page, u) {
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 /** Opens Transactions with the "Due and overdue" section loaded. */
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page)
   await settle(page)
@@ -485,7 +485,7 @@ async function pendingForeignFace(browser) {
   await uiLogin(page, u)
   await openTransactions(page)
   await waitQuiet(page)
-  // The section's checks (STU-485) come first: the main-list checks below fail on some dates.
+  // The section's checks (STU-485), in Plans, come first: the main-list checks below fail on some dates.
   await openDueTab(page, 'not-posted')
   const due = await rowsOf(page, 'Foreign F', 'pending')
   check('(f) Not posted yet lists it once, not Overdue, "logged 2 days ago"', [due.length, due[0]?.overdue, due[0]?.logged], [1, false, 'logged 2 days ago'])
@@ -495,6 +495,9 @@ async function pendingForeignFace(browser) {
   check('(f) the section lists the retained-actual row once', dueRetained.length, 1)
   check('(f) its section amount is the face, $80.00', [dueRetained[0]?.text.includes('$80.00'), dueRetained[0]?.text.includes('4,700')], [true, false])
 
+  // The list's own row, on Activity.
+  await page.goto(`${stack.webUrl}/transactions`)
+  await waitQuiet(page)
   // Explicit range that holds the seeded rows even on the 1st or 2nd of a month, when they fall in the previous one.
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const startInput = page.locator('xpath=//label[normalize-space()="Custom start date"]/following-sibling::input')

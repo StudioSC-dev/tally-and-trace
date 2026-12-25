@@ -202,7 +202,10 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const bill = household.entries.find((e) => e.view === 'full' && e.name === 'Maynilad water')!
       await openPage(page, '/allocations', 'Plans', recurring([{ ...bill, kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 0, is_active: false, archived: true, archive_state: 'archived' } as HouseholdData['entries'][number]]))
-      return page.getByTestId(/-archived-toggle$/)
+      const toggle = page.getByTestId(/-archived-toggle$/)
+      // The due list above it (STU-993) leaves it at the phone's bottom bar: scrolled clear of it, as someone would.
+      await toggle.first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      return toggle
     },
   },
   {
@@ -233,7 +236,7 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const data = withInstallmentReview(household)
       const review = [{ entry_id: 795, name: 'Laptop, 12 months', account_name: 'HSBC Red Mastercard', missed_count: 1, clean_review: null }]
-      await openPage(page, '/transactions', 'Activity', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
+      await openPage(page, '/allocations?tab=recurring', 'Plans', { ...data, due: { ...data.due, installment_review: review }, snapshot: { ...data.snapshot, installment_review: review } })
       await expandDue(page)
       return page.getByTestId('due-review-notice-toggle')
     },

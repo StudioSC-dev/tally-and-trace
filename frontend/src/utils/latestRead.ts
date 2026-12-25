@@ -1,5 +1,5 @@
 // The read behind Load the latest and Save mine anyway (STU-973): the entry as it is now, or why it can't be read.
-import { classifyOutboxError, pendingTargets } from '@tally-trace/shared'
+import { changesTransaction, classifyOutboxError, pendingTargets } from '@tally-trace/shared'
 import type { Transaction } from '@tally-trace/shared'
 import type { AppDispatch, RootState } from '../store'
 import { accountingApi } from '../store/api'
@@ -61,7 +61,7 @@ export async function readLatestToOpen(
     if ('error' in read) return read
     if (await ownSavesSettled(store, id)) continue
     const { completions } = store.getState().outbox
-    if (completions.some((c) => c.form === 'transaction' && c.targetId === id && !before.has(c.clientId))) continue
+    if (completions.some((c) => changesTransaction(c.form) && c.targetId === id && !before.has(c.clientId))) continue
     return read
   }
   return { error: "Couldn't load the latest version: it kept changing. Try again." }

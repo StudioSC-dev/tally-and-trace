@@ -12,7 +12,7 @@
 //       Manila tomorrow as Planned, "1 day remaining";
 //   (b) the account page lists the posted row dated Manila today and not the one dated
 //       Manila tomorrow;
-//   (c) the Transactions page's due-window request ends at `<Manila today + 30>T23:59:59.999999Z`.
+//   (c) the due list's window request, in Plans, ends at `<Manila today + 30>T23:59:59.999999Z`.
 //
 // Check kinds: [B] behavioural, [S] structural (a failed one makes the run invalid).
 // The script ends with RESULT: k/m and exits 0 only when every check passed, 1 when any
@@ -122,9 +122,9 @@ const wireAt = (day, time) => `${day}T${time}`
         return (row && row.status === 'Planned' && row.due === '1 day remaining') || `row ${JSON.stringify(row)}`
       })
 
-      // (c) the Transactions page's due window
+      // (c) the due list's window, in Plans
       console.log('\n=== (c) the due window ends at the end of Manila today + 30')
-      await page.goto(`${stack.webUrl}/transactions`)
+      await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
       await h.sleep(1500)
       await h.waitQuiet(page)
       const expectedEnd = `${addDays(today, WINDOW_DAYS)}T23:59:59.999999Z`

@@ -8,9 +8,10 @@ import { ToastContext } from '../hooks/useToast'
 import type { AppDispatch, RootState } from '../store'
 import { newOutboxId, outboxActions } from '../store/outbox'
 import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId, isNewEntry } from '../store/outboxForms'
-import type { OutboxEditTarget } from '../store/outboxForms'
+import type { OutboxEditTarget, OutboxFormHandlers } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
 import { MOTION, mayMove, move, pulse } from '../utils/motion'
+import { ALREADY_PAID } from '../utils/paymentWords'
 import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
@@ -173,8 +174,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (pulsed.current.has(clientId)) return
     pulsed.current.add(clientId)
     const { completions: done, answered } = store.getState().outbox
-    // A delete is no success to cheer, and a save that its form pulsed for has had its one.
-    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && c.kind === 'delete')) return
+    // A delete is no success to cheer, nor is a bill someone else paid, and a save that its form pulsed for has had its one.
+    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && (c.kind === 'delete' || c.alreadyPaid))) return
     pulse(check, MOTION.pulse.check)
   }
   // Room the page keeps under its content while the stack is up (STU-629): the distance from the
@@ -224,15 +225,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   // Already on the form's page, its search, filters and scroll stay (STU-971): the row is in the To date list, and the
   // highlight or the form decides what is in view. From another page, the form's page is opened like any other.
-  const toForm = (to: string) => {
-    if (router.state.location.pathname !== to) return { to, search: undefined }
-    return { to, state: { keepScroll: true }, search: { ...router.state.location.search, view: undefined } as never }
+  // On Plans the forms are the due list's, which is on the Recurring tab.
+  const toForm = (to: OutboxFormHandlers['path']) => {
+    const section = to === '/allocations' ? { tab: 'recurring' } : { view: undefined }
+    if (router.state.location.pathname !== to) return { to, search: section as never }
+    return { to, state: { keepScroll: true }, search: { ...router.state.location.search, ...section } as never }
   }
 
   // Opens the page a form is on: an account's page, or the form's own.
-  const goToForm = (path: string, target: OutboxEditTarget | null) => {
-    if (target === null) {
-      void navigate(toForm(path))
+  const goToForm = (path: OutboxFormHandlers['path'], target: OutboxEditTarget | null) => {
+    if (target === null || target.to === '/allocations') {
+      void navigate(toForm(target?.to ?? path))
     } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
       // Already on that account page (on any page of its list): the form opens over it as it is.
       void navigate({ to: target.to, params: target.params })
@@ -263,7 +266,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // Not over an open form, nor while a change of the same row is on its way: what was read would be outdated again.
   const mustWait = (entry: OutboxEntry) =>
     formIsOpen() || (entry.targetId !== undefined && ownChangePending(store.getState(), entry.targetId))
-  const loadLatest = (entry: OutboxEntry, path: string) =>
+  const loadLatest = (entry: OutboxEntry, path: OutboxFormHandlers['path']) =>
     withLatest(entry, (id) => readLatestToOpen(dispatch, store, id), (transaction) => {
       // Discarded, superseded or sent again while the row was being read: there is nothing to open, here or elsewhere.
       if (!store.getState().outbox.entries.some((e) => e.clientId === entry.clientId && e.error?.stale)) return null
@@ -273,7 +276,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }
       const accountId = entryOpenerAccountId(entry)
       dispatch(outboxActions.latestRequested({ clientId: entry.clientId, accountId, transaction }))
-      goToForm(path, accountId === null ? null : accountTarget(accountId))
+      goToForm(path, accountId === null ? (OUTBOX_FORMS[entry.form]?.editTarget?.(entry.draft) ?? null) : accountTarget(accountId))
       return null
     })
   // A held Load the latest goes on once nothing is in its way, and reads the row again.
@@ -407,7 +410,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key: completion.clientId,
       seq: seqOf(completion.clientId),
       variant: 'success',
-      state: completion.kind === 'delete' ? 'Deleted' : handlers?.savedState ?? 'Saved',
+      state: completion.kind === 'delete' ? 'Deleted' : completion.alreadyPaid ? ALREADY_PAID : handlers?.savedState ?? 'Saved',
       message: savedOf(completion),
       actions,
       onDismiss: () => hideSaved(completion.clientId),

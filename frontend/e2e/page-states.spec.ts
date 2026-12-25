@@ -357,13 +357,19 @@ test('the documents hold the rules', () => {
   // What is left is named, not claimed done: these send with no working words yet.
   for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Mark as not posted'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
-  for (const name of ['Manage recurring entries', 'Link']) expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  expect(row(8).split('|').at(-2)).toContain('"Link"')
   expect(row(8), 'Forecast has none left').not.toContain('Forecast')
   // What an account's page has put right is gone from the list (STU-995).
   for (const name of ['Account active', 'Switch to manual', 'Turn on autopay']) expect(row(10), name).not.toContain(name)
   for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Review or Mark paid them']) expect(row(8), name).not.toContain(name)
   expect(row(9)).toContain('"Account actions" has four (Edit account, Share account, Make inactive, Delete account)')
   expect(row(9)).toContain('a statement\'s has up to five (Edit dates, Enter the due date, Enter the minimum, and Clear for each one entered)')
+  // The due list is Plans' (STU-993), so its link there is gone, and the documents say who sends what.
+  expect(principles).not.toContain('Manage recurring entries')
+  expect(documentAt('dashboard-due.md')).toContain('Plans\' "Due and overdue" list, at the top of its Recurring tab')
+  const payments = documentAt('idempotency.md').split('### Payments from the due list')[1].split('\n## ')[0]
+  expect(payments).toContain("and posting a held payment into a card or loan in Plans,\n  send the row's marker")
+  expect(payments).toContain('never sent again without one')
   expect(principles).toContain('approved all five on 25 December 2026')
   expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
   expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')

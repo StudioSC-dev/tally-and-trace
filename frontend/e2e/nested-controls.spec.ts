@@ -232,10 +232,10 @@ test('keyboard order is title then actions', async ({ page }) => {
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The main pages: the dashboard, Transactions (its rows and Due card) and Allocations on each of its four tabs. */
+/** The main pages: the dashboard, Transactions (its rows), and Allocations, with the due list, on each of its four tabs. */
 const PAGES = [
   { name: 'Dashboard', url: '/', heading: 'Home', ready: (p: Page) => p.locator('main') },
-  { name: 'Transactions', url: '/transactions', heading: 'Activity', ready: (p: Page) => p.getByTestId('due-section') },
+  { name: 'Transactions', url: '/transactions', heading: 'Activity', ready: (p: Page) => p.getByTestId('due-in-plans-link') },
   { name: 'Allocations Recurring', url: '/allocations?tab=recurring', heading: 'Plans', ready: (p: Page) => p.locator('[data-testid^="kind-section-"]').first() },
   { name: 'Allocations Budgets', url: '/allocations?tab=budgets', heading: 'Plans', ready: (p: Page) => p.locator('main') },
   { name: 'Allocations Savings', url: '/allocations?tab=savings', heading: 'Plans', ready: (p: Page) => p.locator('main') },
@@ -248,7 +248,10 @@ for (const p of PAGES) {
     await expect(p.ready(page)).toBeVisible()
     if (p.name === 'Transactions') {
       await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
-      // The Due card's rows are on the page.
+    }
+    if (p.name === 'Allocations Recurring') {
+      // The due list is on the page.
+      await expect(page.getByTestId('due-section')).toBeVisible()
       expect(await page.getByTestId('due-section').locator('button').count(), 'controls in the Due card').toBeGreaterThan(0)
     }
     await shot(page, `page-${slug(p.name)}`)
@@ -632,7 +635,7 @@ const DUE_TABS = ['due', 'not-posted', 'upcoming', 'subscriptions', 'installment
 for (const tab of DUE_TABS) {
   test(`Due card tabs pass nested-control and axe checks: ${tab}`, async ({ page }) => {
     const data = withDueRowOpeners(household)
-    await open(page, '/transactions', 'Activity', data)
+    await open(page, '/allocations?tab=recurring', 'Plans', data)
     await addRoutes(page, dueRowRoutes(data))
     await expandDue(page)
     await page.getByTestId(`due-tab-${tab}`).click()

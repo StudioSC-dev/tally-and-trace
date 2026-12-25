@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  HELD_PAYMENT_FORM,
   NOT_CONFIRMED,
   STALE_COPY,
   SUPERSEDED,
@@ -222,6 +223,46 @@ describe('same-row rewrites', () => {
     s = enqueueEntry(s, update('new', 'second'))
     const restored = restoreOutbox(persistOutbox(s))
     expect(restored.find((e) => e.clientId === 'old')).toMatchObject({ error: { superseded: true, retryable: false } })
+  })
+})
+
+describe('a held payment posted from Plans', () => {
+  const posting = (clientId: string, over: Partial<NewOutboxEntry> = {}) =>
+    entry(clientId, { kind: 'due-action', form: HELD_PAYMENT_FORM, targetId: 7, request: { method: 'PUT', url: 'transactions/7', body: { is_posted: true } }, ...over })
+  const editing = (clientId: string) =>
+    entry(clientId, { kind: 'update', targetId: 7, request: { method: 'PUT', url: 'transactions/7', body: { amount: 5 } } })
+  const refused = { message: 'No.', retryable: false }
+
+  it('holds the transaction it posts, on both pages', () => {
+    const s = enqueueEntry(emptyOutbox, posting('a'))
+    expect(pendingTargets(s, 'transaction').get(7)).toBe('due-action')
+    expect(pendingTargets(s, HELD_PAYMENT_FORM).get(7)).toBe('due-action')
+    expect(pendingTargets(s, 'due-entry').size).toBe(0)
+  })
+
+  it('is overtaken by a later change of the same transaction, and overtakes an earlier one', () => {
+    let s = failEntry(markSending(enqueueEntry(emptyOutbox, posting('a')), 'a'), 'a', refused)
+    s = enqueueEntry(s, editing('b'))
+    expect(s.entries[0]?.error?.superseded).toBe(true)
+    let t = failEntry(markSending(enqueueEntry(emptyOutbox, editing('a')), 'a'), 'a', refused)
+    t = enqueueEntry(t, posting('b'))
+    expect(t.entries[0]?.error?.superseded).toBe(true)
+  })
+})
+
+describe('an occurrence that was paid already', () => {
+  const paying = (over: Partial<NewOutboxEntry> = {}) => entry('a', { kind: 'due-action', form: 'due-entry', targetId: 3, ...over })
+
+  it('is told apart from one this save recorded', () => {
+    const s = enqueueEntry(emptyOutbox, paying())
+    expect(succeedEntry(s, 'a', 9, true).completions[0]?.alreadyPaid).toBe(true)
+    expect('alreadyPaid' in (succeedEntry(s, 'a', 9).completions[0] ?? {})).toBe(false)
+  })
+
+  it('is saved when the form said it was recorded and only moves the schedule on', () => {
+    const s = enqueueEntry(emptyOutbox, paying({ onlyAdvances: true }))
+    expect('alreadyPaid' in (succeedEntry(s, 'a', 9, true).completions[0] ?? {})).toBe(false)
+    expect(restoreOutbox(persistOutbox(s))[0]?.onlyAdvances).toBe(true)
   })
 })
 

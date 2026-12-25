@@ -30,6 +30,7 @@ import { accountSharesRoute, household } from './support/fixtures/household'
 import { actionsButton, accountCard, choicesIn, choose, chooseAction, openStatement, statementLine } from './support/accountPage'
 import { apiRoute, errorRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { expandDue } from './support/transactions'
 
 const HOUSEHOLD_TAG: TagRef = { id: 41, name: 'Household', color: '#5B7553', is_system: true }
 const TYPES = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', loan: 'Loan', e_wallet: 'E-wallet', cash: 'Cash' } as const
@@ -689,6 +690,12 @@ test.describe('statement actions', () => {
     const reason = page.getByTestId('card-pay-disabled-reason')
     await expect(reason).not.toBeEmpty()
     expect((await reason.boundingBox())!.y).toBeGreaterThan((await page.getByTestId('card-pay-open').boundingBox())!.y)
+    // They are reviewed in the due list, which is on Plans.
+    await page.getByTestId('card-unposted-review').getByRole('link').click()
+    await expect(page).toHaveURL(/\/allocations\?tab=recurring&due=installments$/)
+    await expandDue(page)
+    await expect(page.getByTestId('due-tab-installments')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('due-panel-installments')).toBeVisible()
   })
 
   test('the credit lines stay over the list', async ({ page }) => {

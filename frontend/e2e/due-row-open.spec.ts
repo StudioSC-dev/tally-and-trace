@@ -22,19 +22,18 @@ import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, gotoDue } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
 const CARD_ID = 15
 const CARD_NAME = 'HSBC Red Mastercard'
 
-/** Signs in, fakes the API from `data` (plus the dialogs, the saves and what the rows open), opens Transactions and the Due card's `tab`. */
+/** Signs in, fakes the API from `data` (plus the dialogs, the saves and what the rows open), opens Plans and the due list's `tab`. */
 async function open(page: Page, data: HouseholdData, tab: Tab): Promise<ApiMock> {
   const api = await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
   await expandDue(page)
@@ -118,7 +117,7 @@ async function dismiss(page: Page, target: Target, tab: Tab): Promise<void> {
       break
     case 'account':
       await page.goBack()
-      await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible()
       await expandDue(page)
       await showTab(page, tab)
       break
@@ -159,8 +158,11 @@ async function clickBlank(page: Page, row: Locator): Promise<void> {
   await page.mouse.click(box.x + box.width / 2, box.y + 4)
 }
 
-/** Nothing opened and the page stayed at `url` (by default, Transactions). */
-async function expectNothingOpened(page: Page, url: string | RegExp = /\/transactions$/): Promise<void> {
+/** Plans' Recurring tab, whichever filter the due list is on. */
+const ON_PLANS = /\/allocations\?tab=recurring(&due=\w+)?$/
+
+/** Nothing opened and the page stayed at `url` (by default, Plans). */
+async function expectNothingOpened(page: Page, url: string | RegExp = ON_PLANS): Promise<void> {
   // A dialog opens in the same frame as the click; the wait gives any late one time to show.
   await page.waitForTimeout(300)
   await expect(page.locator(ANY_DIALOG)).toHaveCount(0)
@@ -512,7 +514,7 @@ const ACTION_CASES: readonly ActionCase[] = [
     control: 'due-pay',
     expectEffect: async (page) => {
       await expect(page.getByTestId('card-pay-dialog')).toBeVisible()
-      await expect(page).toHaveURL(/\/transactions$/)
+      await expect(page).toHaveURL(ON_PLANS)
     },
   },
   {
@@ -524,7 +526,7 @@ const ACTION_CASES: readonly ActionCase[] = [
     expectEffect: async (page, api) => {
       await expect(page.getByTestId('due-post-now-result')).toHaveText('Posted 1')
       expect(api.bodies('POST', '/budget-entries/post-due-installments'), 'one Post now request').toEqual([{ trigger: 'button' }])
-      await expect(page).toHaveURL(/\/transactions$/)
+      await expect(page).toHaveURL(ON_PLANS)
     },
   },
   {
@@ -668,7 +670,7 @@ for (const c of ACTION_CASES) {
     expect(await clicksOf(page, 'stu811Control'), 'the control ran once').toBe(1)
     expect(await clicksOf(page, 'stu811Opener'), 'the row opener did not run').toBe(0)
     expect(await page.locator(ANY_DIALOG).count(), 'at most one dialog').toBeLessThanOrEqual(1)
-    await expect(page).toHaveURL(/\/transactions$/)
+    await expect(page).toHaveURL(ON_PLANS)
     await shot(page, `action-${slug(c.name)}`)
   })
 }
@@ -718,8 +720,7 @@ test('Due rows without a usable target have no opener: the edit-only transfer wh
   await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
   const lookup = await hold(page, /^\/accounts\/99$/)
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await expandDue(page)
   await showTab(page, 'not-posted')
   await lookup.reached
@@ -825,23 +826,22 @@ test('Due rows without a usable target have no opener: while the older API’s o
       return transactionsFor({ ...data, transactions: kept }, rest)
     }),
   ])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
   await showTab(page, 'upcoming')
   const row = rowNamed(page, 'upcoming', 'Palengke run')
   await expect(opener(row)).toHaveCount(1)
 
-  // Coming back to Transactions refetches every list (each refetches on mount); only the occurrences are held.
+  // Coming back to Plans refetches every list (each refetches on mount); only the occurrences are held.
   const refetch = await hold(page, /^\/budget-entries\/upcoming-occurrences$/)
   // The brand link home, in both layouts (the phone shows only its mark).
   await page.getByRole('navigation').locator('a[href="/"]').first().click()
   await expect(page).toHaveURL(/\/$/)
-  // Home's code is its own file (STU-985): Transactions is only left once Home is on screen.
+  // Home's code is its own file (STU-985): Plans is only left once Home is on screen.
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible()
   await refetch.reached
   await expandDue(page)
   // The Due lists have settled: Not posted yet's row, gated on them alone, opens again.
@@ -1015,7 +1015,7 @@ for (const c of TIP_CASES) {
 
 test('Scheduled occurrences still open only through their action buttons', async ({ page }) => {
   await open(page, withDueRows(household, ['occurrence']), 'upcoming')
-  await page.getByTestId('view-scheduled').click()
+  await page.getByTestId('see-scheduled-link').click()
   const row = page.getByTestId('scheduled-list').getByTestId('due-row').filter({ hasText: 'Palengke run' })
   await expect(row).toHaveCount(1)
   await shot(page, 'scheduled')
@@ -1044,8 +1044,7 @@ test('Due summary, review notice and Today status keep their existing controls',
   const data = withDueRows(household, ['overduePayable', 'reviewNotice', 'todayLine'])
   await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
-  await page.goto('/transactions')
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
+  await gotoDue(page)
   await page.waitForLoadState('networkidle')
   const section = page.getByTestId('due-section')
   const plain = (el: Locator): Promise<boolean> => el.evaluate((e) => e.closest('button, a, [role="button"], [role="link"]') === null)

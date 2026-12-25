@@ -22,6 +22,8 @@ export interface MarkPaidDraftInput {
     makeEntryAccount: boolean
     entryAccountId: number | null | undefined
   }
+  /** Whether it is sent with what the form showed (STU-993). */
+  checked?: boolean
 }
 
 /**
@@ -40,6 +42,7 @@ export function buildMarkPaidDraft(input: MarkPaidDraftInput): MarkPaidDraft {
     amount: input.amount,
     received: input.received,
     charge_currency: input.chargeCurrency,
+    ...(input.checked ? { checked: true } : {}),
     ...(fields.account_id === undefined
       ? {}
       : { account_id: fields.account_id, make_entry_account: fields.make_entry_account === true }),

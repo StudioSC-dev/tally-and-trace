@@ -1,7 +1,7 @@
-// Browser check for STU-465 and STU-511: the Transactions page splits its lists on Manila's
-// day, and the "Due and overdue" card's Upcoming tab lists the next 30 days (T+1 to T+30):
+// Browser check for STU-465 and STU-511: Activity's list and the due list in Plans split on
+// Manila's day, and the due list's Upcoming tab lists the next 30 days (T+1 to T+30):
 // the planned transactions and the recurring occurrences not recorded yet. The window is
-// fixed from the Manila day and ignores the month, the search and the filters. Starts its
+// fixed from the Manila day (Activity's month, search and filters are on another page). Starts its
 // own API and web app against a throwaway database (./_local_stack.cjs). Not wired into
 // CI and not part of `pnpm build`. Run steps: see ./README.md.
 //
@@ -20,10 +20,8 @@
 //   (e) a paused entry is not listed; after resuming, it is
 //   (f) an editor's shared rows have buttons per the API's can_mark_paid; a viewer
 //       sees none of the sharer's occurrences
-//   (g) the page's filters do not apply to the card: with Income only, an account, search
-//       or a tag every tab is unchanged and no window request is sent
 //   (h) the window is fixed: T+1 to T+30 from the Manila day ("Through <date>"), T+30
-//       listed and T+31 not; the previous month and a custom range change nothing
+//       listed and T+31 not
 //   (i) over 100 items: the badge is the total, "showing the next 100 of N", the pager reads
 //       1-3 of 100, and one ascending window request (order=asc, limit=100, is_posted=false) is sent
 //   (j) Due and overdue holds Manila today and earlier only: with rows due today, in a few
@@ -38,19 +36,18 @@
 //       is in Upcoming, not in Due and overdue; a card subscription due Manila today is in
 //       Subscriptions, not in Due
 //   (l) the rollover trigger, on the browser clock only: crossing Manila's midnight
-//       with no reload sends exactly one new request each for the main list, the Upcoming
+//       with no reload sends exactly one new request each for the Upcoming
 //       transactions (order=asc, from the day after the new day to its + 30), the snapshot,
 //       and one occurrences request per partition (plan=none, plan=subscription); the
-//       panel's "Through <date>" moves by one day; on a custom range the same counts hold
+//       panel's "Through <date>" moves by one day
 //   (m) Upcoming is a tab: no upcoming-transactions section, the tab order is DUE_TABS,
 //       compact rows with no article, tapping a row opens the action modal, Delete drops
 //       the badge, page 2 survives a tab visit, and no Load more on Upcoming
 //
 // Every scenario checks that no browser dialog fired.
 //
-// Usage: node frontend/e2e/upcoming-occurrences.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m]
+// Usage: node frontend/e2e/upcoming-occurrences.cjs [a|b|c|d|e|f|h|i|j|k|l|m]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { pick } = require('./_picker.cjs')
 const { expandDueCard, useDueCheck, dialogOpened, expectDueTab, DUE_TABS, allDueRows, openDueTab, readTab, showRow, goToPage, pagerLabel, currentPage } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
@@ -93,7 +90,6 @@ const addMonths = (day, n) => {
   while (m < 1) { m += 12; y -= 1 }
   return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(Number(day.slice(8, 10)), daysIn(y, m))).padStart(2, '0')}`
 }
-const monthEnd = (day) => `${day.slice(0, 8)}${String(daysIn(Number(day.slice(0, 4)), Number(day.slice(5, 7)))).padStart(2, '0')}`
 const suffix = (d) => (d % 100 >= 11 && d % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th')
 /** As the app shows a day: "Oct 25th, 2026". */
 const fmt = (day) => {
@@ -187,38 +183,24 @@ async function uiLogin(page, u) {
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
 async function openTransactions(page, tab = 'due') {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page, { tab })
   await expectDueTab(page, 'upcoming')
   await page.locator('[data-testid="due-upcoming-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
-/** Sets a custom range through the page's date inputs (the end first, so the range is never inverted). */
-async function setRange(page, start, end) {
-  // STU-687: one Filters button with aria-expanded opens the filters under the toolbar.
-  const toggle = page.getByRole('button', { name: 'Filters', exact: true })
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
-  const startInput = page.locator('xpath=//label[normalize-space()="Custom start date"]/following-sibling::input')
-  const endInput = page.locator('xpath=//label[normalize-space()="Custom end date"]/following-sibling::input')
-  // The screen loader blocks input while a request is in flight: wait for it before each fill.
-  await waitQuiet(page)
-  await endInput.fill(end)
-  await waitQuiet(page)
-  await startInput.fill(start)
-  await settle(page)
-  return [await startInput.inputValue(), await endInput.inputValue()]
-}
 /**
- * The names in each list on screen: `main` (the main list's transaction rows: articles
- * outside the card), `upcoming` (the Upcoming tab's rows over every page, transactions
+ * The names in each list: `main` (Activity's transaction rows, read in a tab of their own),
+ * `upcoming` (the Upcoming tab's rows over every page, transactions
  * and occurrences alike, in order). Reading `upcoming` selects the Upcoming tab.
  */
 const lists = async (page) => {
-  const main = await page.evaluate(() => {
-    const nameOf = (a) => a.querySelector('[data-row-title]')?.textContent.trim() ?? ''
-    return [...document.querySelectorAll('article')].filter((a) => !a.closest('[data-testid="due-section"]')).map(nameOf)
-  })
+  const activity = await page.context().newPage()
+  await activity.goto(`${stack.webUrl}/transactions`)
+  await settle(activity)
+  const main = await activity.evaluate(() => [...document.querySelectorAll('article')].map((a) => a.querySelector('[data-row-title]')?.textContent.trim() ?? ''))
+  await activity.close()
   return { main, upcoming: (await readTab(page, 'upcoming')).map((r) => r.name) }
 }
 const countOf = (names, name) => names.filter((n) => n === name).length
@@ -262,12 +244,6 @@ function recordWindowRequests(page) {
     if (url.pathname.endsWith('/api/v1/transactions/') && url.searchParams.get('order') === 'asc') out.push({ kind: 'transactions', params: url.searchParams })
     if (url.pathname.endsWith('/api/v1/budget-entries/upcoming-occurrences')) out.push({ kind: 'occurrences', params: url.searchParams })
   })
-  return out
-}
-/** The tab's rows, as [source, day, name], for every tab in DUE_TABS. */
-async function tabsSnapshot(page) {
-  const out = {}
-  for (const t of DUE_TABS) out[t.slug] = (await readTab(page, t.slug)).map((r) => [r.source, r.day, r.name])
   return out
 }
 /** The API's window for Upcoming: T+1 start of day through T+30 end of day. */
@@ -526,54 +502,9 @@ async function sharedRows(browser) {
   await v.ctx.close()
 }
 
-// (g) Filters leave every tab alone.
-async function filters(browser) {
-  console.log('\n=== (g) Income only, an account, search and a tag change no tab and send no window request')
-  const today = manilaToday()
-  const u = await makeUser('g')
-  const bankA = await account(u, 'G Bank A')
-  const bankB = await account(u, 'G Bank B')
-  const tag = await post(u.token, '/tags/', { name: 'G Tag' })
-  await entry(u, { name: 'G Salary', entry_type: 'income', amount: 30000, account_id: bankA.id, next_occurrence: wire(addDays(today, 2)) })
-  await entry(u, { name: 'G Rent', amount: 15000, account_id: bankA.id, next_occurrence: wire(addDays(today, 3)) })
-  await entry(u, { name: 'G Gym', amount: 800, account_id: bankB.id, next_occurrence: wire(addDays(today, 4)), tag_ids: [tag.id] })
-  await planned(u, bankB, addDays(today, 5), 50, 'G Planned')
-  const { ctx, page, native } = await newPage(browser)
-  const windowRequests = recordWindowRequests(page)
-  await uiLogin(page, u)
-  await openTransactions(page)
-  const names = async () => [...new Set((await occurrences(page)).map((o) => o.name))].sort()
-  check('(g) unfiltered: all three occurrences', await names(), ['G Gym', 'G Rent', 'G Salary'])
-  const base = await tabsSnapshot(page)
-  check('(g) the planned row is in Upcoming', base.upcoming.filter((r) => r[2] === 'G Planned').length, 1)
-  await page.getByRole('button', { name: 'Filters', exact: true }).click()
-  await waitQuiet(page)
-  const reset = async () => {
-    await page.getByRole('button', { name: 'Reset filters' }).click()
-    await settle(page)
-  }
-  const apply = async (what, act) => {
-    const before = windowRequests.length
-    await act()
-    await settle(page)
-    check(`(g) ${what}: every tab is unchanged`, JSON.stringify(await tabsSnapshot(page)) === JSON.stringify(base), true)
-    check(`(g) ${what}: no window request was sent`, windowRequests.length - before, 0)
-  }
-
-  await apply('Income only', () => page.getByRole('button', { name: 'Income', exact: true }).click())
-  await reset()
-  await apply('one account', () => pick(page, /^G Bank B \(/))
-  await reset()
-  await apply('search', async () => { await page.locator('[data-testid="transactions-search"]').fill('Rent'); await page.waitForTimeout(700) })
-  await reset()
-  await apply('a tag', () => page.locator('[data-testid="tag-filter"]').selectOption(String(tag.id)))
-  checkNoNative('g', native)
-  await ctx.close()
-}
-
 // (h) The fixed window.
 async function lookAhead(browser) {
-  console.log('\n=== (h) Upcoming is the next 30 days from the Manila day, whatever the month or range')
+  console.log('\n=== (h) Upcoming is the next 30 days from the Manila day, listed through T+30 and no further')
   const today = manilaToday()
   const start = addDays(today, 1)
   const last = addDays(today, 30)
@@ -587,27 +518,11 @@ async function lookAhead(browser) {
   await uiLogin(page, u)
   await openTransactions(page)
   const days = async (e) => (await occurrencesOf(page, e.id)).map((r) => r.day)
-  const unchanged = async (what) => {
-    check(`(h) ${what}: the same days, the same through`,
-      [await days(weekly), await days(edge), await days(beyond), await throughText(page)], [weeklyDays, [last], [], `Through ${fmt(last)}`])
-  }
   check('(h) "Through T+30" is in the panel', await throughText(page), `Through ${fmt(last)}`)
   check('(h) T+30 is listed and T+31 is not', [await days(edge), await days(beyond)], [[last], []])
   check('(h) the weekly entry is listed on every day through T+30', await days(weekly), weeklyDays)
   check('(h) the badge is the number of rows', (await upcomingHeader(page)).count, String(weeklyDays.length + 1))
 
-  await page.getByRole('button', { name: 'View previous month' }).click()
-  await settle(page)
-  await unchanged('the previous month')
-
-  await page.getByRole('button', { name: 'Reset filters' }).click()
-  await settle(page)
-  const nextStart = addDays(monthEnd(today), 1)
-  const nextEnd = monthEnd(nextStart)
-  check('(h) a custom range over the next month', await setRange(page, nextStart, nextEnd), [nextStart, nextEnd])
-  await unchanged('the next month as a custom range')
-  check('(h) a short custom range', await setRange(page, start, addDays(today, 10)), [start, addDays(today, 10)])
-  await unchanged('a short custom range')
   checkNoNative('h', native)
   await ctx.close()
 }
@@ -747,7 +662,6 @@ async function partitionOnManilaDay(browser) {
   check('(k) precondition: the local day differs from Manila\'s', local !== today, true)
   await uiLogin(page, u)
   await openTransactions(page)
-  check('(k) the custom range reads Manila today to Manila tomorrow', await setRange(page, today, tomorrow), [today, tomorrow])
 
   // Read Due first (it is the selected tab); `lists` then selects Upcoming.
   const dueRows = await allDueRows(page)
@@ -841,52 +755,11 @@ async function rolloverTrigger(browser) {
   const manila = await page.evaluate(() => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10))
   check('(l) the page\'s Manila day turned', manila, next)
   check('(l) no reload', seen.documents, 0)
-  check('(l) exactly one new request each: main list, Upcoming transactions, snapshot (and no other list request)',
-    [seen.main, seen.upcoming, seen.snapshot, seen.otherList], [1, 1, 1, 0])
+  check('(l) exactly one new request each: Upcoming transactions, snapshot (and no list of Activity\'s)',
+    [seen.main, seen.upcoming, seen.snapshot, seen.otherList], [0, 1, 1, 0])
   check('(l) exactly one new occurrences request per partition (plan=none, plan=subscription)',
     PARTITIONS.map((p) => seen.occurrences[p]), expectedOccurrenceCounts())
   check('(l) the Upcoming panel\'s "Through" moved by one day', await throughText(page), `Through ${fmt(addDays(next, 30))}`)
-  checkNoNative('l', native)
-  await ctx.close()
-  await rolloverCustomRange(browser, u, day, next)
-}
-
-/**
- * (l) again on a custom range around the day, which has no look-ahead: only the Manila day
- * itself can move the lists' split, so crossing midnight must still refetch each list once.
- */
-async function rolloverCustomRange(browser, u, day, next) {
-  const start = addDays(day, -5)
-  const end = addDays(day, 20)
-  const { ctx, page, native } = await newPage(browser, { timezoneId: 'UTC' })
-  await page.clock.install({ time: new Date(`${day}T15:59:00Z`) })
-  await uiLogin(page, u)
-  await openTransactions(page)
-  check('(l) custom range: the range reads the day - 5 to the day + 20', await setRange(page, start, end), [start, end])
-  check('(l) custom range: before midnight the later planned row is in Upcoming', countOf((await lists(page)).upcoming, 'L Later Row'), 1)
-  check('(l) custom range: the window is fixed, so "Through" is still the day + 30', await throughText(page), `Through ${fmt(addDays(day, 30))}`)
-
-  const seen = { main: 0, upcoming: 0, otherList: 0, occurrences: newOccurrenceCounts(), documents: 0 }
-  page.on('request', (r) => {
-    if (r.resourceType() === 'document') seen.documents++
-    if (r.method() !== 'GET') return
-    const url = new URL(r.url())
-    countOccurrenceRequest(url, addDays(next, 1), seen.occurrences)
-    if (!listRequest(url)) return
-    const from = url.searchParams.get('start_date') ?? ''
-    const to = url.searchParams.get('end_date') ?? ''
-    if (from.startsWith(addDays(next, 1)) && to.startsWith(addDays(next, 30))) seen.upcoming++
-    else if (from.startsWith(start) && to.startsWith(next)) seen.main++
-    else seen.otherList++
-  })
-  await page.clock.fastForward('02:00')
-  await settle(page)
-  check('(l) custom range: no reload', seen.documents, 0)
-  check('(l) custom range: exactly one new request each: main list through the new day and Upcoming transactions, the window from the day after it (and no other list request)',
-    [seen.main, seen.upcoming, seen.otherList], [1, 1, 0])
-  check('(l) custom range: exactly one new occurrences request per partition (plan=none, plan=subscription)',
-    PARTITIONS.map((p) => seen.occurrences[p]), expectedOccurrenceCounts())
-  check('(l) custom range: the "Through" moved by one day', await throughText(page), `Through ${fmt(addDays(next, 30))}`)
   checkNoNative('l', native)
   await ctx.close()
 }
@@ -973,7 +846,7 @@ async function upcomingTabPlacement(browser) {
   API = `${stack.apiUrl}/api/v1`
   const browser = await chromium.launch()
   const run = (k) => !only || only === k
-  const steps = { a: threeSalaries, b: markReceived, c: markPaidAndCard, d: installments, e: pausedEntry, f: sharedRows, g: filters, h: lookAhead, i: overHundred, j: dueIsTodayAndEarlier, k: partitionOnManilaDay, l: rolloverTrigger, m: upcomingTabPlacement }
+  const steps = { a: threeSalaries, b: markReceived, c: markPaidAndCard, d: installments, e: pausedEntry, f: sharedRows, h: lookAhead, i: overHundred, j: dueIsTodayAndEarlier, k: partitionOnManilaDay, l: rolloverTrigger, m: upcomingTabPlacement }
   for (const [k, fn] of Object.entries(steps)) if (run(k)) await fn(browser)
   await browser.close()
   stack.stop()

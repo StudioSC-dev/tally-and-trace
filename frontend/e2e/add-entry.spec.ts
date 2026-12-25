@@ -252,7 +252,8 @@ const FORM_READS = ['/accounts/?is_active=true&limit=100', '/categories/?is_acti
 const OWN_READS: Record<string, string[]> = {
   Activity: FORM_READS,
   'one account': FORM_READS,
-  Plans: FORM_READS.slice(0, 2),
+  // The due list there reads the entries its rows are named by (STU-993).
+  Plans: FORM_READS,
 }
 
 /** The form's file and the form's reads, as they are asked for. */
@@ -2461,9 +2462,11 @@ for (const [what, open, submit, first, last] of [
   ],
 ] as const) {
   test(`several saves: ${what} closes at once, with the new toast`, async ({ page }) => {
-    await openForSaves(page, '/transactions', undefined, what === 'Post' ? { ...changed, is_posted: false, posting_date: undefined } : changed)
+    // The due list's payments are on Plans, and a row's own dialog on Activity.
+    const due = what === 'Mark paid' || what === 'Pay card'
+    await openForSaves(page, due ? '/allocations?tab=recurring' : '/transactions', undefined, what === 'Post' ? { ...changed, is_posted: false, posting_date: undefined } : changed)
     await addRoutes(page, dialogRoutes())
-    await expandDue(page)
+    if (due) await expandDue(page)
     let answer: () => void = () => undefined
     const held = new Promise<void>((resolve) => (answer = resolve))
     await page.route('**/api/v1/**', async (route) => {

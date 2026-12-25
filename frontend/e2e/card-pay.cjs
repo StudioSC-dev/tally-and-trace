@@ -183,7 +183,7 @@ async function openDialog(page) {
 }
 const text = async (locator) => (await locator.textContent())?.replace(/\s+/g, ' ').trim()
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   const shown = await expandDueCard(page)
   await settle(page)
@@ -401,8 +401,11 @@ async function othersGetNoPanel(browser) {
       await page.locator('[data-testid="credit-facts"], [data-testid="card-pay-open"], [data-testid="credit-summary"], [data-testid="card-statement-actions"]').count(), 0)
     check(`(f) ${who}: the snapshot lists no card statement`, (await get(u.token, '/dashboard/snapshot')).card_statements_due, [])
     // Nothing is owed to this caller, so the card is not rendered at all (STU-687): the absence is asserted, not assumed.
-    // The card stays mounted until all five badges settle, so absence is read after settling and must hold for 1.5 s.
-    await openTransactions(page)
+    // The card may never mount (its reads can land before the page's own), so absence is read once the tab has settled
+    // and must hold for 1.5 s.
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
+    await page.locator('[data-testid="recurring-search"], [data-testid="empty-state"]').first().waitFor()
+    await settle(page)
     let absentSince = null
     for (const until = Date.now() + 20000; Date.now() < until;) {
       if ((await page.locator('[data-testid="due-section"]').count()) === 0) { absentSince ??= Date.now(); if (Date.now() - absentSince >= 1500) break } else absentSince = null
