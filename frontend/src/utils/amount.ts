@@ -1,4 +1,4 @@
-import { formatCurrency } from './currency'
+import { CURRENCY_CONFIGS, formatCurrency } from './currency'
 import type { CurrencyCode } from './currency'
 
 /**
@@ -27,6 +27,18 @@ export const readsZero = (text: string): boolean => !/[1-9]/.test(text)
 export function formatSigned(amount: number, currency: CurrencyCode): string {
   const magnitude = formatCurrency(Math.abs(amount), currency)
   return amount < 0 && !readsZero(magnitude) ? `−${magnitude}` : magnitude
+}
+
+/**
+ * An estimated amount, in whole units ("₱4,000"). One below zero never reads as zero: −₱0.40 is "−₱1".
+ */
+export function formatWhole(amount: number, currency: CurrencyCode): string {
+  const { symbol, position, thousandsSeparator } = CURRENCY_CONFIGS[currency]
+  // To the centavo first: a sum of centavos can be a hair off.
+  const cents = Math.round(Math.abs(amount) * 100)
+  const units = Math.round(cents / 100) || (amount < 0 && cents > 0 ? 1 : 0)
+  const digits = units.toLocaleString('en-US').replace(/,/g, thousandsSeparator)
+  return `${amount < 0 && units > 0 ? '−' : ''}${position === 'before' ? `${symbol}${digits}` : `${digits} ${symbol}`}`
 }
 
 /**

@@ -24,6 +24,8 @@ interface Props {
   amount: (event: Event) => { text: string; title?: string }
   balance: (amount: number) => string
   note: (event: Event) => string | undefined
+  /** What the balances count, said by the title when the page shows others too. */
+  counts?: string
   /** Stands between the title and the items. */
   children?: ReactNode
 }
@@ -37,7 +39,7 @@ const ROW = 'max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-3 m
 const CELL = 'sm:px-4 sm:py-1.5'
 
 /** Give it a `key` of the figures it shows: other ones start with the first items again. */
-export function ScheduledItems({ events, reading, onDay, date, amount, balance, note, children }: Props) {
+export function ScheduledItems({ events, reading, onDay, date, amount, balance, note, counts, children }: Props) {
   const [shown, setShown] = useState(FIRST)
   // A day that is chosen shows all its items. A mouse passing over adds none.
   const last = reading && reading.by !== 'mouse' ? events.map(dayOf).lastIndexOf(reading.day) : -1
@@ -59,9 +61,12 @@ export function ScheduledItems({ events, reading, onDay, date, amount, balance, 
 
   return (
     <div className="card" data-testid="scheduled-items">
-      <h2 className="flex items-center justify-between border-b border-line p-4 text-lg font-semibold text-ink sm:p-6">
-        Scheduled items <span className="badge badge-info">{events.length}</span>
-      </h2>
+      <div className="border-b border-line p-4 sm:p-6">
+        <h2 className="flex items-center justify-between text-lg font-semibold text-ink">
+          Scheduled items <span className="badge badge-info">{events.length}</span>
+        </h2>
+        {counts !== undefined && <p className="mt-1 text-sm text-muted" data-testid="scheduled-items-counts">{counts}</p>}
+      </div>
       {children}
       {events.length === 0 ? (
         <p className="p-4 text-sm text-muted sm:p-6">No income or payables scheduled in this window.</p>
