@@ -2204,8 +2204,11 @@ for (const at of ['with the form open', 'once the form has closed'] as const) {
 
 // ─── Several saves, and the other dialogs ───────────────────────────────────────────────────────
 
-/** Makes these entries with "Save and add another", each reply held, and closes the form. What it returns lets the replies go. */
-async function saveSeveral(page: Page, server: SaveServer, names: string[]): Promise<(() => Promise<void>)[]> {
+/**
+ * Makes these entries with "Save and add another", each reply held, and closes the form. What it returns lets the replies
+ * go. The first one's goes after `answerAfter` of them.
+ */
+async function saveSeveral(page: Page, server: SaveServer, names: string[], answerAfter?: number): Promise<(() => Promise<void>)[]> {
   const form = await openForm(page)
   await KINDS[0].fill(form)
   await ready(page)
@@ -2218,6 +2221,10 @@ async function saveSeveral(page: Page, server: SaveServer, names: string[]): Pro
     await page.clock.runFor(400)
     await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('')
     if (replies.length === 1) await expect.poll(() => server.tries.length).toBe(1)
+    if (replies.length === answerAfter) {
+      await replies[0]()
+      await expect(toastState(page).first()).toHaveText('Saved')
+    }
   }
   await closeForm(page)
   await endMoves(page)
@@ -2266,6 +2273,16 @@ test('several saves: one behind the others', async ({ page }) => {
   await expect(saveToast(page)).toHaveCount(5)
   await page.clock.runFor(1)
   await expect(saveToast(page)).toHaveCount(4)
+})
+
+test('several saves: one that later ones push behind', async ({ page }) => {
+  const server = await openForSaves(page)
+  await saveSeveral(page, server, ['First', 'Second', 'Third', 'Fourth', 'Fifth'], 4)
+  await expect(toastState(page)).toHaveText(Array(4).fill('Saving…'))
+  expect((await answered(page)).sort()).toEqual(['check 480ms', ...Array<string>(5).fill('toast 320ms')])
+  await page.getByTestId('toast-more').click()
+  await expect(toastState(page)).toHaveText(['Saved', ...Array<string>(4).fill('Saving…')])
+  expect(await answered(page), 'back in sight, nothing moves again').toEqual([])
 })
 
 for (const [what, open, submit, first, last] of [

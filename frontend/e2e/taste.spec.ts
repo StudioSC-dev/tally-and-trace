@@ -509,8 +509,8 @@ if (testInfo.project.name === 'phone') {
 }
 
 test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
-  // Six edits, all refused once the last one is sent.
-  await page.setViewportSize({ width: 390, height: 800 })
+  // Six edits, all refused once the last one is sent. The window is tall enough for four toasts of three lines (STU-1004).
+  await page.setViewportSize({ width: 390, height: 1000 })
   await openLook(page, PAGES[3])
   let refuse: () => void = () => undefined
   const held = new Promise<void>((resolve) => (refuse = resolve))
