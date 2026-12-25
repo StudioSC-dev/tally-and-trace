@@ -15,7 +15,7 @@ import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelope
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, loginRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, loginRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, stored, words } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
@@ -1348,6 +1348,188 @@ for (const { name, url, text, list } of [
     await saveButton(formOf(page)).click()
     await expect(page.locator('#main-content').getByText(text).filter({ visible: true }).first()).toBeVisible()
     held.forEach((answer) => answer())
+  })
+}
+
+/** The pages that read through the store, which refuses a second read of what it is still reading, and what one save makes each read again. */
+const STORE_READS = [
+  { ...SHOWS[0], again: ['/accounts/', '/allocations/', '/dashboard/comparison', '/dashboard/quick-balances', '/dashboard/snapshot', '/forecast/timeline', '/transactions/summary/period'] },
+  { ...SHOWS[5], again: ['/accounts/', '/forecast/timeline'] },
+  { ...SHOWS[6], again: ['/accounts/', '/accounts/11', '/transactions/'] },
+  { ...SHOWS[7], again: ['/household/1/dashboard'] },
+  { ...SHOWS[8], again: [`/tags/${tripTag.id}/summary`] },
+] as const
+
+interface LateReads {
+  on: boolean
+  fails: boolean
+  out: number
+  asked: string[]
+  waiting: (() => void)[]
+}
+
+/**
+ * A page open at `url`, all read. While held, its reads are answered by the server at once and reach the page only at
+ * `release`, so what they say is from before anything that was saved meanwhile.
+ */
+async function lateReads(page: Page, url: string) {
+  await page.addInitScript(() => {
+    const late: LateReads = { on: false, fails: false, out: 0, asked: [], waiting: [] }
+    ;(window as unknown as { __late: LateReads }).__late = late
+    const send = window.fetch
+    window.fetch = async (input, init) => {
+      if (!(input instanceof Request) || input.method !== 'GET') return send(input, init)
+      const path = new URL(input.url).pathname.replace('/api/v1', '')
+      // The form's own, while a description is typed.
+      if (path.endsWith('/description-suggestions')) return send(input, init)
+      late.asked.push(path)
+      late.out += 1
+      try {
+        const reply = await send(input, init)
+        if (!late.on) return reply
+        await new Promise<void>((go) => late.waiting.push(go))
+        return late.fails ? new Response('{"detail":"Internal Server Error"}', { status: 500, headers: { 'Content-Type': 'application/json' } }) : reply
+      } finally {
+        late.out -= 1
+      }
+    }
+  })
+  await mockEveryPage(page)
+  await addRoutes(page, [apiRoute('POST', '/transactions/', savedRow, 201)])
+  await page.goto(url)
+  await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
+  // The lists the form needs are read once, before anything is counted.
+  await openForm(page)
+  /** What was asked since the last call, once nothing but what is held has been out for half a second. */
+  const asked = (): Promise<string[]> =>
+    page.evaluate(async () => {
+      const { __late: late } = window as unknown as { __late: LateReads }
+      for (let quiet = 0; quiet < 10; quiet += 1) {
+        await new Promise((next) => setTimeout(next, 50))
+        if (late.out > late.waiting.length) quiet = -1
+      }
+      return late.asked.splice(0).sort()
+    })
+  await asked()
+  return {
+    asked,
+    hold: (on = true) => page.evaluate((held) => void ((window as unknown as { __late: LateReads }).__late.on = held), on),
+    release: (fails = false) =>
+      page.evaluate((failed) => {
+        const { __late: late } = window as unknown as { __late: LateReads }
+        late.on = false
+        late.fails = failed
+        late.waiting.splice(0).forEach((go) => go())
+      }, fails),
+    /** Saves an entry, up to its answer: nothing is left to send. */
+    save: async (): Promise<void> => {
+      await KINDS[0].fill((await formOf(page).count()) === 0 ? await openForm(page) : formOf(page))
+      const answered = page.waitForResponse((reply) => reply.request().method() === 'POST' && reply.url().endsWith('/transactions/'))
+      await saveButton(formOf(page)).click()
+      await answered
+      await expect(anyForm(page)).toHaveCount(0)
+      await expect.poll(() => stored(page), 'nothing is left to send').toBe(0)
+    },
+    shown: page.locator('#main-content').getByText(SHOWS.find((s) => s.url === url)?.text ?? '').filter({ visible: true }).first(),
+  }
+}
+
+for (const { name, url, again } of STORE_READS) {
+  test(`a second save is seen on every page: ${name}`, async ({ page }) => {
+    const reads = await lateReads(page, url)
+    await reads.hold()
+    await reads.save()
+    expect(await reads.asked(), 'read for the first save').toEqual(again)
+    await changeEveryPage(page, afterSave, '5678.00')
+    await reads.save()
+    expect(await reads.asked(), 'nothing twice at once').toEqual([])
+    await expect(reads.shown).toHaveCount(0)
+    await reads.release()
+    await expect(reads.shown).toBeVisible()
+    expect(await reads.asked(), 'read for the second').toEqual(again)
+    expect(addressOf(page), 'the page stays').toBe(url)
+  })
+
+  test(`one more read, not three: ${name}`, async ({ page }) => {
+    const reads = await lateReads(page, url)
+    await reads.save()
+    expect(await reads.asked(), 'one save alone').toEqual(again)
+    await reads.hold()
+    for (const save of ['first', 'second', 'third']) {
+      await reads.save()
+      expect(await reads.asked(), `the ${save} save`).toEqual(save === 'first' ? again : [])
+    }
+    await reads.release()
+    expect(await reads.asked(), 'once for the other two').toEqual(again)
+  })
+
+  test(`held read fails or is left: ${name}, fails`, async ({ page }) => {
+    const reads = await lateReads(page, url)
+    await reads.hold()
+    await reads.save()
+    await reads.asked()
+    await changeEveryPage(page, afterSave, '5678.00')
+    await reads.save()
+    await reads.release(true)
+    await expect(reads.shown).toBeVisible()
+    expect(await reads.asked()).toEqual(again)
+    await expect(page.getByTestId('refresh-notice')).toHaveCount(0)
+  })
+
+  test(`held read fails or is left: ${name}, fails twice`, async ({ page }) => {
+    const reads = await lateReads(page, url)
+    await reads.hold()
+    await reads.save()
+    await reads.asked()
+    await reads.save()
+    await addRoutes(page, again.map((path) => errorRoute('GET', path, 500, 'Internal Server Error')))
+    await reads.release(true)
+    expect(await reads.asked(), 'read again once').toEqual(again)
+    await expect(page.getByTestId('refresh-notice').first(), 'the page says so, as for one save').toBeVisible()
+  })
+
+  test(`held read fails or is left: ${name}, left`, async ({ page }) => {
+    const reads = await lateReads(page, url)
+    await reads.hold()
+    await reads.save()
+    await reads.asked()
+    await changeEveryPage(page, afterSave, '5678.00')
+    await reads.save()
+    await reads.hold(false)
+    await openAvatarMenu(page)
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+    await reads.asked()
+    await reads.release()
+    // Settings shows the same list of accounts as Home and Forecast, so that one is still read for.
+    expect(await reads.asked(), 'nobody is there to read for').toEqual(['Home', 'Forecast'].includes(name) ? ['/accounts/'] : [])
+    await page.goBack()
+    await expect(reads.shown).toBeVisible()
+  })
+}
+
+/** The pages that read their own list by hand, anew for each save, and what the store reads for them: nothing on Activity. */
+const HAND_READS = [
+  { ...SHOWS[1], own: ['/accounts/'], store: ['/cards/credit'] },
+  { ...SHOWS[2], own: ['/transactions/'], store: [] },
+  // With the due list (STU-993).
+  { ...SHOWS[3], own: ['/allocations/', '/budget-entries/'], store: ['/accounts/', '/budget-entries/installment-plans', '/cards/credit', '/dashboard/due', '/transactions/'] },
+  { ...SHOWS[4], own: ['/allocations/'], store: ['/accounts/', '/cards/credit'] },
+] as const
+
+for (const { name, url, own, store } of HAND_READS) {
+  test(`one more read, not three: ${name}, its own list once for each save`, async ({ page }) => {
+    const both = [...own, ...store].sort()
+    const reads = await lateReads(page, url)
+    await reads.save()
+    expect(await reads.asked(), 'one save alone').toEqual(both)
+    await reads.hold()
+    for (const save of ['first', 'second', 'third']) {
+      await reads.save()
+      expect(await reads.asked(), `the ${save} save`).toEqual(save === 'first' ? both : own)
+    }
+    await reads.release()
+    expect(await reads.asked(), 'once for the other two, and not the list').toEqual(store)
   })
 }
 
