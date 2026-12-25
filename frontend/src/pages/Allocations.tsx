@@ -12,7 +12,7 @@ import {
   useDeleteAllocationMutation,
 } from '../store/api'
 import type { Allocation, BudgetEntry, Account, Category, WishlistItem } from '../store/api'
-import { categoryOptionLabel, toWireWallTime, isLimited, fieldErrorProps, withoutError } from '@tally-trace/shared'
+import { toWireWallTime, isLimited, fieldErrorProps, withoutError } from '@tally-trace/shared'
 import type { FieldErrors } from '@tally-trace/shared'
 import { accountPickerGroups, parseAllocationsTab } from '@tally-trace/shared'
 import type { AllocationsTab } from '@tally-trace/shared'
@@ -28,26 +28,27 @@ import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { PageReads } from '../hooks/useFirstRead'
 import { useRequestGeneration } from '../hooks/useRequestGeneration'
-import { BudgetFigures } from '../components/BudgetFigures'
 import { budgetLimit } from '../utils/budgetFigures'
 import { BudgetEnvelopeDetail } from '../components/BudgetEnvelopeDetail'
 import { formatSigned } from '../utils/amount'
 import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
+import { AllocationActions } from '../components/plans/AllocationActions'
+import type { AllocationList } from '../components/plans/AllocationSection'
+import { excludedCurrenciesNote, formatBudgetCadenceLabel } from '../components/plans/allocationText'
+import type { AllocationGoalMode } from '../components/plans/allocationText'
+import { BudgetsTab } from '../components/plans/BudgetsTab'
+import { SavingsTab } from '../components/plans/SavingsTab'
 import { WishlistPanel } from '../components/plans/WishlistTab'
 import { RecurringTab } from '../components/plans/RecurringTab'
 import type { RecurringForm } from '../components/plans/RecurringTab'
 import { PageHeader } from '../components/PageHeader'
-import { SectionIntro } from '../components/SectionIntro'
-import { EmptyState } from '../components/EmptyState'
-import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
-import { RankedGoals } from '../components/RankedGoals'
 import { apiErrorMessage, isRefusal } from '../utils/apiError'
 import { startOfDay } from '../utils/startOfDay'
-import { SkeletonRows } from '../components/Loading'
 import { Segment } from '../components/SegmentedControl'
 import { Switch } from '../components/Switch'
 import { Button } from '../components/Button'
@@ -84,24 +85,8 @@ const ALLOCATION_REQUIRED_COPY: Partial<Record<AllocationFieldKey, string>> = {
   period_start: 'Provide a start date for this budget period.',
 }
 
-type AllocationGoalMode = 'target_balance' | 'multi_account' | 'transaction_total'
 type BudgetCadence = 'daily' | 'weekly' | 'monthly' | 'quarterly'
 const budgetCadenceOptions: BudgetCadence[] = ['daily', 'weekly', 'monthly', 'quarterly']
-
-const formatBudgetCadenceLabel = (value?: string) => {
-  switch (value) {
-    case 'daily':
-      return 'Daily'
-    case 'weekly':
-      return 'Weekly'
-    case 'monthly':
-      return 'Monthly'
-    case 'quarterly':
-      return 'Quarterly'
-    default:
-      return undefined
-  }
-}
 
 const toDateInputValue = (date: Date) => {
   const year = date.getFullYear()
@@ -178,29 +163,6 @@ const computeBudgetPeriodEnd = (startValue: string, cadence: BudgetCadence): str
   }
 }
 
-const formatDateLabel = (value?: string) => {
-  if (!value) {
-    return undefined
-  }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
-const formatBudgetPeriodEndLabel = (value?: string) => {
-  if (!value) {
-    return undefined
-  }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-  date.setDate(date.getDate() - 1)
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 /**
  * A date input's calendar day as the wire value: that day at UTC midnight. The
  * allocation date columns are naive and hold the UTC components as sent, so
@@ -217,13 +179,6 @@ const isoToDateInput = (value?: string) => {
     return value.split('T')[0] ?? undefined
   }
   return toDateInputValue(parsed)
-}
-
-/** Which currencies a savings figure leaves out, e.g. "Excludes USD: no exchange rate yet"; null when complete. */
-function excludedCurrenciesNote(allocation: Allocation): string | null {
-  if (allocation.allocation_type !== 'savings' || allocation.current_amount_complete !== false) return null
-  const missing = allocation.current_amount_missing ?? []
-  return missing.length > 0 ? `Excludes ${missing.join(', ')}: no exchange rate yet` : null
 }
 
 type AllocationFormState = {
@@ -253,12 +208,6 @@ const ADD_LABEL: Record<AllocationsTab, string> = {
   budgets: 'Add budget',
   savings: 'Add savings goal',
   wishlist: 'Add wishlist item',
-}
-
-/** What each tab's `SectionIntro` says under its heading (Wishlist's lives in `WishlistPanel`). */
-const INTRO = {
-  budgets: 'Monthly spending limits by category.',
-  savings: 'Long-term goals and rainy-day funds.',
 }
 
 /** The rows of the envelope list that were on screen, as they were answered. */
@@ -353,7 +302,6 @@ export function AllocationsPage() {
   const [formError, setFormError] = useState('')
   const formSave = useSaving(isCreateModalOpen)
   const fieldRefs = useRef<Partial<Record<AllocationFieldKey, HTMLElement | null>>>({})
-  const actionsTitleId = useId()
   const formTitleId = useId()
   // The controls the browser flagged invalid in one submit attempt, in tree order.
   const invalidTargets = useRef<HTMLElement[]>([])
@@ -427,50 +375,10 @@ export function AllocationsPage() {
     categories.forEach((category) => map.set(category.id, category))
     return map
   }, [categories])
-  // Which accounts a budget counts: its `configuration.account_ids`, or every account when there are none.
   // Saved accounts the picker no longer lists (archived, or not loaded) still filter the envelope: each one shows as a
   // chip that can be removed.
   const inactiveBudgetAccountIds = accountsLoaded
     ? selectedBudgetAccountIds.filter((id) => !ownAccounts.some((a) => a.id === id))
-    : []
-  const budgetAccountLabel = (allocation: Allocation): string => {
-    const raw = (allocation.configuration ?? {})['account_ids']
-    const ids = Array.isArray(raw) ? raw.map((id) => Number(id)).filter((id) => Number.isFinite(id)) : []
-    if (ids.length === 0) return 'All accounts'
-    return ids.map((id) => accountsById.get(id)?.name ?? `Account ${id}`).join(', ')
-  }
-  const actionAllocationConfig = (actionAllocation?.configuration ?? {}) as Record<string, unknown>
-  const actionAllocationIsBudget = actionAllocation?.allocation_type === 'budget'
-  const actionBudgetCadenceLabel =
-    actionAllocationIsBudget && actionAllocation?.period_frequency
-      ? formatBudgetCadenceLabel(actionAllocation.period_frequency)
-      : undefined
-  const actionBudgetPeriodStartLabel =
-    actionAllocationIsBudget && actionAllocation?.period_start
-      ? formatDateLabel(actionAllocation.period_start)
-      : undefined
-  const actionBudgetPeriodEndLabel =
-    actionAllocationIsBudget && actionAllocation?.period_end
-      ? formatBudgetPeriodEndLabel(actionAllocation.period_end)
-      : undefined
-  const actionAllocationTypeLabel = actionAllocationIsBudget
-    ? 'Budget Envelope'
-    : actionAllocation?.allocation_type === 'savings'
-    ? 'Savings'
-    : actionAllocation?.allocation_type === 'goal'
-    ? 'Goal'
-    : actionAllocation?.allocation_type ?? ''
-  const actionAllocationAccount = actionAllocation?.account_id != null ? accountsById.get(actionAllocation.account_id) ?? null : null
-  const actionAllocationCategories = Array.isArray(actionAllocationConfig['category_ids'])
-    ? (actionAllocationConfig['category_ids'] as unknown[])
-        .map((value) => {
-          const id = Number(value)
-          if (Number.isNaN(id)) {
-            return null
-          }
-          return categoriesById.get(id) ?? null
-        })
-        .filter((category): category is Category => Boolean(category))
     : []
   const limit = 10
   // The rows this visit last showed, on screen while the reload below is out.
@@ -1185,230 +1093,27 @@ export function AllocationsPage() {
     handleEdit(allocation)
   }
 
-  const renderAllocationCard = (allocation: Allocation) => {
-    const account = allocation.account_id != null ? accountsById.get(allocation.account_id) : undefined
-    const isBudget = allocation.allocation_type === 'budget'
-    const configuration = (allocation.configuration ?? {}) as Record<string, unknown>
-    const budgetCadenceLabel = formatBudgetCadenceLabel(allocation.period_frequency)
-    const budgetPeriodStartLabel = allocation.period_start ? formatDateLabel(allocation.period_start) : undefined
-    const budgetPeriodEndLabel = allocation.period_end ? formatBudgetPeriodEndLabel(allocation.period_end) : undefined
-    const budgetScope = isBudget ? budgetAccountLabel(allocation) : null
-    const savingsProgressPercentage =
-      !isBudget && allocation.target_amount
-        ? Math.min((allocation.current_amount / allocation.target_amount) * 100, 999)
-        : 0
-    const budgetCategories = Array.isArray(configuration['category_ids'])
-      ? (configuration['category_ids'] as Array<number | string>)
-          .map((id) => {
-            const parsed = Number(id)
-            return Number.isFinite(parsed) ? categoriesById.get(parsed) : undefined
-          })
-          .filter((category): category is Category => Boolean(category))
-      : []
-    const goalMode = configuration['goal_mode'] as AllocationGoalMode | undefined
-    const linkedAccounts = Array.isArray(configuration['account_ids'])
-      ? (configuration['account_ids'] as Array<number | string>)
-          .map((id) => {
-            const parsed = Number(id)
-            return Number.isFinite(parsed) ? accountsById.get(parsed)?.name : undefined
-          })
-          .filter((name): name is string => Boolean(name))
-      : []
-    const savingsCategoryId =
-      (configuration['savings_category_id'] as number | undefined) ??
-      (configuration['category_id'] as number | undefined)
-    const savingsCategoryName = savingsCategoryId
-      ? categoriesById.get(savingsCategoryId)?.name
-      : undefined
-
-    return (
-      <article
-        key={allocation.id}
-        data-allocation-id={allocation.id}
-        className={`card p-4 sm:p-5 cursor-pointer ${ allocation.is_active ? '' : 'opacity-60' }`}
-        onClick={() => openActionModal(allocation)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            openActionModal(allocation)
-          }
-        }}
-      >
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_160px] md:items-center md:gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3 md:block">
-                <div>
-                <p className="text-base font-semibold text-ink">{allocation.name}</p>
-                <p className="text-sm text-muted capitalize">
-                  {allocation.allocation_type === 'budget' ? 'Budget Envelope' : allocation.allocation_type}
-                </p>
-                {!isBudget && account && <p className="text-sm text-body">{account.name}</p>}
-                  {allocation.description && (
-                    <p className="text-sm text-body mt-1">{allocation.description}</p>
-                  )}
-                {allocation.allocation_type === 'budget' && budgetCategories.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                    {budgetCategories.map((category) => (
-                      <span
-                        key={category.id}
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-warn"
-                      >
-                        {categoryOptionLabel(category, categories)}
-                      </span>
-                    ))}
-                </div>
-                )}
-                {isBudget && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-body">
-                    {budgetCadenceLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Cadence: {budgetCadenceLabel}
-                      </span>
-                    )}
-                    {budgetPeriodStartLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Starts {budgetPeriodStartLabel}
-                      </span>
-                    )}
-                    {budgetPeriodEndLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Ends {budgetPeriodEndLabel}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="card-accounts">
-                      Accounts: {budgetScope}
-                    </span>
-                    {allocation.carry_over_from != null && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="card-carry-chip">
-                        Carry over on
-                      </span>
-                    )}
-                  </div>
-                )}
-                {allocation.allocation_type === 'savings' && goalMode && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-ink">
-                    <span className="inline-flex items-center gap-1 rounded px-2 py-1">
-                      Goal Mode: {goalMode === 'target_balance'
-                        ? 'Target Balance'
-                        : goalMode === 'multi_account'
-                        ? 'Combined Accounts'
-                        : 'Savings Transactions'}
-                    </span>
-                    {goalMode === 'multi_account' && linkedAccounts.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink">
-                        {linkedAccounts.join(', ')}
-                      </span>
-                    )}
-                    {goalMode === 'transaction_total' && savingsCategoryName && (
-                      <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink">
-                        Savings category: {savingsCategoryName}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' } md:hidden`}
-              >
-                {allocation.is_active ? 'Active' : 'Paused'}
-              </span>
-              </div>
-              
-            <div className="flex flex-wrap gap-2 text-xs text-body">
-              {allocation.target_date && !isBudget && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 text-ink">
-                  Target {new Date(allocation.target_date).toLocaleDateString()}
-                </span>
-              )}
-              {allocation.monthly_target != null && !isBudget && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 text-ink">
-                  Monthly {formatSigned(allocation.monthly_target, allocation.currency)}
-                </span>
-              )}
-            </div>
-                </div>
-                
-          <div className="space-y-2">
-            {isBudget ? (
-              <BudgetFigures allocation={allocation} prefix="card" spentLabel="Spent this period" />
-            ) : (
-              <>
-                <div className="flex items-center justify-between text-sm text-body">
-                  <span>Current</span>
-                  <span className="font-semibold text-ink">{formatSigned(allocation.current_amount, allocation.currency)}</span>
-                </div>
-                {excludedCurrenciesNote(allocation) && (
-                  <p className="text-xs text-warn" data-testid="allocation-card-excluded-note">
-                    {excludedCurrenciesNote(allocation)}
-                  </p>
-                )}
-                {allocation.target_amount && (
-                  <>
-                    <div className="flex items-center justify-between text-sm text-body">
-                      <span>Target</span>
-                      <span className="font-medium">{formatSigned(allocation.target_amount, allocation.currency)}</span>
-                    </div>
-                    <div className="w-full bg-sunken rounded-full h-2">
-                      <div
-                        className="bg-ink h-2 rounded-full transition-all duration-300"
-                        style={{ width: `${Math.min(savingsProgressPercentage, 100)}%` }}
-                      />
-                    </div>
-                    <p className="text-right text-xs font-medium text-muted">
-                      {savingsProgressPercentage.toFixed(1)}% funded
-                    </p>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-                    
-          <div className="flex flex-wrap justify-end gap-2">
-            <span
-              className={`hidden md:inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium ${ allocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
-            >
-              {allocation.is_active ? 'Active' : 'Paused'}
-            </span>
-                    </div>
-        </div>
-      </article>
-    )
+  const list: AllocationList = {
+    hasLoaded,
+    loadError,
+    reload: () => void loadAllocations(true, true),
+    shown: allocationItems.length,
+    total: totalAllocations,
+    hasMore: hasMoreAllocations,
+    isFetchingMore,
+    loadMoreError,
+    loadMore: () => void loadAllocations(false),
+    sentinelRef,
   }
-
-  const renderAllocationSection = (
-    allocations: Allocation[],
-    emptyMessage: string,
-    emptyAction: string
-  ) => (
-    <section className="space-y-3">
-      {loadError && (
-        <div className="card p-4 space-y-3" role="alert" data-testid="allocations-load-error">
-          <p className="text-sm text-danger">Could not load allocations.</p>
-          <Button
-            variant="secondary"
-            data-testid="allocations-retry"
-            onClick={() => void loadAllocations(true, true)}
-          >
-            Retry
-          </Button>
-        </div>
-      )}
-      {!hasLoaded ? (
-        <Outline label="Loading allocations" testId="allocations-outline" />
-      ) : allocations.length === 0 ? (
-        loadError || !accountsSettled ? null : (
-          <EmptyState
-            message={emptyMessage}
-            action={canCreateAllocation ? { label: emptyAction, onClick: openCreateModal } : undefined}
-          />
-        )
-      ) : (
-        <div className="grid grid-cols-1 gap-3">{allocations.map(renderAllocationCard)}</div>
-      )}
-    </section>
-  )
+  const tab = {
+    list,
+    accountsById,
+    categories,
+    categoriesById,
+    accountsSettled,
+    onCreate: canCreateAllocation ? openCreateModal : undefined,
+    onOpen: openActionModal,
+  }
 
   if (authLoading) {
   return (
@@ -1456,9 +1161,6 @@ export function AllocationsPage() {
             })}
           </nav>
 
-      {activeTab === 'budgets' && <SectionIntro title="Budget envelopes" description={INTRO.budgets} />}
-      {activeTab === 'savings' && <SectionIntro title="Savings & investment targets" description={INTRO.savings} />}
-
       {/* The form asked for can't open without the accounts, so the page says why and offers to read them again, above
           the due list, where it is seen. */}
       {askedForRecurring && !accountsLoaded && (accountsView.failed || accountsView.refused) && (
@@ -1486,27 +1188,13 @@ export function AllocationsPage() {
         <RefreshNotice of={[accountsView, categoriesView]} />
       </RecurringTab>
 
-      {activeTab === 'budgets' &&
-        renderAllocationSection(
-          budgetEnvelopes,
-          'No budget envelopes yet. Create one to keep monthly spending in check.',
-          'Create a budget envelope'
-        )}
+      {activeTab === 'budgets' && <BudgetsTab budgets={budgetEnvelopes} {...tab} />}
 
       {activeTab === 'savings' && (
         <PageReads.Provider value={pageReads}>
-          <RankedGoals renderCard={renderAllocationCard} />
+          <SavingsTab goals={savingsAndGoals} hasRankedGoals={hasRankedGoals} {...tab} />
         </PageReads.Provider>
       )}
-
-      {activeTab === 'savings' &&
-        renderAllocationSection(
-          savingsAndGoals,
-          hasRankedGoals
-            ? 'No paused or other savings goals. Your active goals are in the ranked list above.'
-            : 'No savings or goal envelopes yet. Create one to start building your future plans.',
-          'Create a savings target'
-        )}
 
       {activeTab === 'wishlist' && (
         <PageReads.Provider value={pageReads}>
@@ -1521,203 +1209,20 @@ export function AllocationsPage() {
         </PageReads.Provider>
       )}
 
-      {activeTab !== 'subscriptions' && activeTab !== 'wishlist' && (
-        <>
-          <div ref={sentinelRef} className="h-3" />
-          {hasLoaded && loadMoreError && !isFetchingMore && (
-            <div className="flex items-center justify-center gap-3 pb-2" role="alert" data-testid="allocations-more-error">
-              <p className="text-sm text-danger">Could not load more envelopes.</p>
-              <Button
-                variant="secondary"
-                data-testid="allocations-more-retry"
-                onClick={() => void loadAllocations(false)}
-              >
-                Retry
-              </Button>
-            </div>
-          )}
-          {hasLoaded && !loadMoreError && (isFetchingMore || hasMoreAllocations) && (
-            <p className="text-center text-xs text-muted pb-2">
-              {isFetchingMore ? 'Loading more envelopes...' : 'Scroll for more envelopes'}
-            </p>
-          )}
-          {!loadError && hasLoaded && !hasMoreAllocations && totalAllocations > 0 && (
-            <p className="text-center text-xs text-muted pb-2">End of envelope list</p>
-          )}
-          {hasLoaded && (
-            <div className="flex justify-end px-4">
-              <p className="text-xs text-muted">
-                Showing {allocationItems.length} of {totalAllocations} envelopes
-              </p>
-            </div>
-          )}
-        </>
-      )}
-
       {isActionModalOpen && actionAllocation && (
-        <Dialog onClose={closeActionModal} closesOutside aria-labelledby={actionsTitleId} width="max-w-2xl" className="dialog-pad">
-            <div className="flex items-start justify-between gap-4">
-                <div>
-                <h2 id={actionsTitleId} className="text-xl font-semibold text-ink">{actionAllocation.name}</h2>
-                <p className="text-sm text-muted">{actionAllocationTypeLabel}</p>
-                {!actionAllocationIsBudget && actionAllocationAccount && (
-                  <p className="text-sm text-muted">{actionAllocationAccount.name}</p>
-                )}
-                {actionAllocationIsBudget && actionAllocationCategories.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                    {actionAllocationCategories.map((category) => (
-                      <span
-                        key={category.id}
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-warn"
-                      >
-                        {categoryOptionLabel(category, categories)}
-                      </span>
-                    ))}
-                </div>
-                )}
-                {actionAllocationIsBudget && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-body">
-                    {actionBudgetCadenceLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Cadence: {actionBudgetCadenceLabel}
-                      </span>
-                    )}
-                    {actionBudgetPeriodStartLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Starts {actionBudgetPeriodStartLabel}
-                      </span>
-                    )}
-                    {actionBudgetPeriodEndLabel && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-                        Ends {actionBudgetPeriodEndLabel}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="snapshot-accounts">
-                      Accounts: {budgetAccountLabel(actionAllocation)}
-                    </span>
-                    {actionAllocation.carry_over_from != null && (
-                      <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="snapshot-carry-chip">
-                        Carry over on
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-                  <button
-                onClick={closeActionModal}
-                className="tap-target text-muted hover:text-body transition-colors duration-200"
-                aria-label="Close allocation actions modal"
-                  >
-                <Icon name="close" />
-                  </button>
-                </div>
-                
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded border border-line p-4">
-                <h3 className="text-sm font-semibold text-body">
-                  {actionAllocationIsBudget ? 'Budget snapshot' : 'Current progress'}
-                </h3>
-                {actionAllocationIsBudget ? (
-                  snapshotRead === 'error' ? (
-                    <div className="mt-2 space-y-3" role="alert" data-testid="snapshot-error">
-                      <p className="text-sm text-danger">Could not refresh this envelope. Its figures are hidden until it loads.</p>
-                      <Button variant="secondary" onClick={() => setSnapshotAttempt((n) => n + 1)}>Retry</Button>
-                    </div>
-                  ) : snapshotRead === 'loading' ? (
-                    <div className="mt-2" data-testid="snapshot-loading">
-                      <SkeletonRows rows={3} />
-                    </div>
-                  ) : (
-                    <div className="mt-2">
-                      <BudgetFigures allocation={actionAllocation} prefix="snapshot" spentLabel="Spent" />
-                    </div>
-                  )
-                ) : (
-                  <>
-                    <p className="mt-2 text-lg font-bold text-ink">{formatSigned(actionAllocation.current_amount, actionAllocation.currency)}</p>
-                    {excludedCurrenciesNote(actionAllocation) && (
-                      <p className="text-xs text-warn">{excludedCurrenciesNote(actionAllocation)}</p>
-                    )}
-                    {actionAllocation.target_amount && (
-                      <>
-                        <p className="text-sm text-muted">Target {formatSigned(actionAllocation.target_amount, actionAllocation.currency)}</p>
-                        <div className="mt-2 w-full bg-sunken rounded-full h-2">
-                          <div
-                            className="bg-ink h-2 rounded-full transition-all duration-300"
-                            style={{
-                              width: `${Math.min(
-                                (actionAllocation.current_amount / actionAllocation.target_amount) * 100,
-                                100
-                              )}%`,
-                            }}
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-muted text-right">
-                          {Math.min((actionAllocation.current_amount / actionAllocation.target_amount) * 100, 999).toFixed(1)}% funded
-                        </p>
-                      </>
-                    )}
-                  </>
-                )}
-              </div>
-
-              <div className="rounded border border-line p-4">
-                <h3 className="text-sm font-semibold text-body">Details</h3>
-                {actionAllocation.monthly_target != null && !actionAllocationIsBudget && (
-                  <p className="mt-2 text-sm text-muted">Monthly target {formatSigned(actionAllocation.monthly_target, actionAllocation.currency)}</p>
-                )}
-                {actionAllocation.target_date && !actionAllocationIsBudget && (
-                  <p className="mt-1 text-sm text-muted">Target date {new Date(actionAllocation.target_date).toLocaleDateString()}</p>
-                )}
-                <p
-                  className={`mt-2 inline-flex items-center gap-2 rounded px-3 py-1 text-sm font-medium ${ actionAllocation.is_active ? 'text-ink' : 'bg-sunken text-body' }`}
-                >
-                  {actionAllocation.is_active ? 'Active' : 'Paused'}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {actionAllocationIsBudget && (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setHistoryFor(actionAllocation)
-                    closeActionModal()
-                  }}
-                  className="flex min-h-11 py-2.5 sm:col-span-2"
-                  data-testid="open-budget-history"
-                >
-                  <Icon name="forecast" />
-                  View period history
-                </Button>
-              )}
-                  <Button
-                variant="secondary"
-                onClick={() => handleToggleAllocationActive(actionAllocation)}
-                className="flex min-h-11 py-2.5"
-              >
-                <Icon name={actionAllocation.is_active ? 'pause' : 'play'} />
-                <span>{actionAllocation.is_active ? 'Pause allocation' : 'Resume allocation'}</span>
-                  </Button>
-                  <Button
-                variant="primary"
-                onClick={() => openEditFromModal(actionAllocation)}
-                className="flex min-h-11 py-2.5"
-              >
-                <Icon name="edit" />
-                Edit allocation
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => handleDelete(actionAllocation.id)}
-                className="flex min-h-11 py-2.5 sm:col-span-2"
-              >
-                <Icon name="delete" />
-                Delete allocation
-                  </Button>
-                </div>
-        </Dialog>
+        <AllocationActions
+          allocation={actionAllocation}
+          accountsById={accountsById}
+          categories={categories}
+          categoriesById={categoriesById}
+          snapshotRead={snapshotRead}
+          onRetrySnapshot={() => setSnapshotAttempt((n) => n + 1)}
+          onClose={closeActionModal}
+          onHistory={setHistoryFor}
+          onToggleActive={(allocation) => void handleToggleAllocationActive(allocation)}
+          onEdit={openEditFromModal}
+          onDelete={(id) => void handleDelete(id)}
+        />
       )}
 
       {/* Create/Edit Modal */}
