@@ -52,8 +52,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** The part it is on, of those that may move: a fill, a switch's knob, the account box, the entry form or an icon that changes. */
-  piece: 'fill' | 'knob' | 'box' | 'form' | 'icon' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob, the account box, the entry form, an icon that changes or Forecast's chart. */
+  piece: 'fill' | 'knob' | 'box' | 'form' | 'icon' | 'chart' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -69,6 +69,7 @@ export async function recordMotion(page: Page): Promise<void> {
       box: '[data-page-box]',
       form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
       icon: '[data-icon-swap] > *',
+      chart: '[data-testid="forecast-chart-drawing"]',
     }
     const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
     const still = (element: Element): boolean => element.closest('[data-still]') !== null
@@ -112,7 +113,7 @@ export async function recordMotion(page: Page): Promise<void> {
 /** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
 const FILL = 320
-const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { box: [260], form: [400, 300], icon: [360] }
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { box: [260], form: [400, 300], icon: [360], chart: [400] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */
