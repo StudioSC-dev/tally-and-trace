@@ -603,6 +603,8 @@ list, `NAV_TABS`, and only one shows at a time.
   one-off buys, the monthly repeats, what was chosen before, and what isn't counted.
   - All of it is a draft until "Use this": nothing is sent and the page behind stays as it was. Then only what changed is
     saved, one after the other, and the forecast is read once. If one fails the window stays, and trying again sends the rest.
+    What failed may have gone in all the same, so it is always sent again.
+  - Opened again before the forecast is read after a save, it shows its loading shape until the new figures are in.
   - "Use this" and Reset stay in view while the rest scrolls (`.dialog-fit`: the window is never taller than what is seen
     of the screen, and its middle scrolls).
   - Under the total there is room for "The exact total shows after you press Use this.", so what is pressed stays put.
