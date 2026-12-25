@@ -3,7 +3,7 @@
 // in the browser with the shared household fixture; there is no backend. A held reply is an explicit gate.
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page, Request, Route } from '@playwright/test'
-import type { Account, CardCredit, CardCreditDetail, CashflowTimeline, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
+import type { Account, CardCredit, CardCreditDetail, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
 import {
   HOUSEHOLD_NOW,
   accountDetailRoutes,
@@ -18,8 +18,9 @@ import {
   withMainAccount,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
+import { addRoutes, apiRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { timelineRoute } from './support/forecast'
 import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
@@ -652,7 +653,7 @@ test.describe('unavailable data clears old figures', () => {
   for (const status of [400, 404]) {
     test(`Forecast's pinned account on ${status}`, async ({ page }) => {
       const data = withMainAccount(household)
-      const timeline = queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
+      const timeline = timelineRoute((q) =>
         q.get('account_id') === null ? data.timeline : { ...data.timeline, account: { account_id: PAYROLL.id, account_name: PAYROLL.name, currency: PAYROLL.currency } },
       )
       await open(page, data, [timeline])

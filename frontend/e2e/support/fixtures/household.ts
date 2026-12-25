@@ -103,6 +103,7 @@ import type {
   WishlistOutlook,
   WishlistPlan,
 } from '@tally-trace/shared'
+import { timelineRoute } from '../forecast'
 import { apiRoute, errorRoute, mockApi, queryRoute, sequenceRoute } from '../mockApi'
 import type { ApiMock, ApiRoute } from '../mockApi'
 import { signedIn } from '../signedIn'
@@ -1344,7 +1345,7 @@ export const householdRoutes = (data: HouseholdData = household): ApiRoute[] => 
   apiRoute<QuickBalances>('GET', '/dashboard/quick-balances', data.quickBalances),
   apiRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', data.snapshot),
   apiRoute<DashboardComparison>('GET', '/dashboard/comparison', noHistoryComparison(data.snapshot)),
-  apiRoute<CashflowTimeline>('GET', '/forecast/timeline', data.timeline),
+  timelineRoute(data.timeline),
   apiRoute<Tag[]>('GET', '/tags/', data.tags),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', data.summary),
   apiRoute<Category[]>('GET', '/categories/', data.categories),
