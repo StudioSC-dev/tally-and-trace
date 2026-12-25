@@ -786,28 +786,11 @@ const INVENTORY: Group[] = [
     gone: {
       // STU-993: the due list's filters are a strip of tabs, and one picker on a phone.
       wide: ['Due list › Due and overdue2', 'Due list › Not posted yet0', 'Due list › Upcoming16', 'Due list › Subscriptions2', 'Due list › Installments0'],
-      controls: [
-        'Sort order for Subscriptions › Ascending',
-        'Sort order for Subscriptions › Descending',
-        'Status of Subscriptions › All',
-        'Status of Subscriptions › Active',
-        'Status of Subscriptions › Paused',
-        'Sort order for Cash expenses › Ascending',
-        'Sort order for Cash expenses › Descending',
-        'Status of Cash expenses › All',
-        'Status of Cash expenses › Active',
-        'Status of Cash expenses › Paused',
-        'Cash expenses pages › 1',
-        'Sort order for Income & transfers › Ascending',
-        'Sort order for Income & transfers › Descending',
-        'Status of Income & transfers › All',
-        'Status of Income & transfers › Active',
-        'Status of Income & transfers › Paused',
-      ],
-      why: "Budgets replaces the Recurring list, and each section's sort, status and page controls go with it (STU-799)",
+      controls: [],
+      why: 'Budgets replaces the Recurring tab, and the due list goes with it',
       check: async (page) => {
-        await expect(page.getByTestId('cash-sort')).toHaveCount(0)
-        await expect(page.getByTestId('cash-pager')).toHaveCount(0)
+        await expect(page.getByTestId('due-section')).toHaveCount(0)
+        await expect(page.getByTestId('recurring-list')).toHaveCount(0)
       },
     },
   },

@@ -16,6 +16,7 @@ import { addRoutes, apiRoute, sequenceRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import type { Tag, WishlistItem } from '@tally-trace/shared'
 import { shot } from './support/shot'
+import { editWish } from './support/wishlist'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -73,7 +74,7 @@ const BASE_TRANSACTIONS_SECTIONS = ['due-in-plans-link', 'transactions-list-card
  * (STU-796: one layout on every tab).
  */
 const ALLOCATION_TABS = [
-  { label: 'Recurring', param: 'recurring', action: 'Add recurring entry', intro: 'Recurring entries' },
+  { label: 'Recurring', param: 'recurring', action: 'Add recurring entry', intro: null },
   { label: 'Budgets', param: 'budgets', action: 'Add budget', intro: 'Budget envelopes' },
   { label: 'Savings', param: 'savings', action: 'Add savings goal', intro: 'Savings & investment targets' },
   { label: 'Wishlist', param: 'wishlist', action: 'Add wishlist item', intro: 'Wishlist' },
@@ -386,7 +387,7 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
     await tabs.nth(i).click()
     const pressed = await tabs.evaluateAll((all) => all.map((e) => e.getAttribute('aria-pressed')))
     expect(pressed, `${tab.label} is the one selected tab`).toEqual(ALLOCATION_TABS.map((_, j) => String(j === i)))
-    await expect(page.getByTestId('section-intro')).toHaveCount(1)
+    await expect(page.getByTestId('section-intro')).toHaveCount(tab.intro === null ? 0 : 1)
 
     // Exactly one create action on the page, in the header's actions, with the tab's label: any button whose name starts
     // with Add or Create, of any variant, outside an empty state's own action.
@@ -412,25 +413,30 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
     expect(widths.scroll, `the ${tab.label} tab does not overflow sideways`).toBeLessThanOrEqual(widths.client)
 
     // The one SectionIntro: a text-xl heading and a description on one rendered line, the first block after the tab nav.
-    const intro = page.getByTestId('section-intro')
-    const heading = intro.getByRole('heading', { level: 2, name: tab.intro, exact: true })
-    await expect(heading).toBeVisible()
-    await expect(heading, `${tab.label}'s intro heading is text-xl`).toHaveClass(/(^|\s)text-xl(\s|$)/)
-    const description = intro.locator('p')
-    expect(((await description.innerText()) ?? '').trim().length, `${tab.label}'s intro has a description`).toBeGreaterThan(0)
-    const lines = await description.evaluate((e) => ({ height: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).lineHeight) }))
-    expect(lines.height, `${tab.label}'s description is one rendered line (${lines.height}px high, line ${lines.line}px)`).toBeLessThanOrEqual(lines.line + 1)
+    // STU-993: Recurring has none, as its list is a panel with its own heading.
+    if (tab.intro !== null) {
+      const intro = page.getByTestId('section-intro')
+      const heading = intro.getByRole('heading', { level: 2, name: tab.intro, exact: true })
+      await expect(heading).toBeVisible()
+      await expect(heading, `${tab.label}'s intro heading is text-xl`).toHaveClass(/(^|\s)text-xl(\s|$)/)
+      const description = intro.locator('p')
+      expect(((await description.innerText()) ?? '').trim().length, `${tab.label}'s intro has a description`).toBeGreaterThan(0)
+      const lines = await description.evaluate((e) => ({ height: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).lineHeight) }))
+      expect(lines.height, `${tab.label}'s description is one rendered line (${lines.height}px high, line ${lines.line}px)`).toBeLessThanOrEqual(lines.line + 1)
+    } else {
+      await expect(page.getByTestId('recurring-list').getByRole('heading', { level: 2, name: 'All recurring entries', exact: true })).toBeVisible()
+    }
 
     const first = await nav.evaluate((n) => {
-      const intro = document.querySelector('[data-testid="section-intro"]')
-      // The block right after the nav is, or opens with, the intro. STU-993: on Recurring the due list comes before it.
+      const intro = document.querySelector('[data-testid="section-intro"], [data-testid="recurring-list"]')
+      // The block right after the nav is, or opens with, the intro or the list. STU-993: on Recurring the due list comes before it.
       const due = document.querySelector('[data-testid="due-section"]')
       if (due && !(n.compareDocumentPosition(due) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
       let el: Element | null = (due ?? n).nextElementSibling
       while (el && el !== intro && el.firstElementChild) el = el.firstElementChild
       return el === intro
     })
-    expect(first, `the ${tab.label} intro is the first block after the nav${tab.param === 'recurring' ? ' and the due list' : ''}`).toBe(true)
+    expect(first, `the ${tab.label} ${tab.intro === null ? 'list' : 'intro'} is the first block after the nav${tab.param === 'recurring' ? ' and the due list' : ''}`).toBe(true)
     await expect(page.getByTestId('due-section'), `the due list is on Recurring only`).toHaveCount(tab.param === 'recurring' ? 1 : 0)
 
     // Toolbars: present exactly where the tab has one, each the next block after the one before it.
@@ -458,15 +464,16 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
         [from, to] as const,
       )
     if (tab.param === 'recurring') {
-      expect(await follows('intro', '[data-testid="recurring-search"]'), 'the search is the next block after the intro').toBe(true)
+      expect(await follows('[data-testid="recurring-list"] h2', '[data-testid="recurring-search"]'), "the search is the next block after the list's heading").toBe(true)
       expect(await follows('[data-testid="recurring-search"]', '[data-testid="tag-filter"]'), 'the tag filter is the next block after the search').toBe(true)
     } else if (tab.param === 'wishlist') {
       await expect(page.getByTestId('purchase-note')).toHaveText('Marking an item purchased does not record the payment. Its estimate moves only once you record the transaction.')
       expect(await follows('intro', '[data-testid="purchase-note"]'), 'the purchase note is the next block after the intro').toBe(true)
       expect(await follows('[data-testid="purchase-note"]', 'input[type="checkbox"]'), 'Show purchased is the next block after the note').toBe(true)
-      expect(await follows('input[type="checkbox"]', '[data-testid="purchase-plan"]'), 'the purchase plan is the next block after the filter').toBe(true)
-      const plan = await boxOf(page.getByTestId('purchase-plan'))
-      expect(top(await boxOf(page.getByTestId(`wishlist-item-${ITEMS[0].id}`))), 'the item list follows the plan').toBeGreaterThanOrEqual(bottom(plan))
+      // STU-993: the month's figures and the items share one panel.
+      expect(await follows('input[type="checkbox"]', '[data-testid="wishlist-panel"]'), 'the panel is the next block after the filter').toBe(true)
+      const figures = await boxOf(page.getByTestId('wishlist-figures'))
+      expect(top(await boxOf(page.getByTestId(`wishlist-item-${ITEMS[0].id}`))), "the items follow the month's figures").toBeGreaterThanOrEqual(bottom(figures))
     }
     await shot(page, `allocations-tab-${tab.param}`)
   }
@@ -590,7 +597,7 @@ test('STU-803: the Recurring search and tag filter share one toolbar row on desk
 })
 
 for (const width of [900, 700]) {
-  test(`STU-803: a 50-character tag keeps the Recurring search and tag filter on one row at ${width}px`, async ({ page }, testInfo) => {
+  test(`STU-803: a 50-character tag leaves the Recurring search its width at ${width}px`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'phone', 'desktop widths only')
     const longTag: Tag = { id: 77, name: 'W'.repeat(50), color: '#a35f2a', is_system: false, ...LONG_LIVED_TAG_FIELDS, created_at: '2025-06-01T00:00:00' }
     await page.setViewportSize({ width, height: 900 })
@@ -600,8 +607,16 @@ for (const width of [900, 700]) {
     await expect(toolbar.getByTestId('tag-filter').locator('option', { hasText: longTag.name })).toHaveCount(1)
     const search = await boxOf(toolbar.getByTestId('recurring-search'))
     const tag = await boxOf(toolbar.getByTestId('tag-filter'))
-    expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), `at ${width}px the search and the tag filter share a row`).toBeLessThanOrEqual(2)
-    expect(tag.x, `at ${width}px the tag filter sits right of the search`).toBeGreaterThanOrEqual(search.x + search.width)
+    if (width >= 768) {
+      expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), `at ${width}px the search and the tag filter share a row`).toBeLessThanOrEqual(2)
+      expect(tag.x, `at ${width}px the tag filter sits right of the search`).toBeGreaterThanOrEqual(search.x + search.width)
+    } else {
+      // STU-993: under 768px the search has a row of its own, and the four choices stand two by two under it.
+      const list = await boxOf(page.getByTestId('recurring-list'))
+      expect(top(tag), 'the tag filter is under the search').toBeGreaterThanOrEqual(bottom(search))
+      expect(tag.x + tag.width, 'and in the left half').toBeLessThanOrEqual(list.x + list.width / 2)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is no wider than the screen').toBeLessThanOrEqual(0)
+    }
     expect(search.width, `at ${width}px the search keeps a usable width`).toBeGreaterThanOrEqual(250)
   })
 }
@@ -691,7 +706,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   expect(await wishlistFormState(page), 'reopening after a save starts from the defaults').toEqual(WISHLIST_DEFAULTS)
   await cancel.click()
   // Editing opens with that item's own values, none of them a default.
-  await page.getByTestId(`wishlist-item-${EDIT_ITEM.id}`).getByRole('button', { name: 'Edit', exact: true }).click()
+  await editWish(page, EDIT_ITEM.name)
   await expect(page.getByRole('heading', { name: 'Edit item', exact: true })).toBeVisible()
   const edit = await wishlistFormState(page)
   expect(edit, "an edit opens with the item's values").toEqual({
@@ -764,7 +779,7 @@ test('allocation header actions preserve create flows: an empty wishlist', async
     sequenceRoute<unknown>('POST', '/wishlist/', [refusal, refusal, refusal, refusal]),
   ])
   const header = page.getByTestId('page-actions')
-  const first = page.getByTestId('empty-state').getByRole('button', { name: 'Add your first item', exact: true })
+  const first = page.getByTestId('wishlist-empty').getByRole('button', { name: 'Add an item', exact: true })
   const overlay = page.locator('.modal-backdrop')
   await first.click()
   await expect(page.getByRole('heading', { name: 'Add item', exact: true })).toBeVisible()

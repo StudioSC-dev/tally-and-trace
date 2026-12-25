@@ -89,12 +89,12 @@ function filteredRecurring(): { entries: BudgetEntry[]; route: ApiRoute } {
   return { entries, route }
 }
 
-const EVERY_CASH = ['Studio rent', 'Garage rent', 'Storage rent', 'Parking rent', 'Water bill']
+const EVERY_BILL = ['Studio rent', 'Garage rent', 'Storage rent', 'Parking rent', 'Water bill']
 const EVERY_SUBSCRIPTION = ['Music plan', 'Video plan', 'News plan']
 
-/** The section lists exactly these entries; none means no section. */
-async function showsRows(page: Page, section: 'cash' | 'subscription', names: string[]): Promise<void> {
-  const rows = page.getByTestId(`kind-section-${section}`).locator('article')
+/** The group lists exactly these entries; none means no group. */
+async function showsRows(page: Page, group: 'bills' | 'subscriptions', names: string[]): Promise<void> {
+  const rows = page.getByTestId(`kind-section-${group}`).getByTestId('due-row')
   await expect(rows).toHaveCount(names.length)
   for (const name of names) await expect(rows.filter({ has: page.getByText(name, { exact: true }) })).toHaveCount(1)
 }
@@ -554,29 +554,29 @@ test.describe('address keeps search, filters and section', () => {
     await box.fill('rent')
     await tagFilter(page).selectOption(String(TAG.id))
     await tagFilter(page).selectOption('')
-    const status = page.getByTestId('cash-status')
-    await button(status, 'Active').click()
-    await chooseAccount(page.locator('main'), 'cash-account', 'BPI Payroll')
+    const status = page.getByTestId('recurring-status')
+    await status.selectOption('active')
+    await chooseAccount(page.locator('main'), 'recurring-account', 'BPI Payroll')
     await survivesReload(page, async () => {
       await expect(box).toHaveValue('rent')
-      await pressed(button(status, 'Active'))
-      await expect(accountTrigger(page.locator('main'), 'cash-account')).toContainText('BPI Payroll')
-      await showsRows(page, 'cash', ['Studio rent', 'Garage rent'])
-      await showsRows(page, 'subscription', [])
+      await expect(status).toHaveValue('active')
+      await expect(accountTrigger(page.locator('main'), 'recurring-account')).toContainText('BPI Payroll')
+      await showsRows(page, 'bills', ['Studio rent', 'Garage rent'])
+      await showsRows(page, 'subscriptions', [])
     })
     await box.fill('')
-    await button(status, 'All').click()
-    await chooseAccount(page.locator('main'), 'cash-account', 'All accounts')
+    await status.selectOption('all')
+    await chooseAccount(page.locator('main'), 'recurring-account', 'All accounts')
     await tagFilter(page).selectOption(String(TAG.id))
     await survivesReload(page, async () => {
       await expect(tagFilter(page)).toHaveValue(String(TAG.id))
-      await showsRows(page, 'cash', EVERY_CASH.filter((name) => name !== 'Garage rent'))
+      await showsRows(page, 'bills', EVERY_BILL.filter((name) => name !== 'Garage rent'))
     })
     expect(query(page).has('q')).toBe(false)
     await tagFilter(page).selectOption('')
     await page.reload()
-    await showsRows(page, 'cash', EVERY_CASH)
-    await showsRows(page, 'subscription', EVERY_SUBSCRIPTION)
+    await showsRows(page, 'bills', EVERY_BILL)
+    await showsRows(page, 'subscriptions', EVERY_SUBSCRIPTION)
 
     await button(page.locator('main'), 'Wishlist').click()
     const purchased = page.getByRole('checkbox', { name: 'Show purchased' })
@@ -633,55 +633,47 @@ test.describe('address keeps search, filters and section', () => {
     await expect.poll(() => query(page).has('due')).toBe(false)
   })
 
-  test('Allocations filters in two sections', async ({ page }) => {
+  test('Allocations filters of the recurring list', async ({ page }) => {
     await open(page, '/allocations', [filteredRecurring().route])
-    const cash = page.getByTestId('cash-status')
-    const subscriptions = page.getByTestId('subscription-status')
+    const status = page.getByTestId('recurring-status')
     const main = page.locator('main')
-    await button(cash, 'Active').click()
-    await chooseAccount(main, 'cash-account', 'BPI Payroll')
-    await button(subscriptions, 'Paused').click()
-    await chooseAccount(main, 'subscription-account', 'HSBC Red Mastercard')
+    await status.selectOption('paused')
+    await chooseAccount(main, 'recurring-account', 'HSBC Red Mastercard')
     const kept = async () => {
-      await pressed(button(cash, 'Active'))
-      await expect(accountTrigger(main, 'cash-account')).toContainText('BPI Payroll')
-      await pressed(button(subscriptions, 'Paused'))
-      await expect(accountTrigger(main, 'subscription-account')).toContainText('HSBC Red Mastercard')
-      await showsRows(page, 'cash', ['Studio rent', 'Garage rent', 'Water bill'])
-      await showsRows(page, 'subscription', ['Music plan'])
+      await expect(status).toHaveValue('paused')
+      await expect(accountTrigger(main, 'recurring-account')).toContainText('HSBC Red Mastercard')
+      await showsRows(page, 'bills', [])
+      await showsRows(page, 'subscriptions', ['Music plan'])
     }
     await survivesReload(page, kept)
     await goTab(page, 'Home')
     await goTab(page, 'Plans')
     await kept()
 
-    // Clearing one section leaves the other's, and clearing the last leaves nothing behind in the address.
-    await button(cash, 'All').click()
-    await chooseAccount(main, 'cash-account', 'All accounts')
-    await expect.poll(() => Object.keys(JSON.parse(query(page).get('status') ?? '{}') as object)).toEqual(['subscription'])
-    await expect.poll(() => Object.keys(JSON.parse(query(page).get('account') ?? '{}') as object)).toEqual(['subscription'])
-    await button(subscriptions, 'All').click()
-    await chooseAccount(main, 'subscription-account', 'All accounts')
+    // Clearing one leaves the other, and clearing the last leaves nothing behind in the address.
+    await status.selectOption('all')
+    await expect.poll(() => [...query(page).keys()]).toEqual(['account'])
+    await showsRows(page, 'subscriptions', ['Music plan', 'Video plan'])
+    await chooseAccount(main, 'recurring-account', 'All accounts')
     await expect.poll(() => [...query(page).keys()]).toEqual([])
     await page.reload()
-    await showsRows(page, 'cash', EVERY_CASH)
-    await showsRows(page, 'subscription', EVERY_SUBSCRIPTION)
+    await showsRows(page, 'bills', EVERY_BILL)
+    await showsRows(page, 'subscriptions', EVERY_SUBSCRIPTION)
   })
 
-  test('a filtered section the tag leaves empty stays after a reload', async ({ page }) => {
-    // Under the tag, no entry is a cash expense.
-    await open(page, `/allocations?tag=${TAG.id}&status=%7B%22cash%22%3A%22active%22%7D`, [
+  test('a filter that leaves nothing under the tag stays after a reload', async ({ page }) => {
+    await open(page, `/allocations?tag=${TAG.id}&status=active`, [
       queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => {
         const items = q.has('tag') ? [] : household.entries
         return { items, total: items.length, has_more: false, skip: 0, limit: 200 }
       }),
     ])
-    const status = page.getByTestId('cash-status')
-    await pressed(button(status, 'Active'))
-    await expect(page.getByTestId('cash-empty')).toBeVisible()
-    await page.getByTestId('cash-clear-filters').click()
-    await expect.poll(() => query(page).has('status')).toBe(false)
-    await pressed(button(status, 'All'))
+    const status = page.getByTestId('recurring-status')
+    await expect(status).toHaveValue('active')
+    await expect(page.getByTestId('recurring-no-match')).toBeVisible()
+    await page.getByTestId('recurring-clear-filters').click()
+    await expect.poll(() => [...query(page).keys()], 'the tag stays').toEqual(['tag'])
+    await expect(status).toHaveValue('all')
   })
 
   test('Forecast', async ({ page }) => {
@@ -1486,7 +1478,7 @@ test('coming back to Plans shows the due list and entries it had, in their place
   await expect(list.getByTestId('due-row')).toHaveCount(3)
   const due = await list.textContent()
   const toPay = await page.getByTestId('to-pay').textContent()
-  await showsRows(page, 'cash', EVERY_CASH)
+  await showsRows(page, 'bills', EVERY_BILL)
   await scrollTo(page, 200)
   await goTab(page, 'Activity')
   await expect(page.getByTestId('due-section')).toHaveCount(0)
@@ -1504,7 +1496,7 @@ test('coming back to Plans shows the due list and entries it had, in their place
   await page.goBack()
   await expect(list).toHaveText(due ?? '')
   await expect(page.getByTestId('to-pay')).toHaveText(toPay ?? '')
-  await showsRows(page, 'cash', EVERY_CASH)
+  await showsRows(page, 'bills', EVERY_BILL)
   expect(query(page).get('due')).toBe('upcoming')
   await expectTop(page, 200)
   release()

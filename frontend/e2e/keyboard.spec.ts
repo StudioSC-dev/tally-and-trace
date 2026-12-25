@@ -801,7 +801,7 @@ test('installment edit form returns to review', async ({ page }) => {
   const d = dialogCase('installment review')
   await d.ready(page)
   const review = await openCase(page, d)
-  const form = page.getByRole('dialog', { name: 'Add recurring entry' })
+  const form = page.getByRole('dialog', { name: 'Edit recurring entry' })
   for (const how of ['Escape', 'Cancel'] as const) {
     await review.getByTestId('installment-review-move-date').click()
     await expect(form).toBeVisible()

@@ -68,6 +68,17 @@ export async function openDetails(row: Locator): Promise<Locator> {
   return details
 }
 
+/** The rows of "All recurring entries", under their groups (STU-993). */
+export const entryRows = (page: Page): Locator => page.locator('[data-testid^="kind-section-"]').getByTestId('due-row')
+
+/** One of them, by its entry's name. */
+export const entryRow = (page: Page, name: string): Locator => entryRows(page).filter({ has: page.getByText(name, { exact: true }) })
+
+/** Opens an entry's form from its row's details. */
+export async function editEntry(page: Page, name: string): Promise<void> {
+  await (await openDetails(entryRow(page, name))).getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
+}
+
 /** What a row's menu can hold. On a phone, which has no menu, the same choices are inside the row. */
 export type MoreChoice = 'Change amount or account' | 'Change date' | 'Edit recurring entry'
 const MORE_IDS: Record<MoreChoice, string> = { 'Change amount or account': 'change-amount', 'Change date': 'change-date', 'Edit recurring entry': 'edit-entry' }

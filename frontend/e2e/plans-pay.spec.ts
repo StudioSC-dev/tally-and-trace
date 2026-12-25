@@ -16,7 +16,7 @@ import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './supp
 import type { Debt, PayServer } from './support/payments'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { dueCount, DUE_URL, expandDue, filterDue, onPhone, pressRowAction } from './support/transactions'
+import { dueCount, DUE_URL, expandDue, filterDue, onPhone, pressRowAction, entryRow } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -186,8 +186,7 @@ const billBooks = (over = {}) => () => ({ held: [], debts: [], entries: [{ entry
 /** Opens the entry's own row under "All recurring entries". */
 const openEntry = async (page: Page, name: string, button = 'entry-mark-paid-button'): Promise<void> => {
   await page.goto(DUE_URL)
-  const row = page.locator('article[data-testid="row"]').filter({ hasText: name })
-  await row.getByTestId(button).click()
+  await pressRowAction(entryRow(page, name), button)
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
 const openScheduled = async (page: Page, name: string, button = 'Mark paid'): Promise<void> => {
@@ -1473,7 +1472,7 @@ for (const [what, first, next, day, shows] of [
     await submit(page).click()
     await expect(markPaid(page)).toHaveCount(0)
 
-    await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+    await pressRowAction(entryRow(page, BILL.name), 'entry-posted-button')
     await expect(occurrenceList(page)).toHaveValue(BILL.day)
     if (first) await occurrenceList(page).selectOption(first)
     await page.getByTestId('mark-paid-amount').fill('1622.40')
@@ -1509,7 +1508,7 @@ test('open form: the list is cut before the one picked by hand', async ({ page }
   const release = server.hold()
   await submit(page).click()
   await expect(markPaid(page)).toHaveCount(0)
-  await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+  await pressRowAction(entryRow(page, BILL.name), 'entry-posted-button')
   await occurrenceList(page).selectOption('2026-05-10')
   await page.getByTestId('mark-paid-amount').fill('1622.40')
   server.books.entries[0].listed = 1
@@ -1532,7 +1531,7 @@ test('open form: another save lands while its own is on its way', async ({ page 
   const releaseFirst = server.hold()
   await submit(page).click()
   await expect(markPaid(page)).toHaveCount(0)
-  await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+  await pressRowAction(entryRow(page, BILL.name), 'entry-posted-button')
   await page.getByTestId('mark-paid-amount').fill('1622.40')
   const releaseOwn = server.hold()
   await submit(page).click()

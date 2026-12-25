@@ -1,5 +1,6 @@
 // STU-681: a list is one surface with ruled rows, not a card per item (docs/design-system.md, "Ledger and Row", ban 5).
-// Transactions and the Allocations Recurring tab list their records as `Row`s on a `ListSheet`; the dashboard has no
+// Transactions lists its records as `Row`s on a `ListSheet`, and Plans' recurring entries are ruled rows on one panel
+// (STU-993); the dashboard has no
 // box inside a box, and its quick balances are figures on their panel, separated by a rule. The API is faked in the
 // browser with the shared household fixture; there is no backend.
 import fs from 'node:fs'
@@ -15,6 +16,7 @@ import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
+import { actionInside, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -46,6 +48,8 @@ function entryDay(iso: string): string {
   const suffix = d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'
   return `${month} ${d}${suffix}, ${y}`
 }
+/** The same day as a recurring entry's row writes it: "Mar 20", with its year only when it isn't this one. */
+const rowDay = (iso: string): string => entryDay(iso).replace(/(st|nd|rd|th), (\d{4})$/, (_, __, year: string) => (year === household.today.slice(0, 4) ? '' : `, ${year}`))
 /** The Recurring tab's entries: the household's own, plus another member's two that Mara sees as limited. */
 const recurring = { ...household, entries: [...household.entries, ...limitedRecurring] }
 
@@ -75,7 +79,7 @@ async function openRecurring(page: Page): Promise<ApiMock> {
   const api = await mockHousehold(page)
   await addRoutes(page, [queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => budgetEntriesFor(recurring, q))])
   await page.goto('/allocations?tab=recurring')
-  await expect(page.locator('[data-testid^="kind-section-"] article').first()).toBeVisible()
+  await expect(entryRows(page).first()).toBeVisible()
   // By name, so the opener works on the PR base too (AC6 must hold there).
   for (const e of limitedRecurring) await expect(page.getByText(e.display_name ?? '', { exact: true })).toBeVisible()
   await page.waitForLoadState('networkidle')
@@ -104,6 +108,7 @@ const sheetStyle = (sheet: Locator): Promise<SheetStyle> =>
 interface RowRule {
   name: string
   bottom: string
+  top: string
   radius: string[]
 }
 
@@ -114,6 +119,7 @@ const rowRules = (rows: Locator): Promise<RowRule[]> =>
       return {
         name: (e.querySelector('p')?.textContent ?? '').trim(),
         bottom: `${s.borderBottomWidth} ${s.borderBottomStyle} ${s.borderBottomColor}`,
+        top: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
         radius: ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((c) => s.getPropertyValue(`border-${c}-radius`)),
       }
     }),
@@ -176,10 +182,8 @@ test('rows are ruled', async ({ page }) => {
 
 interface Measured {
   name: string
-  kind: string | null
   height: number
   metaLines: number
-  actions: number
   /** Whether the row carries tags, shown as chips or summarised as "+N". */
   tagged: boolean
   /** Whether the row shows an account mark (its accounts line, `data-row-accounts`). */
@@ -189,15 +193,13 @@ interface Measured {
 /** How far a row's measured pitch may drift from the fixture (subpixel layout), in px. */
 const PITCH_SLACK = 0.5
 
-/** Every row's pitch (its height between rules: the box less its bottom rule), its meta lines, and whether it carries its own controls or tags. */
+/** Every row's pitch (its height between rules: the box less its bottom rule), its meta lines, and whether it carries tags. */
 const measure = (rows: Locator): Promise<Measured[]> =>
   rows.evaluateAll((all) =>
     all.map((e) => ({
       name: (e.querySelector('[data-row-title]')?.textContent ?? '').trim(),
-      kind: e.getAttribute('data-row-kind'),
       height: e.getBoundingClientRect().height - parseFloat(getComputedStyle(e).borderBottomWidth),
       metaLines: e.querySelectorAll('[data-testid="row-meta"]').length,
-      actions: e.querySelectorAll('[data-testid="row-actions"] button').length,
       tagged: e.querySelector('[data-testid="row-tags"]') !== null,
       marked: e.querySelector('[data-row-accounts]') !== null,
     })),
@@ -206,48 +208,43 @@ const measure = (rows: Locator): Promise<Measured[]> =>
 const offPitch = (rows: Measured[], project: string): string[] =>
   rows.filter((r) => Math.abs(r.height - pitchOf(project, r.marked)) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`)
 
-const PITCH_CASES = [
-  {
-    surface: 'transactions',
-    // From the fixture: every transaction row carries one meta line; its tags sit on the title line.
-    expected: monthRows.map((t) => (t.view === 'limited' ? '' : t.description)),
-  },
-  {
-    surface: 'recurring',
-    // From the fixture: every full entry with no description carries one meta line; its tags sit on the title line and
-    // its Mark paid, Mark received, Charged or Posted in the trailing area. A limited entry carries two (its facts wrap).
-    expected: recurring.entries.filter((e) => e.view !== 'limited' && !e.description).map((e) => (e.view === 'limited' ? '' : e.name)),
-  },
-] as const
+test('rows keep an even pitch: transactions', async ({ page }, testInfo) => {
+  await openTransactions(page)
+  await page.evaluate(() => document.fonts.ready)
+  const rows = await measure(page.locator('main').getByTestId('list-sheet').getByTestId('row'))
+  const one = rows.filter((r) => r.metaLines === 1)
+  // From the fixture: every transaction row carries one meta line; its tags sit on the title line.
+  const expected = monthRows.map((t) => (t.view === 'limited' ? '' : t.description))
+  expect(expected.length, 'the fixture has at least two transactions with one meta line').toBeGreaterThanOrEqual(2)
+  expect(one.map((r) => r.name).sort(), "the transactions with one meta line are the fixture's").toEqual([...expected].sort())
+  expect(one.filter((r) => r.tagged).length, 'transactions with tags among them').toBeGreaterThanOrEqual(2)
+  expect(offPitch(one, testInfo.project.name), 'transactions with one meta line that are not at their pitch').toEqual([])
+  await shot(page, 'pitch-transactions')
+})
 
-for (const c of PITCH_CASES) {
-  test(`rows keep an even pitch: ${c.surface}`, async ({ page }, testInfo) => {
-    if (c.surface === 'transactions') await openTransactions(page)
-    else await openRecurring(page)
-    await page.evaluate(() => document.fonts.ready)
-    const rows = await measure(page.locator('main').getByTestId('list-sheet').getByTestId('row'))
-    const one = rows.filter((r) => r.metaLines === 1)
-    expect(c.expected.length, `the fixture has at least two ${c.surface} rows with one meta line`).toBeGreaterThanOrEqual(2)
-    // STU-799: Recurring lists 5 entries a page, so its first pages hold some of the fixture's rows.
-    const names = one.map((r) => r.name).sort()
-    if (c.surface === 'recurring') expect(names.filter((n) => !(c.expected as readonly string[]).includes(n)), 'every row with one meta line is the fixture\'s').toEqual([])
-    else expect(names, `the ${c.surface} rows with one meta line are the fixture's`).toEqual([...c.expected].sort())
-    // The rows with one meta line include rows with tags and, on Recurring, rows with their own controls.
-    expect(one.filter((r) => r.tagged).length, `${c.surface} rows with tags among them`).toBeGreaterThanOrEqual(2)
-    if (c.surface === 'recurring') {
-      expect(one.filter((r) => r.actions > 0).length, 'active recurring rows with their controls among them').toBeGreaterThanOrEqual(2)
-      const limited = rows.filter((r) => r.kind === 'limited-entry')
-      expect(limited.length, 'the limited entries are listed').toBe(limitedRecurring.length)
-      expect(limited.filter((r) => r.metaLines < 2).map((r) => r.name), 'limited entries with fewer than two meta lines').toEqual([])
-    }
-    for (const r of one) {
-      const want = pitchOf(testInfo.project.name, r.marked)
-      expect.soft(Math.abs(r.height - want), `${c.surface} row "${r.name}" is ${want}px (measured ${r.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
-    }
-    expect(offPitch(one, testInfo.project.name), `${c.surface} rows with one meta line that are not at their pitch`).toEqual([])
-    await shot(page, `pitch-${c.surface}`)
-  })
-}
+test('rows keep an even pitch: recurring', async ({ page }, testInfo) => {
+  await openRecurring(page)
+  await page.evaluate(() => document.fonts.ready)
+  // STU-993: a row with nothing under its date and account is at the pitch, with a tag and a button or without them.
+  const plain = await entryRows(page).evaluateAll((all) =>
+    all
+      .filter((r) => r.querySelector('[data-testid="due-notes"]') === null && r.getAttribute('data-view') !== 'limited')
+      .map((r) => {
+        const s = getComputedStyle(r)
+        return {
+          name: r.querySelector('[data-testid="due-name"]')?.textContent ?? '',
+          height: r.getBoundingClientRect().height - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
+          tagged: r.querySelector('[data-testid="due-tag"]') !== null,
+          buttons: r.querySelectorAll('button[data-variant]').length,
+        }
+      }),
+  )
+  expect(plain.filter((r) => r.buttons > 0).length, 'rows with their button among them').toBeGreaterThanOrEqual(2)
+  if (!onPhone(page)) expect(plain.filter((r) => r.tagged).length, 'rows with a tag among them').toBeGreaterThanOrEqual(2)
+  const want = PITCH[testInfo.project.name]
+  expect(plain.filter((r) => Math.abs(r.height - want) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`), `rows that are not ${want}px`).toEqual([])
+  await shot(page, 'pitch-recurring')
+})
 
 /** The fixture's transaction with the most tags: more than a phone's title line can hold. */
 const MANY = colouredHousehold.transactions.find((t) => t.view !== 'limited' && t.description === 'Tag colour check')
@@ -481,57 +478,48 @@ test('rows keep an even pitch: pending row', async ({ page }, testInfo) => {
 
 test('recurring entries are one sheet', async ({ page }) => {
   await openRecurring(page)
-  const main = page.locator('main')
-  const sections = main.locator('[data-testid^="kind-section-"]')
-  const sectionCount = await sections.count()
-  expect(sectionCount, 'the Recurring tab lists kind sections').toBeGreaterThan(1)
-  expect(await sections.locator('.card').count(), '.card elements in the Recurring list').toBe(0)
-  let total = 0
+  const panel = page.getByTestId('recurring-list')
+  // STU-993: one panel holds every group, where each kind had a sheet of its own.
+  const style = await sheetStyle(panel)
+  expect.soft(style.background, 'the panel is leaf (surface)').toBe(SURFACE)
+  expect.soft(style.borders, 'one 1px line border').toEqual(new Array<string>(4).fill(`1px solid ${LINE}`))
+  expect.soft(style.radius, 'the radius').toEqual(new Array<string>(4).fill(RADIUS))
+  expect.soft(style.shadow, 'the panel shadow').toMatch(PANEL_SHADOW)
+  const groups = panel.locator('[data-testid^="kind-section-"]')
+  expect(await groups.count(), 'the panel holds groups').toBeGreaterThan(1)
+  expect(await page.locator('[data-testid^="kind-section-"]').count(), 'and no group is outside it').toBe(await groups.count())
+  expect(await panel.locator('.card').count(), 'panels inside the panel').toBe(0)
   let counted = 0
-  for (let i = 0; i < sectionCount; i++) {
-    const section = sections.nth(i)
-    const key = await section.getAttribute('data-testid')
-    const sheets = section.getByTestId('list-sheet')
-    expect.soft(await sheets.count(), `${key} lists its entries on one sheet`).toBe(1)
-    const style = await sheetStyle(sheets.first())
-    expect.soft(style.background, `${key}: the sheet is leaf (surface)`).toBe(SURFACE)
-    expect.soft(style.borders, `${key}: one 1px line border`).toEqual(new Array<string>(4).fill(`1px solid ${LINE}`))
-    expect.soft(style.radius, `${key}: the radius`).toEqual(new Array<string>(4).fill(RADIUS))
-    expect.soft(style.shadow, `${key}: the panel shadow`).toMatch(PANEL_SHADOW)
-    const rules = await rowRules(sheets.first().getByTestId('row'))
-    // STU-799: a section lists 5 entries a page; its header counts them all.
-    const entries = Number(await section.locator('header span').first().innerText())
-    expect.soft(rules.length, `${key}: every entry on the page is a row on the sheet`).toBe(Math.min(5, entries))
-    expect.soft(rules.length, `${key}: the sheet's rows are the page's articles`).toBe(await section.locator('article').count())
+  for (const group of await groups.all()) {
+    const key = ((await group.getAttribute('data-testid')) ?? '').replace('kind-section-', '')
+    const rules = await rowRules(group.getByTestId('due-row'))
+    // A group lists 10 entries a page, and its heading counts them all.
+    const entries = Number(await group.getByTestId(`${key}-count`).innerText())
     counted += entries
+    expect.soft(rules.length, `${key}: every entry on the page is a row`).toBe(Math.min(10, entries))
     for (const [j, r] of rules.entries()) {
-      if (j < rules.length - 1) expect.soft(r.bottom, `${key}: row ${r.name} has a 1px line rule under it`).toBe(RULE)
-      else expect.soft(r.bottom, `${key}: the last row (${r.name}) has no rule`).toMatch(NO_RULE)
-      expect.soft(r.radius, `${key}: row ${r.name} is square but for the sheet's corners`).toEqual(cornersOf(j, rules.length))
+      // One rule between two rows, on the lower one.
+      expect.soft(r.top, `${key}: row ${r.name} has ${j > 0 ? 'a 1px line' : 'no'} rule over it`).toMatch(j > 0 ? RULE : NO_RULE)
+      expect.soft(r.bottom, `${key}: row ${r.name} has no rule under it`).toMatch(NO_RULE)
+      expect.soft(r.radius, `${key}: row ${r.name} is square`).toEqual(new Array<string>(4).fill('0px'))
     }
-    total += rules.length
   }
-  expect(counted, "the section headers count the fixture's recurring entries, limited ones included").toBe(recurring.entries.length)
-  expect(await main.getByTestId('list-sheet').getByTestId('row').count(), 'rows on Recurring sheets: the first page of each section').toBe(total)
-  const limited = main.getByTestId('list-sheet').locator('[data-row-kind="limited-entry"]')
-  expect(await limited.count(), 'the limited entries are rows on a sheet').toBe(limitedRecurring.length)
-  expect(await limited.evaluateAll((all) => all.map((e) => e.getAttribute('data-testid'))), 'limited entries keep the row hook').toEqual(
-    new Array<string>(limitedRecurring.length).fill('row'),
-  )
+  expect(counted, "the headings count the fixture's recurring entries, limited ones included").toBe(recurring.entries.length)
+  expect(await panel.locator('[data-testid="due-row"][data-view="limited"]').count(), 'the limited entries are rows of the panel').toBe(limitedRecurring.length)
   await shot(page, 'recurring-sheet')
 })
 
 test('recurring entries are one sheet: limited entries keep their facts readable', async ({ page }) => {
   await openRecurring(page)
   for (const e of limitedRecurring) {
-    const row = page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(e.display_name ?? '', { exact: true }) })
+    const row = entryRow(page, e.display_name ?? '')
     await expect(row).toHaveCount(1)
     // Every fact a limited entry carries, from the fixture. The row has no opener, so each must be readable on the row.
     const facts = [
-      `Next ${entryDay(e.next_occurrence)}`,
-      ...(e.account ? [`Account: ${e.account.name}`] : []),
-      ...(e.counterpart ? [`Transfer to: ${e.counterpart.name}`] : []),
-      ...(e.category_name ? [`Category: ${e.category_name}`] : []),
+      rowDay(e.next_occurrence),
+      ...(e.account ? [e.account.name] : []),
+      ...(e.counterpart ? [`Transfer to ${e.counterpart.name}`] : []),
+      ...(e.category_name ? [e.category_name] : []),
       ...(e.end_date ? [`Ends ${entryDay(e.end_date)}`] : []),
       ...(e.created_by ? [`by ${e.created_by}`] : []),
     ]
@@ -651,12 +639,10 @@ for (const state of ['editing', 'adding an account'] as const) {
 
 const txRow = (page: Page, description: string): Locator =>
   page.locator('article[data-transaction-id]').filter({ has: page.getByText(description, { exact: true }) })
-const recurringRow = (page: Page, name: string): Locator =>
-  page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(name, { exact: true }) })
-/** STU-799: a section lists 5 entries a page, so a row past page 1 is reached through the page search. */
+/** A group lists 10 entries a page, so a row past page 1 is reached through the page search. */
 async function findRecurring(page: Page, name: string): Promise<Locator> {
   await page.getByLabel('Search recurring entries').fill(name)
-  return recurringRow(page, name)
+  return entryRow(page, name)
 }
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const recurringForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
@@ -723,6 +709,11 @@ for (const gesture of GESTURES) {
     // STU-683: a click lands anywhere on the row; a key goes to the row's title, the one control that opens it.
     const row = await findRecurring(page, RECURRING)
     await trigger(page, gesture === 'click' ? row : row.getByRole('button', { name: RECURRING, exact: true }), gesture, 'row')
+    // STU-993: a row opens its details, and its form is one press further.
+    const details = page.getByTestId('due-details')
+    await expect(details.getByRole('heading', { name: RECURRING, exact: true })).toBeVisible()
+    await viewportShot(page, `open-recurring-details-${gesture.toLowerCase()}`)
+    await details.getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
     const form = recurringForm(page)
     await expect(form).toBeVisible()
     await expect(form.locator('[data-field="name"]')).toHaveValue(RECURRING)
@@ -731,12 +722,12 @@ for (const gesture of GESTURES) {
   })
 }
 
-/** Each row action in the fixture, the entry it is on, and the dialog it opens at the PR base. */
+/** Each action in the fixture, the entry it is on, and the dialog it opens. The second of an entry's two is in its details (STU-993). */
 const ACTIONS = [
-  { label: 'Mark paid', testId: 'entry-mark-paid-button', name: 'Rent', title: 'Mark Rent as paid' },
-  { label: 'Mark received', testId: 'entry-mark-received-button', name: 'Payroll', title: 'Mark Payroll as received' },
-  { label: 'Charged', testId: 'entry-charged-button', name: 'Netflix Standard', title: 'Record Netflix Standard' },
-  { label: 'Posted', testId: 'entry-posted-button', name: 'Netflix Standard', title: 'Record Netflix Standard' },
+  { label: 'Mark paid', testId: 'entry-mark-paid-button', name: 'Rent', title: 'Mark Rent as paid', inside: false },
+  { label: 'Mark received', testId: 'entry-mark-received-button', name: 'Payroll', title: 'Mark Payroll as received', inside: false },
+  { label: 'Charged', testId: 'entry-charged-button', name: 'Netflix Standard', title: 'Record Netflix Standard', inside: false },
+  { label: 'Posted', testId: 'entry-posted-button', name: 'Netflix Standard', title: 'Record Netflix Standard', inside: true },
 ] as const
 
 for (const a of ACTIONS) {
@@ -746,8 +737,12 @@ for (const a of ACTIONS) {
       if (!entry) throw new Error(`no entry ${a.name} in the fixture`)
       const api = await openRecurring(page)
       await addRoutes(page, [entryOccurrencesRoute(household, entry.id)])
-      const button = (await findRecurring(page, a.name)).getByTestId(a.testId)
-      await expect(button).toHaveText(a.label)
+      const row = await findRecurring(page, a.name)
+      if (a.inside) await openDetails(row)
+      const button = a.inside ? actionInside(page, a.testId) : row.getByTestId(a.testId)
+      // On a phone the row's button is an icon, so it is named after its entry.
+      if (onPhone(page) && !a.inside) await expect(button).toHaveAccessibleName(`${a.label}: ${a.name}`)
+      else await expect(button).toHaveText(a.label)
       await trigger(page, button, gesture)
       const dialog = page.getByTestId('mark-paid-dialog')
       await expect(dialog).toBeVisible()
@@ -786,11 +781,9 @@ test('list sheet is a component and other allocation panels are unchanged: sourc
   const transactions = read('src/pages/Transactions.tsx')
   const rowCards = transactions.split('\n').filter((l) => /className=/.test(l) && /\bcard\b/.test(l) && l.includes('p-4 sm:p-5'))
   expect(rowCards, 'transactions.tsx classNames with both card and p-4 sm:p-5').toEqual([])
-  for (const site of ['src/pages/Transactions.tsx', 'src/components/plans/RecurringTab.tsx']) {
-    const source = read(site)
-    expect(source, `${site} imports ListSheet`).toMatch(/import \{ ListSheet \} from '\.\.\/(components\/)?ListSheet'/)
-    expect(source, `${site} imports Row`).toMatch(/import \{ Row \} from '\.\.\/(components\/)?Row'/)
-  }
+  expect(transactions, 'Transactions imports ListSheet').toMatch(/import \{ ListSheet \} from '\.\.\/components\/ListSheet'/)
+  expect(transactions, 'Transactions imports Row').toMatch(/import \{ Row \} from '\.\.\/components\/Row'/)
+  expect(read('src/components/plans/RecurringList.tsx'), 'the recurring list draws the due row').toMatch(/import \{ DueRow \} from '\.\.\/due\/DueRow'/)
   expect(read('src/components/Row.tsx'), 'Row carries the row hook').toContain('data-testid="row"')
   expect(read('src/components/Row.tsx'), 'Row carries the meta hook').toContain('data-testid="row-meta"')
   expect(read('src/components/ListSheet.tsx'), 'ListSheet carries its hook').toContain('data-testid="list-sheet"')
@@ -879,9 +872,24 @@ for (const surface of ['transactions', 'recurring'] as const) {
     if (surface === 'transactions') await openTransactions(page)
     else await openRecurring(page)
     await page.evaluate(() => document.fonts.ready)
+    if (surface === 'recurring') {
+      // STU-993: the amounts of a row are its own column, so they end at one edge in every group.
+      const edges = await entryRows(page).getByTestId('due-amount').evaluateAll((all) =>
+        all.map((e) => {
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          return { text: e.textContent ?? '', align: getComputedStyle(e).textAlign, right: range.getBoundingClientRect().right }
+        }),
+      )
+      expect(edges.length, 'recurring rows measured').toBeGreaterThan(5)
+      for (const e of edges) expect.soft(e.align, `${e.text} is right-aligned`).toBe('right')
+      const rights = edges.map((e) => e.right)
+      expect(Math.max(...rights) - Math.min(...rights), 'every amount shares one right edge').toBeLessThanOrEqual(1)
+      return shot(page, 'align-recurring')
+    }
     const sheets = page.locator('main').getByTestId('list-sheet')
     const count = await sheets.count()
-    expect(count, `${surface} has a sheet`).toBeGreaterThan(0)
+    expect(count, 'transactions has a sheet').toBeGreaterThan(0)
     let rows = 0
     for (let i = 0; i < count; i++) {
       const edges = await amountEdges(sheets.nth(i).getByTestId('row'))
@@ -893,10 +901,8 @@ for (const surface of ['transactions', 'recurring'] as const) {
       const rights = edges.map((e) => e.text)
       expect(Math.max(...rights) - Math.min(...rights), `sheet ${i + 1}: every amount shares one right edge`).toBeLessThanOrEqual(1)
     }
-    // STU-799: Recurring lists 5 entries a page, so only its first pages are measured.
-    if (surface === 'transactions') expect(rows, `${surface} rows measured`).toBe(monthRows.length)
-    else expect(rows, `${surface} rows measured`).toBeGreaterThan(5)
-    await shot(page, `align-${surface}`)
+    expect(rows, 'transactions rows measured').toBe(monthRows.length)
+    await shot(page, 'align-transactions')
   })
 }
 

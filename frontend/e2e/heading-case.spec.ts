@@ -12,7 +12,7 @@ import { addButton } from './support/add'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { chooseFromRow, expandDue, filterDue, openTransactionFilters } from './support/transactions'
+import { chooseFromRow, entryRow, expandDue, filterDue, openTransactionFilters } from './support/transactions'
 import {
   accountDetailRoutes,
   cardStatements,
@@ -35,6 +35,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { slowReplies } from './support/saves'
+import { editWish, wishRow } from './support/wishlist'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -132,7 +133,7 @@ const top = (page: Page): Locator => page.locator(DIALOG).last()
 async function openDialog(page: Page, route: string, trigger: (page: Page) => Locator, data: HouseholdData = household, extra: ApiRoute[] = [], search?: string): Promise<void> {
   await openPage(page, route, data, extra)
   await page.waitForLoadState('networkidle')
-  // STU-799: a Recurring section shows 5 entries a page, so an entry past page 1 is found by the page search.
+  // A Recurring group shows 10 entries a page, so an entry past page 1 is found by the page search.
   if (search) await page.getByLabel('Search recurring entries').fill(search)
   await trigger(page).click()
   await expect(top(page)).toBeVisible()
@@ -186,9 +187,12 @@ async function refusedSave(page: Page): Promise<void> {
 /** Opens a row's action dialog on Transactions. */
 const openActions = (p: Page, description: string, data: HouseholdData = household): Promise<void> => openDialog(p, '/transactions', (q) => row(q, description), data)
 
-/** A recurring row's name: the row opens its form from there (its middle holds the row's own buttons). */
-const recurringRow = (page: Page, name: string): Locator =>
-  page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(name, { exact: true }) }).first().getByText(name, { exact: true })
+/** Opens a recurring entry's form, which is one press past its details (STU-993). */
+async function openEntryForm(page: Page, name: string, routes: ApiRoute[] = []): Promise<void> {
+  await openDialog(page, '/allocations?tab=recurring', (q) => entryRow(q, name).getByTestId('due-name'), household, routes, name)
+  await page.getByTestId('due-details').getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
+  await expect(top(page).getByRole('heading', { name: 'Edit recurring entry', exact: true })).toBeVisible()
+}
 const allocationCard = (page: Page, name: string): Locator => page.locator('main article.card').filter({ has: page.getByText(name, { exact: true }) }).first()
 /** Opens Accounts, an account's page from it, and a choice of its actions menu. */
 async function openAccountAction(page: Page, name: string, choice: string): Promise<void> {
@@ -442,7 +446,8 @@ const SURFACES: Surface[] = [
   },
   // Allocations dialogs.
   { name: 'add recurring entry dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=recurring', (q) => q.getByRole('button', { name: named('add recurring entry') })) },
-  { name: 'edit recurring entry dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=recurring', (q) => recurringRow(q, 'Meralco'), household, [], 'Meralco') },
+  { name: 'edit recurring entry dialog', dialog: true, open: (p) => openEntryForm(p, 'Meralco') },
+  { name: 'recurring entry details dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=recurring', (q) => entryRow(q, 'Netflix Standard').getByTestId('due-name'), household, [], 'Netflix Standard') },
   { name: 'charged dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=recurring', (q) => q.getByTestId('entry-charged-button').first(), household, [], 'Netflix Standard') },
   { name: 'add budget envelope dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=budgets', (q) => q.getByRole('button', { name: named('add budget') })) },
   { name: 'add savings tracker dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=savings', (q) => q.getByRole('button', { name: named('add savings goal') })) },
@@ -457,7 +462,16 @@ const SURFACES: Surface[] = [
     },
   },
   { name: 'add wishlist item dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=wishlist', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true })) },
-  { name: 'edit wishlist item dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=wishlist', (q) => q.locator('main article').filter({ hasText: 'Work laptop' }).getByRole('button', { name: 'Edit', exact: true })) },
+  { name: 'wishlist item dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=wishlist', (q) => wishRow(q, 'Work laptop').getByTestId('wishlist-name')) },
+  {
+    name: 'edit wishlist item dialog',
+    dialog: true,
+    open: async (p) => {
+      await openPage(p, '/allocations?tab=wishlist')
+      await editWish(p, 'Work laptop')
+      await expect(top(p).getByRole('heading', { name: 'Edit item', exact: true })).toBeVisible()
+    },
+  },
   // Accounts dialogs.
   { name: 'add account dialog', dialog: true, open: (p) => openDialog(p, '/accounts', (q) => q.getByRole('button', { name: named('add account') })) },
   {
@@ -771,7 +785,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, recurring': {
-    headings: ['Plans', 'Due list', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
+    headings: ['Plans', 'Due list', 'All recurring entries', 'Income 1', 'Bills 10', 'Subscriptions 3'],
     titles: [],
     buttons: [
       'Add',
@@ -782,29 +796,35 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Savings',
       'Wishlist',
       ...DUE_LIST,
-      'Ascending',
-      'Descending',
-      'All',
-      'Active',
-      'Paused',
-      // STU-820: the Subscriptions section's Account filter is the account dropdown.
       'All accounts',
-      'Disney+ Premium',
-      'Spotify Duo',
-      'Charged',
-      'Posted',
-      'Netflix Standard',
-      'Palengke run',
-      'Yaya salary',
-      'Globe Postpaid',
-      'HMO dependent add-on',
-      'Maynilad water',
-      'Previous',
-      '1',
-      '2',
-      'Next',
       'Payroll',
       'Mark received',
+      'More for Payroll',
+      'Palengke run',
+      'More for Palengke run',
+      'Yaya salary',
+      'More for Yaya salary',
+      'Globe Postpaid',
+      'More for Globe Postpaid',
+      'HMO dependent add-on',
+      'More for HMO dependent add-on',
+      'Maynilad water',
+      'More for Maynilad water',
+      'Rent',
+      'More for Rent',
+      'Gym membership',
+      'More for Gym membership',
+      'PLDT Fibr',
+      'More for PLDT Fibr',
+      'Meralco',
+      'More for Meralco',
+      'Disney+ Premium',
+      'More for Disney+ Premium',
+      'Spotify Duo',
+      'Charged',
+      'More for Spotify Duo',
+      'Netflix Standard',
+      'More for Netflix Standard',
     ],
     phone: {
       buttons: [
@@ -815,31 +835,31 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Savings',
         'Wishlist',
         ...DUE_LIST_ON_A_PHONE,
-        'Ascending',
-        'Descending',
-        'All',
-        'Active',
-        'Paused',
-        // STU-820: the Subscriptions section's Account filter is the account dropdown.
         'All accounts',
+        'Payroll',
+        'Mark received: Payroll',
+        'Palengke run',
+        'Mark paid: Palengke run',
+        'Yaya salary',
+        'Mark paid: Yaya salary',
+        'Globe Postpaid',
+        'Mark paid: Globe Postpaid',
+        'HMO dependent add-on',
+        'Mark paid: HMO dependent add-on',
+        'Maynilad water',
+        'Mark paid: Maynilad water',
+        'Rent',
+        'Mark paid: Rent',
+        'Gym membership',
+        'PLDT Fibr',
+        'Mark paid: PLDT Fibr',
+        'Meralco',
+        'Mark paid: Meralco',
         'Disney+ Premium',
         'Spotify Duo',
-        'Charged',
-        'Posted',
+        'Charged: Spotify Duo',
         'Netflix Standard',
-        'Palengke run',
-        '+1',
-        'Mark paid',
-        'Yaya salary',
-        'Globe Postpaid',
-        'HMO dependent add-on',
-        'Maynilad water',
-        'Previous',
-        '1',
-        '2',
-        'Next',
-        'Payroll',
-        'Mark received',
+        'Charged: Netflix Standard',
         'Add entry',
       ],
     },
@@ -862,22 +882,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'allocations, wishlist': {
-    headings: ['Plans', 'Wishlist'],
+    headings: ['Plans', 'Wishlist', 'Wants'],
     titles: [],
-    buttons: [
-      'Add',
-      'MS Mara Santos',
-      'Add wishlist item',
-      'Recurring',
-      'Budgets',
-      'Savings',
-      'Wishlist',
-      'Savings target',
-      'Budget envelope',
-      'Mark as purchased',
-      'Edit',
-      'Delete',
-    ],
+    buttons: ['Add', 'MS Mara Santos', 'Add wishlist item', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Work laptop', 'Mark purchased', 'Rice cooker'],
     phone: {
       buttons: [
         'MS',
@@ -886,11 +893,10 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Budgets',
         'Savings',
         'Wishlist',
-          'Savings target',
-        'Budget envelope',
-        'Mark as purchased',
-        'Edit',
-        'Delete',
+        'Work laptop',
+        'Mark purchased: Work laptop',
+        'Rice cooker',
+        'Mark purchased: Rice cooker',
         'Add entry',
       ],
     },
@@ -1113,11 +1119,26 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, recurring, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Plans', 'Due list', 'Recurring entries'],
+    headings: ['Plans', 'Due list', 'All recurring entries'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Due and overdue 0', 'Not posted yet 0', 'Upcoming 0', 'Subscriptions 0', 'Installments 0', 'Add a recurring entry'],
+    buttons: [
+      'Add',
+      'MS Mara Santos',
+      'Add recurring entry',
+      'Recurring',
+      'Budgets',
+      'Savings',
+      'Wishlist',
+      'Due and overdue 0',
+      'Not posted yet 0',
+      'Upcoming 0',
+      'Subscriptions 0',
+      'Installments 0',
+      'All accounts',
+      'Add a recurring entry',
+    ],
     phone: {
-      buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry', 'Add entry'],
+      buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'All accounts', 'Add a recurring entry', 'Add entry'],
     },
   },
   'allocations, budgets, empty': {
@@ -1660,8 +1681,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
   },
   'edit recurring entry dialog': {
-    headings: ['Add recurring entry'],
-    titles: ['Add recurring entry'],
+    headings: ['Edit recurring entry'],
+    titles: ['Edit recurring entry'],
     buttons: [
       'Close allocation modal',
       'Expense',
@@ -1844,6 +1865,16 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Update',
       'Cancel',
     ],
+  },
+  'recurring entry details dialog': {
+    headings: ['Netflix Standard'],
+    titles: ['Netflix Standard'],
+    buttons: ['Close', 'Charged', 'Posted', 'Change amount or account', 'Change date', 'Edit recurring entry', 'View account'],
+  },
+  'wishlist item dialog': {
+    headings: ['Work laptop'],
+    titles: ['Work laptop'],
+    buttons: ['Close', 'Mark purchased', 'Edit', 'Create savings goal', 'Create budget', 'Delete'],
   },
   'payable dialog': {
     headings: ['Emergency fund top-up'],
@@ -2137,12 +2168,12 @@ const ACTIONS: ActionCase[] = [
   },
   {
     name: 'Update recurring entry',
-    open: async (p) => (await openDialog(p, '/allocations?tab=recurring', (q) => recurringRow(q, 'Meralco'), household, meralcoUpdate(), 'Meralco'), top(p).getByRole('button', { name: 'Update recurring entry', exact: true })),
+    open: async (p) => (await openEntryForm(p, 'Meralco', meralcoUpdate()), top(p).getByRole('button', { name: 'Update recurring entry', exact: true })),
     effect: async (p) => expect.poll(() => countOf(p, 'PUT', `/budget-entries/${MERALCO?.id ?? 0}`), { message: 'the entry is updated' }).toBe(1),
   },
   {
     name: 'Delete recurring entry',
-    open: async (p) => (await openDialog(p, '/allocations?tab=recurring', (q) => recurringRow(q, 'Meralco'), household, [], 'Meralco'), top(p).getByRole('button', { name: 'Delete recurring entry', exact: true })),
+    open: async (p) => (await openEntryForm(p, 'Meralco'), top(p).getByRole('button', { name: 'Delete recurring entry', exact: true })),
     effect: async (p) => expect(p.getByRole('alertdialog').getByRole('heading', { name: 'Delete recurring entry' }), 'the delete is confirmed first').toBeVisible(),
   },
   {

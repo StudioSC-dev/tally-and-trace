@@ -640,7 +640,7 @@ const QUESTIONS: readonly Question[] = [
       await openPage(page, '/allocations?tab=wishlist', 'Plans')
       await mockApi(page, [apiRoute('GET', '/wishlist/', items), apiRoute('PUT', '/wishlist/801', items[0])])
       await page.reload()
-      return () => page.getByRole('button', { name: 'Mark as not purchased', exact: true }).click()
+      return () => page.getByRole('button', { name: 'Not purchased', exact: true }).click()
     },
   },
   {

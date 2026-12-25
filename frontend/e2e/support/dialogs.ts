@@ -496,6 +496,17 @@ export const DIALOGS: readonly DialogCase[] = [
     form: { text: firstText, ...selectChoice((panel) => panel.getByLabel('Currency'), 'USD') },
   },
   {
+    name: 'wishlist item',
+    source: 'plans/WishlistDetails.tsx',
+    role: 'dialog',
+    label: 'Work laptop',
+    overlay: byId('wishlist-details-overlay'),
+    outside: true,
+    ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Plans'),
+    opener: (page) => page.getByTestId('wishlist-name').getByRole('button', { name: 'Work laptop', exact: true }),
+    starts: close,
+  },
+  {
     name: 'transaction actions',
     source: 'transactions/TransactionActionsModal.tsx',
     role: 'dialog',
