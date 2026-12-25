@@ -6,7 +6,6 @@ import {
   useLazyGetAllocationQuery,
   useGetAccountsQuery,
   useGetCategoriesQuery,
-  useGetRankedAllocationsQuery,
   useCreateAllocationMutation,
   useUpdateAllocationMutation,
   useDeleteAllocationMutation,
@@ -20,6 +19,7 @@ import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { useConfirm } from '../hooks/useConfirm'
+import { useToast } from '../hooks/useToast'
 import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
@@ -34,7 +34,7 @@ import { formatSigned } from '../utils/amount'
 import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import { AllocationActions } from '../components/plans/AllocationActions'
-import type { AllocationList } from '../components/plans/AllocationSection'
+import type { AllocationList } from '../components/plans/AllocationsFooter'
 import { excludedCurrenciesNote, formatBudgetCadenceLabel } from '../components/plans/allocationText'
 import type { AllocationGoalMode } from '../components/plans/allocationText'
 import { BudgetsTab } from '../components/plans/BudgetsTab'
@@ -327,16 +327,11 @@ export function AllocationsPage() {
   )
   const categoriesData = categoriesView.data
   
-  // The ranked section reads the same list; here it only decides what the lower Savings list says when it is empty.
-  const { data: rankedData } = useKept(
-    viewKey('allocations/ranked'),
-    useGetRankedAllocationsQuery(undefined, { skip: !isAuthenticated || activeTab !== 'savings' }),
-  )
-  const hasRankedGoals = (rankedData?.items.length ?? 0) > 0
   const [createAllocation] = useCreateAllocationMutation()
   const [updateAllocation] = useUpdateAllocationMutation()
   const [deleteAllocation] = useDeleteAllocationMutation()
   const askConfirm = useConfirm()
+  const showToast = useToast()
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   // Allocations are private to their owner, so only the caller's own accounts can back one.
   const ownAccounts = useMemo(() => accounts.filter((a) => a.my_role === 'owner'), [accounts])
@@ -906,6 +901,8 @@ export function AllocationsPage() {
         // target_amount, else monthly_target, so a legacy monthly_target would otherwise stay in force.
         const limitChange = isBudget && allocationForm.target_amount === undefined ? { target_amount: null, monthly_target: null } : {}
         await updateAllocation({ id: editingAllocation.id, data: { ...fields, ...dateChanges, ...limitChange } }).unwrap()
+        // A read of it that is still out says what it was.
+        refreshes.current.shown.set(editingAllocation.id, ++refreshes.current.asked)
         setEditingAllocation(null)
       } else {
         await createAllocation(allocationPayload).unwrap()
@@ -916,7 +913,7 @@ export function AllocationsPage() {
       setSelectedBudgetAccountIds([])
       setSelectedSavingsAccountIds([])
       setIsCreateModalOpen(false)
-      await loadAllocations(true)
+      await loadAllocations(true, true)
     } catch (error) {
       console.error('Error saving allocation data:', error)
       // The form stays open with what was typed; the list changes only after a save the API accepted.
@@ -999,7 +996,7 @@ export function AllocationsPage() {
     setIsCreateModalOpen(true)
   }
 
-  const handleDelete = async (allocationId: number) => {
+  const handleDelete = async (allocationId: number): Promise<boolean> => {
     // The delete runs from the dialog, so a refusal stays there with the server's reason.
     const deleted = await askConfirm({
       title: 'Delete allocation?',
@@ -1008,25 +1005,23 @@ export function AllocationsPage() {
       action: () => deleteAllocation(allocationId).unwrap(),
       errorFallback: 'Could not delete the allocation. Please try again.',
     })
-    if (!deleted) return
-    if (actionAllocation?.id === allocationId) {
-      closeActionModal()
-    }
-    await loadAllocations(true)
+    if (deleted) void loadAllocations(true, true)
+    return deleted
   }
 
   // Opening a budget's snapshot dialog or history refetches the envelope: the fresh copy replaces the list's and the
   // open dialog's, so a window that rolled over since the list loaded shows the same figures everywhere (STU-798).
   const [triggerAllocation] = useLazyGetAllocationQuery()
-  const refreshSeq = useRef(0)
-  const appliedRefresh = useRef(0)
+  // The last read of each budget that was asked for, and the last one shown.
+  const refreshes = useRef({ asked: 0, shown: new Map<number, number>() })
   const refreshEnvelope = useCallback(
     async (id: number): Promise<Allocation> => {
-      const seq = ++refreshSeq.current
+      const { shown: applied } = refreshes.current
+      const own = ++refreshes.current.asked
       const fresh = await triggerAllocation(id).unwrap()
-      // A slower, older read never overwrites a newer one.
-      if (seq > appliedRefresh.current) {
-        appliedRefresh.current = seq
+      // A slower, older read never overwrites a newer one, nor a change made since.
+      if (own > (applied.get(id) ?? 0)) {
+        applied.set(id, own)
         changeRows((shown) => shown.map((item) => (item.id === id ? fresh : item)))
         setActionAllocation((prev) => (prev && prev.id === id ? fresh : prev))
       }
@@ -1072,20 +1067,20 @@ export function AllocationsPage() {
     setActionAllocation(null)
   }
 
-  const handleToggleAllocationActive = async (allocation: Allocation) => {
+  const handleToggleAllocationActive = async (allocation: Allocation): Promise<Allocation | null> => {
+    const nextIsActive = !allocation.is_active
     try {
-      const nextIsActive = !allocation.is_active
       await updateAllocation({ id: allocation.id, data: { is_active: nextIsActive } }).unwrap()
-      const updatedAllocation: Allocation = { ...allocation, is_active: nextIsActive }
-      changeRows((shown) => shown.map((item) => (item.id === allocation.id ? updatedAllocation : item)))
-      if (actionAllocation?.id === allocation.id) {
-        setActionAllocation(updatedAllocation)
-      }
-      // A goal pausing or resuming moves between the ranked section and this list (STU-787).
-      await loadAllocations(true)
     } catch (error) {
       console.error('Error updating allocation status:', error)
+      showToast(apiErrorMessage(error) || `Could not ${nextIsActive ? 'resume' : 'pause'} ${allocation.name}. Please try again.`)
+      return null
     }
+    refreshes.current.shown.set(allocation.id, ++refreshes.current.asked)
+    changeRows((shown) => shown.map((item) => (item.id === allocation.id ? { ...item, is_active: nextIsActive } : item)))
+    // A goal pausing or resuming moves between the ranked section and this list (STU-787).
+    await loadAllocations(true, true)
+    return { ...allocation, is_active: nextIsActive }
   }
 
   const openEditFromModal = (allocation: Allocation) => {
@@ -1093,9 +1088,15 @@ export function AllocationsPage() {
     handleEdit(allocation)
   }
 
+  const toggleFromModal = async (allocation: Allocation) => {
+    const now = await handleToggleAllocationActive(allocation)
+    if (now) setActionAllocation((prev) => (prev?.id === now.id ? now : prev))
+  }
+
   const list: AllocationList = {
     hasLoaded,
     loadError,
+    isReloading: isResetting,
     reload: () => void loadAllocations(true, true),
     shown: allocationItems.length,
     total: totalAllocations,
@@ -1112,7 +1113,9 @@ export function AllocationsPage() {
     categoriesById,
     accountsSettled,
     onCreate: canCreateAllocation ? openCreateModal : undefined,
-    onOpen: openActionModal,
+    onToggleActive: handleToggleAllocationActive,
+    onEdit: handleEdit,
+    onDelete: handleDelete,
   }
 
   if (authLoading) {
@@ -1188,11 +1191,22 @@ export function AllocationsPage() {
         <RefreshNotice of={[accountsView, categoriesView]} />
       </RecurringTab>
 
-      {activeTab === 'budgets' && <BudgetsTab budgets={budgetEnvelopes} {...tab} />}
+      {activeTab === 'budgets' && (
+        <BudgetsTab
+          budgets={budgetEnvelopes}
+          list={list}
+          accountsById={accountsById}
+          categories={categories}
+          categoriesById={categoriesById}
+          accountsSettled={accountsSettled}
+          onCreate={tab.onCreate}
+          onOpen={openActionModal}
+        />
+      )}
 
       {activeTab === 'savings' && (
         <PageReads.Provider value={pageReads}>
-          <SavingsTab goals={savingsAndGoals} hasRankedGoals={hasRankedGoals} {...tab} />
+          <SavingsTab goals={savingsAndGoals} {...tab} />
         </PageReads.Provider>
       )}
 
@@ -1219,9 +1233,9 @@ export function AllocationsPage() {
           onRetrySnapshot={() => setSnapshotAttempt((n) => n + 1)}
           onClose={closeActionModal}
           onHistory={setHistoryFor}
-          onToggleActive={(allocation) => void handleToggleAllocationActive(allocation)}
+          onToggleActive={(allocation) => void toggleFromModal(allocation)}
           onEdit={openEditFromModal}
-          onDelete={(id) => void handleDelete(id)}
+          onDelete={(id) => void handleDelete(id).then((deleted) => deleted && closeActionModal())}
         />
       )}
 

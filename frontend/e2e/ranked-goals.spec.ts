@@ -4,10 +4,12 @@ import type { Allocation } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
 import { household, householdViewRoutes, householdWishlistRoutes, mockHousehold, rankedGoals } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
+import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
+import type { Move } from './support/moves'
 import { shot } from './support/shot'
 
 // STU-787: the Savings tab's "Savings goals" section. The user's ranked goals sit in rank order above the paged list;
-// a goal moves by pointer drag or by its move-up and move-down buttons, and each move sends the complete order.
+// a goal moves by its handle or by its move-up and move-down buttons, and each move sends the complete order.
 // The API is faked in the browser, with a small stateful stand-in for the ranking routes (GET and PUT
 // /allocations/ranked, the paged GET, and the create, pause and delete calls that change who is ranked); there is no
 // backend. The stand-in can hold a reorder or a ranked read until the test releases it, so a test can act while a
@@ -150,7 +152,8 @@ async function fakeRanking(page: Page, extra: Allocation[] = []): Promise<Fake> 
   return fake
 }
 
-async function open(page: Page, extra: Allocation[] = []): Promise<Fake> {
+async function open(page: Page, extra: Allocation[] = [], stopped = false): Promise<Fake> {
+  if (stopped) await stopMoves(page)
   await mockHousehold(page, household)
   await addRoutes(page, [...householdViewRoutes(household), ...householdWishlistRoutes()])
   const fake = await fakeRanking(page, extra)
@@ -164,16 +167,18 @@ async function open(page: Page, extra: Allocation[] = []): Promise<Fake> {
 
 const rows = (page: Page): Locator => page.getByTestId('ranked-goal')
 const namesOf = (page: Page): Promise<string[]> =>
-  rows(page).evaluateAll((all) => all.map((row) => row.querySelector('p.font-semibold')?.textContent?.trim() ?? ''))
+  page.getByTestId('ranked-goal').getByTestId('goal-name').allTextContents()
 const rowOf = (page: Page, name: string): Locator => rows(page).filter({ has: page.getByText(name, { exact: true }) })
 const handleOf = (page: Page, name: string): Locator => rowOf(page, name).getByTestId('ranked-goal-handle')
 const upOf = (page: Page, name: string): Locator => page.getByRole('button', { name: `Move ${name} up`, exact: true })
 const downOf = (page: Page, name: string): Locator => page.getByRole('button', { name: `Move ${name} down`, exact: true })
+/** Waits until every row is in its place: a press aims at what is under it then. */
+const atRest = (page: Page): Promise<void> => page.evaluate(() => Promise.allSettled(document.getAnimations().map((move) => move.finished)).then(() => undefined))
 const tab = (page: Page, name: 'Budgets' | 'Savings'): Locator => page.getByRole('button', { name, exact: true })
 
 /**
- * Drags a goal's handle with real pointer events: into the top half of the goal's row `onto` (to go above it) or the
- * bottom half (to go below it). The two rows are adjacent, so both fit on a phone's screen.
+ * Drags a goal's handle with real pointer events, until the pointer is in the top half of the goal's row `onto` (to go
+ * above it) or in the bottom half (to go below it). The two rows are adjacent, so both fit on a phone's screen.
  */
 async function drag(page: Page, from: string, onto: string, half: 'top' | 'bottom' = 'top'): Promise<void> {
   // The intro above the list pushes the rows down, so centre the handle: its neighbour is then on screen too.
@@ -273,6 +278,7 @@ test.describe('ranked savings goals (STU-787)', () => {
     await expect.poll(() => namesOf(page)).toEqual([JAPAN.name, LAPTOP.name, EMERGENCY.name, GIFTS.name, CAR.name])
     await expect(downOf(page, EMERGENCY.name)).toBeFocused()
     expect(fake.puts).toHaveLength(2)
+    await atRest(page)
     // The top goal cannot go up and the bottom goal cannot go down: nothing is sent.
     await expect(upOf(page, JAPAN.name)).toHaveAttribute('aria-disabled', 'true')
     await upOf(page, JAPAN.name).click({ force: true })
@@ -305,9 +311,9 @@ test.describe('ranked savings goals (STU-787)', () => {
     await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
     await page.mouse.down()
     await page.mouse.move(start.x + start.width / 2, above.y + 4, { steps: 8 })
-    await expect(page.locator('[data-drop-target="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-dragging="true"]')).toHaveCount(1)
     await page.keyboard.press('Escape')
-    await expect(page.locator('[data-drop-target="true"]')).toHaveCount(0)
+    await expect(page.locator('[data-dragging="true"]')).toHaveCount(0)
     await page.mouse.up()
     expect(fake.puts).toHaveLength(0)
     expect(await namesOf(page)).toEqual(START_NAMES)
@@ -340,7 +346,7 @@ test.describe('ranked savings goals (STU-787)', () => {
     const fake = await open(page)
     // Pausing Emergency fund drops it from the ranked list; the refresh is held while Japan trip is picked up.
     const refresh = fake.holdNextRankedGet()
-    await rowOf(page, EMERGENCY.name).locator('article[role="button"]').click()
+    await rowOf(page, EMERGENCY.name).getByTestId('goal-name').click()
     await page.getByRole('button', { name: 'Pause allocation' }).click()
     await expect.poll(() => fake.rankedGets()).toBeGreaterThan(1)
     await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
@@ -413,7 +419,7 @@ test.describe('ranked savings goals (STU-787)', () => {
 
   test('AC5: a deactivated goal leaves the section and joins the paged list', async ({ page }) => {
     await open(page)
-    await rowOf(page, JAPAN.name).locator('article[role="button"]').click()
+    await rowOf(page, JAPAN.name).getByTestId('goal-name').click()
     await page.getByRole('button', { name: 'Pause allocation' }).click()
     await expect(rows(page)).toHaveCount(START.length - 1)
     expect(await namesOf(page)).toEqual(START_NAMES.filter((n) => n !== JAPAN.name))
@@ -425,10 +431,280 @@ test.describe('ranked savings goals (STU-787)', () => {
 
   test('AC5: a deleted goal leaves the section', async ({ page }) => {
     await open(page)
-    await rowOf(page, GIFTS.name).locator('article[role="button"]').click()
+    await rowOf(page, GIFTS.name).getByTestId('goal-name').click()
     await page.getByRole('button', { name: 'Delete allocation' }).click()
     await page.getByTestId('confirm-dialog-confirm').click()
     await expect(rows(page)).toHaveCount(START.length - 1)
     expect(await namesOf(page)).toEqual(START_NAMES.filter((n) => n !== GIFTS.name))
+  })
+})
+
+// ─── STU-993: the drag ───────────────────────────────────────────────────────
+
+/** Puts a goal's handle in the middle of the screen and returns the middle of it, there. */
+async function gripOf(page: Page, name: string): Promise<{ x: number; y: number }> {
+  await handleOf(page, name).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const box = await handleOf(page, name).boundingBox()
+  if (!box) throw new Error(`no handle for ${name}`)
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+const topOf = async (page: Page, name: string): Promise<number> => (await rowOf(page, name).boundingBox())!.y
+const heightOf = async (page: Page, name: string): Promise<number> => (await rowOf(page, name).boundingBox())!.height
+/** Takes hold of a goal with the mouse, and moves it by `dy`. Leaves it held. */
+async function takeHold(page: Page, name: string, dy: number): Promise<{ x: number; y: number }> {
+  const grip = await gripOf(page, name)
+  await page.mouse.move(grip.x, grip.y)
+  await page.mouse.down()
+  await page.mouse.move(grip.x, grip.y + dy, { steps: 6 })
+  return grip
+}
+const STANDARD = 'cubic-bezier(0.3, 0, 0.2, 1)'
+const SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const kinds = (all: Move[]) => all.map(({ on, duration, easing }) => ({ on, duration, easing }))
+const said = (page: Page): Locator => page.getByTestId('ranked-goals-said')
+
+/** A finger, through the browser's own input, so the page scrolls as it does on a phone. */
+async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', at?: { x: number; y: number }) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+  return {
+    down: (at: { x: number; y: number }) => send('touchStart', at),
+    move: async (from: { x: number; y: number }, dy: number, steps = 8) => {
+      for (let i = 1; i <= steps; i += 1) await send('touchMove', { x: from.x, y: from.y + (dy * i) / steps })
+    },
+    up: () => send('touchEnd'),
+    lost: () => send('touchCancel'),
+  }
+}
+
+test.describe('moving a goal (STU-993)', () => {
+  test('the order changes and is sent on release, before the row has settled', async ({ page }) => {
+    const fake = await open(page, [], true)
+    const height = await heightOf(page, JAPAN.name)
+    await takeHold(page, JAPAN.name, height + 20)
+    await expect(rowOf(page, JAPAN.name)).toHaveAttribute('data-dragging', 'true')
+    expect(fake.puts, 'nothing is sent while it is held').toHaveLength(0)
+    expect(await namesOf(page)).toEqual(START_NAMES)
+    await page.mouse.up()
+    await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, LAPTOP.id, JAPAN.id, GIFTS.id, CAR.id] }])
+    await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
+    // Every move stands at its first frame: the row itself has not begun to settle.
+    expect(kinds(await movesOf(page))).toContainEqual({ on: JAPAN.name, duration: 640, easing: SPRING })
+    await expect(rowOf(page, JAPAN.name).getByTestId('ranked-goal-position')).toHaveText('3.')
+    await expect(said(page)).toHaveText(`${JAPAN.name} is now 3 of 5`)
+  })
+
+  test('the buttons say where the goal is, and focus goes on to the other one at the end', async ({ page }) => {
+    const fake = await open(page)
+    await downOf(page, GIFTS.name).focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, JAPAN.name, LAPTOP.name, CAR.name, GIFTS.name])
+    await expect(said(page)).toHaveText(`${GIFTS.name} is now 5 of 5`)
+    await expect(upOf(page, GIFTS.name)).toBeFocused()
+    await expect(upOf(page, GIFTS.name)).not.toHaveAttribute('aria-disabled', 'true')
+    await upOf(page, JAPAN.name).click()
+    await expect(said(page)).toHaveText(`${JAPAN.name} is now 1 of 5`)
+    await expect(downOf(page, JAPAN.name)).toBeFocused()
+    expect(fake.puts).toHaveLength(2)
+  })
+
+  test('a refused order goes back, and the button keeps the focus', async ({ page }) => {
+    const fake = await open(page)
+    const refusal = fake.holdNextReorder('refuse')
+    await downOf(page, JAPAN.name).focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
+    refusal.release()
+    await expect(page.getByTestId('toast-message')).toHaveText(REFUSAL)
+    expect(await namesOf(page)).toEqual(START_NAMES)
+    await expect(downOf(page, JAPAN.name)).toBeFocused()
+    await expect(said(page)).toHaveText('')
+  })
+
+  for (const [how, lose] of [
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+    ['a lost pointer', (page: Page) => page.evaluate((name) => {
+      const handle = [...document.querySelectorAll('[data-goal-id]')].find((row) => row.querySelector('[data-testid="goal-name"]')?.textContent === name)!.querySelector('[data-testid="ranked-goal-handle"]')!
+      // The mouse is always pointer 1 in this browser.
+      handle.releasePointerCapture(1)
+    }, JAPAN.name)],
+    ['a call coming in', (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event('blur')))],
+  ] as const)
+    test(`${how} puts the row back and sends nothing`, async ({ page }) => {
+      const fake = await open(page, [], true)
+      const grip = await gripOf(page, JAPAN.name)
+      const before = await topOf(page, JAPAN.name)
+      const height = await heightOf(page, JAPAN.name)
+      await page.mouse.move(grip.x, grip.y)
+      await page.mouse.down()
+      await page.mouse.move(grip.x, grip.y + height, { steps: 6 })
+      await expect(rowOf(page, JAPAN.name)).toHaveAttribute('data-dragging', 'true')
+      await lose(page)
+      // A lost pointer is told of with the pointer's next event.
+      await page.mouse.move(grip.x, grip.y + height + 2)
+      await expect(page.locator('[data-dragging]')).toHaveCount(0)
+      await expect.poll(async () => kinds(await movesOf(page)), 'it springs back').toContainEqual({ on: JAPAN.name, duration: 640, easing: SPRING })
+      await endMoves(page)
+      expect(await topOf(page, JAPAN.name)).toBeCloseTo(before, 0)
+      await page.mouse.up()
+      expect(await namesOf(page)).toEqual(START_NAMES)
+      // A move that does send comes next, and is the only one the server has seen.
+      await downOf(page, CAR.name).click({ force: true })
+      await upOf(page, CAR.name).click()
+      await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, JAPAN.id, LAPTOP.id, CAR.id, GIFTS.id] }])
+    })
+
+  test("the drag's moves: the row follows, the others move aside, and it settles", async ({ page }) => {
+    await open(page, [], true)
+    const height = await heightOf(page, JAPAN.name)
+    const grip = await gripOf(page, JAPAN.name)
+    const [own, next] = [await topOf(page, JAPAN.name), await topOf(page, LAPTOP.name)]
+    await page.mouse.move(grip.x, grip.y)
+    await page.mouse.down()
+    await page.mouse.move(grip.x, grip.y + 20, { steps: 3 })
+    expect(await topOf(page, JAPAN.name), 'right under the pointer').toBeCloseTo(own + 20, 0)
+    expect(await movesOf(page), 'nothing else moves yet').toEqual([])
+    await page.mouse.move(grip.x, grip.y + height, { steps: 4 })
+    expect(await topOf(page, JAPAN.name)).toBeCloseTo(own + height, 0)
+    const aside = await movesOf(page)
+    expect(kinds(aside)).toEqual([{ on: LAPTOP.name, duration: 360, easing: STANDARD }])
+    expect(aside[0].frames).toEqual([{ transform: 'translateY(0px)' }, { transform: `translateY(-${height}px)` }])
+    expect(await topOf(page, LAPTOP.name), 'from where it was').toBeCloseTo(next, 0)
+    await endMoves(page)
+    expect(await topOf(page, LAPTOP.name)).toBeCloseTo(own, 0)
+    // Let go 12 px past its place, it settles from there on the spring. The one it passed is where it should be.
+    await page.mouse.move(grip.x, grip.y + height + 12)
+    await page.mouse.up()
+    await expect(page.locator('[data-dragging]')).toHaveCount(0)
+    await expect.poll(async () => kinds(await movesOf(page))).toEqual([{ on: JAPAN.name, duration: 640, easing: SPRING }])
+    expect(await topOf(page, JAPAN.name), 'from where it was let go').toBeCloseTo(next + 12, 0)
+    await endMoves(page)
+    // The two rows need not be equally tall.
+    expect(await topOf(page, JAPAN.name)).toBeCloseTo(own + (await heightOf(page, LAPTOP.name)), 0)
+  })
+
+  test("the drag's moves: past the end the row gives way less and less, 44 px at most", async ({ page }) => {
+    const fake = await open(page, [], true)
+    const grip = await gripOf(page, EMERGENCY.name)
+    const top = await topOf(page, EMERGENCY.name)
+    await page.mouse.move(grip.x, grip.y)
+    await page.mouse.down()
+    const outs: number[] = []
+    // Up to the top of the screen, and out of it.
+    for (const dy of [10, 40, 100, 300, 900]) {
+      await page.mouse.move(grip.x, grip.y - dy)
+      outs.push(top - (await topOf(page, EMERGENCY.name)))
+    }
+    const pulls = [10, 40, 100, 300, 900]
+    expect(outs[0]).toBeGreaterThan(3)
+    for (let i = 1; i < outs.length; i += 1) {
+      expect(outs[i], `${pulls[i]} px out`).toBeGreaterThan(outs[i - 1])
+      expect(outs[i] / pulls[i], `${pulls[i]} px out, less than before`).toBeLessThan(outs[i - 1] / pulls[i - 1])
+    }
+    expect(outs[outs.length - 1]).toBeLessThanOrEqual(44)
+    // Let go, it springs back. Caught on its way, it goes on from there.
+    await page.mouse.move(grip.x, grip.y - 40)
+    await page.mouse.up()
+    await expect.poll(async () => kinds(await movesOf(page))).toEqual([{ on: EMERGENCY.name, duration: 640, easing: SPRING }])
+    await seekMoves(page, 60)
+    const midway = await topOf(page, EMERGENCY.name)
+    expect(top - midway).toBeGreaterThan(1)
+    await page.mouse.move(grip.x, grip.y)
+    await page.mouse.down()
+    expect(await topOf(page, EMERGENCY.name), 'caught where it is').toBeCloseTo(midway, 0)
+    await page.mouse.move(grip.x, grip.y + 1)
+    expect(Math.abs((await topOf(page, EMERGENCY.name)) - midway), 'and goes on from there').toBeLessThanOrEqual(1.5)
+    await page.mouse.up()
+    await endMoves(page)
+    expect(fake.puts).toHaveLength(0)
+  })
+
+  test("the drag's moves: a goal moved by its button changes places with its neighbour", async ({ page }) => {
+    await open(page, [], true)
+    const [own, next] = [await topOf(page, JAPAN.name), await topOf(page, LAPTOP.name)]
+    await downOf(page, JAPAN.name).focus()
+    const scrolled = await page.evaluate(() => window.scrollY)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
+    await expect.poll(async () => (await movesOf(page)).length).toBe(2)
+    const both = kinds(await movesOf(page))
+    for (const on of [JAPAN.name, LAPTOP.name]) expect(both).toContainEqual({ on, duration: 360, easing: STANDARD })
+    const by = (await page.evaluate(() => window.scrollY)) - scrolled
+    expect(await topOf(page, JAPAN.name)).toBeCloseTo(own - by, 0)
+    expect(await topOf(page, LAPTOP.name)).toBeCloseTo(next - by, 0)
+    await endMoves(page)
+    expect(await topOf(page, JAPAN.name)).toBeCloseTo(own + (await heightOf(page, LAPTOP.name)) - by, 0)
+  })
+
+  for (const [why, off] of [
+    ['reduced motion', (page: Page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+    ['animations off', (page: Page) => page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))],
+  ] as const)
+    test(`the drag's moves: with ${why} only the held row moves`, async ({ page }) => {
+      await off(page)
+      const fake = await open(page, [], true)
+      const height = await heightOf(page, JAPAN.name)
+      const grip = await gripOf(page, JAPAN.name)
+      const own = await topOf(page, JAPAN.name)
+      await page.mouse.move(grip.x, grip.y)
+      await page.mouse.down()
+      await page.mouse.move(grip.x, grip.y + height + 8, { steps: 4 })
+      expect(await topOf(page, JAPAN.name), 'under the pointer').toBeCloseTo(own + height + 8, 0)
+      expect(await topOf(page, LAPTOP.name), 'in its place at once').toBeCloseTo(own, 0)
+      await page.mouse.up()
+      await expect.poll(() => fake.puts.length).toBe(1)
+      await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
+      expect(await topOf(page, JAPAN.name)).toBeCloseTo(own + (await heightOf(page, LAPTOP.name)), 0)
+      expect(await movesOf(page)).toEqual([])
+    })
+
+  test('touch: the handle moves the goal at once, and the page stays where it is', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'a finger needs a touch screen')
+    const fake = await open(page)
+    const grip = await gripOf(page, JAPAN.name)
+    const scrolled = await page.evaluate(() => window.scrollY)
+    const height = await heightOf(page, JAPAN.name)
+    const touch = await finger(page)
+    await touch.down(grip)
+    await touch.move(grip, height)
+    await expect(rowOf(page, JAPAN.name)).toHaveAttribute('data-dragging', 'true')
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+    await touch.up()
+    await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, LAPTOP.id, JAPAN.id, GIFTS.id, CAR.id] }])
+    await expect.poll(() => namesOf(page)).toEqual([EMERGENCY.name, LAPTOP.name, JAPAN.name, GIFTS.name, CAR.name])
+  })
+
+  test('touch: a call coming in puts the row back and sends nothing', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'a finger needs a touch screen')
+    const fake = await open(page)
+    const grip = await gripOf(page, JAPAN.name)
+    const touch = await finger(page)
+    await touch.down(grip)
+    await touch.move(grip, await heightOf(page, JAPAN.name))
+    await expect(rowOf(page, JAPAN.name)).toHaveAttribute('data-dragging', 'true')
+    await touch.lost()
+    await expect(page.locator('[data-dragging]')).toHaveCount(0)
+    expect(await namesOf(page)).toEqual(START_NAMES)
+    await upOf(page, CAR.name).click()
+    await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, JAPAN.id, LAPTOP.id, CAR.id, GIFTS.id] }])
+  })
+
+  test('touch: a drag begun beside the handle scrolls the page and moves no goal', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'a finger needs a touch screen')
+    const fake = await open(page)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const box = (await rowOf(page, JAPAN.name).getByTestId('goal-saved').boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const touch = await finger(page)
+    await touch.down(at)
+    await touch.move(at, -150, 10)
+    await expect.poll(() => page.evaluate(() => window.scrollY), 'the page scrolls').toBeGreaterThan(50)
+    await expect(page.locator('[data-dragging]')).toHaveCount(0)
+    await touch.up()
+    expect(await namesOf(page)).toEqual(START_NAMES)
+    await expect(page.getByTestId('goal-actions')).toHaveCount(0)
+    await upOf(page, CAR.name).click()
+    await expect.poll(() => fake.puts).toEqual([{ ids: [EMERGENCY.id, JAPAN.id, LAPTOP.id, CAR.id, GIFTS.id] }])
   })
 })

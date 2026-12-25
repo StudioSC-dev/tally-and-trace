@@ -1,4 +1,11 @@
-import type { Account, Allocation } from '../../store/api'
+import type { Account, Allocation, Category } from '../../store/api'
+
+/** What names an allocation's accounts and categories. */
+export interface AllocationNames {
+  accountsById: ReadonlyMap<number, Account>
+  categories: Category[]
+  categoriesById: ReadonlyMap<number, Category>
+}
 
 export type AllocationGoalMode = 'target_balance' | 'multi_account' | 'transaction_total'
 
@@ -46,6 +53,16 @@ export function excludedCurrenciesNote(allocation: Allocation): string | null {
   const missing = allocation.current_amount_missing ?? []
   return missing.length > 0 ? `Excludes ${missing.join(', ')}: no exchange rate yet` : null
 }
+
+/** The ids a budget or goal is set up with, such as its `account_ids`. */
+export function configuredIds(allocation: Allocation, key: 'account_ids' | 'category_ids'): number[] {
+  const ids = (allocation.configuration ?? {})[key]
+  return Array.isArray(ids) ? ids.map(Number).filter(Number.isFinite) : []
+}
+
+/** How much of a goal's target is saved, from 0 up; null for one with no target. */
+export const savedPercent = (goal: Allocation): number | null =>
+  goal.target_amount ? Math.min(Math.max((goal.current_amount / goal.target_amount) * 100, 0), 999) : null
 
 /** Which accounts a budget counts: its `configuration.account_ids`, or every account when there are none. */
 export const budgetAccountLabel = (allocation: Allocation, accountsById: ReadonlyMap<number, Account>): string => {

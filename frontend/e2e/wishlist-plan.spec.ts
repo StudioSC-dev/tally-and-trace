@@ -729,7 +729,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: an account write refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -755,7 +755,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: a transaction write refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -783,7 +783,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: reordering savings goals refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -811,7 +811,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: adding a wishlist item refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -836,7 +836,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: deleting a wishlist item refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -858,7 +858,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   test('AC10: editing a wishlist item refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
@@ -882,7 +882,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 
   for (const [what, change, says] of [
@@ -932,7 +932,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
-    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
+    await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Short by ₱500.00 a month')
   })
 })
 
