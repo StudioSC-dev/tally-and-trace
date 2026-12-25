@@ -19,6 +19,7 @@ import type {
   CreditCheck,
   DueEntryRow,
   DueLimitedRow,
+  DueMissedRow,
   DuePendingRow,
   DueStatementRow,
   EntryCreditWarning,
@@ -38,7 +39,8 @@ import type { CurrencyCode } from '../../utils/currency'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
-import { ENTRY_TEST_IDS, daysBetween, dueWhen, entryFacts, entryAmount, kindOf, movedNote, ofEntry, overdueNote, recordAction, reviewAction } from './dueItemParts'
+import { entryAmount, entryFacts, missedAmount } from './dueItemFacts'
+import { ENTRY_TEST_IDS, daysBetween, dueWhen, kindOf, missedRowItem, movedNote, ofEntry, overdueNote, recordAction, reviewAction } from './dueItemParts'
 
 /**
  * One due item, whatever list it came from (STU-993): what its row shows, what it can do, and what its details say.
@@ -155,6 +157,15 @@ export function entryItem(row: DueEntryRow, look: DueLookups, plan?: string): Du
       { amount: text ?? entryAmount(shared.entry) ?? 'Not shown to you', due: movedText(row.occurrenceDate, row.effectiveDate), what: what.text, type: row.entry_type, kind: row.recurring_kind, entry: shared.entry, accountText: row.accountName },
       look,
     ),
+  }
+}
+
+export function missedItem(row: DueMissedRow, look: DueLookups, plan?: string): DueItem {
+  const item = missedRowItem(row, look, plan)
+  const what = kindOf({ type: row.entry_type, kind: row.recurring_kind, planKind: plan === 'subscription' ? 'subscription' : null, entry: item.entry }, look.accountOf)
+  return {
+    ...item,
+    facts: entryFacts({ amount: missedAmount(row, item.entry, look.today), due: item.dateInFull, what: what.text, type: row.entry_type, kind: row.recurring_kind, entry: item.entry, accountText: row.accountName }, look),
   }
 }
 
