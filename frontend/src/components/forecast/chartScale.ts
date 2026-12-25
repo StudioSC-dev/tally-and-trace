@@ -1,5 +1,6 @@
 // Where the forecast chart's marks go: the steps of its amounts, the dates under it, and the place of the low label.
 // Lengths are in px, and a day is its number from the first one: day `i` takes the space from `i` to `i + 1`.
+import { shortDate } from '../../utils/calendarDay'
 import { CURRENCY_CONFIGS } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 
@@ -64,10 +65,6 @@ export function shortAmount(amount: number, currency: CurrencyCode): string {
   const digits = String(Number((size / (unit?.from ?? 1)).toFixed(2))).replace('.', decimalSeparator) + (unit?.sign ?? '')
   return `${amount < 0 ? '−' : ''}${position === 'before' ? `${symbol}${digits}` : `${digits} ${symbol}`}`
 }
-
-/** `YYYY-MM-DD` as the chart writes it: `Mar 28`. */
-export const shortDate = (iso: string): string =>
-  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
 
 const monthOf = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(iso))
 

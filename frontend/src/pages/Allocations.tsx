@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
 import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import {
@@ -68,6 +68,7 @@ import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { Dialog } from '../components/Dialog'
+import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useDeleteRecurringEntry } from '../hooks/useDeleteRecurringEntry'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -92,7 +93,7 @@ import { SectionIntro } from '../components/SectionIntro'
 import { EmptyState } from '../components/EmptyState'
 import { Row } from '../components/Row'
 import { TagFilter } from '../components/TagFilter'
-import { Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
@@ -948,6 +949,22 @@ export function AllocationsPage() {
     setEditingAllocation(null)
     setIsCreateModalOpen(true)
   }, [activeTab, createAllocationDefaults])
+
+  // Asked for by another page's button (Forecast's). It waits for the accounts, also past a read that failed, and is
+  // cleared as the form opens, so Back and a reload don't open it again.
+  const askedForRecurring = useRouterState({ select: ({ location }) => location.pathname === '/allocations' && location.state.addRecurring === true })
+  const forgetAsked = useCallback(
+    () => void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true, resetScroll: false }),
+    [navigate]
+  )
+  useEffect(() => {
+    if (!askedForRecurring || !accountsLoaded) return
+    if (canCreateRecurring) openCreateModal()
+    forgetAsked()
+  }, [askedForRecurring, accountsLoaded, canCreateRecurring, openCreateModal, forgetAsked])
+  // Whatever the reader opens by hand while it waits takes its place. A change of section drops it by itself, as
+  // the move starts a history state of its own.
+  useEffect(() => (askedForRecurring && !accountsLoaded ? onDialogOpened(forgetAsked) : undefined), [askedForRecurring, accountsLoaded, forgetAsked])
 
   const openAllocationFromWishlist = useCallback(
     (item: WishlistItem, kind: 'budget' | 'savings') => {
@@ -2445,6 +2462,11 @@ export function AllocationsPage() {
       )}
 
       <RefreshNotice of={[accountsView, categoriesView]} />
+
+      {/* The form asked for can't open without the accounts, so the page says why and offers to read them again. */}
+      {askedForRecurring && !accountsLoaded && (accountsView.failed || accountsView.refused) && (
+        <LoadFailed message="Couldn't load your accounts" onRetry={accountsView.retry} retrying={accountsView.retrying} stays testId="recurring-accounts-failed" />
+      )}
 
       {activeTab === 'subscriptions' && renderRecurringKindSections()}
 

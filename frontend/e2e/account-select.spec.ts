@@ -604,9 +604,11 @@ test('at 390 px on a touch device the list is a bottom sheet whose trigger, rows
   test.skip(!isPhone(page), 'the phone layout')
   const { form } = await openForm(page)
   const trigger = accountTrigger(form, 'account_id')
+  // A browser can give a side of 44 px as 43.99997.
+  const hundredths = (px: number) => Math.round(px * 100) / 100
   const big = async (l: Locator, what: string) => {
     const b = await l.boundingBox()
-    expect(b && b.width >= 44 && b.height >= 44, `${what} is at least 44 px each way (${JSON.stringify(b)})`).toBe(true)
+    expect(b && hundredths(b.width) >= 44 && hundredths(b.height) >= 44, `${what} is at least 44 px each way (${JSON.stringify(b)})`).toBe(true)
   }
   await big(trigger, 'the trigger')
   await trigger.click()

@@ -250,7 +250,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
 | Token | Light | Dark | Used on |
 |---|---|---|---|
-| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
+| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card` and `ListSheet` |
 | `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups and toasts |
 | `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
@@ -565,6 +565,18 @@ list, `NAV_TABS`, and only one shows at a time.
 - **The fixed line (`DayLine`, the same folder)** stands above the chart in place of a tooltip: the day, its balance
   and up to three of its items, then "and 4 more". It keeps one height for every day. A screen reader hears it on a key
   or a tap, not as a mouse moves.
+- **Forecast's sentence (`ForecastSentence`, the same folder)** says whether money runs short, before any figure:
+  - "Short now", "Will run short on Mar 28" or "On track", with a warning or a check beside it, then what happens, when
+    income comes and the largest bills. Every other currency that goes below zero is named under it, and a forecast of
+    one account says "before overflow".
+  - It takes the server's rows and works nothing out, so any page that has them can show it. Its card keeps the height of
+    a usual shortfall, also while it loads. Amounts have their centavos and never break over two lines.
+- **The table that follows the chart (`ScheduledItems`, the same folder)** is the chart's full reading:
+  - On a phone each item is two lines: its name and amount, then its date, account and the balance after it. Nothing
+    scrolls sideways. Eight items show, then twelve more at a press.
+  - The date is the button: pressing it, or anywhere on the item, chooses its day in the chart and the line. A day chosen in
+    the chart marks its items and shows the hidden ones. A mouse passing over marks only those that show. Escape clears
+    from either. The page never scrolls by itself.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
@@ -616,7 +628,7 @@ list, `NAV_TABS`, and only one shows at a time.
     they can add records to) sees the sentence alone.
   - The sentence and its action arrive together: a list whose action depends on the
     caller's accounts shows no empty state until the accounts have loaded.
-  - Used by Accounts, the Budgets and Savings lists, Recurring and the Wishlist. A
+  - Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast. A
     filter or search that matches nothing ("No accounts have this tag.", "No recurring
     entries match") is a result, not an empty list, and keeps its own line.
   - Hook: `data-testid="empty-state"`.

@@ -19,6 +19,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** On an account: it was opened from its row on the Accounts page. On the Accounts page: the account's back link was used. */
     viaRow?: true
+    /** On Plans: open the form for a new recurring entry, once. */
+    addRecurring?: true
   }
 }
 

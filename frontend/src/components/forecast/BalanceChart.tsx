@@ -6,9 +6,10 @@ import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, R
 import type { BarShapeProps, XAxisTickContentProps, YAxisTickContentProps } from 'recharts'
 import type { CashflowDayBalance, CashflowGroup, CashflowTimeline } from '@tally-trace/shared'
 import { formatSigned } from '../../utils/amount'
+import { shortDate } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
 import { tokenColor } from '../../utils/palette'
-import { dateMarks, dayAt, placeLabel, roundScale, shortAmount, shortDate } from './chartScale'
+import { dateMarks, dayAt, placeLabel, roundScale, shortAmount } from './chartScale'
 import type { DateMark, Point } from './chartScale'
 
 /** How a day was chosen: a mouse only passes over, a touch and a key mean it. */
