@@ -1527,6 +1527,35 @@ test.describe('empty, error and tiny', () => {
     })
   }
 
+  for (const width of [320, 360, 390, 640, 768, 1024, 1440]) {
+    test(`nothing changes place when the tags arrive, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      let release = (): void => undefined
+      let gate = Promise.resolve()
+      await mockHousehold(page, DATA)
+      await page.route(/\/api\/v1\/tags\//, async (route) => {
+        await gate
+        await route.fallback()
+      })
+      const longest = { ...household.tags[0], name: 'Our long trip to the northern islands' }
+      const pinned = withMainAccount({ ...DATA, timeline: { ...DATA.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } })
+      for (const [what, data] of [['no main account', DATA], ['a main account', pinned]] as const) {
+        gate = new Promise<void>((resolve) => (release = resolve))
+        await mockHousehold(page, { ...data, tags: [...data.tags, longest] })
+        await page.goto('/forecast')
+        await drawn(page)
+        await page.waitForFunction(() => document.fonts.status === 'loaded')
+        const options = page.getByTestId('tag-filter').locator('option')
+        await expect(options, what).toHaveCount(1)
+        const before = await place(page)
+        release()
+        await expect(options.filter({ hasText: longest.name })).toHaveCount(1)
+        expect(await place(page), what).toEqual(before)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing runs past the side').toBeLessThanOrEqual(0)
+      }
+    })
+  }
+
   test('failed, with and without kept figures', async ({ page }) => {
     await mockHousehold(page, DATA)
     await addRoutes(page, [errorRoute('GET', '/forecast/timeline', 500, 'boom')])

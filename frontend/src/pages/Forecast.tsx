@@ -187,7 +187,8 @@ export function ForecastPage() {
   return (
     <div className="page">
       <PageHeader title="Forecast" stackOnPhone>
-        <TagFilter value={selectedTag} onChange={setSelectedTag} />
+        {/* Its width never comes from the tags' names where they could push the header onto another line. */}
+        <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-32 flex-1 sm:w-40 sm:flex-none lg:w-auto lg:max-w-72" compact />
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl
             strip
