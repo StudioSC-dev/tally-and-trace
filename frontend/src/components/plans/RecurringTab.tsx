@@ -604,7 +604,7 @@ export function RecurringTab({
     return (
       <Row
         key={entry.id}
-        className={`${canEdit ? 'hover:bg-sunken cursor-pointer' : ''} ${ entry.is_active ? '' : 'opacity-60' }`}
+        className={canEdit ? 'hover:bg-sunken cursor-pointer' : ''}
         data-paused={entry.is_active ? undefined : 'true'}
         data-archived={isArchivedEntry(entry) ? 'true' : undefined}
         onOpen={canEdit ? () => openRecurringModal(entry) : undefined}
