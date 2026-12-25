@@ -1,10 +1,6 @@
 import { LoadingLine } from './Loading'
 import { useGetLoanScheduleQuery } from '../store/api'
 import type { Account } from '../store/api'
-import { formatCurrency } from '../utils/currency'
-import type { CurrencyCode } from '../utils/currency'
-import { StatCell, StatSection } from './AccountStatCells'
-import { balanceClass, formatBalance } from '../utils/amount'
 import { LoadFailed, RefreshNotice } from './Kept'
 import { useKept } from '../hooks/useKept'
 import { useFirstRead } from '../hooks/useFirstRead'
@@ -27,56 +23,39 @@ function useLoanSchedule(accountId: number, canView: boolean) {
   return useKept(viewKey('loan-schedule', accountId), query)
 }
 
-/** What a loan's list card says when its schedule could not be read. It sits outside the card's clickable area. */
+/** What a loan's row says when its schedule could not be read. It sits beside the row's link, never inside it. */
 export function LoanFailure({ account }: { account: Account }) {
   const view = useLoanSchedule(account.id, account.permissions.can_view_details)
   if (view.phase === 'error' && !view.refused) {
-    return <LoadFailed message={`Could not load the loan details for ${account.name}.`} onRetry={view.retry} retrying={view.retrying} className="mt-3" />
+    return <LoadFailed message={`Could not load the loan details for ${account.name}.`} onRetry={view.retry} retrying={view.retrying} className="px-4 pb-3 md:px-5" />
   }
-  return <RefreshNotice of={[view]} className="mt-3" />
+  return <RefreshNotice of={[view]} className="mx-4 mb-3 md:mx-5" />
 }
 
 /**
- * The Accounts list's loan section: Owed (red), Payments left and Next due from GET loan-schedule, as stat cells.
- * While the schedule first loads, after that load fails, or when the caller cannot view it, the account balance is the
- * section's only figure, with the loading or error line where one applies. Later reads keep the last figures.
+ * A loan's payments left and next due day on its row, and the day alone on a phone. For someone who may see them: the
+ * row leaves this out otherwise. The words while they load, or when they failed, are as tall as the figures.
  */
-export function LoanFigures({ account }: { account: Account }) {
-  const canView = account.permissions.can_view_details
-  const { data: schedule, phase } = useLoanSchedule(account.id, canView)
-  const currency = account.currency as CurrencyCode
-
-  if (!canView || !schedule) {
+export function LoanLine({ account }: { account: Account }) {
+  const { data: schedule, phase } = useLoanSchedule(account.id, account.permissions.can_view_details)
+  if (!schedule) {
     return (
-      <StatSection className="space-y-2" testId="loan-section">
-        <dl>
-          <StatCell label="Balance" cell="balance" testId="account-balance" figureClass={balanceClass(account.balance)}>
-            {formatBalance(account.balance, currency)}
-          </StatCell>
-        </dl>
-        {canView && phase === 'pending' && <LoadingLine size="xs">Loading loan details...</LoadingLine>}
-        {canView && phase === 'error' && <p className="text-xs text-muted">Loan details unavailable.</p>}
-      </StatSection>
+      <div className="flex min-h-5 items-center text-sm text-muted md:min-h-12" data-testid="loan-section">
+        {phase === 'pending' ? <LoadingLine size="xs">Loading loan details...</LoadingLine> : <p>Loan details unavailable.</p>}
+      </div>
     )
   }
-
+  const moved = schedule.view === 'full' ? schedule.next_due_effective_date : null
   return (
-    <StatSection testId="loan-section">
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
-        <StatCell label="Owed" cell="owed" testId="loan-owed" figureClass="text-danger">
-          {formatCurrency(schedule.owed, currency)}
-        </StatCell>
-        <StatCell label="Payments left" cell="payments-left" testId="loan-payments-left">
-          {schedule.payments_left ?? 'Open-ended'}
-        </StatCell>
-        <StatCell label="Next due" cell="next-due" testId="loan-next-due">
-          {schedule.next_due_date
-            ? schedule.view === 'full' && schedule.next_due_effective_date && schedule.next_due_effective_date !== schedule.next_due_date
-              ? formatDueDate(schedule.next_due_effective_date)
-              : formatDueDate(schedule.next_due_date)
-            : 'Not set'}
-        </StatCell>
-      </dl>
-    </StatSection>
+    <dl className="text-sm text-muted md:flex md:min-h-12 md:flex-col md:justify-center" data-testid="loan-section">
+      <div className="flex justify-between gap-3 max-md:hidden" data-cell="payments-left">
+        <dt>Payments left</dt>
+        <dd className="tnum" data-testid="loan-payments-left">{schedule.payments_left ?? 'Open-ended'}</dd>
+      </div>
+      <div className="flex gap-x-1.5 md:justify-between" data-cell="next-due">
+        <dt>Next due</dt>
+        <dd data-testid="loan-next-due">{schedule.next_due_date ? formatDueDate(moved ?? schedule.next_due_date) : 'Not set'}</dd>
+      </div>
+    </dl>
   )
 }
