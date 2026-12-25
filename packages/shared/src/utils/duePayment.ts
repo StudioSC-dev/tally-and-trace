@@ -255,7 +255,7 @@ export function occurrenceForAmount<T extends ListedOccurrence>(args: {
   const costsIt = (o: T) => !unknown(o) && cents(confirmedOccurrence({ entry, occurrence: o, occurrences, held }).amount) === cents(amount)
   const sameDay = occurrences.filter((o) => o.linked !== 'posted' && dueDay(o) === dueDay(chosen))
   const costing = sameDay.filter(costsIt)
-  if (costing.includes(chosen)) return chosen
+  if (costing.includes(chosen) || sameDay.every((o) => o === chosen)) return chosen
   const [only, ...others] = costing.length > 0 ? costing : sameDay.filter(unknown)
   return only !== undefined && others.length === 0 ? only : null
 }

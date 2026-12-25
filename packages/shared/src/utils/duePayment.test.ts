@@ -256,6 +256,12 @@ describe('the refusal', () => {
       expect(pick(own, [moved, own], 1800, [ofFebruary, ofMarch])).toBeNull()
     })
 
+    it('is the chosen one when the list has no other on the date', () => {
+      // An installment lists its oldest month alone, so there is nothing to choose from.
+      expect(pick(occ('2027-03-15'), [occ('2027-03-15')], 1650)).toBe('2027-03-15')
+      expect(pick(own, [own, occ('2027-04-15')], 1650, [ofMarch])).toBe('2027-03-15')
+    })
+
     it('leaves out one that is recorded already', () => {
       expect(pick(own, [{ ...moved, linked: 'posted' }, own], 1700)).toBe('2027-03-15')
     })
