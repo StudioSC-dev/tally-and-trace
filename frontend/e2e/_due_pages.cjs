@@ -243,9 +243,6 @@ async function expectDueTab(page, which) {
   if (dueCheck === null) throw new Error('openDueTab: call useDueCheck(check) first')
   // The card renders every tab it has at once; the count is read once the card is there.
   await page.locator('[data-testid="due-section"]').waitFor({ timeout: 15000 }).catch(() => {})
-  // STU-687: the card opens collapsed, as a one-line banner with no tabs; expand it first.
-  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
-  if (await collapsed.count()) await collapsed.click()
   const seen = tabsSeen.get(page) ?? new Set()
   tabsSeen.set(page, seen)
   const found = await page.locator(`[data-testid="${tab}"]`).count()
@@ -255,33 +252,15 @@ async function expectDueTab(page, which) {
 }
 
 /**
- * Opens the "Due and overdue" card if it is collapsed, selects the tab `tab` (default Due, `null` leaves the
- * app's own pick) and waits for its count to settle. The card opens collapsed, its tabs and counts unmounted
- * (STU-687), and an expanded card opens on the first tab that lists anything, which depends on how far its
- * badges have loaded; selecting the tab makes the result the same on every run. Returns whether the card is
- * shown: with nothing due, waiting or coming up it is not rendered at all, and `false` is that confirmed absence
- * (the section never attached within `appearMs`, or it went while loading). A caller that relies on an absent
- * card asserts the result. A toggle click that fails throws. `{ settled: false }` only opens the card, for a
+ * Waits for the due list, which is always open (STU-993), selects the tab `tab` (default Due, `null` leaves the one it
+ * is on) and waits for its count to settle. Returns whether the list is shown: `false` when it never attached within
+ * `appearMs`, or went while loading. A tab click that fails throws. `{ settled: false }` waits for the list only, for a
  * script that holds the counts on purpose.
  */
 async function expandDueCard(page, { settled = true, tab = 'due', appearMs = 15000 } = {}) {
   const section = page.locator('[data-testid="due-section"]')
-  const toggle = page.locator('[data-testid="due-section-toggle"]')
   const attached = await section.waitFor({ timeout: appearMs }).then(() => true, () => false)
   if (!attached) return false
-  const state = await toggle.getAttribute('aria-expanded', { timeout: 5000 }).catch(() => null)
-  if (state === null) {
-    if ((await section.count()) === 0) return false
-    throw new Error('expandDueCard: the due card has no toggle')
-  }
-  if (state === 'false') {
-    try {
-      await toggle.click({ timeout: 5000 })
-    } catch (e) {
-      if ((await section.count()) === 0) return false
-      throw e
-    }
-  }
   if (!settled) return true
   await Promise.race([
     page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor(),
@@ -307,7 +286,7 @@ async function expandDueCard(page, { settled = true, tab = 'due', appearMs = 150
  * Selects a tab of the "Due and overdue" card: first records an assertion that the tab
  * exists (once per page and tab while it does; every time it does not, and then throws,
  * so a build without the tab fails an assertion instead of a timeout). Then clicks it
- * (opening the card if it is collapsed), waits for aria-selected, for its badge to be a
+ * waits for aria-selected, for its badge to be a
  * figure and not "…", then waitQuiet. It waits for quiet first, so the tab is read from settled data.
  */
 async function openDueTab(page, which) {
@@ -330,4 +309,20 @@ async function readTab(page, slug) {
   return allDueRows(page)
 }
 
-module.exports = { DueListShrunk, DUE_TABS, useDueCheck, expandDueCard, dialogOpened, expectDueTab, readTab, openDueTab, allDueRows, showLastRow, rowsOf, waitForRow, showRow, goToPage, currentPage, pagerLabel, hasPager, pager, nextButton, previousButton, readRows }
+/** Whether a row offers "Change date", which is in its More menu from 768 px (STU-993). Leaves the menu closed. */
+async function offersChangeDate(row) {
+  const more = row.locator('[data-testid="due-more"]')
+  if ((await more.count()) === 0) return false
+  await more.click()
+  const offered = await row.page().getByRole('menuitem', { name: 'Change date', exact: true }).count()
+  await row.page().keyboard.press('Escape')
+  return offered === 1
+}
+
+/** Opens a row's "Change date" from its More menu. */
+async function pressChangeDate(row) {
+  await row.locator('[data-testid="due-more"]').click()
+  await row.page().getByRole('menuitem', { name: 'Change date', exact: true }).click()
+}
+
+module.exports = { offersChangeDate, pressChangeDate, DueListShrunk, DUE_TABS, useDueCheck, expandDueCard, dialogOpened, expectDueTab, readTab, openDueTab, allDueRows, showLastRow, rowsOf, waitForRow, showRow, goToPage, currentPage, pagerLabel, hasPager, pager, nextButton, previousButton, readRows }

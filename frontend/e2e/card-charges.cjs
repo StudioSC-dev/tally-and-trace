@@ -405,7 +405,7 @@ async function viewerSeesLimited(browser) {
   const mode = await page.locator('[data-testid="due-section"]').getAttribute('data-limited-rows')
   console.log(`    data-limited-rows: ${mode}`)
   check('(d) the section setting is text or drop', ['text', 'drop'].includes(mode), true)
-  check('(d) the section shows the viewer no action button', await page.locator('[data-testid="due-section"] button[data-testid^="due-"]:not([data-testid="due-section-toggle"]):not([data-testid="due-load-more"]):not([role="tab"])').count(), 0)
+  check('(d) the section shows the viewer no action button', await page.locator('[data-testid="due-section"] button[data-testid^="due-"]:not([data-testid="due-load-more"]):not([role="tab"])').count(), 0)
   const shown = await allDueRows(page)
   const limitedDue = shown.filter((r) => r.view === 'limited')
   check('(d) no row on any page shows a button', shown.flatMap((r) => r.buttons), [])

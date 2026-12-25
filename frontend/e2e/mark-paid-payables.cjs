@@ -149,13 +149,10 @@ const dialog = (page) => page.locator('[data-testid="mark-paid-dialog"]')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 const parseBody = (raw) => { try { return JSON.parse(raw) } catch { return null } }
 
-/** Opens Transactions with the "Due and overdue" section loaded. The card opens collapsed, its counts unmounted (STU-687), so it is expanded first. */
+/** Opens Transactions with the "Due and overdue" section loaded. */
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
-  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
-  await page.locator('[data-testid="due-section-toggle"]').waitFor()
-  if (await collapsed.count()) await collapsed.click()
   await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }

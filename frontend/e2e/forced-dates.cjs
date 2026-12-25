@@ -40,7 +40,7 @@
 //
 // Usage: node frontend/e2e/forced-dates.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { expandDueCard, useDueCheck, openDueTab, readTab, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, offersChangeDate, pressChangeDate, useDueCheck, openDueTab, readTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { openFromAccounts } = require('./_account_page.cjs')
@@ -190,8 +190,8 @@ const upcomingRow = async (page, entryId, day, slug = 'upcoming') => {
 const dateText = (row) => row.locator('[data-testid="upcoming-occurrence-date"]').textContent().then((t) => t?.trim())
 
 /** Opens the dialog from `button`, fills `day` and saves. Returns the PUT's status, or null when nothing opened. */
-async function changeDate(page, button, day, puts) {
-  await button.click()
+async function changeDate(page, press, day, puts) {
+  await press()
   const shown = await dialog(page).waitFor({ timeout: 10000 }).then(() => true, () => false)
   check('Change date opened the dialog', shown, true)
   if (!shown) return null
@@ -218,7 +218,7 @@ async function dueAndUpcoming(browser) {
 
   check('(a) the rent is a Due row, with Change date', (await dueRowsOf(page, 'A Rent')).map((r) => [r.kind, r.buttons.includes('due-mark-paid')]), [['recurring', true]])
   const row = await showRow(page, page.locator('[data-testid="due-row"][data-source="budget_entry:' + rent.id + '"]'))
-  const status = await changeDate(page, row.locator('[data-testid="row-change-date"]'), addDays(today, 3), puts)
+  const status = await changeDate(page, () => pressChangeDate(row), addDays(today, 3), puts)
   check('(a) the Due row saved with one PUT', [status, puts.length, puts[0]?.day, puts[0]?.body], [200, 1, today, { effective_date: addDays(today, 3) }])
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
@@ -231,7 +231,7 @@ async function dueAndUpcoming(browser) {
   const gymDay = addDays(today, 10)
   const gymRow = await upcomingRow(page, gym.id, gymDay)
   const before = puts.length
-  const status2 = await changeDate(page, gymRow.locator('[data-testid="occurrence-change-date"]'), addDays(today, 12), puts)
+  const status2 = await changeDate(page, () => pressChangeDate(gymRow), addDays(today, 12), puts)
   check('(a) the Upcoming row saved with one PUT', [status2, puts.length - before], [200, 1])
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
@@ -256,7 +256,7 @@ async function refusalAndClear(browser) {
   await openTransactions(page)
 
   const row = await upcomingRow(page, rent.id, today)
-  const status = await changeDate(page, row.locator('[data-testid="occurrence-change-date"]'), addDays(today, 45), puts)
+  const status = await changeDate(page, () => pressChangeDate(row), addDays(today, 45), puts)
   check('(b) the PUT was refused', status, 422)
   const error = dialog(page).locator('[data-testid="force-date-error"]')
   await error.waitFor()
@@ -345,7 +345,7 @@ async function loanPage(browser) {
   const rows = page.locator('[data-testid="loan-due-date"]')
   check('(d) three open due dates are listed, the first on its scheduled day', [await rows.count(), await rows.first().getAttribute('data-day')], [3, first])
   check('(d) each has Change date', await page.locator('[data-testid="loan-change-date"]').count(), 3)
-  const status = await changeDate(page, rows.first().locator('[data-testid="loan-change-date"]'), addDays(first, 2), puts)
+  const status = await changeDate(page, () => rows.first().locator('[data-testid="loan-change-date"]').click(), addDays(first, 2), puts)
   check('(d) one PUT to the loan due-date route', [status, puts[0]?.day], [200, first])
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
@@ -353,7 +353,7 @@ async function loanPage(browser) {
   const schedule = await get(u.token, `/accounts/${loan.id}/loan-schedule`)
   check('(d) the API schedule agrees', [schedule.upcoming[0].due_date, schedule.upcoming[0].effective_date, schedule.next_due_effective_date], [first, addDays(first, 2), addDays(first, 2)])
   // A refusal (a date 40 days out) shows inline and Clear restores it.
-  const refused = await changeDate(page, rows.first().locator('[data-testid="loan-change-date"]'), addDays(first, 40), puts)
+  const refused = await changeDate(page, () => rows.first().locator('[data-testid="loan-change-date"]').click(), addDays(first, 40), puts)
   check('(d) a date out of reach is refused and the reason shown inline', [refused, ((await dialog(page).locator('[data-testid="force-date-error"]').textContent()) ?? '').trim() !== ''], [422, true])
   await dialog(page).locator('[data-testid="force-date-clear"]').click()
   await dialog(page).waitFor({ state: 'detached' })
@@ -409,8 +409,8 @@ async function roles(browser) {
   await uiLogin(e.page, editor)
   await openTransactions(e.page)
   const row = await upcomingRow(e.page, rent.id, addDays(today, 2))
-  check('(f) the editor sees Change date on the shared occurrence', await row.locator('[data-testid="occurrence-change-date"]').count(), 1)
-  const status = await changeDate(e.page, row.locator('[data-testid="occurrence-change-date"]'), addDays(today, 4), e.puts)
+  check('(f) the editor sees Change date on the shared occurrence', await offersChangeDate(row), true)
+  const status = await changeDate(e.page, () => pressChangeDate(row), addDays(today, 4), e.puts)
   check('(f) the editor\'s change is saved', status, 200)
   await dialog(e.page).waitFor({ state: 'detached' })
   checkNoNative('f', e.native)
@@ -421,7 +421,7 @@ async function roles(browser) {
   const v = await newPage(browser)
   await uiLogin(v.page, viewer)
   await openTransactions(v.page)
-  check('(f) the viewer has no Change date on the card', await v.page.locator('[data-testid="occurrence-change-date"], [data-testid="row-change-date"]').count(), 0)
+  check('(f) the viewer has no Change date on the card', await v.page.locator('[data-testid="due-more"]').count(), 0)
   await openLoan(v.page, 'F Loan')
   check('(f) the viewer sees the loan\'s due dates', await v.page.locator('[data-testid="loan-due-date"]').count() > 0, true)
   check('(f) and no Change date on them', await v.page.locator('[data-testid="loan-change-date"]').count(), 0)
@@ -457,8 +457,8 @@ async function cardStatement(browser) {
   check('(g) before: the statement\'s payable totals the lunch and the subscription', await amountOf(), '1500.00')
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day, 'subscriptions')
-  check('(g) the subscription row has Change date', await row.locator('[data-testid="occurrence-change-date"]').count(), 1)
-  const status = await changeDate(page, row.locator('[data-testid="occurrence-change-date"]'), forcedTo, puts)
+  check('(g) the subscription row has Change date', await offersChangeDate(row), true)
+  const status = await changeDate(page, () => pressChangeDate(row), forcedTo, puts)
   check('(g) the change was saved', status, 200)
   const confirmation = dialog(page).locator('[data-testid="force-date-confirmation"]')
   await confirmation.waitFor()
@@ -496,7 +496,7 @@ async function closedStatement(browser) {
   await uiLogin(page, u)
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day, 'subscriptions')
-  const status = await changeDate(page, row.locator('[data-testid="occurrence-change-date"]'), inClosed, puts)
+  const status = await changeDate(page, () => pressChangeDate(row), inClosed, puts)
   check('(h) the PUT was refused', status, 422)
   const error = dialog(page).locator('[data-testid="force-date-error"]')
   await error.waitFor()
@@ -530,7 +530,7 @@ async function installmentPlanRow(browser) {
   check('(i) before: the plan reads the scheduled day', nextTextOf(await planRow()), [fmt(scheduled)])
 
   const row = await showRow(page, page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${plan.id}"]`))
-  const status = await changeDate(page, row.locator('[data-testid="row-change-date"]'), forcedTo, puts)
+  const status = await changeDate(page, () => pressChangeDate(row), forcedTo, puts)
   check('(i) Change date on the plan row saved with one PUT for the scheduled day', [status, puts.length, puts[0]?.day], [200, 1, scheduled])
   const confirmation = dialog(page).locator('[data-testid="force-date-confirmation"]')
   if (await confirmation.count()) await dialog(page).locator('[data-testid="force-date-close"]').click()
@@ -543,7 +543,7 @@ async function installmentPlanRow(browser) {
   check('(i) the row is still keyed on the scheduled day', rows.map((r) => r.day), [scheduled])
 
   const reopened = await showRow(page, page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${plan.id}"]`))
-  await reopened.locator('[data-testid="row-change-date"]').click()
+  await pressChangeDate(reopened)
   await dialog(page).locator('[data-testid="force-date-clear"]').waitFor()
   const before = puts.length
   await dialog(page).locator('[data-testid="force-date-clear"]').click()
@@ -562,7 +562,7 @@ const missedText = async (page, entryId) => {
   if ((await row.count()) === 0) return null
   return (await row.locator('[data-testid="due-missed-text"]').textContent())?.replace(/\s+/g, ' ').trim() ?? null
 }
-const changeButtonOf = (page, entryId) => missedRowOf(page, entryId).locator('[data-testid="row-change-date"]')
+const changeMissed = (page, entryId) => pressChangeDate(missedRowOf(page, entryId))
 /** Saves the open dialog as it is filled and returns the PUT. */
 async function submitDialog(page, puts) {
   const before = puts.length
@@ -602,10 +602,10 @@ async function missedRowChangeDate(browser) {
   await uiLogin(page, owner)
   await openTransactions(page)
   await showRow(page, missedRowOf(page, rent.id))
-  check('(j) the owner\'s missed row has Change date, once', await changeButtonOf(page, rent.id).count(), 1)
+  check('(j) the owner\'s missed row has Change date', await offersChangeDate(missedRowOf(page, rent.id)), true)
   check('(j) the row reads the oldest\'s forced date and the count', await missedText(page, rent.id), `2 missed since ${fmt(seeded)}`)
 
-  await changeButtonOf(page, rent.id).click()
+  await changeMissed(page, rent.id)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   const input = dialog(page).locator('[data-testid="force-date-input"]')
@@ -651,7 +651,7 @@ async function missedRowChangeDate(browser) {
   check('(j) the API agrees', [m1?.unlinked_count, m1?.oldest_unlinked, m1?.oldest_effective], [2, oldest, toPast])
   check('(j) the entry still has exactly one missed row', (await dueRowsOf(page, 'J Rent')).filter((r) => r.kind === 'missed').length, 1)
 
-  await changeButtonOf(page, rent.id).click()
+  await changeMissed(page, rent.id)
   await dialog(page).locator('[data-testid="force-date-clear"]').waitFor()
   check('(j) reopened, it is pre-filled with the new day', await dialog(page).locator('[data-testid="force-date-input"]').inputValue(), toPast)
   const before = puts.length
@@ -668,7 +668,7 @@ async function missedRowChangeDate(browser) {
   await uiLogin(ed.page, editor)
   await openTransactions(ed.page)
   await showRow(ed.page, missedRowOf(ed.page, rent.id))
-  check('(j) an editor sees the missed row with Change date', [await missedText(ed.page, rent.id), await changeButtonOf(ed.page, rent.id).count()], [`2 missed since ${fmt(oldest)}`, 1])
+  check('(j) an editor sees the missed row with Change date', [await missedText(ed.page, rent.id), await offersChangeDate(missedRowOf(ed.page, rent.id))], [`2 missed since ${fmt(oldest)}`, true])
   check('(j) the API gives the editor can_mark_paid true', (await missedOf(editor, rent.id))?.can_mark_paid, true)
   checkNoNative('j', ed.native)
   await ed.ctx.close()
@@ -676,7 +676,7 @@ async function missedRowChangeDate(browser) {
   const vw = await newPage(browser)
   await uiLogin(vw.page, viewer)
   await openTransactions(vw.page)
-  check('(j) the viewer has no missed row for it (a view-only share gets Limited rows) and no Change date anywhere', [await missedRowOf(vw.page, rent.id).count(), await vw.page.locator('[data-testid="row-change-date"]').count()], [0, 0])
+  check('(j) the viewer has no missed row for it (a view-only share gets Limited rows) and no Change date anywhere', [await missedRowOf(vw.page, rent.id).count(), await vw.page.locator('[data-testid="due-more"]').count()], [0, 0])
   check('(j) the API lists no missed entry for the viewer', await missedOf(viewer, rent.id), null)
   checkNoNative('j', vw.native)
   await vw.ctx.close()
@@ -695,7 +695,7 @@ async function missedRowFuture(browser) {
   await openTransactions(page)
   await showRow(page, missedRowOf(page, gym.id))
   check('(k) before: one missed row', await missedText(page, gym.id), `1 missed since ${fmt(oldest)}`)
-  await changeButtonOf(page, gym.id).click()
+  await changeMissed(page, gym.id)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   check('(k) the dialog opens on the scheduled day with nothing forced',
@@ -712,7 +712,7 @@ async function missedRowFuture(browser) {
   check('(k) it is an Upcoming row on its new date reading "(moved from ...)"', [await row.count(), await dateText(row)], [1, moved(to, oldest)])
 
   const before = puts.length
-  await row.locator('[data-testid="occurrence-change-date"]').click()
+  await pressChangeDate(row)
   await dialog(page).locator('[data-testid="force-date-clear"]').waitFor()
   await dialog(page).locator('[data-testid="force-date-clear"]').click()
   await dialog(page).waitFor({ state: 'detached' })
@@ -742,9 +742,9 @@ async function missedRowSubscription(browser) {
   await openTransactions(page)
   await openDueTab(page, 'subscriptions')
   const row = await showRow(page, missedRowOf(page, spotify.id))
-  check('(l) the row is on the Subscriptions tab, with Change date', [await row.getAttribute('data-plan'), await row.locator('[data-testid="row-change-date"]').count()], ['subscription', 1])
+  check('(l) the row is on the Subscriptions tab, with Change date', [await row.getAttribute('data-plan'), await offersChangeDate(row)], ['subscription', true])
   const to = addDays(today, 2)
-  await row.locator('[data-testid="row-change-date"]').click()
+  await pressChangeDate(row)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   check('(l) the dialog opens for the oldest missed day ', (await dialog(page).locator('[data-testid="force-date-scheduled"]').textContent())?.replace(/\s+/g, ' ').trim(), `Scheduled ${fmt(oldest)}`)
@@ -761,7 +761,7 @@ async function missedRowSubscription(browser) {
   const moved1 = await upcomingRow(page, spotify.id, oldest, 'subscriptions')
   check('(l) the month reads "(moved from ...)" on Subscriptions', [await moved1.count(), await dateText(moved1)], [1, moved(to, oldest)])
   const before = puts.length
-  await moved1.locator('[data-testid="occurrence-change-date"]').click()
+  await pressChangeDate(moved1)
   await dialog(page).locator('[data-testid="force-date-clear"]').waitFor()
   await dialog(page).locator('[data-testid="force-date-clear"]').click()
   await dialog(page).waitFor({ state: 'detached' })
@@ -799,7 +799,7 @@ async function missedRowCardEffective(browser) {
   await openDueTab(page, 'subscriptions')
   const row = await showRow(page, missedRowOf(page, spotify.id))
   check('(m) before: the row reads 2 missed since the scheduled day', await missedText(page, spotify.id), `2 missed since ${fmt(oldest)}`)
-  await row.locator('[data-testid="row-change-date"]').click()
+  await pressChangeDate(row)
   await dialog(page).waitFor({ timeout: 10000 })
   const saved = await saveInDialog(page, to, puts)
   check('(m) the PUT names the oldest day, between its neighbours', [saved?.status, saved?.day, saved?.body, to < second], [200, oldest, { effective_date: to }, true])
@@ -817,7 +817,7 @@ async function missedRowCardEffective(browser) {
   await showRow(page, missedRowOf(page, spotify.id))
   check('(m) the row reads 2 missed since the new day', await missedText(page, spotify.id), `2 missed since ${fmt(to)}`)
   const lookupsBefore = lookups.length
-  await changeButtonOf(page, spotify.id).click()
+  await changeMissed(page, spotify.id)
   await dialog(page).waitFor({ timeout: 10000 })
   await dialog(page).locator('[data-testid="force-date-clear"]').waitFor()
   await settle(page)

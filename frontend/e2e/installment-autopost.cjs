@@ -58,7 +58,7 @@
 //
 // Every request-starting action is followed by waitQuiet(page), so each step reads
 // settled data (see ./README.md). Nothing is clicked or typed while a request is held,
-// except in (i), which clicks the section toggle while the page-open POST is held.
+// except in (i), which changes the tab while the page-open POST is held.
 //
 // From commit 11, opening Transactions fires the page-open POST. Every scenario that
 // opens Transactions therefore takes each user's 15-minute claim BEFORE it creates its
@@ -786,11 +786,11 @@ async function pageOpenIsQuiet(browser) {
   const overlaysSeen = async () => ((await readTexts(page))['busy-overlay'] || { texts: [] }).texts.length
   const overlays = () => page.locator('[data-testid="busy-overlay"]').count()
   const toggles = async () => {
-    const toggle = testId(page, 'due-section-toggle')
-    await toggle.click()
-    const collapsed = await toggle.getAttribute('aria-expanded')
-    await toggle.click()
-    return [collapsed, await toggle.getAttribute('aria-expanded')]
+    const selected = async (id) => testId(page, id).getAttribute('aria-selected')
+    await testId(page, 'due-tab-upcoming').click()
+    const other = await selected('due-tab-upcoming')
+    await testId(page, 'due-tab-due').click()
+    return [other, await selected('due-tab-due')]
   }
   try {
     await recordTexts(page, ['busy-overlay'])
@@ -798,7 +798,7 @@ async function pageOpenIsQuiet(browser) {
     openGate = await gate(page, isPostDue)
     await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await testId(page, 'due-section').waitFor()
-    await expandDueCard(page) // the card opens collapsed (STU-687); the toggle check below starts from open
+    await expandDueCard(page)
     await waitQuiet(page)
     const hit = await openGate.waitHits(1)
     check('(i) the page-open POST was sent and is held', [hit, hit ? JSON.parse(openGate.bodies[0] || '{}') : null], [true, { trigger: 'page_open' }])
@@ -806,7 +806,7 @@ async function pageOpenIsQuiet(browser) {
     // The POST is held: no screen loader, and input works.
     await page.waitForTimeout(1200)
     check('(i.no-block) no screen loader appears while the POST is held', [await overlaysSeen(), await overlays()], [0, 0])
-    check('(i.input-works) the section toggles while the POST is held', await toggles(), ['false', 'true'])
+    check('(i.input-works) the tabs change while the POST is held', await toggles(), ['true', 'true'])
 
     // Release the POST while its snapshot refetch is held: the refetch does not block either,
     // and the Due figures already on screen stay while it is held.
@@ -815,12 +815,12 @@ async function pageOpenIsQuiet(browser) {
     openGate.release({ disarm: true })
     const snapHit = await snapGate.waitHits(1)
     check('(i.refetch-no-block) the post\'s snapshot refetch is held', snapHit, true)
-    check('(i.refetch-no-block) while it is held the section toggles and keeps its count, and no screen loader exists',
-      [await toggles(), (await testId(page, 'due-count').textContent())?.trim(), await overlays()], [['false', 'true'], countBefore, 0])
+    check('(i.refetch-no-block) while it is held the tabs change and the count stays, and no screen loader exists',
+      [await toggles(), (await testId(page, 'due-count').textContent())?.trim(), await overlays()], [['true', 'true'], countBefore, 0])
     snapGate.release({ disarm: true })
     await waitQuiet(page)
     check('(i.no-block) no screen loader appeared at any point', await overlaysSeen(), 0)
-    await openDueTab(page, 'due') // re-expanding the card opens its first tab that lists anything, and the line is on Due
+    await openDueTab(page, 'due') // the line is on Due
     check('(i) the posted line is shown', await waitText(openResult(page), POSTED_ONE), POSTED_ONE)
     check('(i) the API has the month\'s row', (await linkedRows(me, card, entry.id)).length, 1)
   } finally {

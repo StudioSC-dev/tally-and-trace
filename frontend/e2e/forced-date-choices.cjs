@@ -28,7 +28,7 @@
 //
 // Usage: node frontend/e2e/forced-date-choices.cjs [a|b|c|d|e|f|g|h]
 const { startLocalStack } = require('./_local_stack.cjs')
-const { expandDueCard, useDueCheck, openDueTab, rowsOf, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, pressChangeDate, useDueCheck, openDueTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { openFromAccounts } = require('./_account_page.cjs')
@@ -186,7 +186,7 @@ const choiceLines = async (page, id) => (await choice(page, id).locator('[data-t
 const text = async (locator) => ((await locator.textContent()) ?? '').replace(/\s+/g, ' ').trim()
 
 const missedRowOf = (page, entryId) => page.locator(`[data-testid="due-row"][data-kind="missed"][data-source="budget_entry:${entryId}"]`)
-const changeButtonOf = (page, entryId) => missedRowOf(page, entryId).locator('[data-testid="row-change-date"]')
+const changeMissed = (page, entryId) => pressChangeDate(missedRowOf(page, entryId))
 /** The entry's missed rows on the Due tab, over every page. */
 const missedCount = async (page, name) => (await rowsOf(page, name)).filter((r) => r.kind === 'missed').length
 /** The Upcoming tab's occurrence rows of an entry, by scheduled day. */
@@ -203,7 +203,7 @@ const missedOf = async (u, entryId) => {
 /** Opens the missed row's Change date, fills `day` and saves; resolves when the refused PUT came back. */
 async function refuseFromMissed(page, entryId, day, log) {
   await showRow(page, missedRowOf(page, entryId))
-  await changeButtonOf(page, entryId).click()
+  await changeMissed(page, entryId)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   return fillAndSave(page, day, log)
@@ -364,7 +364,7 @@ async function noChoice(browser) {
   await uiLogin(page, u)
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day)
-  await row.locator('[data-testid="occurrence-change-date"]').click()
+  await pressChangeDate(row)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   await fillAndSave(page, inClosed, log)
@@ -423,7 +423,7 @@ async function cardChoices(browser) {
   check('(e) before: the statement\'s payable totals the lunch and the subscription', await amountOf(), '1500.00')
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day, 'subscriptions')
-  await row.locator('[data-testid="occurrence-change-date"]').click()
+  await pressChangeDate(row)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   await fillAndSave(page, chosen, log)
@@ -492,7 +492,7 @@ async function changedWhileSaving(browser) {
   await uiLogin(page, u)
   await openTransactions(page)
   await showRow(page, missedRowOf(page, sub.id))
-  await changeButtonOf(page, sub.id).click()
+  await changeMissed(page, sub.id)
   await dialog(page).waitFor({ timeout: 10000 })
   await waitQuiet(page)
   const input = dialog(page).locator('[data-testid="force-date-input"]')
