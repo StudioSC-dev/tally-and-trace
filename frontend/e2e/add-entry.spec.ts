@@ -1533,6 +1533,9 @@ for (const { name, url, own, store } of HAND_READS) {
   })
 }
 
+/** How far the budgets are scrolled. */
+const PLACE = 200
+
 /** Plans' budgets, two pages of them loaded and scrolled part of the way, and what saves an entry from the bar. */
 async function longBudgets(page: Page) {
   await mockEveryPage(page)
@@ -1543,8 +1546,9 @@ async function longBudgets(page: Page) {
   await showsEnvelopes(page, 10)
   await loadEnvelopes(page, 20)
   const place = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY))
-  await page.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }))
-  await expect.poll(place).toBe(600)
+  // Far enough from the end of the list, which asks for the next page.
+  await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), PLACE)
+  await expect.poll(place).toBe(PLACE)
   await page.waitForLoadState('networkidle')
   list.asked.length = 0
   const save = async (): Promise<void> => {
@@ -1555,7 +1559,7 @@ async function longBudgets(page: Page) {
   /** The rows and the place are as they were, and the next page starts where they end. */
   const kept = async (): Promise<void> => {
     await showsEnvelopes(page, 20, 'the rows stay')
-    await expect.poll(place, 'and so does the place').toBe(600)
+    await expect.poll(place, 'and so does the place').toBe(PLACE)
     await loadEnvelopes(page, 30)
     expect(list.asked.at(-1), 'the next rows are asked for').toBe('10 from 20')
   }
@@ -1576,16 +1580,16 @@ test('a long list keeps its rows and place: two saves, the first reload still ou
 
 for (const [after, again] of [
   ['another save', (_page: Page, save: () => Promise<void>) => save()],
-  ['its Retry', (page: Page) => page.getByTestId('allocations-retry').dispatchEvent('click')],
+  ['its Retry', (page: Page) => page.getByTestId('refresh-notice').getByRole('button', { name: 'Try again' }).dispatchEvent('click')],
 ] as const) {
   test(`a long list keeps its rows and place: a reload that failed, then ${after}`, async ({ page }) => {
     const { list, save, kept } = await longBudgets(page)
     list.failNext()
     await save()
-    await expect(page.getByTestId('allocations-load-error')).toBeAttached()
+    await expect(page.getByTestId('refresh-notice')).toBeAttached()
     await showsEnvelopes(page, 20)
     await again(page, save)
-    await expect(page.getByTestId('allocations-load-error')).toHaveCount(0)
+    await expect(page.getByTestId('refresh-notice')).toHaveCount(0)
     await page.waitForLoadState('networkidle')
     expect([...new Set(list.reloads())], 'every reload asks for all the rows').toEqual(['20 from 0'])
     await kept()
