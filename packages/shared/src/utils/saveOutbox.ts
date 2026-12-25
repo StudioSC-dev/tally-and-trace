@@ -140,11 +140,11 @@ function rewritesRow(e: Pick<OutboxEntry, 'kind' | 'targetId' | 'request'>): boo
 export const TRANSACTION_FORM = 'transaction'
 export const HELD_PAYMENT_FORM = 'held-payment'
 
+/** Whether a form's changes are to transactions. */
+export const changesTransaction = (form: string): boolean => form === TRANSACTION_FORM || form === HELD_PAYMENT_FORM
+
 /** Whether two forms' changes are to the same rows, so that one can overtake the other. */
-function sameRows(a: string, b: string): boolean {
-  const rows = (form: string) => (form === HELD_PAYMENT_FORM ? TRANSACTION_FORM : form)
-  return rows(a) === rows(b)
-}
+const sameRows = (a: string, b: string): boolean => a === b || (changesTransaction(a) && changesTransaction(b))
 
 /** Whether `older`, a failed rewrite (not a delete), would undo `newer` if it were resent. */
 function overtakenBy(older: OutboxEntry, newer: Pick<OutboxEntry, 'clientId' | 'kind' | 'targetId' | 'request' | 'form'>): boolean {
