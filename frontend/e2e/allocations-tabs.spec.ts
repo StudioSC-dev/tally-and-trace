@@ -498,15 +498,26 @@ test('a failed part leaves the others working: the installments', async ({ page 
 })
 
 test('a failed part leaves the others working: the recurring entries', async ({ page }) => {
-  await openRecurring(page, WITH_ALL, new Set(['/budget-entries/']))
+  const down = new Set(['/budget-entries/'])
+  await openRecurring(page, WITH_ALL, down)
   // What a missed date of an entry adds up to can't be known without them, so no total is said. The rows are there.
   await expect(page.getByTestId('to-pay-unknown')).toBeVisible()
   await expect(page.getByTestId('due-panel-due').getByTestId('due-row')).toHaveCount(2)
+  const failed = page.getByTestId('recurring-load-error')
+  await expect(failed).toContainText("Couldn't load your recurring entries")
   await page.getByTestId('due-mark-paid').first().click()
   await expect(page.getByTestId('mark-paid-dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await tabOf(page, 'Budgets').click()
   await expect(TABS[1].panel(page)).toBeVisible()
+  // The list below the due list has its own way back.
+  await tabOf(page, 'Recurring').click()
+  await expect(failed).toBeVisible()
+  await expect(page.getByTestId('recurring-list').getByTestId('due-row')).toHaveCount(0)
+  down.clear()
+  await failed.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByTestId('recurring-list').getByTestId('due-row').first()).toBeVisible()
+  await expect(failed).toHaveCount(0)
 })
 
 /** Opens the Wishlist with one of its reads failing, until `mend` is called. */
