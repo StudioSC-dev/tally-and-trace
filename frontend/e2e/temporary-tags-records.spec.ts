@@ -99,6 +99,8 @@ async function openWorld(page: Page, path: string, seed: Seed = {}): Promise<Wor
       const items = data().accounts.filter((a) => tag === null || a.tags.some((t) => String(t.id) === tag))
       return page_(items)
     }),
+    // One account's own page.
+    queryRoute<Account>('GET', `/accounts/${PAYROLL.id}`, () => data().accounts.find((a) => a.id === PAYROLL.id)!),
     apiRoute<{ items: [] }>('GET', '/cards/credit', { items: [] }),
     ...householdViewRoutes(household),
     ...householdWishlistRoutes(),
