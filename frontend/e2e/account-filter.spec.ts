@@ -25,8 +25,8 @@ import {
   savedAllocation,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes } from './support/mockApi'
-import type { ApiMock } from './support/mockApi'
+import { addRoutes, errorRoute } from './support/mockApi'
+import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { entryRows } from './support/transactions'
 
@@ -74,9 +74,9 @@ const body = (page: Page): Locator => page.locator('body')
 const filterTrigger = (page: Page): Locator => accountTrigger(body(page), 'filter_accounts')
 const lastFilter = (seen: string[][]): string[] => seen[seen.length - 1] ?? []
 
-async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurring', data: HouseholdData = world): Promise<ApiMock> {
+async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurring', data: HouseholdData = world, more: ApiRoute[] = []): Promise<ApiMock> {
   const api = await mockHousehold(page, data)
-  await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...householdCreateRoutes(data), ...householdSaveRoutes(data)])
+  await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes(), ...householdCreateRoutes(data), ...householdSaveRoutes(data), ...more])
   await page.goto(`/allocations?tab=${tab}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
@@ -765,7 +765,7 @@ const transferEntry = (over: Partial<FullBudgetEntry>): FullBudgetEntry => ({
 
 test('AC8 the recurring list’s filter enriches a loaded account and keeps an unresolved reference as a name-only row, held across a search', async ({ page }) => {
   const entries: BudgetEntry[] = [transferEntry({ transfer_to_account_id: 999 }), transferEntry({ id: 3902, name: 'Card pay-down', account_id: PAYROLL, transfer_to_account_id: 15 })]
-  await openAllocations(page, 'recurring', { ...world, entries })
+  await openAllocations(page, 'recurring', { ...world, entries }, [errorRoute('GET', '/accounts/999', 404, 'Account not found')])
   const main = page.locator('main')
   const list = await openAccountList(main, 'recurring-account')
   // Maya is loaded: its row has the logo slot, the bank and type line, and sits in the E-wallet group.
