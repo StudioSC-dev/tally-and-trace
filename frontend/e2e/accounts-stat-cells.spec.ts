@@ -1231,6 +1231,36 @@ test.describe('Account card behaviour', () => {
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   })
 
+  for (const width of [1440, 360]) {
+    test(`Account cards preserve loading, failure, and restricted-detail states: a row keeps its height when no figures are given at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      // Mara manages this card, but its limit is on one she can't see, so the reply has no figures for it.
+      const linked = acct({ id: 61, name: 'Visa', account_type: 'credit', balance: -500, shares_limit_with_account_id: 9999 })
+      await openAccounts(page, { accounts: [payroll, linked], credits: [] })
+      let release: () => void = () => undefined
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/api/v1/cards/credit', async (route) => {
+        await held
+        return route.fallback()
+      })
+      await page.reload()
+      const card = cardOf(page, 'Visa')
+      const placeholder = page.getByTestId(`account-credit-pending-${linked.id}`)
+      await expect(placeholder).toBeVisible()
+      const places = async () => {
+        const [row, name] = await Promise.all([card.boundingBox(), card.getByTestId('account-meta').boundingBox()])
+        return { height: row?.height, meta: name && { x: name.x - (row?.x ?? 0), y: name.y - (row?.y ?? 0) } }
+      }
+      const before = await places()
+      release()
+      await expect(placeholder).toHaveCount(0)
+      expect(await places()).toEqual(before)
+      await expectCells(card, ['balance'], 'the balance alone')
+    })
+  }
+
   test('Account cards preserve loading, failure, and restricted-detail states: figures that could not be refreshed', async ({ page }) => {
     const mock = await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
     const loanRow = cardOf(page, 'Pag-IBIG housing loan')

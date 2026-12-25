@@ -56,7 +56,7 @@ export function CreditLine({ id, credit, limit, currency, fallback, whole = fals
       : null
   const rest = whole ? '' : 'max-md:hidden'
   return (
-    <div ref={ref} className={`tnum text-sm text-muted md:flex md:min-h-16 md:flex-col md:justify-center ${whole ? 'max-md:min-h-10' : ''}`} data-testid="credit-section">
+    <div ref={ref} className={`tnum text-sm text-muted md:flex md:min-h-16 md:flex-col md:justify-center ${whole ? 'max-md:min-h-10' : 'max-md:min-h-5'}`} data-testid="credit-section">
       <div data-testid={shown ? `account-credit-${id}` : undefined}>
         <div className={`flex justify-between gap-x-3 ${figure !== null ? 'whitespace-nowrap' : 'flex-wrap'}`} data-fit={figure !== null ? 'line' : undefined}>
           {fallback === 'pending' && (

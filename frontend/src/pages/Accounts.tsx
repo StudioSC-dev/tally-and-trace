@@ -64,12 +64,13 @@ function CardRow({ account, credit, creditPhase, holderName }: {
     managed && creditPhase === 'error' ? 'error' : credit ? null : managed && creditPhase === 'pending' ? 'pending' : null
   const linked = account.shares_limit_with_account_id != null
   const limit = linked ? null : account.credit_limit ?? null
-  const says = fallback !== null || credit !== undefined || limit !== null
+  // A card the caller manages keeps the figures' place when the reply has none for it, so the row doesn't move.
+  const hasPlace = managed || limit !== null
   return (
     <AccountRow
       account={account}
       limit={linked && holderName && <UsesLimit id={account.id} holder={holderName} />}
-      figures={says && <CreditLine id={account.id} credit={credit} limit={limit} currency={account.currency} fallback={fallback} />}
+      figures={hasPlace && <CreditLine id={account.id} credit={credit} limit={limit} currency={account.currency} fallback={fallback} />}
     />
   )
 }
