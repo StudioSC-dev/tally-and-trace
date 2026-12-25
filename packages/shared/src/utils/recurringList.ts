@@ -1,35 +1,30 @@
 import type { BudgetEntry } from '../types/api'
-import { entryCalendarDate, parseEntryDate } from './entryDate'
+import { parseEntryDate } from './entryDate'
 
-/** How a Recurring section is ordered: by next due date, amount or name. */
+/** How the recurring list is ordered: the next due first, the largest amount first, or by name. */
 export type RecurringSortKey = 'due' | 'amount' | 'name'
-export type RecurringSortDirection = 'asc' | 'desc'
 /** The status filter: every entry, only active ones, or only paused ones. */
 export type RecurringStatusFilter = 'all' | 'active' | 'paused'
 
-/** Entries on one page of a Recurring section. */
-export const RECURRING_PAGE_SIZE = 5
-/** Entries due within this many days read "Due in n days". */
-export const DUE_SOON_DAYS = 7
+/** Entries on one page of a group of the recurring list. */
+export const RECURRING_PAGE_SIZE = 10
 
-/** One section's sort and filter, as the page holds them (the page number is the page's own). */
-export interface RecurringSectionView {
+/** The recurring list's sort and filters, which every group takes. */
+export interface RecurringView {
   sort: RecurringSortKey
-  direction: RecurringSortDirection
   status: RecurringStatusFilter
   /** Only entries touching this account; null for every account. */
   accountId: number | null
 }
 
-export const DEFAULT_RECURRING_VIEW: RecurringSectionView = {
+export const DEFAULT_RECURRING_VIEW: RecurringView = {
   sort: 'due',
-  direction: 'asc',
   status: 'all',
   accountId: null,
 }
 
-/** Whether a section's sort or filter differs from the default (its sort alone does not count as a filter). */
-export function hasRecurringFilter(view: Pick<RecurringSectionView, 'status' | 'accountId'>): boolean {
+/** Whether the list is filtered; its sort alone is not a filter. */
+export function hasRecurringFilter(view: Pick<RecurringView, 'status' | 'accountId'>): boolean {
   return view.status !== 'all' || view.accountId !== null
 }
 
@@ -52,7 +47,7 @@ export interface RecurringAccountOption {
 }
 
 /**
- * The accounts a section's entries expose, for its account filter, by name. A name comes from
+ * The accounts the entries expose, for the account filter, by name. A name comes from
  * `names` first (the caller's accounts), then from a limited entry's own ref, else "Account n".
  */
 export function recurringAccountOptions(
@@ -74,12 +69,12 @@ export function recurringAccountOptions(
 }
 
 /**
- * The entries that pass a section's status and account filters, in their order. A limited entry
+ * The entries that pass the status and account filters, in their order. A limited entry
  * carries no status, so it shows only under "all"; an account filter matches either end of a transfer.
  */
 export function filterRecurringEntries<T extends BudgetEntry>(
   entries: readonly T[],
-  view: Pick<RecurringSectionView, 'status' | 'accountId'>,
+  view: Pick<RecurringView, 'status' | 'accountId'>,
 ): T[] {
   return entries.filter((entry) => {
     if (view.status !== 'all') {
@@ -100,26 +95,24 @@ function dueTime(entry: BudgetEntry): number {
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time
 }
 
-/** A new array in the chosen order; ties fall back to the id, so the order is the same every time. */
-export function sortRecurringEntries<T extends BudgetEntry>(
-  entries: readonly T[],
-  sort: RecurringSortKey,
-  direction: RecurringSortDirection,
-): T[] {
-  const sign = direction === 'asc' ? 1 : -1
+/**
+ * A new array in the chosen order: the next due and the names go up, the amounts down. Amounts are compared as they are,
+ * whatever their currency. Ties fall back to the id, so the order is the same every time.
+ */
+export function sortRecurringEntries<T extends BudgetEntry>(entries: readonly T[], sort: RecurringSortKey): T[] {
   const compare = (a: T, b: T): number => {
-    if (sort === 'amount') return a.amount - b.amount
+    if (sort === 'amount') return b.amount - a.amount
     if (sort === 'name') return entryName(a).localeCompare(entryName(b), undefined, { sensitivity: 'base' })
     const x = dueTime(a)
     const y = dueTime(b)
     return x === y ? 0 : x < y ? -1 : 1
   }
-  return [...entries].sort((a, b) => sign * compare(a, b) || a.id - b.id)
+  return [...entries].sort((a, b) => compare(a, b) || a.id - b.id)
 }
 
-/** Filter, then sort: what a section lists before it is cut into pages. */
-export function viewRecurringEntries<T extends BudgetEntry>(entries: readonly T[], view: RecurringSectionView): T[] {
-  return sortRecurringEntries(filterRecurringEntries(entries, view), view.sort, view.direction)
+/** Filter, then sort: what a group lists before it is cut into pages. */
+export function viewRecurringEntries<T extends BudgetEntry>(entries: readonly T[], view: RecurringView): T[] {
+  return sortRecurringEntries(filterRecurringEntries(entries, view), view.sort)
 }
 
 /** The page that exists nearest to `page`: at least 1, at most the last page of `total` entries. */
@@ -132,32 +125,6 @@ export function clampRecurringPage(page: number, total: number, pageSize: number
 export function recurringPageSlice<T>(entries: readonly T[], page: number, pageSize: number = RECURRING_PAGE_SIZE): T[] {
   const current = clampRecurringPage(page, entries.length, pageSize)
   return entries.slice((current - 1) * pageSize, current * pageSize)
-}
-
-/** What a full, active entry's due date asks of the reader: `days` is whole calendar days from today. */
-export type DueIndicator =
-  | { kind: 'overdue'; days: number }
-  | { kind: 'today' }
-  | { kind: 'soon'; days: number }
-
-function localDay(date: Date): number {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-/**
- * The due indicator of an entry, or null. Only an entry the caller sees in full that is active and
- * not fully paid carries one: past due is "overdue", today is "today", and the next
- * `DUE_SOON_DAYS` days are "soon". Days are calendar days on the reader's clock.
- */
-export function dueIndicator(entry: BudgetEntry, today: Date = new Date()): DueIndicator | null {
-  if (entry.view === 'limited' || !entry.is_active) return null
-  if (entry.end_mode === 'after_occurrences' && (entry.max_occurrences ?? 0) === 0) return null
-  if (Number.isNaN(parseEntryDate(entry.next_occurrence).getTime())) return null
-  const due = entryCalendarDate(entry.next_occurrence)
-  const days = Math.round((localDay(due) - localDay(today)) / 86_400_000)
-  if (days < 0) return { kind: 'overdue', days: -days }
-  if (days === 0) return { kind: 'today' }
-  return days <= DUE_SOON_DAYS ? { kind: 'soon', days } : null
 }
 
 /**

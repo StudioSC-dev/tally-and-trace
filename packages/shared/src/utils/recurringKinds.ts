@@ -1,4 +1,4 @@
-import type { BillingKind, BudgetEntry, RecurringKind, Settlement } from '../types/api'
+import type { AccountType, BillingKind, BudgetEntry, Settlement } from '../types/api'
 
 /** How an entry reads where it names its settlement: null names none, so it reads Scheduled. */
 export function settlementLabel(settlement: Settlement | null | undefined): string {
@@ -6,18 +6,17 @@ export function settlementLabel(settlement: Settlement | null | undefined): stri
   return settlement === 'manual' ? 'Manual' : 'Scheduled'
 }
 
-/** The sections of the recurring-entries list: a derived kind, income and transfers, or someone else's. */
-export type KindGroupKey = RecurringKind | 'other' | 'shared'
+/** The groups of the recurring-entries list. */
+export type KindGroupKey = 'income' | 'bills' | 'subscriptions' | 'cards' | 'shared'
 
-/** The order sections appear in. */
-export const KIND_ORDER: readonly KindGroupKey[] = ['subscription', 'installment', 'cash', 'bill', 'other', 'shared']
+/** The order groups appear in. */
+export const KIND_ORDER: readonly KindGroupKey[] = ['income', 'bills', 'subscriptions', 'cards', 'shared']
 
 export const KIND_LABELS: Record<KindGroupKey, string> = {
-  subscription: 'Subscriptions',
-  installment: 'Card installments',
-  cash: 'Cash expenses',
-  bill: 'Card-billed bills',
-  other: 'Income & transfers',
+  income: 'Income',
+  bills: 'Bills',
+  subscriptions: 'Subscriptions',
+  cards: 'Cards and loans',
   shared: 'Shared with you',
 }
 
@@ -28,14 +27,30 @@ export interface KindGroup<T extends BudgetEntry = BudgetEntry> {
 }
 
 /**
- * Entries split into `KIND_ORDER` sections, empty ones dropped. A limited entry
- * has no kind and goes to "shared"; an entry with no kind (income, transfer) to "other".
- * Order within a section is kept.
+ * Whether an entry is a subscription, whatever pays it: one charged to a card, which has that kind, or an open-ended
+ * one paid from a bank account and marked as one, as the server's `plan_kind` has it.
  */
-export function groupByKind<T extends BudgetEntry>(entries: readonly T[]): KindGroup<T>[] {
+function isSubscription(entry: Exclude<BudgetEntry, { view: 'limited' }>): boolean {
+  return entry.kind === 'subscription' || (entry.kind === 'cash' && entry.billing_kind === 'subscription' && entry.end_mode === 'indefinite')
+}
+
+/** The one group an entry is in. `accountTypeOf` tells a transfer into a card or a loan from any other. */
+export function kindGroupOf(entry: BudgetEntry, accountTypeOf: (id: number) => AccountType | undefined): KindGroupKey {
+  if (entry.view === 'limited') return 'shared'
+  if (entry.transfer_to_account_id != null) {
+    const into = accountTypeOf(entry.transfer_to_account_id)
+    return into === 'credit' || into === 'loan' ? 'cards' : 'bills'
+  }
+  if (entry.entry_type === 'income') return 'income'
+  if (entry.kind === 'installment') return 'cards'
+  return isSubscription(entry) ? 'subscriptions' : 'bills'
+}
+
+/** Entries split into `KIND_ORDER` groups, empty ones dropped. Order within a group is kept. */
+export function groupByKind<T extends BudgetEntry>(entries: readonly T[], accountTypeOf: (id: number) => AccountType | undefined): KindGroup<T>[] {
   const buckets = new Map<KindGroupKey, T[]>()
   for (const entry of entries) {
-    const key: KindGroupKey = entry.view === 'limited' ? 'shared' : (entry.kind ?? 'other')
+    const key = kindGroupOf(entry, accountTypeOf)
     const bucket = buckets.get(key)
     if (bucket) bucket.push(entry)
     else buckets.set(key, [entry])

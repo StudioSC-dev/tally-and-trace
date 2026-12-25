@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { BudgetEntry, FullBudgetEntry, LimitedBudgetEntry, RecordPermissions, SharedFullBudgetEntry } from '../index'
 import {
-  DEFAULT_RECURRING_VIEW, canArchive, canUnarchive, clampRecurringPage, dueIndicator, entryAccountIds, filterRecurringEntries,
+  DEFAULT_RECURRING_VIEW, canArchive, canUnarchive, clampRecurringPage, entryAccountIds, filterRecurringEntries,
   hasRecurringFilter, isArchivedEntry, isFinishedInstallment, recurringAccountOptions, splitArchived, recurringPageSlice, sortRecurringEntries, viewRecurringEntries,
 } from './recurringList'
 
@@ -60,18 +60,15 @@ describe('sorts and filters recurring entries through recurringList', () => {
   const shared = limited(5, { display_name: 'Aircon', amount: 70, next_occurrence: '2026-10-10T00:00:00', account: { id: 11, name: 'Joint' }, counterpart: { id: null, name: 'Card payment' } })
   const all = [rent, gym, cloud, move, shared]
 
-  it('sorts by due date, amount and name in either direction, ties by id', () => {
-    expect(ids(sortRecurringEntries(all, 'due', 'asc'))).toEqual([2, 3, 5, 1, 4])
-    expect(ids(sortRecurringEntries(all, 'due', 'desc'))).toEqual([4, 1, 5, 2, 3])
-    expect(ids(sortRecurringEntries(all, 'amount', 'asc'))).toEqual([2, 3, 5, 4, 1])
-    expect(ids(sortRecurringEntries(all, 'amount', 'desc'))).toEqual([1, 4, 5, 2, 3])
-    expect(ids(sortRecurringEntries(all, 'name', 'asc'))).toEqual([5, 3, 2, 4, 1])
-    expect(ids(sortRecurringEntries(all, 'name', 'desc'))).toEqual([1, 4, 2, 3, 5])
+  it('sorts by the next due, the largest amount and the name, ties by id', () => {
+    expect(ids(sortRecurringEntries(all, 'due'))).toEqual([2, 3, 5, 1, 4])
+    expect(ids(sortRecurringEntries(all, 'amount'))).toEqual([1, 4, 5, 2, 3])
+    expect(ids(sortRecurringEntries(all, 'name'))).toEqual([5, 3, 2, 4, 1])
   })
 
   it('does not change the list it is given', () => {
     const copy = [...all]
-    sortRecurringEntries(all, 'name', 'desc')
+    sortRecurringEntries(all, 'name')
     expect(all).toEqual(copy)
   })
 
@@ -102,22 +99,22 @@ describe('sorts and filters recurring entries through recurringList', () => {
   })
 
   it('views filter then sort', () => {
-    expect(ids(viewRecurringEntries(all, { ...DEFAULT_RECURRING_VIEW, status: 'active', sort: 'amount', direction: 'desc' }))).toEqual([1, 4, 3])
+    expect(ids(viewRecurringEntries(all, { ...DEFAULT_RECURRING_VIEW, status: 'active', sort: 'amount' }))).toEqual([1, 4, 3])
     expect(hasRecurringFilter(DEFAULT_RECURRING_VIEW)).toBe(false)
     expect(hasRecurringFilter({ status: 'paused', accountId: null })).toBe(true)
     expect(hasRecurringFilter({ status: 'all', accountId: 3 })).toBe(true)
   })
 
-  it('clamps a page to the last that exists and slices five at a time', () => {
-    expect(clampRecurringPage(3, 11)).toBe(3)
-    expect(clampRecurringPage(4, 11)).toBe(3)
-    expect(clampRecurringPage(2, 10)).toBe(2)
-    expect(clampRecurringPage(3, 10)).toBe(2)
+  it('clamps a page to the last that exists and slices ten at a time', () => {
+    expect(clampRecurringPage(3, 21)).toBe(3)
+    expect(clampRecurringPage(4, 21)).toBe(3)
+    expect(clampRecurringPage(2, 20)).toBe(2)
+    expect(clampRecurringPage(3, 20)).toBe(2)
     expect(clampRecurringPage(5, 0)).toBe(1)
-    expect(clampRecurringPage(0, 7)).toBe(1)
+    expect(clampRecurringPage(0, 17)).toBe(1)
     const twelve = Array.from({ length: 12 }, (_, i) => i + 1)
-    expect(recurringPageSlice(twelve, 1)).toEqual([1, 2, 3, 4, 5])
-    expect(recurringPageSlice(twelve, 3)).toEqual([11, 12])
+    expect(recurringPageSlice(twelve, 1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(recurringPageSlice(twelve, 2)).toEqual([11, 12])
     expect(recurringPageSlice(twelve, 9)).toEqual([11, 12])
   })
 
@@ -137,38 +134,8 @@ describe('sorts and filters recurring entries through recurringList', () => {
     const early = full(7, { next_occurrence: '2026-03-08T02:30:00Z' })
     const late = full(8, { next_occurrence: '2026-03-08T03:00:00Z' })
     const naive = full(9, { next_occurrence: '2026-03-08T02:45:00' })
-    expect(ids(sortRecurringEntries([late, naive, early], 'due', 'asc'))).toEqual([7, 9, 8])
-    expect(ids(sortRecurringEntries([early, late], 'due', 'desc'))).toEqual([8, 7])
-  })
-})
-
-describe('dueIndicator', () => {
-  const today = new Date(2026, 9, 20, 15, 30)
-  const due = (day: number, over: Partial<FullBudgetEntry> = {}) =>
-    dueIndicator(full(1, { next_occurrence: `2026-10-${String(day).padStart(2, '0')}T00:00:00`, ...over }), today)
-
-  it('marks overdue, today, and the next seven days, and nothing beyond', () => {
-    expect(due(19)).toEqual({ kind: 'overdue', days: 1 })
-    expect(due(1)).toEqual({ kind: 'overdue', days: 19 })
-    expect(due(20)).toEqual({ kind: 'today' })
-    expect(due(21)).toEqual({ kind: 'soon', days: 1 })
-    expect(due(27)).toEqual({ kind: 'soon', days: 7 })
-    expect(due(28)).toBeNull()
-  })
-
-  it('reads a UTC-suffixed stored date by its own calendar day, in any browser zone', () => {
-    expect(dueIndicator(full(1, { next_occurrence: '2026-10-20T00:00:00Z' }), today)).toEqual({ kind: 'today' })
-    expect(dueIndicator(full(1, { next_occurrence: '2026-10-19T23:30:00Z' }), today)).toEqual({ kind: 'overdue', days: 1 })
-    expect(dueIndicator(full(1, { next_occurrence: '2026-10-21T00:00:00Z' }), today)).toEqual({ kind: 'soon', days: 1 })
-  })
-
-  it('is for active full entries only, and not a fully paid one', () => {
-    expect(due(19, { is_active: false })).toBeNull()
-    expect(due(19, { end_mode: 'after_occurrences', max_occurrences: 0 })).toBeNull()
-    expect(due(19, { end_mode: 'after_occurrences', max_occurrences: 2 })).toEqual({ kind: 'overdue', days: 1 })
-    expect(dueIndicator(limited(2, { next_occurrence: '2026-10-19T00:00:00' }), today)).toBeNull()
-    const sharedFull: SharedFullBudgetEntry = { ...full(3), view: 'shared_full', category_name: null }
-    expect(dueIndicator({ ...sharedFull, next_occurrence: '2026-10-22T00:00:00' }, today)).toEqual({ kind: 'soon', days: 2 })
+    expect(ids(sortRecurringEntries([late, naive, early], 'due'))).toEqual([7, 9, 8])
+    expect(ids(sortRecurringEntries([late, early], 'due'))).toEqual([7, 8])
   })
 })
 

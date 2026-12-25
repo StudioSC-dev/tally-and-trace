@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { BudgetEntry, FullBudgetEntry, LimitedBudgetEntry, RecordPermissions, RecurringKind } from '../index'
+import type { AccountType, BudgetEntry, FullBudgetEntry, LimitedBudgetEntry, RecordPermissions, RecurringKind } from '../index'
 import {
   KIND_LABELS, KIND_ORDER, automaticOffered, billingKindChoices, groupByKind, isCappedEnd, kindChoiceFor, offeredKindChoices,
   settleKindChoice, settlementLabel,
@@ -37,6 +37,9 @@ function full(id: number, kind: RecurringKind | null): FullBudgetEntry {
   }
 }
 
+/** A recurring transfer: an expense with a destination and no kind. */
+const transfer = (id: number, into: number): FullBudgetEntry => ({ ...full(id, null), entry_type: 'expense', account_id: 1, transfer_to_account_id: into })
+
 function limited(id: number): LimitedBudgetEntry {
   return {
     view: 'limited',
@@ -57,8 +60,12 @@ function limited(id: number): LimitedBudgetEntry {
   }
 }
 
+const TYPES = new Map<number, AccountType>([[1, 'checking'], [2, 'savings'], [3, 'credit'], [4, 'loan']])
+const typeOf = (id: number) => TYPES.get(id)
+const groupsOf = (entries: readonly BudgetEntry[]) => groupByKind(entries, typeOf).map((g) => [g.label, g.entries.map((e) => e.id)])
+
 describe('groupByKind', () => {
-  it('orders sections as subscriptions, installments, cash, bills, other, shared', () => {
+  it('puts every kind of entry in its one group, in order', () => {
     const entries: BudgetEntry[] = [
       limited(1),
       full(2, null),
@@ -66,32 +73,36 @@ describe('groupByKind', () => {
       full(4, 'cash'),
       full(5, 'installment'),
       full(6, 'subscription'),
+      transfer(7, 2),
+      transfer(8, 3),
+      transfer(9, 4),
     ]
-    expect(groupByKind(entries).map((g) => g.key)).toEqual(['subscription', 'installment', 'cash', 'bill', 'other', 'shared'])
-    expect(groupByKind(entries).map((g) => g.label)).toEqual([
-      'Subscriptions',
-      'Card installments',
-      'Cash expenses',
-      'Card-billed bills',
-      'Income & transfers',
-      'Shared with you',
+    expect(groupsOf(entries)).toEqual([
+      ['Income', [2]],
+      ['Bills', [3, 4, 7]],
+      ['Subscriptions', [6]],
+      ['Cards and loans', [5, 8, 9]],
+      ['Shared with you', [1]],
     ])
   })
 
-  it('sends limited entries to shared and kindless entries to other', () => {
-    const groups = groupByKind<BudgetEntry>([limited(1), full(2, null)])
-    expect(groups.find((g) => g.key === 'shared')?.entries.map((e) => e.id)).toEqual([1])
-    expect(groups.find((g) => g.key === 'other')?.entries.map((e) => e.id)).toEqual([2])
+  it('has a subscription paid from a bank account under Subscriptions, and not one that ends or an ordinary bill', () => {
+    const marked = { account_id: 1, billing_kind: 'subscription' as const }
+    expect(groupsOf([
+      { ...full(1, 'cash'), ...marked },
+      { ...full(2, 'cash'), ...marked, end_mode: 'after_occurrences', max_occurrences: 3 },
+      { ...full(3, 'cash'), ...marked, billing_kind: null },
+      { ...full(4, 'bill'), account_id: 3, billing_kind: 'bill' },
+    ])).toEqual([['Bills', [2, 3, 4]], ['Subscriptions', [1]]])
+  })
+
+  it('has a transfer to an account it does not know under Bills', () => {
+    expect(groupsOf([transfer(1, 99)])).toEqual([['Bills', [1]]])
   })
 
   it('drops empty groups and keeps order within one', () => {
-    const groups = groupByKind([full(1, 'cash'), full(2, 'cash')])
-    expect(groups).toHaveLength(1)
-    expect(groups[0]?.entries.map((e) => e.id)).toEqual([1, 2])
-  })
-
-  it('returns nothing for no entries', () => {
-    expect(groupByKind([])).toEqual([])
+    expect(groupsOf([full(2, 'cash'), full(1, 'cash')])).toEqual([['Bills', [2, 1]]])
+    expect(groupsOf([])).toEqual([])
   })
 
   it('has a label for every group in KIND_ORDER', () => {
