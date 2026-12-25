@@ -170,14 +170,14 @@ test.describe('amount colours (STU-680)', () => {
     await shot(page, 'overdue-dashboard')
   })
 
-  test('red means overdue, negative or failed only: the overdue label on Transactions is red', async ({ page }) => {
-    await open(page, '/transactions')
-    // STU-687: the Due card opens collapsed; its rows carry the overdue label.
+  test('red means overdue, negative or failed only: the overdue label on Plans is red', async ({ page }) => {
+    await open(page, '/allocations?tab=recurring')
+    // STU-687: the due list opens collapsed; its rows carry the overdue label.
     await expandDue(page)
     const due = page.getByTestId('due-overdue').first()
     await expect(due).toBeVisible()
-    expect(await colourOf(due), 'the Transactions overdue label').toBe(LIGHT.danger)
-    await shot(page, 'overdue-transactions')
+    expect(await colourOf(due), 'the due list’s overdue label').toBe(LIGHT.danger)
+    await shot(page, 'overdue-plans')
   })
 
   test('red means overdue, negative or failed only: an account balance below zero is red', async ({ page }) => {
@@ -370,6 +370,7 @@ test.describe('amount classes', () => {
     const sites = [
       'src/pages/Transactions.tsx',
       'src/pages/Allocations.tsx',
+      'src/components/plans/RecurringTab.tsx',
       'src/pages/Home.tsx',
       'src/pages/Accounts.tsx',
       'src/components/AccountTransactionList.tsx',
@@ -394,10 +395,10 @@ test.describe('amount classes', () => {
     const expectCalls = (site: string, pattern: RegExp, n: number, what: string): void => {
       expect(count(sourceOf[site], pattern), `${site}: ${what}`).toBe(n)
     }
-    expectCalls('src/pages/Allocations.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
+    expectCalls('src/components/plans/RecurringTab.tsx', /text-lg font-bold \$\{amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
     // The budget card and snapshot dialog share one figures block (STU-798), which owns the Spent amount.
     expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
-    expectCalls('src/pages/Allocations.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
+    expectCalls('src/components/plans/RecurringTab.tsx', /formatAmount\(/g, 2, 'both recurring entry amounts are formatted with formatAmount(')
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
@@ -534,7 +535,7 @@ test.describe('amount classes', () => {
   })
 
   test('amount colour is a class, not a selector shim: upcoming occurrences', async ({ page }) => {
-    await open(page, '/transactions')
+    await open(page, '/allocations?tab=recurring')
     await expandDue(page)
     await page.getByTestId('due-tab-upcoming').click()
     const amounts = page.getByTestId('upcoming-occurrence-amount')

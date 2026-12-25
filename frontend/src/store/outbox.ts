@@ -79,9 +79,9 @@ const outboxSlice = createSlice({
     sending(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => markSending(s, action.payload))
     },
-    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number }>) {
-      const { clientId, serverId } = action.payload
-      const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId))
+    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; alreadyRecorded?: boolean }>) {
+      const { clientId, serverId, alreadyRecorded } = action.payload
+      const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId, alreadyRecorded))
       return next.held === clientId ? { ...next, answered: [...next.answered, clientId].slice(-MAX_COMPLETIONS) } : next
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
@@ -219,12 +219,13 @@ outboxListener.startListening({
       )
       return
     }
-    const data = 'data' in result ? result.data : undefined
-    const serverId = serverIdOf(data)
+    const answer = 'data' in result ? result.data : undefined
+    const serverId = serverIdOf(answer?.data)
     api.dispatch(
       outboxActions.succeeded({
         clientId: entry.clientId,
         ...(serverId !== undefined ? { serverId } : {}),
+        ...(answer?.outcome === 'already_posted' ? { alreadyRecorded: true } : {}),
       }),
     )
   },

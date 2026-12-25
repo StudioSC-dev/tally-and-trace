@@ -15,7 +15,7 @@ import type {
 } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, clearAccounts, closeAccountList, openAccountList, optionName } from './support/accountSelect'
 import { householdWishlistRoutes } from './support/fixtures/household'
-import { landingStubs } from './support/landing'
+import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -132,6 +132,7 @@ async function openAllocations(page: Page, { list, routes = [], tab = 'Budgets' 
   await mockApi(page, [], {
     allow: [
       ...landingStubs().filter((r) => r.path !== '/allocations/'),
+      ...dueStubs(),
       apiRoute<Category[]>('GET', '/categories/', [groceries, dining, savingsCategory]),
       apiRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', page_<BudgetEntry>([])),
       apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [] }),

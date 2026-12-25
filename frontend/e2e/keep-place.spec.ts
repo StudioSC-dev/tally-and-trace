@@ -367,14 +367,15 @@ test('new and shorter views use the available position', async ({ page }) => {
 
 test('existing actions still scroll to their targets', async ({ page }) => {
   await shortWindow(page)
-  await open(page, '/transactions')
+  await open(page, '/allocations?tab=recurring')
   await expandDue(page)
   await page.getByTestId('due-tabs').getByRole('tab', { name: /Upcoming/ }).or(page.getByTestId('due-tabs').getByRole('button', { name: /Upcoming/ })).click()
   await page.getByTestId('see-scheduled-link').click()
-  await expect(page).toHaveURL(/view=scheduled/)
+  // The scheduled list is on another page (STU-993), which opens from its top.
+  await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
   await settled(page)
   await expect(page.getByTestId('transactions-search')).toBeInViewport()
-  expect(await scrollY(page)).toBeGreaterThan(0)
+  expect(await restingScroll(page)).toBe(0)
 
   // The account pager still brings the account's Transactions heading into view.
   const first = household.transactions.slice(0, 25)
@@ -420,8 +421,7 @@ test('existing actions still scroll to their targets', async ({ page }) => {
   }
 })
 
-test('see everything scheduled brings the list up under the top bar', async ({ page }) => {
-  // The window keeps its full height: the page is then too short to stay scrolled while the list loads.
+test('see everything scheduled opens Activity from its top with the list in view', async ({ page }) => {
   const rows = household.transactions.slice(0, 25)
   const scheduled: ScheduledList = {
     items: rows.map((transaction) => ({ kind: 'transaction', day: '2027-01-01', transaction })),
@@ -441,7 +441,7 @@ test('see everything scheduled brings the list up under the top bar', async ({ p
   for (const wait of [0, 400]) {
     await test.step(`the list answered after ${wait} ms`, async () => {
       answerMs = wait
-      await page.goto('/transactions')
+      await page.goto('/allocations?tab=recurring')
       await settled(page)
       await expandDue(page)
       const tabs = page.getByTestId('due-tabs')
@@ -450,10 +450,9 @@ test('see everything scheduled brings the list up under the top bar', async ({ p
       await expect(page).toHaveURL(/view=scheduled/)
       await settled(page)
       await expect(page.getByTestId('scheduled-list').locator('> *')).toHaveCount(rows.length)
-      await restingScroll(page)
-      const gap = await belowTopBar(page, page.getByTestId('transactions-list-card'))
-      expect(gap, 'the list is clear of the top bar').toBeGreaterThanOrEqual(0)
-      expect(gap, 'the list is brought up to the top bar').toBeLessThanOrEqual(24)
+      expect(await restingScroll(page)).toBe(0)
+      expect(await belowTopBar(page, page.getByTestId('transactions-list-card')), 'the list is clear of the top bar').toBeGreaterThanOrEqual(0)
+      await expect(page.getByTestId('scheduled-list').locator('> *').first()).toBeInViewport()
     })
   }
 })
@@ -594,6 +593,44 @@ test.describe('address keeps search, filters and section', () => {
     await expect(purchased).not.toBeChecked()
     await expect(page.getByText(laptop.name, { exact: true }).first()).toBeVisible()
     await expect(desk).toHaveCount(0)
+  })
+
+  test('the due list on Plans', async ({ page }) => {
+    await open(page, '/allocations?tab=recurring', [filteredRecurring().route])
+    const shown = (name: string) => page.getByTestId(`due-tab-${name.replace('_', '-')}`)
+    await expandDue(page)
+    await expect(shown('due')).toHaveAttribute('aria-selected', 'true')
+    const before = await page.evaluate(() => window.history.length)
+    for (const name of ['upcoming', 'subscriptions', 'installments', 'not_posted']) {
+      await shown(name).click()
+      await expect.poll(() => query(page).get('due')).toBe(name)
+    }
+    expect(await page.evaluate(() => window.history.length), 'choosing a filter adds no step to Back').toBe(before)
+    await shown('upcoming').click()
+    // The entries' own search keeps the filter, and the filter keeps the search.
+    await page.getByTestId('recurring-search').fill('rent')
+    await expect.poll(() => query(page).get('q')).toBe('rent')
+    const chosen = async (): Promise<void> => {
+      await expandDue(page)
+      await expect(shown('upcoming')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('due-panel-upcoming')).toBeVisible()
+      await expect(page.getByTestId('recurring-search')).toHaveValue('rent')
+    }
+    await survivesReload(page, chosen)
+    // Another page and Back.
+    await page.getByTestId('see-scheduled-link').click()
+    await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
+    await page.goBack()
+    await expect.poll(() => query(page).get('due')).toBe('upcoming')
+    await chosen()
+    // The address alone, as a copied link.
+    const link = page.url()
+    await page.goto('/')
+    await page.goto(link)
+    await chosen()
+    // The first filter leaves the address.
+    await shown('due').click()
+    await expect.poll(() => query(page).has('due')).toBe(false)
   })
 
   test('Allocations filters in two sections', async ({ page }) => {
@@ -1089,6 +1126,9 @@ test('unknown value falls back', async ({ page }) => {
   await pressed(button(page.locator('main'), 'Recurring'))
   await expect(page.getByTestId('recurring-search')).toHaveValue('a')
   await expect(tagFilter(page)).toHaveValue('')
+  await page.goto('/allocations?tab=recurring&due=someday')
+  await expandDue(page)
+  await expect(page.getByTestId('due-tab-due')).toHaveAttribute('aria-selected', 'true')
 })
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
@@ -1429,6 +1469,38 @@ test('a short page that grows while it loads returns to its place', async ({ pag
   release()
   await settled(page)
   await expect.poll(() => anchoring(page), 'and by the last one').toBe('auto')
+})
+
+test('coming back to Plans shows the due list and entries it had, in their place', async ({ page }) => {
+  await shortWindow(page)
+  await open(page, '/allocations?tab=recurring&due=upcoming', [filteredRecurring().route])
+  const banner = page.getByTestId('due-banner-text')
+  await expect(page.getByTestId('due-banner-count')).toBeVisible()
+  const due = await banner.textContent()
+  await showsRows(page, 'cash', EVERY_CASH)
+  await scrollTo(page, 200)
+  await goTab(page, 'Activity')
+  await expect(page.getByTestId('due-section')).toHaveCount(0)
+  // Everything the list reads is held: what is on screen is what was kept.
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const reads = ['/dashboard/due', '/budget-entries/installment-plans', '/budget-entries/', '/transactions/', '/accounts/', '/categories/']
+  await page.route(
+    (url) => reads.includes(url.pathname.replace('/api/v1', '')),
+    async (route) => {
+      await held
+      await route.fallback()
+    },
+  )
+  await page.goBack()
+  await expect(banner).toHaveText(due ?? '')
+  await expect(page.getByTestId('due-outline')).toHaveCount(0)
+  await showsRows(page, 'cash', EVERY_CASH)
+  expect(query(page).get('due')).toBe('upcoming')
+  await expectTop(page, 200)
+  release()
+  await settled(page)
+  await expectTop(page, 200)
 })
 
 test('a filter or search change leaves the scroll where it is', async ({ page }) => {

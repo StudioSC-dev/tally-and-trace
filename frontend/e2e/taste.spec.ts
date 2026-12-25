@@ -266,8 +266,8 @@ const PAGES: { name: string; url: string; title: string | RegExp; act?: (page: P
   { name: 'home', url: '/', title: 'Home' },
   { name: 'accounts', url: '/accounts', title: 'Accounts' },
   { name: 'one account', url: `/accounts/${cardId}`, title: /HSBC Red/ },
-  { name: 'transactions', url: '/transactions', title: 'Activity', act: expandDue },
-  { name: 'allocations', url: '/allocations', title: 'Plans' },
+  { name: 'transactions', url: '/transactions', title: 'Activity' },
+  { name: 'allocations', url: '/allocations?tab=recurring', title: 'Plans', act: expandDue },
   { name: 'budgets', url: '/allocations?tab=budgets', title: 'Plans' },
   { name: 'forecast', url: '/forecast', title: 'Forecast' },
   { name: 'settings', url: '/settings', title: 'Settings' },
@@ -398,7 +398,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
   })
 
 /** How many panels each page shows on its background, at the least, so a check that finds too few fails. */
-const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 3, settings: 5, household: 3 }
+const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 2, allocations: 4, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
 for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Accounts' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {

@@ -440,6 +440,7 @@ test('a due post and a limited delete send the version they opened', async ({ pa
   expect(versionSent(server.sent[0])).toBe(version(0))
   expect(server.sent[0].key).not.toBeNull()
 
+  await openTransactions(page)
   await page.locator(`article[data-transaction-id="${limited.id}"]`).getByRole('button', { name: 'Shared taxi', exact: true }).click()
   await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -15,6 +15,7 @@ import {
   LIMITED_ROWS,
   RECURRING_ACTION_LABELS,
   PENDING_POST_LABELS,
+  cardDueMarker,
   dayEndWire,
   dueRecurringRows,
   dueReviewNotice,
@@ -24,6 +25,7 @@ import {
   formatEntryDate,
   movedText,
   dueTabBadge,
+  entryDue,
   freshFor,
   installmentPlanView,
   isOverdueRow,
@@ -39,6 +41,7 @@ import {
   postedResultText,
   postNowCount,
   postNowText,
+  readDueChanged,
   reviewBatchItems,
   reviewSelectedText,
   rowAmount,
@@ -79,6 +82,7 @@ import type {
 } from '@tally-trace/shared'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useManilaDay } from '../../hooks/useManilaDay'
+import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useToday } from '../../hooks/useToday'
 import {
   accountingApi,
@@ -99,6 +103,7 @@ import { useKept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import { CardPayDialog } from '../CardPayDialog'
+import type { CardDue, CardPayRestore } from '../CardPayDialog'
 import { CreditCheckBadge } from '../CreditSummary'
 import { SlowReload } from '../Loading'
 import { Pager } from '../Pager'
@@ -110,6 +115,7 @@ import { dueRowOpenerClass } from './dueRowOpener'
 import { useOccurrenceDialogs } from './useOccurrenceDialogs'
 import { CARD_PAY_FORM, DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { CardPayDraft } from '../../store/outboxForms'
+import type { DueTab } from '../../addresses/allocations'
 import { outboxActions } from '../../store/outbox'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
@@ -170,7 +176,6 @@ const ACTION_TEST_IDS: Record<RecurringAction, string> = {
   posted: 'due-posted',
 }
 
-type DueTab = 'due' | 'not_posted' | 'upcoming' | 'subscriptions' | 'installments'
 /** The tabs whose badge `dueTabBadge` decides from their sources. */
 type WindowBadgeTab = 'upcoming' | 'subscriptions' | 'installments'
 
@@ -351,6 +356,11 @@ export type TransactionOffer = 'actions' | 'checking' | 'read_only'
 interface Props {
   /** The viewer's calendar day (`YYYY-MM-DD`). */
   today: string
+  /** The filter the reader has chosen, or undefined for none: the page keeps it. */
+  filter: DueTab | undefined
+  onFilter: (filter: DueTab) => void
+  /** The page's reads the rows are named from: the notice about figures that could not be refreshed covers them too. */
+  lookups: ComponentProps<typeof RefreshNotice>['of']
   /** Post a pending transaction: the page's own posting flow. */
   onPost: (transaction: Transaction) => void
   /** After a recurring occurrence is recorded: refresh the page's lists. */
@@ -365,8 +375,6 @@ interface Props {
    * another answer arrives.
    */
   onCheckTransaction: (transaction: Transaction, answer: string | undefined) => void
-  /** Switch the page's list to the Scheduled view. */
-  onSeeScheduled: () => void
   /** Each account's currency by id, so a pending foreign row shows its face in its own currency; a row whose account is missing keeps its stored figure. */
   accountCurrencies?: ReadonlyMap<number, CurrencyCode>
   /** Each account's name by id, so a one-off pending row shows the account it is tagged to. */
@@ -394,12 +402,14 @@ const WAS_FILLED_ROW_ACTION = 'min-h-6 px-2.5 py-0.5 text-xs'
 
 export function DueAndOverdueSection({
   today,
+  filter,
+  onFilter,
+  lookups,
   onPost,
   onChanged,
   onOpenTransaction,
   transactionOffer,
   onCheckTransaction,
-  onSeeScheduled,
   accountCurrencies,
   accountNames,
   accountOf,
@@ -408,12 +418,15 @@ export function DueAndOverdueSection({
   const panelId = useId()
   // Collapsed on every mount (STU-687): the card is a one-line banner until the reader expands it.
   const [open, setOpen] = useState(false)
-  // The selected tab: Due and overdue on every mount, never stored.
-  const [tab, setTab] = useState<DueTab>('due')
+  // The tab shown: the one the reader chose, else the one the banner led with when the card was opened.
+  const [led, setLed] = useState<DueTab>('due')
+  const tab = filter ?? led
   // The card whose statement is being paid.
   const [payCardId, setPayCardId] = useState<number | null>(null)
   // Edit on a refused background payment: Pay reopens with its input and the server's reason.
-  const [payRestore, setPayRestore] = useState<{ draft: CardPayDraft; error: string } | null>(null)
+  const [payRestore, setPayRestore] = useState<(CardPayRestore & { of: string }) | null>(null)
+  // The marker its row had as Pay opened (STU-993): what the payment is checked against.
+  const [payDue, setPayDue] = useState<CardDue | null>(null)
   const payEditEntry = useSelector((state: RootState) =>
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
@@ -423,7 +436,7 @@ export function DueAndOverdueSection({
     const draft = payEditEntry.draft as CardPayDraft
     const error = apiErrorMessage(payEditEntry.error?.raw) || payEditEntry.error?.message || 'Could not record the payment.'
     payDispatch(outboxActions.editHandled(payEditEntry.clientId))
-    setPayRestore({ draft, error })
+    setPayRestore({ draft, error, changed: readDueChanged(payEditEntry.error?.raw), of: payEditEntry.clientId })
     setPayCardId(draft.cardId)
   }, [payEditEntry, payDispatch])
   // Whether the review notice is expanded.
@@ -442,6 +455,7 @@ export function DueAndOverdueSection({
   // The page-open run (quiet: no loader, no toast): the months it posted, for a status line.
   const [postOnOpen] = usePostDueInstallmentsOnOpenMutation()
   const [openPosted, setOpenPosted] = useState<number | null>(null)
+  const changedRef = useLatestRef(onChanged)
   // How many batches of the window query are loaded ("Load more") and the day they were: a new day is one batch.
   const [loaded, setLoaded] = useState({ count: 1, day: today })
   const batchCount = loaded.day === today ? loaded.count : 1
@@ -516,9 +530,12 @@ export function DueAndOverdueSection({
     // Fired and forgotten: an error is swallowed (Post now stays available) and nothing awaits it in a render path.
     postOnOpen()
       .unwrap()
-      .then((result) => setOpenPosted(result.posted))
+      .then((result) => {
+        setOpenPosted(result.posted)
+        if (result.posted > 0) changedRef.current()
+      })
       .catch(() => undefined)
-  }, [snapshot, snapshotSuccess, sourceFetching, sourceIsError, postOnOpen, legacy, snapshotQuery.requestId])
+  }, [snapshot, snapshotSuccess, sourceFetching, sourceIsError, postOnOpen, legacy, snapshotQuery.requestId, changedRef])
   // A new Manila day can close a statement or make one overdue.
   useManilaDay(refetchSource)
   const endDate = dayEndWire(addDays(today, WINDOW_DAYS))
@@ -743,12 +760,13 @@ export function DueAndOverdueSection({
   const tabPanelId = (id: DueTab) => `${panelId}-panel-${id}`
   // Selecting a tab, by click or key, also opens a collapsed card.
   const selectTab = (id: DueTab) => {
-    setTab(id)
+    setLed(id)
+    onFilter(id)
     setOpen(true)
   }
 
   // The collapsed banner (STU-687). The first tab, in the card's order, that lists anything leads it, with that tab's
-  // count and the row the tab lists first; expanding the card opens on that tab. A tab still counting holds the lead
+  // count and the row the tab lists first; expanding the card opens on that tab, unless the reader has chosen one. A tab still counting holds the lead
   // until it settles. With all five settled and empty, and nothing else to say, the section is not shown at all.
   const lists: Record<DueTab, boolean> = {
     due: badges.due.count > 0 && rows.length > 0,
@@ -766,7 +784,7 @@ export function DueAndOverdueSection({
   const dueNote = reviewNotice?.text ?? todayLines[0]?.text ?? postNow ?? openPostedText
   const sectionEmpty = bannerSettled && leadTab === null && !bannerError && dueNote === null && batchResult === null
   const expand = () => {
-    if (!open && leadTab !== null) setTab(leadTab)
+    if (!open && leadTab !== null) setLed(leadTab)
     setOpen((prev) => !prev)
   }
   const banner = (): ReactNode => {
@@ -884,8 +902,31 @@ export function DueAndOverdueSection({
   // Upcoming and Subscriptions occurrences come from the Due read (or, on an older API, their own queries).
   const occurrenceActionsOff = listsFetching || upcomingOccFetching || subscriptionOccFetching
 
+  // The form confirms what the list shows as it opens: the marker of the entry's row and its held payments (STU-993).
+  const recordEntry = (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined) =>
+    openRecord(
+      entryId,
+      name,
+      occurrenceDate,
+      action,
+      snapshot &&
+        entryDue(
+          {
+            ...snapshot,
+            linked_pending: [...linkedTxns],
+            unposted: { items: windowTxns },
+            ...(upcomingOccs ? { upcoming_occurrences: upcomingOccs } : {}),
+            ...(subscriptionOccs ? { subscription_occurrences: subscriptionOccs } : {}),
+          },
+          entryId,
+        ),
+    )
+  const payCard = (cardId: number) => {
+    setPayDue({ marker: snapshot ? cardDueMarker(snapshot, cardId) : null })
+    setPayCardId(cardId)
+  }
   const record = (row: DueEntryRow | DueMissedRow, action: RecurringAction | undefined) =>
-    openRecord(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
+    recordEntry(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
 
   // Row openers (STU-811): each row's title opens the record behind it, through the same gate and handler as the
   // row's own control for it; a row with no usable target keeps a plain title.
@@ -1178,7 +1219,7 @@ export function DueAndOverdueSection({
           <div className="flex flex-wrap justify-end gap-2">
             {postButton}
             {shown.pay && (
-              <Button variant="secondary" onClick={() => setPayCardId(row.cardId)} disabled={listsFetching || pendingCards.has(row.cardId)} className={WAS_FILLED_ROW_ACTION} data-testid="due-pay">
+              <Button variant="secondary" onClick={() => payCard(row.cardId)} disabled={listsFetching || pendingCards.has(row.cardId)} className={WAS_FILLED_ROW_ACTION} data-testid="due-pay">
                 Pay
               </Button>
             )}
@@ -1202,7 +1243,7 @@ export function DueAndOverdueSection({
       credit={credit}
       disabled={occurrenceActionsOff}
       opens
-      onRecord={(action) => openRecord(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
+      onRecord={(action) => recordEntry(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
       onReview={() => review(occurrence.entry_id, occurrence.name)}
       onChangeDate={() =>
         openChangeDate(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, occurrence.effective_date ?? undefined)
@@ -1273,7 +1314,7 @@ export function DueAndOverdueSection({
                 <Button
                   variant="secondary"
                   key={action}
-                  onClick={() => openRecord(plan.entry_id, plan.name, next, action)}
+                  onClick={() => recordEntry(plan.entry_id, plan.name, next, action)}
                   disabled={entryActionsOff(plan.entry_id)}
                   className={index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}
                   data-testid={ACTION_TEST_IDS[action]}
@@ -1293,14 +1334,14 @@ export function DueAndOverdueSection({
 
   // The Upcoming and Subscriptions panels are a 30-day glance: this opens the browsable list.
   const seeScheduledLink = (
-    <button
-      type="button"
-      onClick={onSeeScheduled}
+    <Link
+      to="/transactions"
+      search={{ view: 'scheduled' }}
       className="inline-flex min-h-11 items-center text-sm underline focus-ring"
       data-testid="see-scheduled-link"
     >
       See everything scheduled
-    </button>
+    </Link>
   )
 
   // The window's through line, and its note when one tab's occurrences pass the request limit.
@@ -1611,12 +1652,7 @@ export function DueAndOverdueSection({
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <Link to="/allocations" search={{ tab: 'recurring' }} className="text-sm underline" data-testid="manage-recurring-link">
-            Manage recurring entries
-          </Link>
-          {seeScheduledLink}
-        </div>
+        <div className="px-4 py-3">{seeScheduledLink}</div>
       </>
     ),
     installments: () => (
@@ -1656,15 +1692,17 @@ export function DueAndOverdueSection({
 
   const payDialog = payCardId !== null && (
     <CardPayDialog
-      key={payCardId}
+      key={payRestore?.of ?? payCardId}
       cardId={payCardId}
       onClose={() => {
         setPayCardId(null)
         setPayRestore(null)
+        setPayDue(null)
       }}
       onPaid={onChanged}
       background
       {...(payRestore ? { restore: payRestore } : {})}
+      {...(payDue ? { due: payDue } : {})}
     />
   )
 
@@ -1725,6 +1763,7 @@ export function DueAndOverdueSection({
       <RefreshNotice
         className="mx-3 my-2"
         of={[
+          ...lookups,
           { data: snapshot, failed: sourceError !== undefined, retrying: sourceFetching, retry: refetchSource },
           upcomingTxnView,
           plansView,

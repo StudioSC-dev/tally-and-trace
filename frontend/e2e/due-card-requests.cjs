@@ -1,8 +1,8 @@
-// Browser checks for STU-603 (PERF-8): the Transactions page's Due card reads
+// Browser checks for STU-603 (PERF-8): the due list in Plans reads
 // `GET /dashboard/due`, refetches by its own `Due` tag, and falls back to the older queries
 // when the API has no such route.
-//   (a) AC3 opening Transactions: the card sends three reads (/dashboard/due, the upcoming transactions,
-//       the installment plans) and the page at most 8 in all (11 before); none of them is the dashboard
+//   (a) AC3 opening Plans: the list sends three reads (/dashboard/due, the upcoming transactions,
+//       the installment plans) and the page at most 12 in all; none of them is the dashboard
 //       snapshot, a linked-ids read or an upcoming-occurrences read.
 //   (b) AC2 one save from Transactions (the outbox drains once): at most 4 API requests after
 //       it, none of them the snapshot, a linked-ids read or an upcoming-occurrences read.
@@ -112,8 +112,8 @@ async function signedIn(browser, user, contextOptions = {}) {
 const dueCard = (page) => page.locator(tid('due-and-overdue'))
 
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
-  await addButton(page).waitFor()
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
+  await page.locator(tid('due-section-toggle')).waitFor()
 }
 /** The card opens collapsed, its rows, tabs and counts unmounted (STU-687). Opens it without waiting for a count, since scenarios hold them. */
 async function openCard(page) {
@@ -151,7 +151,7 @@ const REMOVED = [
 
 // (a) AC3
 async function scenarioA(browser) {
-  console.log('\n(a) opening Transactions fires at most 6 API requests')
+  console.log('\n(a) opening Plans fires at most 12 API requests')
   const seeded = await seedUser('dra')
   const { ctx, page } = await signedIn(browser, seeded.user)
   try {
@@ -163,25 +163,14 @@ async function scenarioA(browser) {
       return true
     })
     // The card's own reads: /dashboard/due, the upcoming transactions and the installment plans. The page's
-    // other reads (the session, accounts, categories, recurring entries, the main list) are not the card's.
+    // other reads (the session, accounts, categories, recurring entries, card credit, budgets and the tags of its filter) are not the card's.
     const card = seen.filter((r) => isDue(r.url) || pathOf(r.url) === '/budget-entries/installment-plans' ||
       (pathOf(r.url) === '/transactions' && new URL(r.url.toString()).searchParams.get('order') === 'asc'))
     await h.check('a.card-sends-three', 'B', async () => card.length === 3 || `the card sent ${card.length}: ${show(card)}`)
-    // Before: 11 (the snapshot, the unposted window, upcoming transactions, two occurrence reads, plans, plus the page's 5).
-    await h.check('a.at-most-8', 'B', async () => seen.length <= 8 || `${seen.length} requests`)
+    await h.check('a.at-most-12', 'B', async () => seen.length <= 12 || `${seen.length} requests`)
     for (const [name, is] of REMOVED) {
       await h.check(`a.no-${name.replace(/ /g, '-')}`, 'B', async () => !seen.some((r) => is(r.url)) || `${name} was sent`)
     }
-    // STU-636: opening Transactions sends no `GET /tags`; the Add dialog sends exactly one (its tag picker's read).
-    await h.check('a.tags-read-only-with-add-dialog', 'B', async () => {
-      if (seen.some((r) => pathOf(r.url) === '/tags')) return 'opening Transactions sent GET /tags'
-      const opened = await record(page, async () => {
-        await addButton(page).click()
-        await page.locator('[data-testid="tag-picker"]').waitFor()
-      })
-      const tags = opened.filter((r) => pathOf(r.url) === '/tags')
-      return (tags.length === 1 && tags[0].method === 'GET') || `the Add dialog sent ${tags.length} /tags reads`
-    })
   } finally {
     await ctx.close()
   }
@@ -401,7 +390,7 @@ async function scenarioC3(browser) {
     let stalePosts = 0
     page.on('request', (r) => { if (isPageOpenPost(r)) stalePosts++ })
     const seen = await record(page, async () => {
-      await page.goto(`${stack.webUrl}/transactions`)
+      await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
       await addButton(page).waitFor()
       await h.sleep(1500)
     })
@@ -634,7 +623,7 @@ async function scenarioH(browser) {
     await h.check('h.detail-shows-old-balance', 'S', async () => (await detailBalance()).includes(money(balanceBefore)) || `the page reads ${await detailBalance()}`)
     await goTo(page, 'nav-home', '/')
     await h.check('h.envelope-listed', 'S', async () => (await envelopes()).includes('DRH Groceries') || 'the envelope is not listed')
-    await goTo(page, 'nav-transactions', '/transactions')
+    await goTo(page, 'nav-allocations', '/allocations')
     await openCard(page)
     await dueRows(page).first().waitFor()
     const form = await fillCreate(page, { accountName: checking.name, amount: 321, description: 'DR H Groceries run' })

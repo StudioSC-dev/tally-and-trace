@@ -221,6 +221,16 @@ describe('cardPaymentBody', () => {
     expect(cardPaymentBody({ amount: 10, fromAccountId: 2, paymentDate: '2027-03-18', description: '  Rent  ' }).description).toBe('Rent')
     expect('description' in cardPaymentBody({ amount: 10, fromAccountId: 2, paymentDate: '2027-03-18', description: '  ' })).toBe(false)
   })
+
+  it('adds the marker of the due-list row it was paid from, and nothing without one', () => {
+    expect(cardPaymentBody({ amount: 10, fromAccountId: 2, paymentDate: '2027-03-18', dueMarker: 'mark-1' })).toEqual({
+      amount: 10,
+      from_account_id: 2,
+      payment_date: '2027-03-18',
+      due_marker: 'mark-1',
+    })
+    expect('due_marker' in cardPaymentBody({ amount: 10, fromAccountId: 2, paymentDate: '2027-03-18', dueMarker: null })).toBe(false)
+  })
 })
 
 const unposted = (over: Partial<CardUnposted> = {}): CardUnposted => ({

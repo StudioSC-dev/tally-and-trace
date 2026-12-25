@@ -92,7 +92,7 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
   const data = {
     ...household,
     transactions: rows,
-    // The Transactions page's Due card lists `due` under Not posted yet.
+    // The due list, in Plans, lists `due` under Not posted yet.
     due: due.length > 0 ? { ...household.due, unposted: { ...household.due.unposted, items: due, total: due.length } } : household.due,
   }
   await mockHousehold(page, data)
@@ -685,8 +685,7 @@ test('pending account save locks the due row', async ({ page }) => {
   await expect.poll(() => ledger.puts.length).toBe(1)
   await expect(rowOf(page, 'Angkas ride, pending')).toHaveAttribute('data-pending', 'update')
 
-  // While it is held, the same row on Transactions' Due card can be neither opened nor posted.
-  await goToTransactions(page)
+  // While it is held, the same row in Plans' due list can be neither opened nor posted.
   await expandDue(page)
   await page.getByTestId('due-tab-not-posted').click()
   const dueRow = page.getByTestId('due-panel-not-posted').getByTestId('due-row').filter({ hasText: 'Angkas ride, pending' })

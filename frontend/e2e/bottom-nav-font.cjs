@@ -226,7 +226,7 @@ async function readable(loc) {
 async function scenarioE(browser, engine) {
   console.log(`\n=== (e) ${engine}: period buttons and due tabs at 390px`)
   const user = await h.makeUser(stack, `e${engine.slice(0, 2)}`)
-  const pages = [['/', 'home', periodButtons, PERIODS.length], ['/transactions', 'transactions', dueTabs, DUE_TABS.length]]
+  const pages = [['/', 'home', periodButtons, PERIODS.length], ['/allocations?tab=recurring', 'transactions', dueTabs, DUE_TABS.length]]
   for (const [route, name, controls, count] of pages) {
     if (WRITE) {
       const { ctx, page } = await openPage(browser, user, route, { big: false })

@@ -1,6 +1,8 @@
 # `GET /dashboard/due`: the Due card's one request (STU-599, PERF-4)
 
-The Activity page's "Due and overdue" card (`frontend/src/components/transactions/DueAndOverdueSection.tsx`)
+Plans' "Due and overdue" list, at the top of its Recurring tab (`frontend/src/components/plans/PlansDue.tsx`, which shows
+`frontend/src/components/transactions/DueAndOverdueSection.tsx`), makes this request (STU-993). The payment forms read it again for a row's `due_marker`: `docs/idempotency.md`,
+"Payments from the due list". It began as the Activity page's card, which
 used to read the whole dashboard snapshot, then fire a second round for the pending rows its
 missed rows link, plus two upcoming-occurrence requests and 1,000-row batches of unposted rows.
 `/dashboard/due` returns all of that in one response, built from one request context with one

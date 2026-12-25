@@ -238,9 +238,7 @@ test('user menu closes when the page changes', async ({ page }) => {
 
 test('user menu closes when only the query changes', async ({ page }) => {
   await open(page, '/transactions', 'Activity')
-  await expandDue(page)
-  await page.getByRole('tab', { name: /^Upcoming/ }).click()
-  await page.getByTestId('see-scheduled-link').click()
+  await page.getByTestId('view-scheduled').click()
   await expect(page).toHaveURL(/\/transactions\?view=scheduled$/)
   await expect(page.getByTestId('scheduled-view')).toBeVisible()
   await page.waitForLoadState('networkidle')
@@ -289,7 +287,7 @@ test('Household tabs', async ({ page }) => {
 })
 
 test('due tabs', async ({ page }) => {
-  await open(page, '/transactions', 'Activity')
+  await open(page, '/allocations?tab=recurring', 'Plans')
   await expandDue(page)
   const list = page.getByTestId('due-tabs')
   const tabs = list.getByRole('tab')
@@ -645,8 +643,9 @@ test('migrated dialogs use the shared dialog', () => {
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
   expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
-  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
+  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004), and `accountMove.ts`
+  // the picture of an account that opens or closes (STU-995).
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
@@ -843,8 +842,8 @@ test.describe('leaving frees the page', () => {
   /** Opens Card payment on a page scrolled down a little, from another page, and returns where the page was. */
   async function openScrolled(page: Page): Promise<number> {
     await openPage(page, '/', 'Home')
-    await page.locator('nav').getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
+    await page.locator('nav').getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
     await page.waitForLoadState('networkidle')
     await expandDue(page)
     await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }))
@@ -882,7 +881,7 @@ test.describe('leaving frees the page', () => {
     if (!box) throw new Error('the bar has no link')
     await page.mouse.click(box.x + 4, box.y + box.height / 2)
     await expect(panelOf(page, d)).toHaveCount(0)
-    expect(new URL(page.url()).pathname).toBe('/transactions')
+    expect(new URL(page.url()).pathname).toBe('/allocations')
     expect(await y(), 'the page is where it was').toBe(top)
     await page.mouse.move(200, 450)
     await page.mouse.wheel(0, 200)

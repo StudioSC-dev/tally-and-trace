@@ -276,10 +276,10 @@ test.describe('Manila rollover keeps prior-day figures out of the new view', () 
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   }
 
-  test("Transactions' Subscriptions and Installments", async ({ page }) => {
+  test("Plans' Subscriptions and Installments", async ({ page }) => {
     await open(page)
-    await page.goto('/transactions')
-    await expect(page.locator('[data-transaction-id]').first()).toBeVisible({ timeout: READY_MS })
+    await page.goto('/allocations?tab=recurring')
+    await expect(page.getByTestId('due-section-toggle')).toBeVisible({ timeout: READY_MS })
     await page.getByTestId('due-section-toggle').click()
     const badge = (tab: string): Locator => page.getByTestId(`due-${tab}-count`)
     await expect(badge('subscriptions')).not.toHaveText('…')
@@ -445,7 +445,7 @@ test.describe('changing a selection loads only the affected sections', () => {
     await page.getByPlaceholder('Search', { exact: true }).fill('Grab')
     await expect(page.getByTestId('transactions-outline')).toBeVisible()
     await expect(rows).toHaveCount(0)
-    await expect(page.getByTestId('due-section')).toBeVisible()
+    await expect(page.getByTestId('due-in-plans-link')).toBeVisible()
     await expect(page.getByPlaceholder('Search', { exact: true })).toBeVisible()
     held.release()
     await expect(rows.first()).toBeVisible()
@@ -463,7 +463,7 @@ test.describe('changing a selection loads only the affected sections', () => {
     await expect(page.getByTestId('transactions-outline')).toBeVisible()
     await expect(rows).toHaveCount(0)
     await expect(pager).toBeVisible()
-    await expect(page.getByTestId('due-section')).toBeVisible()
+    await expect(page.getByTestId('due-in-plans-link')).toBeVisible()
     held.release()
     await expect(rows.first()).toBeVisible()
   })
@@ -588,6 +588,31 @@ const NEW_VALUES: Record<string, { from: string; to: string; shows?: string }> =
   Allocations: { from: 'Dining out', to: 'Renamed envelope' },
   Forecast: { from: '"name":"', to: '"name":"Renamed event ', shows: 'Renamed event' },
   "a tag's page": { from: TAG.name, to: 'Renamed tag' },
+}
+
+for (const status of [403, 404]) {
+  test(`an account refused with ${status} is not started from the list again`, async ({ page }) => {
+    await open(page)
+    const refusal = await fail(page, `/accounts/${PAYROLL.id}`, status)
+    await page.goto('/accounts')
+    const link = page.getByTestId(`account-detail-link-${PAYROLL.id}`)
+    await link.click({ timeout: READY_MS })
+    const title = page.getByRole('heading', { level: 1 })
+    await expect(title).toHaveText("This account doesn't exist or isn't shared with you.")
+    await page.waitForLoadState('networkidle')
+    await page.getByTestId('account-detail-back').click()
+    await expect(link).toBeVisible()
+    // The failed read itself is gone too, so only what the visit remembers keeps the row's copy off the page.
+    await page.clock.fastForward(CACHE_GONE_MS)
+    refusal.mend()
+    const held = await hold(page, `/accounts/${PAYROLL.id}`)
+    await link.click()
+    await expect.poll(() => held.calls().length).toBeGreaterThan(0)
+    await expect(page.getByTestId('account-loading')).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(PAYROLL.name)
+    held.release()
+    await expect(title).toHaveText(PAYROLL.name)
+  })
 }
 
 test.describe('failed refresh keeps figures', () => {
@@ -776,8 +801,8 @@ test.describe('failed first load says so', () => {
 test('the Due section whose first load fails offers its own retry', async ({ page }) => {
   await open(page)
   await failUntilPressed(page, '/dashboard/due', 500)
-  await page.goto('/transactions')
-  await expect(page.locator('[data-transaction-id]').first()).toBeVisible({ timeout: READY_MS })
+  await page.goto('/allocations?tab=recurring')
+  await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible({ timeout: READY_MS })
   const failed = page.getByTestId('due-load-failed')
   await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible()
   await page.getByTestId('due-section-toggle').click()
@@ -789,7 +814,7 @@ test('the Due section whose first load fails offers its own retry', async ({ pag
 
 test('the Due section keeps its notice until a retry works', async ({ page }) => {
   await open(page)
-  const due = PAGES.find((p) => p.name === 'Transactions')!
+  const due: Covered = { name: 'the due list', path: '/allocations?tab=recurring', feed: '/dashboard/due', figures: (p) => p.getByTestId('due-section-toggle'), outline: (p) => p.getByTestId('due-outline') }
   await visitAndLeave(page, due)
   const held = await hold(page, '/dashboard/due')
   await failUntilPressed(page, '/dashboard/due', 500)

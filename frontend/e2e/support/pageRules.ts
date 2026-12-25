@@ -53,7 +53,7 @@ export interface Motion {
   what: string
   ms: number
   /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes or Forecast's chart. */
-  piece: 'fill' | 'knob' | 'track' | 'box' | 'page' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | null
+  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -67,8 +67,7 @@ export async function recordMotion(page: Page): Promise<void> {
       fill: '.seg-pill',
       knob: '.switch-track > *',
       track: '.switch-track',
-      box: '[data-page-box]',
-      page: '[data-route-root]',
+      account: '[data-account-move] *, [data-route-root], [data-route-root] :is([data-part], [data-account-mark], [data-card-network])',
       // Before the form, which has two such buttons in it.
       button: '.button[data-saved]',
       check: '[data-saved-check]',
@@ -119,7 +118,7 @@ export async function recordMotion(page: Page): Promise<void> {
 /** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
 const FILL = 320
-const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { box: [260], page: [260], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400] }
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */

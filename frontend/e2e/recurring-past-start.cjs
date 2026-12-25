@@ -345,7 +345,7 @@ async function dueCardMatchesWarning(browser) {
     await saveAdd(page, form)
     const entry = await entryNamed(user, 'Salary Due')
 
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await page.locator('[data-testid="due-section"]').waitFor()
     await h.waitQuiet(page)
     const rows = await readTab(page, 'upcoming')

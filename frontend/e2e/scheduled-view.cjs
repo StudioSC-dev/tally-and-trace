@@ -16,8 +16,8 @@
 //       and the row goes; Change date opens its dialog
 //   (d) the pager: 60 rows at 25 a page read 1-25, 26-50, 51-60 going Next, Previous returns
 //       to 26-50, a filter change and a page-size change go back to page 1
-//   (e) "See everything scheduled" on the Due card's Upcoming and Subscriptions panels switches
-//       the view and the URL to ?view=scheduled, and a reload keeps it
+//   (e) "See everything scheduled" on the due list's Upcoming and Subscriptions panels, in Plans,
+//       opens the view at /transactions?view=scheduled, and a reload keeps it
 //   (f) a viewer's own occurrence has no record buttons; a Household tag viewer's Limited
 //       transaction row is listed and its occurrence is not
 //   (g) at 390px no horizontal scroll and 44px targets
@@ -131,6 +131,12 @@ async function scheduledReady(page) {
 }
 async function openTransactions(page, query = '') {
   await page.goto(`${stack.webUrl}/transactions${query}`)
+  await page.locator('[data-testid="due-in-plans-link"]').waitFor()
+  await waitQuiet(page)
+}
+/** The due list, in Plans. */
+async function openDueList(page) {
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expandDueCard(page)
   await waitQuiet(page)
@@ -205,9 +211,11 @@ async function farRows(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, u)
   // Before: no section lists the T+45 row (the main list ends today, Upcoming is T+1 to T+30).
-  await openTransactions(page)
+  await openDueList(page)
   await openDueTab(page, 'upcoming')
-  check('(a) the To date view and the Due card do not list the T+45 row', await page.getByText('A Far row').count(), 0)
+  check('(a) the due list does not list the T+45 row', await page.getByText('A Far row').count(), 0)
+  await openTransactions(page)
+  check('(a) nor does the To date view', await page.getByText('A Far row').count(), 0)
   check('(a) To date is the pressed view', [await pressed(page, 'to-date'), await pressed(page, 'scheduled')], ['true', 'false'])
   await page.locator('[data-testid="view-scheduled"]').click()
   await scheduledReady(page)
@@ -385,22 +393,20 @@ async function pager(browser) {
   await ctx.close()
 }
 
-// (e) The Due card links to the view.
+// (e) The due list, in Plans, links to the view.
 async function dueLink(browser) {
-  console.log('\n=== (e) "See everything scheduled" switches the view and the URL; a reload keeps it')
+  console.log('\n=== (e) "See everything scheduled" opens the view at its URL; a reload keeps it')
   const today = manilaToday()
   const u = await makeUser('e')
   const bank = await account(u, 'E Checking')
   await planned(u, bank, addDays(today, 50), 'E Later row')
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, u)
-  await openTransactions(page)
+  await openDueList(page)
   for (const slug of ['upcoming', 'subscriptions']) {
     await openDueTab(page, slug)
     check(`(e) the ${slug} panel has the link`, await page.locator(`[data-testid="due-panel-${slug}"] [data-testid="see-scheduled-link"]`).count(), 1)
   }
-  check('(e) the Subscriptions link sits beside Manage recurring entries',
-    await page.locator('[data-testid="due-panel-subscriptions"] [data-testid="manage-recurring-link"]').count(), 1)
   await openDueTab(page, 'upcoming')
   await page.locator('[data-testid="due-panel-upcoming"] [data-testid="see-scheduled-link"]').click()
   await scheduledReady(page)
@@ -524,7 +530,7 @@ async function oldApi(browser) {
   check('(h) an inline error shows in the Scheduled view under the list card', await page.locator('[data-testid="scheduled-view"] [data-testid="scheduled-error"]').count(), 1)
   check('(h) with a Retry button', await page.locator('[data-testid="scheduled-retry"]').count(), 1)
   check('(h) no list and no pager', [await page.locator(LIST).count(), await page.locator('[data-testid="scheduled-pager"]').count()], [0, 0])
-  check('(h) the Due card still loads', await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).count(), 1)
+  check('(h) the line about Plans is there', await page.locator('[data-testid="due-in-plans-link"]').count(), 1)
   check('(h) the view switch still works', await page.locator('[data-testid="view-to-date"]').isEnabled(), true)
   fail = false
   await page.locator('[data-testid="scheduled-retry"]').click()

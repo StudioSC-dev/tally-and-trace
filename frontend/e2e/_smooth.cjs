@@ -426,7 +426,7 @@ async function alignServerDay(page) {
 }
 
 /**
- * Answers `GET /dashboard/due` with 404, as an API from before STU-599 does: the Transactions page's Due card
+ * Answers `GET /dashboard/due` with 404, as an API from before STU-599 does: the due list in Plans
  * then reads the older request set (the snapshot, linked-id batches, 1000-row window batches, two occurrence
  * reads). A script that asserts that request set opens its pages this way (`newPage(browser, options, { older: true })`);
  * the new request set is checked in due-card-requests.cjs. Returns failWith's handle.

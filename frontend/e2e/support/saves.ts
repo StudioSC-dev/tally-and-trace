@@ -41,14 +41,21 @@ export interface SaveServer {
   hold: () => () => Promise<void>
 }
 
+/** What the server answers. A status of 400 or more is its own refusal: nothing is made and the key is given back. */
+export interface Answer {
+  status: number
+  json: unknown
+  headers?: Record<string, string>
+}
+
 const STALE = { code: 'stale_copy', message: 'This entry was changed since you opened it.' }
 
 /**
- * Answers the entry form's writes. Keys are kept as `backend/app/core/idempotency.py` does: a key it has answered gets
+ * Answers the writes of a transaction, a recurring entry or a card payment. Keys are kept as `backend/app/core/idempotency.py` does: a key it has answered gets
  * that answer again and makes nothing, with another body it is refused, and a try that failed gives its key back.
  */
-export async function saveServer(page: Page, saved: (sent: Try) => { status: number; json: unknown }, refusal: unknown = REFUSED): Promise<SaveServer> {
-  const answers = new Map<string, { body: string; reply: { status: number; json: unknown } }>()
+export async function saveServer(page: Page, saved: (sent: Try) => Answer, refusal: unknown = REFUSED): Promise<SaveServer> {
+  const answers = new Map<string, { body: string; reply: Answer }>()
   let gate: Promise<void> | null = null
   const server: SaveServer = {
     reply: 'saved',
@@ -66,7 +73,7 @@ export async function saveServer(page: Page, saved: (sent: Try) => { status: num
     },
   }
   await page.route(
-    (url) => /^\/api\/v1\/(transactions|budget-entries)\//.test(url.pathname),
+    (url) => /^\/api\/v1\/(transactions|budget-entries|cards)\//.test(url.pathname),
     async (route) => {
       const request = route.request()
       if (!['POST', 'PUT', 'DELETE'].includes(request.method())) return route.fallback()
@@ -84,10 +91,11 @@ export async function saveServer(page: Page, saved: (sent: Try) => { status: num
       if (known !== undefined) return route.fulfill(known.reply)
       if (reply === 'refused') return route.fulfill({ status: 422, json: { detail: refusal } })
       if (reply === 'changed') return route.fulfill({ status: 409, json: { detail: STALE } })
-      server.made.push(sent)
       const answer = saved(sent)
+      if (answer.status >= 400) return route.fulfill(answer).catch(() => undefined)
+      server.made.push(sent)
       // A repeated change is told only that it was saved.
-      const again = sent.method === 'POST' ? answer : { status: 200, json: { outcome: 'saved', id: Number(sent.path.split('/').at(-1)), updated_at: null } }
+      const again: Answer = sent.method === 'POST' ? answer : { status: 200, json: { outcome: 'saved', id: Number(sent.path.split('/').at(-1)), updated_at: null } }
       if (sent.key !== undefined) answers.set(sent.key, { body, reply: again })
       // The page may have gone meanwhile.
       return reply === 'lost' ? route.abort('connectionreset') : route.fulfill(answer).catch(() => undefined)

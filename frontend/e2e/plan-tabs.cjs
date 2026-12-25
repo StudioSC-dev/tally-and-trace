@@ -1,4 +1,4 @@
-// Browser check for STU-511 commits 7 and 7b: the Transactions page's "Due and overdue" card
+// Browser check for STU-511 commits 7 and 7b: the "Due and overdue" list of Plans
 // has Subscriptions and Installments tabs, and a bank-paid recurring expense can be marked a
 // subscription in the recurring-entry form. Starts its own API and web app against a throwaway
 // database (./_local_stack.cjs). Not wired into CI and not part of `pnpm build`. Run steps:
@@ -203,7 +203,7 @@ const settle = async (page) => { await page.waitForLoadState('networkidle'); awa
 const badgeId = (slug) => DUE_TABS.find((t) => t.slug === slug).badge
 /** Opens Transactions and waits for the Due, Subscriptions and Installments badges to be figures. */
 async function openTransactions(page) {
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   for (const slug of ['due', 'subscriptions', 'installments']) {
     await expectDueTab(page, slug)
@@ -798,11 +798,11 @@ async function heldRollover(browser) {
     await page.locator('nav a[href="/"]').first().click()
     await page.waitForURL((url) => url.pathname === '/')
     await settle(page)
-    await page.locator('nav a[href="/transactions"]').first().click()
-    await page.waitForURL((url) => url.pathname === '/transactions')
+    await page.locator('nav a[data-onboarding="nav-allocations"]').first().click()
+    await page.waitForURL((url) => url.pathname === '/allocations')
     await settle(page)
   }
-  precondition('the return to Transactions (or a window focus, on /due) refetched the snapshot (plans stay cached for a minute)', stage.hits.snapshot >= 1, stage.hits)
+  precondition('the return to Plans (or a window focus, on /due) refetched the snapshot (plans stay cached for a minute)', stage.hits.snapshot >= 1, stage.hits)
   await expandDueCard(page, { settled: false }) // the card opens collapsed again on the return (STU-687); its counts are held on purpose
   await sleep(600)
   // Plans stay cached for a minute on return (STU-603), so only the snapshot-dated Subscriptions badge waits.
@@ -848,7 +848,7 @@ async function oneSourceFails(browser) {
       })
     }
     await uiLogin(opened.page, u)
-    await opened.page.goto(`${stack.webUrl}/transactions`)
+    await opened.page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await opened.page.locator('[data-testid="due-section"]').waitFor()
     await opened.page.locator(`[data-testid="${badgeId(slug)}"]`).filter({ hasNotText: '…' }).waitFor({ timeout: 15000 }).catch(() => {})
     await openDueTab(opened.page, slug)
@@ -1126,7 +1126,7 @@ async function failWhileSiblingHeld(browser) {
     await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'failed on purpose (plan-tabs m)' }) })
   })
   await uiLogin(page, u)
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   await expectDueTab(page, 'upcoming')
   const until = Date.now() + 10000

@@ -523,7 +523,7 @@ async function scenarioJ(browser) {
   let credit = null
   try {
     await h.uiLogin(page, stack, owner)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await page.locator(tid('due-section')).waitFor()
     await expandDueCard(page)
     await h.waitQuiet(page)
@@ -553,7 +553,7 @@ async function scenarioJ(browser) {
 
 const entry = (u, fields) => client.post(u.token, '/budget-entries/', { entry_type: 'expense', currency: 'PHP', cadence: 'monthly', ...fields })
 const isSnapshot = (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/dashboard/snapshot')
-// STU-603: what the Transactions page's Due card reads for its rows: `/dashboard/due` (TT_DUE_API=real) or, with that
+// STU-603: what the due list, in Plans, reads for its rows: `/dashboard/due` (TT_DUE_API=real) or, with that
 // route answered 404, the snapshot.
 const REAL = process.env.TT_DUE_API === 'real'
 const isDueRoute = (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/dashboard/due')
@@ -567,9 +567,17 @@ const isMainList = (day) => (r) => {
   return !p.has('ids') && !p.has('is_posted') && p.has('start_date') && (p.get('end_date') || '').slice(0, 10) <= day
 }
 const navLink = (page, href) => page.locator(`nav a[href="${href}"]`).first()
+/** Plans, whose link keeps the tab it was left on. */
+const plansLink = (page) => page.locator('nav a[data-onboarding="nav-allocations"]').first()
 
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/transactions`)
+  await page.locator(tid('due-in-plans-link')).waitFor()
+  await h.waitQuiet(page)
+}
+/** The due list, in Plans. */
+async function openDueList(page) {
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator(tid('due-section')).waitFor()
   await expandDueCard(page)
   await h.waitQuiet(page)
@@ -657,7 +665,7 @@ async function scenarioK(browser) {
   const gates = []
   try {
     await h.uiLogin(page, stack, u)
-    await openTransactions(page)
+    await openDueList(page)
     const row = await showRow(page, dueRecurring(page, 'K Rent'))
     await row.locator(tid('due-mark-paid')).click()
     const dialog = page.locator(tid('mark-paid-dialog'))
@@ -665,8 +673,7 @@ async function scenarioK(browser) {
     await h.waitQuiet(page)
     const save = await h.gate(page, (r) => r.method() === 'POST' && r.url().endsWith(`/budget-entries/${rent.id}/materialize`))
     const snap = await h.gate(page, isDueSource)
-    const list = await h.gate(page, isMainList(addDays(today, 1)))
-    gates.push(save, snap, list)
+    gates.push(save, snap)
     await dialog.locator(tid('mark-paid-submit')).click()
     await h.check('k.dialog-closes-at-once', 'B', async () => {
       const hit = await save.waitHits(1)
@@ -675,7 +682,7 @@ async function scenarioK(browser) {
     })
     await h.check('k.pending-toast', 'B', async () => (await waitToast(page, 'K Rent', 'pending', 3000)) || `toasts: ${await text(page.locator(tid('toast-stack'))).catch(() => '')}`)
     save.release({ disarm: true })
-    await h.check('k.reloads-hit', 'S', async () => ((await snap.waitHits(1)) && (await list.waitHits(1))) || `snapshot ${snap.hits} list ${list.hits}`)
+    await h.check('k.reload-hit', 'S', async () => (await snap.waitHits(1)) || `the due list ${snap.hits}`)
     const stale = dueRecurring(page, 'K Rent').locator(tid('due-mark-paid'))
     await h.check('k.row-buttons-disabled', 'B', async () => {
       if ((await stale.count()) === 0) return true
@@ -685,7 +692,6 @@ async function scenarioK(browser) {
     await h.sleep(300)
     await h.check('k.row-buttons-blocked', 'B', async () => (await page.locator(tid('mark-paid-dialog')).count()) === 0 || 'a dialog opened')
     snap.release({ disarm: true })
-    list.release({ disarm: true })
     await h.check('k.saved-toast', 'B', async () => (await waitToast(page, 'K Rent', 'saved')) || 'no Saved toast')
     await h.waitQuiet(page)
     await h.check('k.row-gone', 'B', async () => {
@@ -714,10 +720,10 @@ async function scenarioD(browser) {
     await page.locator(tid('net-worth')).waitFor()
     await h.waitQuiet(page)
     if (REAL) {
-      // `/dashboard/due` is not read by the dashboard, so the stale rows are the card's own cache: open Transactions
+      // `/dashboard/due` is not read by the dashboard, so the stale rows are the list's own cache: open Plans
       // once, go back, and let the API pay the bill. A window focus then refetches the held `/due` (a return within
       // a minute does not), and the stale row must be disabled until it lands.
-      await navLink(page, '/transactions').click()
+      await plansLink(page).click()
       await page.locator(tid('due-section')).waitFor()
       await expandDueCard(page, { settled: false }) // the card opens collapsed (STU-687)
       await showRow(page, dueRecurring(page, 'D Bill'))
@@ -728,7 +734,7 @@ async function scenarioD(browser) {
     } else {
       await client.post(u.token, `/budget-entries/${bill.id}/materialize`, {})
       snap = await h.gate(page, isSnapshot)
-      await navLink(page, '/transactions').click()
+      await plansLink(page).click()
       await page.locator(tid('due-section')).waitFor()
       await expandDueCard(page, { settled: false }) // the card opens collapsed (STU-687); the snapshot is held on purpose
     }
@@ -911,13 +917,13 @@ async function scenarioG3(browser) {
     await receipt.waitHits(1)
     await page.getByRole('button', { name: 'Close actions modal' }).click()
     const form = await createTransactionUI(page, { accountName: 'Owner Checking', amount: 42, description: 'Overlay G3 new' })
-    const snap = await h.gate(page, isDueSource)
-    gates.push(snap)
+    const list = await h.gate(page, isMainList(manilaToday()))
+    gates.push(list)
     await form.getByRole('button', { name: 'Add transaction' }).click()
     await h.check('g3.form-closes-at-once', 'B', async () => (await h.expectAbsentFor(page, form, 300)) || 'the form is still open')
-    await h.check('g3.reload-while-receipt-held', 'B', async () => ((await snap.waitHits(1, 5000)) && receipt.hits === 1) || `snapshot hits ${snap.hits}`)
+    await h.check('g3.reload-while-receipt-held', 'B', async () => ((await list.waitHits(1, 5000)) && receipt.hits === 1) || `list hits ${list.hits}`)
     await h.check('g3.saved', 'B', async () => (await waitToast(page, 'Overlay G3 new', 'saved')) || 'no Saved toast')
-    snap.release({ disarm: true })
+    list.release({ disarm: true })
     receipt.release({ disarm: true })
     await checkNoOverlay('g3.no-overlay', page)
   } finally {
@@ -1239,7 +1245,7 @@ async function scenarioU(browser) {
       refresh.release({ disarm: true })
       const fail = await h.failWith(page, isDueSource, 401)
       stops.push(refresh, fail)
-      await navLink(page, '/transactions').click()
+      await plansLink(page).click()
       await h.check('u2.login', 'G', async () => {
         try { await page.waitForURL((url) => url.pathname === '/login', { timeout: 5000 }); await page.locator('#email').waitFor({ timeout: 3000 }); return true } catch { return `url ${page.url()}` }
       })
@@ -1366,7 +1372,7 @@ async function scenarioW(browser) {
     await h.check('w1.focus-opener', 'B', async () => w1.focusOnOpener || `active ${w1.active}`)
 
     // w2: Mark paid from a Due row.
-    await openTransactions(page)
+    await openDueList(page)
     const row = await showRow(page, dueRecurring(page, 'W Bill'))
     const occurrences = await h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/budget-entries/${bill.id}/occurrences`))
     gates.push(occurrences)
@@ -1376,6 +1382,7 @@ async function scenarioW(browser) {
     await h.check('w2.focus-opener', 'B', async () => w2.focusOnOpener || `active ${w2.active}`)
 
     // w3: the spending breakdown (opened from Transactions).
+    await openTransactions(page)
     const summary = await h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/transactions/summary/period'))
     gates.push(summary)
     const w3 = await openerRoundTrip(page, { opener: page.getByRole('button', { name: 'Spending breakdown' }), held: summary, dialog: page.locator(tid('spending-breakdown-dialog')) })
@@ -1496,8 +1503,6 @@ async function scenarioY2(browser) {
     await h.waitQuiet(page)
     await navLink(page, '/transactions').click()
     await page.waitForURL((url) => url.pathname === '/transactions')
-    await page.locator(tid('due-section')).waitFor()
-    await expandDueCard(page)
     await h.waitQuiet(page)
     await page.evaluate(() => { window.__y2Marker = 1 })
     const search = page.locator(SEARCH)

@@ -363,7 +363,7 @@ async function scenarioE(browser) {
     entry_type: 'expense', currency: 'PHP', cadence: 'biweekly', name: 'Late Cleaner', amount: 500,
     account_id: bank.id, next_occurrence: `${first}T00:00:00`,
   })
-  const { ctx, page, native } = await openPage(browser, user, '/transactions', (p) => p.locator('[data-testid="due-section"]'), { timezoneId: 'Asia/Manila' })
+  const { ctx, page, native } = await openPage(browser, user, '/allocations?tab=recurring', (p) => p.locator('[data-testid="due-section"]'), { timezoneId: 'Asia/Manila' })
   try {
     await expandDueCard(page)
     await h.waitQuiet(page)

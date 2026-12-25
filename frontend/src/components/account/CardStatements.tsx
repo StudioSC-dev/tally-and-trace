@@ -96,7 +96,7 @@ function UnpostedInstallments({ detail }: { detail: CardCreditDetail | undefined
             </Button>
           ) : (
             <p data-testid="card-unposted-review">
-              <Link to="/transactions" className="tap-target inline-flex items-center text-body underline underline-offset-2 hover:text-ink focus-ring">
+              <Link to="/allocations" search={{ tab: 'recurring', due: 'installments' }} className="tap-target inline-flex items-center text-body underline underline-offset-2 hover:text-ink focus-ring">
                 Review or Mark paid them in Installments
               </Link>
             </p>

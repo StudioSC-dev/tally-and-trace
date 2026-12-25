@@ -280,6 +280,12 @@ export interface OutboxSendArgs {
   idempotencyKey?: string
 }
 
+/** The save's answer, and for a recorded occurrence what the server did with it (null for any other save). */
+export interface OutboxAnswer {
+  data: unknown
+  outcome: MaterializeOutcome['outcome']
+}
+
 /** Long enough for a cold start on the free tier; after it the save is "not confirmed" and Retry is offered. */
 export const OUTBOX_SEND_TIMEOUT_MS = 90_000
 
@@ -776,7 +782,7 @@ export const accountingApi = createApi({
     }),
     // The save outbox's one request (store/outbox.ts): any queued save, sent as the dialog left it.
     // No tags: the outbox invalidates once, when its queue drains.
-    outboxSend: builder.mutation<unknown, OutboxSendArgs>({
+    outboxSend: builder.mutation<OutboxAnswer, OutboxSendArgs>({
       query: ({ method, url, body, idempotencyKey }) => ({
         url,
         method,
@@ -784,6 +790,7 @@ export const accountingApi = createApi({
         ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
         timeout: OUTBOX_SEND_TIMEOUT_MS,
       }),
+      transformResponse: (data: unknown, meta) => ({ data, outcome: readMaterializeHeaders(responseHeaders(meta)).outcome }),
     }),
     // Add Transaction's Description suggestions (STU-626): the caller's earlier descriptions
     // starting with `q`, each with the latest such row's values. Always asked afresh (the lazy
@@ -870,7 +877,7 @@ export const accountingApi = createApi({
       providesTags: ['Account', 'Transaction'],
     }),
 
-    // The Transactions page's Due card in one request (docs/dashboard-due.md): the snapshot's due
+    // The due list, in Plans, in one request (docs/dashboard-due.md): the snapshot's due
     // lists, the pending rows they link, both upcoming-occurrence lists and the unposted rows.
     // Its own `Due` tag: every mutation that can change a due list invalidates it, and a
     // transaction save leaves `Account` and `Allocation` alone. An API without the route answers 404;

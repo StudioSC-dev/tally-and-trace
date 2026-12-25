@@ -86,6 +86,8 @@ export interface OutboxEntry {
   /** Whether a success toast offers View and Undo. */
   viewable?: boolean
   undoable?: boolean
+  /** A Mark paid of an occurrence known to be recorded, which only moves the schedule on: it is saved, not "already paid". */
+  onlyAdvances?: boolean
 }
 
 /** A settled success, kept for its toast and until the list it belongs to has refetched. */
@@ -100,6 +102,8 @@ export interface OutboxCompletion {
   viewable?: boolean
   undoable?: boolean
   display?: OutboxDisplay
+  /** The occurrence had been paid elsewhere: nothing was recorded. */
+  alreadyPaid?: boolean
   /** The drain this success was handed out in; 0 until the queue drains. */
   drainSeq: number
 }
@@ -132,6 +136,16 @@ function rewritesRow(e: Pick<OutboxEntry, 'kind' | 'targetId' | 'request'>): boo
   return e.kind === 'update' || e.kind === 'repeat' || e.kind === 'delete' || (e.kind === 'due-action' && e.request.method === 'PUT')
 }
 
+/** The Transactions page's changes, and what posts a held payment on Plans: both rewrite transactions. */
+export const TRANSACTION_FORM = 'transaction'
+export const HELD_PAYMENT_FORM = 'held-payment'
+
+/** Whether a form's changes are to transactions. */
+export const changesTransaction = (form: string): boolean => form === TRANSACTION_FORM || form === HELD_PAYMENT_FORM
+
+/** Whether two forms' changes are to the same rows, so that one can overtake the other. */
+const sameRows = (a: string, b: string): boolean => a === b || (changesTransaction(a) && changesTransaction(b))
+
 /** Whether `older`, a failed rewrite (not a delete), would undo `newer` if it were resent. */
 function overtakenBy(older: OutboxEntry, newer: Pick<OutboxEntry, 'clientId' | 'kind' | 'targetId' | 'request' | 'form'>): boolean {
   return (
@@ -139,7 +153,7 @@ function overtakenBy(older: OutboxEntry, newer: Pick<OutboxEntry, 'clientId' | '
     older.kind !== 'delete' &&
     rewritesRow(older) &&
     rewritesRow(newer) &&
-    older.form === newer.form &&
+    sameRows(older.form, newer.form) &&
     older.targetId === newer.targetId
   )
 }
@@ -183,8 +197,11 @@ export function markSending(state: OutboxState, clientId: string): OutboxState {
   return patch(state, clientId, (e) => (e.status === 'pending' ? { ...e, status: 'sending' } : e))
 }
 
-/** The entry succeeded: it leaves the queue, its tags wait for the drain, and a completion is kept. */
-export function succeedEntry(state: OutboxState, clientId: string, serverId?: number): OutboxState {
+/**
+ * The entry succeeded: it leaves the queue, its tags wait for the drain, and a completion is kept. `alreadyRecorded`: the
+ * server found the occurrence paid and wrote nothing, which is news unless the form said so (`onlyAdvances`).
+ */
+export function succeedEntry(state: OutboxState, clientId: string, serverId?: number, alreadyRecorded = false): OutboxState {
   const entry = state.entries.find((e) => e.clientId === clientId)
   if (!entry) return state
   const completion: OutboxCompletion = {
@@ -198,6 +215,7 @@ export function succeedEntry(state: OutboxState, clientId: string, serverId?: nu
     ...(entry.viewable ? { viewable: true } : {}),
     ...(entry.undoable ? { undoable: true } : {}),
     ...(entry.display ? { display: entry.display } : {}),
+    ...(alreadyRecorded && !entry.onlyAdvances ? { alreadyPaid: true } : {}),
   }
   const tags = [...state.drainTags]
   for (const tag of entry.tags) if (!tags.includes(tag)) tags.push(tag)
@@ -296,7 +314,7 @@ export function completionShown(completion: OutboxCompletion, listDrainSeq: numb
 export function pendingTargets(state: OutboxState, form: string): Map<number, OutboxKind> {
   const targets = new Map<number, OutboxKind>()
   for (const e of state.entries) {
-    if (e.form === form && e.targetId !== undefined && e.status !== 'failed') targets.set(e.targetId, e.kind)
+    if (sameRows(e.form, form) && e.targetId !== undefined && e.status !== 'failed') targets.set(e.targetId, e.kind)
   }
   return targets
 }

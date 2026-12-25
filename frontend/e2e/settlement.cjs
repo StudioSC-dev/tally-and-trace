@@ -497,7 +497,7 @@ async function pageOpen(browser) {
   check('(g) control: no rent row yet', (await entryRows(u, rent.id)).length, 0)
   const { ctx, page, native, calls } = await newPage(browser)
   await uiLogin(page, u)
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await page.locator('[data-testid="due-section"]').waitFor()
   // The navigation itself sends the page-open POST: it is seen and answered before the card is opened or anything is clicked.
   for (const until = Date.now() + 15000; !calls.some((c) => c.what === 'post-due' && c.json) && Date.now() < until;) await page.waitForTimeout(100)
