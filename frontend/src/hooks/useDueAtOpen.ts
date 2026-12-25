@@ -24,25 +24,38 @@ export interface DueAtOpen<T> {
   error: string | null
 }
 
+export interface DueRead<T> extends DueAtOpen<T> {
+  /** Reads the list again after an error, which stays until there is an answer. */
+  retry: () => void
+  retrying: boolean
+}
+
 /**
  * What the due list showed for a payment as its form opened (STU-993). It is read once and kept: a payment says what the
  * person was looking at, and a list refreshed under the open form is not what they pressed on.
  */
-export function useDueAtOpen<T extends object>({ given, afresh, pick, none }: Options<T>): DueAtOpen<T> {
+export function useDueAtOpen<T extends object>({ given, afresh, pick, none }: Options<T>): DueRead<T> {
   const query = useGetDashboardDueQuery(undefined, { skip: given !== 'read', refetchOnMountOrArgChange: afresh })
   const [kept, setKept] = useState<DueAtOpen<T>>(() => ({ due: given === undefined ? none : given === 'read' ? null : given, error: null }))
+  const [retrying, setRetrying] = useState(false)
   const answered = useFreshAnswer(query, !afresh)
   const failedAfresh = useFreshFailure(query)
   const data = query.currentData
   const failed = afresh ? failedAfresh : query.isError && data === undefined
   useEffect(() => {
-    if (kept.due !== null) return
+    if (kept.due !== null && !retrying) return
     if (failed) {
       const error = apiErrorStatus(query.error) === 404 ? null : apiErrorMessage(query.error) || "Couldn't load what is due."
       setKept({ due: none, error })
+      setRetrying(false)
     } else if (answered && data !== undefined) {
       setKept({ due: pick(data), error: null })
+      setRetrying(false)
     }
-  }, [kept.due, failed, answered, data, query.error, pick, none])
-  return kept
+  }, [kept.due, retrying, failed, answered, data, query.error, pick, none])
+  const retry = () => {
+    void query.refetch()
+    setRetrying(true)
+  }
+  return { ...kept, retry, retrying }
 }

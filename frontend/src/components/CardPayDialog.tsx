@@ -31,6 +31,7 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency, getCurrencySymbol } from '../utils/currency'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { LoadFailed } from './Kept'
 import { OwedNow } from './OwedNow'
 
 /** The credit check looks 30 days ahead, today included: a later payment isn't counted. */
@@ -106,7 +107,8 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
     void refetch()
   })
   const detail = detailQuery.currentData
-  const { currentData: accountsData, error: accountsError } = useGetAccountsQuery({ is_active: true, limit: 1000 })
+  const accountsQuery = useGetAccountsQuery({ is_active: true, limit: 1000 })
+  const { currentData: accountsData, error: accountsError } = accountsQuery
   const [payCard, { isLoading: submitting }] = usePayCardMutation()
   const [postDue, { isLoading: posting }] = usePostDueInstallmentsMutation()
   const [posted, setPosted] = useState<number | null>(null)
@@ -120,7 +122,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const [error, setError] = useState<string | null>(restore?.error ?? null)
 
   const pickDue = useCallback((data: DashboardDue): CardDue => ({ marker: cardDueMarker(data, cardId) }), [cardId])
-  const { due: openedDue, error: dueError } = useDueAtOpen({ given: restore ? 'read' : givenDue, afresh: restore !== undefined, pick: pickDue, none: NO_DUE_ROW })
+  const { due: openedDue, error: dueError, retry: rereadDue, retrying: rereadingDue } = useDueAtOpen({ given: restore ? 'read' : givenDue, afresh: restore !== undefined, pick: pickDue, none: NO_DUE_ROW })
   // Posting installment months from this form changes what is owed, which the form then shows: the marker follows it.
   const [postedDue, setPostedDue] = useState<CardDue | null>(null)
   const due = postedDue ?? openedDue
@@ -164,6 +166,12 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       : accountsError
         ? apiErrorMessage(accountsError) || "Couldn't load your accounts."
         : dueError
+  const failedReads = [detailQuery, accountsQuery].filter((q) => q.error !== undefined)
+  const retryLoad = () => {
+    for (const q of failedReads) void q.refetch()
+    if (dueError !== null) rereadDue()
+  }
+  const retryingLoad = rereadingDue || failedReads.some((q) => q.isFetching)
   const loading = !notFound && !loadError && (!detail || !accountsData || due === null || !detailRefetched)
   const currency = detail?.currency ?? 'PHP'
   const canSubmit = !loading && !loadError && !notFound && choices !== null && payerId !== null && !submitting && !posting && !rereading
@@ -272,7 +280,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
         <p className="text-sm text-warn" role="alert" data-testid="card-pay-not-found">You can&apos;t pay this card.</p>
       )}
       {loadError && !onlyClose && (
-        <p className="text-sm text-warn" role="alert" data-testid="card-pay-load-error">{loadError}</p>
+        <LoadFailed message={loadError} onRetry={retryLoad} retrying={retryingLoad} stays testId="card-pay-load-error" />
       )}
       {loading && !onlyClose && (
         <p className="text-sm text-muted" role="status" data-testid="card-pay-loading">Loading…</p>

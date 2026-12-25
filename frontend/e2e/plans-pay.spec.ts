@@ -545,6 +545,16 @@ async function expectOnlyClose(page: Page, form: Locator, server: PayServer): Pr
   await page.waitForLoadState('networkidle')
   expect(server.tries).toHaveLength(tries)
 }
+/** Presses Try again in a form's notice: once while the read still fails, which it says, and once after `mend`. */
+async function tryAgain(notice: Locator, mend: () => void): Promise<void> {
+  const again = notice.getByRole('button', { name: 'Try again' })
+  await again.click()
+  await expect(again).toBeEnabled()
+  await expect(again).toBeFocused()
+  mend()
+  await again.click()
+  await expect(notice).toHaveCount(0)
+}
 /** The two tries of one payment had different keys. */
 const expectNewKeys = (server: PayServer): void => {
   expect(new Set(keys(server)).size, 'each press has a key of its own').toBe(server.tries.length)
@@ -787,9 +797,16 @@ test('changed since: a held payment whose list could not be read', async ({ page
   await expect(failed(page)).toContainText(DUE_CHANGED)
   server.dueDown(true)
   await editFailed(page)
-  await expect(page.getByTestId('held-payment-closed')).toBeVisible()
-  await expectOnlyClose(page, actions(page), server)
-  expect(server.recorded).toEqual([])
+  const notice = page.getByTestId('held-payment-failed')
+  await expect(notice).toContainText('Internal Server Error')
+  await expect(actions(page).getByRole('button'), 'nothing can be sent without the check').toHaveText(['Close', 'Try again'])
+  await expect(actions(page).locator('input, select')).toHaveCount(0)
+  await tryAgain(notice, () => server.dueDown(false))
+  await expect(postingAmount(page)).toHaveValue('1500')
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => b.due_marker)).toEqual(['card-1', 'card-2'])
+  expect(server.recorded).toEqual([{ what: HELD.name, amount: HELD.amount }])
 })
 
 test('changed since: an entry that pays a loan', async ({ page }) => {
@@ -915,8 +932,106 @@ test('changed since: the list could not be read again', async ({ page }) => {
   await expect(failed(page)).toContainText(DUE_CHANGED)
   server.dueDown(true)
   await editFailed(page)
-  await expect(page.getByTestId('card-pay-load-error')).toBeVisible()
+  const notice = page.getByTestId('card-pay-load-error')
+  await expect(notice).toContainText('Internal Server Error')
   await expect(page.getByTestId('card-pay-submit'), 'nothing is sent without the check').toBeDisabled()
+  await tryAgain(notice, () => server.dueDown(false))
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => b.due_marker)).toEqual(['card-1', 'card-2'])
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 4200 }])
+})
+
+/** What a reopened payment reads, and answers with a 500 while `down.is`. */
+async function failReads(page: Page, path: RegExp): Promise<{ is: boolean }> {
+  const down = { is: true }
+  await page.route((url) => path.test(url.pathname), (route) =>
+    down.is && route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { detail: 'The database is resting' } }) : route.fallback(),
+  )
+  return down
+}
+
+for (const [what, path] of [
+  ['accounts', /\/api\/v1\/accounts\/?$/],
+  ['entry', /\/budget-entries\/\d+$/],
+  ['occurrences', /\/budget-entries\/\d+\/occurrences$/],
+] as const) {
+  test(`changed since: the ${what} could not be read again`, async ({ page }) => {
+    const server = await payServer(page, billBooks()())
+    await openDue(page)
+    await openRecord(page, 'due', BILL.name, 'due-posted')
+    await page.getByTestId('mark-paid-amount').fill('1622.40')
+    server.books.entries[0].entry.amount = 1650
+    await submit(page).click()
+    await expect(failed(page)).toContainText(DUE_CHANGED)
+    const down = await failReads(page, path)
+    await editFailed(page)
+    const notice = page.getByTestId('mark-paid-load-error')
+    await expect(notice).toContainText('The database is resting')
+    await expect(page.getByTestId('mark-paid-loading')).toHaveCount(0)
+    await expect(submit(page)).toBeDisabled()
+    await tryAgain(notice, () => (down.is = false))
+    await expect(confirmed(page)).toHaveText('Due Mar 10, ₱1,650.00')
+    await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+    await submit(page).click()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  })
+}
+
+test('changed since: the accounts could not be read again, in the open form', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [later(bill())] })
+  await openEntry(page, BILL.name, 'entry-posted-button')
+  server.books.entries[0].entry.amount = 1650
+  const down = await failReads(page, /\/api\/v1\/accounts\/?$/)
+  await submit(page).click()
+  const notice = page.getByTestId('mark-paid-load-error')
+  await expect(notice).toContainText('The database is resting')
+  await tryAgain(notice, () => (down.is = false))
+  await expect(confirmed(page)).toHaveText('Due Mar 20, ₱1,650.00')
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1650 }])
+})
+
+test('changed since: the list could not be read again, for an entry that pays a loan', async ({ page }) => {
+  const debt = loan()
+  const server = await payServer(page, loanBooks(debt)())
+  await openDue(page)
+  await openRecord(page, 'due', 'Home loan payment')
+  debt.marker = 'loan-2'
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  server.dueDown(true)
+  await editFailed(page)
+  const notice = page.getByTestId('mark-paid-load-error')
+  await expect(notice).toContainText('Internal Server Error')
+  await expect(submit(page)).toBeDisabled()
+  await tryAgain(notice, () => server.dueDown(false))
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => b.due_marker)).toEqual(['loan-1', 'loan-2'])
+  expect(server.recorded).toEqual([{ what: 'Home loan payment', amount: 9850 }])
+})
+
+test('changed since: the card could not be read again', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, { entries: [], held: [], debts: [debt] })
+  await openDue(page)
+  await openPay(page)
+  debt.marker = 'card-2'
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  const down = await failReads(page, /\/cards\/\d+\/credit$/)
+  await editFailed(page)
+  const notice = page.getByTestId('card-pay-load-error')
+  await expect(notice).toContainText('The database is resting')
+  await expect(page.getByTestId('card-pay-loading')).toHaveCount(0)
+  await expect(page.getByTestId('card-pay-submit')).toBeDisabled()
+  await tryAgain(notice, () => (down.is = false))
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 4200 }])
 })
 
 test('changed since: another refusal keeps its sentence', async ({ page }) => {

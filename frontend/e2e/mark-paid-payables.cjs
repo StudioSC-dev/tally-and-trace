@@ -505,7 +505,7 @@ async function missingSourceAccount(browser) {
   await p2.route((url) => url.pathname === accountPath, (route) => route.fulfill({ status: 500, json: { detail: 'Account lookup failed' } }))
   await openTransactions(p2)
   await (await showRow(p2, dueRows(p2, 'Cloud'))).first().locator('[data-testid="due-mark-paid"]').click()
-  const loadError = dialog(p2).locator('[data-testid="mark-paid-load-error"]')
+  const loadError = dialog(p2).locator('[data-testid="mark-paid-load-error"] [role="alert"]')
   await loadError.waitFor()
   check('(g) a failed lookup shows its error', (await loadError.textContent())?.trim(), 'Account lookup failed')
   check('(g) Mark paid stays disabled', await dialog(p2).locator('[data-testid="mark-paid-submit"]').isDisabled(), true)

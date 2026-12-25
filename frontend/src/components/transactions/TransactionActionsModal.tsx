@@ -5,6 +5,7 @@ import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
 import { amountClass } from '../../utils/amount'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { LoadFailed } from '../Kept'
 import { Icon } from '../Icon'
 import { OwedNow } from '../OwedNow'
 import { DESTINATION_UNAVAILABLE, STATUS_LABELS } from './useTransactionDialogs'
@@ -55,6 +56,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     actionPermissions,
     heldBack,
     actionOnlyClose,
+    handleRetryHeldBack,
     closeActionModal,
     handleUploadReceipt,
     handleViewReceipt,
@@ -101,11 +103,13 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
         {heldBack && (
           <div className="mt-4 space-y-2 empty:hidden">
             {heldBack.changed && <OwedNow changed={heldBack.changed} today={manilaToday()} />}
-            {actionOnlyClose && (heldBack.failure !== null || !heldBack.changed) && (
+            {heldBack.failure !== null && heldBack.changed?.items.length !== 0 ? (
+              <LoadFailed message={heldBack.failure} onRetry={handleRetryHeldBack} retrying={heldBack.retrying} stays testId="held-payment-failed" />
+            ) : actionOnlyClose && !heldBack.changed ? (
               <p className="text-sm text-danger" role="alert" data-testid="held-payment-closed">
-                {heldBack.failure ?? heldBack.error ?? 'This payment is no longer on the due list.'}
+                {heldBack.error ?? 'This payment is no longer on the due list.'}
               </p>
-            )}
+            ) : null}
             {!actionOnlyClose && heldBack.phase !== 'ready' && (
               <p className="text-sm text-muted" role="status" data-testid="held-payment-loading">Loading…</p>
             )}

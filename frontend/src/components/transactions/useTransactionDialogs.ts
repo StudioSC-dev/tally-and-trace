@@ -2293,16 +2293,24 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setIsCreateModalOpen(false)
     openActionModal(sent)
     setHeldBack(heldReturn(back))
+    await readHeldBack(sent.id, back.checked)
+  }
+  const readHeldBack = async (id: number, checked: boolean) => {
     const opening = actionOpening.current
-    const read = await readHeldPayment(dispatch, store, sent.id, back.checked)
+    const read = await readHeldPayment(dispatch, store, id, checked)
     if (actionOpening.current !== opening) return
     if ('error' in read) {
-      setHeldBack((prev) => prev && { ...prev, failure: read.error })
+      setHeldBack((prev) => prev && { ...prev, failure: read.error, retrying: false })
       return
     }
     dueMarker.current = read.marker
     setActionTransaction(read.transaction)
-    setHeldBack((prev) => prev && { ...prev, phase: 'read', marked: read.marker !== null })
+    setHeldBack((prev) => prev && { ...prev, phase: 'read', marked: read.marker !== null, failure: null, retrying: false })
+  }
+  const handleRetryHeldBack = () => {
+    if (heldBack === null || actionTransaction === null) return
+    setHeldBack({ ...heldBack, retrying: true })
+    void readHeldBack(actionTransaction.id, heldBack.checked)
   }
   useEffect(() => {
     if (!heldPayments || editEntry?.form !== HELD_PAYMENT_FORM || editEntry.draft === null) return
@@ -2594,6 +2602,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionPermissions,
     heldBack,
     actionOnlyClose,
+    handleRetryHeldBack,
     destinationTransferFee,
     transferIntoLoan,
     contextHint,

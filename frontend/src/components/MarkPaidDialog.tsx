@@ -74,6 +74,7 @@ import { ALREADY_PAID } from '../utils/paymentWords'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { OwedAmountPick, OwedNow } from './OwedNow'
+import { LoadFailed } from './Kept'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
 
@@ -272,7 +273,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   const pickDue = useCallback((data: DashboardDue) => entryDue(data, entryId), [entryId])
   // After a refusal the list is read again, whatever the opener held.
-  const { due, error: dueError } = useDueAtOpen({
+  const { due, error: dueError, retry: rereadDue, retrying: rereadingDue } = useDueAtOpen({
     given: givenDue !== undefined && restore !== undefined ? 'read' : givenDue,
     afresh: restore !== undefined,
     pick: pickDue,
@@ -391,11 +392,22 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     ? apiErrorMessage(occurrencesError) || "Couldn't load this entry's occurrences."
     : entryLookup.error
       ? apiErrorMessage(entryLookup.error) || "Couldn't load this entry."
-      : sourceLookup.error || destinationLookup.error
-        ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
-        : paysDebt
-          ? dueError
-          : null
+      : accountsError
+        ? apiErrorMessage(accountsError) || "Couldn't load your accounts."
+        : sourceLookup.error || destinationLookup.error
+          ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
+          : paysDebt
+            ? dueError
+            : null
+  const failedReads = [occurrencesQuery, entryLookup, sourceLookup, destinationLookup, ...(accountsError ? [accountsQuery] : [])].filter((q) => q.error !== undefined)
+  const retryLoad = () => {
+    for (const q of failedReads) void q.refetch()
+    if (dueError !== null) rereadDue()
+  }
+  const retryingLoad = rereadingDue || failedReads.some((q) => q.isFetching)
+  // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
+  // accounts are looked up one by one.
+  const accountsError = restored ? undefined : accountsQuery.error
   const entryRefetched = useFreshAnswer(entryLookup, entry !== undefined || restore === undefined)
   const occurrencesRefetched = useFreshAnswer(occurrencesQuery, restore === undefined)
   const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
@@ -434,7 +446,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   // Nothing more can be sent: it is paid, nothing is owed, or what was checked can't be checked any more.
   const nothingOwed = changed !== null && changed.items.length === 0
-  const onlyClose = alreadyPaid || nothingOwed || (wasChecked && uncheckable && !loading)
+  const onlyClose = alreadyPaid || nothingOwed || (wasChecked && uncheckable && !loading && !loadError)
   useEffect(() => {
     if (alreadyPaid) closeRef.current?.focus()
   }, [alreadyPaid, closeRef])
@@ -567,7 +579,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
         <p className="text-sm text-muted" role="status" data-testid="mark-paid-loading">Loading occurrences…</p>
       )}
       {loadError && !onlyClose && (
-        <p className="text-sm text-warn" role="alert" data-testid="mark-paid-load-error">{loadError}</p>
+        <LoadFailed message={loadError} onRetry={retryLoad} retrying={retryingLoad} stays testId="mark-paid-load-error" />
       )}
 
       {!loading && !loadError && !onlyClose && listing && (

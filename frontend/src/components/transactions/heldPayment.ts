@@ -19,8 +19,10 @@ export interface HeldReturn {
   phase: 'reading' | 'read' | 'ready'
   /** The due list has a row for it with a marker. */
   marked: boolean
-  /** Why it couldn't be read again: nothing can be sent then. */
+  /** Why it couldn't be read again: nothing can be sent until it is. */
   failure: string | null
+  /** It is being read once more after that. */
+  retrying: boolean
 }
 
 export const heldReturn = (back: Pick<HeldReturn, 'posting' | 'checked' | 'error' | 'changed'>): HeldReturn => ({
@@ -28,6 +30,7 @@ export const heldReturn = (back: Pick<HeldReturn, 'posting' | 'checked' | 'error
   phase: 'reading',
   marked: false,
   failure: null,
+  retrying: false,
 })
 
 /** Whether the dialog has only Close: nothing is owed, the payment can't be read, or its check has nothing to go by. */
