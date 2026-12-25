@@ -293,7 +293,7 @@ export const accountingApi = createApi({
   reducerPath: 'accountingApi',
   baseQuery: baseQueryWithReauth,
   // A save's invalidation runs inside its own settle, so its reload is already pending
-  // when the save resolves.
+  // when the save resolves. A read that was already out then is made again when it ends (`readAgain.ts`).
   invalidationBehavior: 'immediately',
   tagTypes: ['Account', 'Category', 'Transaction', 'Allocation', 'BudgetEntry', 'Wishlist', 'Tag', 'Share', 'ReceivedShare', 'HouseholdShare', 'ReceivedHouseholdShare', 'Household', 'QuickBalances', 'Due', 'Balance', 'FreeFlow'],
   endpoints: (builder) => ({
