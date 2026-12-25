@@ -262,7 +262,7 @@ export function ForecastPage() {
           }))}
           value={days}
           onChange={setDays}
-          segmentClassName="min-w-11 whitespace-nowrap px-1 py-1.5 text-[13px] sm:px-4 sm:text-sm"
+          segmentClassName="min-w-11 whitespace-nowrap px-1 py-1.5 text-[0.8125rem] sm:px-4 sm:text-sm"
         />
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-2 py-1.5 text-sm sm:px-4" compactOnPhone phoneSegments={1} />
       </div>
