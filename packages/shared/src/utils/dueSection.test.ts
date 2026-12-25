@@ -1689,6 +1689,21 @@ describe('to pay by', () => {
     expect(toPayBy(snap({ payables: rows.slice(0, 1), missed: [missedRow] }), course, accountOf, TODAY, 'PHP').totals).toEqual(php(1000))
   })
 
+  it('has what each missed date costs where all of them are payables', () => {
+    const rows = [
+      payable({ name: 'Course', source_id: 20, amount: 480, ...overdue('2026-09-20'), original_date: '2026-09-22' }),
+      payable({ name: 'Course', source_id: 20, amount: 500, ...overdue('2026-08-20') }),
+    ]
+    const missedRow = missed({ entry_id: 20, name: 'Course', capped: true, unlinked_count: 2 })
+    const datesOf = (payables: Payable[], m = missedRow) => missedRows(dueRecurringRows(snap({ payables, missed: [m] }), TODAY))[0]?.dates?.map((d) => [d.occurrenceDate, d.effectiveDate, d.amount])
+    expect(datesOf(rows)).toEqual([['2026-08-20', '2026-08-20', 500], ['2026-09-20', '2026-09-22', 480]])
+    // One is not there, there is one too many, or they aren't those of this row: nothing is known of them.
+    expect(datesOf(rows.slice(0, 1))).toBeUndefined()
+    expect(datesOf(rows, { ...missedRow, unlinked_count: 1 })).toBeUndefined()
+    expect(datesOf(rows, { ...missedRow, oldest: '2026-07-20', oldest_unlinked: '2026-07-20' })).toBeUndefined()
+    expect(datesOf([])).toBeUndefined()
+  })
+
   it("leaves today's date of an entry with missed ones where it is", () => {
     const list = snap({ payables: [payable({ name: 'Gym', source_id: 21, amount: 700 })], missed: [missed({ entry_id: 21, name: 'Gym', unlinked_count: 2 })] })
     expect(toPayBy(list, [entry(21, 700)], accountOf, TODAY, 'PHP').totals).toEqual(php(2100))

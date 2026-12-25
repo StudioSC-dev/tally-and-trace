@@ -76,6 +76,17 @@ export interface DueEntryRow {
   actions: RecurringAction[]
 }
 
+/** One missed occurrence, as its payable has it. */
+export interface DueMissedDate {
+  /** The scheduled day, which Mark paid sends. */
+  occurrenceDate: string
+  /** Its forced date, or `occurrenceDate`. */
+  effectiveDate: string
+  amount: number
+  currency: CurrencyCode | null
+  estimate: Partial<Estimate>
+}
+
 /** A recurring entry's missed occurrences that have no pending linked row. */
 export interface DueMissedRow {
   kind: 'missed'
@@ -90,6 +101,8 @@ export interface DueMissedRow {
   accountName: string | null
   /** The unlinked missed occurrences. */
   count: number
+  /** Each of them with its own amount, the oldest first, where the payables have them all; null where they don't. */
+  dates: DueMissedDate[] | null
   /** The oldest of them, where the dialog opens. */
   oldest: string
   /** `oldest` on its forced date, where the row sorts. */
@@ -357,6 +370,20 @@ function overduePayables(due: Pick<DueLists, 'payables'>, entryId: number): Paya
   return due.payables.filter((p): p is Payable => !isLimitedEvent(p) && p.source === 'budget_entry' && p.source_id === entryId && p.overdue === true)
 }
 
+/** The missed dates a row stands for, by their payables; null unless those are all there. */
+function missedDates(snapshot: DueLists, m: MissedSource, oldest: string): DueMissedDate[] | null {
+  const dates = overduePayables(snapshot, m.entry_id)
+    .map((p): DueMissedDate => ({
+      occurrenceDate: day(p.occurrence_date ?? p.due_date),
+      effectiveDate: day(p.original_date ?? p.due_date),
+      amount: p.amount,
+      currency: p.currency ?? null,
+      estimate: estimateOf(p),
+    }))
+    .sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate))
+  return dates.length === m.unlinked_count && dates[0]?.occurrenceDate === oldest ? dates : null
+}
+
 /**
  * The recurring rows of one card tab (`plan`: null for Due), today and earlier only: a
  * later occurrence is listed in Upcoming or Subscriptions. Full rows from the card charges,
@@ -443,6 +470,7 @@ function recurringRows(snapshot: DueLists, today: string, plan: PlanKind | null)
       capped: m.capped,
       accountName: m.account_name,
       count: m.unlinked_count,
+      dates: missedDates(snapshot, m, oldest),
       oldest,
       oldestEffective,
       oldestEffectiveKnown: known,
