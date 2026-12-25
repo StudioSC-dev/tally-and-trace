@@ -795,6 +795,7 @@ const titlePlace = async (page: Page) => {
 for (const [what, address] of NEEDS) {
   test(`opens at once: ${what} held back`, async ({ page }) => {
     await mockEveryPage(page)
+    const seen = watchForm(page)
     const release = await hold(page, address)
     await page.goto('/transactions')
     await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
@@ -814,6 +815,9 @@ for (const [what, address] of NEEDS) {
     await expect(page.locator('.modal-backdrop')).toHaveCount(1)
     expect(await titlePlace(page)).toEqual(place)
     await expect.poll(() => focusIsIn(page)).toBe(true)
+    // Since the page's load, its own reads and what the approach of the pointer fetched included.
+    expect(seen.files, 'the file is asked for once').toHaveLength(1)
+    expect([...seen.reads].sort(), 'each list is asked for once').toEqual([...FORM_READS].sort())
   })
 
   for (const [how, close] of [
