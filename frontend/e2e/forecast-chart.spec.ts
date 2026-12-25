@@ -656,6 +656,46 @@ test.describe('tap', () => {
     await expect.poll(scrolled, { message: 'the page scrolls' }).toBeGreaterThan(before + 100)
     await expect(date).toHaveText(longDate(day(20)))
   })
+
+  test('a slanted swipe reads days only when it goes more across than down', async ({ page }) => {
+    test.skip(test.info().project.name !== 'phone', 'a touch screen')
+    await openForecast(page, DATA, 30)
+    await chart(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const date = page.getByTestId('day-line-date')
+    const at = await daysAcross(page, 30)
+    const y = (await boxOf(chart(page))).y + 200
+    const today = `Today, ${longDate(TODAY)}`
+    /** What the chart itself makes of a finger, before the browser may take it to scroll. */
+    const swipe = (dx: number, dy: number): Promise<void> =>
+      chart(page).evaluate(
+        (el, { x, y: top, dx: across, dy: down }) => {
+          const send = (type: string, part: number): boolean =>
+            el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x + across * part, clientY: top + down * part }))
+          send('pointerdown', 0)
+          for (const part of [0.25, 0.5, 0.75, 1]) send('pointermove', part)
+          send('pointerup', 1)
+        },
+        { x: at(12), y, dx, dy },
+      )
+    for (const [dx, dy] of [[40, 60], [-40, 60], [40, -60], [-40, -60]]) {
+      await swipe(dx, dy)
+      await expect(date, `${dx} across and ${dy} down`).toHaveText(today)
+    }
+    for (const [dx, dy] of [[60, 40], [-60, 40], [60, -40], [-60, -40]]) {
+      await swipe(dx, dy)
+      const to = Math.floor((at(12) + dx - at(0)) / (at(1) - at(0)) + 0.5)
+      await expect(date, `${dx} across and ${dy} down`).toHaveText(longDate(day(to)))
+      await chart(page).press('Escape')
+      await expect(date).toHaveText(today)
+    }
+
+    // A real finger, slanted: the page scrolls and no day is chosen.
+    const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY)
+    const before = await scrolled()
+    await drag(page, { x: at(8), y }, { x: at(8) + 90, y: y - 240 })
+    await expect.poll(scrolled, { message: 'the page scrolls' }).toBeGreaterThan(before + 100)
+    await expect(date).toHaveText(today)
+  })
 })
 
 test('limited and foreign rows', async ({ page }) => {

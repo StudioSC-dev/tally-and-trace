@@ -286,7 +286,9 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
     }
     const touch = finger.current
     if (touch?.id !== e.pointerId) return
-    if (Math.abs(e.clientX - touch.x) > DRAG) touch.reads = true
+    const across = Math.abs(e.clientX - touch.x)
+    // More across than down: a slanted swipe scrolls the page.
+    if (across > DRAG && across > Math.abs(e.clientY - touch.y)) touch.reads = true
     if (touch.reads) chooseAt(e.clientX, 'touch')
   }
   const onPointerUp = (e: PointerEvent): void => {
