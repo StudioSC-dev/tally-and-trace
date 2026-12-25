@@ -875,11 +875,11 @@ for (const a of ACTIONS) {
       await expect(button).toHaveAttribute('data-variant', 'secondary')
       await button.click()
     } else {
-      // On a phone the row's button is a check, named with the entry.
+      // On a phone the row's button is a check without a box, named with the entry.
       const button = row.getByTestId(a.testId)
       if (onPhone(page)) await expect(button).toHaveAccessibleName(`${a.label}: ${a.name}`)
       else await expect(button).toHaveText(a.label)
-      await expect(button).toHaveAttribute('data-variant', 'secondary')
+      await expect(button).toHaveAttribute('data-variant', onPhone(page) ? 'quiet' : 'secondary')
       await button.click()
     }
     const dialog = page.getByTestId('mark-paid-dialog')

@@ -350,6 +350,12 @@ const BEFORE = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./row-content.h
  */
 const MARKED_ROW_LINE = 16
 
+/**
+ * Recurring's allowance (STU-993): a row with a state, a warning or a fact under its date has a line of its own for it, and a
+ * long name takes two lines on a phone, so either may be one 16px line taller than recorded.
+ */
+const OWN_LINE = 16
+
 /** The datasets the baseline was recorded on. */
 const recordedRecurring = { ...withStatusStates(household), entries: [...withStatusStates(household).entries, ...limitedRecurring] }
 const recordedTransactions = withTagOverflow(withStatusStates(household))
@@ -365,7 +371,12 @@ for (const surface of ['recurring', 'transactions'] as const) {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
     const now = await rows.evaluateAll((all) =>
-      all.map((r) => ({ name: (r.querySelector('[data-row-title], [data-testid="due-name"]')?.textContent ?? '').trim(), h: r.getBoundingClientRect().height, marked: r.querySelector('[data-row-accounts]') !== null })),
+      all.map((r) => ({
+        name: (r.querySelector('[data-row-title], [data-testid="due-name"]')?.textContent ?? '').trim(),
+        h: r.getBoundingClientRect().height,
+        marked: r.querySelector('[data-row-accounts]') !== null,
+        ownLine: r.querySelector('[data-testid="due-notes"]') !== null || (r.querySelector('[data-testid="due-name"]')?.getBoundingClientRect().height ?? 0) > 30,
+      })),
     )
     const before = BEFORE[surface === 'recurring' ? testInfo.project.name : `transactions:${testInfo.project.name}`]
     const seen: Record<string, number> = {}
@@ -374,7 +385,7 @@ for (const surface of ['recurring', 'transactions'] as const) {
       const i = (seen[r.name] = (seen[r.name] ?? -1) + 1)
       const was = before[r.name]?.[i]
       expect.soft(was, `${r.name} is in the recorded heights`).toBeDefined()
-      const allowance = surface === 'transactions' && testInfo.project.name === 'phone' && r.marked ? MARKED_ROW_LINE : 0
+      const allowance = surface === 'transactions' ? (testInfo.project.name === 'phone' && r.marked ? MARKED_ROW_LINE : 0) : r.ownLine ? OWN_LINE : 0
       if (was !== undefined && r.h > was + allowance + 1) taller.push(`${r.name}: ${was}px -> ${r.h}px`)
     }
     // Recurring's groups list 10 entries a page, so their first pages hold some of the recorded rows.

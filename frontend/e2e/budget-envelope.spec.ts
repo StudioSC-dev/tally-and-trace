@@ -1120,17 +1120,17 @@ test.describe('budget envelope detail (STU-798)', () => {
     await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
     expect(api.count('GET', `/allocations/${savingsGoal.id}`)).toBe(0)
 
-    // The other tabs keep their header action and intro.
+    // The other tabs keep their header action. Each says what it lists.
     await mockApi(page, householdWishlistRoutes([]))
-    for (const [tab, add, intro] of [
-      ['Recurring', 'Add recurring entry', 'Recurring entries'],
+    for (const [tab, add, heading] of [
+      ['Recurring', 'Add recurring entry', 'All recurring entries'],
       ['Budgets', 'Add budget', 'Budget envelopes'],
       ['Savings', 'Add savings goal', 'Savings & investment targets'],
-      ['Wishlist', 'Add wishlist item', null],
+      ['Wishlist', 'Add wishlist item', 'Wishlist'],
     ] as const) {
       await page.getByRole('button', { name: tab, exact: true }).click()
       await expect(page.getByTestId('page-actions').getByRole('button', { name: add, exact: true })).toBeVisible()
-      if (intro) await expect(page.getByTestId('section-intro').getByRole('heading', { name: intro })).toBeVisible()
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     }
   })
 

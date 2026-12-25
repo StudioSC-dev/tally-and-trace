@@ -225,7 +225,7 @@ test('rows keep an even pitch: transactions', async ({ page }, testInfo) => {
 test('rows keep an even pitch: recurring', async ({ page }, testInfo) => {
   await openRecurring(page)
   await page.evaluate(() => document.fonts.ready)
-  // STU-993: a row with nothing under its date and account is at the pitch, with a tag and a button or without them.
+  // STU-993: a row with its name on one line and nothing under its date is at the pitch, with a tag and a button or without them.
   const plain = await entryRows(page).evaluateAll((all) =>
     all
       .filter((r) => r.querySelector('[data-testid="due-notes"]') === null && r.getAttribute('data-view') !== 'limited')
@@ -235,9 +235,12 @@ test('rows keep an even pitch: recurring', async ({ page }, testInfo) => {
           name: r.querySelector('[data-testid="due-name"]')?.textContent ?? '',
           height: r.getBoundingClientRect().height - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth),
           tagged: r.querySelector('[data-testid="due-tag"]') !== null,
+          nameHeight: r.querySelector('[data-testid="due-name"]')?.getBoundingClientRect().height ?? 0,
           buttons: r.querySelectorAll('button[data-variant]').length,
         }
-      }),
+      })
+      // A long name takes two lines on a phone.
+      .filter((r) => r.nameHeight <= 30),
   )
   expect(plain.filter((r) => r.buttons > 0).length, 'rows with their button among them').toBeGreaterThanOrEqual(2)
   if (!onPhone(page)) expect(plain.filter((r) => r.tagged).length, 'rows with a tag among them').toBeGreaterThanOrEqual(2)
