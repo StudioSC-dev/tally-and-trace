@@ -92,6 +92,7 @@ const entriesNamed = async (user, name) => {
 async function openPage(browser, user, contextOptions = {}, ready = addButton) {
   const { ctx, page } = await h.newPage(browser, contextOptions)
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const writes = []
   page.on('request', (r) => { if (isApiWrite(r)) writes.push({ method: r.method(), path: pathOf(r), body: r.postDataJSON() }) })

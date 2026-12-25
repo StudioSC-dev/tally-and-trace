@@ -15,6 +15,7 @@ import { DIALOGS, openCase } from './support/dialogs'
 import { household, mockHousehold, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { slowReplies } from './support/saves'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -742,6 +743,7 @@ test('phone frame', async ({ page }, testInfo) => {
   test.setTimeout(180_000)
   await mockEveryPage(page)
   await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback()))
+  await slowReplies(page)
   const strip = page.locator('[data-status-strip]')
   const cdp = await page.context().newCDPSession(page)
   const insets = (top: number, bottom: number) => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom, left: 0, right: 0 } })

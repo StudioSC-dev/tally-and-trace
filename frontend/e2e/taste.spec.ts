@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -468,6 +468,8 @@ for (const scheme of SCHEMES) {
     await expect(toast).toBeVisible()
     await expect(toast).toHaveCSS('border-top-left-radius', '12px')
     expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
+    // It rises as it arrives.
+    await endMoves(page)
     // Nothing cuts the shadow off, and the toast is 24px from the corner, or 16px from each side.
     await expect(page.getByTestId('toast-stack')).toHaveCSS('overflow', 'visible')
     const [box, size] = [await boxOf(toast), page.viewportSize()]
@@ -507,8 +509,8 @@ if (testInfo.project.name === 'phone') {
 }
 
 test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
-  // Six edits, all refused once the last one is sent.
-  await page.setViewportSize({ width: 390, height: 800 })
+  // Six edits, all refused once the last one is sent. The window is tall enough for four toasts of three lines (STU-1004).
+  await page.setViewportSize({ width: 390, height: 1000 })
   await openLook(page, PAGES[3])
   let refuse: () => void = () => undefined
   const held = new Promise<void>((resolve) => (refuse = resolve))

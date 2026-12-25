@@ -12,6 +12,7 @@ import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
+import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US' })
 
@@ -563,6 +564,7 @@ test.describe('Archived tags on records', () => {
 
   test('recovers a queued transaction save refused for an archived tag', async ({ page }) => {
     const world = await openWorld(page, '/transactions')
+    await slowReplies(page)
     await transactionsReady(page)
     const form = await openAddTransaction(page)
     await form.getByPlaceholder('Add notes about this transaction').fill('Night market')

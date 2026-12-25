@@ -901,6 +901,8 @@ async function effectOf(page: Page, target: Locator, row?: Locator): Promise<Eff
     const count = seen.length
     await settle(page)
     await page.waitForTimeout(QUIET_MS)
+    // A save button says "Saved" for a moment and then has its own words back (STU-1004).
+    await expect(page.locator('[data-saved]')).toHaveCount(0)
     const next = await screenOf(page, row)
     const still = seen.length === count && JSON.stringify(next) === JSON.stringify(screen)
     screen = next

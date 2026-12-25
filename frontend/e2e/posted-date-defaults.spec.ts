@@ -33,6 +33,7 @@ import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
+import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -817,6 +818,7 @@ test('validation runs before future-date confirmation', async ({ page }) => {
 
 test('a confirmed save failure preserves the draft', async ({ page }) => {
   await openApp(page, { refuseCreate: true })
+  await slowReplies(page)
   const creates: string[] = []
   page.on('request', (request) => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/transactions/') creates.push(request.url())

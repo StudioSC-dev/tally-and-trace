@@ -306,6 +306,12 @@ test('the rule checks catch a bad page', async ({ page }) => {
     ['<div data-form-picture><i data-moves></i></div>', 400, true],
     ['<span data-icon-swap><span data-moves><svg data-icon="show"></svg></span></span>', 360, true],
     ['<a class="seg-tab"><span class="tab-mark" data-moves><svg data-icon="home"></svg></span></a>', 360, false],
+    ['<button class="button" data-saved data-moves></button>', 480, true],
+    ['<button class="button" data-moves></button>', 480, false],
+    ['<div data-testid="save-toast"><span data-saved-check data-moves></span></div>', 480, true],
+    ['<div data-testid="save-toast" data-moves></div>', 320, true],
+    ['<div data-testid="toast" data-moves></div>', 320, true],
+    ['<div data-testid="save-toast" data-moves></div>', 480, false],
     ['<i data-moves></i>', 200, false],
     ['<i data-moves></i>', 260, false],
   ] as const) {
@@ -356,6 +362,8 @@ test('the documents hold the rules', () => {
     ['The entry form opening or closing', MOTION.form],
     ['The dim behind the entry form', MOTION.formDim],
     ['One icon turning into another', MOTION.icon],
+    ['The pulse of a save that worked', MOTION.pulse],
+    ['A toast arriving', MOTION.toast],
     ['A card opening or closing in place', MOTION.card],
     ['A pull past the end springing back', MOTION.pull],
     ['The other rows moving aside', MOTION.aside],
@@ -369,6 +377,12 @@ test('the documents hold the rules', () => {
   }
   expect(times).toContain('**The Animations setting,** a switch on Settings, turns every move off on this device')
   expect(times).toContain('Changing tab is instant')
+  expect(times).toContain(`the button grows to ${MOTION.pulse.to}, a toast's check to ${MOTION.pulse.check}`)
+  expect(times).toContain(`A toast arriving: ${MOTION.toast.rise}px up`)
+  expect(times).toContain('It never answers a press, a failure or a delete')
+  expect(row(1)).toContain('says "Saved" and pulses once the server has the entry')
+  expect(row(10)).toContain('at 400 ms it closes and a toast goes on')
+  for (const words of ['**Saved within 400ms:**', '**No reply after 400ms:**', '**Refused within 400ms:**', '**No answer within 400ms**']) expect(design).toContain(words)
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')

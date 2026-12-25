@@ -11,6 +11,7 @@ import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './su
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
 const SAVINGS = 12
@@ -535,6 +536,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
     transfer_to_account_id: SAVINGS,
   })
   const ledger = await openLedger(page, [transfer])
+  await slowReplies(page)
   const refusal = 'Savings accepts transfers of up to ₱5,500.00'
   const refuseFromSavings = async (amount: string): Promise<void> => {
     ledger.replyNextPut({ status: 422, body: { detail: refusal } })
@@ -572,6 +574,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
 test('retry never overwrites a newer edit from the other page', async ({ page }) => {
   const groceries = row(98943, 'Weekly groceries', 845.5)
   const ledger = await openLedger(page, [groceries])
+  await slowReplies(page)
   const serverError = { status: 503, body: { detail: 'The server is busy' } }
   const superseded = 'A newer change to it was made since'
   const editOnTransactions = async (amount: string): Promise<void> => {
@@ -643,6 +646,7 @@ test('pending account save locks the due row', async ({ page }) => {
 
 test('refused save survives an account that fails to load', async ({ page }) => {
   const ledger = await openLedger(page, [row(98945, 'Weekly groceries', 845.5)])
+  await slowReplies(page)
   const refusal = 'Amount is over this account’s daily limit'
   await openAccount(page, PAYROLL)
   ledger.replyNextPut({ status: 422, body: { detail: refusal } })

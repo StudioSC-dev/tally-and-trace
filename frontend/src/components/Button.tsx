@@ -1,8 +1,10 @@
-import { forwardRef, useContext } from 'react'
+import { forwardRef, useContext, useLayoutEffect, useRef } from 'react'
 import type { AriaAttributes, ReactNode } from 'react'
 import { Button as AriaButton } from 'react-aria-components/Button'
 import type { ButtonProps as AriaButtonProps } from 'react-aria-components/Button'
 import { ProgressBarContext } from 'react-aria-components/ProgressBar'
+import { pulse } from '../utils/motion'
+import { Icon } from './Icon'
 
 /** The four button variants in docs/design-system.md ("Button"). */
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
@@ -39,16 +41,35 @@ type ButtonProps = Omit<AriaButtonProps, 'isDisabled' | 'isPending' | 'className
    */
   pending?: boolean
   pendingLabel?: string
+  /**
+   * Its work succeeded: it reads "Saved" with a check, at the size it had, and pulses once. It takes presses again
+   * unless it is still `pending`. Set only after the server's reply.
+   */
+  saved?: boolean
 }
 
-/** The words of a working button, over its own, which keep their room unseen. */
-function PendingLabel({ children }: { children: string }) {
+/** What a button says for now, over its own words, which keep their room unseen. */
+function LabelOver({ children }: { children: ReactNode }) {
   // The library names the button by this id as well when an `aria-label` would otherwise hide the words.
   const progress = useContext(ProgressBarContext)
   return (
-    <span id={progress && 'id' in progress ? progress.id : undefined} className="absolute inset-0 flex items-center justify-center whitespace-nowrap">
+    <span id={progress && 'id' in progress ? progress.id : undefined} className="absolute inset-0 flex items-center justify-center gap-[inherit] whitespace-nowrap">
       {children}
     </span>
+  )
+}
+
+function SavedLabel() {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const button = ref.current?.closest('button')
+    if (button) pulse(button)
+  }, [])
+  return (
+    <LabelOver>
+      <Icon name="check" />
+      <span ref={ref}>Saved</span>
+    </LabelOver>
   )
 }
 
@@ -61,9 +82,10 @@ function PendingLabel({ children }: { children: string }) {
  * wiping what it sets itself while pending.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, 'aria-label': label, pending = false, pendingLabel = 'Saving…', children, ...rest },
+  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, 'aria-label': label, pending = false, pendingLabel = 'Saving…', saved = false, children, ...rest },
   ref,
 ) {
+  const over = pending || saved
   return (
     <AriaButton
       ref={ref}
@@ -71,17 +93,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       isDisabled={disabled}
       isPending={pending}
       data-variant={variant}
-      // While it works its name is the working words alone, not the label it had.
-      aria-label={pending ? undefined : label}
-      className={buttonClass(variant, pending ? `relative${className ? ` ${className}` : ''}` : className)}
+      // Meanwhile its name is those words alone, not the label it had.
+      aria-label={over ? undefined : label}
+      data-saved={saved ? '' : undefined}
+      className={buttonClass(variant, over ? `relative${className ? ` ${className}` : ''}` : className)}
       render={(props) => <button {...props} title={title} aria-busy={busy ?? props['aria-busy']} aria-disabled={ariaDisabled ?? props['aria-disabled']} />}
       {...rest}
     >
-      {pending ? (
+      {over ? (
         <>
           {/* A box of its own, so that unseen really is out of the name: text straight inside `contents` still counts to some tools. */}
           <span className="invisible inline-flex items-center justify-center gap-[inherit]">{children}</span>
-          <PendingLabel>{pendingLabel}</PendingLabel>
+          {saved ? <SavedLabel /> : <LabelOver>{pendingLabel}</LabelOver>}
         </>
       ) : (
         children
