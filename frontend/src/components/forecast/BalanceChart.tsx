@@ -44,6 +44,8 @@ const LABEL_WEIGHT = 600
 /** The label's box as a browser measures it, so its halo stays off the dot too. */
 const LABEL_HEIGHT = 24
 const DOT = 5.5
+/** The mark on the chosen day. Both it and the low dot reach 1 px further with their edges. */
+const MARK = 5
 /** Space beside the plot, and under it: for the dates, or for the low label when the dates are under the bars. */
 const RIGHT = 8
 const TOP = 16
@@ -195,8 +197,8 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
       : null
 
   const chosen = reading?.day == null ? -1 : days.findIndex(({ date }) => date.slice(0, 10) === reading.day)
-  // The ring goes around the low dot, not over it.
-  const onLow = chosen >= 0 && chosen === lowAt && !dips
+  // Where the chosen day's mark would touch the low dot it is an open ring, larger than the dot and under it.
+  const onLow = chosen >= 0 && Math.hypot(toX(chosen + 0.5) - dot.x, toY(days[chosen].balance) - dot.y) < DOT + MARK + 2
 
   const xAxis = { dataKey: 'at', type: 'number' as const, domain: [0, count], ticks: marks.map(({ day }) => day + 0.5), interval: 0 as const, tickSize: 0, tickLine: false, axisLine: false, tickMargin: 14, height: DATES, allowDataOverflow: true, tick: dateTick(marks) }
   const yAxis = { width: axis, tickSize: 0, tickLine: false, axisLine: false, tickMargin: AXIS_GAP, interval: 0 as const, allowDataOverflow: true, tick: amountTick(currency) }
@@ -229,8 +231,8 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
             {guide}
             <Line dataKey="balance" type="stepAfter" stroke={INK} strokeWidth={2.25} dot={false} activeDot={false} isAnimationActive={false} className="chart-line" />
             {dips && <ReferenceLine segment={[{ x: low.at, y: low.from }, { x: low.at, y: lowest }]} stroke={INK} strokeWidth={1} className="chart-dip" />}
-            <ReferenceDot x={low.at} y={lowest} r={DOT} fill={lowest < 0 ? DANGER : INK} stroke={SURFACE} strokeWidth={2} className="chart-low" />
-            {chosen >= 0 && <ReferenceDot x={chosen + 0.5} y={days[chosen].balance} r={onLow ? DOT + 3 : 5} fill={onLow ? 'none' : SURFACE} stroke={INK} strokeWidth={2} className="chart-chosen" />}
+            <ReferenceDot x={low.at} y={lowest} r={DOT} fill={lowest < 0 ? DANGER : INK} stroke={SURFACE} strokeWidth={2} zIndex={650} className="chart-low" />
+            {chosen >= 0 && <ReferenceDot x={chosen + 0.5} y={days[chosen].balance} r={onLow ? DOT + 3 : MARK} fill={onLow ? 'none' : SURFACE} stroke={INK} strokeWidth={2} className="chart-chosen" />}
             {label && (
               <ZIndexLayer zIndex={2000}>
                 <text x={label.x} y={label.y + label.height / 2} dy="0.36em" fontSize={TEXT} fontWeight={LABEL_WEIGHT} fill={INK} stroke={SURFACE} strokeWidth={6} strokeLinejoin="round" paintOrder="stroke" data-testid="chart-low-label">

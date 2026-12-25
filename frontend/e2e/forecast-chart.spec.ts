@@ -664,12 +664,39 @@ test.describe('tap', () => {
   })
 
   test('the ring goes around the low dot, not over it', async ({ page }) => {
-    await openForecast(page, withItems(9_000, [planned(day(9), 'Rent', -15_000)]), 30)
-    await pointAt(page, 9, 30)
-    const dot = await boxOf(page.locator('.chart-low circle'))
-    const ring = page.locator('.chart-chosen circle')
-    await expect(ring).toHaveAttribute('fill', 'none')
-    expect((await boxOf(ring)).width).toBeGreaterThan(dot.width + 2)
+    const rent = planned(day(9), 'Rent', -15_000)
+    // Around it, a little above it on the same day, and on the days beside it.
+    for (const { width, count, items: list, days: chosen } of [
+      { width: 1440, count: 30, items: [rent], days: [9] },
+      { width: 1440, count: 30, items: [rent, planned(day(9), 'Refund', 200)], days: [9] },
+      { width: 360, count: 30, items: [rent, planned(day(9), 'Refund', 900)], days: [9] },
+      { width: 360, count: 90, items: [planned(day(8), 'Bills', -14_800), planned(day(9), 'Water bill', -200), planned(day(10), 'Refund', 300)], days: [8, 9, 10, 11] },
+    ]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openForecast(page, withItems(9_000, list), count)
+      await chart(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      // The chart is all there: its wipe is over.
+      await drawing(page).evaluate((el) => el.getAnimations().forEach((move) => move.finish()))
+      const dot = await boxOf(page.locator('.chart-low circle'))
+      /** The dot as it is painted: the square inside its edge. */
+      const painted = (): Promise<Buffer> => page.screenshot({ clip: { x: dot.x + dot.width / 2 - 3, y: dot.y + dot.height / 2 - 3, width: 6, height: 6 } })
+      const alone = await painted()
+      const across = await daysAcross(page, count)
+      for (const n of chosen) {
+        const words = `${count} days at ${width} px, day ${n}`
+        await pointAt(page, n, count)
+        await expect(page.getByTestId('day-line-date')).toHaveText(longDate(day(n)))
+        const ring = page.locator('.chart-chosen circle')
+        await expect(ring, words).toHaveAttribute('fill', 'none')
+        const box = await boxOf(ring)
+        expect(Math.abs(box.x + box.width / 2 - across(n)), `${words}: on its own day`).toBeLessThan(1)
+        expect(box.width, `${words}: larger than the dot`).toBeGreaterThan(dot.width + 2)
+        expect((await painted()).equals(alone), `${words}: the low dot is as it was`).toBe(true)
+      }
+      // Away from the low dot it is the usual mark.
+      await pointAt(page, 25, count)
+      await expect(page.locator('.chart-chosen circle')).not.toHaveAttribute('fill', 'none')
+    }
   })
 
   /** A finger put down at `from` and drawn to `to`, in small steps, as a touch screen sends it. */
