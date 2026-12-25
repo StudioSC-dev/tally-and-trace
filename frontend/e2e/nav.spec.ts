@@ -612,7 +612,7 @@ const OLD_ADDRESSES: readonly { url: string; ends: string; title: string; state?
   { url: '/allocations?tab=budgets', ends: '/allocations?tab=budgets', title: 'Plans', state: pressedButton('Budgets') },
   { url: '/forecast?days=30', ends: '/forecast?days=30', title: 'Forecast', state: pressedButton('30 days') },
   { url: '/wishlist', ends: '/allocations?tab=wishlist', title: 'Plans', state: pressedButton('Wishlist') },
-  { url: '/household', ends: '/accounts/household', title: 'Your household' },
+  { url: '/household', ends: '/accounts/household', title: 'Accounts' },
 ]
 
 test('old addresses', async ({ page }) => {

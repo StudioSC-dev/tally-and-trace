@@ -1,5 +1,5 @@
 // Browser checks for STU-335 on the Accounts page (plan 3.2, accounts scenarios in 5.2):
-// the list stays on screen while it reloads, and a failed load shows an alert with Retry,
+// the list stays on screen while it reloads, and a failed load shows an alert with Try again,
 // never the empty text, and a card row holds a place for its available credit. Starts its own API and web app against a
 // throwaway database (./_local_stack.cjs) and seeds through the API; every expected figure
 // is read from the API. Not wired into CI and not part of `pnpm build`. Run steps: see
@@ -95,8 +95,8 @@ async function tagRequested(requestPromise) {
 /** As the app shows PHP money: "₱1,851.10". */
 const peso = (n) => `₱${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-/** An account's row (`article`) on the list. */
-const rowOf = (page, id) => page.locator('article', { has: page.locator(rowLink(id)) })
+/** An account's row on the list. */
+const rowOf = (page, id) => page.locator(`${tid('account-card')}[data-account-id="${id}"]`)
 
 /** The account names the list shows, sorted. */
 const shownNames = (page) =>
@@ -153,9 +153,9 @@ async function scenarioA(browser) {
   }
 }
 
-// (c) A failed first load shows the alert with Retry in place of the list.
+// (c) A failed first load shows the alert with Try again in place of the list.
 async function scenarioC(browser) {
-  console.log('\n=== (c) a failed first load shows an error with Retry, not "No accounts yet"')
+  console.log('\n=== (c) a failed first load shows an error with Try again, not "No accounts yet"')
   const { ctx, page } = await openPage(browser)
   let fail = null
   try {
@@ -167,27 +167,27 @@ async function scenarioC(browser) {
       return shown || `no accounts-load-error (failures delivered: ${fail.failed})`
     })
     await h.check('c.retry-shown', 'B', async () =>
-      (await alert.locator(tid('accounts-retry')).isVisible()) || 'no accounts-retry in the alert')
+      (await alert.getByRole('button', { name: 'Try again' }).isVisible()) || 'no Try again in the alert')
     await h.waitQuiet(page)
     await h.check('c.no-empty-text', 'B', async () => {
       const absent = await h.expectAbsentFor(page, page.getByText(EMPTY_ALL), 1500)
       const seen = await seenEmpty(page)
       return (absent && seen.length === 0) || `showed ${JSON.stringify(seen)}, absent for 1.5 s: ${absent}`
     })
-    await page.locator(tid('accounts-retry')).click({ timeout: 3000 }).catch(() => null)
+    await page.locator(tid('accounts-load-error')).getByRole('button', { name: 'Try again' }).click({ timeout: 3000 }).catch(() => null)
     await page.locator(rowLink(alpha.id)).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('c.retry-lists', 'B', () => namesMatchApi(page, undefined))
-    await h.check('c.alert-gone', 'B', async () => (await alert.count()) === 0 || 'the alert stayed after a successful Retry')
+    await h.check('c.alert-gone', 'B', async () => (await alert.count()) === 0 || 'the alert stayed after a successful Try again')
   } finally {
     await fail?.stop()
     await ctx.close()
   }
 }
 
-// (e) A failed reload keeps the rows live with the alert and Retry above them.
+// (e) A failed reload keeps the rows live with the alert and Try again above them.
 async function scenarioE(browser) {
-  console.log('\n=== (e) a failed reload keeps the rows, with the alert and Retry above them')
+  console.log('\n=== (e) a failed reload keeps the rows, with the alert and Try again above them')
   const { ctx, page } = await openPage(browser)
   let fail = null
   try {
@@ -203,9 +203,9 @@ async function scenarioE(browser) {
       (await page.locator(rowLink(bravo.id)).isVisible()) || 'the retained rows are gone after the failed reload')
     await h.check('e.alert-above', 'B', async () => {
       const alert = await page.locator(tid('accounts-load-error')).boundingBox()
-      const retry = await page.locator(`${tid('accounts-load-error')} ${tid('accounts-retry')}`).isVisible().catch(() => false)
+      const retry = await page.locator(tid('accounts-load-error')).getByRole('button', { name: 'Try again' }).isVisible().catch(() => false)
       const firstRow = await page.locator('[data-testid^="account-detail-link-"]').first().boundingBox()
-      if (!alert || !retry) return 'no alert with Retry'
+      if (!alert || !retry) return 'no alert with Try again'
       if (!firstRow) return 'no rows'
       return alert.y + alert.height <= firstRow.y || `alert bottom ${alert.y + alert.height} below row top ${firstRow.y}`
     })
@@ -214,7 +214,7 @@ async function scenarioE(browser) {
       const seen = await seenEmpty(page)
       return (absent && seen.length === 0) || `showed ${JSON.stringify(seen)}, absent for 1.5 s: ${absent}`
     })
-    await page.locator(tid('accounts-retry')).click({ timeout: 3000 }).catch(() => null)
+    await page.locator(tid('accounts-load-error')).getByRole('button', { name: 'Try again' }).click({ timeout: 3000 }).catch(() => null)
     await page.locator(rowLink(bravo.id)).waitFor({ state: 'detached', timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('e.retry-lists-tagged', 'B', () => namesMatchApi(page, tag.id))
@@ -254,7 +254,7 @@ async function scenarioD(browser) {
       const { items } = await client.get(owner.token, '/cards/credit')
       const credit = items.find((c) => c.account_id === ownerCard.id)
       if (!credit) return 'the API serves no credit for the owner card'
-      const expected = `${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`
+      const expected = `${credit.complete ? '' : 'at most '}${peso(credit.available_now)} available`
       const shown = ((await summary.textContent().catch(() => null)) || '').replace(/\s+/g, ' ').trim()
       return shown === expected || `shown "${shown}" api "${expected}"`
     })
@@ -272,9 +272,9 @@ async function scenarioD(browser) {
 /** The household views request (`GET /household/`). */
 const isViews = (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/household/')
 
-// (f) The first paint holds the list until the household views land, so the Shared section arrives with it.
+// (f) The first paint holds the list until the household views land, so the Shared group arrives with it.
 async function scenarioF(browser) {
-  console.log('\n=== (f) the accounts list paints together with its shared section')
+  console.log('\n=== (f) the accounts list paints together with its shared group')
   const { ctx, page } = await openPage(browser)
   let gate = null
   try {
@@ -303,10 +303,9 @@ async function scenarioF(browser) {
     await page.locator(rowLink(alpha.id)).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('f.rows-after', 'B', () => namesMatchApi(page, undefined))
-    await h.check('f.shared-section', 'B', async () => {
-      const section = page.locator(tid('accounts-section-shared'))
-      const links = await section.locator(tid('household-links')).isVisible().catch(() => false)
-      return links || 'no accounts-section-shared with household-links after the release'
+    await h.check('f.shared-group', 'B', async () => {
+      const link = await page.locator(tid('accounts-group-shared')).locator(tid('household-manage-link')).isVisible().catch(() => false)
+      return link || 'no accounts-group-shared with household-manage-link after the release'
     })
   } finally {
     gate?.release({ disarm: true })
@@ -326,9 +325,9 @@ async function scenarioF2(browser) {
     await h.waitQuiet(page)
     await h.check('f2.failed', 'S', async () => fail.failed >= 1 || 'the views request was never failed')
     await h.check('f2.rows', 'G', () => namesMatchApi(page, undefined))
-    await h.check('f2.no-links', 'G', async () => {
-      const n = await page.locator(tid('household-links')).count()
-      return n === 0 || 'household-links shown although the views failed'
+    await h.check('f2.no-link', 'G', async () => {
+      const n = await page.locator(tid('household-manage-link')).count()
+      return n === 0 || 'household-manage-link shown although the views failed'
     })
     await h.check('f2.no-loader', 'G', async () => {
       const n = await page.getByText('Loading accounts...').count()

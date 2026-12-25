@@ -108,12 +108,12 @@ async function uiLogin(page, u) {
 }
 
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
-const accountRow = (page, name) => page.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+const accountRow = (page, name) => page.locator('[data-testid="account-card"]').filter({ has: page.getByText(name, { exact: true }) })
 // The card named `name` inside a shared-limit group.
-const groupCard = (page, group, name) => group.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+const groupCard = (page, group, name) => group.locator('[data-testid="account-card"]').filter({ has: page.getByText(name, { exact: true }) })
 const openAccounts = async (page) => {
   await page.goto(`${stack.webUrl}/accounts`)
-  await page.locator('article').first().waitFor()
+  await page.locator('[data-testid="account-card"]').first().waitFor()
   await settle(page)
 }
 const typeSelect = (page) => page.locator('select').filter({ has: page.locator('option[value="credit"]') })
@@ -201,8 +201,8 @@ async function sameAvailable(browser) {
   const group = page.locator(`[data-testid="shared-limit-group-${amex.id}"]`)
   const header = group.locator(`[data-testid="account-credit-${amex.id}"]`)
   check('(b) the group reads the shared figure',
-    (await header.locator('[data-testid="credit-available"]').textContent({ timeout: 5000 }).catch(() => null))?.trim(), peso(AMEX_LIMIT - AMEX_OWED))
-  check('(b) and the shared limit', (await header.locator('[data-testid="credit-limit"]').textContent())?.trim(), peso(AMEX_LIMIT))
+    (await header.locator('[data-testid="credit-available"]').textContent({ timeout: 5000 }).catch(() => null))?.trim(), `${peso(AMEX_LIMIT - AMEX_OWED)} available`)
+  check('(b) and the shared limit', (await header.locator('[data-testid="credit-limit"]').textContent())?.trim(), `of ${peso(AMEX_LIMIT)}`)
   check('(b) it holds both cards', [await groupCard(page, group, amex.name).count(), await groupCard(page, group, platinum.name).count()], [1, 1])
   check('(b) neither card shows a figure of its own', await group.locator('[data-testid="account-card"] [data-testid="credit-available"], [data-testid="account-card"] [data-testid="credit-limit"]').count(), 0)
   await page.goto(`${stack.webUrl}/accounts/${platinum.id}`)
@@ -326,8 +326,8 @@ async function chargeLowersBoth(browser) {
     transaction_date: `${manilaToday()}T00:00:00`, is_posted: true,
   })
   await openAccounts(page)
-  check('(f) before the charge the group read the shared figure', before, peso(AMEX_LIMIT - AMEX_OWED))
-  check('(f) after it the group dropped by the charge', await avail(), peso(AMEX_LIMIT - AMEX_OWED - CHARGE))
+  check('(f) before the charge the group read the shared figure', before, `${peso(AMEX_LIMIT - AMEX_OWED)} available`)
+  check('(f) after it the group dropped by the charge', await avail(), `${peso(AMEX_LIMIT - AMEX_OWED - CHARGE)} available`)
   check('(f) and it still holds the Platinum', await groupCard(page, group, platinum.name).count(), 1)
   noDialog('(f)', native)
   await ctx.close()
@@ -392,7 +392,7 @@ async function othersSeeNothing(browser) {
     const { ctx, page, native } = await newPage(browser)
     await uiLogin(page, u)
     await openAccounts(page)
-    check(`(i) ${who}: no credit figures`, await page.locator('[data-testid="credit-available"], [data-testid="credit-used"]').count(), 0)
+    check(`(i) ${who}: no credit figures`, await page.locator('[data-testid="credit-available"], [data-testid="credit-used-bar"]').count(), 0)
     check(`(i) ${who}: no "Uses ...'s limit" line and no group`, await page.locator('[data-testid^="account-shares-limit-"], [data-testid^="shared-limit-group-"]').count(), 0)
     await openFromAccounts(page, platinum.name)
     check(`(i) ${who}: no account actions`, await page.locator('[data-testid="account-actions"]').count(), 0)

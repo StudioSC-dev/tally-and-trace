@@ -398,9 +398,9 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
   })
 
 /** How many panels each page shows on its background, at the least, so a check that finds too few fails. */
-const PANELS: Record<string, number> = { home: 6, accounts: 6, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 3, settings: 5, household: 3 }
+const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
-for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Household' }]) {
+for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Accounts' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {
     await openLook(page, p)
     for (const scheme of SCHEMES) {

@@ -268,7 +268,7 @@ async function moveTab(page: Page, key: string, tabs: Locator, to: number, panel
 }
 
 test('Household tabs', async ({ page }) => {
-  await open(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+  await open(page, '/accounts/household', 'Accounts', householdViewRoutes(household))
   const tabs = page.getByRole('tablist').getByRole('tab')
   const panels = ['household-dashboard', 'household-transactions', 'household-upcoming-tab', 'household-monthly'].map((id) => page.getByTestId(id))
   await expect(tabs).toHaveCount(panels.length)

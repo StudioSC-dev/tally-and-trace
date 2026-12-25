@@ -135,7 +135,7 @@ test.describe('Account status switch', () => {
     await expect(cardOf(page, 'BPI Payroll')).toHaveCount(0)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await toggle(page).click()
-    await expect(cardOf(page, 'BPI Payroll').getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
+    await expect(page.getByTestId('accounts-inactive-list').getByTestId('account-name')).toHaveText(['BPI Payroll'])
 
     // By keyboard: one more update, back to active.
     await openFromList(page, 'BPI Payroll')
@@ -270,7 +270,7 @@ test.describe('Account status switch', () => {
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await expect(cardOf(page, 'BPI Payroll')).toHaveCount(0)
     await toggle(page).click()
-    await expect(cardOf(page, 'BPI Payroll').getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
+    await expect(page.getByTestId('accounts-inactive-list').getByTestId('account-name')).toHaveText(['BPI Payroll'])
   })
 
   test('add form defaults active', async ({ page }) => {

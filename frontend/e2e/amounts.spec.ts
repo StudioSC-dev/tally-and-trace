@@ -28,8 +28,8 @@ const THEMES = [
 ] as const
 
 const CARD_ID = 15
-/** The card's balance in the fixture, as the page prints its magnitude. */
-const CARD_OWED = '18,742.30'
+/** An account below zero. A card's balance is no longer one: its row says what is owed (STU-995). */
+const BELOW = '−₱1,250.00'
 /** The two places an amount is read. */
 const LISTS = ['transactions', 'recurring'] as const
 /** Budget envelopes in the fixture at 50, 80 (exactly), 85, 100 (exactly) and 120 percent of their limits, with the fill and track colours the design system gives each level. */
@@ -180,11 +180,11 @@ test.describe('amount colours (STU-680)', () => {
     await shot(page, 'overdue-transactions')
   })
 
-  test('red means overdue, negative or failed only: the negative card balance is red', async ({ page }) => {
-    await open(page, '/accounts')
-    const balance = page.locator('.amount-negative').filter({ hasText: CARD_OWED })
-    await expect(balance).toBeVisible()
-    expect(await colourOf(balance), 'the card balance on Accounts').toBe(LIGHT.danger)
+  test('red means overdue, negative or failed only: an account balance below zero is red', async ({ page }) => {
+    await open(page, '/accounts', withBalance(household, 11, -1250))
+    const balance = page.locator('[data-testid="account-balance"].amount-negative')
+    await expect(balance).toHaveText(BELOW)
+    expect(await colourOf(balance), 'the balance on Accounts').toBe(LIGHT.danger)
     await shot(page, 'negative-accounts')
   })
 
@@ -296,11 +296,11 @@ for (const surface of ['transactions', 'accounts'] as const) {
       expect(await colourOf(amountOf(expenseRows(list)).first()), 'an expense amount in dark').toBe(DARK.ink)
       expect(await colourOf(amountOf(incomeRows(list)).first()), 'an income amount in dark').toBe(DARK.ok)
     } else {
-      await open(page, '/accounts')
+      await open(page, '/accounts', withBalance(household, 11, -1250))
       await toggleDark(page)
-      const owed = page.locator('.amount-negative').filter({ hasText: CARD_OWED })
-      await expect(owed).toBeVisible()
-      expect(await colourOf(owed), 'a negative balance in dark').toBe(DARK.danger)
+      const below = page.locator('[data-testid="account-balance"].amount-negative')
+      await expect(below).toHaveText(BELOW)
+      expect(await colourOf(below), 'a negative balance in dark').toBe(DARK.danger)
     }
     await shot(page, `dark-${surface}`)
   })
@@ -401,8 +401,9 @@ test.describe('amount classes', () => {
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
-    // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
-    expectCalls('src/pages/Accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
+    // A row of the Accounts list writes its balance from balanceWords(, and only an account below zero is red (STU-995).
+    const row = readFrontend('src/components/account/AccountRow.tsx')
+    expect(count(row, /balanceWords\(account\)/g), 'the row balance takes its words from balanceWords(').toBe(1)
     // An account's page writes its balance from balanceWords(, on the dark ground's own ink and red (STU-995).
     const panel = readFrontend('src/components/account/BalancePanel.tsx')
     expect(count(panel, /balanceWords\(account\)/g), 'the account page balance takes its words from balanceWords(').toBe(1)
@@ -491,12 +492,12 @@ test.describe('amount classes', () => {
   })
 
   test('amount colour is a class, not a selector shim: Accounts list balances', async ({ page }) => {
-    await open(page, '/accounts')
+    await open(page, '/accounts', withBalance(household, 11, -1250))
     const balances = page.locator('main [data-testid="account-balance"]')
     await expect(balances.first()).toBeVisible()
     const classes = await semanticOf(balances)
     expect(classes.length, 'Accounts lists a balance per account').toBe(household.accounts.length)
-    expect(classes.filter((c) => c === 'amount-negative').length, 'one negative balance (the card)').toBe(1)
+    expect(classes.filter((c) => c === 'amount-negative').length, 'one balance below zero').toBe(1)
     expect(classes.filter((c) => c === 'amount-out').length, 'every other balance is amount-out').toBe(household.accounts.length - 1)
     await shot(page, 'classes-accounts-balances')
   })
@@ -582,12 +583,11 @@ test.describe('amount classes', () => {
     })
 
     test(`negative balances are signed danger amounts: accounts, ${theme}`, async ({ page }) => {
-      await open(page, '/accounts')
+      await open(page, '/accounts', withBalance(household, 11, -1250))
       if (theme === 'dark') await toggleDark(page)
-      const owed = page.locator('.amount-negative').filter({ hasText: CARD_OWED })
-      await expect(owed).toBeVisible()
-      expect((await owed.textContent())?.trim(), 'the card balance on Accounts has a leading minus').toMatch(/^−/)
-      expect(await colourOf(owed), `the card balance on Accounts in ${theme}`).toBe(want.danger)
+      const below = page.locator('[data-testid="account-balance"].amount-negative')
+      await expect(below).toHaveText(BELOW)
+      expect(await colourOf(below), `the balance on Accounts in ${theme}`).toBe(want.danger)
       await shot(page, `negative-accounts-${theme}`)
     })
 

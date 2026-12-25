@@ -917,24 +917,25 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'accounts': {
     headings: [
       'Accounts',
-      'Individual (6)',
-      'Debit (2)',
-      'Credit (1)',
-      'E-wallet (1)',
-      'Cash (1)',
-      'Loan (1)',
+      'Net worth',
+      'Bank accounts (2)',
+      'Cards and loans (2)',
+      'Wallets and cash (2)',
       'Shared (1)',
-      'Debit (1)',
     ],
     titles: [],
     buttons: [
       'Add',
       'MS Mara Santos',
+      'Mine',
+      'Household',
       'Add account',
     ],
     phone: {
       buttons: [
         'MS',
+        'Mine',
+        'Household',
         'Add account',
         'Add entry',
       ],
@@ -983,19 +984,21 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'household, dashboard': {
-    headings: ['Your household', 'Accounts', 'March 2026', 'Next 30 days'],
+    headings: ['Accounts', 'Your household', 'March 2026', 'Next 30 days'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
     },
   },
   'household, transactions': {
-    headings: ['Your household', 'Transactions'],
+    headings: ['Accounts', 'Your household', 'Transactions'],
     titles: [],
     buttons: [
       'Add',
       'MS Mara Santos',
+      'Mine',
+      'Household',
       'Dashboard',
       'Transactions',
       'Upcoming',
@@ -1004,23 +1007,23 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Next',
     ],
     phone: {
-      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Previous', 'Next', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Previous', 'Next', 'Add entry'],
     },
   },
   'household, upcoming': {
-    headings: ['Your household', 'Next 30 days'],
+    headings: ['Accounts', 'Your household', 'Next 30 days'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
     },
   },
   'household, monthly': {
-    headings: ['Your household', 'March 2026'],
+    headings: ['Accounts', 'Your household', 'March 2026'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
+    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly'],
     phone: {
-      buttons: ['MS', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Dashboard', 'Transactions', 'Upcoming', 'Monthly', 'Add entry'],
     },
   },
   'forecast': {
@@ -1156,11 +1159,11 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'accounts, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Accounts'],
+    headings: ['Accounts', 'Net worth'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add account', 'Add your first account'],
+    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Add account', 'Add your first account'],
     phone: {
-      buttons: ['MS', 'Add account', 'Add your first account', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Add account', 'Add your first account', 'Add entry'],
     },
   },
   'dashboard, loading': {

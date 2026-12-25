@@ -244,12 +244,15 @@ test('format change preserves values: dashboard summary rows', async ({ page }) 
   await shot(page, 'summary-values')
 })
 
-test('format change preserves values: accounts negative card', async ({ page }) => {
+// Accounts says what is owed in words, with no minus and in no colour of a balance below zero (STU-995).
+test('format change preserves values: accounts owed card', async ({ page }) => {
   expect(CARD?.balance, 'the fixture card is owed').toBe(-18742.3)
   await mockHousehold(page)
   await page.goto('/accounts')
-  const owed = page.locator('main .amount-negative').filter({ hasText: '18,742.30' })
+  const owed = page.locator('[data-testid="account-card"] [data-cell="balance"]').filter({ hasText: '18,742.30' })
   await expect(owed).toBeVisible({ timeout: READY_MS })
-  expect((await owed.innerText()).trim(), 'the card balance on Accounts').toBe('−₱18,742.30')
+  await expect(owed.getByTestId('account-balance-label')).toHaveText('Owed')
+  await expect(owed.getByTestId('account-balance'), 'the card balance on Accounts').toHaveText('₱18,742.30')
+  await expect(owed.locator('.amount-negative')).toHaveCount(0)
   await shot(page, 'accounts-card')
 })

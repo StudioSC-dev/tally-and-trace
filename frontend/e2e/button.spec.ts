@@ -22,7 +22,8 @@
 //
 // STU-995 gives an account's page its actions, so the panel over the Accounts list has no entries any more. What it moves
 // was re-recorded: a card on that list is one link and has no "Transactions" of its own, sharing and a loan's payment open
-// over the account's page, and on a phone the account form's Spending wallet line is 44px tall.
+// over the account's page, and on a phone the account form's Spending wallet line is 44px tall. Its list then became rows in
+// groups with the Mine and Household switch, so Accounts and a Household were re-recorded once more.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1280,7 +1281,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
   /** The pages with a strip that the surfaces above do not show, and the open form for a loan's payment. */
   const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
     { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Forecast') },
-    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
+    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Accounts', householdViewRoutes(household)) },
     { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Plans') },
     {
       key: 'transactions-due-open',
@@ -1495,7 +1496,7 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: Tabs', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+    await openPage(page, '/accounts/household', 'Accounts', householdViewRoutes(household))
     await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
     await openPage(page, '/transactions', 'Activity')

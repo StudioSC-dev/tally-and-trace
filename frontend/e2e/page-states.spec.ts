@@ -15,6 +15,7 @@ import { actionProblems, popUpProblems, recordMotion } from './support/pageRules
 import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageRules'
 import { addButton } from './support/add'
 import { withAdd } from './support/addRules'
+import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
 import { SETTINGS_RULES } from './support/settingsRules'
@@ -112,6 +113,7 @@ const CASES: PageCase[] = [
     },
     figures: null,
   },
+  ...ACCOUNT_LIST_CASES,
   ...ACCOUNT_CASES,
   ...FORECAST_CASES,
 ]
@@ -191,7 +193,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_RULES, FORECAST_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -303,6 +305,8 @@ test('the rule checks catch a bad page', async ({ page }) => {
   for (const [html, ms, listed] of [
     ['<i data-page-box data-moves></i>', 260, true],
     ['<i data-page-box data-moves></i>', 520, false],
+    ['<div data-route-root data-moves></div>', 260, true],
+    ['<div data-route-root data-moves></div>', 320, false],
     [form, 400, true],
     [form, 300, true],
     [form, 480, false],
@@ -395,12 +399,21 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, Forecast, and one account as a\ncard, a loan and a wallet.')
+  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, and one account as a card, a loan and a wallet.')
+  expect(row(7).split('|').at(-2)).toBe(' Opening an account still moves as a plain box, until its row turns into the page ')
   expect(design).toContain('## Home\'s lead')
   expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
   expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)
+  expect(design).toContain('\n## Accounts\n')
+  expect(design).toContain('Net worth is Have less Owe')
+  expect(design).toContain('"All your accounts, whatever the tag."')
+  // The groups by name, in the page's order (accounts-stat-cells "groups and sums").
+  const groups = design.split('**The groups**')[1].split('**A row**')[0]
+  expect([...groups.matchAll(/^\| (.+?) \|/gm)].map(([, name]) => name).slice(1)).toEqual(['Bank accounts', 'Cards and loans', 'Wallets and cash', 'Shared'])
+  expect(design).toContain('**A row** is one link to the account\'s page, and one stop for the keyboard')
+  expect(design).toContain('it says "No one shares with you yet"')
   // Forecast's chart (STU-991).
   expect(row(5).split('|').at(-3)).toContain("Forecast's chart is wiped in, once for each visit")
   expect(row(5).split('|').at(-2)).not.toContain('Forecast')

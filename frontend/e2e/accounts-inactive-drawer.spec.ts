@@ -1,5 +1,5 @@
 // STU-895: the Accounts page moves inactive accounts out of their type groups into one closed "Inactive accounts (n)"
-// drawer below the last section. The API is faked in the browser with the shared household fixture; there is no backend.
+// drawer below the last group. The API is faked in the browser with the shared household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, HouseholdView, PaginatedResponse } from '@tally-trace/shared'
@@ -39,7 +39,7 @@ async function openAccounts(page: Page, current: () => Account[], routes: ApiRou
       return { items, total: items.length, has_more: false }
     }),
     apiRoute<{ items: [] }>('GET', '/cards/credit', { items: [] }),
-    // The API always serves the caller's own Household view, so the Household links exist with any accounts.
+    // The API always serves the caller's own Household view, so the link to sharing exists with any accounts.
     apiRoute<HouseholdView[]>('GET', '/household/', [{ sharer_id: 1, sharer_name: 'Mara S.', is_self: true }]),
     ...(first.some((a) => a.account_type === 'loan') ? [loanScheduleRoute()] : []),
     ...pagesOf(data, current),
@@ -69,31 +69,29 @@ const flipStatus = async (page: Page, name: string, to: 'inactive' | 'active'): 
 test.describe('Accounts inactive drawer', () => {
   test('inactive account leaves its group', async ({ page }) => {
     await openAccounts(page, () => [payroll, savings, oldPassbook, hsbc, joint])
-    const individual = page.getByTestId('accounts-section-individual')
-    await expect(page.getByTestId('accounts-group-individual-debit').getByRole('heading', { level: 3 })).toHaveText('Debit (2)')
-    await expect(individual.getByRole('heading', { level: 2 })).toHaveText('Individual (3)')
-    await expect(cardOf(page.getByTestId('accounts-group-individual-debit'), 'Old passbook')).toHaveCount(0)
+    await expect(page.getByTestId('accounts-group-bank').getByRole('heading', { level: 2 })).toHaveText('Bank accounts (2)')
+    await expect(page.getByTestId('accounts-group-owed').getByRole('heading', { level: 2 })).toHaveText('Cards and loans (1)')
     await expect(cardOf(page, 'Old passbook')).toHaveCount(0)
-    await expect(page.getByTestId('accounts-section-shared').getByRole('heading', { level: 2 })).toHaveText('Shared (1)')
+    await expect(page.getByTestId('accounts-group-shared').getByRole('heading', { level: 2 })).toHaveText('Shared (1)')
   })
 
   test('drawer opens and closes in page order', async ({ page }) => {
     const list = [payroll, activeShared, oldShared, oldLoan, oldCard, oldCash, oldPassbook, oldWallet, hsbc]
     await openAccounts(page, () => list)
-    // Found by role and exact name: six inactive accounts across both sections and every type.
+    // Found by role and exact name: six inactive accounts, own and shared, of every type.
     const button = toggleNamed(page, 6)
     await expect(button).toBeVisible()
     await expect(button).toHaveAttribute('aria-expanded', 'false')
     await expect(drawerList(page)).toHaveCount(0)
     for (const a of [oldPassbook, oldCard, oldWallet, oldCash, oldLoan, oldShared]) await expect(cardOf(page, a.name)).toHaveCount(0)
-    // Below the last section, which here is the Shared one.
-    await expect(page.getByTestId('accounts-section-shared')).toBeVisible()
+    // Below the last group, which here is the Shared one.
+    await expect(page.getByTestId('accounts-group-shared')).toBeVisible()
     const last = await page.evaluate(() => {
       const drawer = document.querySelector('[data-testid="accounts-inactive"]')
-      const sections = [...document.querySelectorAll('[data-testid^="accounts-section-"]')]
-      return !!drawer && sections.length === 2 && sections.every((s) => !!(s.compareDocumentPosition(drawer) & Node.DOCUMENT_POSITION_FOLLOWING))
+      const groups = [...document.querySelectorAll('section[data-testid^="accounts-group-"]')]
+      return !!drawer && groups.length === 3 && groups.every((s) => !!(s.compareDocumentPosition(drawer) & Node.DOCUMENT_POSITION_FOLLOWING))
     })
-    expect(last, 'the drawer follows every section').toBe(true)
+    expect(last, 'the drawer follows every group').toBe(true)
     // Enter opens, Enter closes, Space opens again, with focus kept on the toggle.
     await button.focus()
     await page.keyboard.press('Enter')
@@ -107,12 +105,11 @@ test.describe('Accounts inactive drawer', () => {
     await page.keyboard.press('Space')
     await expect(button).toHaveAttribute('aria-expanded', 'true')
     await expect(button).toBeFocused()
-    // Debit, Credit, E-wallet, Cash, Loan, then Shared: type order, Individual before Shared.
+    // Debit, Credit, E-wallet, Cash, Loan, then Shared: type order, the caller's own before what is shared.
     await expect.poll(() => cardIds(drawerList(page))).toEqual([oldPassbook.id, oldCard.id, oldWallet.id, oldCash.id, oldLoan.id, oldShared.id])
     for (const a of [oldPassbook, oldCard, oldWallet, oldCash, oldLoan, oldShared]) {
       const card = cardOf(drawerList(page), a.name)
       await expect(card, `${a.name} is visible in the drawer`).toBeVisible()
-      await expect(card.getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
     }
     await button.click()
     await expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -136,21 +133,20 @@ test.describe('Accounts inactive drawer', () => {
     const mock = await openAccounts(page, () => [payroll, { ...savings, is_active: active }, hsbc], [
       { method: 'PUT', path: `/accounts/${savings.id}`, body: savings, respond: () => ({ ...savings, is_active: (active = !active) }) },
     ])
-    const debit = page.getByTestId('accounts-group-individual-debit')
-    await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (2)')
+    const bank = page.getByTestId('accounts-group-bank')
+    await expect(bank.getByRole('heading', { level: 2 })).toHaveText('Bank accounts (2)')
     await expect(page.getByTestId('accounts-inactive')).toHaveCount(0)
     await flipStatus(page, 'Metrobank Savings', 'inactive')
-    await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (1)')
-    await expect(page.getByTestId('accounts-section-individual').getByRole('heading', { level: 2 })).toHaveText('Individual (2)')
+    await expect(bank.getByRole('heading', { level: 2 })).toHaveText('Bank accounts (1)')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
-    await expect(cardOf(debit, 'Metrobank Savings')).toHaveCount(0)
+    await expect(cardOf(bank, 'Metrobank Savings')).toHaveCount(0)
     // The card is in the closed drawer, so focus goes to the page's title.
     await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeFocused()
     await toggle(page).click()
     await expect(cardOf(drawerList(page), 'Metrobank Savings')).toBeVisible()
     await flipStatus(page, 'Metrobank Savings', 'active')
-    await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (2)')
-    await expect(cardOf(debit, 'Metrobank Savings')).toBeVisible()
+    await expect(bank.getByRole('heading', { level: 2 })).toHaveText('Bank accounts (2)')
+    await expect(cardOf(bank, 'Metrobank Savings')).toBeVisible()
     await expect(page.getByTestId('accounts-inactive')).toHaveCount(0)
     // The list came up as it was last seen, with the card still in the closed drawer, so focus went to the title.
     await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeFocused()
@@ -162,9 +158,9 @@ test.describe('Accounts inactive drawer', () => {
     await openAccounts(page, () => [payroll, { ...gcash, is_active: active }], [
       { method: 'PUT', path: `/accounts/${gcash.id}`, body: gcash, respond: () => ({ ...gcash, is_active: (active = !active) }) },
     ])
-    await expect(page.getByTestId('accounts-group-individual-e_wallet')).toBeVisible()
+    await expect(page.getByTestId('accounts-group-cash')).toBeVisible()
     await flipStatus(page, 'GCash', 'inactive')
-    await expect(page.getByTestId('accounts-group-individual-e_wallet')).toHaveCount(0)
+    await expect(page.getByTestId('accounts-group-cash')).toHaveCount(0)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await toggle(page).click()
     await expect(cardOf(drawerList(page), 'GCash')).toBeVisible()
@@ -174,12 +170,9 @@ test.describe('Accounts inactive drawer', () => {
     // The API serves the caller's own Household view even with no active account.
     await openAccounts(page, () => [oldPassbook, oldWallet, oldShared])
     await expect(toggle(page)).toHaveText(/Inactive accounts \(3\)/)
-    await expect(page.getByTestId('household-links')).toBeVisible()
-    await expect(page.getByTestId('household-link-1')).toHaveText('Your household')
-    await expect(page.getByTestId('accounts-section-individual')).toHaveCount(0)
-    await expect(page.getByTestId('accounts-section-shared')).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 2, name: /^(Individual|Shared)/ })).toHaveCount(0)
-    await expect(page.locator('[data-testid^="accounts-section-"]')).toHaveCount(0)
+    await expect(page.getByTestId('household-manage-link')).toBeVisible()
+    await expect(page.getByTestId('accounts-group-shared')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: /^(Bank|Cards|Wallets|Shared)/ })).toHaveCount(0)
     await expect(page.locator('[data-testid^="accounts-group-"]')).toHaveCount(0)
     await expect(page.getByText('No accounts yet')).toHaveCount(0)
     await toggle(page).click()
@@ -191,17 +184,15 @@ test.describe('Accounts inactive drawer', () => {
     await openAccounts(page, () => [{ ...payroll, is_active: active }, oldPassbook, oldShared], [
       { method: 'PUT', path: `/accounts/${payroll.id}`, body: payroll, respond: () => ({ ...payroll, is_active: (active = false) }) },
     ])
-    await expect(page.getByTestId('accounts-section-individual')).toBeVisible()
-    await expect(page.getByTestId('accounts-section-shared')).toBeVisible()
+    await expect(page.getByTestId('accounts-group-bank')).toBeVisible()
+    await expect(page.getByTestId('accounts-group-shared')).toBeVisible()
     await flipStatus(page, 'BPI Payroll', 'inactive')
-    // Same page, no reload: no section or heading is left, the drawer holds all three, the Household links stay.
+    // Same page, no reload: no group or heading is left, the drawer holds all three, the link to sharing stays.
     await expect(toggle(page)).toHaveText(/Inactive accounts \(3\)/)
-    await expect(page.getByTestId('accounts-section-individual')).toHaveCount(0)
-    await expect(page.getByTestId('accounts-section-shared')).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 2, name: /^(Individual|Shared)/ })).toHaveCount(0)
+    await expect(page.getByTestId('accounts-group-shared')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: /^(Bank|Cards|Wallets|Shared)/ })).toHaveCount(0)
     await expect(page.locator('[data-testid^="accounts-group-"]')).toHaveCount(0)
-    await expect(page.getByTestId('household-links')).toBeVisible()
-    await expect(page.getByTestId('household-link-1')).toHaveText('Your household')
+    await expect(page.getByTestId('household-manage-link')).toBeVisible()
     await toggle(page).click()
     await expect.poll(() => cardIds(drawerList(page))).toEqual([payroll.id, oldPassbook.id, oldShared.id])
   })
@@ -246,14 +237,14 @@ test.describe('Accounts inactive drawer', () => {
   test('linked card refusal leaves it in credit', async ({ page }) => {
     const detail = 'Unlink the shared credit limit first'
     await openAccounts(page, () => [payroll, oldPassbook, holder, member], [errorRoute('PUT', `/accounts/${member.id}`, 409, detail)])
-    const credit = page.getByTestId('accounts-group-individual-credit')
+    const credit = page.getByTestId('accounts-group-owed')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await openFromList(page, 'Amex Platinum')
     await chooseAction(page, 'Make inactive')
     await expect(page.getByTestId('account-action-error')).toHaveText(detail)
     await backToList(page)
     await expect(cardOf(credit, 'Amex Platinum')).toBeVisible()
-    await expect(credit.getByRole('heading', { level: 3 })).toHaveText('Credit (2)')
+    await expect(credit.getByRole('heading', { level: 2 })).toHaveText('Cards and loans (2)')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
   })
 })
