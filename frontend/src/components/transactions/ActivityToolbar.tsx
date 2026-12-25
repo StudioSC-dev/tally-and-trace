@@ -1,81 +1,145 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useTopBar } from '../../hooks/useTopBar'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
 import { SlowReload } from '../Loading'
+import { PageHeader } from '../PageHeader'
 import { SegmentedControl } from '../SegmentedControl'
 import type { ActivityFilterState } from './useActivityFilters'
 
-/**
- * Tailwind's `sm` query, as the layout's `sm:` classes read it. Below `sm` is its exact complement, never a max-width
- * query: at a fractional width the two can disagree with each other.
- */
-const SM = '(min-width: 640px)'
-
-/** Whether the viewport is below `sm` now, kept current: on a phone the period switch moves to the top row (STU-825, D9). */
-function useBelowSm(): boolean {
-  const [below, setBelow] = useState(() => typeof window.matchMedia === 'function' && !window.matchMedia(SM).matches)
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia(SM)
-    const update = () => setBelow(!media.matches)
-    update()
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
-  return below
-}
-
-interface Props {
-  filters: ActivityFilterState
+interface HeaderProps {
+  isScheduled: boolean
   onView: (view: 'to_date' | 'scheduled') => void
   onBreakdown: () => void
-  /** The list doesn't show what is asked for yet. */
-  isUpdating: boolean
-  /** Rows on screen are being read again. */
-  isRefreshing: boolean
-  showFilters: boolean
-  onShowFilters: (show: boolean) => void
-  /** The open filters. */
-  children: ReactNode
 }
 
-/**
- * The list's controls (STU-687): the view switch, then one toolbar row of search, the Month | Year switch and its
- * period (STU-825), and Filters. On a phone the Month | Year switch sits in the view switch's row instead (D9). The
- * other filters open under it.
- */
-export function ActivityToolbar({ filters, onView, onBreakdown, isUpdating, isRefreshing, showFilters, onShowFilters, children }: Props) {
-  const {
-    isScheduled, searchTerm, setSearchTerm, period, currentPeriodLabel, isAtLatestPeriod, handlePeriodStep, handlePeriodSwitch,
-    selectedCategoryNames, setSelectedCategoryNames, toggleCategoryFilter, filterUncategorized, setFilterUncategorized,
-    isDrilledUncategorized, enteredBy, setEnteredBy, hasPanelFilters, resetFilters,
-  } = filters
-  // One switch, placed by width (D9): in the top row below `sm`, where the toolbar has no room for it, and between the
-  // search and the stepper from `sm` up.
-  const periodSwitchInTopRow = useBelowSm()
+/** The title's line: which list is shown, and the breakdown of what it spent. */
+export function ActivityHeader({ isScheduled, onView, onBreakdown }: HeaderProps) {
+  return (
+    <PageHeader title="Activity" stackOnPhone>
+      <SegmentedControl
+        strip
+        className="flex space-x-1 p-1 max-sm:flex-1"
+        aria-label="List view"
+        options={[
+          { value: 'to_date', label: 'To date', testId: 'view-to-date' },
+          { value: 'scheduled', label: 'Scheduled', testId: 'view-scheduled' },
+        ]}
+        value={isScheduled ? 'scheduled' : 'to_date'}
+        onChange={onView}
+        segmentClassName="px-4 py-1.5 text-sm whitespace-nowrap max-sm:flex-1"
+      />
+      {/* Scheduled has nothing spent to break down. Its room is kept, so the switch stays under the pointer. */}
+      <Button
+        variant="secondary"
+        onClick={onBreakdown}
+        className={isScheduled ? 'invisible' : undefined}
+        data-onboarding={isScheduled ? undefined : 'spending-breakdown'}
+      >
+        <Icon name="spending-breakdown" />
+        Breakdown
+      </Button>
+    </PageHeader>
+  )
+}
 
-  const periodSwitch = (
+/** Month or Year (STU-825): in the toolbar from 768 px, and in the Filters window on a phone. */
+export function PeriodSwitch({ filters, className }: { filters: ActivityFilterState; className?: string }) {
+  return (
     <SegmentedControl
       strip
-      // In the top row it sits beside the view switch, the Spending breakdown button kept at the row's end.
-      className={`flex shrink-0 sm:p-1 ${periodSwitchInTopRow ? 'mr-auto' : ''}`}
+      className={`flex space-x-1 p-1 ${className ?? ''}`}
       aria-label="Period"
       data-testid="transactions-period"
       options={[
         { value: 'month', label: 'Month', testId: 'period-month' },
         { value: 'year', label: 'Year', testId: 'period-year' },
       ]}
-      value={period}
-      onChange={handlePeriodSwitch}
-      segmentClassName="px-1.5 py-1.5 text-sm focus-ring sm:px-3"
+      value={filters.period}
+      onChange={filters.handlePeriodSwitch}
+      segmentClassName="px-3 py-1.5 text-sm max-md:flex-1"
     />
   )
+}
 
+/** The month or year shown, and the way to the ones beside it. */
+function PeriodStepper({ filters: { period, currentPeriodLabel, isAtLatestPeriod, handlePeriodStep } }: { filters: ActivityFilterState }) {
+  const year = period === 'year'
   return (
-    <div className="card space-y-2 p-1.5 sm:p-2" data-testid="transactions-list-card">
-      {/* Always mounted at a fixed height so showing it never moves the list. */}
-      <p className="flex h-4 items-center gap-2 text-xs text-muted" role="status">
+    <div className="flex shrink-0 items-center gap-1 max-md:flex-1" data-testid="transactions-month">
+      <Button variant="secondary" onClick={() => handlePeriodStep('prev')} className="px-2 py-1" aria-label={year ? 'View previous year' : 'View previous month'}>
+        <Icon name="caret-left" />
+      </Button>
+      {/* As wide as the longest month, so that the arrows stay where they are from one to the next. */}
+      <span className="min-w-31 text-center text-sm font-semibold whitespace-nowrap text-ink max-md:flex-1">{currentPeriodLabel}</span>
+      <Button variant="secondary" onClick={() => handlePeriodStep('next')} className="px-2 py-1" aria-label={year ? 'View next year' : 'View next month'} disabled={isAtLatestPeriod}>
+        <Icon name="caret-right" />
+      </Button>
+    </div>
+  )
+}
+
+/** The filters in force that the toolbar doesn't show by itself, each with the way to drop it. */
+function ActiveFilters({ filters }: { filters: ActivityFilterState }) {
+  const {
+    choices, selectedCategoryNames, setSelectedCategoryNames, toggleCategoryFilter, filterUncategorized, setFilterUncategorized,
+    isDrilledUncategorized, enteredBy, setEnteredBy, hasPanelFilters, resetFilters,
+  } = filters
+  // An account or tag of the address that turns out not to exist is no filter. Its row stays, empty: the reply that
+  // tells must not move the list.
+  const asked = hasPanelFilters || (choices.accounts?.length ?? 0) > 0 || choices.tag !== undefined
+  if (!asked) return null
+  const chips = [
+    ...(isDrilledUncategorized ? [] : selectedCategoryNames.map((name) => ({ words: `Category: ${name}`, label: `Remove category filter ${name}`, drop: () => toggleCategoryFilter(name) }))),
+    ...(filterUncategorized
+      ? [{
+          words: 'No category',
+          label: 'Remove the No category filter',
+          drop: () => {
+            setFilterUncategorized(false)
+            if (isDrilledUncategorized) setSelectedCategoryNames([])
+          },
+        }]
+      : []),
+    ...(enteredBy === 'me' ? [{ words: 'Only mine', label: 'Remove the Only mine filter', drop: () => setEnteredBy('everyone') }] : []),
+  ]
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-2" aria-label="Active filters">
+      {chips.map((chip) => (
+        <Button key={chip.label} variant="secondary" onClick={chip.drop} className="min-h-7 gap-1.5 px-3 py-0.5" aria-label={chip.label}>
+          {chip.words}
+          <Icon name="close" />
+        </Button>
+      ))}
+      {hasPanelFilters && (
+        <Button variant="secondary" onClick={resetFilters}>
+          Reset filters
+        </Button>
+      )}
+    </div>
+  )
+}
+
+interface Props {
+  filters: ActivityFilterState
+  /** The list doesn't show what is asked for yet. */
+  isUpdating: boolean
+  /** Rows on screen are being read again. */
+  isRefreshing: boolean
+  filtersOpen: boolean
+  onOpenFilters: () => void
+}
+
+/**
+ * The list's controls: search, Month or Year with its stepper, and Filters, on one line from 768 px. On a phone the
+ * search has a line of its own, and Month or Year is in the Filters window.
+ */
+export function ActivityToolbar({ filters, isUpdating, isRefreshing, filtersOpen, onOpenFilters }: Props) {
+  const { isScheduled, searchTerm, setSearchTerm } = filters
+  const wide = useTopBar()
+  return (
+    <div className="relative space-y-2" data-testid="transactions-list-card">
+      {/* In the gap above the toolbar, so that it takes no room and showing it moves nothing. */}
+      <p className="absolute bottom-full left-0 mb-1.5 flex h-4 items-center gap-2 text-xs text-muted" role="status">
         {isUpdating && (
           <>
             <span className="loading-spinner !h-3 !w-3" aria-hidden="true"></span>
@@ -84,135 +148,31 @@ export function ActivityToolbar({ filters, onView, onBreakdown, isUpdating, isRe
         )}
         <SlowReload active={!isScheduled && isRefreshing} reach="up" />
       </p>
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-        <div className="flex items-center justify-between gap-2">
-          <SegmentedControl
-            className="flex items-center gap-2"
-            aria-label="List view"
-            options={[
-              { value: 'to_date', label: 'To date', testId: 'view-to-date' },
-              { value: 'scheduled', label: 'Scheduled', testId: 'view-scheduled' },
-            ]}
-            value={isScheduled ? 'scheduled' : 'to_date'}
-            onChange={onView}
-            segmentClassName="min-h-11 px-4 py-2 text-sm focus-ring"
+      <div className="flex flex-wrap items-center gap-2 md:gap-3" data-testid="transactions-toolbar">
+        <label htmlFor="transactions-search" className="sr-only">Search transactions</label>
+        <div className={`relative min-w-0 flex-1 ${isScheduled ? '' : 'max-md:basis-full'}`} data-busy-passthrough-box>
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted">
+            <Icon name="search" />
+          </div>
+          <input
+            id="transactions-search"
+            type="text"
+            data-busy-passthrough
+            data-testid="transactions-search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="input-field pl-10 focus-ring"
+            placeholder="Search"
           />
-          {!isScheduled && periodSwitchInTopRow && periodSwitch}
-          {!isScheduled && (
-          <Button
-            variant="secondary"
-            onClick={() => onBreakdown()}
-            data-onboarding="spending-breakdown"
-            className="px-2.5"
-          >
-            <Icon name="spending-breakdown" />
-            <span className="sr-only sm:not-sr-only">Spending breakdown</span>
-          </Button>
-          )}
         </div>
-        <div className="flex min-w-0 flex-1 items-center gap-2" data-testid="transactions-toolbar">
-          <label htmlFor="transactions-search" className="sr-only">Search transactions</label>
-          <div className="relative min-w-0 flex-1" data-busy-passthrough-box>
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted">
-              <Icon name="search" />
-            </div>
-            <input
-              id="transactions-search"
-              type="text"
-              data-busy-passthrough
-              data-testid="transactions-search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="input-field pl-10 focus-ring"
-              placeholder="Search"
-            />
-          </div>
-          {!isScheduled && (
-          <>
-          {!periodSwitchInTopRow && periodSwitch}
-          <div className="flex shrink-0 items-center gap-1" data-testid="transactions-month">
-            <Button
-              variant="secondary"
-              onClick={() => handlePeriodStep('prev')}
-              className="px-2 py-1"
-              aria-label={period === 'year' ? 'View previous year' : 'View previous month'}
-            >
-              <Icon name="caret-left" />
-            </Button>
-            <span className="whitespace-nowrap px-1 text-sm font-semibold text-ink">{currentPeriodLabel}</span>
-            <Button
-              variant="secondary"
-              onClick={() => handlePeriodStep('next')}
-              className="px-2 py-1"
-              aria-label={period === 'year' ? 'View next year' : 'View next month'}
-              disabled={isAtLatestPeriod}
-            >
-              <Icon name="caret-right" />
-            </Button>
-          </div>
-          </>
-          )}
-          <Button
-            variant="secondary"
-            onClick={() => onShowFilters(!showFilters)}
-            aria-expanded={showFilters}
-            // The panel mounts only while it is open, so the button names it only then.
-            aria-controls={showFilters ? 'transactions-filters' : undefined}
-            className="shrink-0 px-2.5"
-            data-testid="transactions-filters-toggle"
-          >
-            <Icon name="filter" />
-            <span className="sr-only sm:not-sr-only">Filters</span>
-          </Button>
-        </div>
+        {!isScheduled && wide && <PeriodSwitch filters={filters} className="shrink-0" />}
+        {!isScheduled && <PeriodStepper filters={filters} />}
+        <Button variant="secondary" onClick={onOpenFilters} aria-haspopup="dialog" aria-expanded={filtersOpen} className="shrink-0" data-testid="transactions-filters-toggle">
+          <Icon name="filter" />
+          Filters
+        </Button>
       </div>
-      {(selectedCategoryNames.length > 0 || filterUncategorized || enteredBy === 'me' || (hasPanelFilters && !showFilters)) && (
-        <div className="flex flex-wrap items-center gap-2 px-1 pb-1" aria-label="Active filters">
-          {!isDrilledUncategorized && selectedCategoryNames.map((name) => (
-            <Button
-              variant="secondary"
-              key={`category:${name}`}
-              onClick={() => toggleCategoryFilter(name)}
-              className="min-h-7 gap-1.5 px-3 py-0.5"
-              aria-label={`Remove category filter ${name}`}
-            >
-              Category: {name}
-              <Icon name="close" />
-            </Button>
-          ))}
-          {filterUncategorized && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setFilterUncategorized(false)
-                if (isDrilledUncategorized) setSelectedCategoryNames([])
-              }}
-              className="min-h-7 gap-1.5 px-3 py-0.5"
-              aria-label="Remove the No category filter"
-            >
-              No category
-              <Icon name="close" />
-            </Button>
-          )}
-          {enteredBy === 'me' && (
-            <Button
-              variant="secondary"
-              onClick={() => setEnteredBy('everyone')}
-              className="min-h-7 gap-1.5 px-3 py-0.5"
-              aria-label="Remove the Only mine filter"
-            >
-              Only mine
-              <Icon name="close" />
-            </Button>
-          )}
-          {hasPanelFilters && !showFilters && (
-            <Button variant="secondary" onClick={resetFilters}>
-              Reset filters
-            </Button>
-          )}
-        </div>
-      )}
-      {children}
+      <ActiveFilters filters={filters} />
     </div>
   )
 }

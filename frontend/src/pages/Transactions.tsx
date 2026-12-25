@@ -17,13 +17,12 @@ import type { AppDispatch, RootState } from '../store'
 import { outboxActions } from '../store/outbox'
 import { CurrencyCode } from '../utils/currency'
 import { SpendingBreakdownDialog } from '../components/SpendingBreakdownDialog'
-import { PageHeader } from '../components/PageHeader'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { useEntryForm, useEntryFormAsked } from '../hooks/useEntryForm'
 import { topDialog } from '../components/openDialogs'
 import { ActivityFilters } from '../components/transactions/ActivityFilters'
 import { ActivityList } from '../components/transactions/ActivityList'
-import { ActivityToolbar } from '../components/transactions/ActivityToolbar'
+import { ActivityHeader, ActivityToolbar } from '../components/transactions/ActivityToolbar'
 import { BillsLine } from '../components/transactions/BillsLine'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
@@ -335,7 +334,7 @@ export function TransactionsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Activity" />
+      <ActivityHeader isScheduled={isScheduled} onView={showView} onBreakdown={() => setIsBreakdownOpen(true)} />
 
       <RefreshNotice of={lookupViews} />
       {failedLookups.length > 0 && (
@@ -346,25 +345,11 @@ export function TransactionsPage() {
 
       <ActivityToolbar
         filters={filters}
-        onView={showView}
-        onBreakdown={() => setIsBreakdownOpen(true)}
         isUpdating={isUpdating}
         isRefreshing={list.isRefreshing}
-        showFilters={showFilters}
-        onShowFilters={setShowFilters}
-      >
-        {showFilters && (
-          <ActivityFilters
-            filters={filters}
-            accounts={accounts}
-            categories={categories}
-            scheduled={scheduled}
-            recentAccountIds={recentAccounts.recentIds}
-            recentCategoryIds={recentCategories.recentIds}
-            mainAccountId={user?.main_account_id ?? undefined}
-          />
-        )}
-      </ActivityToolbar>
+        filtersOpen={showFilters}
+        onOpenFilters={() => setShowFilters(true)}
+      />
 
       {isScheduled && lookupsPending ? (
         <Outline label="Loading scheduled transactions" />
@@ -399,6 +384,19 @@ export function TransactionsPage() {
           // Nothing to add a transaction to when every account is read-only for the caller.
           addTransaction={writableAccounts.length > 0 ? addTransaction : undefined}
           onRetry={() => void refreshLists()}
+        />
+      )}
+
+      {showFilters && (
+        <ActivityFilters
+          filters={filters}
+          accounts={accounts}
+          categories={categories}
+          scheduled={scheduled}
+          recentAccountIds={recentAccounts.recentIds}
+          recentCategoryIds={recentCategories.recentIds}
+          mainAccountId={user?.main_account_id ?? undefined}
+          onClose={() => setShowFilters(false)}
         />
       )}
 
