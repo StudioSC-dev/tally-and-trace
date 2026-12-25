@@ -8,12 +8,12 @@
 //       `?tab=subscriptions` both open it; a plain visit opens it too; `?tab=budgets` opens Budgets
 //   (b) the search filters as the user types, with no request sent: by name, by account name, by
 //       category name, a transfer by its destination account name, by amount text (plain and grouped), "NETFLIX" finds "Netflix", an empty
-//       result reads "No recurring entries match", and clearing restores every seeded entry
+//       result reads "No match", and clearing restores every seeded entry
 //   (c) at 390px the box has an accessible label, is 44px tall, and the page does not scroll sideways
 //   (d) the due list leads the Recurring tab, over the entries, with no "Manage recurring entries" link
-//   (e) STU-799, on the real API: the tab loads through the after_id cursor (no entry_type), a section of seven
-//       entries pages 5 + 2, a search resets it to page 1, a paused entry wears the Paused badge and the
-//       section's status filter finds it, and Clear filters restores the list
+//   (e) STU-799, on the real API: the tab loads through the after_id cursor (no entry_type), a group of twelve
+//       entries pages 10 + 2, a search resets it to page 1, a paused entry wears the Paused badge and the
+//       list's status filter finds it, and Clear filters restores the list
 //
 // Every scenario checks that no browser dialog fired.
 //
@@ -102,7 +102,7 @@ async function uiLogin(page, u) {
 
 const searchBox = (page) => page.getByLabel('Search recurring entries')
 const recurringTab = (page) => page.getByRole('button', { name: 'Recurring', exact: true })
-const cards = (page) => page.locator('[data-testid^="kind-section-"] article')
+const cards = (page) => page.locator('[data-testid^="kind-section-"] [data-testid="due-row"]')
 const NAME = '[data-row-title]'
 const namesNow = async (page) => (await cards(page).locator(NAME).allInnerTexts()).map((t) => t.trim()).sort()
 /** The listed entry names, once they equal `expected` (the search is client-side), or what is listed when 5s pass. */
@@ -110,7 +110,7 @@ async function names(page, expected) {
   await page
     .waitForFunction(
       ([sel, want]) => {
-        const got = [...document.querySelectorAll(`[data-testid^="kind-section-"] article ${sel}`)].map((el) => el.textContent.trim()).sort()
+        const got = [...document.querySelectorAll(`[data-testid^="kind-section-"] [data-testid="due-row"] ${sel}`)].map((el) => el.textContent.trim()).sort()
         return JSON.stringify(got) === JSON.stringify(want)
       },
       [NAME, expected],
@@ -208,13 +208,13 @@ async function search(browser) {
   await box.fill('850.50')
   check('(b) by decimal amount text', await names(page, ['Water bill']), ['Water bill'])
   await box.fill('zzz-no-such')
-  await page.getByText('No recurring entries match').waitFor({ timeout: 5000 }).catch(() => {})
-  check('(b) no match shows the empty message', await page.getByText('No recurring entries match').count(), 1)
+  await page.getByText('No match').waitFor({ timeout: 5000 }).catch(() => {})
+  check('(b) no match shows the empty message', await page.getByText('No match').count(), 1)
   check('(b) no match lists no entry', await cards(page).count(), 0)
   await box.fill('')
   const restored = await names(page, ['Meralco', 'Monthly top-up', 'Netflix', 'Salary', 'Spotify', 'Water bill'])
   check('(b) clearing restores every entry', restored.length, 6)
-  check('(b) clearing hides the empty message', await page.getByText('No recurring entries match').count(), 0)
+  check('(b) clearing hides the empty message', await page.getByText('No match').count(), 0)
   check('(b) the filter is client-side: no request sent while searching', requests, [])
   check('(b) no browser dialog fired', native.count, 0)
   await ctx.close()
@@ -226,7 +226,7 @@ async function paging(browser) {
   const bank = await post(me.token, '/accounts/', { name: 'Maya Savings', account_type: 'checking', balance: 100000, currency: 'PHP' })
   const day = addDays(manilaToday(), 20)
   const made = []
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 12; i++) {
     made.push(await post(me.token, '/budget-entries/', {
       entry_type: 'expense', currency: 'PHP', cadence: 'monthly', next_occurrence: wire(addDays(day, i)),
       name: `Item ${i}`, amount: 100 * i, account_id: bank.id,
@@ -241,27 +241,27 @@ async function paging(browser) {
   page.on('request', (r) => { if (r.url().includes('/api/v1/budget-entries/?')) budgetRequests.push(new URL(r.url()).searchParams) })
   await uiLogin(page, me)
   await openRecurring(page)
-  const listed = await page.getByTestId('kind-section-cash').locator('article').count()
+  const listed = await page.getByTestId('kind-section-bills').getByTestId('due-row').count()
   check('(e) the first request is a cursor request from id 0', budgetRequests.length > 0 && budgetRequests[0].get('after_id') === '0', true)
   check('(e) the loader sends no entry_type', budgetRequests.every((p) => !p.has('entry_type')), true)
-  check('(e) a section of seven lists 5 on page 1', listed, 5)
-  const pager = page.getByTestId('cash-pager')
+  check('(e) a group of twelve lists 10 on page 1', listed, 10)
+  const pager = page.getByTestId('bills-pager')
   check('(e) the pager is shown', await pager.count(), 1)
   await pager.getByRole('button', { name: '2', exact: true }).click()
-  check('(e) page 2 lists the other 2', await page.getByTestId('kind-section-cash').locator('article').count(), 2)
+  check('(e) page 2 lists the other 2', await page.getByTestId('kind-section-bills').getByTestId('due-row').count(), 2)
   await searchBox(page).fill('item')
-  check('(e) a search returns the section to page 1', await page.getByTestId('kind-section-cash').locator('article').count(), 5)
+  check('(e) a search returns the group to page 1', await page.getByTestId('kind-section-bills').getByTestId('due-row').count(), 10)
   await searchBox(page).fill('')
   check('(e) a paused entry wears the Paused badge', await page.getByTestId('paused-badge').count(), 1)
-  await page.getByTestId('cash-status').getByRole('button', { name: 'Paused', exact: true }).click()
+  await page.getByTestId('recurring-status').selectOption('paused')
   check('(e) the Paused filter lists only the paused entry', await names(page, ['Item 2']), ['Item 2'])
-  await page.getByTestId('cash-status').getByRole('button', { name: 'Active', exact: true }).click()
-  check('(e) the Active filter leaves six, 5 on page 1', [(await namesNow(page)).length, await page.getByTestId('cash-pager').count()], [5, 1])
-  await page.getByTestId('cash-status').getByRole('button', { name: 'Paused', exact: true }).click()
+  await page.getByTestId('recurring-status').selectOption('active')
+  check('(e) the Active filter leaves eleven, 10 on page 1', [(await namesNow(page)).length, await page.getByTestId('bills-pager').count()], [10, 1])
+  await page.getByTestId('recurring-status').selectOption('paused')
   await searchBox(page).fill('Item 7')
-  check('(e) an empty section keeps its header and offers Clear filters', await page.getByTestId('cash-clear-filters').count(), 1)
-  await page.getByTestId('cash-clear-filters').click()
-  check('(e) Clear filters lists the match again', await names(page, ['Item 7']), ['Item 7'])
+  check('(e) a list with nothing found offers Clear filters', await page.getByTestId('recurring-clear-filters').count(), 1)
+  await page.getByTestId('recurring-clear-filters').click()
+  check('(e) Clear filters lists the entries again, its search cleared too', [await cards(page).count(), await searchBox(page).inputValue()], [10, ''])
   check('(e) no browser dialog fired', native.count, 0)
   await ctx.close()
 }

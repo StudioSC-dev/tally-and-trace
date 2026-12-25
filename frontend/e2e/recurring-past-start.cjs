@@ -36,6 +36,7 @@ const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const d = require('./_dialogs.cjs')
 const { useDueCheck, readTab } = require('./_due_pages.cjs')
+const { editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -143,7 +144,7 @@ const seedSemiMonthly = (user, bank, name) =>
 
 async function openEdit(page, name) {
   await page.reload()
-  await page.locator('article').filter({ has: page.getByText(name, { exact: true }) }).click()
+  await editEntry(page, name)
   const form = editForm(page)
   await form.waitFor()
   await h.waitQuiet(page)

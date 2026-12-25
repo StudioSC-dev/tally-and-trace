@@ -31,6 +31,7 @@ const { expandDueCard } = require('./_due_pages.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 const { openFromAccounts } = require('./_account_page.cjs')
+const { listed, editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -156,19 +157,17 @@ const statusOf = async (page, name) => payableRow(page, name).locator('[data-tes
 
 async function openAllocations(page) {
   await page.goto(`${stack.webUrl}/allocations`)
-  await page.locator('[data-testid^="kind-section-"]').first().waitFor()
+  await listed(page).waitFor()
   await settle(page)
 }
-const section = (page, key) => page.locator(`[data-testid="kind-section-${key}"]`)
-const cardNamed = (page, key, name) => section(page, key).locator('article').filter({ has: page.getByText(name, { exact: true }) })
 const formClose = (page) => page.getByLabel('Close allocation modal')
 const editForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
 const addForm = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save recurring entry' }) })
 const confirmDialog = (page) => page.locator('[data-testid="confirm-dialog"]')
 
 /** Opens an entry's edit form from the Allocations page. */
-async function openEdit(page, key, name) {
-  await cardNamed(page, key, name).click()
+async function openEdit(page, name) {
+  await editEntry(page, name)
   await formClose(page).waitFor()
   await editForm(page).getByRole('button', { name: 'Update recurring entry' }).waitFor()
 }
@@ -222,15 +221,15 @@ async function dashboardRows(browser) {
   const salary = (await page.locator('[data-testid="other-upcoming-row"]').filter({ hasText: 'A Salary' }).locator('[data-testid="other-upcoming-detail"]').first().textContent().catch(() => null)) ?? ''
   check('(a) income reads Scheduled and names no settlement', [salary.includes('Scheduled'), /Autopay|Manual/.test(salary)], [true, false])
   await openAllocations(page)
-  await openEdit(page, 'subscription', 'A Netflix')
+  await openEdit(page, 'A Netflix')
   check('(a) a card subscription has no Settlement control', await editForm(page).getByTestId('recurring-settlement').count(), 0)
   await formClose(page).click()
   await formClose(page).waitFor({ state: 'detached' })
-  await openEdit(page, 'other', 'A Topup')
+  await openEdit(page, 'A Topup')
   check('(a) a transfer has no Settlement control', await editForm(page).getByTestId('recurring-settlement').count(), 0)
   await formClose(page).click()
   await formClose(page).waitFor({ state: 'detached' })
-  await openEdit(page, 'cash', 'A Rent')
+  await openEdit(page, 'A Rent')
   check('(a) a cash expense has the control', await editForm(page).getByTestId('recurring-settlement').count(), 1)
   await formClose(page).click()
   checkNoNative('a', native)
@@ -266,7 +265,7 @@ async function toggles(browser) {
   check('(b) an entry saved on the default is Manual', water.settlement, 'manual')
 
   // The entry's toggle, through the form: Autopay, then back to Manual.
-  await openEdit(page, 'cash', 'B Rent')
+  await openEdit(page, 'B Rent')
   await editForm(page).getByTestId('recurring-settlement').selectOption('autopay')
   const before = calls.length
   await editForm(page).getByRole('button', { name: 'Update recurring entry' }).click()
@@ -278,7 +277,7 @@ async function toggles(browser) {
   await openDashboard(page)
   check('(b) the rent row now reads Autopay', [await detailOf(page, 'B Rent'), await statusOf(page, 'B Rent')], ['Scheduled · Autopay · from B Checking', 'Autopay'])
   await openAllocations(page)
-  await openEdit(page, 'cash', 'B Rent')
+  await openEdit(page, 'B Rent')
   check('(b) the form reopens on Autopay', await editForm(page).getByTestId('recurring-settlement').inputValue(), 'autopay')
   await editForm(page).getByTestId('recurring-settlement').selectOption('manual')
   await editForm(page).getByRole('button', { name: 'Update recurring entry' }).click()
@@ -346,7 +345,7 @@ async function catchUp(browser) {
   const { ctx, page, native, calls } = await newPage(browser)
   await uiLogin(page, u)
   await openAllocations(page)
-  await openEdit(page, 'cash', 'C Water')
+  await openEdit(page, 'C Water')
   await editForm(page).getByTestId('recurring-settlement').selectOption('autopay')
   await editForm(page).getByRole('button', { name: 'Update recurring entry' }).click()
   await confirmDialog(page).waitFor()
@@ -391,7 +390,7 @@ async function cancel(browser) {
   const { ctx, page, native, calls } = await newPage(browser)
   await uiLogin(page, u)
   await openAllocations(page)
-  await openEdit(page, 'cash', 'D Water')
+  await openEdit(page, 'D Water')
   await editForm(page).getByTestId('recurring-settlement').selectOption('autopay')
   await editForm(page).getByRole('button', { name: 'Update recurring entry' }).click()
   await confirmDialog(page).waitFor()
@@ -442,14 +441,14 @@ async function blocked(browser) {
   check('(e) nothing was sent for it', loanCalls, 0)
 
   await openAllocations(page)
-  await openEdit(page, 'cash', 'E Lunch')
+  await openEdit(page, 'E Lunch')
   const select = editForm(page).getByTestId('recurring-settlement')
   const help = (await editForm(page).getByTestId('recurring-settlement-help').textContent())?.trim()
   check('(e) a spending wallet\'s control is off with its reason', [await select.isDisabled(), help, noCode(help)], [true, 'Spending from a wallet cannot be paid by autopay.', true])
   await formClose(page).click()
   await formClose(page).waitFor({ state: 'detached' })
 
-  await openEdit(page, 'cash', 'E Mismatch')
+  await openEdit(page, 'E Mismatch')
   const select2 = editForm(page).getByTestId('recurring-settlement')
   const help2 = (await editForm(page).getByTestId('recurring-settlement-help').textContent())?.trim()
   check('(e) an entry in another currency than its account is off with its reason', [await select2.isDisabled(), help2, noCode(help2)], [true, 'This is in a different currency than the account it is paid from.', true])

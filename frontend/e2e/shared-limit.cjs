@@ -33,6 +33,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const dialogs = require('./_dialogs.cjs')
 const { accountOptions, accountShown, pick, pickLeading } = require('./_picker.cjs')
 const { chooseAction, openFromAccounts, statementsReady } = require('./_account_page.cjs')
+const { listed } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -343,9 +344,9 @@ async function allocationsLine(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/allocations`)
-  await page.locator('[data-testid="kind-section-subscription"]').waitFor()
+  await listed(page).waitFor()
   await settle(page)
-  const line = page.locator(`[data-testid="kind-section-subscription"] [data-testid="kind-credit-line"][data-card-id="${platinum.id}"]`)
+  const line = page.locator(`[data-testid="kind-section-subscriptions"] [data-testid="kind-credit-line"][data-card-id="${platinum.id}"]`)
   check('(g) the line names the secondary card',
     (await line.textContent({ timeout: 3000 }).catch(() => null))?.trim().startsWith('Available credit on BDO Platinum Mastercard:'), true)
   const served = (await get(owner.token, '/cards/credit')).items.find((c) => c.account_id === platinum.id)

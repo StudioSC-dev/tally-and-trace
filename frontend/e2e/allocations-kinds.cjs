@@ -1,23 +1,21 @@
 // Browser check for STU-343: the Allocations page groups recurring entries by
-// kind, offers Charged and Posted on a card, and the form picks a card expense's kind.
+// kind, offers Charged on a card, and the form picks a card expense's kind.
 // Starts its own API and web app against a throwaway database
 // (./_local_stack.cjs). Not wired into CI and not part of `pnpm build`.
 // Run steps: see ./README.md.
 //
 // Scenarios:
-//   (a) six dividers, in order: Subscriptions, Card installments, Cash expenses,
-//       Card-billed bills, Income & transfers, Shared with you
-//   (b) Posted on an installment (Charged also offered) advances "Next" and "Payment n of m"
+//   (a) the groups, in order: Income, Bills, Subscriptions, Cards and loans, Shared with you
+//   (b) Charged on an installment advances its date and "Payment n of m" (in its details)
 //       without opening the edit form
-//   (c) a Utilities entry added on "Automatic" lands under bills
-//   (d) a capped Bill moves to bills; switching it back to Installment returns it
+//   (c) a Utilities entry added on "Automatic" lands under Bills
+//   (d) a capped Bill moves to Bills; switching it back to Installment returns it
 //   (e) a viewer sees no Mark paid, Mark received, Charged or Posted
 //   (f) a card installment added from the form shows "Charged monthly on each
 //       statement close" instead of the cadence and day pickers, previews the
 //       closes, and an off-close date is saved on its statement's close
-//   (g) STU-799: a section's controls and indicators on the real API: Streaming (due in 5 days) shows
-//       "Due in 5 days", the installment dated yesterday shows "Overdue", Salary (8 days out) shows
-//       neither, the shared divider has no status control, and a section sorts by amount in both directions
+//   (g) STU-799: when each is due, on the real API: Streaming reads "In 5 days", the installment dated
+//       yesterday "Overdue" and Salary "In 8 days"; the list has one status picker, and sorts by amount and name
 //
 // The seeded card closes on yesterday's day of the month, so the seeded
 // installment dated yesterday is already on its close (a card installment is
@@ -26,6 +24,7 @@
 // Usage: node frontend/e2e/allocations-kinds.cjs [a|b|c|d|e|f|g]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { pick } = require('./_picker.cjs')
+const { entryRow, editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -140,14 +139,19 @@ async function openAllocations(page) {
 
 const section = (page, key) => page.locator(`[data-testid="kind-section-${key}"]`)
 const cardNamed = (page, key, name) =>
-  section(page, key).locator('article').filter({ has: page.getByText(name, { exact: true }) })
+  section(page, key).getByTestId('due-row').filter({ has: page.getByText(name, { exact: true }) })
 const editForm = (page) => page.getByLabel('Close allocation modal')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 
-/** The text after "Next " in a card, without the relative day that follows it after " · " (STU-689). */
-async function nextOf(card) {
-  const text = await card.getByText(/^Next /).first().innerText()
-  return text.replace(/^Next /, '').replace(/ · .*$/, '').trim()
+/** An entry's details, read and closed again: its row says only what tells it from the others (STU-993). */
+async function factsOf(page, name) {
+  await entryRow(page, name).locator('[data-row-title]').click()
+  const details = page.getByTestId('due-details')
+  await details.waitFor()
+  const facts = (await details.innerText()).replace(/\s+/g, ' ')
+  await details.getByRole('button', { name: 'Close', exact: true }).click()
+  await details.waitFor({ state: 'detached' })
+  return facts
 }
 
 /** One owner with a subscription, an installment, a cash expense, a bill and an income. */
@@ -177,7 +181,7 @@ async function seed(u) {
 }
 
 async function dividers(browser) {
-  console.log('(a) six dividers')
+  console.log('(a) the groups')
   const owner = await makeUser('a-owner')
   const me = await makeUser('a-me')
   const world = await seed(me)
@@ -191,17 +195,17 @@ async function dividers(browser) {
   await openAllocations(page)
   const keys = await page.locator('[data-testid^="kind-section-"]').evaluateAll((els) =>
     els.map((el) => el.getAttribute('data-testid').replace('kind-section-', '')))
-  check('(a) dividers in order', keys, ['subscription', 'installment', 'cash', 'bill', 'other', 'shared'])
+  check('(a) groups in order', keys, ['income', 'bills', 'subscriptions', 'cards', 'shared'])
   const headings = await page.locator('[data-testid^="kind-section-"] h2').allInnerTexts()
-  check('(a) divider titles', headings, [
-    'Subscriptions', 'Card installments', 'Cash expenses', 'Card-billed bills', 'Income & transfers', 'Shared with you',
+  check('(a) group titles', headings, [
+    'Income', 'Bills', 'Subscriptions', 'Cards and loans', 'Shared with you',
   ])
-  check('(a) Streaming is a subscription', await cardNamed(page, 'subscription', 'Streaming').count(), 1)
-  check('(a) Phone plan is an installment', await cardNamed(page, 'installment', 'Phone plan').count(), 1)
-  check('(a) Gym is a cash expense', await cardNamed(page, 'cash', 'Gym').count(), 1)
-  check('(a) Electric (Utilities) is a bill', await cardNamed(page, 'bill', 'Electric').count(), 1)
-  check('(a) Salary is income', await cardNamed(page, 'other', 'Salary').count(), 1)
-  check('(a) the shared divider holds their entry', await section(page, 'shared').locator('article').count(), 1)
+  check('(a) Streaming is a subscription', await cardNamed(page, 'subscriptions', 'Streaming').count(), 1)
+  check('(a) Phone plan is under Cards and loans', await cardNamed(page, 'cards', 'Phone plan').count(), 1)
+  check('(a) Gym is a bill', await cardNamed(page, 'bills', 'Gym').count(), 1)
+  check('(a) Electric (Utilities) is a bill', await cardNamed(page, 'bills', 'Electric').count(), 1)
+  check('(a) Salary is income', await cardNamed(page, 'income', 'Salary').count(), 1)
+  check('(a) the shared divider holds their entry', await section(page, 'shared').getByTestId('due-row').count(), 1)
   check('(a) no Mark paid in the shared divider', await section(page, 'shared').getByText('Mark paid').count(), 0)
   await ctx.close()
   return world
@@ -214,13 +218,12 @@ async function markPaidInstallment(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, me)
   await openAllocations(page)
-  const card = cardNamed(page, 'installment', 'Phone plan')
-  check('(b) Next is the first occurrence', await nextOf(card), fmt(world.start))
-  check('(b) nothing paid yet', await card.getByText('3 payments planned').count(), 1)
+  const card = cardNamed(page, 'cards', 'Phone plan')
+  const first = await factsOf(page, 'Phone plan')
+  check('(b) it is due on the first occurrence, with nothing paid yet', [first.includes(fmt(world.start)), first.includes('3 payments planned')], [true, true])
   check('(b) a card installment offers Charged', await card.getByTestId('entry-charged-button').count(), 1)
-  check('(b) a card installment offers Posted', await card.getByTestId('entry-posted-button').count(), 1)
   check('(b) a card installment has no Mark paid', await card.getByTestId('entry-mark-paid-button').count(), 0)
-  await card.getByTestId('entry-posted-button').click()
+  await card.getByTestId('entry-charged-button').click()
   await page.locator('[data-testid="mark-paid-dialog"]').waitFor()
   await page.locator('[data-testid="mark-paid-occurrence"]').waitFor()
   check('(b) the dialog title is Record', await page.locator('[role="dialog"] h2').innerText(), 'Record Phone plan')
@@ -229,9 +232,8 @@ async function markPaidInstallment(browser) {
   await page.locator('[data-testid="mark-paid-submit"]').click()
   await page.locator('[data-testid="mark-paid-dialog"]').waitFor({ state: 'detached' })
   await settle(page)
-  const after = cardNamed(page, 'installment', 'Phone plan')
-  check('(b) Next advanced a month', await nextOf(after), fmt(addMonths(world.start, 1)))
-  check('(b) Payment 1 of 3', await after.getByText('Payment 1 of 3').count(), 1)
+  const next = await factsOf(page, 'Phone plan')
+  check('(b) it moved on a month, at payment 1 of 3', [next.includes(fmt(addMonths(world.start, 1))), next.includes('Payment 1 of 3')], [true, true])
   check('(b) the edit form still did not open', await editForm(page).count(), 0)
   await ctx.close()
 }
@@ -266,8 +268,8 @@ async function automaticUtilities(browser) {
   await form.getByRole('button', { name: 'Save recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
-  check('(c) Water is under bills', await cardNamed(page, 'bill', 'Water').count(), 1)
-  check('(c) Water is not a subscription', await cardNamed(page, 'subscription', 'Water').count(), 0)
+  check('(c) Water is under bills', await cardNamed(page, 'bills', 'Water').count(), 1)
+  check('(c) Water is not a subscription', await cardNamed(page, 'subscriptions', 'Water').count(), 0)
   await ctx.close()
 }
 
@@ -279,7 +281,7 @@ async function cappedBill(browser) {
   await uiLogin(page, me)
   await openAllocations(page)
 
-  await cardNamed(page, 'installment', 'Phone plan').click()
+  await editEntry(page, 'Phone plan')
   await editForm(page).waitFor()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   const kind = form.getByTestId('recurring-kind')
@@ -289,10 +291,10 @@ async function cappedBill(browser) {
   await form.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
-  check('(d) Phone plan moved to bills', await cardNamed(page, 'bill', 'Phone plan').count(), 1)
-  check('(d) Phone plan left installments', await cardNamed(page, 'installment', 'Phone plan').count(), 0)
+  check('(d) Phone plan moved to Bills', await cardNamed(page, 'bills', 'Phone plan').count(), 1)
+  check('(d) Phone plan left Cards and loans', await cardNamed(page, 'cards', 'Phone plan').count(), 0)
 
-  await cardNamed(page, 'bill', 'Phone plan').click()
+  await editEntry(page, 'Phone plan')
   await editForm(page).waitFor()
   const again = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   const kindAgain = again.getByTestId('recurring-kind')
@@ -301,8 +303,8 @@ async function cappedBill(browser) {
   await again.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
-  check('(d) Phone plan is back under installments', await cardNamed(page, 'installment', 'Phone plan').count(), 1)
-  check('(d) Phone plan left bills', await cardNamed(page, 'bill', 'Phone plan').count(), 0)
+  check('(d) Phone plan is back under Cards and loans', await cardNamed(page, 'cards', 'Phone plan').count(), 1)
+  check('(d) Phone plan left bills', await cardNamed(page, 'bills', 'Phone plan').count(), 0)
   await ctx.close()
 }
 
@@ -336,10 +338,10 @@ async function chargedOnClose(browser) {
   const saved = (list.items ?? list).find((e) => e.name === 'Tablet plan')
   check('(f) saved on the close', saved && [saved.next_occurrence.slice(0, 10), saved.anchor_day, saved.day_rule, saved.cadence],
     [expected, closeDay, null, 'monthly'])
-  check('(f) the card reads Next on the close', await nextOf(cardNamed(page, 'installment', 'Tablet plan')), fmt(expected))
+  check('(f) its details say it is due on the close', (await factsOf(page, 'Tablet plan')).includes(fmt(expected)), true)
 
   // Reopened, the saved installment shows the same note, and a rename saves.
-  await cardNamed(page, 'installment', 'Tablet plan').click()
+  await editEntry(page, 'Tablet plan')
   await editForm(page).waitFor()
   const edit = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
   check('(f) the edit shows the note', await edit.getByTestId('installment-close-note').count(), 1)
@@ -347,7 +349,7 @@ async function chargedOnClose(browser) {
   await edit.getByRole('button', { name: 'Update recurring entry' }).click()
   await editForm(page).waitFor({ state: 'detached' })
   await settle(page)
-  check('(f) the rename saved', await cardNamed(page, 'installment', 'Tablet plan renamed').count(), 1)
+  check('(f) the rename saved', await cardNamed(page, 'cards', 'Tablet plan renamed').count(), 1)
   await ctx.close()
 }
 
@@ -366,14 +368,13 @@ async function viewer(browser) {
   check('(e) the owner has Mark paid buttons', (await own.page.getByTestId('entry-mark-paid-button').count()) > 0, true)
   check('(e) the owner has Mark received buttons', (await own.page.getByTestId('entry-mark-received-button').count()) > 0, true)
   check('(e) the owner has Charged buttons', (await own.page.getByTestId('entry-charged-button').count()) > 0, true)
-  check('(e) the owner has Posted buttons', (await own.page.getByTestId('entry-posted-button').count()) > 0, true)
   await own.ctx.close()
 
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, watcher)
   await openAllocations(page)
   await settle(page)
-  check('(e) the viewer sees the shared entries', (await page.locator('article').count()) > 0, true)
+  check('(e) the viewer sees the shared entries', (await section(page, 'shared').getByTestId('due-row').count()) > 0, true)
   for (const id of ['entry-mark-paid-button', 'entry-mark-received-button', 'entry-charged-button', 'entry-posted-button']) {
     check(`(e) the viewer has no ${id}`, await page.getByTestId(id).count(), 0)
   }
@@ -381,29 +382,28 @@ async function viewer(browser) {
 }
 
 async function sectionControls(browser) {
-  console.log('(g) due indicators and section controls')
+  console.log('(g) when each is due, and the controls of the list')
   const owner = await makeUser('g-owner')
   const me = await makeUser('g-me')
   await seed(me)
   const theirBank = await checking(owner, 'Their joint')
   await entry(owner, { name: 'Their rent', amount: 9000, account_id: theirBank.id, next_occurrence: wire(addDays(manilaToday(), 4)) })
   await post(owner.token, `/accounts/${theirBank.id}/shares`, { email: me.email, role: 'viewer' })
-  // A second cash expense so the section has two amounts to sort.
+  // A second cash expense so that Bills has three amounts to sort.
   await entry(me, { name: 'Pool', amount: 100, account_id: (await checking(me, 'g Cash')).id, next_occurrence: wire(addDays(manilaToday(), 30)) })
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, me)
   await openAllocations(page)
-  const indicator = (key, name) => cardNamed(page, key, name).getByTestId('due-indicator')
-  check('(g) Streaming is due in 5 days', (await indicator('subscription', 'Streaming').innerText()).trim(), 'Due in 5 days')
-  check('(g) the installment dated yesterday is Overdue', (await indicator('installment', 'Phone plan').innerText()).trim(), 'Overdue')
-  check('(g) Salary, 8 days out, has no indicator', await indicator('other', 'Salary').count(), 0)
-  check('(g) the shared divider has no status control', await page.getByTestId('shared-status').count(), 0)
-  check('(g) a full section has a status control', await page.getByTestId('cash-status').count(), 1)
-  const titles = async () => (await section(page, 'cash').locator('[data-row-title]').allInnerTexts()).map((t) => t.trim())
-  await page.getByTestId('cash-sort').selectOption('amount')
-  check('(g) sorted by amount, ascending', await titles(), ['Pool', 'Gym'])
-  await page.getByTestId('cash-direction').getByRole('button', { name: 'Descending', exact: true }).click()
-  check('(g) sorted by amount, descending', await titles(), ['Gym', 'Pool'])
+  const when = async (key, name) => (await cardNamed(page, key, name).getByTestId('due-when').innerText()).trim()
+  check('(g) Streaming is due in 5 days', await when('subscriptions', 'Streaming'), 'In 5 days')
+  check('(g) the installment dated yesterday is Overdue', await cardNamed(page, 'cards', 'Phone plan').getByText('Overdue', { exact: true }).count(), 1)
+  check('(g) Salary is due in 8 days', await when('income', 'Salary'), 'In 8 days')
+  check('(g) one status picker for the whole list', await page.getByTestId('recurring-status').count(), 1)
+  const titles = async () => (await section(page, 'bills').getByTestId('due-name').allInnerTexts()).map((t) => t.trim())
+  await page.getByTestId('recurring-sort').selectOption('amount')
+  check('(g) Largest first', await titles(), ['Electric', 'Gym', 'Pool'])
+  await page.getByTestId('recurring-sort').selectOption('name')
+  check('(g) by name', await titles(), ['Electric', 'Gym', 'Pool'])
   await ctx.close()
 }
 

@@ -40,6 +40,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const { expandDueCard, useDueCheck, dialogOpened, allDueRows, rowsOf, showRow, openDueTab } = require('./_due_pages.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { seedDays, closeDayOf } = require('./_seed_days.cjs')
+const { entryRow } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -558,12 +559,12 @@ async function markPaidFarFutureFirstDate(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, u)
   await page.goto(`${stack.webUrl}/allocations`)
-  const row = page.locator('[data-testid="kind-section-subscription"] article').filter({ has: page.getByText('Gym G', { exact: true }) })
+  const row = entryRow(page, 'Gym G')
   await row.first().waitFor()
   await settle(page)
   const asked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith(`/budget-entries/${gym.id}/occurrences`), { timeout: 10000 }).catch(() => null)
-  await row.locator('[data-testid="entry-posted-button"]').click()
-  if (!(await dialogOpened(dialog(page).locator('[data-testid="mark-paid-occurrence"]'), '(g) Posted opened Mark paid with an occurrence'))) return ctx.close()
+  await row.getByTestId('entry-charged-button').click()
+  if (!(await dialogOpened(dialog(page).locator('[data-testid="mark-paid-occurrence"]'), '(g) Charged opened Mark paid with an occurrence'))) return ctx.close()
   const include = new URL((await asked)?.url() ?? 'http://none/').searchParams.get('include')
   check('(g) the dialog asked for the first walked occurrence', include, first)
   check('(g) it opens on that occurrence', await dialog(page).locator('[data-testid="mark-paid-occurrence"]').inputValue(), first)

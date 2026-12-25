@@ -36,6 +36,7 @@ const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 const { useDueCheck, readTab } = require('./_due_pages.cjs')
 const { addButton } = require('./_add.cjs')
+const { entryRow } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -203,7 +204,7 @@ async function scenarioA(browser) {
       (netflix.length === 1 && netflix[0].next_occurrence.slice(0, 10) > day(0)) || `entries ${JSON.stringify(netflix.map((e) => e.next_occurrence))}`)
     await page.goto(`${stack.webUrl}/allocations`)
     await h.check('a.entry-on-allocations', 'B', async () => {
-      await page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText('Netflix', { exact: true }) }).first().waitFor({ timeout: 10000 })
+      await entryRow(page, 'Netflix').first().waitFor({ timeout: 10000 })
       return true
     })
   } finally {

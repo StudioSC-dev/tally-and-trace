@@ -55,6 +55,7 @@ const { expandDueCard, useDueCheck, dialogOpened, expectDueTab, DUE_TABS, openDu
 const { waitQuiet, recordTexts, readTexts, resetTexts, sleep } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
 const { seedDays, closeDayOf } = require('./_seed_days.cjs')
+const { listed, editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -615,11 +616,11 @@ async function bankSubscription(browser) {
   check('(h) unmarked, Spotify has a month in Due and four in Upcoming, none in Subscriptions; Rent is in Due',
     [before.due, before.upcoming, before.subscriptions, before.rentDue], [1, 4, 0, 1])
 
-  const openEdit = async (name, section) => {
+  const openEdit = async (name) => {
     await page.goto(`${stack.webUrl}/allocations`)
-    await page.locator('[data-testid^="kind-section-"]').first().waitFor()
+    await listed(page).waitFor()
     await settle(page)
-    await page.locator(`[data-testid="kind-section-${section}"] article`).filter({ has: page.getByText(name, { exact: true }) }).click()
+    await editEntry(page, name)
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
     // A form that does not open is a failed assertion; the caller ends the scenario on null.
     if (!(await dialogOpened(form, `(h) ${name} opened its edit form`))) return null
@@ -634,8 +635,8 @@ async function bankSubscription(browser) {
 
   // The select shows only for an open-ended bank expense.
   const notShown = []
-  for (const [name, section] of [['H Netflix', 'subscription'], ['H Salary', 'other'], ['H Gadget', 'cash'], ['H Phone', 'installment']]) {
-    const f = await openEdit(name, section)
+  for (const name of ['H Netflix', 'H Salary', 'H Gadget', 'H Phone']) {
+    const f = await openEdit(name)
     if (f === null) return ctx.close()
     notShown.push([name, await f.getByTestId('recurring-bank-kind').count()])
     await page.getByLabel('Close allocation modal').first().click()
@@ -643,17 +644,17 @@ async function bankSubscription(browser) {
   }
   check('(h) the select is absent on a card entry, on income and on a capped entry (bank and card)', notShown, [['H Netflix', 0], ['H Salary', 0], ['H Gadget', 0], ['H Phone', 0]])
   const cardBefore = (await get(u.token, `/budget-entries/${netflix.id}`)).billing_kind
-  const cardForm = await openEdit('H Netflix', 'subscription')
+  const cardForm = await openEdit('H Netflix')
   if (cardForm === null) return ctx.close()
   await save(cardForm)
   check('(h) saving a card entry leaves its billing kind as it was', (await get(u.token, `/budget-entries/${netflix.id}`)).billing_kind, cardBefore)
   check('(h) saving a card entry sends no billing_kind key', sentKind(netflix), 'absent')
-  const gadgetForm = await openEdit('H Gadget', 'cash')
+  const gadgetForm = await openEdit('H Gadget')
   if (gadgetForm === null) return ctx.close()
   await save(gadgetForm)
   check('(h) saving a capped bank entry (no select) sends no billing_kind key', sentKind(gadget), 'absent')
 
-  const form = await openEdit('Spotify', 'cash')
+  const form = await openEdit('Spotify')
   if (form === null) return ctx.close()
   const select = form.getByTestId('recurring-bank-kind')
   const selectShown = await select.count()
@@ -673,13 +674,13 @@ async function bankSubscription(browser) {
     [marked.due, marked.upcoming, marked.subscriptions, marked.rentDue], [0, 0, 5, 1])
   check('(h) no Spotify row has a credit badge (it is not a card)', (await readTab(page, 'subscriptions')).filter((r) => r.source === sourceOf(spotify)).map((r) => r.credit), [null, null, null, null, null])
 
-  const untouched = await openEdit('Spotify', 'cash')
+  const untouched = await openEdit('Spotify')
   if (untouched === null) return ctx.close()
   check('(h) the edit form loads the stored choice', await untouched.getByTestId('recurring-bank-kind').inputValue(), 'subscription')
   await save(untouched)
   check('(h) an edit that leaves the pick sends no billing_kind key, and the API keeps subscription',
     [sentKind(spotify), (await get(u.token, `/budget-entries/${spotify.id}`)).billing_kind], ['absent', 'subscription'])
-  const again = await openEdit('Spotify', 'cash')
+  const again = await openEdit('Spotify')
   if (again === null) return ctx.close()
   const selectAgain = again.getByTestId('recurring-bank-kind')
   await selectAgain.selectOption('other')

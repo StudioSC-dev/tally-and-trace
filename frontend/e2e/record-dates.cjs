@@ -46,6 +46,7 @@ const { waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const { addButton } = require('./_add.cjs')
 const { openFromAccounts, statementsReady } = require('./_account_page.cjs')
+const { editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -575,7 +576,7 @@ async function recurringLegacyDates(browser) {
   const { ctx, page, sent, mark } = await openRecurring(browser)
   const openEdit = async () => {
     await page.goto(`${stack.webUrl}/allocations`)
-    await page.locator('article').filter({ has: page.getByText('Legacy laundry', { exact: true }) }).first().click()
+    await editEntry(page, 'Legacy laundry')
     const form = recurringForm(page, 'Update recurring entry')
     await form.waitFor()
     await waitQuiet(page)

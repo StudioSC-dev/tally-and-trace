@@ -31,6 +31,7 @@
 // Usage: node frontend/e2e/installment-edit.cjs [a|b|c|d|edit_last_payment|clear_last_payment|invalid_last_payment_edit]
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
+const { listed, editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -143,12 +144,10 @@ async function uiLogin(page, u) {
 
 async function openAllocations(page) {
   await page.goto(`${stack.webUrl}/allocations`)
-  await page.locator('[data-testid^="kind-section-"]').first().waitFor()
+  await listed(page).waitFor()
   await waitQuiet(page)
 }
 
-const entryCard = (page, name) => page.locator('article').filter({ has: page.getByText(name, { exact: true }) })
-const planCard = (page) => entryCard(page, 'Gadget plan')
 const modalClose = (page) => page.getByLabel('Close allocation modal')
 const updateButton = (page) => page.getByRole('button', { name: 'Update recurring entry' })
 const editForm = (page) => page.locator('form').filter({ has: updateButton(page) })
@@ -163,8 +162,8 @@ const forecastAmounts = async (u, id) =>
 /** A three-month plan split by the bank rule: 3,333.33 twice, then 3,333.34. */
 const seedSplit = (u) => seed(u, 3, { amount: 3333.33, final_amount: 3333.34 })
 
-async function openEdit(page, card = planCard(page)) {
-  await card.click()
+async function openEdit(page, name = 'Gadget plan') {
+  await editEntry(page, name)
   await modalClose(page).waitFor()
   await waitQuiet(page)
   return editForm(page)
@@ -254,7 +253,7 @@ async function help(browser) {
   await modalClose(page).waitFor({ state: 'detached' })
   await waitQuiet(page)
   // An open-ended entry has no last payment to keep: switching its form to a count shows none.
-  const openEnded = await openEdit(page, entryCard(page, 'Streaming'))
+  const openEnded = await openEdit(page, 'Streaming')
   await openEnded.getByRole('button', { name: 'After runs', exact: true }).click()
   check('(c) the open-ended entry now shows the count', await runsInput(openEnded).count(), 1)
   check('(c) the open-ended entry has no final-month help', await openEnded.getByTestId('final-month-help').count(), 0)
@@ -262,7 +261,7 @@ async function help(browser) {
   await modalClose(page).waitFor({ state: 'detached' })
   await waitQuiet(page)
   // A paused capped entry: any edit to it skips the final-month rule, so it has no help.
-  const paused = await openEdit(page, entryCard(page, 'Paused plan'))
+  const paused = await openEdit(page, 'Paused plan')
   check('(c) the paused entry shows the count', await runsInput(paused).count(), 1)
   check('(c) the paused entry has no final-month help', await paused.getByTestId('final-month-help').count(), 0)
   await ctx.close()
