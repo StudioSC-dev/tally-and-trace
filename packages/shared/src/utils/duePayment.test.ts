@@ -217,16 +217,55 @@ describe('the refusal', () => {
     expect(amountsOwedOn(changed, '2027-05-15')).toEqual([])
   })
 
-  it('pays the occurrence the picked amount belongs to', () => {
-    const plain = occ('2027-03-15')
-    const joined = occ('2027-02-15', { effective_date: '2027-03-15', linked: 'pending' })
-    const later = occ('2027-04-15')
-    const all = [joined, plain, later]
-    const pick = (chosen: EntryOccurrence, amount: number) => occurrenceForAmount({ entry: monthly, occurrences: all, chosen, amount }).occurrence_date
-    // 1500 is what the entry bills, so the one with nothing held costs it, and 1650 is the held one's.
-    expect([pick(plain, 1500), pick(joined, 1500), pick(plain, 1650), pick(joined, 1650)]).toEqual(['2027-03-15', '2027-03-15', '2027-02-15', '2027-02-15'])
-    // Two held ones: either can cost anything, so the chosen one stays.
-    const both = [joined, { ...plain, linked: 'pending' as const }]
-    expect(occurrenceForAmount({ entry: monthly, occurrences: both, chosen: joined, amount: 1700 })).toBe(joined)
+  describe('the occurrence a picked amount belongs to', () => {
+    const pick = (chosen: EntryOccurrence, occurrences: EntryOccurrence[], amount: number, rows: FullTransaction[] = []) =>
+      occurrenceForAmount({ entry: monthly, occurrences, held: rows, chosen, amount })?.occurrence_date ?? null
+    const moved = occ('2027-02-15', { effective_date: '2027-03-15', linked: 'pending' })
+    const own = occ('2027-03-15', { linked: 'pending' })
+    const ofFebruary = held({ amount: 1650, transaction_date: '2027-02-15T00:00:00' })
+    const ofMarch = held({ id: 41, amount: 1700, transaction_date: '2027-03-15T00:00:00' })
+
+    it('is known when nothing is held for one of them', () => {
+      const plain = occ('2027-03-15')
+      const all = [moved, plain, occ('2027-04-15')]
+      // 1500 is what the entry bills, so the one with nothing held costs it, and 1650 is the held one's.
+      expect([pick(plain, all, 1500), pick(moved, all, 1500), pick(plain, all, 1650), pick(moved, all, 1650)]).toEqual(['2027-03-15', '2027-03-15', '2027-02-15', '2027-02-15'])
+    })
+
+    it('is known for two held ones by the held rows, each on its own day', () => {
+      for (const chosen of [moved, own]) {
+        expect([pick(chosen, [moved, own], 1650, [ofFebruary, ofMarch]), pick(chosen, [moved, own], 1700, [ofFebruary, ofMarch])]).toEqual(['2027-02-15', '2027-03-15'])
+      }
+    })
+
+    it('is known for two held ones by what is left, when one of them is', () => {
+      const elsewhere = { ...ofMarch, transaction_date: '2027-03-22T00:00:00' }
+      expect([pick(moved, [moved, own], 1650, [ofFebruary, elsewhere]), pick(moved, [moved, own], 1700, [ofFebruary, elsewhere])]).toEqual(['2027-02-15', '2027-03-15'])
+      // The list has only one of the rows: the other amount can only be the other one's.
+      expect([pick(own, [moved, own], 1650, [ofFebruary]), pick(moved, [moved, own], 1700, [ofFebruary])]).toEqual(['2027-02-15', '2027-03-15'])
+    })
+
+    it('is not guessed when the held rows do not say', () => {
+      const none = [null, null, null, null]
+      const picks = (rows: FullTransaction[]) => [moved, own].flatMap((chosen) => [1650, 1700].map((amount) => pick(chosen, [moved, own], amount, rows)))
+      expect(picks([])).toEqual(none)
+      // Both on the shared date, or one that either could be.
+      expect(picks([{ ...ofFebruary, transaction_date: '2027-03-15T00:00:00' }, ofMarch])).toEqual(none)
+      expect(picks([ofMarch])).toEqual(none)
+      // Neither amount is what the rows say, so the rows are not trusted.
+      expect(pick(own, [moved, own], 1800, [ofFebruary, ofMarch])).toBeNull()
+    })
+
+    it('leaves out one that is recorded already', () => {
+      expect(pick(own, [{ ...moved, linked: 'posted' }, own], 1700)).toBe('2027-03-15')
+    })
+  })
+
+  it('gives a held row that two occurrences could claim to neither', () => {
+    const moved = occ('2027-02-15', { effective_date: '2027-03-15', linked: 'pending' })
+    const own = occ('2027-03-15', { linked: 'pending' })
+    const row = held({ amount: 1650 })
+    const amounts = [moved, own].map((occurrence) => confirmedOccurrence({ entry: monthly, occurrence, occurrences: [moved, own], held: [row] }).amount)
+    expect(amounts).toEqual([1500, 1500])
   })
 })

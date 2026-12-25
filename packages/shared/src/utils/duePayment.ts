@@ -138,17 +138,35 @@ function heldFace(row: FullRow): { amount: number; currency: CurrencyCode } {
 }
 
 /**
- * The one held transaction that stands for an occurrence, if the due list has it: the one on the occurrence's day, else
- * the only one there is while no other occurrence has one. Its own day may have been changed since it was planned, and
- * the list doesn't say which occurrence it is for, so when that is not certain there is none.
+ * Which held transaction of the due list stands for each occurrence that has one, by its scheduled day, where that is
+ * certain. The list doesn't say it, so a row goes to the occurrence it is on the day of, unless another could claim it
+ * too: then what is left once the others have theirs decides. One whose own day was changed since it was planned belongs
+ * to the last occurrence without one, when it is the last row. Any other occurrence isn't in the map.
  */
-function heldFor(occurrence: ListedOccurrence, occurrences: readonly ListedOccurrence[], held: readonly FullRow[]): FullRow | null {
-  if (occurrence.linked !== 'pending') return null
-  const days = new Set([calendarDay(occurrence.occurrence_date), dueDay(occurrence)])
-  const onDay = held.filter((t) => days.has(calendarDay(t.transaction_date)))
-  if (onDay.length === 1) return onDay[0] ?? null
-  const alone = occurrences.filter((o) => o.linked === 'pending').length === 1 && occurrences.every((o) => !o.omitted_before)
-  return onDay.length === 0 && alone && held.length === 1 ? (held[0] ?? null) : null
+function heldRowsByDay(occurrences: readonly ListedOccurrence[], held: readonly FullRow[]): ReadonlyMap<string, FullRow> {
+  const found = new Map<string, FullRow>()
+  let rows = [...held]
+  let open = occurrences.filter((o) => o.linked === 'pending')
+  const isOn = (o: ListedOccurrence, t: FullRow) => [calendarDay(o.occurrence_date), dueDay(o)].includes(calendarDay(t.transaction_date))
+  const give = (o: ListedOccurrence, row: FullRow) => {
+    found.set(o.occurrence_date, row)
+    rows = rows.filter((t) => t !== row)
+    open = open.filter((other) => other !== o)
+  }
+  for (let settled = false; !settled; ) {
+    settled = true
+    for (const o of open) {
+      const [row, ...others] = rows.filter((t) => isOn(o, t) && open.every((other) => other === o || !isOn(other, t)))
+      if (row === undefined || others.length > 0) continue
+      give(o, row)
+      settled = false
+      break
+    }
+  }
+  const [last, ...more] = open
+  const [row, ...others] = rows
+  if (last && row && more.length === 0 && others.length === 0 && occurrences.every((o) => !o.omitted_before)) give(last, row)
+  return found
 }
 
 /**
@@ -163,11 +181,11 @@ export function confirmedOccurrence(args: {
   held: readonly FullRow[]
 }): ConfirmedOccurrence {
   const { entry, occurrence, occurrences, held } = args
-  const row = heldFor(occurrence, occurrences, held)
-  const face = row === null ? null : heldFace(row)
+  const row = heldRowsByDay(occurrences, held).get(occurrence.occurrence_date)
+  const face = row && heldFace(row)
   return {
     dueDate: dueDay(occurrence),
-    amount: face !== null && face.currency === entry.currency ? face.amount : entryAmountOn(entry, occurrence.occurrence_date),
+    amount: face && face.currency === entry.currency ? face.amount : entryAmountOn(entry, occurrence.occurrence_date),
   }
 }
 
@@ -220,20 +238,24 @@ export function amountsOwedOn(changed: Pick<DueChanged, 'items'>, dueDate: strin
 }
 
 /**
- * Which occurrence an amount picked from the refusal belongs to, when several fall on one date: the chosen one unless its
- * own amount is known to be another and exactly one other on that date can have this one. An occurrence nothing is held
- * for costs what the entry bills, and a held one may cost anything.
+ * Which occurrence an amount picked from the refusal belongs to, when several fall on the chosen one's date; null when
+ * that can't be told, and the person says which. One nothing is held for costs what the entry bills, a held one what its
+ * row on the due list says, and one the list has no certain row for can only be told by the others.
  */
-export function occurrenceForAmount<T extends ListedOccurrence>(args: { entry: PaidEntry; occurrences: readonly T[]; chosen: T; amount: number }): T {
-  const { entry, occurrences, chosen, amount } = args
-  const own = (o: T) => cents(entryAmountOn(entry, o.occurrence_date)) === cents(amount)
-  const canBe = (o: T) => o.linked === 'pending' || (o.linked === null && own(o))
-  const sameDay = occurrences.filter((o) => o.occurrence_date !== chosen.occurrence_date && dueDay(o) === dueDay(chosen))
-  const exact = (o: T) => o.linked === null && own(o)
-  if (exact(chosen)) return chosen
-  const billed = sameDay.filter(exact)
-  if (billed.length === 1) return billed[0] ?? chosen
-  if (canBe(chosen)) return chosen
-  const possible = sameDay.filter(canBe)
-  return possible.length === 1 ? (possible[0] ?? chosen) : chosen
+export function occurrenceForAmount<T extends ListedOccurrence>(args: {
+  entry: PaidEntry
+  occurrences: readonly T[]
+  held: readonly FullRow[]
+  chosen: T
+  amount: number
+}): T | null {
+  const { entry, occurrences, held, chosen, amount } = args
+  const rows = heldRowsByDay(occurrences, held)
+  const unknown = (o: T) => o.linked === 'pending' && !rows.has(o.occurrence_date)
+  const costsIt = (o: T) => !unknown(o) && cents(confirmedOccurrence({ entry, occurrence: o, occurrences, held }).amount) === cents(amount)
+  const sameDay = occurrences.filter((o) => o.linked !== 'posted' && dueDay(o) === dueDay(chosen))
+  const costing = sameDay.filter(costsIt)
+  if (costing.includes(chosen)) return chosen
+  const [only, ...others] = costing.length > 0 ? costing : sameDay.filter(unknown)
+  return only !== undefined && others.length === 0 ? only : null
 }
