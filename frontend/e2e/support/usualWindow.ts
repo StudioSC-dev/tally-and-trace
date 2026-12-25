@@ -73,7 +73,7 @@ export interface UsualServer {
   settings: () => EstimateSettings
   /** The next changes are answered so, in order: a status, or null for a proper answer. */
   answerWith: (...statuses: (number | null)[]) => void
-  /** Holds every answer to a change until `release`. */
+  /** Holds each answer to a change by itself. What it returns lets the first one held go. */
   hold: () => () => void
 }
 
@@ -81,7 +81,7 @@ export interface UsualServer {
 export async function usualServer(page: Page, start: EstimateSettings = settingsWith()): Promise<UsualServer> {
   let kept = structuredClone(start)
   let next: (number | null)[] = []
-  let gate: Promise<void> | null = null
+  let held: (() => void)[] | null = null
   const sent: string[] = []
   await page.route((url) => url.pathname.startsWith(`/api/v1${SETTINGS}`), async (route: Route) => {
     const request = route.request()
@@ -89,8 +89,8 @@ export async function usualServer(page: Page, start: EstimateSettings = settings
     const path = new URL(request.url()).pathname.replace(`/api/v1${SETTINGS}`, '').slice(1)
     const body = request.postDataJSON() as Partial<EstimateSettings> & { choice?: EstimateChoice } | null
     sent.push([method, path, body && JSON.stringify(body)].filter(Boolean).join(' '))
-    if (method !== 'GET' && gate) await gate
     const status = method === 'GET' ? null : next.shift() ?? null
+    if (method !== 'GET' && held) await new Promise<void>((release) => held!.push(release))
     if (status !== null) return route.fulfill({ status, json: { detail: 'made up' } })
     const [what, text] = path.split('/')
     const id = Number(text)
@@ -109,11 +109,11 @@ export async function usualServer(page: Page, start: EstimateSettings = settings
       next = statuses
     },
     hold: () => {
-      let release = (): void => undefined
-      gate = new Promise((resolve) => (release = resolve))
+      const waiting: (() => void)[] = (held = [])
       return () => {
-        gate = null
-        release()
+        const first = waiting.shift()
+        if (!first) throw new Error('no answer is held')
+        first()
       }
     },
   }

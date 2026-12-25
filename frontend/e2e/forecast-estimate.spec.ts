@@ -1691,9 +1691,14 @@ test.describe('use this', () => {
     await expect(page.getByTestId('usual-window-body')).toHaveJSProperty('inert', true)
     await page.keyboard.press('Escape')
     await expect(usualWindow(page)).toBeVisible()
-    expect(changed(server)).toEqual(THREE.slice(0, 1))
-    expect(timelines.sent()).toEqual([])
-    release()
+    // Each waits for the answer to the one before it, and the timeline for the last.
+    for (const sent of [1, 2, 3]) {
+      await expect.poll(() => changed(server)).toEqual(THREE.slice(0, sent))
+      await page.waitForTimeout(300)
+      expect(changed(server), `nothing goes out before answer ${sent}`).toEqual(THREE.slice(0, sent))
+      expect(timelines.sent(), `the timeline waits for answer ${sent}`).toEqual([])
+      release()
+    }
     await expect(usualWindow(page)).toHaveCount(0)
     expect(changed(server)).toEqual(THREE)
     await expect(adjustButton(page)).toBeFocused()
