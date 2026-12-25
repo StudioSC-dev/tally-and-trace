@@ -450,6 +450,14 @@ test('the documents hold the rules', () => {
   expect(design).toContain('**Red and "will" are for what is scheduled. Amber (`warn`) and "could" are for when only the estimate goes below zero:**')
   expect(design).toContain('A likely range that dips below zero is no warning')
   expect(design).toContain('**Usual spending (`UsualSpending`')
+  // Its window, and the slider in it.
+  expect(design).toContain('**The "Usual spending" window (`UsualWindow`')
+  expect(design).toContain('All of it is a draft until "Use this": nothing is sent and the page behind stays as it was.')
+  expect(design).toContain('"Use this" and Reset stay in view while the rest scrolls')
+  expect(design).toContain('**Slider (`Slider`):**')
+  expect(design).toContain('Its thumb takes presses on 44 by 44px')
+  expect(design).toContain('| `Slider` | built')
+  expect(row(10).split('|').at(-3)).toContain('"Use this" in the "Usual spending" window says "Saving…" until all of it is saved')
   // The longer periods, and the items by month.
   expect(row(9).split('|').at(-3)).toContain("Forecast's strip of periods has five (30, 60 and 90 days, 6 months, the end of this year), which is within the limit")
   expect(design).toContain('**Past 90 days the items are in their months.**')

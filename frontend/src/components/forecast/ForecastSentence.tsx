@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import type { CashflowTimelineCurrencyRow } from '@tally-trace/shared'
 import { formatSigned, formatWhole } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
+import { manyOf } from '../../utils/currencyName'
 import { Icon } from '../Icon'
 import type { IconName } from '../Icon'
 import { dayText } from '../../utils/calendarDay'
@@ -96,9 +97,9 @@ function wordsOf(row: CashflowTimelineCurrencyRow, usual: UsualBalance | undefin
   return { look: 'fine', title: 'On track', text: facts.status === 'no_events' ? <>Nothing is scheduled in this period, so the balance stays at {money(row.opening_balance)}.</> : lowest }
 }
 
-/** `US dollars`, `Philippine pesos`. */
-function manyOf(currency: CurrencyCode): string {
-  const name = new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'name' }).formatToParts(2).find(({ type }) => type === 'currency')?.value ?? currency
+/** `manyOf` at the start of a sentence. */
+function startWith(currency: CurrencyCode): string {
+  const name = manyOf(currency)
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
@@ -116,7 +117,7 @@ export function OtherShortfalls({ rows, currency, usual }: Pick<Props, 'rows' | 
       return (
         <p key={row.currency} className={`flex items-start gap-2 text-sm ${LOOKS.could.colour}`} data-testid={`forecast-short-${row.currency}`}>
           <Icon name={LOOKS.could.icon} />
-          <span className="min-w-0 wrap-anywhere">{manyOf(row.currency)} could run short: <Lowest usual={own} currency={row.currency} />.</span>
+          <span className="min-w-0 wrap-anywhere">{startWith(row.currency)} could run short: <Lowest usual={own} currency={row.currency} />.</span>
         </p>
       )
     }

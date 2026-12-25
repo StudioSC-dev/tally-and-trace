@@ -825,6 +825,13 @@ select.select-field {
   cursor: default;
 }
 
+.slider-track,
+.slider-thumb {
+  cursor: pointer;
+}
+
+/* The ring is on the round knob that is drawn, not on the square that is pressed. */
+.slider-thumb[data-focus-visible] > .slider-knob,
 .switch[data-focus-visible] > .switch-track {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
@@ -1257,6 +1264,17 @@ a:active > .nav-press {
   clip: auto !important;
   clip-path: none !important;
   mask-image: none !important;
+}
+
+/*
+  A dialog that is never taller than what is seen of the screen: its middle scrolls, and its top and its buttons stay.
+  The library keeps the height that a phone's keyboard leaves. The rest is the dark area's own padding.
+*/
+.dialog-fit {
+  max-height: calc(
+    var(--visual-viewport-height, 100dvh) - max(1.5rem, env(safe-area-inset-top, 0px)) -
+      max(1.5rem, env(safe-area-inset-bottom, 0px), var(--toast-room, 0px))
+  );
 }
 
 /* 24px from the edge of a dialog to its content, the 1px border included. */

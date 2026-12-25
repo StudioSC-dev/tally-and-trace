@@ -17,11 +17,13 @@ import {
 } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { actionsButton, chooseAction, openFromList } from './accountPage'
-import { apiRoute, mockApi, queryRoute } from './mockApi'
+import { apiRoute, addRoutes, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
 import { expandDue, filterDue, onPhone } from './transactions'
 import { addButton } from './add'
+import { balanceWith, estimateOf, forecastOf, timelineRoute } from './forecast'
+import { adjustButton, FULL, usualServer } from './usualWindow'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -515,6 +517,25 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     ready: (page) => openPage(page, '/allocations?tab=budgets', 'Plans'),
     opener: (page) => page.locator('article[data-allocation-id="66"]'),
+    starts: close,
+  },
+  {
+    name: 'usual spending',
+    source: 'forecast/UsualWindow.tsx',
+    role: 'dialog',
+    label: 'Usual spending',
+    overlay: titled('Usual spending'),
+    outside: false,
+    ready: async (page) => {
+      const api = await mockHousehold(page, household)
+      await addRoutes(page, [timelineRoute(forecastOf(household.timeline, 20_000, []), (t) => estimateOf([FULL()], [balanceWith(t, 'PHP', (i) => 200 * (i + 1))]))])
+      await usualServer(page)
+      await page.goto('/forecast')
+      await expect(page.getByTestId('chart-balance')).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      return api
+    },
+    opener: adjustButton,
     starts: close,
   },
 ]

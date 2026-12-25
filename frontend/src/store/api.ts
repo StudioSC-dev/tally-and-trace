@@ -150,6 +150,7 @@ import type {
   InstallmentPlans,
   TransactionSummary,
   CashflowTimeline,
+  EstimateChoice,
   EstimateSettings,
   EstimateSettingsUpdate,
   ForecastHorizon,
@@ -295,7 +296,7 @@ export const accountingApi = createApi({
   // A save's invalidation runs inside its own settle, so its reload is already pending
   // when the save resolves. A read that was already out then is made again when it ends (`readAgain.ts`).
   invalidationBehavior: 'immediately',
-  tagTypes: ['Account', 'Category', 'Transaction', 'Allocation', 'BudgetEntry', 'Wishlist', 'Tag', 'Share', 'ReceivedShare', 'HouseholdShare', 'ReceivedHouseholdShare', 'Household', 'QuickBalances', 'Due', 'Balance', 'FreeFlow'],
+  tagTypes: ['Account', 'Category', 'Transaction', 'Allocation', 'BudgetEntry', 'Wishlist', 'Tag', 'Share', 'ReceivedShare', 'HouseholdShare', 'ReceivedHouseholdShare', 'Household', 'QuickBalances', 'Due', 'Balance', 'FreeFlow', 'UsualSpending'],
   endpoints: (builder) => ({
     // ── Accounts ──────────────────────────────────────────────────────────────
     // `Balance` marks the figures a transaction save moves (balances, loan schedules). A list read only
@@ -910,11 +911,25 @@ export const accountingApi = createApi({
     // ── Forecast ──────────────────────────────────────────────────────────────
     getForecastTimeline: builder.query<CashflowTimeline, { days?: number; horizon?: ForecastHorizon; estimate?: true; tag?: number; account_id?: number } | void>({
       query: (params) => ({ url: 'forecast/timeline', params: params ?? {} }),
-      providesTags: ['Account', 'BudgetEntry', 'Transaction'],
+      // `UsualSpending` is what the window's choices change. Home's read has no estimate, so they leave it alone.
+      providesTags: (_result, _error, params) => ['Account', 'BudgetEntry', 'Transaction', ...(params?.estimate ? (['UsualSpending'] as const) : [])],
     }),
-    // Nothing is read again: the timeline has the same figures whether usual spending counts or not.
+    // Read each time its window opens, never from before.
+    getEstimateSettings: builder.query<EstimateSettings, void>({
+      query: () => 'forecast/estimate-settings',
+      keepUnusedDataFor: 0,
+    }),
+    // Nothing is read again: the timeline has the same figures whether usual spending counts or not. The window saves
+    // several one after another, and then has the timeline read once (`useUsualDraft.ts`).
     updateEstimateSettings: builder.mutation<EstimateSettings, EstimateSettingsUpdate>({
       query: (body) => ({ url: 'forecast/estimate-settings', method: 'PATCH', body }),
+    }),
+    // One transaction's choice. Null clears it.
+    chooseEstimateEntry: builder.mutation<EstimateSettings, { id: number; choice: EstimateChoice | null }>({
+      query: ({ id, choice }) => ({ url: `forecast/estimate-settings/entries/${id}`, ...(choice === null ? { method: 'DELETE' } : { method: 'PUT', body: { choice } }) }),
+    }),
+    leaveOutEstimateCategory: builder.mutation<EstimateSettings, { id: number; leftOut: boolean }>({
+      query: ({ id, leftOut }) => ({ url: `forecast/estimate-settings/categories/${id}`, method: leftOut ? 'PUT' : 'DELETE' }),
     }),
 
     // ── Tags ──────────────────────────────────────────────────────────────────
@@ -1233,7 +1248,10 @@ export const {
   usePutQuickBalancesMutation,
   // Forecast hooks
   useGetForecastTimelineQuery,
+  useGetEstimateSettingsQuery,
   useUpdateEstimateSettingsMutation,
+  useChooseEstimateEntryMutation,
+  useLeaveOutEstimateCategoryMutation,
 
   // Wishlist hooks
   useGetWishlistQuery,

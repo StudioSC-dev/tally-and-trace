@@ -455,6 +455,11 @@ list, `NAV_TABS`, and only one shows at a time.
   Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
   size. On touch the label around it, which is what is pressed, grows to 44 by 44px. Its `label` can stand beside it, and
   pressing those words turns it too.
+- **Slider (`Slider`):** a figure chosen along a line, for a rough choice between two ends. React Aria's own, moved by dragging,
+  by pressing the line, or with the arrow keys, Home and End. Its thumb takes presses on 44 by 44px and is drawn as a 24px round
+  knob in `accent`, which carries the focus ring. The line is `line-strong`, with a mark at the usual value. It
+  moves at once, with no transition. Its value is said in words ("10% less"), on the page and to a screen reader, and its two
+  ends are named under it. A saved value between two steps shows as it is until the slider moves, and then goes to a step.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu
   and on an account's page. `iconOnly` is for a button that shows only an icon, which then takes the menu's name.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
@@ -593,6 +598,16 @@ list, `NAV_TABS`, and only one shows at a time.
   counted and the likely range in words, or "Everyday spending isn't included." It has no switch when there is nothing to
   count, and says why. The switch answers at once and is saved behind (`useUsualSpending`), as one choice for the person, in
   every currency and on every page that shows a forecast. Its place is as tall on, off and while the page loads.
+- **The "Usual spending" window (`UsualWindow`, the same folder)** opens from "Adjust", beside that switch, which is disabled
+  while the switch is off. It is about one currency: the month's total, the slider, the categories with their switches, the
+  one-off buys, the monthly repeats, what was chosen before, and what isn't counted.
+  - All of it is a draft until "Use this": nothing is sent and the page behind stays as it was. Then only what changed is
+    saved, one after the other, and the forecast is read once. If one fails the window stays, and trying again sends the rest.
+    What failed may have gone in all the same, so it is always sent again.
+  - Opened again before the forecast is read after a save, it shows its loading shape until the new figures are in.
+  - "Use this" and Reset stay in view while the rest scrolls (`.dialog-fit`: the window is never taller than what is seen
+    of the screen, and its middle scrolls).
+  - Under the total there is room for "The exact total shows after you press Use this.", so what is pressed stays put.
 - **The table that follows the chart (`ScheduledItems`, the same folder)** is the chart's full reading:
   - On a phone each item is two lines: its name and amount, then its date, account and the balance after it. Nothing
     scrolls sideways. Eight items show, then twelve more at a press.
@@ -688,6 +703,7 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `Button` | built | the four variants above, one component for every action: `frontend/src/components/Button.tsx` (`buttonClass` styles a link as a button) |
 | `SegmentedControl` / `Tabs` | built | the selection rule, shared by every tab and segment (see above) |
 | `Switch` | built | an on or off setting (see above) |
+| `Slider` | built (STU-992) | a figure chosen along a line (see above) |
 | `Menu` | built | a button and its list of actions (see above) |
 | `Dialog` | built | the one pop-up (see its rules above); `ConfirmDialog` is the question on it |
 | `PageHeader` and `.page` | landed (STU-685) | every page's title row and container (see Page, under Spacing) |
