@@ -2186,6 +2186,49 @@ test('paid pulse: one of two missed dates leaves the other', async ({ page }) =>
   expect(await pulses(page)).toEqual(['button 480ms'])
 })
 
+/** Rent with missed dates; with `last`, the row's data has each of them. */
+const missedRent = (days: string[], last?: number) => ({ ...rent([...days, '2026-04-10'].map((day) => ({ day }))), missed: true, ...(last === undefined ? {} : { last }) })
+
+for (const [which, days, picked, left] of [
+  ['a later date while an older one is missed', ['2026-02-10'], '2026-04-10', '1 missed since Feb 10th, 2026'],
+  ['the newer of two missed dates', ['2026-02-10', BILL.day], BILL.day, '1 missed since Feb 10th, 2026'],
+] as const) {
+  test(`paid pulse: ${which} is said on the message, never on the row still owed`, async ({ page }) => {
+    const server = await openToPay(page, { held: [], debts: [], entries: [missedRent([...days])] })
+    const row = dueRow(page, 'due', RENT.name)
+    await openRecord(page, 'due', RENT.name)
+    await occurrenceList(page).selectOption(picked)
+    const answer = await pressHeld(page, server, submit(page))
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Saving…')
+    const reads = server.dueReads()
+    await answer()
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Saved')
+    await listRead(page, server, reads)
+    // Nothing waits for a word on the row: the new list is there with the next frame.
+    await expect(row.getByTestId('due-missed-text')).toHaveText(left)
+    const said = await saidBy(page, 'toast: Saved')
+    expect((said.row ?? []).filter((what) => !/^Mark paid/.test(what)), 'the row says nothing of it').toEqual([])
+    expect(await pulses(page)).toEqual(['check 480ms'])
+    expect(server.recorded).toEqual([{ what: RENT.name, amount: RENT.amount }])
+  })
+}
+
+test('paid pulse: the newer of two missed dates is on the row that is known to have it', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [], entries: [missedRent(['2026-02-10', BILL.day], 480)] })
+  const row = dueRow(page, 'due', RENT.name)
+  await openRecord(page, 'due', RENT.name)
+  await occurrenceList(page).selectOption(BILL.day)
+  const answer = await pressHeld(page, server, submit(page))
+  const reads = server.dueReads()
+  await answer()
+  await expect(row.locator('[data-due-main]')).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  await almost(page)
+  await page.clock.runFor(1)
+  await expect(row.getByTestId('due-missed-text')).toHaveText('1 missed since Feb 10th, 2026')
+  expect(await pulses(page)).toEqual(['button 480ms'])
+})
+
 test('paid pulse: from another tab it is on the message', async ({ page }) => {
   const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
   await openRecord(page, 'due', RENT.name)

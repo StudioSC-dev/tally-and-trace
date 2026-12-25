@@ -24,8 +24,8 @@ export function paysItem(entry: OutboxEntry, item: DueItem): boolean {
 
 /**
  * The row that speaks for a payment on its way, and what it says once it is recorded. For a recurring entry that is the
- * row of the date it pays, or else the row that stands for several of the entry's dates. Without one, as for a later
- * date picked in the form, the toast speaks for it.
+ * row of the date it pays, or else the row of missed dates that is known to have it. Without one, as for a later date
+ * picked in the form, the toast speaks for it: a row that may still be owed never says "Paid".
  */
 export function rowOfSave(entry: OutboxEntry, items: readonly DueItem[]): RowSaving | null {
   const own = items.filter((item) => paysItem(entry, item))
@@ -33,9 +33,9 @@ export function rowOfSave(entry: OutboxEntry, items: readonly DueItem[]): RowSav
     const draft = entry.draft as MarkPaidDraft | null
     const day = draft?.occurrenceDate ?? null
     const item =
-      own.find((of) => day !== null && of.actions.some((action) => action.does === 'record' && action.occurrenceDate === day)) ??
-      own.find((of) => of.kind === 'missed') ??
-      (day === null ? own[0] : undefined)
+      day === null
+        ? (own.find((of) => of.kind === 'missed') ?? own[0])
+        : (own.find((of) => of.actions.some((action) => action.does === 'record' && action.occurrenceDate === day)) ?? own.find((of) => of.missedDays?.includes(day)))
     return item ? { clientId: entry.clientId, key: item.key, word: draft?.action ? SAVED_WORDS[draft.action] : SAVED_WORDS.posted } : null
   }
   if (entry.form !== CARD_PAY_FORM && entry.form !== HELD_PAYMENT_FORM) return null

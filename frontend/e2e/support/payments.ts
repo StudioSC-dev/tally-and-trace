@@ -52,6 +52,8 @@ export interface Entry {
   movesOn?: boolean
   /** Its days before today stand in one row, as `missed` lists them. */
   missed?: boolean
+  /** It has a last payment, of this amount: then each missed day is among the payables too. */
+  last?: number
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -173,7 +175,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const face = (t: FullTransaction): number => (t.loan_payment_kind ? cents(t.amount + (t.transfer_fee ?? 0)) : (t.projected_amount ?? t.amount))
   const amountOf = (e: Entry, day: Day): number => {
     const held = heldById(day.held)
-    return held ? face(held) : e.entry.amount
+    return held ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
   }
   const dueOf = (day: Day): string => day.due ?? day.day
   const scheduled = (e: Entry): Day[] => (e.movesOn ? e.days.slice(e.days.map((d) => d.paid === true).lastIndexOf(true) + 1) : e.days)
@@ -189,6 +191,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       for (const day of unpaid(e)) {
         if (heldById(day.held) && dueOf(day) <= TODAY) continue
         if (dueOf(day) > WINDOW_END) continue
+        if (e.missed && e.last === undefined && dueOf(day) < TODAY) continue
         if (dueOf(day) <= TODAY) {
           payables.push({
             account_id: entry.account_id ?? 11,
@@ -277,7 +280,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
           kind: entry.kind ?? null,
           plan_kind: null,
           is_transfer: entry.transfer_to_account_id != null,
-          capped: false,
+          capped: e.last !== undefined,
           account_name: accountName(entry.account_id),
           count: days.length,
           oldest: days[0].day,

@@ -80,6 +80,8 @@ export interface DueItem {
   /** What it can do, the main action first. */
   actions: DueAction[]
   changeDate: { occurrenceDate: string; effectiveDate?: string | undefined } | null
+  /** A row of missed dates: the scheduled days it is known to stand for, the oldest at least. */
+  missedDays?: readonly string[] | undefined
   entryId: number | null
   /** The recurring entry behind it, when this person's list has it. */
   entry: BudgetEntry | undefined
@@ -282,6 +284,7 @@ export function missedItem(row: DueMissedRow, look: DueLookups, plan?: string): 
       ...row.actions.map((action) => recordAction(action, row.entryId, row.oldest, ENTRY_TEST_IDS)),
     ],
     changeDate: row.can_mark_paid ? { occurrenceDate: row.oldest, effectiveDate } : null,
+    missedDays: row.dates?.map((date) => date.occurrenceDate) ?? [row.oldest],
     opens: 'details',
     facts: entryFacts(
       { amount: each === null ? 'Not shown to you' : row.count > 1 ? `${each} for each date` : each, due: movedText(row.oldest, effectiveDate), what: what.text, type: row.entry_type, kind: row.recurring_kind, entry: shared.entry, accountText: row.accountName },
