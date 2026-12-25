@@ -12,6 +12,7 @@ import { useToday } from '../../hooks/useToday'
 import { viewKey } from '../../store/visitCache'
 import type { CurrencyCode } from '../../utils/currency'
 import { LoadFailed, Outline } from '../Kept'
+import type { DueEntryActions } from '../due/useDueActions'
 import { DueAndOverdueSection } from '../transactions/DueAndOverdueSection'
 import type { TransactionOffer } from '../transactions/DueAndOverdueSection'
 import { TransactionActionsModal } from '../transactions/TransactionActionsModal'
@@ -32,6 +33,8 @@ interface Props {
   onFilter: (filter: DueTab) => void
   /** An entry was recorded or changed from the list: the entries below are out of date. */
   onChanged: () => void
+  /** What the tab does to an entry, for its rows' menus and details. */
+  entryActions?: DueEntryActions
 }
 
 /**
@@ -39,7 +42,7 @@ interface Props {
  * entries its rows are read with, and the transaction dialogs its rows open. Mounted once for each visit to the tab,
  * which is when due installments are posted.
  */
-export function PlansDue({ filter, onFilter, onChanged }: Props) {
+export function PlansDue({ filter, onFilter, onChanged, entryActions }: Props) {
   const { isAuthenticated, user } = useAuth()
   const fallbackCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   const partitionDay = useManilaDay()
@@ -58,8 +61,8 @@ export function PlansDue({ filter, onFilter, onChanged }: Props) {
   // Only the caller's own entries can be linked to a transaction.
   const budgetEntries = useMemo(() => (entriesView.data?.items ?? []).filter(isOwnerFull), [entriesView.data])
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts])
-  const accountCurrencies = useMemo(() => new Map(accounts.map((account) => [account.id, account.currency as CurrencyCode])), [accounts])
-  const accountNames = useMemo(() => new Map(accounts.map((account) => [account.id, account.name])), [accounts])
+  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories])
+  const categoryOf = useCallback((id: number) => categoryNames.get(id), [categoryNames])
   const {
     resolvedDestinations,
     freshAccounts,
@@ -138,8 +141,11 @@ export function PlansDue({ filter, onFilter, onChanged }: Props) {
             onOpenTransaction={openActionModal}
             transactionOffer={transactionOffer}
             onCheckTransaction={lookUpDueDestination}
-            accountCurrencies={accountCurrencies}
-            accountNames={accountNames}
+            {...(entryActions ? { entryActions } : {})}
+            entries={entriesView.data?.items}
+            entriesFailed={entriesView.phase === 'error'}
+            categoryOf={categoryOf}
+            mainCurrency={fallbackCurrency}
             accountOf={accountOf}
             onLookUpAccount={lookUpLogoAccount}
           />

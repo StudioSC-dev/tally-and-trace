@@ -317,7 +317,7 @@ approved motion: anything not on it is instant.
   | The entry form opening or closing: 40px and a fade | 400ms | in and out | From Add, a row's Edit and a toast's Edit |
   | The dim behind the entry form | 300ms | in and out | With it |
   | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
-  | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, and a toast that says "Saved" |
+  | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, the main button of a due row, and a toast that says "Saved" |
   | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
   | A card opening or closing in place | 480ms | standard | Later |
   | A pull past the end springing back, 44px at most | 640ms | spring | Later |
@@ -351,8 +351,9 @@ approved motion: anything not on it is instant.
 - **Forecast's chart** is wiped in from left to right when it first takes the place of its loading picture. Only the
   chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
   of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
-- **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, else on the
-  toast's check. It never answers a press, a failure or a delete.
+- **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, or on the due
+  row's button if that is where it was pressed, and on the toast's check when neither is on screen.
+  It never answers a press, a failure or a delete.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
   from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
 - **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
@@ -425,7 +426,9 @@ list, `NAV_TABS`, and only one shows at a time.
   - The one radius. Height 44px on coarse pointers.
   - **`pending`:** the button's request is running. It shows `pendingLabel` ("Saving…") in the same width, keeps
     focus, and takes no press (`aria-disabled`, not `disabled`).
-  - **`saved`:** the request worked. It shows a check and "Saved" in the same width, and pulses once.
+  - **`saved`:** the request worked. It shows a check and "Saved" (or `savedLabel`, such as "Paid") in the same
+    width, and pulses once. `pulses={false}` leaves the pulse out where it is no success of this press.
+  - **`iconOnly`:** the words are its name only, with a spinner while `pending` and a check once `saved`.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
   weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a
@@ -517,7 +520,8 @@ list, `NAV_TABS`, and only one shows at a time.
     row. The fit is measured before paint after every render (so a new title or a
     saving badge refits at once) and again when the line resizes.
   - A row with one meta line is 56px between rules on desktop and 64px on a phone,
-    whatever badges, tags or controls it carries.
+    whatever badges, tags or controls it carries. `wideMeta="when-covered"` lets a phone
+    row be taller only while a state under its title has no room beside its buttons.
   - Hooks: `data-testid="row"` (fixed; callers cannot replace it), `row-meta` (one per
     meta line), `row-badges`, `row-tags`, `row-tags-more`, `row-actions` and
     `row-amount`. What a row lists is
@@ -530,7 +534,7 @@ list, `NAV_TABS`, and only one shows at a time.
     own controls: a sort (next due, amount or name, ascending or descending), a status
     `SegmentedControl` (All, Active, Paused; none in "Shared with you") and an account
     select. A section the controls leave empty keeps its header, says so, and offers
-    "Clear filters". A paused entry's row is muted with a "Paused" mark on its title line;
+    "Clear filters". A paused entry's row says "Paused" on its title line and is never faded;
     a full, active entry due today or within seven days says so in the row's status slot
     (`StatusText`), and an overdue one reads "Overdue" (`danger`, as in the states below).
   - Home's quick balances are account lines on their panel, ruled with
@@ -780,6 +784,36 @@ balance isn't counted in Forecast or in the month-end figures."
 **A statement** is one line that opens in place on its charges and on what is behind its figures. The current cycle is
 first. Past the sixth closed one, a paid statement with its usual dates waits behind "Show … older". Each line's own
 actions are in its menu.
+
+## The due list
+
+At the top of Plans' Recurring tab, and always open. The row, its menu, its details, its forms and its pulse
+(`frontend/src/components/due/`, `useDueActions`) take a row and what to call afterwards, and read no address, filter or
+list, so another page can show the same row.
+
+**The number it leads with** is "To pay by Mar 15": what leaves a cash account today and in the next three days, once
+each, everything overdue included. It is the largest figure on the tab, beside the title and on a phone under it. Each
+currency has a line of its own, and what has no amount this person may see is counted in words ("and 2 without an
+amount"). The filter doesn't change it. A block holds its place until everything it adds up is there, and it reads "—" when that
+can't be read, never a smaller total.
+
+**The filters** are a strip of tabs from 768px and one picker on a phone, each with its count.
+
+**A row** shows, from 768px: a tile with the kind's icon, the name, then the date, the account with its logo and
+"Autopay"; after them the tag, how soon it is due, the amount, the main button and More. On a phone: the tile, the name, the
+date and the logo, the amount, and the main button as a check of 44 by 44 px, named for its row ("Mark paid: Rent").
+Under the name, at both sizes, stands every state and warning the row has. Dates are short ("Mar 12", with the year only when
+it is another year's). A name takes two lines at most, and is never cut on a row that opens nothing.
+
+- **The main button** is the first thing the row can do: Mark paid, Mark received, Charged or Posted, Mark posted, Pay, or
+  Review. After its form it says "Saving…", and once the server has the payment "Paid" ("Received", "Charged", "Posted")
+  with one pulse. When the pulse is over the row shows what the new list says. Counts and totals don't wait for it.
+- **More** has three choices at most: "Change amount or account" (the same form, on its amount), "Change date" and "Edit
+  recurring entry". It holds only what the row allows, and isn't there when only the first is left. A phone has no More.
+- **A press on the row** opens its details: the same name and states in full, what else is known as pairs, and a button for
+  everything the row and its entry can do. A held or upcoming transaction opens its own dialog instead, an installment to
+  review its review, and someone else's hidden row nothing.
+- **Nothing left:** "Nothing left to pay", with "You're clear for now".
 
 ## Layout concept
 

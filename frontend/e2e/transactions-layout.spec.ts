@@ -12,7 +12,7 @@ import { addButton } from './support/add'
 import { household, mockHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
-import { gotoDue } from './support/transactions'
+import { filterDue, gotoDue, onPhone } from './support/transactions'
 
 /** The first list row's highest allowed top, per project (AC1; 882 and 614 before this change). */
 const FOLD: Record<string, number> = { phone: 460, desktop: 420 }
@@ -64,7 +64,6 @@ async function openPlans(page: Page, data: HouseholdData = household): Promise<v
 
 const rows = (page: Page): Locator => page.locator('article[data-transaction-id]')
 const dueSection = (page: Page): Locator => page.getByTestId('due-section')
-const dueToggle = (page: Page): Locator => page.getByTestId('due-section-toggle')
 const filtersButton = (page: Page): Locator => page.getByRole('button', { name: 'Filters', exact: true })
 
 async function boxOf(el: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -76,10 +75,6 @@ async function boxOf(el: Locator): Promise<{ x: number; y: number; width: number
 /** The listed rows' ids, top to bottom. */
 const listedIds = (page: Page): Promise<number[]> =>
   rows(page).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-transaction-id'))))
-
-/** The banner's text line: its height and its computed line height, to tell one line from two. */
-const lineOf = (el: Locator): Promise<{ height: number; lineHeight: number }> =>
-  el.evaluate((e) => ({ height: e.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(e).lineHeight) }))
 
 // ─── The fixture's answers, as the list shows them ─────────────────────────────────────────────────────────────
 
@@ -119,65 +114,36 @@ test('first transaction row is above the fold', async ({ page }, testInfo) => {
 
 // ─── AC2 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('due card is a one-line banner', async ({ page }) => {
+test('the due list is always open, and leads with what is to pay', async ({ page }) => {
   await openPlans(page)
   const section = dueSection(page)
-  await expect(section).toHaveAttribute('data-state', 'collapsed')
-  const banner = await boxOf(section)
-  expect(banner.height, `the collapsed Due banner's height (${banner.height})`).toBeLessThanOrEqual(BAR_MAX)
-  const text = page.getByTestId('due-banner-text')
-  const line = await lineOf(text)
-  expect(line.height, `the banner text is one line (height ${line.height}, line height ${line.lineHeight})`).toBeLessThanOrEqual(line.lineHeight + 1)
-  await shot(page, 'banner-collapsed')
-  const bannerCount = (await page.getByTestId('due-banner-count').innerText()).trim()
-  const bannerItem = (await page.getByTestId('due-banner-item').innerText()).trim()
-  await expect(section.getByRole('tab')).toHaveCount(0)
-
-  await dueToggle(page).click()
-  await expect(dueToggle(page)).toHaveAttribute('aria-expanded', 'true')
-  await expect(section).toHaveAttribute('data-state', 'expanded')
-  await expect(section.getByRole('tab', { name: /^Due and overdue/ })).toBeVisible()
-  await expect(section.getByRole('tab', { name: /^Not posted yet/ })).toBeVisible()
-  await expect(section.getByRole('tab', { name: /^Upcoming/ })).toBeVisible()
-  await expect(section.getByRole('tab', { name: /^Due and overdue/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(section.getByRole('heading', { level: 2 })).toHaveText('Due list')
+  await expect(section.getByRole('button', { name: /^(Show|Hide)/ })).toHaveCount(0)
+  await expect(page.getByTestId('to-pay')).toHaveText(/^To pay by Mar 15/)
   const firstDue = page.getByTestId('due-panel-due').getByTestId('due-row').first()
   await expect(firstDue).toBeVisible()
-  const firstName = (await firstDue.locator('p').first().innerText()).trim()
-  const dueCount = (await page.getByTestId('due-count').innerText()).trim()
-  await shot(page, 'banner-expanded')
-  expect(bannerItem, 'the banner names the item the Due section lists first').toBe(firstName)
-  expect(bannerCount, "the banner's count is the Due and overdue tab's").toBe(`${dueCount} due`)
-
-  await dueToggle(page).click()
-  await expect(section.getByRole('tab')).toHaveCount(0)
-  await expect(section).toHaveAttribute('data-state', 'collapsed')
-  expect((await boxOf(section)).height, 'collapsing returns the banner').toBeLessThanOrEqual(BAR_MAX)
-  await shot(page, 'banner-collapsed-again')
+  // The filters are tabs from 768 px, and one picker with the same counts on a phone.
+  const names = ['Due and overdue', 'Not posted yet', 'Upcoming', 'Subscriptions', 'Installments']
+  const said = onPhone(page)
+    ? await section.getByTestId('due-filter').locator('option').allInnerTexts()
+    : (await section.getByRole('tab').allInnerTexts()).map((text) => text.replace(/\s+(\d+)$/, ' ($1)'))
+  expect(said.map((text) => text.replace(/ \(\d+\)$/, ''))).toEqual(names)
+  for (const text of said) expect(text).toMatch(/ \(\d+\)$/)
+  await shot(page, 'due-list')
 })
 
-// ─── AC3 ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-test('due card is absent when empty', async ({ page, context }) => {
-  const entries = (p: Page): Locator => p.locator('[data-testid^="kind-section-"]')
-  await openPlans(page)
-  await expect(dueSection(page)).toHaveCount(1)
-  const bannerHeight = (await boxOf(dueSection(page))).height
-  const withBanner = (await boxOf(entries(page).first())).y
-  await shot(page, 'absent-banner-run')
-
-  const empty = await context.newPage()
+test('the due list says so when nothing is left to pay', async ({ page }) => {
   const nothing = withNothingDue(household)
-  // All five Due card lists are empty in this run, not only Due and overdue, Not posted yet and Upcoming.
   expect(nothing.due.payables.length + nothing.due.card_statements_due.length + nothing.due.upcoming_this_month.length, 'nothing due').toBe(0)
-  expect(nothing.due.upcoming_occurrences.items.length + nothing.due.subscription_occurrences.items.length, 'no occurrences').toBe(0)
-  expect(nothing.installmentPlans.length, 'no installment plans').toBe(0)
-  await openPlans(empty, nothing)
-  await expect(empty.getByTestId('due-section')).toHaveCount(0)
-  const withoutBanner = (await boxOf(entries(empty).first())).y
-  await shot(empty, 'absent-empty-run')
-  expect(await empty.getByTestId('due-section').count(), 'the empty run renders no Due section').toBe(0)
-  expect(withBanner - withoutBanner, `the entries move up by at least the banner's height (${bannerHeight})`).toBeGreaterThanOrEqual(bannerHeight)
-  expect(await entries(empty).allInnerTexts(), 'the same entries are listed in both runs').toEqual(await entries(page).allInnerTexts())
+  await openPlans(page, nothing)
+  await expect(page.getByTestId('due-empty')).toHaveText("Nothing left to payYou're clear for now")
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱0.00')
+  await filterDue(page, 'installments')
+  await expect(page.getByTestId('due-installments-empty')).toHaveText('No active installment plansSplit a card purchase into months and it shows here.')
+  await filterDue(page, 'upcoming')
+  await expect(page.getByTestId('due-upcoming-empty')).toHaveText('Nothing coming up in the next 30 days')
+  await expect(page.locator('[data-testid^="kind-section-"]').first(), 'the entries are still under it').toBeVisible()
+  await shot(page, 'due-list-empty')
 })
 
 // ─── STU-993 AC1 ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,91 +228,36 @@ test('every filter is still reachable', async ({ page }) => {
 
 // ─── AC6 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('due tabs sit on one row at 390', async ({ page }, testInfo) => {
+test('the due filter is one picker at 390, as wide as the list', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'AC6 is about the 390px phone')
   await openPlans(page)
-  await dueToggle(page).click()
-  const tablist = dueSection(page).getByRole('tablist')
-  const tabs = tablist.getByRole('tab')
-  await expect(tabs.first()).toBeVisible()
-  await shot(page, 'tabs-one-row')
-  // The card has five tabs; the first three (Due and overdue, Not posted yet, Upcoming) are the ones the ticket names.
-  const ys = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
-  for (const y of ys) expect(Math.abs(y - ys[0]), `every tab's top (${y}) is within 1px of the first's (${ys[0]})`).toBeLessThanOrEqual(1)
-  expect(await tablist.evaluate((e) => getComputedStyle(e).flexWrap), 'the tab row does not wrap').toBe('nowrap')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page scroll width').toBeLessThanOrEqual(PHONE_WIDTH)
-  // None of the ticket's three tabs is clipped, before any scrolling: each lies wholly inside the tab row's box and its
-  // label is whole.
-  const row = await boxOf(tablist)
-  for (const name of ['Due and overdue', 'Not posted yet', 'Upcoming']) {
-    const tab = tablist.getByRole('tab', { name: new RegExp(`^${name}`) })
-    const t = await boxOf(tab)
-    expect(t.x >= row.x - 0.5 && t.x + t.width <= row.x + row.width + 0.5, `${name} (${t.x}..${t.x + t.width}) lies inside the tab row (${row.x}..${row.x + row.width}) before scrolling`).toBe(true)
-    expect(await tab.evaluate((e) => e.scrollWidth <= e.clientWidth), `${name}'s label is not cut`).toBe(true)
-  }
-  // The card's five tabs: the strip scrolls inside the card, and the page does not scroll sideways.
-  const strip = await tablist.evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }))
-  expect(strip.scroll, `the tab strip scrolls (scrollWidth ${strip.scroll}, clientWidth ${strip.client})`).toBeGreaterThan(strip.client)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page scroll width before scrolling the tabs').toBeLessThanOrEqual(PHONE_WIDTH)
-  // Every tab can be reached: scrolled into view, it lies wholly inside the row with its label whole.
-  const count = await tabs.count()
-  expect(count, 'the card has five tabs').toBe(5)
-  for (let i = 0; i < count; i += 1) {
-    const tab = tabs.nth(i)
-    await tab.scrollIntoViewIfNeeded()
-    const t = await boxOf(tab)
-    expect(t.x >= row.x - 0.5 && t.x + t.width <= row.x + row.width + 0.5, `tab ${i + 1} (${t.x}..${t.x + t.width}) can be scrolled wholly into the tab row (${row.x}..${row.x + row.width})`).toBe(true)
-    expect(await tab.evaluate((e) => e.scrollWidth <= e.clientWidth), `tab ${i + 1}'s label is not cut`).toBe(true)
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page scroll width after scrolling the tabs').toBeLessThanOrEqual(PHONE_WIDTH)
-  await shot(page, 'tabs-last-in-view')
+  await expect(dueSection(page).getByRole('tab')).toHaveCount(0)
+  const picker = page.getByTestId('due-filter')
+  await expect(picker.locator('option')).toHaveCount(5)
+  const [card, box] = [await boxOf(dueSection(page)), await boxOf(picker)]
+  expect(box.height, 'a finger fits').toBeGreaterThanOrEqual(44)
+  expect(box.width, 'the whole width but its margins').toBeGreaterThanOrEqual(card.width - 32)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page does not scroll sideways').toBeLessThanOrEqual(PHONE_WIDTH)
+  for (const name of ['upcoming', 'installments', 'due'] as const) await filterDue(page, name)
+  await shot(page, 'due-picker')
 })
 
 // ─── AC7 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('upcoming-only items keep the due banner', async ({ page }) => {
-  const data = withOnlyUpcoming(household)
-  const item = data.due.upcoming_occurrences.items[0]
-  await openPlans(page, data)
-  const section = dueSection(page)
-  await expect(section).toBeVisible()
-  await expect(page.getByTestId('due-banner-item')).toHaveText(item.name)
-  await expect(page.getByTestId('due-banner-count')).toHaveText('1 upcoming')
-  const banner = await boxOf(section)
-  expect(banner.height, `the banner's height (${banner.height})`).toBeLessThanOrEqual(BAR_MAX)
-  const line = await lineOf(page.getByTestId('due-banner-text'))
-  expect(line.height, `the banner text is one line (height ${line.height})`).toBeLessThanOrEqual(line.lineHeight + 1)
-  await shot(page, 'upcoming-only-collapsed')
-
-  await dueToggle(page).click()
-  await expect(section.getByRole('tab', { name: /^Upcoming/ })).toHaveAttribute('aria-selected', 'true')
-  const upcomingRow = page.getByTestId('due-panel-upcoming').getByTestId('due-row')
-  await expect(upcomingRow).toHaveCount(1)
-  await expect(upcomingRow.first()).toContainText(item.name)
-  await shot(page, 'upcoming-only-expanded')
-})
-
-test('installments-only items keep the due banner', async ({ page }) => {
-  const data = withOnlyInstallments(household)
-  const item = data.installmentPlans[0]
-  await openPlans(page, data)
-  const section = dueSection(page)
-  await expect(section).toBeVisible()
-  await expect(page.getByTestId('due-banner-item')).toHaveText(item.name)
-  await expect(page.getByTestId('due-banner-count')).toHaveText('1 installment plan')
-  const banner = await boxOf(section)
-  expect(banner.height, `the banner's height (${banner.height})`).toBeLessThanOrEqual(BAR_MAX)
-  const line = await lineOf(page.getByTestId('due-banner-text'))
-  expect(line.height, `the banner text is one line (height ${line.height})`).toBeLessThanOrEqual(line.lineHeight + 1)
-  await shot(page, 'installments-only-collapsed')
-
-  await dueToggle(page).click()
-  await expect(section.getByRole('tab', { name: /^Installments/ })).toHaveAttribute('aria-selected', 'true')
-  const planRow = page.getByTestId('due-panel-installments').getByTestId('due-row')
-  await expect(planRow).toHaveCount(1)
-  await expect(planRow.first()).toContainText(item.name)
-  await shot(page, 'installments-only-expanded')
-})
+for (const [name, only, item] of [
+  ['upcoming', withOnlyUpcoming(household), (data: HouseholdData) => data.due.upcoming_occurrences.items[0].name],
+  ['installments', withOnlyInstallments(household), (data: HouseholdData) => data.installmentPlans[0].name],
+] as const) {
+  test(`with only ${name} items the due list opens on Due and overdue, and theirs is one press away`, async ({ page }) => {
+    await openPlans(page, only)
+    await expect(page.getByTestId('due-panel-due').getByTestId('due-empty')).toBeVisible()
+    await filterDue(page, name)
+    const listed = page.getByTestId(`due-panel-${name}`).getByTestId('due-row')
+    await expect(listed).toHaveCount(1)
+    await expect(listed.first()).toContainText(item(only))
+    await shot(page, `${name}-only`)
+  })
+}
 
 // ─── AC8 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

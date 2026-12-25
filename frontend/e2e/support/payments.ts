@@ -12,6 +12,7 @@ import type {
   FullBudgetEntry,
   FullTransaction,
   Payable,
+  RecurringMissed,
   ScheduledList,
   ScheduledRow,
   UpcomingOccurrence,
@@ -49,6 +50,10 @@ export interface Entry {
   listed?: number
   /** A payment moves the schedule on, so the day paid and those before it are off it, as on the server. */
   movesOn?: boolean
+  /** Its days before today stand in one row, as `missed` lists them. */
+  missed?: boolean
+  /** It has a last payment, of this amount: then each missed day is among the payables too. */
+  last?: number
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -170,7 +175,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const face = (t: FullTransaction): number => (t.loan_payment_kind ? cents(t.amount + (t.transfer_fee ?? 0)) : (t.projected_amount ?? t.amount))
   const amountOf = (e: Entry, day: Day): number => {
     const held = heldById(day.held)
-    return held ? face(held) : e.entry.amount
+    return held ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
   }
   const dueOf = (day: Day): string => day.due ?? day.day
   const scheduled = (e: Entry): Day[] => (e.movesOn ? e.days.slice(e.days.map((d) => d.paid === true).lastIndexOf(true) + 1) : e.days)
@@ -186,6 +191,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       for (const day of unpaid(e)) {
         if (heldById(day.held) && dueOf(day) <= TODAY) continue
         if (dueOf(day) > WINDOW_END) continue
+        if (e.missed && e.last === undefined && dueOf(day) < TODAY) continue
         if (dueOf(day) <= TODAY) {
           payables.push({
             account_id: entry.account_id ?? 11,
@@ -249,12 +255,54 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
         unposted_postable: d.postable ? 1 : 0,
         ...marked(d.accountId),
       }))
+    // A statement is among the payables too, which "To pay by" adds up.
+    for (const d of own.debts) {
+      if (d.source !== 'statement' || d.marker === null) continue
+      for (const item of d.items) {
+        const day = item.due_date ?? '2026-03-13'
+        payables.push({
+          account_id: 11, account_name: accountName(11), overflow_account_id: null, overflow_account_name: null, currency: 'PHP',
+          due_date: day < TODAY ? TODAY : day, original_date: day, overdue: day < TODAY, name: d.name, amount: item.amount,
+          source: 'statement', source_id: d.accountId, can_mark_paid: false,
+        })
+      }
+    }
+    const missed = own.entries.flatMap((e): RecurringMissed[] => {
+      const { entry } = e
+      const days = e.missed ? unpaid(e).filter((d) => dueOf(d) < TODAY && !heldById(d.held)) : []
+      if (days.length === 0) return []
+      return [
+        {
+          view: 'full',
+          entry_id: entry.id,
+          name: entry.name,
+          entry_type: entry.entry_type,
+          kind: entry.kind ?? null,
+          plan_kind: null,
+          is_transfer: entry.transfer_to_account_id != null,
+          capped: e.last !== undefined,
+          account_name: accountName(entry.account_id),
+          count: days.length,
+          oldest: days[0].day,
+          oldest_effective: dueOf(days[0]),
+          unlinked_count: days.length,
+          oldest_unlinked: days[0].day,
+          pending_transaction_ids: [],
+          can_mark_paid: true,
+          auto_post: null,
+          block_reason: null,
+          can_review: false,
+          ...marked(entry.transfer_to_account_id),
+        },
+      ]
+    })
     const rows = own.held.filter((t) => !t.is_posted && wall(t.transaction_date) <= TODAY).map((t) => ({ ...t, ...marked(t.transfer_to_account_id) }))
     const listOf = (items: UpcomingOccurrence[]) => ({ items, total: items.length, auto_post_scheduled: true })
     return {
       ...nothing.due,
       payables,
       card_statements_due: statements,
+      missed,
       unposted: { items: rows.slice((page - 1) * perPage, page * perPage), total: rows.length, page, page_size: perPage, has_more: rows.length > page * perPage },
       upcoming_occurrences: listOf(later.filter((o) => o.plan_kind !== 'subscription')),
       subscription_occurrences: listOf(later.filter((o) => o.plan_kind === 'subscription')),

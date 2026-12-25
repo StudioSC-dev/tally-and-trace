@@ -209,11 +209,7 @@ async function openEdit(page, description) {
   if (description.includes('future')) {
     await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await page.locator('[data-testid="due-section"]').waitFor()
-    // The card starts collapsed and mounts its tabs only once opened (STU-687).
     await h.waitQuiet(page)
-    if ((await page.locator('[data-testid="due-section"]').getAttribute('data-state')) !== 'expanded') {
-      await page.locator('[data-testid="due-section-toggle"]').click()
-    }
     await page.locator('[data-testid="due-tab-upcoming"]').click()
   }
   await row.waitFor()

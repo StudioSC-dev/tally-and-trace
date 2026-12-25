@@ -604,7 +604,7 @@ export function RecurringTab({
     return (
       <Row
         key={entry.id}
-        className={`${canEdit ? 'hover:bg-sunken cursor-pointer' : ''} ${ entry.is_active ? '' : 'opacity-60' }`}
+        className={canEdit ? 'hover:bg-sunken cursor-pointer' : ''}
         data-paused={entry.is_active ? undefined : 'true'}
         data-archived={isArchivedEntry(entry) ? 'true' : undefined}
         onOpen={canEdit ? () => openRecurringModal(entry) : undefined}
@@ -618,6 +618,8 @@ export function RecurringTab({
             renderDueIndicator(entry)
           )
         }
+        // On a phone "Due in 3 days" and "Not reviewed" are never cut, so where a button and a long amount leave them no room they take a line of their own.
+        wideMeta="when-covered"
         meta={<>{metaItems}</>}
         details={[
           entry.description && <p>{entry.description}</p>,
@@ -1059,6 +1061,12 @@ export function RecurringTab({
           filter={choices.due}
           onFilter={(due) => choose({ due: due === 'due' ? undefined : due })}
           onChanged={() => void loadBudgetEntriesRef.current()}
+          entryActions={{
+            edit: openRecurringModal,
+            turnOffAutoPost: handleTurnOffAutoPost,
+            archive: (entry) => handleArchive(entry, true),
+            busy: (entry) => (turningOffId === entry.id ? 'auto-post' : archivingIds.has(entry.id) ? 'archive' : null),
+          }}
         />
       )}
 

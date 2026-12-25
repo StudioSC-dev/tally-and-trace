@@ -77,13 +77,13 @@ function fakePage(rowNames, { onClick = () => {}, onRead = () => {} } = {}) {
   return { page, list }
 }
 
-/** A fake page for expandDueCard: the card is `absent`, or collapsed with a toggle; `clickFails` makes the toggle click throw. */
+/** A fake page for expandDueCard: the list is `absent`, or shown with its tabs; `clickFails` makes a tab click throw. */
 function fakeCard({ absent = false, clickFails = false } = {}) {
-  const st = { expanded: false, selected: null, clicks: [] }
+  const st = { selected: null, clicks: [] }
   const idOf = (sel) => /data-testid="([^"]+)"/.exec(sel)?.[1]
   const loc = (sel) => {
     const id = idOf(sel)
-    const present = () => !absent && (id === 'due-section' || id === 'due-section-toggle' || (st.expanded && (id === 'due-count' || id.startsWith('due-tab-'))))
+    const present = () => !absent && (id === 'due-section' || id === 'due-count' || id.startsWith('due-tab-'))
     const l = {
       filter: () => l,
       count: async () => (present() ? 1 : 0),
@@ -95,11 +95,10 @@ function fakeCard({ absent = false, clickFails = false } = {}) {
           await new Promise((r) => setTimeout(r, 5))
         }
       },
-      getAttribute: async () => { if (!present()) throw new Error('no toggle'); return String(st.expanded) },
       click: async () => {
         if (!present()) throw new Error('no element')
-        if (id === 'due-section-toggle') { if (clickFails) throw new Error('click blocked'); st.expanded = true }
-        else st.selected = id
+        if (clickFails) throw new Error('click blocked')
+        st.selected = id
         st.clicks.push(id)
       },
     }
@@ -153,26 +152,26 @@ const cases = [
     assert.equal(checks[0][0], 'the due list held still through the walk')
     d.useDueCheck(null)
   }],
-  ['d.expand: a collapsed card is opened and the Due tab selected, and it is reported shown', async () => {
+  ['d.expand: the Due tab is selected, and the list is reported shown', async () => {
     const { page, st } = fakeCard()
     assert.equal(await d.expandDueCard(page), true)
-    assert.deepEqual(st.clicks, ['due-section-toggle', 'due-tab-due'])
+    assert.deepEqual(st.clicks, ['due-tab-due'])
     assert.equal(st.selected, 'due-tab-due')
   }],
-  ['d2.expand: tab null leaves the app\'s own pick, settled false only opens', async () => {
+  ['d2.expand: tab null and settled false press nothing', async () => {
     const a = fakeCard()
     assert.equal(await d.expandDueCard(a.page, { tab: null }), true)
-    assert.deepEqual(a.st.clicks, ['due-section-toggle'])
+    assert.deepEqual(a.st.clicks, [])
     const b = fakeCard()
     assert.equal(await d.expandDueCard(b.page, { settled: false }), true)
-    assert.deepEqual(b.st.clicks, ['due-section-toggle'])
+    assert.deepEqual(b.st.clicks, [])
   }],
   ['d3.expand: a card that never renders is a confirmed absence, false and no click', async () => {
     const { page, st } = fakeCard({ absent: true })
     assert.equal(await d.expandDueCard(page, { appearMs: 50 }), false)
     assert.deepEqual(st.clicks, [])
   }],
-  ['d4.expand: a toggle click that fails throws', async () => {
+  ['d4.expand: a tab click that fails throws', async () => {
     const { page } = fakeCard({ clickFails: true })
     await assert.rejects(d.expandDueCard(page), /click blocked/)
   }],

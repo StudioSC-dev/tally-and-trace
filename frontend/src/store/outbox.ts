@@ -40,6 +40,22 @@ export interface OutboxLatestRequest {
   transaction: Transaction
 }
 
+/** A payment that a due row on the screen speaks for (STU-993): the row, and what its button says once it is recorded. */
+export interface RowSaving {
+  clientId: string
+  key: string
+  word: string
+}
+
+export interface RowSave extends RowSaving {
+  /** The part of the list the row is on: it speaks only while that is shown. */
+  view: string
+  /** The server said yes: `already` when someone else had paid it. */
+  outcome?: 'recorded' | 'already'
+  /** The queue has drained since, so the lists are being read again. */
+  drained?: true
+}
+
 export interface OutboxSliceState extends OutboxState {
   highlight: OutboxHighlight | null
   /** A failed entry whose form should reopen with its draft (the failure toast's Edit). */
@@ -55,13 +71,15 @@ export interface OutboxSliceState extends OutboxState {
    * lets go of it. It isn't stored, so after a reload every save has its toast.
    */
   held: string | null
-  /** Successes that a form showed itself, by client id: their toast says so without the pulse. */
+  /** The payments the due rows on the screen speak for, until each shows what the new list says. */
+  onRows: RowSave[]
+  /** Successes that a form or a due row showed itself, by client id: their toast says so without the pulse. */
   answered: string[]
   /** The entry form stayed open after "Save and add another", and holds something of a next entry that is nowhere else. */
   nextTyped: boolean
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, answered: [], nextTyped: false }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, onRows: [], answered: [], nextTyped: false }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -82,6 +100,9 @@ const outboxSlice = createSlice({
     succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; alreadyRecorded?: boolean }>) {
       const { clientId, serverId, alreadyRecorded } = action.payload
       const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId, alreadyRecorded))
+      const already = next.completions.some((c) => c.clientId === clientId && c.alreadyPaid)
+      const onRows = next.onRows.map((save): RowSave => (save.clientId === clientId ? { ...save, outcome: already ? 'already' : 'recorded' } : save))
+      if (onRows.some((save) => save.clientId === clientId)) return { ...next, onRows, answered: [...next.answered, clientId].slice(-MAX_COMPLETIONS) }
       return next.held === clientId ? { ...next, answered: [...next.answered, clientId].slice(-MAX_COMPLETIONS) } : next
     },
     failed(state, action: PayloadAction<{ clientId: string; error: OutboxError }>) {
@@ -104,7 +125,8 @@ const outboxSlice = createSlice({
       }
     },
     drained(state) {
-      return applyRule(state, (s) => drainOutbox(s)?.state ?? s)
+      const next = applyRule(state, (s) => drainOutbox(s)?.state ?? s)
+      return { ...next, onRows: next.onRows.map((save): RowSave => (save.outcome ? { ...save, drained: true } : save)) }
     },
     completionForgotten(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => forgetCompletion(s, action.payload))
@@ -128,6 +150,18 @@ const outboxSlice = createSlice({
     /** The form lets go: the toast takes over with whatever is true by now. */
     released(state, action: PayloadAction<string>) {
       if (state.held === action.payload) state.held = null
+    },
+    /** The payments on their way that rows of `view` stand for. One that was answered there keeps its row; any other view's lets go. */
+    rowsSpeakFor(state, action: PayloadAction<{ view: string; saving: RowSaving[] }>) {
+      const { view, saving } = action.payload
+      state.onRows = [
+        ...state.onRows.filter((save) => save.outcome !== undefined && save.view === view),
+        ...saving.map((save) => ({ ...save, view })),
+      ]
+    },
+    /** The rows show what the new list says. */
+    rowsUpToDate(state, action: PayloadAction<string[]>) {
+      state.onRows = state.onRows.filter((save) => !action.payload.includes(save.clientId))
     },
     nextTyped(state, action: PayloadAction<boolean>) {
       state.nextTyped = action.payload

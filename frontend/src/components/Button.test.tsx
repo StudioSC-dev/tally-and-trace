@@ -37,4 +37,18 @@ describe('Button', () => {
     expect(html).toContain('>Sharing...</span>')
     expect(renderToStaticMarkup(<Button variant="primary" pending>Save</Button>)).toContain('>Saving…</span>')
   })
+
+  it('says what was saved in the words it is given', () => {
+    expect(renderToStaticMarkup(<Button variant="secondary" saved>Save</Button>)).toContain('>Saved</span>')
+    expect(renderToStaticMarkup(<Button variant="secondary" saved savedLabel="Paid">Mark paid</Button>)).toContain('<span>Paid</span>')
+  })
+
+  it('shows a spinner and a check where it has only an icon, with the words for a screen reader', () => {
+    const button = (props: { pending?: boolean; saved?: boolean }) =>
+      renderToStaticMarkup(<Button variant="quiet" iconOnly aria-label="Mark paid: Rent" savedLabel="Paid" {...props} />)
+    expect(button({})).toContain('aria-label="Mark paid: Rent"')
+    expect(button({ pending: true })).toMatch(/data-testid="spinner".*<span class="sr-only">Saving…<\/span>/)
+    expect(button({ saved: true })).toMatch(/data-icon="check".*<span class="sr-only">Paid<\/span>/)
+    expect(button({ saved: true })).not.toContain('Mark paid')
+  })
 })

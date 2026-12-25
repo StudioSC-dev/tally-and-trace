@@ -29,7 +29,7 @@ export function DueRowTitle({ children, onOpen, className = 'text-sm font-medium
   // still its name) and the button inherits the title's type.
   return (
     <p className={className} data-testid={testId}>
-      <button type="button" className="row-open text-left" data-row-title onClick={onOpen}>
+      <button type="button" className="row-open align-top text-left" data-row-title onClick={onOpen}>
         {children}
       </button>
     </p>

@@ -18,8 +18,8 @@
 //       Rent; Not posted yet holds Coffee, Fee and Lunch, oldest first, with "logged ..."
 //       text, Mark posted and no Overdue; Later (3 days ahead) is on neither of them but is in
 //       Upcoming once, and the Charged Netflix row is not in Upcoming
-//   (b) keyboard and focus order: toggle, selected tab, selected panel; roving tabindex;
-//       arrow keys wrap, Home and End; collapsed, Tab leaves the card
+//   (b) keyboard and focus order: selected tab, selected panel; roving tabindex;
+//       arrow keys wrap, Home and End
 //   (c) Mark posted on Not posted yet: one PUT, the row leaves, the badge drops, the tab stays
 //   (d) STU-474's review notice, its checkboxes and Post now live on Due only; the ticks
 //       survive a visit to Not posted yet
@@ -28,8 +28,7 @@
 //       and moves at Manila midnight with no reload
 //   (g) roles and tied non-card rows: owner, editor, viewer, tag viewer; a row tied to a
 //       paused entry stays in Due; a row whose entry was deleted is a one-off for everyone
-//   (h) collapsed: both panel shells stay, hidden and empty, with their relationships;
-//       the tab is remembered while the page is open, never across a reload
+//   (h) the tab is remembered while the page is open, never across a reload
 //   (i) each tab pages on its own
 //   (j) at 360 x 740: no sideways scroll; every tab is in the viewport, not clipped and at
 //       least 24 px tall; End brings the last tab into view; every badge is visible
@@ -207,13 +206,10 @@ const structure = (page) => page.evaluate(() => {
       children: panel ? panel.childElementCount : null,
     }
   })
-  const toggle = section.querySelector('[data-testid="due-section-toggle"]')
-  const controls = (toggle?.getAttribute('aria-controls') ?? '').split(/\s+/).filter(Boolean)
   return {
     tablists: all('[role="tablist"]').length,
     tabs,
     panels: all('[role="tabpanel"]').length,
-    toggleControls: controls.map((id) => document.getElementById(id)?.getAttribute('data-testid') ?? null),
   }
 })
 
@@ -311,19 +307,14 @@ async function keyboard(browser) {
     return at
   }
   const selected = async () => (await structure(page)).tabs.filter((t) => t.selected === 'true').map((t) => t.tab)
-  const inCard = () => page.evaluate(() => document.activeElement?.closest('[data-testid="due-section"]') !== null && document.activeElement !== document.body)
 
   await waitQuiet(page)
-  await page.locator(tid('due-section-toggle')).focus()
-  check('(b) the toggle has focus', await active(), 'due-section-toggle')
-  check('(b) Tab: the selected tab', await press('Tab', FIRST.tab), FIRST.tab)
+  await page.locator(tid(FIRST.tab)).focus()
+  check('(b) the selected tab has focus', await active(), FIRST.tab)
   check('(b) roving tabindex: 0 on the selected tab, -1 on every other', (await structure(page)).tabs.map((t) => t.tabindex),
     DUE_TABS.map((t) => (t === FIRST ? '0' : '-1')))
   check('(b) Tab: the selected panel', await press('Tab', FIRST.panel), FIRST.panel)
   check('(b) Shift+Tab: back to the selected tab', await press('Shift+Tab', FIRST.tab), FIRST.tab)
-  check('(b) Shift+Tab: back to the toggle, skipping the other tabs', await press('Shift+Tab', 'due-section-toggle'), 'due-section-toggle')
-
-  await press('Tab', FIRST.tab)
   // ArrowRight walks every tab in DUE_TABS order; Tab and Shift+Tab move between each tab and its panel.
   for (const t of DUE_TABS.slice(1)) {
     check(`(b) ArrowRight: focus and selection move to ${t.tab}`, [await press('ArrowRight', t.tab), await selected()], [t.tab, [t.tab]])
@@ -339,14 +330,6 @@ async function keyboard(browser) {
   check('(b) Home: the first tab', [await press('Home', FIRST.tab), await selected()], [FIRST.tab, [FIRST.tab]])
   await waitQuiet(page)
 
-  // Collapsed: both panels are hidden, so Tab from the selected tab leaves the card.
-  await page.locator(tid('due-section-toggle')).click()
-  await page.locator(`${tid('due-section-toggle')}[aria-expanded="false"]`).waitFor()
-  await page.locator(tid('due-section-toggle')).focus()
-  check('(b) collapsed: Tab from the toggle reaches the selected tab', await press('Tab', 'due-tab-due'), 'due-tab-due')
-  await page.keyboard.press('Tab')
-  check('(b) collapsed: the next Tab leaves the card', await inCard(), false)
-  check('(b) collapsed: Shift+Tab returns to the selected tab', await press('Shift+Tab', 'due-tab-due'), 'due-tab-due')
   checkNoNative('b', natives)
   await ctx.close()
 }
@@ -580,44 +563,16 @@ async function roles(browser) {
   checkNoNative('g', natives)
 }
 
-// (h) Collapsed state and memory.
-async function collapsed(browser) {
-  console.log('\n=== (h) collapsed: shells stay, empty and hidden; the tab is kept while the page is open')
+// (h) Memory: a reload opens the list on Due.
+async function reloaded(browser) {
+  console.log('\n=== (h) a reload opens the list on Due')
   const natives = []
   const u = await makeUser('h')
   const today = manilaToday()
   const bank = await account(u, 'H Checking')
   const visa = await card(u, bank, 'H Visa')
   await oneOffs(u, bank, visa, today)
-  await entry(u, { name: 'Rent', amount: 15000, account_id: bank.id, next_occurrence: wire(today) })
   const { ctx, page } = await openCard(browser, natives, u)
-  const toggle = page.locator(tid('due-section-toggle'))
-  await openDueTab(page, 'not-posted')
-  const expandedAfter = async (value) => { await page.locator(`${tid('due-section-toggle')}[aria-expanded="${value}"]`).waitFor(); await waitQuiet(page) }
-
-  await toggle.click()
-  await expandedAfter('false')
-  const s = await structure(page)
-  check(`(h) collapsed: all ${N} tabpanel shells exist`, [s.panels, s.tabs.map((t) => t.panel)], [N, DUE_TABS.map((t) => t.panel)])
-  check('(h) collapsed: every shell is hidden and has no children', s.tabs.map((t) => [t.hidden, t.children]), DUE_TABS.map(() => [true, 0]))
-  check('(h) collapsed: no row and no list', [await page.locator(tid('due-row')).count(), await page.locator(tid('due-list')).count()], [0, 0])
-  check('(h) each tab controls its shell and is labelled back', s.tabs.map((t) => [t.panelRole, t.labelledBack]), DUE_TABS.map(() => ['tabpanel', true]))
-  check(`(h) the toggle controls all ${N} existing shells`, s.toggleControls, DUE_TABS.map((t) => t.panel))
-  const shown = []
-  for (const t of DUE_TABS) shown.push([t.slug, await page.locator(tid(t.tab)).isVisible(), await page.locator(tid(t.badge)).isVisible()])
-  check('(h) every tab and its badge stay visible', shown, DUE_TABS.map((t) => [t.slug, true, true]))
-
-  await toggle.click()
-  await expandedAfter('true')
-  check('(h) Show: Not posted yet is still selected, with its rows', [await selectedTab(page), names(await allDueRows(page))], ['due-tab-not-posted', ['Coffee', 'Fee', 'Lunch']])
-
-  await toggle.click()
-  await expandedAfter('false')
-  await page.locator(tid('due-tab-due')).click()
-  await expandedAfter('true')
-  await page.locator(`${tid('due-tab-due')}[aria-selected="true"]`).waitFor()
-  check('(h) collapsed, then the Due tab: the card opens on Due', [await toggle.getAttribute('aria-expanded'), await selectedTab(page), await page.locator(tid('due-list')).count()], ['true', 'due-tab-due', 1])
-
   await openDueTab(page, 'not-posted')
   await openTransactions(page) // a reload
   check('(h) after a reload Due is selected', await selectedTab(page), 'due-tab-due')
@@ -723,7 +678,7 @@ async function narrow(browser) {
   }
   API = `${stack.apiUrl}/api/v1`
   const browser = await chromium.launch()
-  const steps = { a: theSplit, b: keyboard, c: markPosted, d: reviewOnDueOnly, e: emptyTabs, f: manilaDay, g: roles, h: collapsed, i: pagers, j: narrow }
+  const steps = { a: theSplit, b: keyboard, c: markPosted, d: reviewOnDueOnly, e: emptyTabs, f: manilaDay, g: roles, h: reloaded, i: pagers, j: narrow }
   for (const [k, fn] of Object.entries(steps)) {
     if (only && only !== k) continue
     try {

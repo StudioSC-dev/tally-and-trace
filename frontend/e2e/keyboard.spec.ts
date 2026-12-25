@@ -14,7 +14,7 @@ import { household, householdCreateRoutes, householdDialogRoutes, householdSaveR
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, onPhone } from './support/transactions'
 import { trackOf } from './support/switch'
 import { avatarButton } from './support/avatarMenu'
 
@@ -287,6 +287,7 @@ test('Household tabs', async ({ page }) => {
 })
 
 test('due tabs', async ({ page }) => {
+  test.skip(onPhone(page), 'a phone has a picker')
   await open(page, '/allocations?tab=recurring', 'Plans')
   await expandDue(page)
   const list = page.getByTestId('due-tabs')

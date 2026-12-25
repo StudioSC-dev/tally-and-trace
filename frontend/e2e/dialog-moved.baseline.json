@@ -422,42 +422,49 @@
    [
     "the pop-up",
     464,
-    296,
+    273,
     512,
-    308
+    354
    ],
    [
     "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)",
     489,
-    321,
+    298,
     376,
     52
    ],
    [
     "Close",
     881,
-    321,
+    298,
     70,
     38
    ],
    [
     "Move the next date instead",
     676,
-    489,
+    466,
     148,
     16
    ],
    [
     "Record 1 month and turn on auto-post",
     489,
-    541,
+    518,
     277,
     38
    ],
    [
-    "Cancel",
+    "Change date",
     774,
-    541,
+    518,
+    112,
+    38
+   ],
+   [
+    "Cancel",
+    489,
+    564,
     77,
     38
    ]
@@ -1004,8 +1011,15 @@
     44
    ],
    [
-    "Cancel",
+    "Change date",
     37,
+    587,
+    112,
+    44
+   ],
+   [
+    "Cancel",
+    157,
     587,
     77,
     44
@@ -3209,56 +3223,56 @@
    [
     "the pop-up",
     16,
-    65,
+    56,
     358,
-    714
+    732
    ],
    [
     "Transaction actions",
     40,
-    89,
+    80,
     190,
     28
    ],
    [
     "Close actions modal",
     306,
-    89,
+    80,
     44,
     44
    ],
    [
     "INPUT",
     40,
-    505,
+    496,
     310,
-    26
+    44
    ],
    [
     "Upload receipt",
     40,
-    539,
+    548,
     310,
     44
    ],
    [
     "Mark as not posted",
     40,
-    599,
+    608,
     310,
     44
    ],
    [
     "Edit transaction",
     40,
-    655,
+    664,
     310,
     44
    ],
    [
     "Delete transaction",
     40,
-    711,
+    720,
     310,
     44
    ]
@@ -3560,5 +3574,127 @@
   "sent": [
    "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
   ]
+ },
+ "desktop | due details": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    179,
+    448,
+    542
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    204,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    204,
+    70,
+    38
+   ],
+   [
+    "Mark paid",
+    521,
+    566,
+    98,
+    38
+   ],
+   [
+    "Change amount or account",
+    627,
+    566,
+    201,
+    38
+   ],
+   [
+    "Change date",
+    521,
+    612,
+    112,
+    38
+   ],
+   [
+    "Edit recurring entry",
+    641,
+    612,
+    155,
+    38
+   ],
+   [
+    "View account",
+    521,
+    658,
+    119,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | due details": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    146,
+    358,
+    552
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    167,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    167,
+    70,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    529,
+    98,
+    44
+   ],
+   [
+    "Change amount or account",
+    143,
+    529,
+    201,
+    44
+   ],
+   [
+    "Change date",
+    37,
+    581,
+    112,
+    44
+   ],
+   [
+    "Edit recurring entry",
+    157,
+    581,
+    155,
+    44
+   ],
+   [
+    "View account",
+    37,
+    633,
+    119,
+    44
+   ]
+  ],
+  "sent": []
  }
 }

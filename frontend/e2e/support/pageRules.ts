@@ -22,6 +22,8 @@ export interface MenuRule {
   button: (page: Page) => Locator
   /** Why it has more than five choices; the same words stand in the document. */
   reason?: string
+  /** Set where a touch screen has another way to its choices. It must have no such button there. */
+  mouseOnly?: boolean
 }
 
 export interface ActionRule {
@@ -197,7 +199,8 @@ export async function popUpProblems(page: Page, c: RuleCase, { touch, accepted }
   }
 
   await c.open(page)
-  for (const menu of c.menus) {
+  const menus = c.menus.filter((menu) => !(menu.mouseOnly && touch))
+  for (const menu of menus) {
     await unapproved(page, menu.name)
     await menu.button(page).click()
     const items = page.getByRole('menuitem')
@@ -210,7 +213,7 @@ export async function popUpProblems(page: Page, c: RuleCase, { touch, accepted }
     await items.first().waitFor({ state: 'hidden' })
     problems.push(...(await unapproved(page, menu.name)))
   }
-  const listed = await Promise.all(c.menus.map((menu) => menu.button(page).evaluate(nameOf)))
+  const listed = await Promise.all(menus.map((menu) => menu.button(page).evaluate(nameOf)))
   const found = await page.locator(MENU_BUTTONS).evaluateAll((buttons) =>
     buttons.filter((b) => b.checkVisibility({ checkVisibilityCSS: true })).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim()),
   )

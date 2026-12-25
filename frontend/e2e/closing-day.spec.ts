@@ -29,7 +29,7 @@ import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 
 // STU-747 AC6 in the browser: a card with an open installment has its closing day changed in the account
 // form. The confirm step lists the installment's next charge before and after, Confirm sends the apply (not
@@ -298,12 +298,12 @@ for (const { width, height } of VIEWPORTS) {
       // The installment's next date shown in the app is on the new close.
       await page.goto('/allocations?tab=recurring')
       await expandDue(page)
-      await page.getByTestId('due-tab-installments').click()
+      await filterDue(page, 'installments')
       const plan = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${ENTRY_ID}"]`)
       await expect(plan).toBeVisible()
       await expect(plan).toHaveAttribute('data-day', NEW_NEXT)
-      await expect(plan).toContainText('Next charge Dec 24th, 2026')
-      await expect(plan).not.toContainText('Dec 10th, 2026')
+      await expect(plan.getByTestId('due-date')).toHaveText('Dec 24')
+      await expect(plan).not.toContainText('Dec 10')
       expect(fs.existsSync(await viewportShot(page, 'installment-on-new-close'))).toBe(true)
     })
 

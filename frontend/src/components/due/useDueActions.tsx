@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { useNavigate } from '@tanstack/react-router'
+import { canArchive, readDueChanged } from '@tally-trace/shared'
+import type { BudgetEntry, EntryDue, Transaction } from '@tally-trace/shared'
+import type { AppDispatch, RootState } from '../../store'
+import { outboxActions } from '../../store/outbox'
+import { CARD_PAY_FORM } from '../../store/outboxForms'
+import type { CardPayDraft } from '../../store/outboxForms'
+import { apiErrorMessage } from '../../utils/apiError'
+import { CardPayDialog } from '../CardPayDialog'
+import type { CardDue, CardPayRestore } from '../CardPayDialog'
+import { useOccurrenceDialogs } from '../transactions/useOccurrenceDialogs'
+import type { DueSaveState } from './DueButton'
+import { DueDetails } from './DueDetails'
+import type { DueAction, DueItem } from './dueItem'
+import { paysItem } from './dueSaves'
+
+/** What a page lets a person do to the recurring entry behind an item. A page that leaves one out doesn't offer it. */
+export interface DueEntryActions {
+  edit: (entry: BudgetEntry) => void
+  turnOffAutoPost: (entry: BudgetEntry) => Promise<void>
+  archive: (entry: BudgetEntry) => Promise<void>
+  /** Which of these is under way for the entry. */
+  busy: (entry: BudgetEntry) => 'auto-post' | 'archive' | null
+}
+
+export interface DueHost {
+  /** The list is being read again: nothing may be recorded from what is about to change. */
+  waits: (item: DueItem) => boolean
+  stateOf: (item: DueItem) => DueSaveState
+  /** What the list shows for the entry or card as its form opens, which its payment confirms. */
+  entryDueOf: (entryId: number) => EntryDue | undefined
+  cardDueOf: (cardId: number) => CardDue
+  /** What to call after a record changed. */
+  onChanged: () => void
+  /** A held or upcoming transaction is posted, and opened, in the page's own dialogs. Null: it opens nothing now. */
+  onPost: (transaction: Transaction) => void
+  openTransaction: (transaction: Transaction) => (() => void) | null
+  /** Whether a press opens the transaction at all, whatever is being read or saved at the moment. */
+  transactionOpens: (transaction: Transaction) => boolean
+  /** Records every installment month that is due, and settles once the page says how that went. */
+  postDue: { run: () => Promise<void>; busy: boolean }
+  entryActions?: DueEntryActions
+}
+
+/** One choice in a row's menu, or one more button in its details. */
+export interface DueChoice {
+  label: string
+  run: () => void
+  off: boolean
+  /** What its button says while the work it started is under way. */
+  busy?: string
+  testId: string
+}
+
+export interface DueActions {
+  stateOf: (item: DueItem) => DueSaveState
+  labelOf: (action: DueAction) => string
+  /** A press on the row, or undefined when it opens nothing now. */
+  openerOf: (item: DueItem) => (() => void) | undefined
+  /** Whether the row is one that opens, though it may not while its payment is on its way or its list is read again. */
+  opens: (item: DueItem) => boolean
+  offOf: (item: DueItem, action?: DueAction) => boolean
+  run: (item: DueItem, action: DueAction) => void
+  moreOf: (item: DueItem) => DueChoice[]
+  /** Review an installment, from a notice as well as from its row. */
+  review: (entryId: number, name: string) => void
+  /** The open dialog, if any: render it once. */
+  dialogs: ReactNode
+}
+
+type OwnEntry = Exclude<BudgetEntry, { view: 'limited' }>
+
+const fullEntry = (item: DueItem): OwnEntry | undefined => (item.entry !== undefined && item.entry.view !== 'limited' ? item.entry : undefined)
+
+/**
+ * Everything a due row does (STU-993): its main action, its menu, its details and the forms they open. A page gives it
+ * what the rows were read with and what to call afterwards; it reads no address, filter or list.
+ */
+export function useDueActions(host: DueHost): DueActions {
+  const { waits, stateOf, entryDueOf, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions } = host
+  const dispatch = useDispatch<AppDispatch>()
+  const navigate = useNavigate()
+  const entries = useSelector((state: RootState) => state.outbox.entries)
+  const [details, setDetails] = useState<DueItem | null>(null)
+  // The installment under review, for what else its row could do.
+  const [reviewed, setReviewed] = useState<DueItem | null>(null)
+
+  // The card whose statement is being paid, with the marker its row had as Pay opened: what the payment is checked against.
+  const [pay, setPay] = useState<{ cardId: number; due?: CardDue; restore?: CardPayRestore; of?: string } | null>(null)
+  // Edit on a refused card payment: Pay reopens with what was typed and the server's reason.
+  const editEntry = useSelector((state: RootState) =>
+    state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
+  )
+  useEffect(() => {
+    if (!editEntry || editEntry.form !== CARD_PAY_FORM || editEntry.draft === null) return
+    const draft = editEntry.draft as CardPayDraft
+    const error = apiErrorMessage(editEntry.error?.raw) || editEntry.error?.message || 'Could not record the payment.'
+    dispatch(outboxActions.editHandled(editEntry.clientId))
+    setDetails(null)
+    setPay({ cardId: draft.cardId, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, of: editEntry.clientId })
+  }, [editEntry, dispatch])
+
+  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || entries.some((entry) => paysItem(entry, item))
+  const offOf = (item: DueItem, action?: DueAction): boolean => {
+    if (action?.does === 'review') return action.waits && waits(item)
+    if (action?.does === 'post_due') return postDue.busy || waits(item)
+    return waits(item) || paying(item)
+  }
+
+  /** The item's details stay until this work is done, as their button is what says that it is under way. Others opened since stay open. */
+  const staysFor = (item: DueItem, work: Promise<void>): void => void work.then(() => setDetails((open) => (open === item ? null : open)))
+
+  const act = (item: DueItem, action: DueAction, focusAmount = false) => {
+    if (action.does === 'post_due') return staysFor(item, postDue.run())
+    setDetails(null)
+    setReviewed(null)
+    switch (action.does) {
+      case 'record':
+        return openRecord(action.entryId, item.name, action.occurrenceDate, action.action, entryDueOf(action.entryId), { focusAmount })
+      case 'review':
+        return review(action.entryId, item.name, item)
+      case 'post':
+        return onPost(action.transaction)
+      case 'pay':
+        return setPay({ cardId: action.cardId, due: cardDueOf(action.cardId) })
+    }
+  }
+
+  const changeDateOf = (item: DueItem): DueChoice[] => {
+    const { changeDate, entryId } = item
+    if (changeDate === null || entryId === null) return []
+    const run = () => {
+      setDetails(null)
+      setReviewed(null)
+      openChangeDate(entryId, item.name, changeDate.occurrenceDate, changeDate.effectiveDate)
+    }
+    return [{ label: 'Change date', run, off: offOf(item), testId: 'change-date' }]
+  }
+  const editOf = (item: DueItem): DueChoice[] => {
+    const entry = fullEntry(item)
+    if (entry === undefined || entryActions === undefined || !entry.permissions.can_edit) return []
+    const run = () => {
+      setDetails(null)
+      setReviewed(null)
+      entryActions.edit(entry)
+    }
+    return [{ label: 'Edit recurring entry', run, off: paying(item), testId: 'edit-entry' }]
+  }
+
+  const moreOf = (item: DueItem): DueChoice[] => {
+    const record = item.actions.find((action) => action.does === 'record')
+    const others = [...changeDateOf(item), ...editOf(item)]
+    // The first alone is what the main button does.
+    if (others.length === 0) return []
+    return record === undefined ? others : [{ label: 'Change amount or account', run: () => act(item, record, true), off: offOf(item, record), testId: 'change-amount' }, ...others]
+  }
+
+  /** What else its details hold: every action but `shown`, then what the menu has, then what can be done to its entry. */
+  const restOf = (item: DueItem, shown: DueAction | undefined): DueChoice[] => {
+    const rest: DueChoice[] = item.actions
+      .filter((action) => action !== shown)
+      .map((action) => ({ label: action.label, run: () => act(item, action), off: offOf(item, action), ...busyOf(action), testId: action.testId }))
+    rest.push(...moreOf(item))
+    const { account } = item
+    const entry = fullEntry(item)
+    if (entry !== undefined && entryActions !== undefined) rest.push(...entryChoices(item, entry, entryActions))
+    if (account !== undefined) {
+      rest.push({ label: 'View account', run: () => void navigate({ to: '/accounts/$accountId', params: { accountId: String(account.id) } }), off: false, testId: 'account' })
+    }
+    return rest
+  }
+
+  /** What can be done to the entry itself, apart from its form. */
+  const entryChoices = (item: DueItem, entry: OwnEntry, { busy: isBusy, turnOffAutoPost, archive }: DueEntryActions): DueChoice[] => {
+    const rest: DueChoice[] = []
+    const busy = isBusy(entry) !== null
+    if (entry.permissions.can_edit && entry.kind === 'installment' && entry.is_active && entry.max_occurrences !== 0) {
+      if (entry.auto_post_enabled) {
+        rest.push({ label: 'Turn off auto-post', run: () => staysFor(item, turnOffAutoPost(entry)), off: busy, ...(isBusy(entry) === 'auto-post' ? { busy: 'Saving…' } : {}), testId: 'auto-post-off' })
+      } else if (!item.actions.some((action) => action.does === 'review')) {
+        rest.push({ label: entry.installment_reviewed ? 'Turn on auto-post' : 'Review', run: () => { setDetails(null); review(entry.id, item.name, item) }, off: false, testId: 'auto-post-on' })
+      }
+    }
+    if (canArchive(entry)) rest.push({ label: 'Archive', run: () => staysFor(item, archive(entry)), off: busy, ...(isBusy(entry) === 'archive' ? { busy: 'Archiving…' } : {}), testId: 'archive' })
+    return rest
+  }
+
+  const busyOf = (action: DueAction): Pick<DueChoice, 'busy'> => (action.does === 'post_due' && postDue.busy ? { busy: 'Posting…' } : {})
+  const labelOf = (action: DueAction): string => busyOf(action).busy ?? action.label
+
+  const reviewAction = reviewed?.actions.find((action) => action.does === 'review')
+  const { openRecord, openChangeDate, openReview, dialogs: forms } = useOccurrenceDialogs(onChanged, {
+    background: true,
+    reviewExtras: reviewed && restOf(reviewed, reviewAction).map((choice) => ({ ...choice, testId: `due-review-${choice.testId}` })),
+  })
+  const review = useCallback(
+    (entryId: number, name: string, item?: DueItem) => {
+      setReviewed(item ?? null)
+      openReview(entryId, name)
+    },
+    [openReview],
+  )
+
+  const openerOf = (item: DueItem): (() => void) | undefined => {
+    if (paying(item)) return undefined
+    if (item.opens === 'transaction') return (item.transaction && openTransaction(item.transaction)) ?? undefined
+    if (item.opens === 'nothing') return undefined
+    const reviewing = item.opens === 'review' ? item.actions.find((action) => action.does === 'review') : undefined
+    return reviewing ? () => act(item, reviewing) : () => setDetails(item)
+  }
+
+  const opens = (item: DueItem): boolean => (item.opens === 'transaction' ? item.transaction !== null && transactionOpens(item.transaction) : item.opens !== 'nothing')
+
+  const dialogs = (
+    <>
+      {details && (
+        <DueDetails
+          item={details}
+          main={details.actions[0] && { label: details.actions[0].label, run: () => act(details, details.actions[0]), off: offOf(details, details.actions[0]), ...busyOf(details.actions[0]), testId: details.actions[0].testId }}
+          rest={restOf(details, details.actions[0])}
+          onClose={() => setDetails(null)}
+        />
+      )}
+      {pay && (
+        <CardPayDialog
+          key={pay.of ?? pay.cardId}
+          cardId={pay.cardId}
+          onClose={() => setPay(null)}
+          onPaid={onChanged}
+          background
+          {...(pay.restore ? { restore: pay.restore } : {})}
+          {...(pay.due ? { due: pay.due } : {})}
+        />
+      )}
+      {forms}
+    </>
+  )
+
+  return { stateOf, labelOf, openerOf, opens, offOf, run: act, moreOf, review, dialogs }
+}
