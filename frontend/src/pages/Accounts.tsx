@@ -1,25 +1,25 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterAccountActive } from '../hooks/useAccountActive'
 import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
-import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useLazyGetAccountsQuery, useUpdateAccountMutation, useDeleteAccountMutation } from '../store/api'
-import { useState, useEffect, useId, useMemo, useCallback, useRef } from 'react'
+import { useGetAccountsQuery, useGetCardCreditsQuery, useGetHouseholdViewsQuery, useLazyGetAccountsQuery } from '../store/api'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Account } from '../store/api'
-import { groupAccounts, manilaToday, hasCreditLimit, joinNames } from '@tally-trace/shared'
+import { groupAccounts, manilaToday, hasCreditLimit } from '@tally-trace/shared'
 import type { CardCredit, QueryPhase } from '@tally-trace/shared'
+import { NotInForecast } from '../components/account/NotInForecast'
 import { AccountForm } from '../components/accountForm/AccountForm'
-import { Dialog } from '../components/Dialog'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useAuth } from '../contexts/AuthContext'
-import { formatCurrency, CurrencyCode } from '../utils/currency'
+import type { CurrencyCode } from '../utils/currency'
 import { balanceClass, formatBalance } from '../utils/amount'
-import { LoanActions, LoanDueDates, LoanFailure, LoanFigures, LoanSettlement, LoanSummary } from '../components/LoanPanel'
+import { LoanFailure, LoanFigures } from '../components/LoanPanel'
 import { TagChips } from '../components/TagChips'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { TagFilter } from '../components/TagFilter'
 import { AccountRoleBadge } from '../components/AccountRoleBadge'
-import { ShareDialog } from '../components/ShareDialog'
 import { SharedWithMe } from '../components/SharedWithMe'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
@@ -27,33 +27,17 @@ import { PageReads } from '../hooks/useFirstRead'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { HouseholdLinks } from '../components/household/HouseholdLinks'
-import { StatementsPanel } from '../components/StatementsPanel'
 import { CreditCells, StatCell, StatSection } from '../components/AccountStatCells'
 import { statementLine } from '../utils/statementLine'
 import { limitEntries } from '../utils/sharedLimitGroups'
 import type { CreditFallback } from '../components/AccountStatCells'
 import { StatusText } from '../components/StatusText'
 import { isAccountActive } from '../utils/accountActive'
-import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
-import { useConfirm } from '../hooks/useConfirm'
-import { AccountStatusSwitch } from '../components/AccountStatusSwitch'
-import { Button, buttonClass } from '../components/Button'
-import { Icon } from '../components/Icon'
+import { apiErrorStatus } from '../utils/apiError'
+import { Button } from '../components/Button'
 import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
 import { AccountMark } from '../components/bankLogo/BankMark'
 import { readAccounts } from '../addresses/accounts'
-
-/** Marks a spending wallet: its balance is shown but not counted in available cash. */
-function NotCountedTag() {
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-xs text-muted"
-      title="Spending wallet: shown, but not counted in available cash or projections"
-    >
-      Not counted
-    </span>
-  )
-}
 
 /**
  * `GET /cards/credit` serves a row: an active card with a limit the caller manages. Mirrors
@@ -114,7 +98,7 @@ function CardDetails({ account }: { account: Account }) {
       )}
       {hasChips && (
         <div className="flex flex-wrap gap-2 text-xs text-body">
-          {account.is_spending_wallet && <NotCountedTag />}
+          {account.is_spending_wallet && <NotInForecast />}
           <AccountRoleBadge account={account} />
           <TagChips tags={account.tags} />
         </div>
@@ -132,41 +116,18 @@ function BalanceCell({ account }: { account: Account }) {
   )
 }
 
-/** The part of a card that opens the account's modal: a click, Enter or Space hands the account to `onOpen`. */
-function OpenArea({ account, onOpen, children }: { account: Account; onOpen: (account: Account) => void; children: React.ReactNode }) {
+/** A card opens its account's page. */
+function OpenLink({ account, children }: { account: Account; children: React.ReactNode }) {
   return (
-    <div
-      className="cursor-pointer focus-ring"
-      onClick={() => onOpen(account)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpen(account)
-        }
-      }}
+    <Link
+      to="/accounts/$accountId"
+      params={{ accountId: String(account.id) }}
+      state={{ viaRow: true }}
+      className="block focus-ring"
+      data-testid={`account-detail-link-${account.id}`}
     >
       {children}
-    </div>
-  )
-}
-
-/** The link to the account's transactions page, under the part that opens the modal. */
-function TransactionsLink({ account }: { account: Account }) {
-  return (
-    <div className="mt-3 flex justify-end">
-      <Link
-        to="/accounts/$accountId"
-        params={{ accountId: String(account.id) }}
-        state={{ viaRow: true }}
-        aria-label={`View transactions for ${account.name}`}
-        className="text-sm font-medium text-ink hover:underline focus-ring"
-        data-testid={`account-detail-link-${account.id}`}
-      >
-        Transactions
-      </Link>
-    </div>
+    </Link>
   )
 }
 
@@ -178,13 +139,12 @@ function TransactionsLink({ account }: { account: Account }) {
  * has no Limit cell of its own; it names the holder (`holderName`, when known) and its Used reads the API's shared
  * limit.
  */
-function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
+function AccountCard({ account, credit, creditPhase, holderName }: {
   account: Account
   credit?: CardCredit
   creditPhase: QueryPhase
   /** The card whose limit this one uses, by name; null when it uses none, or the name is not known. */
   holderName: string | null
-  onOpen: (account: Account) => void
 }) {
   const isCredit = account.account_type === 'credit'
   const linked = isCredit && account.shares_limit_with_account_id != null
@@ -198,7 +158,7 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
       data-testid="account-card"
       data-account-id={account.id}
     >
-      <OpenArea account={account} onOpen={onOpen}>
+      <OpenLink account={account}>
         <div className="space-y-3">
           <CardHeading account={account} />
           {linked && holderName && (
@@ -236,9 +196,8 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
             <p className="text-xs text-muted" data-testid="account-statement">{statement}</p>
           )}
         </div>
-      </OpenArea>
+      </OpenLink>
       {account.account_type === 'loan' && <LoanFailure account={account} />}
-      <TransactionsLink account={account} />
     </article>
   )
 }
@@ -247,7 +206,7 @@ function AccountCard({ account, credit, creditPhase, holderName, onOpen }: {
  * A compact card inside a shared-limit group: the heading, whether it holds the shared limit or uses the holder's, its
  * details and its own balance. It has no Limit cell; the group's header carries the shared figures.
  */
-function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder: Account; onOpen: (account: Account) => void }) {
+function LimitMemberCard({ account, holder }: { account: Account; holder: Account }) {
   const holds = account.id === holder.id
   return (
     <article
@@ -255,7 +214,7 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
       data-testid="account-card"
       data-account-id={account.id}
     >
-      <OpenArea account={account} onOpen={onOpen}>
+      <OpenLink account={account}>
         <div className="space-y-2">
           <CardHeading account={account} />
           {holds ? (
@@ -276,8 +235,7 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
             </StatSection>
           </div>
         </div>
-      </OpenArea>
-      <TransactionsLink account={account} />
+      </OpenLink>
     </article>
   )
 }
@@ -289,12 +247,11 @@ function LimitMemberCard({ account, holder, onOpen }: { account: Account; holder
  * the holder's id. When the API serves no figures for the group (the caller cannot manage every card in it), the header
  * says "Credit details unavailable". Either way it keeps the holder's limit when the account list shows it.
  */
-function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
+function SharedLimitGroup({ holder, members, credit, creditPhase }: {
   holder: Account
   members: Account[]
   credit?: CardCredit
   creditPhase: QueryPhase
-  onOpen: (account: Account) => void
 }) {
   const fallback: CreditFallback =
     creditPhase === 'error'
@@ -325,7 +282,7 @@ function SharedLimitGroup({ holder, members, credit, creditPhase, onOpen }: {
       />
       <div className="grid grid-cols-1 gap-2">
         {[holder, ...members].map((account) => (
-          <LimitMemberCard key={account.id} account={account} holder={holder} onOpen={onOpen} />
+          <LimitMemberCard key={account.id} account={account} holder={holder} />
         ))}
       </div>
     </div>
@@ -343,26 +300,7 @@ interface AccountList {
 export function AccountsPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
-  /** The open form: the account it edits, or `new`. */
-  const [form, setForm] = useState<Account | 'new' | null>(null)
-  const [isActionModalOpen, setIsActionModalOpen] = useState(false)
-  const actionsTitleId = useId()
-  const [actionAccount, setActionAccount] = useState<Account | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const statusMoved = useRef<number | null>(null)
-  const closedWhileSaving = useRef<number | null>(null)
-  // Set when a status change moved the open modal's card: closing the modal then hands focus to the card, or to the
-  // drawer toggle when the card is out of sight (STU-895).
-  const focusAfterClose = useRef<number | null>(null)
-  // The accounts whose status save is in flight: that account's switch shows its old state until the save succeeds and
-  // ignores activations meanwhile. Another account's modal is not locked, and a response only reaches the modal that is
-  // open for its own account.
-  const [savingStatusIds, setSavingStatusIds] = useState<ReadonlySet<number>>(new Set())
-  const statusSaving = useRef<Set<number>>(new Set())
-  const actionAccountRef = useLatestRef(actionAccount)
-  const askConfirm = useConfirm()
-  const [shareAccount, setShareAccount] = useState<Account | null>(null)
-
+  const [isAdding, setIsAdding] = useState(false)
   // The list is tied to the Manila day (a tag archives itself at midnight), and so are the cards' figures: a new day
   // is a new view of both.
   const today = useManilaDay(() => {
@@ -379,8 +317,6 @@ export function AccountsPage() {
   const [triggerAccounts] = useLazyGetAccountsQuery()
   const beginAccountsRequest = useRequestGeneration()
   const readPage = usePageReads()
-  const [updateAccount] = useUpdateAccountMutation()
-  const [deleteAccount] = useDeleteAccountMutation()
   // All accounts in one request (the API maximum): sections and groups are built from the
   // whole list, so pages arriving later would reshuffle them.
   const limit = 1000
@@ -430,12 +366,6 @@ export function AccountsPage() {
   const routingTruncated =
     selectedTag === undefined ? totalAccounts > accounts.length : allAccountsData !== undefined && allAccountsData.total > allAccountsData.items.length
 
-
-  // The cards sharing a limit with `account`, by name: the one it points at, or the ones pointing at it.
-  const sharedWithNames = (account: Account): string[] =>
-    account.shares_limit_with_account_id != null
-      ? routingAccounts.filter((a) => a.id === account.shares_limit_with_account_id).map((a) => a.name)
-      : routingAccounts.filter((a) => a.shares_limit_with_account_id === account.id).map((a) => a.name)
   // The name of the card whose limit `account` uses: from the account list, else the API's credit data for the
   // card. Null when it uses none (or its link is not shown to the caller) or neither names it.
   const limitHolderName = (account: Account): string | null => {
@@ -504,6 +434,7 @@ export function AccountsPage() {
   )
   const loadAccountsRef = useLatestRef(loadAccounts)
   useAfterSaves((save) => void loadAccounts(save))
+  useAfterAccountActive((save) => void loadAccounts(save))
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return
@@ -539,90 +470,6 @@ export function AccountsPage() {
   const individualSection = sections.find((section) => section.section === 'individual')
   const sharedSection = sections.find((section) => section.section === 'shared')
 
-  // Runs after the modal has closed and the list has settled: the card's opener when it is on screen, else the toggle.
-  useEffect(() => {
-    const id = focusAfterClose.current
-    if (id === null || isActionModalOpen) return
-    focusAfterClose.current = null
-    const opener = document.querySelector<HTMLElement>(`[data-testid="account-card"][data-account-id="${id}"] [role="button"]`)
-    ;(opener ?? document.querySelector<HTMLElement>('[data-testid="accounts-inactive-toggle"]'))?.focus()
-  }, [isActionModalOpen, accounts])
-
-  const handleDelete = async (accountId: number) => {
-    // The delete runs from the dialog, so a refusal stays there with the server's reason.
-    const deleted = await askConfirm({
-      title: 'Delete account?',
-      message: 'Are you sure you want to delete this account?',
-      confirmLabel: 'Delete account',
-      action: () => deleteAccount(accountId).unwrap(),
-      errorFallback: 'Could not delete the account. Please try again.',
-    })
-    if (!deleted) return
-    if (actionAccount?.id === accountId) {
-      closeActionModal()
-    }
-    await loadAccountsRef.current()
-  }
-
-  const openActionModal = (account: Account) => {
-    statusMoved.current = null
-    setActionError(null)
-    setActionAccount(account)
-    setIsActionModalOpen(true)
-  }
-
-  const dismissActionModal = () => {
-    if (actionAccount && statusMoved.current === actionAccount.id) focusAfterClose.current = actionAccount.id
-    // Closed before its status save settled: the focus is restored when the save does (a refusal restores none).
-    if (actionAccount && statusSaving.current.has(actionAccount.id)) closedWhileSaving.current = actionAccount.id
-    statusMoved.current = null
-    closeActionModal()
-  }
-  const closeActionModal = () => {
-    setIsActionModalOpen(false)
-    setActionAccount(null)
-    setActionError(null)
-  }
-
-  const handleToggleActive = async (account: Account) => {
-    if (statusSaving.current.has(account.id)) return
-    statusSaving.current.add(account.id)
-    setSavingStatusIds(new Set(statusSaving.current))
-    setActionError(null)
-    try {
-      const nextIsActive = !isAccountActive(account)
-      await updateAccount({ id: account.id, data: { is_active: nextIsActive } }).unwrap()
-      const updatedAccount: Account = { ...account, is_active: nextIsActive }
-      setLoaded((prev) => {
-        const held = prev ?? list
-        if (!held) return prev
-        const next = { ...held, items: held.items.map((item) => (item.id === account.id ? updatedAccount : item)) }
-        remember(next.key, next)
-        return next
-      })
-      if (actionAccountRef.current?.id === account.id) {
-        statusMoved.current = account.id
-        setActionAccount(updatedAccount)
-      } else if (closedWhileSaving.current === account.id) {
-        focusAfterClose.current = account.id
-      }
-    } catch (error) {
-      console.error('Error updating account status:', error)
-      if (actionAccountRef.current?.id === account.id) {
-        setActionError(apiErrorMessage(error) || 'Could not update the account. Please try again.')
-      }
-    } finally {
-      statusSaving.current.delete(account.id)
-      if (closedWhileSaving.current === account.id) closedWhileSaving.current = null
-      setSavingStatusIds(new Set(statusSaving.current))
-    }
-  }
-
-  const openEditFromModal = (account: Account) => {
-    closeActionModal()
-    setForm(account)
-  }
-
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -651,7 +498,6 @@ export function AccountsPage() {
                 members={entry.members}
                 credit={usableCredit(entry.holder, entry.members)}
                 creditPhase={creditPhase}
-                onOpen={openActionModal}
               />
             ) : (
               <AccountCard
@@ -660,7 +506,6 @@ export function AccountsPage() {
                 credit={usableCredit(entry.account)}
                 creditPhase={creditPhase}
                 holderName={limitHolderName(entry.account)}
-                onOpen={openActionModal}
               />
             ),
           )}
@@ -689,7 +534,7 @@ export function AccountsPage() {
       <PageHeader title="Accounts">
         <Button
           variant="primary"
-          onClick={() => setForm('new')}
+          onClick={() => setIsAdding(true)}
           className="w-full sm:w-auto justify-center"
         >
           Add account
@@ -732,7 +577,7 @@ export function AccountsPage() {
         loadError ? null : selectedTag === undefined ? (
           <EmptyState
             message="No accounts yet. Start by adding your first account."
-            action={{ label: 'Add your first account', onClick: () => setForm('new') }}
+            action={{ label: 'Add your first account', onClick: () => setIsAdding(true) }}
           />
         ) : (
           // A filter result, not an empty list: it stays as it was.
@@ -783,7 +628,6 @@ export function AccountsPage() {
                   credit={usableCredit(account)}
                   creditPhase={creditPhase}
                   holderName={limitHolderName(account)}
-                  onOpen={openActionModal}
                 />
               ))}
             </div>
@@ -804,177 +648,11 @@ export function AccountsPage() {
 
       <SharedWithMe onLeft={() => void loadAccountsRef.current()} />
 
-      {shareAccount && (
-        <ShareDialog
-          account={shareAccount}
-          onClose={() => {
-            setShareAccount(null)
-            // The list is a copy of a lazy query: reload it, since a share change can
-            // change what the accounts show.
-            void loadAccountsRef.current()
-          }}
-        />
-      )}
-
-      {isActionModalOpen && actionAccount && (
-        <Dialog onClose={dismissActionModal} closesOutside aria-labelledby={actionsTitleId} width="max-w-2xl" className="p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge. */}
-                <div className="flex min-w-0 items-center gap-2" data-account-name-line>
-                  <AccountMark account={actionAccount} />
-                  <h2 id={actionsTitleId} className="min-w-0 break-words text-xl font-semibold text-ink">{actionAccount.name}</h2>
-                  <AccountNetworkMark account={actionAccount} className="ml-auto shrink-0" />
-                </div>
-                <p className="text-sm text-muted capitalize">{actionAccount.account_type.replace('_', ' ')}</p>
-                {(actionAccount.is_spending_wallet || actionAccount.my_role !== 'owner') && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {actionAccount.is_spending_wallet && <NotCountedTag />}
-                    <AccountRoleBadge account={actionAccount} />
-                  </div>
-                )}
-              </div>
-                <button
-                onClick={dismissActionModal}
-                className="tap-target text-muted hover:text-body transition-colors duration-200"
-                aria-label="Close account actions modal"
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded border border-line bg-surface/50 p-4">
-                <h3 className="text-sm font-semibold text-body">Balance</h3>
-                <p className={`mt-2 text-lg font-bold ${balanceClass(actionAccount.balance)}`}>
-                  {formatBalance(actionAccount.balance, actionAccount.currency as CurrencyCode)}
-                </p>
-                <p className="mt-2 text-sm text-muted">Currency: {actionAccount.currency}</p>
-                {actionAccount.account_type === 'credit' && actionAccount.credit_limit != null && (
-                  <p className="mt-1 text-sm text-muted">
-                    Credit limit {formatCurrency(actionAccount.credit_limit, actionAccount.currency as CurrencyCode)}
-                    {sharedWithNames(actionAccount).length > 0 && `, shared with ${joinNames(sharedWithNames(actionAccount))}`}
-                  </p>
-                )}
-                {actionAccount.account_type === 'credit' && actionAccount.shares_limit_with_account_id != null && (
-                  <p className="mt-1 text-sm text-muted">
-                    Shares limit with {joinNames(sharedWithNames(actionAccount))}
-                  </p>
-                )}
-              </div>
-
-              {/* The state itself is the status row below; this box keeps a card's statement line. */}
-              {actionAccount.account_type === 'credit' && statementLine(actionAccount) !== null && (
-                <div className="rounded border border-line bg-surface/50 p-4">
-                  <h3 className="text-sm font-semibold text-body">Status</h3>
-                  <p className="mt-2 text-sm text-muted" data-testid="account-statement-line">{statementLine(actionAccount)}</p>
-                </div>
-              )}
-            </div>
-
-            {actionAccount.my_role === 'tag_viewer' && (
-              <p className="mt-6 rounded border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
-                {actionAccount.owner_name ?? 'Its owner'} shares this account through their Household. You can see its
-                balance and the Household-tagged records on it, read-only.
-              </p>
-            )}
-
-            {/* Loan terms, schedule and statements only where the API grants the details (never a Household share). */}
-            {actionAccount.account_type === 'loan' && actionAccount.permissions.can_view_details && (
-              <div className="mt-6 space-y-4" data-testid="account-loan-details">
-                <LoanSummary account={actionAccount} />
-                <LoanSettlement account={actionAccount} />
-                <LoanDueDates account={actionAccount} />
-                {actionAccount.permissions.can_add_transactions && (
-                <LoanActions
-                  key={actionAccount.id}
-                  account={actionAccount}
-                  fundingAccounts={routingAccounts.filter(
-                    (a) =>
-                      a.account_type !== 'credit' &&
-                      a.account_type !== 'loan' &&
-                      !a.is_spending_wallet &&
-                      a.is_active &&
-                      a.permissions.can_add_transactions,
-                  )}
-                  onRecorded={() => {
-                    closeActionModal()
-                    void loadAccountsRef.current()
-                  }}
-                />
-                )}
-              </div>
-            )}
-
-            {actionAccount.account_type === 'credit' && actionAccount.permissions.can_view_details && (
-              <div className="mt-6" data-testid="account-statements">
-                <StatementsPanel account={actionAccount} />
-              </div>
-            )}
-
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Link
-                to="/accounts/$accountId"
-                params={{ accountId: String(actionAccount.id) }}
-                state={{ viaRow: true }}
-                className={buttonClass('secondary', 'flex py-3 sm:col-span-2')}
-                data-variant="secondary"
-                data-testid="view-account-transactions"
-              >
-                View transactions
-              </Link>
-              <div className="sm:col-span-2">
-                <AccountStatusSwitch
-                  active={isAccountActive(actionAccount)}
-                  pending={savingStatusIds.has(actionAccount.id)}
-                  onToggle={actionAccount.permissions.can_delete ? () => void handleToggleActive(actionAccount) : undefined}
-                  data-testid="account-status-row"
-                />
-              </div>
-              {actionAccount.permissions.can_edit_settings && (
-              <Button
-                variant="primary"
-                onClick={() => openEditFromModal(actionAccount)}
-                className="flex min-h-12 py-2.5"
-              >
-                <Icon name="edit" />
-                Edit account
-              </Button>
-              )}
-              {actionAccount.permissions.can_manage_shares && (
-              <Button
-                variant="secondary"
-                onClick={() => setShareAccount(actionAccount)}
-                className="flex py-3"
-                data-testid="share-account"
-              >
-                Share account
-              </Button>
-              )}
-              {actionAccount.permissions.can_delete && (
-              <Button
-                variant="danger"
-                onClick={() => handleDelete(actionAccount.id)}
-                className="flex min-h-11 py-2.5 sm:col-span-2"
-              >
-                <Icon name="delete" />
-                Delete account
-              </Button>
-              )}
-            </div>
-            {actionError && (
-              <p className="mt-3 text-sm text-danger" role="alert" data-testid="account-action-error">
-                {actionError}
-              </p>
-            )}
-        </Dialog>
-      )}
-
-      {form && (
+      {isAdding && (
         <AccountForm
-          account={form === 'new' ? null : form}
+          account={null}
           accounts={routingAccounts}
-          onClose={() => setForm(null)}
+          onClose={() => setIsAdding(false)}
           onSaved={() => loadAccountsRef.current()}
         />
       )}

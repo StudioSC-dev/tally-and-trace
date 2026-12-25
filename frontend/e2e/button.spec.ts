@@ -19,12 +19,17 @@
 // STU-1003 re-recorded only the boxes it moves on purpose: the close buttons and colour swatches at 44px on a touch screen,
 // the controls those push along, and Transactions' controls below its "Updating..." line, which moved to the card's top.
 // STU-990 did so for the entry form on a phone, where Mark as posted is 44px tall: what is below it moves by 24px.
+//
+// STU-995 gives an account's page its actions, so the panel over the Accounts list has no entries any more. What it moves
+// was re-recorded: a card on that list is one link and has no "Transactions" of its own, sharing and a loan's payment open
+// over the account's page, and on a phone the account form's Spending wallet line is 44px tall.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { Account, Category, QuickBalances, Tag, WishlistItem } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
@@ -594,17 +599,12 @@ const DIALOGS: Surface[] = [
     saved: { 'Create account': SAVED_ACCOUNT },
   },
   {
-    key: 'account-actions',
-    dialog: true,
-    open: (p) => openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: /BPI Payroll/ }).first(), /BPI Payroll/),
-    migrated: ['View transactions', 'Edit account', 'Share account', 'Delete account'],
-  },
-  {
     key: 'share-account',
     dialog: true,
     open: async (p) => {
-      const api = await surface('account-actions').open(p)
-      await dialogOf(p).getByRole('button', { name: 'Share account' }).click()
+      const api = await openPage(p, '/accounts', 'Accounts')
+      await openFromList(p, 'BPI Payroll')
+      await chooseAction(p, 'Share account')
       await expect(p.getByTestId('share-email')).toBeVisible()
       await expect(p.getByText('Jun R.', { exact: true })).toBeVisible()
       await settle(p)
@@ -1288,8 +1288,9 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
       key: 'loan-payment-form',
       dialog: true,
       open: async (p) => {
-        const api = await openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: new RegExp(housingLoan.name) }).first(), housingLoan.name, [loanScheduleRoute()], withLoan(household))
-        await dialogOf(p).getByRole('button', { name: 'Record payment', exact: true }).click()
+        const api = await openPage(p, '/accounts', 'Accounts', [loanScheduleRoute()], withLoan(household))
+        await openFromList(p, housingLoan.name)
+        await p.getByRole('button', { name: 'Record payment', exact: true }).click()
         await expect(p.getByTestId('loan-payment-date')).toBeVisible()
         await settle(p)
         return api

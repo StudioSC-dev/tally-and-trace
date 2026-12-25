@@ -22,7 +22,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
 import { CARD_LOGO_SOURCE } from './support/cardLogos'
-import type { Account, Category, PaginatedResponse, Tag, Transaction, TransactionSummary } from '@tally-trace/shared'
+import type { Category, Tag, TransactionSummary } from '@tally-trace/shared'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -279,12 +279,9 @@ test.describe('tokens-only sweep (STU-691)', () => {
   const PX_ALLOW: { file: string; token: string; reason: string }[] = []
   const ARBITRARY_PX = /-\[\d+px\]/g
   const SCOPED = ['w-[59px]', 'h-[38px]', 'h-[150px]', 'min-h-[126px]', 'pl-[18px]']
-  /** Each scoped class, where it was, and what replaces it. */
+  /** Each scoped class, where it was, and what replaces it. The other three went with the card's credit panel (STU-995). */
   const REPLACED = [
-    { was: 'w-[59px]', file: 'src/components/CardCreditPanel.tsx', now: 'w-14' },
-    { was: 'h-[38px]', file: 'src/components/CardCreditPanel.tsx', now: 'h-10' },
     { was: 'h-[150px]', file: 'src/components/CashflowTimelineCard.tsx', now: 'h-36' },
-    { was: 'min-h-[126px]', file: 'src/components/CardCreditPanel.tsx', now: 'min-h-32' },
     { was: 'pl-[18px]', file: 'src/components/SpendingBreakdownDialog.tsx', now: 'pl-5' },
   ]
 
@@ -307,22 +304,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
   /** The real element for each scoped class: the skeleton on its page, or the line in the open dialog. */
   const measured = async (page: Page, now: string): Promise<{ box: { width: number; height: number }; px: Record<string, number> }> => {
     let el: Locator
-    if (now === 'w-14' || now === 'h-10' || now === 'min-h-32') {
-      await mockHousehold(page)
-      const card = household.accounts.find((a) => a.account_type === 'credit')
-      if (!card) throw new Error('the fixture has no credit card')
-      await mockApi(page, [], {
-        allow: [
-          apiRoute<Account>('GET', `/accounts/${card.id}`, card),
-          apiRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', { items: [], total: 0, has_more: false }),
-        ],
-      })
-      await hold(page, /\/api\/v1\/cards\/\d+\/credit/)
-      await page.goto(`/accounts/${card.id}`)
-      const panel = page.locator('[data-testid="card-credit-panel-loading"]')
-      await expect(panel).toBeVisible()
-      el = now === 'min-h-32' ? panel.locator('.min-h-32') : panel.locator('.h-10.w-14')
-    } else if (now === 'h-36') {
+    if (now === 'h-36') {
       await mockHousehold(page)
       await hold(page, /\/api\/v1\/forecast\/timeline/)
       await page.goto('/')
@@ -354,10 +336,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
   }
 
   const EXPECT: Record<string, { measure: (m: Awaited<ReturnType<typeof measured>>) => number; px: number }> = {
-    'w-14': { measure: (m) => m.box.width, px: 56 },
-    'h-10': { measure: (m) => m.box.height, px: 40 },
     'h-36': { measure: (m) => m.box.height, px: 144 },
-    'min-h-32': { measure: (m) => m.px['min-height'] ?? NaN, px: 128 },
     'pl-5': { measure: (m) => m.px['padding-left'] ?? NaN, px: 20 },
   }
 

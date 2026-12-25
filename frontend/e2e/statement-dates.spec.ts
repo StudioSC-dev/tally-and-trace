@@ -5,6 +5,7 @@ import type {
   BudgetEntry,
   CardCredit,
   CardCreditDetail,
+  CardStatements,
   Category,
   DashboardDue,
   HouseholdShares,
@@ -26,8 +27,8 @@ import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 
-// STU-827 AC21 in the browser: on the card's page, each closed statement row and the open cycle show their
-// period, where the dates came from and Edit dates. The dialog previews a change (a dry run), saves it, goes
+// STU-827 AC21 in the browser: on the card's page, the line of each closed statement and of the current cycle
+// shows its period, opened, where the dates came from, and has Edit dates in its menu. The dialog previews a change (a dry run), saves it, goes
 // back to the usual dates with nulls, and shows the API's reason for a date out of range. The owner's case:
 // the card closes on the 2nd; the Jul statement starts Jul 2 because June closed Jul 1, and the Oct statement
 // starts Oct 4 because the Sep statement closed Oct 3. The API is faked, so no stack is needed.
@@ -186,12 +187,22 @@ const detail = (world: World): CardCreditDetail => ({
   unposted: null,
 })
 
+/** The same close dates with their charges, as `GET /accounts/{id}/statements` sends them: with a time. */
+const charged = (world: World): CardStatements => ({
+  view: 'full',
+  account_id: CARD_ID,
+  name: card.name,
+  currency: 'PHP',
+  statements: world.statements.map((s) => ({ close_date: `${s.close}T00:00:00`, due_date: `${s.due}T00:00:00`, total: 1000, currency: 'PHP' as const, amount_due: 1000, statement_balance: 1000, status: 'open' as const, lines: [], unconverted_lines: [] })),
+})
+
 const stubs = (world: World): ApiRoute[] => [
   ...landingStubs().filter((r) => r.path !== '/accounts/'),
   queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () => accountsPage([checking, card])),
   queryRoute<Account>('GET', `/accounts/${CARD_ID}`, () => card),
   apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [] }),
   queryRoute<CardCreditDetail>('GET', `/cards/${CARD_ID}/credit`, () => detail(world)),
+  queryRoute<CardStatements>('GET', `/accounts/${CARD_ID}/statements`, () => charged(world)),
   apiRoute<MinimumDuePreset[]>('GET', '/accounts/minimum-due-presets', []),
   apiRoute<Category[]>('GET', '/categories/', []),
   apiRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', emptyPage<BudgetEntry>()),
@@ -295,8 +306,13 @@ async function openApp(page: Page, answer: DatesAnswer) {
     await route.fulfill({ status: reply.status, json: reply.body })
   })
   await page.goto(`/accounts/${CARD_ID}`)
-  await expect(page.getByTestId('card-credit-panel')).toBeVisible()
+  await expect(page.getByTestId('card-statements')).toBeVisible()
   return { api, calls, keys, world }
+}
+
+const editDates = async (page: Page, line: Locator): Promise<void> => {
+  await line.getByTestId('card-statement-actions').click()
+  await page.getByRole('menuitem', { name: 'Edit dates' }).click()
 }
 
 const rowFor = (page: Page, close: string): Locator => page.locator(`[data-testid="card-statement"][data-close="${close}"]`)
@@ -305,10 +321,15 @@ test.describe('per-statement dates on the card page', () => {
   test('statement rows open edit dates from Credit and statements', async ({ page }) => {
     await openApp(page, () => ({ status: 200, body: report({ changed: false }) }))
 
-    // Newest first: Oct, Sep, Jul. Each row shows the period with its due and where the dates came from.
-    await expect(page.getByTestId('card-statement')).toHaveCount(3)
+    // The current cycle, then newest first: Oct, Sep, Jul. Each line shows its period and when it is due, and opened, where
+    // the dates came from.
+    await expect(page.getByTestId('card-statement')).toHaveCount(4)
     const octRow = rowFor(page, oct.close)
-    await expect(octRow.getByTestId('card-statement-period')).toContainText('Oct 4 – Nov 2 · due Nov 23')
+    await expect(octRow.getByTestId('card-statement-period')).toHaveText('Oct 4 – Nov 2')
+    await expect(octRow.getByTestId('card-due')).toHaveText('Due Nov 23')
+    await expect(octRow.getByTestId('card-statement-dates-source')).toBeHidden()
+    await octRow.locator('summary').click()
+    await expect(octRow.getByTestId('card-statement-dates-source')).toBeVisible()
     await expect(octRow.getByTestId('card-statement-dates-source')).toHaveText('Started Oct 4 from your statement')
     await expect(rowFor(page, sep.close).getByTestId('card-statement-period')).toContainText('Sep 3 – Oct 3')
     await expect(rowFor(page, sep.close).getByTestId('card-statement-dates-source')).toHaveText('Closed Oct 3 from your statement')
@@ -316,12 +337,13 @@ test.describe('per-statement dates on the card page', () => {
     await expect(rowFor(page, jul.close).getByTestId('card-statement-dates-source')).toHaveText('Started Jul 2 from your statement')
 
     // The open cycle shows its period and the usual source too.
-    const cycle = page.getByTestId('card-open-cycle')
-    await expect(cycle.getByTestId('card-statement-period')).toContainText('Nov 3 – Dec 2 · due Dec 23')
+    const cycle = page.locator('[data-testid="card-statement"][data-current]')
+    await expect(cycle.getByTestId('card-statement-period')).toHaveText('Nov 3 – Dec 2')
+    await expect(cycle.getByTestId('card-due')).toHaveText('Due Dec 23')
     await expect(cycle.getByTestId('card-statement-dates-source')).toHaveText('Usual dates')
 
     // Edit dates opens the dialog for that row's statement, with its start and close.
-    await octRow.getByTestId('card-statement-dates-edit').click()
+    await editDates(page, octRow)
     const dialog = page.getByTestId('statement-dates-dialog')
     await expect(dialog).toBeVisible()
     await expect(page.getByTestId('statement-dates-start')).toHaveValue('2026-10-04')
@@ -330,12 +352,12 @@ test.describe('per-statement dates on the card page', () => {
     await page.getByTestId('statement-dates-cancel').click()
     await expect(dialog).toHaveCount(0)
 
-    await rowFor(page, jul.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, jul.close))
     await expect(page.getByTestId('statement-dates-start')).toHaveValue('2026-07-02')
     await expect(page.getByTestId('statement-dates-close')).toHaveValue('2026-08-02')
     await page.getByTestId('statement-dates-cancel').click()
 
-    await cycle.getByTestId('card-statement-dates-edit').click()
+    await editDates(page, cycle)
     await expect(page.getByTestId('statement-dates-close')).toHaveValue('2026-12-02')
     await page.getByTestId('statement-dates-cancel').click()
     await expect(dialog).toHaveCount(0)
@@ -349,7 +371,7 @@ test.describe('per-statement dates on the card page', () => {
     })
     world = held
 
-    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, oct.close))
     await page.getByTestId('statement-dates-close').fill('2026-11-03')
 
     // The preview lists what moves and each statement's total before and after; nothing is saved yet.
@@ -382,7 +404,7 @@ test.describe('per-statement dates on the card page', () => {
       return { status: 200, body: closeNov3(call.body.dry_run !== false) }
     })
 
-    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, oct.close))
     await page.getByTestId('statement-dates-close').fill('2026-11-03')
     await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
     await page.getByTestId('statement-dates-confirm').click()
@@ -397,7 +419,7 @@ test.describe('per-statement dates on the card page', () => {
     expect(keys[2]).toBe(keys[1])
 
     // A new check and save in a fresh dialog gets a new key.
-    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, oct.close))
     await page.getByTestId('statement-dates-close').fill('2026-11-03')
     await expect(page.getByTestId('statement-dates-confirm')).toBeEnabled()
     await page.getByTestId('statement-dates-confirm').click()
@@ -419,7 +441,7 @@ test.describe('per-statement dates on the card page', () => {
       }
       const { calls } = await openApp(page, (call) => ({ status: 200, body: shifted(call.body.dry_run !== false) }))
 
-      await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+      await editDates(page, rowFor(page, oct.close))
       await page.getByTestId('statement-dates-close').fill('2026-11-03')
       await expect(page.getByTestId('statement-dates-ack')).not.toBeChecked()
       await expect(page.getByTestId('statement-dates-confirm')).toBeDisabled()
@@ -447,7 +469,7 @@ test.describe('per-statement dates on the card page', () => {
         },
       }
     })
-    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, oct.close))
     await page.getByTestId('statement-dates-close').fill('2026-11-03')
     await expect(page.getByTestId('statement-dates-moved-row')).toContainText('Hotel · USD 120.00 (no exchange rate yet) moves')
   })
@@ -460,7 +482,7 @@ test.describe('per-statement dates on the card page', () => {
     })
     world = held
 
-    await rowFor(page, sep.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, sep.close))
     await expect(page.getByTestId('statement-dates-close')).toHaveValue('2026-10-03')
     await page.getByTestId('statement-dates-usual').click()
 
@@ -482,7 +504,7 @@ test.describe('per-statement dates on the card page', () => {
     const reason = 'The close must be within 7 days of the usual close.'
     const { calls } = await openApp(page, () => ({ status: 422, body: { detail: reason } }))
 
-    await rowFor(page, oct.close).getByTestId('card-statement-dates-edit').click()
+    await editDates(page, rowFor(page, oct.close))
     await page.getByTestId('statement-dates-close').fill('2026-11-20')
 
     await expect(page.getByTestId('statement-dates-error')).toHaveText(reason)
