@@ -73,6 +73,7 @@ const { startLocalStack, consumePageOpen } = require('./_local_stack.cjs')
 const { expandDueCard, useDueCheck, dialogOpened, allDueRows, showRow, openDueTab } = require('./_due_pages.cjs')
 const { gate, logRequests, readTexts, recordTexts, sleep, waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -232,7 +233,7 @@ async function openTransactions(page) {
 }
 async function openPanel(page, cardId) {
   await page.goto(`${stack.webUrl}/accounts/${cardId}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await waitQuiet(page)
 }
 

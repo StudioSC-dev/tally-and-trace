@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CardStatements } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
@@ -23,6 +24,7 @@ import {
   householdSaveRoutes,
   householdViewRoutes,
   householdWishlistRoutes,
+  housingLoan,
   installmentReviewRoutes,
   loanScheduleRoute,
   mockHousehold,
@@ -150,6 +152,9 @@ const budgetName = household.allocations.find((a) => a.allocation_type === 'budg
 const budgetId = household.allocations.find((a) => a.allocation_type === 'budget')?.id ?? 0
 const savingsName = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
+const LOAN_PAGE = `/accounts/${housingLoan.id}`
+const SHARED_ID = household.accounts.find((a) => a.name === 'BDO Joint household')?.id ?? 0
+
 const row = (page: Page, description: string): Locator => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
 /** A whole name in any case, so a step that opens a surface works before and after the change. */
 const named = (name: string): RegExp => new RegExp(`^${name}$`, 'i')
@@ -185,7 +190,14 @@ const openActions = (p: Page, description: string, data: HouseholdData = househo
 const recurringRow = (page: Page, name: string): Locator =>
   page.locator('[data-testid^="kind-section-"] article').filter({ has: page.getByText(name, { exact: true }) }).first().getByText(name, { exact: true })
 const allocationCard = (page: Page, name: string): Locator => page.locator('main article.card').filter({ has: page.getByText(name, { exact: true }) }).first()
-const accountButton = (page: Page, name: string): Locator => page.getByRole('button', { name: new RegExp(name) }).first()
+/** Opens Accounts, an account's page from it, and a choice of its actions menu. */
+async function openAccountAction(page: Page, name: string, choice: string): Promise<void> {
+  await openPage(page, '/accounts')
+  await page.waitForLoadState('networkidle')
+  await openFromList(page, name)
+  await chooseAction(page, choice)
+  await expect(top(page)).toBeVisible()
+}
 
 /** A first-run user on the dashboard, with the onboarding tour advanced to `step` (1 to 8). */
 async function openOnboarding(page: Page, step: number): Promise<void> {
@@ -243,6 +255,8 @@ const SURFACES: Surface[] = [
   { name: 'accounts', open: (p) => openPage(p, '/accounts', withLoan(household), [loanScheduleRoute()]) },
   { name: 'account, checking', open: (p) => openPage(p, '/accounts/11') },
   { name: 'account, credit card', open: (p) => openPage(p, '/accounts/15') },
+  { name: 'account, shared', open: (p) => openPage(p, `/accounts/${SHARED_ID}`) },
+  { name: 'account, loan', open: (p) => openPage(p, LOAN_PAGE, withLoan(household), [loanScheduleRoute()]) },
   { name: 'account, not found', open: (p) => openPage(p, '/accounts/999', household, [errorRoute('GET', '/accounts/999', 404, 'Account not found')]) },
   { name: 'household, dashboard', open: (p) => openPage(p, '/accounts/household', household, householdViewRoutes(household)) },
   ...['Transactions', 'Upcoming', 'Monthly'].map(
@@ -460,32 +474,25 @@ const SURFACES: Surface[] = [
       await top(p).getByRole('button', { name: 'Show details' }).click()
     },
   },
-  { name: 'account actions dialog', dialog: true, open: (p) => openDialog(p, '/accounts', (q) => accountButton(q, 'BPI Payroll')) },
-  { name: 'card account actions dialog', dialog: true, open: (p) => openDialog(p, '/accounts', (q) => accountButton(q, 'HSBC Red Mastercard')) },
-  { name: 'shared account actions dialog', dialog: true, open: (p) => openDialog(p, '/accounts', (q) => accountButton(q, 'BDO Joint household')) },
-  { name: 'loan account actions dialog', dialog: true, open: (p) => openDialog(p, '/accounts', (q) => accountButton(q, 'Pag-IBIG housing loan'), withLoan(household), [loanScheduleRoute()]) },
   {
     name: 'loan record payment form',
     dialog: true,
     open: async (p) => {
-      await openDialog(p, '/accounts', (q) => accountButton(q, 'Pag-IBIG housing loan'), withLoan(household), [loanScheduleRoute()])
-      await top(p).getByRole('button', { name: 'Record payment', exact: true }).click()
+      await openDialog(p, LOAN_PAGE, (q) => q.getByRole('button', { name: 'Record payment', exact: true }), withLoan(household), [loanScheduleRoute()])
     },
   },
   {
     name: 'edit account dialog',
     dialog: true,
     open: async (p) => {
-      await openDialog(p, '/accounts', (q) => accountButton(q, 'HSBC Red Mastercard'))
-      await top(p).getByRole('button', { name: named('edit account') }).click()
+      await openAccountAction(p, 'HSBC Red Mastercard', 'Edit account')
     },
   },
   {
     name: 'share account dialog',
     dialog: true,
     open: async (p) => {
-      await openDialog(p, '/accounts', (q) => accountButton(q, 'BPI Payroll'))
-      await top(p).getByRole('button', { name: 'Share account' }).click()
+      await openAccountAction(p, 'BPI Payroll', 'Share account')
       await expect(p.getByTestId('share-email')).toBeVisible()
     },
   },
@@ -984,44 +991,47 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Add',
       'MS Mara Santos',
       'Add account',
-      'BPI Payroll Checking PHP Active Balance ₱84,250.40',
-      'Metrobank Savings Savings PHP Active Balance ₱212,600.00',
-      'HSBC Red Mastercard Credit card PHP Active Balance −₱18,742.30 Limit ₱120,000.00 Statement closes on the 20th · due 21 days later',
-      'GCash E-wallet PHP Active Not counted Balance ₱3,415.75',
-      'Cash on hand Cash PHP Active Not counted Balance ₱1,860.00',
-      'Pag-IBIG housing loan Loan PHP Active Owed ₱1,180,000.00 Payments left 217 Next due Mar 15, 2026',
-      'BDO Joint household Checking PHP Active Editor Shared by Jun R. Balance ₱46,380.50',
     ],
     phone: {
       buttons: [
         'MS',
         'Add account',
-        'BPI Payroll Checking PHP Active Balance ₱84,250.40',
-        'Metrobank Savings Savings PHP Active Balance ₱212,600.00',
-        'HSBC Red Mastercard Credit card PHP Active Balance −₱18,742.30 Limit ₱120,000.00 Statement closes on the 20th · due 21 days later',
-        'GCash E-wallet PHP Active Not counted Balance ₱3,415.75',
-        'Cash on hand Cash PHP Active Not counted Balance ₱1,860.00',
-        'Pag-IBIG housing loan Loan PHP Active Owed ₱1,180,000.00 Payments left 217 Next due Mar 15, 2026',
-        'BDO Joint household Checking PHP Active Editor Shared by Jun R. Balance ₱46,380.50',
         'Add entry',
       ],
     },
   },
   // Each transaction row's title is a button named after it (STU-894).
   'account, checking': {
-    headings: ['BPI Payroll', 'Transactions'],
+    headings: ['BPI Payroll', 'Balance', 'Activity'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
+    buttons: ['Add', 'MS Mara Santos', 'Account actions', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['MS', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next', 'Add entry'],
+      buttons: ['MS', 'Account actions', 'Meralco February bill', 'Move to emergency fund', 'Logo design, Kapé Co.', 'PLDT Fibr', 'March rent', 'Payroll, February 16–28', 'Maynilad water', 'Globe Postpaid', 'Payroll, February 1–15', 'Previous', '1', 'Next', 'Add entry'],
     },
   },
   'account, credit card': {
-    headings: ['HSBC Red Mastercard', 'Credit and statements', 'Transactions'],
+    headings: ['HSBC Red Mastercard', 'Owed', 'Statements', 'Activity'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
+    buttons: ['Add', 'MS Mara Santos', 'Account actions', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next'],
     phone: {
-      buttons: ['MS', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next', 'Add entry'],
+      buttons: ['MS', 'Account actions', 'Pay', 'Puregold weekly groceries', 'Netflix Standard', 'Dinner, Manam', 'S&R bulk run', 'Shell V-Power', 'Spotify Duo', 'Robinsons Supermarket', 'Previous', '1', 'Next', 'Add entry'],
+    },
+  },
+  // An editor of this one has no actions, so no menu.
+  'account, shared': {
+    headings: ['BDO Joint household', 'Balance', 'Activity'],
+    titles: [],
+    buttons: ['Add', 'MS Mara Santos', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next'],
+    phone: {
+      buttons: ['MS', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next', 'Add entry'],
+    },
+  },
+  'account, loan': {
+    headings: ['Pag-IBIG housing loan', 'Owed', 'Payments', 'Next due dates', 'Activity'],
+    titles: [],
+    buttons: ['Add', 'MS Mara Santos', 'Account actions', 'Record payment', 'Change date', 'Extra principal'],
+    phone: {
+      buttons: ['MS', 'Account actions', 'Record payment', 'Change date', 'Extra principal', 'Add entry'],
     },
   },
   'account, not found': {
@@ -1242,11 +1252,11 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'account, loading': {
-    headings: ['BPI Payroll', 'Transactions'],
+    headings: ['BPI Payroll', 'Balance', 'Activity'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos'],
+    buttons: ['Add', 'MS Mara Santos', 'Account actions'],
     phone: {
-      buttons: ['MS', 'Add entry'],
+      buttons: ['MS', 'Account actions', 'Add entry'],
     },
   },
   // STU-970: only the section whose request failed says so, and the rest of the page shows.
@@ -1844,67 +1854,10 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Create account'],
     buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Account active', 'Create account', 'Cancel'],
   },
-  'account actions dialog': {
-    headings: ['BPI Payroll', 'Balance'],
-    titles: ['BPI Payroll'],
-    buttons: [
-      'Close account actions modal',
-      'View transactions',
-      'Account active',
-      'Edit account',
-      'Share account',
-      'Delete account',
-    ],
-  },
-  'card account actions dialog': {
-    headings: ['HSBC Red Mastercard', 'Balance', 'Status', 'Statements'],
-    titles: ['HSBC Red Mastercard'],
-    buttons: [
-      'Close account actions modal',
-      'View transactions',
-      'Account active',
-      'Edit account',
-      'Share account',
-      'Delete account',
-    ],
-  },
-  'shared account actions dialog': {
-    headings: ['BDO Joint household', 'Balance'],
-    titles: ['BDO Joint household'],
-    buttons: ['Close account actions modal', 'View transactions'],
-  },
-  'loan account actions dialog': {
-    headings: ['Pag-IBIG housing loan', 'Balance', 'Next due dates'],
-    titles: ['Pag-IBIG housing loan'],
-    buttons: [
-      'Close account actions modal',
-      'Change date',
-      'Record payment',
-      'Extra principal',
-      'View transactions',
-      'Account active',
-      'Edit account',
-      'Share account',
-      'Delete account',
-    ],
-  },
   'loan record payment form': {
-    headings: ['Pag-IBIG housing loan', 'Balance', 'Next due dates', 'Record payment'],
-    titles: ['Pag-IBIG housing loan'],
-    buttons: [
-      'Close account actions modal',
-      'Change date',
-      'Record payment',
-      'Extra principal',
-      'BPI Payroll Checking PHP',
-      'Save',
-      'Cancel',
-      'View transactions',
-      'Account active',
-      'Edit account',
-      'Share account',
-      'Delete account',
-    ],
+    headings: ['Record payment'],
+    titles: ['Record payment'],
+    buttons: ['BPI Payroll Checking PHP', 'Save', 'Cancel'],
   },
   'edit account dialog': {
     headings: ['Edit account', 'Credit card settings'],
@@ -2236,8 +2189,7 @@ const ACTIONS: ActionCase[] = [
   {
     name: 'Update account',
     open: async (p) => {
-      await openDialog(p, '/accounts', (q) => accountButton(q, 'BPI Payroll'))
-      await top(p).getByRole('button', { name: 'Edit account', exact: true }).click()
+      await openAccountAction(p, 'BPI Payroll', 'Edit account')
       return top(p).getByRole('button', { name: 'Update account', exact: true })
     },
     effect: async (p) => expect.poll(() => countOf(p, 'PUT', '/accounts/11'), { message: 'the account is updated' }).toBe(1),

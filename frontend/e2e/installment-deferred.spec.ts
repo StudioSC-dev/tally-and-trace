@@ -9,6 +9,7 @@ import type {
   BudgetEntry,
   CardCredit,
   CardCreditDetail,
+  CardStatementsResponse,
   Category,
   DashboardDue,
   DescriptionSuggestion,
@@ -304,6 +305,7 @@ const stubs = (world: World): ApiRoute[] => [
     open_cycle: null,
     unposted: null,
   })),
+  apiRoute<CardStatementsResponse>('GET', `/accounts/${CARD_ID}/statements`, { view: 'full', account_id: CARD_ID, name: 'Sample Visa', currency: 'PHP', statements: [] }),
   apiRoute<MinimumDuePreset[]>('GET', '/accounts/minimum-due-presets', []),
   apiRoute<Category[]>('GET', '/categories/', [category]),
   apiRoute<Tag[]>('GET', '/tags/', [tag]),
@@ -859,7 +861,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   // The card's credit is read first (on its page), then the app moves to Plans, where the due list is (STU-993), without
   // a reload, so a credit figure shown later comes from a refetch, not from the first read.
   await page.goto(`/accounts/${CARD_ID}`)
-  await expect(page.getByTestId('credit-available')).toHaveText('Available ₱100,000.00')
+  await expect(page.getByTestId('credit-available')).toHaveText('₱100,000.00')
   await expandDue(page)
   await page.getByTestId('due-tab-installments').click()
   await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
@@ -918,7 +920,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await noRows()
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/accounts/${CARD_ID}$`))
-  await expect(page.getByTestId('credit-available')).toHaveText('Available ₱90,000.00')
+  await expect(page.getByTestId('credit-available')).toHaveText('₱90,000.00')
   expect(api.count('GET', `/cards/${CARD_ID}/credit`)).toBeGreaterThan(before.credit)
 })
 
@@ -943,10 +945,9 @@ test('card_shows_full_credit_hold_all_payments_left_and_next_charge', async ({ p
 
   // The card page: the full price is held at once, with nothing pending or owed for the purchase.
   await page.goto(`/accounts/${CARD_ID}`)
-  const panel = page.getByTestId('card-credit-panel')
-  await expect(panel.getByTestId('credit-available')).toHaveText('Available ₱90,000.00')
-  await expect(panel.getByTestId('credit-held')).toHaveText('Includes ₱10,000.00 held for installments')
-  await expect(panel.getByTestId('card-credit-opening')).toHaveText(
+  await expect(page.getByTestId('credit-available')).toHaveText('₱90,000.00')
+  await expect(page.getByTestId('credit-held')).toHaveText('₱10,000.00 held for installments')
+  await expect(page.getByTestId('card-credit-opening')).toHaveText(
     'Owed ₱0.00 · pending counted now ₱0.00 · held for installments ₱10,000.00 · missed months ₱0.00',
   )
 })

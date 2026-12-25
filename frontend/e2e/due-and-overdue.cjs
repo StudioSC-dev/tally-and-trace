@@ -62,6 +62,7 @@ const h = require('./_smooth.cjs')
 const { waitQuiet } = h
 const { pick } = require('./_picker.cjs')
 const { addButton } = require('./_add.cjs')
+const { statementsReady, statementLine } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -1739,24 +1740,19 @@ async function statementLinePostedDay(browser) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
   await settle(page)
-  await page.locator('article').filter({ has: page.getByText('E8 Card', { exact: true }) }).locator('[role="button"]').first().click()
-  await page.locator('[data-testid="statements-panel"]').waitFor()
+  await page.locator('article').filter({ has: page.getByText('E8 Card', { exact: true }) }).locator('[data-testid="account-name"]').click()
+  await statementsReady(page)
   await settle(page)
   for (const summary of await page.locator('[data-testid="statement"] > summary').all()) await summary.click()
-  const line = (name) => page.locator('[data-testid="statements-panel"] li').filter({ hasText: name })
+  const line = (name) => page.locator('[data-testid="statement-charges"] li').filter({ hasText: name })
   const short = (day) => {
     const d = new Date(`${day}T00:00:00Z`)
     return `${new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)} ${d.getUTCDate()}`
   }
   check('(e8) the moved line reads its posted day', (await line('E8 Moved').locator('[data-testid="statement-posted"]').textContent())?.trim(), `· posted ${short(c.today)}`)
-  check('(e8) the moved line is on the later statement', await page.locator('[data-testid="statement"]').filter({ hasText: fmtClose(c.postedClose) }).filter({ hasText: 'E8 Moved' }).count(), 1)
+  check('(e8) the moved line is on the later statement', await statementLine(page, c.postedClose).filter({ hasText: 'E8 Moved' }).count(), 1)
   check('(e8) a line posted on its own day has no posted day', await line('E8 Same').locator('[data-testid="statement-posted"]').count(), 0)
   await ctx.close()
-}
-/** A statement close as the panel shows it: "Nov 5, 2026". */
-const fmtClose = (day) => {
-  const d = new Date(`${day}T00:00:00Z`)
-  return `${new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
 }
 
 ;(async () => {

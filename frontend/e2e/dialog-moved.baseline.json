@@ -2154,69 +2154,6 @@
    "PUT /api/v1/transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
   ]
  },
- "desktop | account actions": {
-  "boxes": [
-   [
-    "the pop-up",
-    384,
-    201,
-    672,
-    498
-   ],
-   [
-    "BPI Payroll",
-    409,
-    226,
-    109,
-    28
-   ],
-   [
-    "Close account actions modal",
-    1011,
-    226,
-    20,
-    24
-   ],
-   [
-    "View transactions",
-    409,
-    438,
-    622,
-    46
-   ],
-   [
-    "Account active",
-    970,
-    515,
-    44,
-    24
-   ],
-   [
-    "Edit account",
-    409,
-    570,
-    305,
-    48
-   ],
-   [
-    "Share account",
-    726,
-    570,
-    305,
-    48
-   ],
-   [
-    "Delete account",
-    409,
-    630,
-    622,
-    44
-   ]
-  ],
-  "sent": [
-   "PUT /api/v1/accounts/11 {\"is_active\":false}"
-  ]
- },
  "desktop | allocation actions": {
   "boxes": [
    [
@@ -2616,7 +2553,7 @@
     16,
     24,
     358,
-    1034
+    1054
    ],
    [
     "Create account",
@@ -2656,63 +2593,63 @@
    [
     "INPUT",
     41,
-    387,
+    399,
     13,
     13
    ],
    [
     "SELECT",
     41,
-    500,
+    520,
     308,
     44
    ],
    [
     "INPUT",
     41,
-    585,
+    605,
     308,
     44
    ],
    [
     "Household",
     41,
-    670,
+    690,
     107,
     44
    ],
    [
     "Japan trip",
     156,
-    670,
+    690,
     102,
     44
    ],
    [
     "TEXTAREA",
     41,
-    755,
+    775,
     308,
     94
    ],
    [
     "Account active",
     288,
-    881,
+    901,
     44,
     44
    ],
    [
     "Create account",
     41,
-    983,
+    1003,
     148,
     50
    ],
    [
     "Cancel",
     201,
-    983,
+    1003,
     148,
     50
    ]
@@ -3330,69 +3267,6 @@
    "PUT /api/v1/transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
   ]
  },
- "phone | account actions": {
-  "boxes": [
-   [
-    "the pop-up",
-    16,
-    142,
-    358,
-    560
-   ],
-   [
-    "BPI Payroll",
-    41,
-    167,
-    109,
-    28
-   ],
-   [
-    "Close account actions modal",
-    305,
-    167,
-    44,
-    44
-   ],
-   [
-    "View transactions",
-    41,
-    379,
-    308,
-    46
-   ],
-   [
-    "Account active",
-    288,
-    450,
-    44,
-    44
-   ],
-   [
-    "Edit account",
-    41,
-    519,
-    308,
-    44
-   ],
-   [
-    "Share account",
-    41,
-    575,
-    308,
-    46
-   ],
-   [
-    "Delete account",
-    41,
-    633,
-    308,
-    44
-   ]
-  ],
-  "sent": [
-   "PUT /api/v1/accounts/11 {\"is_active\":false}"
-  ]
- },
  "phone | allocation actions": {
   "boxes": [
    [
@@ -3447,6 +3321,244 @@
   ],
   "sent": [
    "PUT /api/v1/allocations/66 {\"is_active\":false}"
+  ]
+ },
+ "desktop | statement minimum": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    336,
+    448,
+    229
+   ],
+   [
+    "Enter the minimum",
+    521,
+    361,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    445,
+    398,
+    40
+   ],
+   [
+    "Cancel",
+    764,
+    501,
+    77,
+    38
+   ],
+   [
+    "Save",
+    853,
+    501,
+    66,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/cards/15/statements/2026-02-20/minimum-due {\"amount\":500}"
+  ]
+ },
+ "desktop | loan payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    172,
+    448,
+    556
+   ],
+   [
+    "Record payment",
+    521,
+    197,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    262,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    339,
+    193,
+    40
+   ],
+   [
+    "INPUT",
+    726,
+    339,
+    193,
+    40
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    463,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    553,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    623,
+    13,
+    13
+   ],
+   [
+    "Save",
+    521,
+    665,
+    193,
+    38
+   ],
+   [
+    "Cancel",
+    726,
+    665,
+    193,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
+  ]
+ },
+ "phone | statement minimum": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    307,
+    358,
+    231
+   ],
+   [
+    "Enter the minimum",
+    37,
+    328,
+    316,
+    28
+   ],
+   [
+    "INPUT",
+    37,
+    412,
+    316,
+    44
+   ],
+   [
+    "Cancel",
+    198,
+    472,
+    77,
+    44
+   ],
+   [
+    "Save",
+    287,
+    472,
+    66,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/cards/15/statements/2026-02-20/minimum-due {\"amount\":500}"
+  ]
+ },
+ "phone | loan payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    129,
+    358,
+    586
+   ],
+   [
+    "Record payment",
+    37,
+    150,
+    316,
+    28
+   ],
+   [
+    "INPUT",
+    37,
+    215,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    296,
+    152,
+    44
+   ],
+   [
+    "INPUT",
+    201,
+    296,
+    152,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    440,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    530,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    606,
+    13,
+    13
+   ],
+   [
+    "Save",
+    37,
+    650,
+    152,
+    44
+   ],
+   [
+    "Cancel",
+    201,
+    650,
+    152,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
   ]
  }
 }

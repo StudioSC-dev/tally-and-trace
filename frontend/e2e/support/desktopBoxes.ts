@@ -6,12 +6,12 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'Add in the bar': [[1069, 10, 85, 44]],
   'active or paused: allocation form': [[539, 929, 92, 28]],
   'active or paused: recurring entry form': [[539, 1141, 92, 28]],
-  'card: card-due-clear': [[444, 502, 27, 16]],
-  'card: card-due-edit': [[266, 502, 170, 16]],
-  'card: card-minimum-clear': [[1147, 482, 27, 16]],
-  'card: card-minimum-edit': [[967, 482, 172, 16]],
-  'card: card-statement-dates-edit': [[1120, 462, 54, 16]],
-  'close: account actions': [[627, 25, 20, 24]],
+  // An account's page came with STU-995.
+  'card: account menu items': [[0, 0, 206, 36], [0, 36, 206, 36], [0, 72, 206, 36], [0, 108, 206, 36]],
+  'card: account-actions': [[1292, 136, 44, 44]],
+  'card: card-statement-actions': [[1267, 524, 44, 44]],
+  'card: statement menu items': [[0, 0, 206, 36], [0, 36, 206, 36], [0, 72, 206, 36], [0, 108, 206, 36], [0, 144, 206, 36]],
+  'card: statement summary': [[129, 522, 1134, 45]],
   'close: account form': [[403, 27, 20, 24]],
   'close: allocation actions': [[628, 24, 20, 24]],
   'close: allocation form': [[628, 24, 20, 24]],
@@ -27,6 +27,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
   // On the list since Add brought its form to every page (STU-990).
+  'loan: controls of its payments': [[1172, 416, 139, 38], [1199, 520, 112, 38], [1199, 576, 112, 38], [1199, 632, 112, 38], [1187, 704, 124, 38]],
   'mark as posted: transaction form': [[24, 624.8, 115, 20]],
   // The theme switch joined the avatar menu with the one bar (STU-990): a third item, the same size.
   'menu items': [[0, 89, 206, 36], [0, 125, 206, 36], [0, 161, 206, 36]],
@@ -37,12 +38,12 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'show and hide: archived entries': [[104, 621, 83, 20]],
   'show and hide: archived tags': [[129, 1619.8, 83, 20]],
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
-  'show and hide: inactive accounts': [[104, 1622, 139, 20]],
+  // 160px up since the cards are shorter (STU-995).
+  'show and hide: inactive accounts': [[104, 1462, 139, 20]],
   'show and hide: more payables': [[749, 2301, 158, 16]],
   'show and hide: review notice': [[121, 345, 255, 20]],
   'skip onboarding': [[280, 17, 23, 16]],
   'spending breakdown rows': [[269, 87, 378, 36], [269, 124, 378, 36], [269, 161, 378, 36], [269, 198, 378, 36], [269, 235, 378, 36], [269, 272, 378, 36], [269, 309, 378, 36], [269, 346, 378, 36]],
-  'statement summary': [[38, 302, 596, 20]],
   'switch to transfer': [[65, 529.2, 99, 16]],
   // 16px higher since STU-1004: a save's toast says its state on a line of its own.
   'toast dismiss': [[1375, 789, 28, 24]],

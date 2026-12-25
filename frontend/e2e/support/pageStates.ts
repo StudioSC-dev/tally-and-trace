@@ -22,14 +22,15 @@ const MIN_TARGET = 44
 const TOUCHED = 'button, select, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], [role="menuitem"], .button, .seg, .tap-target'
 
 /**
- * The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped. Only
+ * The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped, and a
+ * row's title (`.row-open`) is its row, which its hit area covers. Only
  * a control hidden on purpose (`.sr-only`, inside a visually hidden wrapper such as the sheet's own Dismiss for a
  * screen reader, or not visible at all) is left out: a tiny one still counts.
  */
 export const smallTargets = (page: Page): Promise<string[]> =>
   page.evaluate(
     ({ touched, min }) =>
-      [...new Set(Array.from(document.querySelectorAll(touched)).map((e) => (e.matches('input[type="checkbox"], input[type="radio"]') ? (e.closest('label') ?? e) : e)))].flatMap((e) => {
+      [...new Set(Array.from(document.querySelectorAll(touched)).map((e) => (e.matches('input[type="checkbox"], input[type="radio"]') ? (e.closest('label') ?? e) : ((e.matches('.row-open') && (e as HTMLElement).offsetParent) || e))))].flatMap((e) => {
         const box = e.getBoundingClientRect()
         if (e.closest('[data-testid="row"], .sr-only') || !e.checkVisibility({ checkVisibilityCSS: true })) return []
         for (let wrap = e.parentElement; wrap; wrap = wrap.parentElement) if (getComputedStyle(wrap).clipPath === 'inset(50%)') return []

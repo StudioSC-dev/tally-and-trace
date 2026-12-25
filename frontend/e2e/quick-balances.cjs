@@ -41,6 +41,7 @@
 // Usage: node frontend/e2e/quick-balances.cjs [a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r]
 const { startLocalStack } = require('./_local_stack.cjs')
 const dialogs = require('./_dialogs.cjs')
+const { statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -313,7 +314,7 @@ async function payment(browser) {
   ], [peso(50000), true])
   await page.evaluate(() => { window.__qbMarker = 1 })
   await tile(page, c.id).click()
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
   await page.locator('[data-testid="card-pay-open"]').click()
   const dialog = page.locator('[data-testid="card-pay-dialog"]')

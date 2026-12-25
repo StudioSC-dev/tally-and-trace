@@ -7,9 +7,9 @@
 //     Runs record-dates, installment-review-batch and smooth-account-detail, complete,
 //     three rounds in a row, and fails (exit 1) at the first suite that fails.
 //   smooth-account-detail.panel-reservation-revert-and-fail
-//     Runs smooth-account-detail scenario d (`d.section-held-still`) with the credit
-//     panel's reserved height (must pass), then with only that reservation reverted in
-//     CardCreditPanel.tsx (must fail on `d.section-held-still`), then restores the file
+//     Runs smooth-account-detail scenario d (`d.section-held-still`) with the place
+//     kept for a card's credit facts (must pass), then with only its last two lines left out in
+//     account/BalancePanel.tsx (must fail on `d.section-held-still`), then restores the file
 //     in a `finally` and checks it is byte-identical and the tree has no change to it.
 //     The file must be unmodified when the script starts.
 //
@@ -23,13 +23,10 @@ const path = require('path')
 
 const REPO = path.resolve(__dirname, '..', '..')
 const SUITES = ['record-dates', 'installment-review-batch', 'smooth-account-detail']
-const PANEL = path.join(REPO, 'frontend', 'src', 'components', 'CardCreditPanel.tsx')
-const PANEL_REL = 'frontend/src/components/CardCreditPanel.tsx'
-// The reservation, as the two edits it is made of, and what they were before it.
-const RESERVATION = [
-  ['space-y-1 min-h-[126px]">', 'space-y-1">'],
-  ['<Skeleton className="h-10 w-3/5" />\n        <span role="status"', '<Skeleton className="h-5 w-3/5" />\n        <span role="status"'],
-]
+const PANEL = path.join(REPO, 'frontend', 'src', 'components', 'account', 'BalancePanel.tsx')
+const PANEL_REL = 'frontend/src/components/account/BalancePanel.tsx'
+// The reservation: the place of the bar and of the line under it.
+const RESERVATION = [['{bar && (', '{bar && !bar && (']]
 
 function run(args) {
   const r = spawnSync('node', args.map((a) => (a.endsWith('.cjs') ? path.join(__dirname, a) : a)), {

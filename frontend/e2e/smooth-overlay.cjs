@@ -4,7 +4,7 @@
 // new rule: no `busy-overlay` element ever exists, the page takes input while the request is
 // held, the figures already on screen stay while a refetch is held, and the outcome lands
 // once it is released. A dialog that still awaits its own save (Pay and the minimum due on
-// an account's card panel, a share's role) keeps its own pending state; the Transactions
+// a card's page, a share's role) keeps its own pending state; the Transactions
 // page and the Due card save in the background (see ./background-saves.cjs). An area slow
 // for 20 s offers an inline "Still loading. Reload" (`slow-reload`) instead of the overlay's
 // Reload page. Starts its own API and web app against a throwaway database
@@ -22,6 +22,7 @@ const dialogs = require('./_dialogs.cjs')
 const { expandDueCard, allDueRows, showRow } = require('./_due_pages.cjs')
 const { pick } = require('./_picker.cjs')
 const { addButton } = require('./_add.cjs')
+const { chooseAction, chooseOnStatement, openFromAccounts, statementLine, statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -123,9 +124,15 @@ async function openAccount(page, accountId) {
   await page.locator(tid('account-detail')).waitFor()
   await h.waitQuiet(page)
 }
+/** Enters a minimum on the card's latest statement through the API, for the page to clear. Returns the close date. */
+async function enterMinimum(cardId) {
+  const { close_date: close } = latestOf(await creditOf(owner, cardId))
+  await client.put(owner.token, `/cards/${cardId}/statements/${close}/minimum-due`, { amount: 321.5 })
+  return close
+}
 async function openCardPanel(page, cardId) {
   await openAccount(page, cardId)
-  await page.locator(tid('card-credit-panel')).waitFor()
+  await statementsReady(page)
   await h.waitQuiet(page)
 }
 async function openPayDialog(page) {
@@ -139,10 +146,10 @@ const payGate = (page, cardId) => h.gate(page, { method: 'POST', url: new RegExp
 const creditGate = (page, cardId) => h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/cards/${cardId}/credit`))
 const isCredit = (cardId) => (r) => r.method === 'GET' && new URL(r.url).pathname.endsWith(`/cards/${cardId}/credit`)
 /** The owed figure each statement row shows: [[close, text]]. */
-const shownStatements = (page) => page.locator(tid('card-statement')).evaluateAll((rows) =>
-  rows.map((r) => [r.getAttribute('data-close'), (r.querySelector('[data-testid="card-statement-owed"]')?.textContent || '').trim()]))
+const shownStatements = (page) => page.locator(`${tid('card-statement')}:not([data-current])`).evaluateAll((rows) =>
+  rows.map((r) => [r.getAttribute('data-close'), (r.querySelector('[data-testid="card-statement-owed"]')?.textContent || '').replace('Owed', '').trim()]))
 
-/** Each statement's owed figure on the panel equals the API's. */
+/** Each closed statement's owed figure on the page equals the API's. The current cycle is the list's first line. */
 async function panelMatchesApi(page, cardId) {
   const detail = await creditOf(owner, cardId)
   const shown = await shownStatements(page)
@@ -209,30 +216,32 @@ async function scenarioA(browser) {
   }
 }
 
-// (b) A minimum save on the card panel: one PUT, the page uncovered while it is held, exactly
+// (b) A minimum cleared on a card's page: one DELETE, the page uncovered while it is held, exactly
 // one reload, the figure equal to the API's.
 async function scenarioB(browser) {
-  console.log('\n=== (b) a minimum save: one PUT, nothing covered, exactly one reload')
+  console.log('\n=== (b) a minimum cleared: one DELETE, nothing covered, exactly one reload')
   const card = await makeCard(owner, 'Card B')
+  const close = await enterMinimum(card.id)
   const { ctx, page, requests } = await openPage(browser)
   const gates = []
   try {
     await h.uiLogin(page, stack, owner)
     await openCardPanel(page, card.id)
-    await page.locator(tid('card-minimum-edit')).first().click()
-    await page.locator(tid('card-minimum-input')).fill('321.50')
-    const saveBox = await boxOf(page.locator(tid('card-minimum-save')))
-    const put = await h.gate(page, { method: 'PUT', url: /minimum-due$/ })
+    const put = await h.gate(page, { method: 'DELETE', url: /minimum-due$/ })
     const credit = await creditGate(page, card.id)
     gates.push(put, credit)
-    await page.locator(tid('card-minimum-save')).click()
+    await chooseOnStatement(page, close, 'Clear the minimum')
     await put.waitHits(1)
-    await h.clickBox(page, saveBox)
-    await h.sleep(300)
-    await h.check('b.no-second-put', 'B', async () => put.hits === 1 || `hits ${put.hits}`)
+    await statementLine(page, close).locator(tid('card-statement-actions')).click()
+    await h.check('b.no-second-delete', 'B', async () => {
+      const again = page.getByRole('menuitem', { name: 'Clear the minimum', exact: true })
+      return ((await again.getAttribute('aria-disabled')) === 'true' && put.hits === 1) || `hits ${put.hits}`
+    })
+    await page.keyboard.press('Escape')
+    await page.getByRole('menu').waitFor({ state: 'detached' })
     await h.check('b.page-uncovered', 'B', () => uncovered(page, page.locator(tid('card-pay-open'))))
     await h.check('b.shell-not-inert', 'B', async () => (await shellInert(page)).length === 0 || JSON.stringify(await shellInert(page)))
-    const putDone = waitResponse(page, (r) => r.request().method() === 'PUT' && r.url().endsWith('minimum-due'))
+    const putDone = waitResponse(page, (r) => r.request().method() === 'DELETE' && r.url().endsWith('minimum-due'))
     put.release({ disarm: true })
     await putDone
     await h.check('b.reload-held', 'S', async () => (await credit.waitHits(1)) || 'the save started no reload')
@@ -242,7 +251,7 @@ async function scenarioB(browser) {
     await h.sleep(750)
     await h.check('b.one-reload', 'B', async () => {
       const n = requestsSince(requests, put.hitTimes[0], isCredit(card.id)).length
-      return n === 1 || `credit GETs after the PUT: ${n}`
+      return n === 1 || `credit GETs after the DELETE: ${n}`
     })
     await h.check('b.minimum-equals-api', 'B', async () => {
       const latest = latestOf(await creditOf(owner, card.id))
@@ -442,16 +451,15 @@ async function scenarioO2(browser) {
 async function scenarioR(browser) {
   console.log('\n=== (r) a held save: no modal loader, nothing inert')
   const card = await makeCard(owner, 'Card R')
+  const close = await enterMinimum(card.id)
   const { ctx, page } = await openPage(browser, { reducedMotion: 'reduce' })
   const gates = []
   try {
     await h.uiLogin(page, stack, owner)
     await openCardPanel(page, card.id)
-    await page.locator(tid('card-minimum-edit')).first().click()
-    await page.locator(tid('card-minimum-input')).fill('99.90')
-    const put = await h.gate(page, { method: 'PUT', url: /minimum-due$/ })
+    const put = await h.gate(page, { method: 'DELETE', url: /minimum-due$/ })
     gates.push(put)
-    await page.locator(tid('card-minimum-save')).click()
+    await chooseOnStatement(page, close, 'Clear the minimum')
     await put.waitHits(1)
     await h.check('r.no-wait-dialog', 'B', async () => (await page.getByRole('dialog', { name: 'Please wait' }).count()) === 0 || 'a "Please wait" dialog exists')
     await h.check('r.shell-not-inert-while-saving', 'B', async () => (await shellInert(page)).length === 0 || JSON.stringify(await shellInert(page)))
@@ -929,6 +937,7 @@ async function scenarioG3(browser) {
 async function scenarioL(browser) {
   console.log('\n=== (l) a save during the day-turn loads: one joined reload, the figure equals the API')
   const card = await makeCard(owner, 'Card L')
+  const close = await enterMinimum(card.id)
   const day = manilaToday()
   const next = addDays(day, 1)
   const { ctx, page, requests } = await openPage(browser, { timezoneId: 'Asia/Manila' })
@@ -938,21 +947,19 @@ async function scenarioL(browser) {
     await h.uiLogin(page, stack, owner)
     await openCardPanel(page, card.id)
     const since = await nowOf(page)
-    await page.locator(tid('card-minimum-edit')).first().click()
-    await page.locator(tid('card-minimum-input')).fill('222.20')
-    const put = await h.gate(page, { method: 'PUT', url: /minimum-due$/ })
+    const put = await h.gate(page, { method: 'DELETE', url: /minimum-due$/ })
     const credit = await creditGate(page, card.id)
     const txns = await h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith('/transactions/') && (new URL(r.url()).searchParams.get('end_date') || '').startsWith(next))
     gates.push(put, credit, txns)
     await beforeCrossing(page, 'l', requests, day, since, { cardId: card.id })
-    await page.locator(tid('card-minimum-save')).click()
+    await chooseOnStatement(page, close, 'Clear the minimum')
     await put.waitHits(1)
     const crossed = await h.crossDay(page)
     await h.check('l.crossed', 'S', async () => crossed.after === next || JSON.stringify(crossed))
     await h.check('l.day-turn-hit', 'S', async () => ((await credit.waitHits(1)) && (await txns.waitHits(1))) ||
       `credit ${credit.hits} txns ${txns.hits}; requests ${JSON.stringify(requests.filter((r) => r.url.includes('/api/')).slice(-10).map((r) => r.url))}`)
     await h.check('l.page-uncovered', 'B', () => uncovered(page, page.locator(tid('card-pay-open'))))
-    const putDone = waitResponse(page, (r) => r.request().method() === 'PUT' && r.url().endsWith('minimum-due'))
+    const putDone = waitResponse(page, (r) => r.request().method() === 'DELETE' && r.url().endsWith('minimum-due'))
     put.release({ disarm: true })
     await putDone
     const creditHits = credit.hits
@@ -973,12 +980,6 @@ async function scenarioL(browser) {
   }
 }
 
-/** Opens the account actions modal for `name` on the Accounts page. */
-async function openAccountActions(page, name) {
-  await page.locator('div[role="button"]').filter({ hasText: name }).first().click()
-  await page.locator(tid('share-account')).waitFor()
-}
-
 // (q1) An autosave select: the role change asks through the in-app Confirm; once accepted and
 // its save held, nothing goes inert; released, the role is changed once.
 async function scenarioQ1(browser) {
@@ -995,8 +996,8 @@ async function scenarioQ1(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.getByText('Overlay Q1 Shared').first().waitFor()
     await h.waitQuiet(page)
-    await openAccountActions(page, 'Overlay Q1 Shared')
-    await page.locator(tid('share-account')).click()
+    await openFromAccounts(page, 'Overlay Q1 Shared')
+    await chooseAction(page, 'Share account')
     const select = page.locator(tid('share-row-role')).first()
     await select.waitFor()
     await h.waitQuiet(page)
@@ -1044,8 +1045,8 @@ async function scenarioQ1c(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.getByText('Overlay Q1c Shared').first().waitFor()
     await h.waitQuiet(page)
-    await openAccountActions(page, 'Overlay Q1c Shared')
-    await page.locator(tid('share-account')).click()
+    await openFromAccounts(page, 'Overlay Q1c Shared')
+    await chooseAction(page, 'Share account')
     const select = page.locator(tid('share-row-role')).first()
     await select.waitFor()
     await h.waitQuiet(page)
@@ -1104,6 +1105,7 @@ async function scenarioQ4(browser) {
 async function scenarioQ5(browser) {
   console.log('  -- q5: F5, Ctrl+R and a letter keep their default while a save is held')
   const card = await makeCard(owner, 'Card Q5')
+  const close = await enterMinimum(card.id)
   const { ctx, page } = await openPage(browser)
   let put = null
   try {
@@ -1113,10 +1115,8 @@ async function scenarioQ5(browser) {
     })
     await h.uiLogin(page, stack, owner)
     await openCardPanel(page, card.id)
-    await page.locator(tid('card-minimum-edit')).first().click()
-    await page.locator(tid('card-minimum-input')).fill('55.50')
-    put = await h.gate(page, { method: 'PUT', url: /minimum-due$/ })
-    await page.locator(tid('card-minimum-save')).click()
+    put = await h.gate(page, { method: 'DELETE', url: /minimum-due$/ })
+    await chooseOnStatement(page, close, 'Clear the minimum')
     await put.waitHits(1)
     // Read after the event finished dispatching, so a bubble-phase preventDefault counts.
     const kept = await page.evaluate(() => {
@@ -1178,10 +1178,12 @@ async function scenarioT(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.getByText('Overlay T Account').first().waitFor()
     await h.waitQuiet(page)
-    await openAccountActions(page, 'Overlay T Account')
+    await openFromAccounts(page, 'Overlay T Account')
     await h.waitQuiet(page)
     shares = await h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/accounts/${acct.id}/shares`))
-    await page.locator(tid('share-account')).focus()
+    await page.locator(tid('account-actions')).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: 'Share account', exact: true }).focus()
     await page.keyboard.press('Enter')
     await h.check('t.hit', 'S', async () => (await shares.waitHits(1)) || 'no shares request')
     shares.release({ disarm: true })

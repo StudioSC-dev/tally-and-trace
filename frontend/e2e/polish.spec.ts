@@ -198,7 +198,7 @@ const HOVER_TARGETS: HoverTarget[] = [
     url: '/accounts',
     heading: 'Accounts',
     target: (p) => p.locator('main article.card').first(),
-    fill: (p) => p.locator('main article.card').first().locator('[role="button"]').first(),
+    fill: (p) => p.locator('main article.card').first().getByRole('link'),
   },
   {
     name: 'budget envelope card',

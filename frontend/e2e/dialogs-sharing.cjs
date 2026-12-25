@@ -19,6 +19,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
+const { chooseAction, openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -56,16 +57,16 @@ async function openAs(browser, user, path, waitText) {
   return { ctx, page, native, log }
 }
 
-/** Opens the account actions modal for `name` on the Accounts page. */
-async function openAccountActions(page, name) {
-  await page.locator('div[role="button"]').filter({ hasText: name }).first().click()
-  await page.locator(tid('share-account')).waitFor()
+/** Opens the page of the account `name` from the Accounts page. */
+async function openAccountPage(page, name) {
+  await openFromAccounts(page, name)
+  await h.waitQuiet(page)
 }
 
 /** Opens the Share dialog for `name` and returns its first role select. */
 async function openShareDialog(page, name) {
-  await openAccountActions(page, name)
-  await page.locator(tid('share-account')).click()
+  await openAccountPage(page, name)
+  await chooseAction(page, 'Share account')
   await page.locator(tid('share-row-role')).first().waitFor()
   await h.waitQuiet(page)
 }
@@ -325,9 +326,8 @@ async function scenarioF(browser) {
   const isDelete = new RegExp(`/accounts/${account.id}$`)
   let fail = null
   try {
-    await openAccountActions(page, account.name)
-    const del = page.getByRole('button', { name: 'Delete account', exact: true })
-    await del.click()
+    await openAccountPage(page, account.name)
+    await chooseAction(page, 'Delete account')
     await h.check('f.shown', 'B', async () => (await shown(cd)) || 'no confirm-dialog')
     await h.check('f.focus-cancel', 'B', async () => {
       const active = await d.activeTestId(page)
@@ -335,14 +335,14 @@ async function scenarioF(browser) {
     })
     await page.keyboard.press('Escape')
     await h.check('f.escape-closes', 'B', async () => (await closed(cd)) || 'dialog still open')
-    await h.check('f.escape-keeps-action-modal', 'B', async () =>
-      (await page.locator(tid('share-account')).isVisible()) || 'the actions modal closed with the Confirm')
+    await h.check('f.escape-keeps-the-page', 'B', async () =>
+      (await page.locator(tid('account-detail-title')).isVisible()) || 'the page went with the Confirm')
     await h.check('f.cancel-sends-nothing', 'B', async () => {
       const n = sent(log, 'DELETE', isDelete)
       return n === 0 || `${n} DELETE request(s)`
     })
     fail = await h.failWith(page, isMethod('DELETE', isDelete), 500, { times: 1 })
-    await del.click()
+    await chooseAction(page, 'Delete account')
     await cd.dialog.waitFor({ timeout: 3000 }).catch(() => null)
     await cd.accept.click()
     await cd.error.waitFor({ timeout: 5000 }).catch(() => null)
@@ -356,12 +356,12 @@ async function scenarioF(browser) {
     await h.waitQuiet(page)
     await h.check('f.deleted', 'B', async () => {
       const deletes = sent(log, 'DELETE', isDelete)
-      const modal = await page.locator(tid('share-account')).count()
+      const path = new URL(page.url()).pathname
       // An account delete is soft: the list may still show it, but the API reports it inactive.
       const list = await client.get(owner.token, '/accounts/')
       const row = (Array.isArray(list) ? list : list.items).find((a) => a.id === account.id)
       const gone = !row || row.is_active === false
-      return (deletes === 2 && modal === 0 && gone) || `DELETE ${deletes}, modal ${modal}, account ${JSON.stringify(row && { is_active: row.is_active })}`
+      return (deletes === 2 && path === '/accounts' && gone) || `DELETE ${deletes}, on ${path}, account ${JSON.stringify(row && { is_active: row.is_active })}`
     })
     await h.check('f.no-inert-left', 'B', () => noInert(page))
   } finally {
@@ -371,17 +371,17 @@ async function scenarioF(browser) {
   }
 }
 
-// (g) A refused active toggle shows the server's message in the actions modal.
+// (g) A refused Make inactive shows the server's message on the account's page.
 async function scenarioG(browser) {
-  console.log('\n=== (g) toggle active with a forced 500: the actions modal shows the reason')
+  console.log('\n=== (g) Make inactive with a forced 500: the page shows the reason')
   const account = await seedAccount(owner, 'Dialog G Toggle')
   const { ctx, page, native } = await openAs(browser, owner, '/accounts', account.name)
   const error = page.locator(tid('account-action-error'))
   let fail = null
   try {
-    await openAccountActions(page, account.name)
+    await openAccountPage(page, account.name)
     fail = await h.failWith(page, isMethod('PUT', new RegExp(`/accounts/${account.id}$`)), 500, { times: 1 })
-    await page.getByTestId('account-active-switch').click()
+    await chooseAction(page, 'Make inactive')
     await error.waitFor({ timeout: 5000 }).catch(() => null)
     await h.check('g.error-shown', 'B', async () => {
       const text = (await error.textContent().catch(() => null)) || ''
@@ -389,9 +389,11 @@ async function scenarioG(browser) {
     })
     await h.check('g.error-role', 'B', async () =>
       (await error.getAttribute('role').catch(() => null)) === 'alert' || 'error line is not role=alert')
-    await h.check('g.modal-stays', 'B', async () =>
-      (await page.locator(tid('share-account')).isVisible()) || 'the actions modal closed')
-    await page.getByTestId('account-active-switch').click()
+    await h.check('g.still-active', 'B', async () => {
+      const status = ((await page.locator(tid('account-status')).textContent().catch(() => null)) || '').trim()
+      return status === 'Active' || `status ${JSON.stringify(status)}`
+    })
+    await chooseAction(page, 'Make inactive')
     await h.waitQuiet(page)
     await h.check('g.error-clears-on-retry', 'B', async () =>
       (await error.count()) === 0 || 'the error is still shown after a good retry')

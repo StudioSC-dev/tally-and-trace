@@ -100,8 +100,7 @@ const rowOf = (page, id) => page.locator('article', { has: page.locator(rowLink(
 
 /** The account names the list shows, sorted. */
 const shownNames = (page) =>
-  page.locator('[data-testid^="account-detail-link-"]').evaluateAll((links) =>
-    links.map((a) => (a.getAttribute('aria-label') || '').replace(/^View transactions for /, '')).sort())
+  page.locator('[data-testid="account-name"]').evaluateAll((names) => names.map((name) => name.textContent.trim()).sort())
 
 /** The API's list for the page's filter, names sorted. */
 async function apiNames(tagId) {

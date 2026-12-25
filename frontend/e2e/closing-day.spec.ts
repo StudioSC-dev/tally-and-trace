@@ -6,6 +6,7 @@ import type {
   Account,
   BudgetEntry,
   CardCredit,
+  CardCreditDetail,
   CardStatements,
   Category,
   CloseDayChangeInput,
@@ -23,6 +24,7 @@ import type {
   UpcomingOccurrences,
   User,
 } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
@@ -184,6 +186,17 @@ const stubs = (world: World, withInstallment: boolean): ApiRoute[] => [
   ...landingStubs().filter((r) => r.path !== '/accounts/'),
   queryRoute<PaginatedResponse<Account>>('GET', '/accounts/', () => accountsPage([checking, world.card ?? cardAt(world.closeDay)])),
   apiRoute<Account>('PUT', `/accounts/${CARD_ID}`, cardAt(NEW_CLOSE)),
+  queryRoute<Account>('GET', `/accounts/${CARD_ID}`, () => world.card ?? cardAt(world.closeDay)),
+  apiRoute<CardCreditDetail>('GET', `/cards/${CARD_ID}/credit`, {
+    account_id: CARD_ID,
+    name: 'Sample Visa',
+    currency: 'PHP',
+    credit: null,
+    rule: null,
+    statements: [],
+    open_cycle: null,
+    unposted: null,
+  }),
   apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [] }),
   apiRoute<CardStatements>('GET', `/accounts/${CARD_ID}/statements`, {
     view: 'full',
@@ -234,10 +247,8 @@ async function openApp(page: Page, dryRun: CloseDayReport, withInstallment: bool
 
 async function openForm(page: Page): Promise<void> {
   await page.goto('/accounts')
-  const row = page.locator('article').filter({ has: page.getByText('Sample Visa', { exact: true }) })
-  await expect(row).toBeVisible()
-  await row.locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromList(page, 'Sample Visa')
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
   await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption(String(NEW_CLOSE))
 }
@@ -325,29 +336,18 @@ const SUFFIX_DAYS: ReadonlyArray<readonly [number, string]> = [
   [31, '31st'],
 ]
 
-test('Account details show the closing day with the right suffix', async ({ page }) => {
+test("An account's page shows the closing day with the right suffix", async ({ page }) => {
   const { world } = await openApp(page, report({}), false)
   const statementLine = async (card: Account): Promise<string> => {
     world.card = card
-    await page.goto('/accounts')
-    const row = page.locator('article').filter({ has: page.getByText('Sample Visa', { exact: true }) })
-    await expect(row).toBeVisible()
-    await row.locator('[role="button"]').first().click()
-    // The Status block is the heading's parent; it must hold exactly one statement line, and nothing else about one.
-    const status = page.getByRole('heading', { name: 'Status', exact: true }).locator('..')
-    const line = status.getByTestId('account-statement-line')
+    await page.goto(`/accounts/${CARD_ID}`)
+    // The Statements panel has the one line about it, under its title (STU-995).
+    const line = page.getByTestId('account-statements').getByTestId('account-statement-line')
     await expect(line).toBeVisible()
-    await expect(line).toHaveCount(1)
-    await expect(status.getByText(/statement|due/i)).toHaveCount(1)
-    // The state is the status switch row, not part of this box, and the line appears once in the whole modal.
     const wording = ((await line.textContent()) ?? '').trim()
-    await expect(page.locator('.modal-backdrop').getByText(wording, { exact: true }), 'the statement wording appears once in the modal').toHaveCount(1)
-    await expect(page.getByTestId('account-statement-line')).toHaveCount(1)
-    await expect(status.getByRole('switch')).toHaveCount(0)
-    await expect(status.getByText(/^(Active|Inactive)$/), 'no state pill in the Status box').toHaveCount(0)
-    const statusText = (await status.textContent()) ?? ''
-    expect(statusText).not.toMatch(/days after statement|closes every/i)
-    return (await line.textContent()) ?? ''
+    await expect(page.locator('main').getByText(wording, { exact: true }), 'the statement wording appears once on the page').toHaveCount(1)
+    expect((await page.getByTestId('account-detail').textContent()) ?? '').not.toMatch(/days after statement|closes every/i)
+    return wording
   }
   for (const [day, text] of SUFFIX_DAYS) {
     // The closing day wins over a different legacy due day, and the line says it once.

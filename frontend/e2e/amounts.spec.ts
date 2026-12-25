@@ -8,8 +8,8 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { accountDetailRoutes, budgetEntriesFor, calmHousehold, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
-import type { BudgetEntry, CardStatementsResponse, PaginatedResponse } from '@tally-trace/shared'
+import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
+import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
@@ -337,6 +337,12 @@ test.describe('envelope bars', () => {
   }
 })
 
+/** `data` with one account's balance changed. */
+const withBalance = (data: HouseholdData, id: number, balance: number): HouseholdData => ({
+  ...data,
+  accounts: data.accounts.map((a) => (a.id === id ? { ...a, balance } : a)),
+})
+
 test.describe('amount classes', () => {
   test('amount colour is a class, not a selector shim: source', async ({ page }) => {
     await page.goto('about:blank')
@@ -367,7 +373,6 @@ test.describe('amount classes', () => {
       'src/components/plans/RecurringTab.tsx',
       'src/pages/Home.tsx',
       'src/pages/Accounts.tsx',
-      'src/pages/AccountDetail.tsx',
       'src/components/AccountTransactionList.tsx',
       'src/components/transactions/UpcomingOccurrenceRow.tsx',
     ]
@@ -397,10 +402,12 @@ test.describe('amount classes', () => {
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
-    expectCalls('src/pages/Accounts.tsx', /text-lg font-bold \$\{balanceClass\(actionAccount\.balance\)\}/g, 1, 'the Accounts modal balance takes balanceClass(')
     // The Accounts list shows each balance as a stat cell (STU-812), whose figure takes its class from balanceClass(.
     expectCalls('src/pages/Accounts.tsx', /testId="account-balance" figureClass=\{balanceClass\(account\.balance\)\}/g, 1, 'the Accounts list balance takes balanceClass(')
-    expectCalls('src/pages/AccountDetail.tsx', /text-2xl font-bold \$\{balanceClass\(account\.balance\)\}/g, 1, 'the detail balance takes balanceClass(')
+    // An account's page writes its balance from balanceWords(, on the dark ground's own ink and red (STU-995).
+    const panel = readFrontend('src/components/account/BalancePanel.tsx')
+    expect(count(panel, /balanceWords\(account\)/g), 'the account page balance takes its words from balanceWords(').toBe(1)
+    expect(count(panel, /\$\{negative \? 'text-on-spine-danger' : 'text-ink'\}/g), 'the account page balance is red only below zero').toBe(1)
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
     expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
     expectCalls('src/pages/Home.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
@@ -495,29 +502,18 @@ test.describe('amount classes', () => {
     await shot(page, 'classes-accounts-balances')
   })
 
-  for (const [name, cls] of [['GCash', 'amount-out'], ['HSBC Red Mastercard', 'amount-negative']] as const) {
-    test(`amount colour is a class, not a selector shim: Accounts action modal, ${name}`, async ({ page }) => {
-      await open(page, '/accounts')
-      await addRoutes(page, [
-        apiRoute<CardStatementsResponse>('GET', `/accounts/${CARD_ID}/statements`, { view: 'full', account_id: CARD_ID, name, currency: 'PHP', statements: [] }),
-      ])
-      await page.getByText(name, { exact: true }).first().click()
-      const balance = page.locator('.modal-backdrop p.text-lg.font-bold')
-      await expect(balance).toBeVisible()
-      expect(await semanticOf(balance), `the modal balance for ${name}`).toEqual([cls])
-      await viewportShot(page, `classes-accounts-modal-${name.split(' ')[0].toLowerCase()}`)
-    })
-  }
-
-  for (const [id, label, cls] of [[11, 'a positive balance', 'amount-out'], [15, 'a negative balance', 'amount-negative']] as const) {
+  // STU-995: an account's page has its balance on the bars' dark ground, in that ground's ink. Red is for an account below
+  // zero, and what a card or a loan owes isn't.
+  for (const [id, label, balance, red] of [[11, 'a positive balance', undefined, false], [11, 'a balance below zero', -1250, true], [15, 'an owed card', undefined, false]] as const) {
     test(`amount colour is a class, not a selector shim: account detail, ${label}`, async ({ page }) => {
-      await mockHousehold(page)
-      await addRoutes(page, accountDetailRoutes(household, id))
+      const data = balance === undefined ? household : withBalance(household, id, balance)
+      await mockHousehold(page, data)
+      await addRoutes(page, accountDetailRoutes(data, id))
       await page.goto(`/accounts/${id}`)
       const detail = page.getByTestId('account-detail-balance')
       await expect(detail).toBeVisible()
-      expect(await semanticOf(detail), `the detail balance (${label})`).toEqual([cls])
-      await shot(page, `classes-account-detail-${id}`)
+      expect(await detail.evaluate((e) => e.classList.contains('text-on-spine-danger')), `the detail balance (${label})`).toBe(red)
+      await shot(page, `classes-account-detail-${label.replace(/ /g, '-')}`)
     })
   }
 
@@ -596,17 +592,17 @@ test.describe('amount classes', () => {
       await shot(page, `negative-accounts-${theme}`)
     })
 
-    test(`negative balances are signed danger amounts: card, ${theme}`, async ({ page }) => {
-      await mockHousehold(page)
-      await addRoutes(page, accountDetailRoutes(household, CARD_ID))
-      await page.goto(`/accounts/${CARD_ID}`)
+    test(`an account below zero is a signed danger amount on its page, ${theme}`, async ({ page }) => {
+      const data = withBalance(household, 11, -1250)
+      await mockHousehold(page, data)
+      await addRoutes(page, accountDetailRoutes(data, 11))
+      await page.goto('/accounts/11')
       if (theme === 'dark') await toggleDark(page)
       const detail = page.getByTestId('account-detail-balance')
-      await expect(detail).toBeVisible()
-      await expect(detail).toHaveClass(/amount-negative/)
-      expect((await detail.textContent())?.trim(), 'the card panel balance has a leading minus').toMatch(/^−/)
-      expect(await colourOf(detail), `the card panel balance in ${theme}`).toBe(want.danger)
-      await shot(page, `negative-card-${theme}`)
+      await expect(detail).toHaveText('−₱1,250.00')
+      // The panel has the bars' dark ground in both themes, and its own red.
+      expect(await colourOf(detail), `the balance in ${theme}`).toBe('rgb(240, 150, 140)')
+      await shot(page, `negative-account-${theme}`)
     })
 
     test(`non-negative balances are ink: accounts, ${theme}`, async ({ page }) => {

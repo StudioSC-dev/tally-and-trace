@@ -18,7 +18,7 @@ export function HouseholdLinks() {
           key={view.sharer_id}
           to="/accounts/household"
           search={{ sharer: view.sharer_id }}
-          className="text-ink underline underline-offset-2 focus-ring"
+          className="tap-target inline-flex items-center text-ink underline underline-offset-2 focus-ring"
           data-testid={`household-link-${view.sharer_id}`}
         >
           {view.is_self ? 'Your household' : `${view.sharer_name}'s household`}
@@ -27,7 +27,7 @@ export function HouseholdLinks() {
       <Link
         to="/settings"
         hash="household-sharing"
-        className="text-muted underline underline-offset-2 hover:text-ink focus-ring"
+        className="tap-target inline-flex items-center text-muted underline underline-offset-2 hover:text-ink focus-ring"
         data-testid="household-manage-link"
       >
         Manage household sharing

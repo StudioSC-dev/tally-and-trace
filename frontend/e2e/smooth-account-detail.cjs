@@ -150,42 +150,42 @@ async function scenarioB(browser) {
   }
 }
 
-// (d) The credit panel's loading card is shaped like the panel: the section below it holds still.
+// (d) The credit facts' outline is shaped like the facts: the statements below the balance panel hold still.
 async function scenarioD(browser) {
-  console.log('\n=== (d) credit held: the loading card holds the landed panel\'s place')
+  console.log('\n=== (d) credit held: the outline holds the landed facts\' place')
   const { ctx, page } = await openPage(browser)
   let gate = null
   try {
     gate = await h.gate(page, (r) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/cards/${card.id}/credit`))
     await page.goto(`${stack.webUrl}/accounts/${card.id}`)
     await h.check('d.held', 'S', async () => (await gate.waitHits(1)) || 'no credit detail request')
-    const loading = page.locator(tid('card-credit-panel-loading'))
+    const loading = page.locator(tid('account-facts-pending'))
     await h.check('d.loading-shown', 'S', async () =>
-      (await loading.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no card-credit-panel-loading while held')
+      (await loading.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no account-facts-pending while held')
     await h.check('d.aria-busy', 'S', async () => {
       const busy = await loading.getAttribute('aria-busy').catch(() => null)
       return busy === 'true' || `aria-busy is ${busy}`
     })
     await h.sleep(300)
-    const section = page.locator(tid('account-transactions'))
+    const section = page.locator(tid('account-statements'))
     const held = await section.boundingBox()
     const heldPanel = await loading.boundingBox()
     gate.release({ disarm: true })
-    await page.locator(tid('card-credit-panel')).waitFor({ timeout: 5000 }).catch(() => null)
+    await page.locator(tid('credit-facts')).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     const after = await section.boundingBox()
-    const panel = await page.locator(tid('card-credit-panel')).boundingBox()
+    const panel = await page.locator(tid('credit-facts')).boundingBox()
     if (process.env.DEBUG) {
       const parts = {}
-      for (const id of ['card-pay-open', 'credit-summary', 'credit-available', 'credit-planned', 'credit-with-planned', 'credit-held', 'credit-incomplete', 'card-credit-opening', 'card-statement', 'card-open-cycle']) {
+      for (const id of ['card-pay-open', 'credit-summary', 'credit-available', 'credit-planned', 'credit-with-planned', 'credit-held', 'credit-incomplete', 'card-credit-opening', 'card-statement']) {
         parts[id] = await page.locator(tid(id)).first().boundingBox().catch(() => null)
       }
       console.log('  DEBUG held', JSON.stringify({ section: held, panel: heldPanel }), 'landed', JSON.stringify({ section: after, panel, parts }))
     }
-    await h.check('d.panel-landed', 'S', async () => (panel !== null) || 'the landed panel did not show')
+    await h.check('d.panel-landed', 'S', async () => (panel !== null) || 'the landed facts did not show')
     await h.check('d.statement-present', 'S', async () => {
       const n = await page.locator(tid('card-statement')).count()
-      return n >= 1 || 'no card-statement on the landed panel, so the seed has no closed statement'
+      return n >= 1 || 'no card-statement on the page, so the seed has no closed statement'
     })
     await h.check('d.section-held-still', 'B', async () => {
       if (!held || !after) return 'no section box'

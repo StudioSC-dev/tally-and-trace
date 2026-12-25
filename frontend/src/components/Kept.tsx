@@ -25,16 +25,18 @@ interface LoadFailedProps {
   message: string
   onRetry: () => void
   retrying?: boolean
+  /** It stays up while it retries, for a section that shows something else meanwhile: its button says so and keeps focus. */
+  stays?: boolean
   className?: string
   testId?: string
 }
 
 /** A section with nothing to show because its own request failed. */
-export function LoadFailed({ message, onRetry, retrying = false, className = '', testId = 'load-failed' }: LoadFailedProps) {
+export function LoadFailed({ message, onRetry, retrying = false, stays = false, className = '', testId = 'load-failed' }: LoadFailedProps) {
   return (
     <div className={`flex flex-wrap items-center gap-3 ${className}`} data-testid={testId}>
       <p className="text-sm text-danger" role="alert">{message}</p>
-      <Button variant="secondary" onClick={onRetry} disabled={retrying}>
+      <Button variant="secondary" onClick={onRetry} disabled={retrying && !stays} pending={retrying && stays} pendingLabel="Loading…">
         Try again
       </Button>
     </div>

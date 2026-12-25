@@ -367,8 +367,9 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
     probe.remove()
     const isPanel = (el: Element): boolean => {
       const s = getComputedStyle(el)
-      // STU-994: Home's lead is a panel on the bars' dark ground, so neither its class nor its colour gives it away.
-      if (el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) return true
+      // Home's lead (STU-994) and an account's balance (STU-995) are panels on the bars' dark ground, so neither their
+      // class nor their colour gives them away.
+      if (el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"], [data-testid="balance-panel"]')) return true
       const round = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].every((r) => r === '12px')
       const floats = s.position === 'absolute' || s.position === 'fixed' || el.closest('[data-testid="toast-stack"]') !== null
       return round && s.backgroundColor === surface && !floats && !el.matches('button, a, input, .min-h-full > *')

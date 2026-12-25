@@ -23,6 +23,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { openAccountList, accountShown, pick } = require('./_picker.cjs')
+const { chooseAction, openFromAccounts, statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -192,7 +193,7 @@ async function scenarioC(browser) {
   const { ctx, page } = await newPage(browser)
   try {
     await page.goto(`${stack.webUrl}/accounts/${A.payCard.id}`)
-    await page.locator('[data-testid="card-credit-panel"]').waitFor()
+    await statementsReady(page)
     await h.waitQuiet(page)
     await page.locator('[data-testid="card-pay-open"]').click()
     const sel = page.locator('[data-testid="card-pay-from"]')
@@ -216,7 +217,7 @@ async function scenarioD(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.locator('article').first().waitFor()
     await h.waitQuiet(page)
-    await page.locator('article').filter({ has: page.getByText('Car Loan', { exact: true }) }).locator('[role="button"]').first().click()
+    await openFromAccounts(page, 'Car Loan')
     await page.getByRole('button', { name: 'Record payment', exact: true }).first().click()
     const sel = trigger(page, 'from_account_id')
     await sel.waitFor()
@@ -303,8 +304,8 @@ async function scenarioG(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.locator('article').first().waitFor()
     await h.waitQuiet(page)
-    await page.locator('article').filter({ has: page.getByText('Orphan Card', { exact: true }) }).locator('[role="button"]').first().click()
-    await page.getByRole('button', { name: 'Edit account' }).click()
+    await openFromAccounts(page, 'Orphan Card')
+    await chooseAction(page, 'Edit account')
     await page.getByRole('button', { name: 'Show details' }).click()
     const paid = trigger(page, 'payment_account_id')
     await paid.waitFor()
