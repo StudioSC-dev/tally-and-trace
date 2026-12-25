@@ -20,7 +20,7 @@ describe('the times', () => {
       sheetClose: { ms: 400, easing: STANDARD },
       wipe: { ms: 400, easing: STANDARD },
       fill: { ms: 320, easing: STANDARD },
-      account: { ms: 520, easing: STANDARD },
+      account: { ms: 520, easing: STANDARD, opening: { rest: 0.3, colour: 0.65 }, closing: { rest: 0.6, colour: 0.3 } },
       form: { ms: 400, easing: IN_AND_OUT, rise: 40 },
       formDim: { ms: 300, easing: IN_AND_OUT },
       toast: { ms: 320, easing: STANDARD, rise: 12 },
@@ -38,8 +38,7 @@ describe('the times', () => {
     const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}'], { query: '?raw', import: 'default', eager: true })
     expect(Object.keys(sources).length).toBeGreaterThan(100)
     const moving = Object.entries(sources).filter(([, text]) => text.includes('.animate('))
-    // The account box keeps its own 260ms until STU-995 replaces it.
-    expect(moving.map(([path]) => path).filter((path) => path !== './motion.ts')).toEqual(['../store/pageMoves.ts'])
+    expect(moving.map(([path]) => path).filter((path) => path !== './motion.ts')).toEqual([])
     expect(Object.entries(sources).filter(([path, text]) => path !== './motion.ts' && text.includes('cubic-bezier')).map(([path]) => path)).toEqual([])
   })
 })

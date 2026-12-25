@@ -141,6 +141,7 @@ export function BalancePanel({ account, facts }: { account: Account; facts: Acco
           <h2 id="account-balance-label" className="label leading-5" data-testid="account-balance-label">{label}</h2>
           <p
             className={`tnum mt-2 md:mt-0 text-[2.125rem] leading-tight font-semibold tracking-tight whitespace-nowrap md:text-[2.75rem] ${negative ? 'text-on-spine-danger' : 'text-ink'}`}
+            data-part="balance"
             data-testid="account-detail-balance"
             data-fit="lead"
           >
