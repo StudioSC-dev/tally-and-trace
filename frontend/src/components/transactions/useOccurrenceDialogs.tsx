@@ -11,6 +11,7 @@ import type { EntryDue, RecurringAction } from '@tally-trace/shared'
 import { ForceDateDialog } from '../ForceDateDialog'
 import type { ForceDateTarget } from '../ForceDateDialog'
 import { InstallmentReviewDialog } from '../InstallmentReviewDialog'
+import type { ReviewExtra } from '../InstallmentReviewDialog'
 import { MarkPaidDialog } from '../MarkPaidDialog'
 import type { MarkPaidRestore } from '../MarkPaidDialog'
 
@@ -49,9 +50,10 @@ export interface OccurrenceDialogs {
  * The dialogs a recurring occurrence's actions open: Mark paid (`MarkPaidDialog`), Change date
  * (`ForceDateDialog`) and installment Review (`InstallmentReviewDialog`). The Due card and the
  * Scheduled view both host them; `onChanged` runs after any of them changes a record. With
- * `background` (the Due card, STU-605) Mark paid saves through the outbox and closes at once.
+ * `background` (the Due card, STU-605) Mark paid saves through the outbox and closes at once. `reviewExtras` is what else
+ * can be done from the review: an installment's row opens it in place of its details.
  */
-export function useOccurrenceDialogs(onChanged: () => void, { background = false }: { background?: boolean } = {}): OccurrenceDialogs {
+export function useOccurrenceDialogs(onChanged: () => void, { background = false, reviewExtras }: { background?: boolean; reviewExtras?: ReviewExtra[] | null } = {}): OccurrenceDialogs {
   const [target, setTarget] = useState<RecordTarget | null>(null)
   // The occurrence whose date is being changed.
   const [forceTarget, setForceTarget] = useState<ForceDateTarget | null>(null)
@@ -119,6 +121,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
           name={reviewTarget.name}
           onClose={() => setReviewTarget(null)}
           onReviewed={onChanged}
+          {...(reviewExtras ? { extras: reviewExtras } : {})}
         />
       )}
     </>

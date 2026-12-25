@@ -39,6 +39,16 @@ interface Props {
   onClose: () => void
   /** Called after the review is recorded (or the entry deleted from its edit form), before the dialog closes. */
   onReviewed?: () => void
+  /** What else the person can do from here, such as record one payment. */
+  extras?: ReviewExtra[]
+}
+
+/** One more button of the review. Each closes the review itself. */
+export interface ReviewExtra {
+  label: string
+  run: () => void
+  off: boolean
+  testId: string
 }
 
 /**
@@ -49,7 +59,7 @@ interface Props {
  * (anything changed since) says so and refetches. "Move the next date instead" opens the
  * entry's edit form in place of the dialog and comes back to a fresh review.
  */
-export function InstallmentReviewDialog({ entryId, name, onClose, onReviewed }: Props) {
+export function InstallmentReviewDialog({ entryId, name, onClose, onReviewed, extras }: Props) {
   const [editing, setEditing] = useState(false)
   const reviewQuery = useGetInstallmentReviewQuery(entryId, { refetchOnMountOrArgChange: true })
 
@@ -75,6 +85,7 @@ export function InstallmentReviewDialog({ entryId, name, onClose, onReviewed }: 
       onClose={onClose}
       onReviewed={onReviewed}
       onEdit={() => setEditing(true)}
+      extras={extras}
     />
   )
 }
@@ -88,9 +99,10 @@ interface ShellProps {
   onClose: () => void
   onReviewed: (() => void) | undefined
   onEdit: () => void
+  extras: ReviewExtra[] | undefined
 }
 
-function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onReviewed, onEdit }: ShellProps) {
+function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onReviewed, onEdit, extras = [] }: ShellProps) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -273,6 +285,20 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
             {reviewButtonText(review)}
           </Button>
         )}
+        {extras.map((extra) => (
+          <Button
+            key={extra.label}
+            variant="secondary"
+            onClick={() => {
+              onClose()
+              extra.run()
+            }}
+            disabled={extra.off || submitting}
+            data-testid={extra.testId}
+          >
+            {extra.label}
+          </Button>
+        ))}
         <Button variant="quiet" onClick={onClose}>Cancel</Button>
       </div>
     </Dialog>
