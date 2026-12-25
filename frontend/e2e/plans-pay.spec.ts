@@ -1760,6 +1760,8 @@ const everyState = (): HouseholdData => {
   const occurrences = data.occurrences.map((o) => (o.name === 'Palengke run' ? { ...o, name: `${LONG}, market`, effective_date: '2026-03-16' } : o))
   return {
     ...data,
+    accounts: data.accounts.map((a) => (a.id === CARD ? { ...a, bank: 'hsbc' } : a)),
+    entries: data.entries.map((e) => (e.view !== 'limited' && e.name === 'Palengke run' ? { ...e, settlement: 'autopay' } : e)),
     occurrences,
     installmentPlans: data.installmentPlans.map((p) => ({ ...p, missed: 2 })),
     due: {
@@ -1783,25 +1785,33 @@ const everyState = (): HouseholdData => {
   }
 }
 
-/** Each filter's rows: what stands under the name, when it is due, its main button and what a press opens. */
-const EVERY_ROW: readonly { tab: DueTabName; name: string; notes: string; when: string; main: string | null; opens: 'details' | 'actions' | 'review' | 'nothing' }[] = [
+/**
+ * Each filter's rows. `facts`: its date, its account and Autopay. On a phone the account is its logo alone, where it has
+ * one, and Autopay and the tag are in the details. Then what stands under the name, when it is due, its amount, its main
+ * button and what a press opens.
+ */
+const EVERY_ROW: readonly { tab: DueTabName; name: string; facts: readonly string[]; logo: boolean; tag: string; amount: string; notes: string; when: string; main: string | null; opens: 'details' | 'actions' | 'review' | 'nothing' }[] = [
   {
     tab: 'due',
     name: 'HSBC Red Mastercard statement',
+    facts: ['Feb 13'],
+    logo: true,
+    tag: '',
+    amount: '₱12,480.55',
     notes: 'Overdue · includes 2 earlier statements · Full leaves out 1 installment month not yet posted · May be low: some foreign charges have no exchange rate',
     when: '27 days overdue',
     main: 'Pay',
     opens: 'details',
   },
-  { tab: 'due', name: 'HMO dependent add-on', notes: '3 missed since Feb 20th, 2026 · Review to auto-post', when: '20 days overdue', main: 'Review', opens: 'details' },
-  { tab: 'due', name: `${LONG}, shared`, notes: 'Overdue · Shared item', when: '7 days overdue', main: null, opens: 'nothing' },
-  { tab: 'due', name: LONG, notes: 'Overdue', when: '4 days overdue', main: 'Mark paid', opens: 'details' },
-  { tab: 'due', name: 'Netflix Standard', notes: 'Charged', when: 'Due today', main: 'Posted', opens: 'actions' },
-  { tab: 'not-posted', name: 'Lazada order, pending', notes: 'logged 1 day ago', when: '', main: 'Mark posted', opens: 'actions' },
-  { tab: 'upcoming', name: `${LONG}, market`, notes: 'Not recorded · Moved from Mar 14', when: 'In 4 days', main: 'Mark paid', opens: 'details' },
-  { tab: 'upcoming', name: 'Payroll', notes: 'Not recorded', when: 'In 3 days', main: 'Mark received', opens: 'details' },
-  { tab: 'subscriptions', name: 'Spotify Duo', notes: 'Not recorded Would exceed available credit', when: 'In 23 days', main: 'Charged', opens: 'details' },
-  { tab: 'installments', name: 'Laptop, 12 months', notes: '10 of 12 left · 2 missed · Review to auto-post', when: 'In 8 days', main: 'Review', opens: 'review' },
+  { tab: 'due', name: 'HMO dependent add-on', facts: ['Feb 20', 'BPI Payroll'], logo: false, tag: '', amount: '', notes: '3 missed since Feb 20th, 2026 · Review to auto-post', when: '20 days overdue', main: 'Review', opens: 'details' },
+  { tab: 'due', name: `${LONG}, shared`, facts: ['Mar 5', 'BDO Joint household'], logo: false, tag: '', amount: '₱640.00', notes: 'Overdue · Shared item', when: '7 days overdue', main: null, opens: 'nothing' },
+  { tab: 'due', name: LONG, facts: ['Mar 8', 'Joint household account for the condo and the car'], logo: false, tag: '', amount: '₱10,000.00', notes: 'Overdue', when: '4 days overdue', main: 'Mark paid', opens: 'details' },
+  { tab: 'due', name: 'Netflix Standard', facts: ['Mar 12', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱549.00', notes: 'Charged', when: 'Due today', main: 'Posted', opens: 'actions' },
+  { tab: 'not-posted', name: 'Lazada order, pending', facts: ['Mar 11', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱845.00', notes: 'logged 1 day ago', when: '', main: 'Mark posted', opens: 'actions' },
+  { tab: 'upcoming', name: `${LONG}, market`, facts: ['Mar 16', 'BDO Joint household', 'Autopay'], logo: false, tag: 'Household', amount: '−₱1,300.00', notes: 'Not recorded · Moved from Mar 14', when: 'In 4 days', main: 'Mark paid', opens: 'details' },
+  { tab: 'upcoming', name: 'Payroll', facts: ['Mar 15', 'BPI Payroll'], logo: false, tag: '', amount: '+₱41,250.00', notes: 'Not recorded', when: 'In 3 days', main: 'Mark received', opens: 'details' },
+  { tab: 'subscriptions', name: 'Spotify Duo', facts: ['Apr 4', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '−₱239.00', notes: 'Not recorded Would exceed available credit', when: 'In 23 days', main: 'Charged', opens: 'details' },
+  { tab: 'installments', name: 'Laptop, 12 months', facts: ['Mar 20', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱2,500.00', notes: '10 of 12 left · 2 missed · Review to auto-post', when: 'In 8 days', main: 'Review', opens: 'review' },
 ]
 
 /** Goes over every page of the filter on screen. */
@@ -1869,14 +1879,25 @@ for (const width of [1440, 360] as const) {
           opens = (await page.getByTestId('due-details').count()) > 0 ? 'details' : (await page.getByTestId('installment-review-title').count()) > 0 ? 'review' : 'actions'
           for (const text of cut) await expect(dialog, `${text} in full`).toContainText(text)
           // It says what the row says of its state.
-          if (opens === 'details') expect((await dialog.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')).toBe(notes)
+          if (opens === 'details') {
+            expect((await dialog.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')).toBe(notes)
+            // What a phone's row leaves to them.
+            const { facts, tag } = EVERY_ROW.find((of) => of.tab === tab && of.name === name)!
+            if (facts[1]) await expect(dialog.locator('[data-fact="Account"]')).toContainText(facts[1])
+            if (tag) await expect(dialog.locator('[data-fact="Tags"]')).toContainText(tag)
+            if (facts.includes('Autopay')) await expect(dialog.locator('[data-fact="Settled by"]')).toContainText(/auto-?pay/i)
+          }
           await page.keyboard.press('Escape')
           await expect(dialog).toHaveCount(0)
         } else expect(cut, `${name}: nothing opens, so nothing is cut`).toEqual([])
-        seen.push({ tab, name, notes, when: wide ? await row.getByTestId('due-when').innerText() : null, main: label, opens })
+        const facts = (await row.getByTestId('due-facts').innerText()).split('·').map((text) => text.trim()).filter((text) => text !== '')
+        const read = async (id: string) => ((await row.getByTestId(id).count()) > 0 ? (await row.getByTestId(id).innerText()).trim() : '')
+        await expect(row.getByTestId('due-tile').locator('svg'), `${name}: its tile`).toHaveCount(1)
+        seen.push({ tab, name, facts, logo: (await row.getByTestId('due-facts').locator('svg, img').count()) > 0, tag: await read('due-tag'), amount: await read('due-amount'), notes, when: wide ? await row.getByTestId('due-when').innerText() : null, main: label, opens })
       })
     }
-    expect(seen).toEqual(EVERY_ROW.map((row) => ({ ...row, when: wide ? row.when : null })))
+    const onPhone = (row: (typeof EVERY_ROW)[number]) => ({ ...row, facts: row.facts.filter((text, i) => text !== 'Autopay' && !(row.logo && i === 1)), tag: '', when: null })
+    expect(seen).toEqual(wide ? EVERY_ROW : EVERY_ROW.map(onPhone))
     // A wide row has room for two lines of the longest name here.
     if (!wide) expect(cuts, 'a long name was cut').toBeGreaterThan(0)
   })
