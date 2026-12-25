@@ -376,6 +376,32 @@ for (const width of [360, 390, 1440]) {
   })
 }
 
+for (const [which, start] of [['last', '2026-03-11'], ['first', '2026-03-15']] as const) {
+  test(`in and out bars: a ${which} week of one day at 360 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 900 })
+    const from: HouseholdData = { ...household, timeline: { ...household.timeline, window_start: start } }
+    const one = which === 'last' ? 89 : 0
+    const beside = which === 'last' ? 86 : 3
+    const both = (n: number): Planned[] => [planned(dayAfter(start, n), 'Rent', -6_000), planned(dayAfter(start, n), 'Salary', 7_000)]
+    const data = withItems(OPENING, [...both(one), ...both(beside)], from)
+    const { groups } = sent(data, 90)
+    const [alone, next] = which === 'last' ? [groups[groups.length - 1], groups[groups.length - 2]] : [groups[0], groups[1]]
+    expect(alone.start, 'a week of one day').toBe(alone.end)
+    expect(next.money_in, 'beside a week with money').toBe(7_000)
+    await openForecast(page, data, 90)
+    const at = await daysAcross(page, 90)
+    expect(at(1) - at(0), 'a day is narrower than its bar').toBeLessThan(3)
+    for (const name of ['chart-in', 'chart-out']) {
+      const bars = await page.getByTestId(name).evaluateAll((all) => all.map((bar) => bar.getBoundingClientRect().toJSON() as Box))
+      expect(bars).toHaveLength(2)
+      const thin = bars[which === 'last' ? 1 : 0]
+      expect(thin.width, `${name}: wide enough to see`).toBeGreaterThanOrEqual(2.99)
+      expect(Math.abs(thin.x + thin.width / 2 - at(one)), `${name}: on its day`).toBeLessThan(1)
+      expect(bars[1].x - (bars[0].x + bars[0].width), `${name}: clear of the one beside it`).toBeGreaterThan(0.5)
+    }
+  })
+}
+
 test.describe('detail line', () => {
   for (const width of [360, 1440]) {
     test(`at ${width} px`, async ({ page }) => {

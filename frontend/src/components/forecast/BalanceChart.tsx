@@ -53,6 +53,8 @@ const LABEL_ROOM = 36
 const AXIS_GAP = 8
 const AXIS_LEAST = 28
 const BAR_MOST = 26
+/** The least a bar is drawn at: one day of 90 on a phone has under 3 px, and its bar takes a part of the gaps beside it. */
+const BAR_LEAST = 3
 const BAR_GAP = 2
 /** How far a finger goes before it is dragging. */
 const DRAG = 8
@@ -206,10 +208,10 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
     const last = days.findIndex(({ date }) => date.slice(0, 10) === group.end.slice(0, 10))
     return { at: (first + last + 1) / 2, days: last - first + 1, in: group.money_in, out: -group.money_out }
   })
-  // A group cut short by the period gets a narrower bar, so none reaches into the next.
+  // A group cut short by the period gets a narrower bar, so none reaches the next.
   const bar = (name: string) =>
     function GroupBar({ x, y, width, height: tall, payload }: BarShapeProps) {
-      const wide = Math.max(1, Math.min(BAR_MOST, ((payload as { days: number }).days / count) * plot - BAR_GAP))
+      const wide = Math.max(BAR_LEAST, Math.min(BAR_MOST, ((payload as { days: number }).days / count) * plot - BAR_GAP))
       if (!tall) return <g />
       return <rect x={Number(x) + Number(width) / 2 - wide / 2} y={Math.min(Number(y), Number(y) + tall)} width={wide} height={Math.abs(tall)} fill={name === 'chart-in' ? MONEY_IN : STRONG} data-testid={name} />
     }
