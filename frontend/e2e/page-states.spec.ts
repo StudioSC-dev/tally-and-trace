@@ -18,6 +18,7 @@ import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
+import { PLANS_CASES, PLANS_RULES } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -116,6 +117,7 @@ const CASES: PageCase[] = [
   ...ACCOUNT_LIST_CASES,
   ...ACCOUNT_CASES,
   ...FORECAST_CASES,
+  ...PLANS_CASES,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -193,7 +195,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
