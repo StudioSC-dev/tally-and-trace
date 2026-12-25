@@ -1,5 +1,5 @@
 // What `horizon` adds to a made-up forecast, as the server does it (backend/app/services/timeline_facts.py, STU-977).
-import type { CashflowGroup, CashflowShortfallFacts, CashflowTimeline, CashflowTimelineCurrencyRow, CashflowTimelineEvent, LimitedTimelineEvent } from '@tally-trace/shared'
+import type { CashflowGroup, CashflowShortfallFacts, CashflowTimeline, CashflowTimelineCurrencyRow, CashflowTimelineEvent, CurrencyCode, LimitedTimelineEvent } from '@tally-trace/shared'
 import { queryRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 
@@ -96,8 +96,11 @@ export const planned = (date: string, name: string, amount: number, extra: Parti
   ...extra,
 })
 
-/** `base` with its pesos replaced: `opening`, then `items` in date order, each with the balance after it. */
-export function forecastOf(base: CashflowTimeline, opening: number, items: readonly (Planned | PlannedLimited)[]): CashflowTimeline {
+/**
+ * `base` with its pesos replaced: `opening`, then `items` in date order, each with the balance after it. Another
+ * `currency` gets a row of its own beside them.
+ */
+export function forecastOf(base: CashflowTimeline, opening: number, items: readonly (Planned | PlannedLimited)[], currency: CurrencyCode = 'PHP'): CashflowTimeline {
   let running = opening
   const events: Event[] = [...items]
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -108,7 +111,7 @@ export function forecastOf(base: CashflowTimeline, opening: number, items: reado
   const lowest = Math.min(opening, ...events.map((e) => e.running_balance))
   const shortfalls = events
     .filter((e) => e.running_balance < 0)
-    .map((e) => ({ date: e.date, name: (e.view === 'limited' ? e.display_name : e.name) ?? '', balance_after: e.running_balance, currency: 'PHP' as const }))
+    .map((e) => ({ date: e.date, name: (e.view === 'limited' ? e.display_name : e.name) ?? '', balance_after: e.running_balance, currency }))
   const body = {
     opening_balance: opening,
     lowest_balance: lowest,
@@ -118,6 +121,10 @@ export function forecastOf(base: CashflowTimeline, opening: number, items: reado
     shortfall: shortfalls.length > 0,
     shortfalls,
     events,
+  }
+  if (currency !== 'PHP') {
+    const row: CashflowTimelineCurrencyRow = { ...base.by_currency[0], account_shortfalls: [], overflow_moves: [], ...body, currency }
+    return { ...base, currencies: [...base.currencies, currency], by_currency: [...base.by_currency, row] }
   }
   return { ...base, ...body, by_currency: base.by_currency.map((row) => (row.currency === 'PHP' ? { ...row, ...body } : row)) }
 }

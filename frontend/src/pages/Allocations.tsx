@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
 import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import {
@@ -948,6 +948,14 @@ export function AllocationsPage() {
     setEditingAllocation(null)
     setIsCreateModalOpen(true)
   }, [activeTab, createAllocationDefaults])
+
+  // Asked for by another page's button (Forecast's). It is cleared at once, so Back and a reload don't open it again.
+  const askedForRecurring = useRouterState({ select: ({ location }) => location.pathname === '/allocations' && location.state.addRecurring === true })
+  useEffect(() => {
+    if (!askedForRecurring || !accountsSettled) return
+    if (canCreateRecurring) openCreateModal()
+    void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true })
+  }, [askedForRecurring, accountsSettled, canCreateRecurring, openCreateModal, navigate])
 
   const openAllocationFromWishlist = useCallback(
     (item: WishlistItem, kind: 'budget' | 'savings') => {

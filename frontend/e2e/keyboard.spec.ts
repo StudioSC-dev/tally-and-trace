@@ -641,10 +641,10 @@ test('migrated dialogs use the shared dialog', () => {
   const read = (file: string): string => fs.readFileSync(`${SRC}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
   // A question only names its role, and the page moves look for what is open.
-  // The account lists, category picker, suggestions, forecast chart and tour keep their own, and dragging a goal is cancelled by Escape.
+  // The account lists, category picker, suggestions, forecast chart and its table, and tour keep their own, and dragging a goal is cancelled by Escape.
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
-  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
   // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
   expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])

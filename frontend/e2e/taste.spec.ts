@@ -9,6 +9,7 @@ import type { Transaction } from '@tally-trace/shared'
 import { addButton, endMoves } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { forecastOf, planned } from './support/forecast'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
@@ -397,7 +398,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
   })
 
 /** How many panels each page shows on its background, at the least, so a check that finds too few fails. */
-const PANELS: Record<string, number> = { home: 6, accounts: 6, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 2, settings: 5, household: 3 }
+const PANELS: Record<string, number> = { home: 6, accounts: 6, 'one account': 9, transactions: 3, allocations: 3, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
 for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Household' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {
@@ -588,14 +589,14 @@ test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
 for (const scheme of SCHEMES) {
   test(`shadows only where named: a shortfall, ${scheme}`, async ({ page }) => {
     const { panel } = LOOK[scheme]
-    const banner = page.getByTestId('shortfall-banner')
-    const shadow = (): Promise<string> => banner.evaluate((e) => getComputedStyle(e).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '').replace(/, $/, ''))
-    await openLook(page, PAGES[6], scheme, withShortfalls(lookData))
-    await expect(banner).toBeVisible()
-    expect(await shadow(), 'a panel of its own on Forecast').toBe(panel)
+    const [banner, sentence] = [page.getByTestId('shortfall-banner'), page.getByTestId('forecast-sentence')]
+    const shadow = (of: Locator): Promise<string> => of.evaluate((e) => getComputedStyle(e).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '').replace(/, $/, ''))
+    await openLook(page, PAGES[6], scheme, { ...lookData, timeline: forecastOf(lookData.timeline, 500, [planned('2026-03-20', 'Rent', -900)]) })
+    await expect(sentence).toContainText('Will run short on')
+    expect(await shadow(sentence), 'a panel of its own on Forecast').toBe(panel)
     await openLook(page, PAGES[0], scheme, withShortfalls(lookData))
     await expect(banner).toBeVisible()
-    expect(['', 'none'], "flat inside Home's card").toContain(await shadow())
+    expect(['', 'none'], "flat inside Home's card").toContain(await shadow(banner))
   })
 }
 

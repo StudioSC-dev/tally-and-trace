@@ -16,6 +16,7 @@ import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageR
 import { addButton } from './support/add'
 import { withAdd } from './support/addRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
+import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -112,6 +113,7 @@ const CASES: PageCase[] = [
     figures: null,
   },
   ...ACCOUNT_CASES,
+  ...FORECAST_CASES,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -189,7 +191,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_RULES, FORECAST_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -349,7 +351,8 @@ test('the documents hold the rules', () => {
   // What is left is named, not claimed done: these send with no working words yet.
   for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Mark as not posted'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
-  for (const name of ['Pin a main account in Settings', 'Manage recurring entries', 'Link']) expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  for (const name of ['Manage recurring entries', 'Link']) expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  expect(row(8), 'Forecast has none left').not.toContain('Forecast')
   // What an account's page has put right is gone from the list (STU-995).
   for (const name of ['Account active', 'Switch to manual', 'Turn on autopay']) expect(row(10), name).not.toContain(name)
   for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Review or Mark paid them']) expect(row(8), name).not.toContain(name)
@@ -392,7 +395,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, and one account as a card, a\nloan and a wallet.')
+  expect(principles).toContain('Settings, Home, Forecast, and one account as a\ncard, a loan and a wallet.')
   expect(design).toContain('## Home\'s lead')
   expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
@@ -404,6 +407,10 @@ test('the documents hold the rules', () => {
   expect(times.split('\n').find((line) => line.includes('| Content wiped in |'))).toContain("Forecast's chart, once for each visit")
   expect(design).toContain('**Forecast chart (`BalanceChart`')
   expect(design).toContain('**The fixed line (`DayLine`')
+  expect(design).toContain('**Forecast\'s sentence (`ForecastSentence`')
+  expect(design).toContain('**The table that follows the chart (`ScheduledItems`')
+  expect(design.split('\n').find((line) => line.startsWith('| `--shadow-panel`'))).not.toContain('Forecast')
+  expect(design).toContain('Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast.')
   expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-overlay`'))).not.toContain('chart')
   expect(design).toContain('## An account\'s page')
