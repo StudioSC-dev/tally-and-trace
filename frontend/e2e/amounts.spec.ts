@@ -28,7 +28,6 @@ const THEMES = [
 ] as const
 
 const CARD_ID = 15
-/** The card's balance in the fixture, as the page prints its magnitude. */
 /** An account below zero. A card's balance is no longer one: its row says what is owed (STU-995). */
 const BELOW = '−₱1,250.00'
 /** The two places an amount is read. */

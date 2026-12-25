@@ -19,6 +19,7 @@ import { useManilaDay } from '../hooks/useManilaDay'
 import { useCurrency } from '../hooks/useCurrency'
 import { useAuth } from '../contexts/AuthContext'
 import { balanceWords } from '../utils/accountBalance'
+import { amountClass } from '../utils/amount'
 import { LoanLine, LoanNotices } from '../components/LoanPanel'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
@@ -140,7 +141,7 @@ function GroupSum({ group, accounts }: { group: AccountListGroup; accounts: read
       {accountTotals(accounts, currencyCode).map(({ currency, net }) => {
         const { label, text, negative } = balanceWords({ account_type: group === 'owed' ? 'credit' : 'checking', balance: net, currency: currency })
         return (
-          <span key={currency} className={negative ? 'text-danger' : undefined} data-testid="accounts-group-sum" data-currency={currency}>
+          <span key={currency} className={negative ? amountClass('negative') : undefined} data-testid="accounts-group-sum" data-currency={currency}>
             {label === 'Balance' ? text : `${label} ${text}`}
           </span>
         )
