@@ -2,7 +2,8 @@
 
 ``split`` prints the test files of one part. ``check`` reads each part's results,
 writes passed, failed and skipped per part and in total, and fails unless every
-needed job succeeded and the parts ran exactly the tests a full collection finds.
+needed job succeeded, no test failed and the parts ran exactly the tests a full
+collection finds.
 """
 import argparse
 import json
@@ -152,6 +153,9 @@ def check(suite, parts, folder, needs):
         total.update(counts)
         ran.update(name for name, _ in results[part])
         rows.append(f"| {part} | " + " | ".join(str(counts[o]) for o in OUTCOMES) + " |")
+    # Whatever the jobs say: a report left by an earlier attempt must not pass a rerun.
+    if total["failed"]:
+        problems.append(f"the reports hold {total['failed']} failed test(s)")
     rows.append("| **Total** | " + " | ".join(str(total[o]) for o in OUTCOMES) + " |")
 
     lines = [f"### {title} tests", "", *rows, ""]

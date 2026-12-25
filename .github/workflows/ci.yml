@@ -156,6 +156,7 @@ jobs:
           name: backend-collection
           path: results/collected.txt
           retention-days: 14
+          if-no-files-found: error
           overwrite: true
 
       # The files are picked by size, so a new test file joins a part by itself.
@@ -171,7 +172,8 @@ jobs:
           name: backend-results-part-${{ matrix.part }}
           path: results/results-${{ matrix.part }}.xml
           retention-days: 14
-          if-no-files-found: ignore
+          # No report must fail the part, or a rerun is judged by the earlier one.
+          if-no-files-found: error
           overwrite: true
 
   # The merge gate. GitHub counts a skipped job as passed, and so does Render, so
@@ -292,6 +294,7 @@ jobs:
           name: e2e-collection
           path: frontend/e2e-list.json
           retention-days: 14
+          if-no-files-found: error
           overwrite: true
 
       - name: Run e2e suite
@@ -305,7 +308,8 @@ jobs:
           overwrite: true
           path: frontend/test-results/
           retention-days: 14
-          if-no-files-found: ignore
+          # No report must fail the part, or a rerun is judged by the earlier one.
+          if-no-files-found: error
 
   # The merge gate. It always runs, for the same reason as the "Backend" job.
   e2e:
