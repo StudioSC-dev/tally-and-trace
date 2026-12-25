@@ -38,6 +38,8 @@ export interface DueHost {
   /** A held or upcoming transaction is posted, and opened, in the page's own dialogs. Null: it opens nothing now. */
   onPost: (transaction: Transaction) => void
   openTransaction: (transaction: Transaction) => (() => void) | null
+  /** Whether a press opens the transaction at all, whatever is being read or saved at the moment. */
+  transactionOpens: (transaction: Transaction) => boolean
   /** Records every installment month that is due, and settles once the page says how that went. */
   postDue: { run: () => Promise<void>; busy: boolean }
   entryActions?: DueEntryActions
@@ -56,8 +58,10 @@ export interface DueChoice {
 export interface DueActions {
   stateOf: (item: DueItem) => DueSaveState
   labelOf: (action: DueAction) => string
-  /** A press on the row, or undefined when it opens nothing. */
+  /** A press on the row, or undefined when it opens nothing now. */
   openerOf: (item: DueItem) => (() => void) | undefined
+  /** Whether the row is one that opens, though it may not while its payment is on its way or its list is read again. */
+  opens: (item: DueItem) => boolean
   offOf: (item: DueItem, action?: DueAction) => boolean
   run: (item: DueItem, action: DueAction) => void
   moreOf: (item: DueItem) => DueChoice[]
@@ -76,7 +80,7 @@ const fullEntry = (item: DueItem): OwnEntry | undefined => (item.entry !== undef
  * what the rows were read with and what to call afterwards; it reads no address, filter or list.
  */
 export function useDueActions(host: DueHost): DueActions {
-  const { waits, stateOf, entryDueOf, cardDueOf, onChanged, onPost, openTransaction, postDue, entryActions } = host
+  const { waits, stateOf, entryDueOf, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions } = host
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
   const entries = useSelector((state: RootState) => state.outbox.entries)
@@ -208,6 +212,8 @@ export function useDueActions(host: DueHost): DueActions {
     return reviewing ? () => act(item, reviewing) : () => setDetails(item)
   }
 
+  const opens = (item: DueItem): boolean => (item.opens === 'transaction' ? item.transaction !== null && transactionOpens(item.transaction) : item.opens !== 'nothing')
+
   const dialogs = (
     <>
       {details && (
@@ -233,5 +239,5 @@ export function useDueActions(host: DueHost): DueActions {
     </>
   )
 
-  return { stateOf, labelOf, openerOf, offOf, run: act, moreOf, review, dialogs }
+  return { stateOf, labelOf, openerOf, opens, offOf, run: act, moreOf, review, dialogs }
 }

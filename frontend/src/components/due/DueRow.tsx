@@ -54,8 +54,9 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
   const main = item.actions[0]
   const more = wide ? actions.moreOf(item) : []
   const [tag, ...otherTags] = item.tags
-  // Only what a press on the row shows in full is cut short: a transaction's dialog has its name and not its account.
-  const cutsName = item.opens !== 'nothing'
+  // Only what a press on the row shows in full is cut short: a transaction's dialog has its name and not its account. A
+  // row that opens again once its payment is through stays cut, so its height holds.
+  const cutsName = actions.opens(item)
   const cutsAccount = cutsName && item.opens !== 'transaction'
   const showAccount = item.accountText !== null || hasRowMark(item.account)
 
@@ -77,7 +78,10 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1 basis-32">
-          <DueRowTitle onOpen={open} className={`${cutsName ? 'line-clamp-2 ' : ''}text-sm font-medium break-words text-ink`} data-testid="due-name">{item.name}</DueRowTitle>
+          <DueRowTitle onOpen={open} className="text-sm font-medium break-words text-ink" data-testid="due-name">
+            {/* Inside the title's button, which as a box of its own isn't cut from outside. */}
+            {cutsName ? <span className="line-clamp-2">{item.name}</span> : item.name}
+          </DueRowTitle>
           <p className={`flex min-w-0 items-center gap-x-1.5 text-xs text-muted ${cutsAccount ? '' : 'flex-wrap'}`} data-testid="due-facts">
             {item.date !== null && <span className="shrink-0" data-testid="due-date">{item.date}</span>}
             {item.date !== null && showAccount && <span aria-hidden className="shrink-0">·</span>}
