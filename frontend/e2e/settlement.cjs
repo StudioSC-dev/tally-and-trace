@@ -5,9 +5,9 @@
 //
 // Scenarios (each seeds its own user, so each can run alone). The number in brackets is
 // the plan's acceptance criterion it proves:
-//   (a) [1, 9] every dashboard cash entry and loan row names its settlement ("Scheduled ·
-//       Autopay · from X", "Loan payment · Manual"); a card subscription and a transfer
-//       name none and read "Scheduled", and the form shows them no Settlement control
+//   (a) [1, 9] every dashboard cash entry and loan row names its settlement in its details
+//       ("Settled by" Auto-pay or Manual), and an autopay row says so itself (STU-997); a
+//       card subscription and a transfer name none, and the form shows them no Settlement control
 //   (b) [2] the toggle on an entry (the recurring form) and on a loan (the loan page)
 //       changes the row, and the flag shown is the one the server returned; a new entry
 //       defaults to Manual and can be created as Autopay
@@ -139,21 +139,31 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
 const checkNoNative = (scenario, native) => check(`(${scenario}) no browser dialog fired`, native.count, 0)
 
 async function openDashboard(page) {
   await page.goto(`${stack.webUrl}/`)
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
   await settle(page)
-  const all = page.getByRole('button', { name: /show all|view all/i })
-  if (await all.count()) await all.first().click()
+  const more = page.locator('[data-testid="due-next-more"]')
+  if (await more.count()) await more.click()
 }
-const payableRow = (page, name) => page.locator('[data-testid="payable-row"]').filter({ hasText: name }).first()
-const detailOf = async (page, name) => (await payableRow(page, name).locator('[data-testid="payable-detail"]').textContent())?.trim()
-const statusOf = async (page, name) => payableRow(page, name).locator('[data-testid="payable-status"]').getAttribute('aria-label')
+const homeRow = (page, name) => page.locator('[data-testid="due-next"] [data-testid="due-row"]').filter({ hasText: name }).first()
+/** What a row's details say settles it, and from which account. */
+async function settledOf(page, name) {
+  await homeRow(page, name).locator('[data-testid="due-name"]').click()
+  const details = page.locator('[data-testid="due-details"]')
+  await details.waitFor()
+  await waitQuiet(page)
+  const facts = Object.fromEntries(await details.locator('[data-testid="due-fact"]').evaluateAll((all) => all.map((el) => [el.dataset.fact, el.querySelector('dd').textContent.trim()])))
+  await details.getByRole('button', { name: 'Close' }).click()
+  await details.waitFor({ state: 'detached' })
+  return [facts['Settled by'] ?? null, facts.Account ?? null]
+}
+const saysAutopay = async (page, name) => (await homeRow(page, name).locator('[data-testid="due-autopay"]').count()) === 1
 
 async function openAllocations(page) {
   await page.goto(`${stack.webUrl}/allocations`)
@@ -210,16 +220,13 @@ async function dashboardRows(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, u)
   await openDashboard(page)
-  check('(a) a manual cash entry reads Manual', [await detailOf(page, 'A Rent'), await statusOf(page, 'A Rent')], ['Scheduled · Manual · from A Checking', 'Pay manually'])
-  check('(a) an autopay cash entry reads Autopay', [await detailOf(page, 'A Gym'), await statusOf(page, 'A Gym')], ['Scheduled · Autopay · from A Checking', 'Autopay'])
-  check('(a) a manual loan reads Manual', await detailOf(page, 'A Manual loan payment'), 'Loan payment · Manual · from A Checking')
-  check('(a) an autopay loan reads Autopay', await detailOf(page, 'A Auto loan payment'), 'Loan payment · Autopay · from A Checking')
-  // Rows that name no settlement read Scheduled: a card subscription on a card with no statement cycle sits in the
-  // payables, and income in the also-coming-up list.
-  const netflix = ((await detailOf(page, 'A Netflix').catch(() => '')) ?? '')
-  check('(a) a card subscription reads Scheduled and names no settlement', [netflix.startsWith('Scheduled'), /Autopay|Manual/.test(netflix), await statusOf(page, 'A Netflix').catch(() => null)], [true, false, 'Scheduled'])
-  const salary = (await page.locator('[data-testid="other-upcoming-row"]').filter({ hasText: 'A Salary' }).locator('[data-testid="other-upcoming-detail"]').first().textContent().catch(() => null)) ?? ''
-  check('(a) income reads Scheduled and names no settlement', [salary.includes('Scheduled'), /Autopay|Manual/.test(salary)], [true, false])
+  check('(a) a manual cash entry reads Manual', [await settledOf(page, 'A Rent'), await saysAutopay(page, 'A Rent')], [['Manual', 'A Checking'], false])
+  check('(a) an autopay cash entry reads Autopay', [await settledOf(page, 'A Gym'), await saysAutopay(page, 'A Gym')], [['Auto-pay', 'A Checking'], true])
+  check('(a) a manual loan reads Manual', await settledOf(page, 'A Manual loan payment'), ['Manual', 'A Checking'])
+  check('(a) an autopay loan reads Autopay', await settledOf(page, 'A Auto loan payment'), ['Auto-pay', 'A Checking'])
+  // A card subscription and money in name no settlement.
+  check('(a) a card subscription names no settlement', [await homeRow(page, 'A Netflix').count(), await saysAutopay(page, 'A Netflix')], [1, false])
+  check('(a) income names no settlement', [await homeRow(page, 'A Salary').count(), await saysAutopay(page, 'A Salary')], [1, false])
   await openAllocations(page)
   await openEdit(page, 'A Netflix')
   check('(a) a card subscription has no Settlement control', await editForm(page).getByTestId('recurring-settlement').count(), 0)
@@ -247,7 +254,7 @@ async function toggles(browser) {
   const { ctx, page, native, calls } = await newPage(browser)
   await uiLogin(page, u)
   await openDashboard(page)
-  check('(b) before: the rent reads Manual', await detailOf(page, 'B Rent'), 'Scheduled · Manual · from B Checking')
+  check('(b) before: the rent reads Manual', await settledOf(page, 'B Rent'), ['Manual', 'B Checking'])
 
   // The new-entry form defaults to Manual, and an entry saved so is Manual.
   await openAllocations(page)
@@ -275,7 +282,7 @@ async function toggles(browser) {
   check('(b) one toggle call, enabled, confirming no missed payments', on.map((c) => [c.id, c.status, c.body]), [[rent.id, 200, { enabled: true, expected_due: 0 }]])
   check('(b) the API agrees', await settlementOf(u, rent.id), 'autopay')
   await openDashboard(page)
-  check('(b) the rent row now reads Autopay', [await detailOf(page, 'B Rent'), await statusOf(page, 'B Rent')], ['Scheduled · Autopay · from B Checking', 'Autopay'])
+  check('(b) the rent row now reads Autopay', [await settledOf(page, 'B Rent'), await saysAutopay(page, 'B Rent')], [['Auto-pay', 'B Checking'], true])
   await openAllocations(page)
   await openEdit(page, 'B Rent')
   check('(b) the form reopens on Autopay', await editForm(page).getByTestId('recurring-settlement').inputValue(), 'autopay')
@@ -285,7 +292,7 @@ async function toggles(browser) {
   await settle(page)
   check('(b) back to Manual in the API', await settlementOf(u, rent.id), 'manual')
   await openDashboard(page)
-  check('(b) the rent row reads Manual again', await detailOf(page, 'B Rent'), 'Scheduled · Manual · from B Checking')
+  check('(b) the rent row reads Manual again', await settledOf(page, 'B Rent'), ['Manual', 'B Checking'])
 
   // A new entry created as Autopay: the toggle follows the create.
   await openAllocations(page)
@@ -318,7 +325,7 @@ async function toggles(browser) {
   check('(b) the loan reads Autopay', await loanState(page), 'Autopay')
   check('(b) the API agrees on the loan', (await get(u.token, `/accounts/${loan.id}/loan-schedule`)).settlement, 'autopay')
   await openDashboard(page)
-  check('(b) the loan row reads Autopay', await detailOf(page, 'B Loan payment'), 'Loan payment · Autopay · from B Checking')
+  check('(b) the loan row reads Autopay', await settledOf(page, 'B Loan payment'), ['Auto-pay', 'B Checking'])
   await openLoan(page, 'B Loan')
   await loanControl(page).getByTestId('settlement-toggle').click()
   await page.locator('[data-testid="settlement-control"][data-settlement="manual"]').waitFor()

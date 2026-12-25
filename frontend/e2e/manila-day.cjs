@@ -8,8 +8,8 @@
 // the Manila hour is before 20, otherwise Pacific/Kiritimati (UTC+14, the next day). Each
 // check fails under the old code in both directions.
 //
-//   (a) the dashboard reads a payable due Manila today as Pending, "Due today", and one due
-//       Manila tomorrow as Planned, "1 day remaining";
+//   (a) the dashboard reads what is due Manila today as "Due today", and what is due Manila
+//       tomorrow as "Due tomorrow";
 //   (b) the account page lists the posted row dated Manila today and not the one dated
 //       Manila tomorrow;
 //   (c) the due list's window request, in Plans, ends at `<Manila today + 30>T23:59:59.999999Z`.
@@ -101,25 +101,24 @@ const wireAt = (day, time) => `${day}T${time}`
       await h.check('precondition.browser-day-differs', 'S', async () => local !== today || `browser day ${local} equals Manila's ${today}`)
 
       // (a) the dashboard
-      console.log('\n=== (a) the dashboard reads its payables on the Manila day')
+      console.log('\n=== (a) the dashboard reads what is due on the Manila day')
       await h.uiLogin(page, stack, u)
-      await page.locator(tid('payable-row')).first().waitFor()
+      await page.locator(`${tid('due-next')} ${tid('due-row')}`).first().waitFor()
       await h.waitQuiet(page)
-      const rows = await page.locator(tid('payable-row')).evaluateAll((els) =>
+      const rows = await page.locator(`${tid('due-next')} ${tid('due-row')}`).evaluateAll((els) =>
         els.map((el) => ({
           text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
-          status: el.querySelector('[data-testid="payable-status"]')?.getAttribute('aria-label') ?? null,
-          due: (el.querySelector('.text-right p')?.textContent || '').trim(),
+          due: (el.querySelector('[data-testid="due-when"]')?.textContent || '').trim(),
         })),
       )
       const rowFor = (name) => rows.find((r) => r.text.includes(name))
-      await h.check('a.today-is-pending-and-due-today', 'B', async () => {
+      await h.check('a.today-is-due-today', 'B', async () => {
         const row = rowFor('MD Payable Today')
-        return (row && row.status === 'Pending' && row.due === 'Due today') || `row ${JSON.stringify(row)}`
+        return row?.due === 'Due today' || `row ${JSON.stringify(row)}`
       })
-      await h.check('a.tomorrow-is-planned-one-day', 'B', async () => {
+      await h.check('a.tomorrow-is-due-tomorrow', 'B', async () => {
         const row = rowFor('MD Payable Tomorrow')
-        return (row && row.status === 'Planned' && row.due === '1 day remaining') || `row ${JSON.stringify(row)}`
+        return row?.due === 'Due tomorrow' || `row ${JSON.stringify(row)}`
       })
 
       // (c) the due list's window, in Plans
