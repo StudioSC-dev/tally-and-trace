@@ -262,7 +262,8 @@ export async function actionProblems(page: Page, c: RuleCase, now: Date): Promis
     if (sends > 0 && after.pending <= before.pending && after.said.every((words) => before.said.includes(words))) problems.push(`${action.name}: nothing shows within 400 ms`)
     if (await marked.count()) {
       // A button that has gone or is switched off takes no press; `force` presses an `aria-disabled` one all the same.
-      if (await marked.isEnabled({ timeout: 0 }).catch(() => false) || (await marked.getAttribute('aria-disabled')) === 'true') await marked.click({ force: true, timeout: 1_000 }).catch(() => undefined)
+      // It may go away after it was counted, as a dialog closes, so neither question waits for it without an end.
+      if (await marked.isEnabled({ timeout: 1_000 }).catch(() => false) || (await marked.getAttribute('aria-disabled', { timeout: 1_000 }).catch(() => null)) === 'true') await marked.click({ force: true, timeout: 1_000 }).catch(() => undefined)
       if (await marked.count()) await marked.press('Enter', { timeout: 1_000 }).catch(() => undefined)
     }
     await own.clock.runFor(100)
