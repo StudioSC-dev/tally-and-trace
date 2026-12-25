@@ -983,6 +983,23 @@ test('chart file fails', async ({ page }) => {
   expect(await page.getByRole('heading', { name: 'Scheduled items' }).evaluate((h) => h.getBoundingClientRect().y + window.scrollY), 'nothing changed place').toBe(table)
 })
 
+/**
+ * A made-up answer of its own for each period, account and tag: other names, accounts and amounts, and only items inside
+ * the period. `days=60` and `horizon=60d` ask for the same one.
+ */
+function answerTo(q: URLSearchParams): CashflowTimeline {
+  const count = parseInt(q.get('horizon') ?? q.get('days') ?? '60', 10)
+  const own = count + (q.has('account_id') ? 1_000 : 0) + (q.has('tag') ? 200 : 0)
+  const more = (amount: number): number => amount + Math.sign(amount) * own
+  const items = MIXED.filter((e) => e.date < day(count)).map((e): Planned | PlannedLimited =>
+    e.view === 'limited'
+      ? { ...e, display_name: `${e.display_name} ${own}`, face_amount: more(e.face_amount), cash_delta: more(e.cash_delta) }
+      : { ...e, name: `${e.name} ${own}`, amount: more(e.amount), accounts: [{ account_id: 11, account_name: `Wallet ${own}`, amount: more(e.amount), currency: 'PHP' }] },
+  )
+  const account: CashflowTimeline['account'] = q.has('account_id') ? { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } : undefined
+  return { ...forecastOf(household.timeline, OPENING + own, items), window_end: day(count - 1), ...(account && { account }) }
+}
+
 test('same request', async ({ page }) => {
   const data = withMainAccount(DATA)
   const asked: string[] = []
@@ -992,8 +1009,7 @@ test('same request', async ({ page }) => {
   })
   const timelines = (): string[] => asked.filter((a) => a.includes('/forecast/timeline'))
   await mockHousehold(page, data)
-  // The same made-up answer, whichever way it is asked for.
-  await addRoutes(page, [timelineRoute((q) => (q.has('account_id') ? { ...data.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } as CashflowTimeline['account'] } : data.timeline))])
+  await addRoutes(page, [timelineRoute(answerTo)])
   await page.goto('/')
   await expect(page.getByRole('img', { name: /^Projected running balance from/ })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
@@ -1005,15 +1021,45 @@ test('same request', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   expect(asked, 'the page asks for the forecast once, and nothing else').toEqual(['GET /forecast/timeline?horizon=60d&account_id=11'])
 
-  /** The figures and every row, as the page writes them, against what was sent. */
-  const same = async (): Promise<void> => {
-    const row = data.timeline.by_currency[0]
-    const figures = await page.locator('dl dd').allTextContents()
-    expect(figures).toEqual([row.opening_balance, row.lowest_balance, row.closing_balance, row.closing_balance - row.opening_balance].map(peso))
-    const balances = await page.getByRole('row').evaluateAll((rows) => rows.slice(1).map((r) => r.querySelectorAll('td')[4]?.textContent))
-    expect(balances).toEqual(row.events.map((e) => peso(e.running_balance)))
+  /** The four figures and every field of every item, as the page writes them, against the answer to what was asked. */
+  const same = async (request: string): Promise<void> => {
+    const q = new URLSearchParams(request.split('?')[1])
+    const { account, by_currency } = answerTo(q)
+    const row = by_currency[0]
+    await expect
+      .poll(() => page.locator('dl > div').evaluateAll((all) => all.map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent])), { message: `${request}: the figures` })
+      .toEqual([
+        [account ? 'Opening · BPI Payroll' : 'Opening', peso(row.opening_balance)],
+        ['Lowest (trough)', peso(row.lowest_balance)],
+        [`Close (${q.get('horizon')})`, peso(row.closing_balance)],
+        ['Net change', peso(row.closing_balance - row.opening_balance)],
+      ])
+    const signed = (amount: number): string => `${amount > 0 ? '+' : ''}${peso(amount)}`
+    const sentRows = row.events.map((e) => {
+      const estimated = e.view !== 'limited' && e.estimated
+      return {
+        date: longDate(e.date),
+        name: e.view === 'limited' ? e.display_name : e.name,
+        account: e.view === 'limited' ? '—' : e.accounts?.[0].account_name,
+        amount: estimated ? `−≈ ${peso(-e.amount).replace('₱', 'PHP ')} (USD 11.99)` : signed(e.view === 'limited' ? e.cash_delta : e.amount),
+        said: estimated ? 'Estimated at 53.4 per USD, rate for 2026-03-24' : null,
+        balance: peso(e.running_balance),
+      }
+    })
+    await expect
+      .poll(
+        () =>
+          page.locator('tbody tr').evaluateAll((rows) =>
+            rows.map((r) => {
+              const [date, name, from, amount, balance] = [...r.querySelectorAll('td')]
+              return { date: date.textContent, name: name.textContent, account: from.textContent, amount: amount.textContent, said: amount.querySelector('[data-testid="timeline-amount"]')?.getAttribute('title') ?? null, balance: balance.textContent }
+            }),
+          ),
+        { message: `${request}: every item` },
+      )
+      .toEqual(sentRows)
   }
-  await same()
+  await same(asked[0])
   const scope = page.getByTestId('timeline-scope')
   const steps: [string, () => Promise<unknown>][] = [
     ['horizon=30d&account_id=11', () => period(page, 30).click()],
@@ -1031,7 +1077,7 @@ test('same request', async ({ page }) => {
     expect(asked, query).toHaveLength(1)
     expect(asked[0].replace(/tag=\d+/, 'tag=')).toBe(`GET /forecast/timeline?${query}`)
     await drawn(page)
-    await same()
+    await same(asked[0])
   }
   // The address names the period as before.
   await period(page, 90).click()
@@ -1043,4 +1089,6 @@ test('same request', async ({ page }) => {
   await expect(page.getByRole('img', { name: /^Projected running balance from/ })).toBeVisible()
   await page.waitForLoadState('networkidle')
   expect(timelines()).toEqual(['GET /forecast/timeline?days=60'])
+  const home = answerTo(new URLSearchParams('days=60')).by_currency[0]
+  await expect(page.locator('[data-onboarding="cashflow-timeline"] dl dd')).toHaveText([home.opening_balance, home.lowest_balance, home.closing_balance].map(peso))
 })
