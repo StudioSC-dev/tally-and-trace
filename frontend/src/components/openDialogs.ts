@@ -6,11 +6,16 @@ interface OpenDialog {
 
 const open: OpenDialog[] = []
 const openings = new Set<() => void>()
+/** The panels that have opened. In development StrictMode adds each a second time, which is no opening (STU-1005). */
+const announced = new WeakSet<HTMLElement>()
 
 /** Adds a dialog on top of those already open. Returns what takes it out. */
 export function addOpenDialog(dialog: OpenDialog): () => void {
   open.push(dialog)
-  openings.forEach((opened) => opened())
+  if (!announced.has(dialog.panel)) {
+    announced.add(dialog.panel)
+    openings.forEach((opened) => opened())
+  }
   return () => {
     open.splice(open.indexOf(dialog), 1)
   }

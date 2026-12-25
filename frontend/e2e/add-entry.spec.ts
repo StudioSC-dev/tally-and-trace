@@ -19,6 +19,7 @@ import { addRoutes, apiRoute, loginRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, stored, words } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
+import { useStrictApp } from './support/strictApp'
 
 test.use({ timezoneId: 'Asia/Manila' })
 
@@ -795,6 +796,7 @@ const titlePlace = async (page: Page) => {
 for (const [what, address] of NEEDS) {
   test(`opens at once: ${what} held back`, async ({ page }) => {
     await mockEveryPage(page)
+    const seen = watchForm(page)
     const release = await hold(page, address)
     await page.goto('/transactions')
     await expect(addButton(page)).toBeVisible({ timeout: 15_000 })
@@ -814,6 +816,9 @@ for (const [what, address] of NEEDS) {
     await expect(page.locator('.modal-backdrop')).toHaveCount(1)
     expect(await titlePlace(page)).toEqual(place)
     await expect.poll(() => focusIsIn(page)).toBe(true)
+    // Since the page's load, its own reads and what the approach of the pointer fetched included.
+    expect(seen.files, 'the file is asked for once').toHaveLength(1)
+    expect([...seen.reads].sort(), 'each list is asked for once').toEqual([...FORM_READS].sort())
   })
 
   for (const [how, close] of [
@@ -836,6 +841,41 @@ for (const [what, address] of NEEDS) {
       await openForm(page)
     })
   }
+}
+
+const inEmptyList = (page: Page): Locator => page.locator('#main-content').getByRole('button', { name: 'Add transaction', exact: true })
+const CATEGORIES = NEEDS[2][1]
+// Activity has read both lists by the time it shows that it is empty: with the file ready too, nothing is waited for.
+for (const [from, url, data, add, file, waitsFor] of [
+  ['the bar', '/forecast', household, addButton, 'held back', FORM_FILE],
+  ['the bar', '/forecast', household, addButton, 'ready', CATEGORIES],
+  ["Activity's empty list", '/transactions', emptyHousehold, inEmptyList, 'held back', FORM_FILE],
+  ["Activity's empty list", '/transactions', emptyHousehold, inEmptyList, 'ready', null],
+] as const) {
+  test(`add opens under strict mode: from ${from}, its file ${file}`, async ({ page, baseURL }) => {
+    await useStrictApp(page, baseURL)
+    await mockEveryPage(page, data)
+    const release = waitsFor && (await hold(page, waitsFor))
+    await page.goto(url)
+    await expect(add(page)).toBeVisible({ timeout: 15_000 })
+    if (file === 'ready') {
+      const fetched = page.waitForResponse(FORM_FILE)
+      await add(page).focus()
+      await (await fetched).finished()
+    }
+    await add(page).click()
+    if (release) {
+      await expect(outline(page)).toBeVisible()
+      await release()
+    }
+    await expect(formOf(page)).toHaveCount(1)
+    await expect(outline(page)).toHaveCount(0)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+    await expect.poll(() => focusIsIn(page)).toBe(true)
+    await closeForm(page)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await expect(add(page)).toBeFocused()
+  })
 }
 
 test('closing while it loads: pressed twice, one dialog closes', async ({ page }) => {
