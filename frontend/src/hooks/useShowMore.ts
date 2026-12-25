@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
-const FIRST = 8
-const MORE = 12
+/** How many show at first, and how many more at each press. */
+interface Steps {
+  first?: number
+  more?: number
+}
 
 interface ShowMore<T extends HTMLElement> {
   /** How many are shown. */
@@ -16,9 +19,9 @@ interface ShowMore<T extends HTMLElement> {
   list: RefObject<T | null>
 }
 
-/** The first eight of `total` items, then twelve more at each press. */
-export function useShowMore<T extends HTMLElement>(total: number): ShowMore<T> {
-  const [shown, setShown] = useState(FIRST)
+/** The first eight of `total` items, then twelve more at each press, unless it is told otherwise. */
+export function useShowMore<T extends HTMLElement>(total: number, { first = 8, more = 12 }: Steps = {}): ShowMore<T> {
+  const [shown, setShown] = useState(first)
   // The button goes with the last items, and its focus passes to the first of them.
   const list = useRef<T>(null)
   const focusOn = useRef<number | null>(null)
@@ -32,13 +35,13 @@ export function useShowMore<T extends HTMLElement>(total: number): ShowMore<T> {
   const left = Math.max(0, total - shown)
   return {
     shown,
-    next: Math.min(MORE, left),
+    next: Math.min(more, left),
     showMore: () => {
-      if (left <= MORE) focusOn.current = shown
-      setShown(shown + MORE)
+      if (left <= more) focusOn.current = shown
+      setShown(shown + more)
     },
     showTo: (index) => {
-      if (index >= shown) setShown(shown + Math.ceil((index + 1 - shown) / MORE) * MORE)
+      if (index >= shown) setShown(shown + Math.ceil((index + 1 - shown) / more) * more)
     },
     list,
   }
