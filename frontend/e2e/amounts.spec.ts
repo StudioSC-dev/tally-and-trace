@@ -11,7 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -537,8 +537,8 @@ test.describe('amount classes', () => {
   test('amount colour is a class, not a selector shim: upcoming occurrences', async ({ page }) => {
     await open(page, '/allocations?tab=recurring')
     await expandDue(page)
-    await page.getByTestId('due-tab-upcoming').click()
-    const amounts = page.getByTestId('upcoming-occurrence-amount')
+    await filterDue(page, 'upcoming')
+    const amounts = page.getByTestId('due-panel-upcoming').getByTestId('due-amount')
     await expect(amounts.first()).toBeVisible()
     const count = await amounts.count()
     expect(count, 'Upcoming lists occurrences').toBeGreaterThan(2)

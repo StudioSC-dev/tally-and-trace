@@ -694,7 +694,6 @@ test.describe('statement actions', () => {
     await page.getByTestId('card-unposted-review').getByRole('link').click()
     await expect(page).toHaveURL(/\/allocations\?tab=recurring&due=installments$/)
     await expandDue(page)
-    await expect(page.getByTestId('due-tab-installments')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('due-panel-installments')).toBeVisible()
   })
 

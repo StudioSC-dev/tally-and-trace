@@ -15,7 +15,7 @@ import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRo
 import { addRoutes } from './support/mockApi'
 import { shot } from './support/shot'
 import { labelOf, trackOf } from './support/switch'
-import { expandDue, gotoDue } from './support/transactions'
+import { expandDue, filterDue, gotoDue } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -152,16 +152,10 @@ async function viewportShot(page: Page, name: string): Promise<string> {
 
 /** The named phone controls (the audit's list), one entry per control. `find` returns exactly that control. */
 const NAMED: readonly { key: string; page: PageKey; find: (page: Page) => Locator }[] = [
-  { key: 'Due card Hide', page: 'allocations', find: (p) => p.getByTestId('due-section-toggle') },
+  { key: 'Due list filter', page: 'allocations', find: (p) => p.getByTestId('due-filter') },
   { key: 'Due card Mark paid', page: 'allocations', find: (p) => p.getByTestId('due-section').getByTestId('due-mark-paid').first() },
-  { key: 'Due card Change date', page: 'allocations', find: (p) => p.getByTestId('due-section').getByTestId('row-change-date').first() },
   { key: 'recurring entry Charged', page: 'allocations', find: (p) => p.getByTestId('entry-charged-button').first() },
   { key: 'recurring entry Posted', page: 'allocations', find: (p) => p.getByTestId('entry-posted-button').first() },
-  ...['Due and overdue', 'Not posted yet', 'Upcoming', 'Subscriptions', 'Installments'].map((tab) => ({
-    key: `Due card tab ${tab}`,
-    page: 'allocations' as const,
-    find: (p: Page) => p.getByTestId('due-section').getByRole('tab', { name: new RegExp(`^${tab}`) }),
-  })),
   ...['week', 'month', 'year'].map((period) => ({
     key: `dashboard period segment ${period}`,
     page: 'dashboard' as const,
@@ -452,14 +446,12 @@ async function openDueTab(page: Page, tab: DueTab): Promise<void> {
   await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
-  await page.getByTestId(`due-tab-${tab}`).click()
-  await expect(page.getByTestId(`due-tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
+  await filterDue(page, tab)
   await expect(page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').first()).toBeVisible()
   if (tab === 'due') {
-    // The card's statement is on the measured page, with Post due installments now and Pay.
+    // The card's statement is on the measured page, with Pay.
     const statement = page.getByTestId('due-panel-due').locator('[data-testid="due-row"][data-kind="statement"]')
     await expect(statement).toHaveCount(1)
-    await expect(statement.getByTestId('due-unposted-post')).toBeVisible()
     await expect(statement.getByTestId('due-pay')).toBeVisible()
   }
   await page.evaluate(() => document.fonts.ready)

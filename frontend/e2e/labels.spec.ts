@@ -9,7 +9,7 @@ import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, openTransactionFilters } from './support/transactions'
+import { expandDue, onPhone, openTransactionFilters } from './support/transactions'
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 
@@ -294,7 +294,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('counts read as numbers', async ({ page }) => {
     await open(page, '/allocations?tab=recurring', allUpcomingHousehold)
-    // STU-687: the Due card opens collapsed; its tab counts show once it is expanded.
+    test.skip(onPhone(page), 'on a phone the counts are words in the picker')
     await expandDue(page)
     const ids = ['due-count', 'due-not-posted-count', 'due-upcoming-count', 'due-subscriptions-count', 'due-installments-count']
     for (const id of ids) {

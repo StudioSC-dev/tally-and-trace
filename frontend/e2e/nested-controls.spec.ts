@@ -34,7 +34,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 
 const BASELINE = fileURLToPath(new URL('./nested-controls.baseline.json', import.meta.url))
 const RECORD = process.env.NESTED_RECORD === '1'
@@ -638,8 +638,7 @@ for (const tab of DUE_TABS) {
     await open(page, '/allocations?tab=recurring', 'Plans', data)
     await addRoutes(page, dueRowRoutes(data))
     await expandDue(page)
-    await page.getByTestId(`due-tab-${tab}`).click()
-    await expect(page.getByTestId(`due-tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
+    await filterDue(page, tab)
     const panel = page.getByTestId(`due-panel-${tab}`)
     const titles = panel.getByTestId('due-row').locator('button[data-row-title]')
     await expect(titles.first()).toBeVisible()

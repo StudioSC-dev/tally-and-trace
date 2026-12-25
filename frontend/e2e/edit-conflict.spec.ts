@@ -11,7 +11,7 @@ import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
@@ -432,7 +432,7 @@ test('a due post and a limited delete send the version they opened', async ({ pa
   const server = await startServer(page, [pending(), limited], [pending()])
   await openTransactions(page)
   await expandDue(page)
-  await page.getByTestId('due-tab-not-posted').click()
+  await filterDue(page, 'not-posted')
   await page.getByTestId('due-panel-not-posted').getByTestId('due-row').filter({ hasText: NAME }).getByTestId('due-mark-posted').click()
   await expect(actionModal(page)).toHaveCount(1)
   await actionModal(page).getByRole('button', { name: 'Save posted amount' }).click()

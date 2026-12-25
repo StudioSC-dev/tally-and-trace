@@ -22,6 +22,8 @@ import { addRoutes, apiRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { timelineRoute } from './support/forecast'
 import { avatarButton } from './support/avatarMenu'
+import { dueCount } from './support/transactions'
+import type { DueFilter } from './support/transactions'
 
 const READY_MS = 15_000
 /** Longer than RTK Query keeps an entry nothing reads, so what a return shows comes from the page's own memory. */
@@ -279,18 +281,17 @@ test.describe('Manila rollover keeps prior-day figures out of the new view', () 
   test("Plans' Subscriptions and Installments", async ({ page }) => {
     await open(page)
     await page.goto('/allocations?tab=recurring')
-    await expect(page.getByTestId('due-section-toggle')).toBeVisible({ timeout: READY_MS })
-    await page.getByTestId('due-section-toggle').click()
-    const badge = (tab: string): Locator => page.getByTestId(`due-${tab}-count`)
-    await expect(badge('subscriptions')).not.toHaveText('…')
-    await expect(badge('installments')).not.toHaveText('…')
+    await expect(page.getByTestId('due-section')).toBeVisible({ timeout: READY_MS })
+    const badge = (tab: DueFilter): Locator => dueCount(page, tab)
+    await expect(badge('subscriptions')).not.toContainText('…')
+    await expect(badge('installments')).not.toContainText('…')
     await page.waitForLoadState('networkidle')
     await hold(page, '/dashboard/due')
     await hold(page, '/budget-entries/installment-plans')
     await hold(page, '/transactions/')
     await nextDay(page)
-    await expect(badge('subscriptions')).toHaveText('…')
-    await expect(badge('installments')).toHaveText('…')
+    await expect(badge('subscriptions')).toContainText('…')
+    await expect(badge('installments')).toContainText('…')
   })
 
   test("Home's period totals", async ({ page }) => {
@@ -780,16 +781,15 @@ test('the Due section whose first load fails offers its own retry', async ({ pag
   await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible({ timeout: READY_MS })
   const failed = page.getByTestId('due-load-failed')
   await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible()
-  await page.getByTestId('due-section-toggle').click()
   await expect(failed).toContainText('Could not load what is due.')
   await pressRetry(failed.getByRole('button', { name: 'Try again' }))
   await expect(failed).toHaveCount(0)
-  await expect(page.getByTestId('due-subscriptions-count')).not.toHaveText('…')
+  await expect(dueCount(page, 'subscriptions')).not.toContainText('…')
 })
 
 test('the Due section keeps its notice until a retry works', async ({ page }) => {
   await open(page)
-  const due: Covered = { name: 'the due list', path: '/allocations?tab=recurring', feed: '/dashboard/due', figures: (p) => p.getByTestId('due-section-toggle'), outline: (p) => p.getByTestId('due-outline') }
+  const due: Covered = { name: 'the due list', path: '/allocations?tab=recurring', feed: '/dashboard/due', figures: (p) => p.getByTestId('due-list'), outline: (p) => p.getByTestId('due-outline') }
   await visitAndLeave(page, due)
   const held = await hold(page, '/dashboard/due')
   await failUntilPressed(page, '/dashboard/due', 500)

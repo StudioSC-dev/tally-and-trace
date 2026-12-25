@@ -10,7 +10,7 @@ import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, R
 import { HOUSEHOLD_TODAY, accountSharesRoute, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
@@ -687,7 +687,7 @@ test('pending account save locks the due row', async ({ page }) => {
 
   // While it is held, the same row in Plans' due list can be neither opened nor posted.
   await expandDue(page)
-  await page.getByTestId('due-tab-not-posted').click()
+  await filterDue(page, 'not-posted')
   const dueRow = page.getByTestId('due-panel-not-posted').getByTestId('due-row').filter({ hasText: 'Angkas ride, pending' })
   await expect(dueRow).toHaveCount(1)
   await expect(dueRow.getByTestId('due-mark-posted')).toBeDisabled()

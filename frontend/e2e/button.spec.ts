@@ -40,7 +40,7 @@ import { addButton } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { chooseFromRow, expandDue, onPhone } from './support/transactions'
 import {
   accountSharesRoute,
   createAccountRoute,
@@ -429,7 +429,6 @@ const PAGES: Surface[] = [
   {
     key: 'allocations-recurring',
     dialog: false,
-    // The due list opens collapsed (STU-687), so it is expanded to show its row actions.
     open: async (p) => {
       const api = await openPage(p, '/allocations', 'Plans')
       await expect(p.getByRole('button', { name: 'Recurring', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -440,9 +439,7 @@ const PAGES: Surface[] = [
     // five Mark paid rows and the Cash pager's two buttons.
     migrated: [
       'Add recurring entry',
-      'Hide due items',
       'Mark paid',
-      'Change date',
       'Pay',
       'Charged',
       'Posted',
@@ -581,7 +578,13 @@ const DIALOGS: Surface[] = [
   {
     key: 'due-change-date',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=recurring', 'Plans', async (q) => (await expandDue(q), q.getByTestId('row-change-date').first()), /./),
+    open: async (p) => {
+      const api = await openPage(p, '/allocations?tab=recurring', 'Plans')
+      await expandDue(p)
+      await chooseFromRow(p.getByTestId('due-row').filter({ has: p.getByTestId('due-mark-paid') }).first(), 'Change date')
+      await expect(p.getByTestId('force-date-dialog')).toBeVisible()
+      return api
+    },
     migrated: ['Close', 'Save'],
   },
   {
@@ -749,7 +752,8 @@ const controlsIn = (scope: Locator): Promise<Control[]> =>
           const edge = getComputedStyle(track ?? (pill?.matches('.nav-mark') ? pill : e))
           const fill = getComputedStyle(pill ?? track ?? e)
           return {
-            name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim(),
+            // On a phone a due row's button is a check named after its row too ("Mark paid: Rent"). Here it is "Mark paid" on both screens.
+            name: (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().replace(e.matches('[data-due-main]') ? /: .*/ : '', ''),
             height: Math.round(e.getBoundingClientRect().height),
             icons: e.querySelectorAll('svg, img, [aria-hidden="true"]').length,
             variant: e.getAttribute('data-variant'),
@@ -951,7 +955,7 @@ async function controlAt(scope: Locator, name: string, nth: number): Promise<Loc
       const every = Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
       const named = every
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
-        .filter((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim() === want)
+        .filter((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().replace(e.matches('[data-due-main]') ? /: .*/ : '', '') === want)
       const el = named[n]
       return el ? every.indexOf(el) : -1
     },
@@ -1090,17 +1094,13 @@ test.describe('AC2: no hand-rolled fills remain', () => {
 test.describe('AC3: row actions are secondary', () => {
   const ROW_VARIANTS = /^(secondary|quiet)$/
 
-  test('row actions are secondary: Due card Hide, Mark paid and Change date', async ({ page }) => {
+  test('row actions are secondary: the due list', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/allocations?tab=recurring', 'Plans')
-    // STU-687: the Due card opens collapsed; its row actions show once it is expanded.
     await expandDue(page)
-    for (const id of ['due-section-toggle', 'due-mark-paid', 'row-change-date']) {
-      const all = page.getByTestId(id)
-      expect(await all.count(), `the Due card shows ${id}`).toBeGreaterThan(0)
-      for (const el of await all.all()) await expect(el).toHaveAttribute('data-variant', ROW_VARIANTS)
-    }
-    await expect(page.getByTestId('due-section-toggle')).toHaveText('Hide')
+    const all = page.getByTestId('due-list').locator('[data-due-main]')
+    expect(await all.count(), 'the due list shows main buttons').toBeGreaterThan(0)
+    for (const el of await all.all()) await expect(el).toHaveAttribute('data-variant', ROW_VARIANTS)
     await shot(page, 'row-actions-due')
   })
 
@@ -1496,6 +1496,7 @@ test.describe('STU-989: shared controls come from the library', () => {
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
     await openPage(page, '/allocations?tab=recurring', 'Plans')
     await expandDue(page)
+    if (onPhone(page)) return
     await drawnByLibrary(page.getByTestId('due-tabs'), 'the due strip', 1)
     await drawnByLibrary(page.getByTestId('due-tabs').getByRole('tab'), 'the due tabs', 5)
   })

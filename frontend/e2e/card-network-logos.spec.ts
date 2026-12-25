@@ -31,7 +31,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { expandDue, gotoDue } from './support/transactions'
+import { expandDue, expectDueLogo, filterDue, gotoDue, openDetails } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -343,9 +343,7 @@ async function openDue(page: Page, world: World): Promise<Api> {
   await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
-  const tab = page.getByTestId('due-tab-due')
-  await tab.click()
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await filterDue(page, 'due')
   await page.mouse.move(0, 0)
   return api
 }
@@ -513,6 +511,7 @@ test.describe('Card network logo shows on every surface', () => {
         if (surface.key === 'account-detail' && testInfo.project.name === 'desktop') await expectAfter(logo, name)
         else if (surface.placement === 'by-amount') await expectByAmount(logo, scope)
         else if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
+        else if (surface.key === 'due-statement') await expectDueLogo(scope, logo)
         else await expectBeside(logo, name)
         await shot(page, `${surface.key}-${network}`)
       })
@@ -532,7 +531,7 @@ test.describe('Card network logo shows on every surface', () => {
     const api = await openDue(page, surfaces)
     const row = await showStatement(page, farCard.id)
     const logo = await expectLogo(row, 'visa')
-    await expectBeside(logo, row.locator('button[data-row-title]'))
+    await expectDueLogo(row, logo)
     expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
     expect(api.detailGets(farCard.id), 'looked up once').toBe(1)
     await shot(page, 'due-statement-unlisted')
@@ -692,12 +691,12 @@ test.describe('A card logo does not outlive access to its card', () => {
 
       const refused = await refuseDetail(page, farCard.id, status)
       // A save refreshes the list.
-      await page.getByTestId('due-tab-not-posted').click()
+      await filterDue(page, 'not-posted')
       await page.getByTestId('due-panel-not-posted').getByRole('button', { name: 'Mark posted', exact: true }).click()
       await expect.poll(() => api.mock.count('PUT', '/transactions/9811'), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the card is asked for again after the refresh' }).toBe(1)
       await page.waitForLoadState('networkidle')
-      await page.getByTestId('due-tab-due').click()
+      await filterDue(page, 'due')
       await expect(logos(await showStatement(page, farCard.id)), 'the statement shows no logo').toHaveCount(0)
       expect(refused(), 'one lookup for the refresh').toBe(1)
       await shot(page, `access-ended-due-${status}`)
@@ -1228,7 +1227,8 @@ test.describe('Card logos preserve existing account and row behavior', () => {
     await openDue(page, surfaces)
     const row = await showStatement(page, visa.id)
     await expectLogo(row, 'visa')
-    await row.locator('button[data-row-title]').click()
+    // STU-993: a row opens its details, and those lead to the card.
+    await (await openDetails(row)).getByRole('button', { name: 'View account' }).click()
     await expect(page).toHaveURL(new RegExp(`/accounts/${visa.id}$`))
     await expect(page.getByTestId('account-detail-title')).toHaveText(visa.name)
   })

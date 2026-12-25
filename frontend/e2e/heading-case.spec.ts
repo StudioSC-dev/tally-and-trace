@@ -12,7 +12,7 @@ import { addButton } from './support/add'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, openTransactionFilters } from './support/transactions'
+import { chooseFromRow, expandDue, openTransactionFilters } from './support/transactions'
 import {
   accountDetailRoutes,
   cardStatements,
@@ -138,7 +138,7 @@ async function openDialog(page: Page, route: string, trigger: (page: Page) => Lo
   await expect(top(page)).toBeVisible()
 }
 
-/** STU-687: opens Plans, expands the collapsed due list, then clicks one of its row actions. */
+/** opens Plans, waits for the due list, then clicks one of its row actions. */
 async function openDueDialog(page: Page, trigger: (page: Page) => Locator): Promise<void> {
   await openPage(page, '/allocations?tab=recurring')
   await page.waitForLoadState('networkidle')
@@ -235,16 +235,6 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openPage(p, '/transactions')
       await openTransactionFilters(p)
-    },
-  },
-  {
-    // STU-993: the due list is on Plans. It opens collapsed, so its tabs and row actions are read here, while the plain
-    // page reads the one-line banner.
-    name: 'allocations, due list shown',
-    open: async (p) => {
-      await openPage(p, '/allocations?tab=recurring')
-      await p.waitForLoadState('networkidle')
-      await expandDue(p)
     },
   },
   { name: 'transactions, scheduled view', open: (p) => openPage(p, '/transactions?view=scheduled') },
@@ -430,10 +420,15 @@ const SURFACES: Surface[] = [
     },
   },
   { name: 'spending breakdown dialog', dialog: true, open: (p) => openDialog(p, '/transactions', (q) => q.getByRole('button', { name: named('spending breakdown') })) },
-  // STU-687: the Due card opens collapsed; it is expanded before its row actions are clicked.
   { name: 'mark paid dialog', dialog: true, open: (p) => openDueDialog(p, (q) => q.getByTestId('due-mark-paid').first()) },
   { name: 'pay dialog', dialog: true, open: (p) => openDueDialog(p, (q) => q.getByTestId('due-pay').first()) },
-  { name: 'change date dialog', dialog: true, open: (p) => openDueDialog(p, (q) => q.getByTestId('row-change-date').first()) },
+  { name: 'change date dialog', dialog: true, open: async (p) => {
+      await openPage(p, '/allocations?tab=recurring')
+      await p.waitForLoadState('networkidle')
+      await expandDue(p)
+      await chooseFromRow(p.getByTestId('due-row').filter({ has: p.getByTestId('due-mark-paid') }).first(), 'Change date')
+      await expect(top(p)).toBeVisible()
+    } },
   {
     name: 'installment review dialog',
     dialog: true,
@@ -504,8 +499,9 @@ const SURFACES: Surface[] = [
   { name: 'payable dialog', dialog: true, open: (p) => openDialog(p, '/', (q) => q.getByTestId('payable-open').first()) },
 ]
 
-/** The due list's controls, once it is expanded: its toggle, its five filters and its rows. */
-const DUE_LIST = ['Hide', 'Due and overdue 2', 'Not posted yet 0', 'Upcoming 16', 'Subscriptions 2', 'Installments 0', 'Emergency fund top-up', 'Mark paid', 'Change date', 'HSBC Red Mastercard statement', 'Pay']
+/** The due list's controls: its five filters, which are one picker on a phone, and its rows. */
+const DUE_LIST = ['Due and overdue 2', 'Not posted yet 0', 'Upcoming 16', 'Subscriptions 2', 'Installments 0', 'Emergency fund top-up', 'Mark paid', 'More for Emergency fund top-up', 'HSBC Red Mastercard statement', 'Pay']
+const DUE_LIST_ON_A_PHONE = ['Emergency fund top-up', 'Mark paid: Emergency fund top-up', 'HSBC Red Mastercard statement', 'Pay: HSBC Red Mastercard statement']
 
 /**
  * What each surface shows, in document order, once each: its headings and card titles, its dialog titles and its
@@ -774,84 +770,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       ],
     },
   },
-  // STU-993: the due list opens collapsed behind its Show toggle; an empty household has none.
   'allocations, recurring': {
-    headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
-    titles: [],
-    buttons: [
-      'Add',
-      'MS Mara Santos',
-      'Add recurring entry',
-      'Recurring',
-      'Budgets',
-      'Savings',
-      'Wishlist',
-      'Show',
-      'Ascending',
-      'Descending',
-      'All',
-      'Active',
-      'Paused',
-      // STU-820: the Subscriptions section's Account filter is the account dropdown.
-      'All accounts',
-      'Disney+ Premium',
-      'Spotify Duo',
-      'Charged',
-      'Posted',
-      'Netflix Standard',
-      'Palengke run',
-      'Mark paid',
-      'Yaya salary',
-      'Globe Postpaid',
-      'HMO dependent add-on',
-      'Maynilad water',
-      'Previous',
-      '1',
-      '2',
-      'Next',
-      'Payroll',
-      'Mark received',
-    ],
-    phone: {
-      buttons: [
-        'MS',
-        'Add recurring entry',
-        'Recurring',
-        'Budgets',
-        'Savings',
-        'Wishlist',
-        'Show',
-        'Ascending',
-        'Descending',
-        'All',
-        'Active',
-        'Paused',
-        // STU-820: the Subscriptions section's Account filter is the account dropdown.
-        'All accounts',
-        'Disney+ Premium',
-        'Spotify Duo',
-        'Charged',
-        'Posted',
-        'Netflix Standard',
-        'Palengke run',
-        '+1',
-        'Mark paid',
-        'Yaya salary',
-        'Globe Postpaid',
-        'HMO dependent add-on',
-        'Maynilad water',
-        'Previous',
-        '1',
-        '2',
-        'Next',
-        'Payroll',
-        'Mark received',
-        'Add entry',
-      ],
-    },
-  },
-  'allocations, due list shown': {
-    headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
+    headings: ['Plans', 'Due list', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
     titles: [],
     buttons: [
       'Add',
@@ -894,7 +814,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Budgets',
         'Savings',
         'Wishlist',
-        ...DUE_LIST,
+        ...DUE_LIST_ON_A_PHONE,
         'Ascending',
         'Descending',
         'All',
@@ -909,6 +829,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Netflix Standard',
         'Palengke run',
         '+1',
+        'Mark paid',
         'Yaya salary',
         'Globe Postpaid',
         'HMO dependent add-on',
@@ -1192,9 +1113,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, recurring, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Plans', 'Recurring entries'],
+    headings: ['Plans', 'Due list', 'Recurring entries'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry'],
+    buttons: ['Add', 'MS Mara Santos', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Due and overdue 0', 'Not posted yet 0', 'Upcoming 0', 'Subscriptions 0', 'Installments 0', 'Add a recurring entry'],
     phone: {
       buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a recurring entry', 'Add entry'],
     },
@@ -1715,7 +1636,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'installment review dialog': {
     headings: ['Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)'],
     titles: ['Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)'],
-    buttons: ['Close', 'Move the next date instead', 'Record 1 month and turn on auto-post', 'Cancel'],
+    buttons: ['Close', 'Move the next date instead', 'Record 1 month and turn on auto-post', 'Change date', 'Cancel'],
   },
   'add recurring entry dialog': {
     headings: ['Add recurring entry'],

@@ -32,7 +32,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { expandDue, gotoDue } from './support/transactions'
+import { expandDue, expectDueLogo, filterDue, gotoDue } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -421,9 +421,7 @@ async function openDue(page: Page, world: World): Promise<Api> {
   await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
-  const tab = page.getByTestId('due-tab-due')
-  await tab.click()
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await filterDue(page, 'due')
   await page.mouse.move(0, 0)
   return api
 }
@@ -809,7 +807,7 @@ test.describe('Rows show the bank logo only', () => {
     expect(await markKinds(row), 'exactly one mark, the bank logo').toEqual(['metrobank'])
     const logo = await expectBank(row, 'metrobank')
     await expect(row.locator(CARD_LOGO_ROOT), 'no network logo beside it').toHaveCount(0)
-    await expectLeftOf(tileAround(logo), row.locator('button[data-row-title]'))
+    await expectDueLogo(row, tileAround(logo))
     expect((await tileFacts(tileAround(logo))).height, 'the row tile').toBe(META_TILE.height)
     await shot(page, 'due-statement-bank-and-network')
   })
@@ -818,7 +816,7 @@ test.describe('Rows show the bank logo only', () => {
     await openDue(page, surfaces)
     const row = await showStatement(page, visaOnly.id)
     expect(await markKinds(row), 'the network logo alone').toEqual(['visa'])
-    await expectLeftOf(row.locator(CARD_LOGO_ROOT), row.locator('button[data-row-title]'))
+    await expectDueLogo(row, row.locator(CARD_LOGO_ROOT))
     const banked = await showStatement(page, hsbcCard.id)
     expect(await markKinds(banked), 'a banked card with no network shows its bank logo').toEqual(['hsbc'])
     await shot(page, 'due-statement-network-only')
@@ -1263,12 +1261,12 @@ test.describe('Bank logos disappear when refreshed account access ends', () => {
 
       const refused = await refuseDetail(page, farCard.id, status)
       // A save refreshes the list.
-      await page.getByTestId('due-tab-not-posted').click()
+      await filterDue(page, 'not-posted')
       await page.getByTestId('due-panel-not-posted').getByRole('button', { name: 'Mark posted', exact: true }).click()
       await expect.poll(() => api.mock.count('PUT', '/transactions/9811'), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the account is asked for again after the refresh' }).toBe(1)
       await page.waitForLoadState('networkidle')
-      await page.getByTestId('due-tab-due').click()
+      await filterDue(page, 'due')
       await expect(marks(await showStatement(page, farCard.id)), 'the Due row shows no mark').toHaveCount(0)
       expect(refused(), 'one lookup for the refresh').toBe(1)
       await shot(page, `access-ended-due-${status}`)

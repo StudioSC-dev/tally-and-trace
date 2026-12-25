@@ -36,7 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
-import { expandDue, gotoDue } from './support/transactions'
+import { expandDue, filterDue, gotoDue, pressRowAction } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -620,7 +620,7 @@ async function openDue(page: Page, server: Server, refuse: ApiRoute): Promise<{ 
   await gotoDue(page)
   await page.waitForLoadState('networkidle')
   await expandDue(page)
-  await page.getByTestId('due-tab-upcoming').click()
+  await filterDue(page, 'upcoming')
   await expect(rowNamed(page, DUE_BILL.name)).toBeVisible()
   return { api, data }
 }
@@ -631,7 +631,7 @@ const refusal = (reason: string): ApiRoute => errorRoute('POST', materializePath
 
 /** Opens Mark paid on the Due card's bill, from its Posted button. */
 async function openDueDialog(page: Page): Promise<Locator> {
-  await rowNamed(page, DUE_BILL.name).getByTestId('upcoming-posted').click()
+  await pressRowAction(rowNamed(page, DUE_BILL.name), 'upcoming-posted')
   const dialog = dialogOf(page)
   await expect(dialog.getByTestId('mark-paid-date')).toBeVisible()
   return dialog

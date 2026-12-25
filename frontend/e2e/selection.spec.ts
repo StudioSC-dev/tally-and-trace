@@ -16,7 +16,8 @@ import { contrast } from './support/contrast'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue, onPhone } from './support/transactions'
+import type { DueFilter } from './support/transactions'
 import {
   acct,
   allAccountDetailRoutes,
@@ -82,6 +83,8 @@ interface Group {
    * selection fill and edge do not apply to it.
    */
   swatch?: true
+  /** A phone draws something else in its place. */
+  wideOnly?: true
   /** The group is inside a dialog: screenshots are of the viewport. */
   dialog?: boolean
   /** Opens the route and shows the group, with `selected` chosen. */
@@ -290,7 +293,7 @@ const visiblePager = (page: Page): Locator => page.getByTestId('due-pager').filt
 const duePanel = (page: Page, slug: string): Locator => page.getByTestId(`due-panel-${slug}`)
 
 /** A Due card tab's pager, in the variant where every tab holds more than one page of three. */
-const duePager = (slug: string, tab: string, range: string, firstOnPage2: string): Group => ({
+const duePager = (slug: DueFilter, tab: string, range: string, firstOnPage2: string): Group => ({
   key: `due-${slug}-pager`,
   route: '/allocations',
   what: `Due card ${tab} pager's current page (Pager.tsx, aria-current)`,
@@ -298,7 +301,7 @@ const duePager = (slug: string, tab: string, range: string, firstOnPage2: string
   open: async (page) => {
     const api = await openPage(page, '/allocations?tab=recurring', 'Plans', withLongDueLists(household))
     await expandDue(page)
-    await page.getByTestId(`due-tab-${slug}`).click()
+    await filterDue(page, slug)
     await expect(visiblePager(page)).toBeVisible()
     return api
   },
@@ -441,7 +444,8 @@ const INVENTORY: Group[] = [
     route: '/allocations',
     what: 'Due card tabs (Tabs, role=tab)',
     kind: 'tab',
-    // STU-687: the Due card opens collapsed; its tabs show once it is expanded.
+    // A phone has a picker instead (STU-993).
+    wideOnly: true,
     open: async (page) => {
       const api = await openPage(page, '/allocations?tab=recurring', 'Plans')
       await expandDue(page)
@@ -470,7 +474,7 @@ const INVENTORY: Group[] = [
     open: async (page) => {
       const api = await openPage(page, '/allocations?tab=recurring', 'Plans')
       await expandDue(page)
-      await page.getByTestId('due-tab-upcoming').click()
+      await filterDue(page, 'upcoming')
       await expect(visiblePager(page)).toBeVisible()
       return api
     },
@@ -1312,6 +1316,7 @@ const accountCreated = (page: Page) => page.waitForResponse((r) => r.request().m
 test.describe('Selection is not an action (STU-679)', () => {
   for (const g of INVENTORY) {
     test(`selected controls use the selection rule: ${g.key}`, async ({ page }) => {
+      test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
       await g.open(page)
       await settle(page)
       const selected = optionOf(page, g, g.selected)
@@ -1333,6 +1338,7 @@ test.describe('Selection is not an action (STU-679)', () => {
     })
 
     test(`unselected controls are quiet: ${g.key}`, async ({ page }) => {
+      test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
       await g.open(page)
       if (g.kind === 'switch') await trackOf(g.group(page)).click()
       await settle(page)
@@ -1358,6 +1364,7 @@ test.describe('Selection is not an action (STU-679)', () => {
     })
 
     test(`selection follows the click: ${g.key}`, async ({ page }) => {
+      test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
       await g.open(page)
       await settle(page)
       if (g.kind === 'switch') {
@@ -1419,6 +1426,7 @@ test.describe('Selection is not an action (STU-679)', () => {
     })
 
     test(`selection preserves existing application behaviour: ${g.key}`, async ({ page }) => {
+      test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
       const seen = recordRequests(page)
       const api = await g.open(page)
       await settle(page)
@@ -1513,6 +1521,7 @@ test.describe('Selection is not an action (STU-679)', () => {
 
     for (const g of INVENTORY) {
       test(`selected never looks like the primary: ${g.key} (${theme})`, async ({ page }) => {
+        test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
         await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
         await g.open(page)
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -1542,6 +1551,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   for (const theme of ['light', 'dark'] as const) {
     for (const g of LOOKS) {
       test(`option B selection in a strip and on its own: ${g.key} (${theme})`, async ({ page }) => {
+        test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
         await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
         await g.open(page)
         await settle(page)
@@ -1572,6 +1582,7 @@ test.describe('Selection is not an action (STU-679)', () => {
       })
 
       test(`selected text contrast: ${g.key} (${theme})`, async ({ page }) => {
+        test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
         await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
         await g.open(page)
         await settle(page)
@@ -1598,6 +1609,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   for (const g of LOOKS.filter((x) => STRIPS.includes(x.key))) {
     for (const motion of ['no-preference', 'reduce'] as const) {
       test(`strip selection slides only with motion enabled: ${g.key} (${motion})`, async ({ page }) => {
+        test.skip(g.wideOnly === true && onPhone(page), 'a phone has a picker')
         await page.emulateMedia({ reducedMotion: motion })
         await g.open(page)
         await settle(page)
@@ -1682,6 +1694,7 @@ test.describe('Selection is not an action (STU-679)', () => {
   })
 
   test('due tabs keep their keyboard behaviour', async ({ page }) => {
+    test.skip(onPhone(page), 'a phone has a picker')
     await openPage(page, '/allocations?tab=recurring', 'Plans')
     await expandDue(page)
     const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('due-tab-due') }).getByRole('tab')
