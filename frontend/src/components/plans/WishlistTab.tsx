@@ -1,10 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { accountPickerGroups } from '@tally-trace/shared'
-import type {
-  WishlistFreeFlowRow,
-  WishlistPaymentPlan,
-  WishlistPlanItem,
-} from '@tally-trace/shared'
+import type { WishlistFreeFlowRow, WishlistPaymentPlan } from '@tally-trace/shared'
 import { useAuth } from '../../contexts/AuthContext'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useToast } from '../../hooks/useToast'
@@ -13,7 +9,6 @@ import {
   useGetAccountsQuery,
   useGetWishlistQuery,
   useGetWishlistPlanQuery,
-  useGetWishlistOutlookQuery,
   useCreateWishlistItemMutation,
   useUpdateWishlistItemMutation,
   useDeleteWishlistItemMutation,
@@ -26,18 +21,14 @@ import type { WishlistItem, WishlistItemPriority } from '../../store/api'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
-import { EmptyState } from '../EmptyState'
 import { AccountSelect } from '../AccountSelect'
 import { Dialog } from '../Dialog'
+import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
 import { SectionIntro } from '../SectionIntro'
 import { SegmentedControl } from '../SegmentedControl'
-import { StatusText } from '../StatusText'
 import { useSaving } from '../../hooks/useSaving'
-import { InstallmentOutlook } from './InstallmentOutlook'
-import { BUDGET_BADGE, CARD_BADGE, PRIORITY_BADGE, PRIORITY_DOT, installmentLine, longDate, monthlyAmountOf } from './wishlistText'
-
-/** A row's icon action: 2px padding and the Button's 1px border around the 20px icon (26px), held at 28px square as before. */
-const ICON_ACTION = 'p-0.5 min-h-7 min-w-7'
+import { WishlistDetails } from './WishlistDetails'
+import { WishlistRow } from './WishlistRow'
 
 const MONTHS_MIN = 2
 const MONTHS_MAX = 60
@@ -62,6 +53,14 @@ const INCOMPLETE_TEXT = 'Money in more than one currency is involved, so this ca
 const noProjectionText = (currency: string) => `No projected income or expenses in ${currency}, so this can't be judged yet.`
 
 const PURCHASE_NOTE = 'Marking an item purchased does not record the payment. Its estimate moves only once you record the transaction.'
+
+/** One of the list's parts, in the order they show. */
+interface Section {
+  key: 'urgent' | 'wants' | 'installments' | 'purchased'
+  title: string
+  note: string | null
+  items: WishlistItem[]
+}
 
 /** The months of history a figure rests on, when it is a short sample: "based on your last 4 full months". */
 const sampleNote = (months: number): string | null =>
@@ -117,13 +116,10 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   const firstAccounts = useFirstRead('wishlist/accounts')
   const wishlistView = useKept(viewKey('wishlist', wishlistArgs), useGetWishlistQuery(wishlistArgs, { skip, refetchOnMountOrArgChange: firstList }))
   const items = wishlistView.data
-  const wishlistPhase = wishlistView.phase
   const planView = useKept(viewKey('wishlist/plan'), useGetWishlistPlanQuery(undefined, { skip, refetchOnMountOrArgChange: firstPlan }))
   const plan = planView.data
-  const flowRows = plan?.net_flow ?? []
-  // A critical item is an urgent need; anything else (or an answer with no priority) is a want, queued in the API's order.
-  const urgentItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority === 'critical'), [plan])
-  const wantItems = useMemo(() => (plan?.items ?? []).filter((p) => p.priority !== 'critical'), [plan])
+  // The person's own currency leads.
+  const flowRows = [...(plan?.net_flow ?? [])].sort((a, b) => Number(b.currency === defaultCurrency) - Number(a.currency === defaultCurrency))
   const payArgs = { is_active: true, limit: 100 }
   const accountsView = useKept(viewKey('accounts', payArgs), useGetAccountsQuery(payArgs, { skip, refetchOnMountOrArgChange: firstAccounts }))
   const accountsPage = accountsView.data
@@ -137,6 +133,10 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   const accountName = (id?: number | null) => payAccounts.find((a) => a.id === id)?.name
   const [saveError, setSaveError] = useState<string | null>(null)
   const [purchaseError, setPurchaseError] = useState<{ id: number; message: string } | null>(null)
+  // The items being marked as purchased. The ref turns away a second press before anything has been drawn.
+  const sending = useRef(new Set<number>())
+  const [purchasing, setPurchasing] = useState<ReadonlySet<number>>(new Set())
+  const [openedId, setOpenedId] = useState<number | null>(null)
   const showToast = useToast()
   const [createItem] = useCreateWishlistItemMutation()
   const [updateItem] = useUpdateWishlistItemMutation()
@@ -242,13 +242,20 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
       })
       return
     }
+    if (sending.current.has(item.id)) return
+    sending.current.add(item.id)
+    setPurchasing(new Set(sending.current))
     setPurchaseError(null)
     try {
       const saved = await updateItem({ id: item.id, data: { is_purchased: true } }).unwrap()
       if (saved.notice) showToast(saved.notice)
+      setOpenedId((open) => (open === item.id ? null : open))
     } catch (err) {
-      // A refusal (no exchange rate for the installment, say) leaves the item unpurchased; its reason shows on the card.
+      // A refusal (no exchange rate for the installment, say) leaves the item unpurchased; its reason shows on the item.
       setPurchaseError({ id: item.id, message: apiErrorMessage(err) || 'Could not mark the item as purchased.' })
+    } finally {
+      sending.current.delete(item.id)
+      setPurchasing(new Set(sending.current))
     }
   }
 
@@ -269,6 +276,31 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   // Once marking the item purchased created its card installment, the API refuses payment changes.
   const paymentLocked = editing?.installment_entry_id != null
 
+  // Today's order: what is needed, what is wanted, what a card pays monthly, and last what has been bought.
+  const sections: Section[] = [
+    { key: 'urgent', title: 'Urgent needs', note: 'Bought when you need them, ahead of your savings.', items: [] },
+    { key: 'wants', title: 'Wants', note: 'Saved for from what is left after your savings, in priority order.', items: [] },
+    { key: 'installments', title: 'Paid by installments', note: 'Paid monthly on a card, so they are not saved up for.', items: [] },
+    { key: 'purchased', title: 'Purchased', note: null, items: [] },
+  ]
+  for (const item of items ?? []) {
+    const at = item.is_purchased ? 3 : item.payment_plan === 'installment' ? 2 : item.priority === 'critical' ? 0 : 1
+    sections[at].items.push(item)
+  }
+  const plannedOf = (item: WishlistItem) => (item.is_purchased ? undefined : plan?.items.find((p) => p.item_id === item.id))
+  const accountOf = (item: WishlistItem) => payAccounts.find((a) => a.id === item.account_id)
+  const errorOf = (item: WishlistItem) => (purchaseError?.id === item.id ? purchaseError.message : null)
+  const flowOf = (item: WishlistItem) => flowRows.find((row) => row.currency === (plannedOf(item)?.currency ?? item.currency))
+  // Read from the list, so that it is up to date and closes when it leaves the list.
+  const opened = openedId === null ? undefined : items?.find((item) => item.id === openedId)
+  /** Closes the item first, so that what opens next is alone. */
+  const leave = (then: () => void) => () => {
+    setOpenedId(null)
+    then()
+  }
+  const planFailed = plan === undefined && (planView.failed || planView.refused)
+  const listFailed = items === undefined && (wishlistView.failed || wishlistView.refused)
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -281,107 +313,78 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
 
       {/* Filter */}
       <div className="flex items-center justify-end">
-        <label className="inline-flex items-center gap-2 text-sm text-body">
+        <label className="tap-target inline-flex items-center gap-2 text-sm text-body">
           <input type="checkbox" checked={showPurchased} onChange={(e) => onShowPurchased(e.target.checked)} className="border-line" />
           Show purchased
         </label>
       </div>
 
-      {/* Purchase plan */}
-      {plan && (plan.items.length > 0 || plan.installments.length > 0) && (
-        <div className="card" data-testid="purchase-plan">
-          <div className="p-4 sm:p-6 border-b border-line space-y-3">
-            <div className="flex items-baseline justify-between gap-4">
-              <h3 className="text-base font-semibold text-ink">Purchase plan</h3>
-              {flowRows.length > 0 && <span className="text-sm text-muted">Per month</span>}
-            </div>
-            {flowRows.map((row) => <FlowSummary key={row.currency} row={row} showCurrency={flowRows.length > 1} />)}
-          </div>
-          {urgentItems.length > 0 && (
-            <section className="p-4 sm:p-6 border-b border-line space-y-3" aria-labelledby="plan-urgent-heading" data-testid="plan-urgent">
-              <div>
-                <h4 id="plan-urgent-heading" className="text-sm font-semibold text-ink">Urgent needs</h4>
-                <p className="text-sm text-muted">Bought when you need them, ahead of your savings.</p>
-              </div>
-              <ul className="space-y-3">
-                {urgentItems.map((p) => (
-                  <UrgentRow key={p.item_id} item={p} defaultCurrency={defaultCurrency} row={flowRows.find((r) => r.currency === (p.currency ?? defaultCurrency))} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {wantItems.length > 0 && (
-            <section aria-labelledby="plan-wants-heading" data-testid="plan-wants">
-              <div className="px-4 pt-4 sm:px-6">
-                <h4 id="plan-wants-heading" className="text-sm font-semibold text-ink">Wants</h4>
-                <p className="text-sm text-muted">Saved for from what is left after your savings, in priority order.</p>
-              </div>
-              <ol className="divide-y divide-line/50 mt-2" data-testid="plan-queue">
-                {wantItems.map((p) => (
-                  <li key={p.item_id} className="p-4 sm:px-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-testid={`plan-item-${p.item_id}`}>
-                    <div className="min-w-0">
-                      <span className="font-medium text-ink truncate block">{p.name}</span>
-                      {p.priority && <span className="text-xs text-muted capitalize">{p.priority}</span>}
-                    </div>
-                    <PlanWhen item={p} defaultCurrency={defaultCurrency} />
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-          {plan.installments.length > 0 && (
-            <section className={plan.items.length > 0 ? 'border-t border-line' : ''} aria-labelledby="plan-installments-heading" data-testid="plan-installments">
-              <div className="px-4 pt-4 sm:px-6">
-                <h4 id="plan-installments-heading" className="text-sm font-semibold text-ink">Paid by installments</h4>
-                <p className="text-sm text-muted">Paid monthly on a card, so they are not saved up for.</p>
-              </div>
-              <ul className="divide-y divide-line/50">
-                {plan.installments.map((p) => (
-                  <li key={p.item_id} className="p-4 sm:px-6 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="font-medium text-ink truncate block">{p.name}</span>
-                      {accountName(p.account_id) && <span className="text-xs text-muted">{accountName(p.account_id)}</span>}
-                    </div>
-                    <p className="text-sm font-semibold text-ink text-right shrink-0">
-                      {installmentLine(p.monthly_amount, p.currency as CurrencyCode, p.installment_months)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* List */}
       <RefreshNotice of={[wishlistView, planView, accountsView]} />
-      {planView.phase === 'error' && <LoadFailed message="Could not load the wishlist plan." onRetry={planView.retry} />}
-      {wishlistPhase === 'error' ? (
-        <div className="card p-6 text-center space-y-3" role="alert" data-testid="wishlist-error">
-          <p className="text-sm text-danger">Could not load your wishlist.</p>
-          <Button variant="secondary" onClick={wishlistView.retry} data-testid="wishlist-retry">
-            Retry
-          </Button>
-        </div>
-      ) : wishlistPhase !== 'ready' || !items ? (
-        <Outline label="Loading your wishlist" />
-      ) : items.length === 0 ? (
-        <EmptyState message="Nothing on your wishlist yet." action={{ label: 'Add your first item', onClick: onCreateOpen }} />
-      ) : (
-        <div className="grid grid-cols-1 gap-3">
-          {items.map((item) => (
-            <WishlistCard
-              key={item.id}
-              item={item}
-              accountName={accountName(item.account_id)}
-              error={purchaseError?.id === item.id ? purchaseError.message : null}
-              onCreateAllocationFromItem={onCreateAllocationFromItem}
-              onTogglePurchased={togglePurchased}
-              onEdit={openEdit}
-              onDelete={handleDelete}
-            />
-          ))}
-        </div>
+      <div className="card" data-testid="wishlist-panel">
+        {planFailed ? (
+          <LoadFailed message="Couldn't load your wishlist plan" onRetry={planView.retry} retrying={planView.retrying} stays className="border-b border-line p-4" testId="wishlist-plan-failed" />
+        ) : (
+          plan && flowRows.length > 0 && (plan.items.length > 0 || plan.installments.length > 0) && (
+            <div className="space-y-4 border-b border-line p-4" data-testid="wishlist-figures">
+              {flowRows.map((row, index) => <FlowSummary key={row.currency} row={row} main={index === 0} showCurrency={flowRows.length > 1} />)}
+            </div>
+          )
+        )}
+
+        {listFailed ? (
+          <PanelMessage
+            failed
+            icon="warning"
+            title="Couldn't load your wishlist"
+            note={FAILED_NOTE}
+            action={{ label: 'Try again', variant: 'secondary', onClick: wishlistView.retry, pending: wishlistView.retrying, testId: 'wishlist-retry' }}
+            testId="wishlist-error"
+          />
+        ) : !items ? (
+          <Outline label="Loading your wishlist" className="p-4" />
+        ) : items.length === 0 ? (
+          <PanelMessage icon="wishlist" title="Nothing on the list" note="Park something you want and see when it fits." action={{ label: 'Add an item', onClick: onCreateOpen }} testId="wishlist-empty" />
+        ) : (
+          sections.filter((section) => section.items.length > 0).map(({ key, title, note, items: rows }) => (
+            <section key={key} className="border-line not-first:border-t" aria-labelledby={`plan-${key}-heading`} data-testid={`plan-${key}`}>
+              <div className="border-b border-line bg-sunken px-3 py-1.5 text-body md:px-4">
+                <h3 id={`plan-${key}-heading`} className="text-sm font-medium">{title}</h3>
+                {note && <p className="text-xs">{note}</p>}
+              </div>
+              <ul className="divide-y divide-line">
+                {rows.map((item) => (
+                  <WishlistRow
+                    key={item.id}
+                    item={item}
+                    account={accountOf(item)}
+                    planned={plannedOf(item)}
+                    saving={purchasing.has(item.id)}
+                    error={openedId === item.id ? null : errorOf(item)}
+                    onOpen={() => setOpenedId(item.id)}
+                    onTogglePurchased={() => void togglePurchased(item)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+
+      {opened && (
+        <WishlistDetails
+          key={opened.id}
+          item={opened}
+          account={accountOf(opened)}
+          planned={plannedOf(opened)}
+          flow={flowOf(opened)}
+          saving={purchasing.has(opened.id)}
+          error={errorOf(opened)}
+          onClose={() => setOpenedId(null)}
+          onTogglePurchased={opened.is_purchased ? leave(() => void togglePurchased(opened)) : () => void togglePurchased(opened)}
+          onEdit={leave(() => openEdit(opened))}
+          onDelete={leave(() => void handleDelete(opened))}
+          onCreateAllocation={onCreateAllocationFromItem && ((kind) => leave(() => onCreateAllocationFromItem(opened, kind))())}
+        />
       )}
 
       {/* Create/Edit modal */}
@@ -531,131 +534,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
 }
 
 
-interface WishlistCardProps {
-  item: WishlistItem
-  accountName?: string
-  /** Why marking the item purchased was refused, when it was. */
-  error: string | null
-  onCreateAllocationFromItem?: WishlistPanelProps['onCreateAllocationFromItem']
-  onTogglePurchased: (item: WishlistItem) => void
-  onEdit: (item: WishlistItem) => void
-  onDelete: (item: WishlistItem) => void
-}
-
-/**
- * One wishlist row. Its outlook (`GET /wishlist/:id/outlook`) is one cached request per item, shared by the
- * badges, the installment line and the detail; a wishlist is a handful of items, so the list makes a handful of calls.
- */
-function WishlistCard({ item, accountName, error, onCreateAllocationFromItem, onTogglePurchased, onEdit, onDelete }: WishlistCardProps) {
-  const [showOutlook, setShowOutlook] = useState(false)
-  // Asked for only where it is shown: an unpurchased item's badges and line, or the detail the user opened. A purchased
-  // item makes no request until its detail is opened.
-  const firstRead = useFirstRead(`wishlist/outlook:${item.id}`)
-  const { data: outlook } = useKept(
-    viewKey('wishlist/outlook', item.id),
-    useGetWishlistOutlookQuery(item.id, { skip: item.is_purchased && !showOutlook, refetchOnMountOrArgChange: firstRead }),
-  )
-  const isInstallment = item.payment_plan === 'installment'
-  const currency = item.currency as CurrencyCode
-  // The outlook's own figure when it is loaded, else the same split worked out here: no request for it.
-  const monthly = outlook?.monthly_amount ?? monthlyAmountOf(item)
-  // A purchased item's checks compare nothing more (its installment already counts), so they are not badged.
-  const budget = outlook && !item.is_purchased ? BUDGET_BADGE[outlook.disposable_check.status] : null
-  const card = outlook?.credit_check && !item.is_purchased ? CARD_BADGE[outlook.credit_check.status] : null
-  const outlookId = `wishlist-outlook-${item.id}`
-
-  return (
-    <article className={`card p-4 sm:p-5 ${item.is_purchased ? 'opacity-60' : ''}`} data-testid={`wishlist-item-${item.id}`}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium capitalize ${PRIORITY_BADGE[item.priority]}`}>
-              <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${PRIORITY_DOT[item.priority]}`} />
-              {item.priority}
-            </span>
-            <p className={`text-base font-semibold text-ink ${item.is_purchased ? 'line-through' : ''}`}>{item.name}</p>
-          </div>
-          {item.notes && <p className="text-sm text-body mt-1">{item.notes}</p>}
-          <div className="flex flex-wrap gap-2 mt-2 text-xs text-muted">
-            {item.target_date && <span className="inline-flex items-center rounded bg-sunken px-2 py-1">Target {longDate(item.target_date)}</span>}
-            {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-ink hover:underline">Link <Icon name="external-link" /></a>}
-            {item.is_purchased && item.purchased_at && <span className="inline-flex items-center rounded px-2 py-1 text-ok">Bought {longDate(item.purchased_at)}</span>}
-          </div>
-          {isInstallment && (
-            <p className="text-sm text-body mt-2" data-testid="installment-line">
-              {monthly != null && item.installment_months != null
-                ? installmentLine(monthly, currency, item.installment_months)
-                : `${item.installment_months ?? ''} months`}
-              {accountName && <span className="text-muted"> · {accountName}</span>}
-            </p>
-          )}
-          {(budget || card) && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">
-              {budget && outlook && (
-                <StatusText tone={budget.tone} title={outlook.disposable_check.reason ?? undefined} data-testid="budget-badge">{budget.text}</StatusText>
-              )}
-              {card && outlook?.credit_check && (
-                <StatusText tone={card.tone} title={outlook.credit_check.reason ?? undefined} data-testid="card-badge">{card.text}</StatusText>
-              )}
-            </div>
-          )}
-          {error && <p role="alert" className="text-sm text-danger mt-2" data-testid="purchase-error">{error}</p>}
-          {isInstallment && (
-            <div className="mt-3">
-              <Button
-                variant="secondary"
-                onClick={() => setShowOutlook((v) => !v)}
-                aria-expanded={showOutlook}
-                aria-controls={outlookId}
-                className="gap-1 px-3 py-0.5 text-xs"
-              >
-                {showOutlook ? 'Hide outlook' : 'Show outlook'}
-              </Button>
-              {showOutlook && (outlook ? <InstallmentOutlook id={outlookId} outlook={outlook} linked={item.installment_entry_id != null} /> : <p className="text-xs text-muted mt-2">Loading the outlook…</p>)}
-            </div>
-          )}
-          {onCreateAllocationFromItem && !item.is_purchased && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => onCreateAllocationFromItem(item, 'savings')}
-                className="gap-1 px-3 py-0.5 text-xs"
-              >
-                <Icon name="savings" />
-                Savings target
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => onCreateAllocationFromItem(item, 'budget')}
-                className="gap-1 px-3 py-0.5 text-xs"
-              >
-                <Icon name="budget" />
-                Budget envelope
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="text-right shrink-0">
-          <p className="text-lg font-bold text-ink">{formatCurrency(item.estimated_cost, currency)}</p>
-          <div className="mt-2 flex items-center justify-end gap-1">
-            <Button variant="quiet" onClick={() => onTogglePurchased(item)} title={item.is_purchased ? 'Mark as not purchased' : 'Mark as purchased'} aria-label={item.is_purchased ? 'Mark as not purchased' : 'Mark as purchased'} className={ICON_ACTION}>
-              <Icon name="check" />
-            </Button>
-            <Button variant="quiet" onClick={() => onEdit(item)} title="Edit" aria-label="Edit" className={ICON_ACTION}>
-              <Icon name="edit" />
-            </Button>
-            <Button variant="danger" onClick={() => onDelete(item)} title="Delete" aria-label="Delete" className={ICON_ACTION}>
-              <Icon name="delete" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </article>
-  )
-}
-
-/** One currency's three monthly figures, or why there are none, and what the figures rest on. */
-function FlowSummary({ row, showCurrency }: { row: WishlistFreeFlowRow; showCurrency: boolean }) {
+/** One currency's three monthly figures, or why there are none, and what the figures rest on. What is free leads. */
+function FlowSummary({ row, main, showCurrency }: { row: WishlistFreeFlowRow; main: boolean; showCurrency: boolean }) {
   const currency = row.currency as CurrencyCode
   const money = (n: number | null) => (n == null ? '—' : formatCurrency(n, currency))
   const sample = sampleNote(row.sample_months)
@@ -667,22 +547,22 @@ function FlowSummary({ row, showCurrency }: { row: WishlistFreeFlowRow; showCurr
   const shortfall = row.status === 'ok' && row.shortfall != null && row.shortfall > 0 ? row.shortfall : null
   return (
     <div className="space-y-2" data-testid={`flow-${row.currency}`}>
-      {showCurrency && <p className="text-xs font-semibold text-muted">{row.currency}</p>}
+      <p className="text-xs text-muted">{showCurrency ? `${row.currency} \u00b7 per month` : 'Per month'}</p>
       {row.status === 'ok' ? (
-        <dl className="grid grid-cols-1 sm:grid-cols-3 rounded border border-line divide-y sm:divide-y-0 sm:divide-x divide-line">
-          <div className="px-4 py-3" data-testid="flow-net">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <div className="min-w-0" data-testid="flow-net">
             <dt className="text-sm text-muted">Net flow</dt>
-            <dd className="text-xl font-semibold text-ink">{money(row.net_flow)}</dd>
+            <dd className="text-base font-semibold break-words text-ink">{money(row.net_flow)}</dd>
             <p className="text-xs text-muted">Income less spending</p>
           </div>
-          <div className="px-4 py-3" data-testid="flow-kept">
-            <dt className="text-sm text-muted">Kept for saving</dt>
-            <dd className="text-xl font-semibold text-ink">{money(row.reserved)}</dd>
+          <div className="min-w-0" data-testid="flow-kept">
+            <dt className="text-sm text-muted">For saving</dt>
+            <dd className="text-base font-semibold break-words text-ink">{money(row.reserved)}</dd>
             <p className="text-xs text-muted">Saved and needed by your goals</p>
           </div>
-          <div className="px-4 py-3" data-testid="flow-free">
+          <div className="min-w-0 max-sm:order-first max-sm:col-span-2" data-testid="flow-free">
             <dt className="text-sm text-muted">Free for the wishlist</dt>
-            <dd className="text-xl font-semibold text-ink">{money(row.free_flow)}</dd>
+            <dd className={`font-semibold break-words text-ink ${main ? 'text-2xl' : 'text-lg'}`}>{money(row.free_flow)}</dd>
             <p className="text-xs text-muted">What is left over</p>
           </div>
         </dl>
@@ -696,50 +576,5 @@ function FlowSummary({ row, showCurrency }: { row: WishlistFreeFlowRow; showCurr
       )}
       {sample && <p className="text-sm text-muted" data-testid="flow-sample">{sample}</p>}
     </div>
-  )
-}
-
-/** A queued item's date, or the note that stands in for it: its own, else the queue's. */
-function PlanWhen({ item, defaultCurrency }: { item: WishlistPlanItem; defaultCurrency: CurrencyCode }) {
-  const currency = (item.currency ?? defaultCurrency) as CurrencyCode
-  // Only a `dated` item has a date; a status the API did not send is read as the older answer, which dated by the field alone.
-  const date = !item.projection_status || item.projection_status === 'dated' ? item.estimated_purchase_date : null
-  const note = item.note ?? item.projection_note ?? item.queue_note
-  return (
-    <div className="min-w-0 sm:max-w-[60%] sm:text-right">
-      <p className="text-sm font-semibold text-ink" data-testid="plan-cost">{formatCurrency(item.estimated_cost, currency)}</p>
-      {date
-        ? <p className="text-xs text-muted" data-testid="plan-date">~{longDate(date)} · {item.cumulative_months} mo</p>
-        : <p className={`text-xs break-words ${item.projection_status === 'paid_from_savings' ? 'text-muted' : 'text-warn'}`} data-testid="plan-note">{note ?? 'No date yet'}</p>}
-    </div>
-  )
-}
-
-/** An urgent need: its date or note, and what buying it does to this month's net flow and to saving. */
-function UrgentRow({ item, row, defaultCurrency }: { item: WishlistPlanItem; row: WishlistFreeFlowRow | undefined; defaultCurrency: CurrencyCode }) {
-  const currency = (item.currency ?? defaultCurrency) as CurrencyCode
-  const before = row?.status === 'ok' ? row.net_flow : null
-  return (
-    <li className="rounded border border-line p-4 space-y-3" data-testid={`plan-item-${item.item_id}`}>
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <span className="font-medium text-ink">{item.name}</span>
-        <PlanWhen item={item} defaultCurrency={defaultCurrency} />
-      </div>
-      {(item.net_flow_after != null || item.from_saving != null) && (
-        <div className="border-t border-line pt-3 space-y-1 text-sm text-body">
-          {item.net_flow_after != null && (
-            <p data-testid="plan-net-flow-after">
-              Net flow if you bought it this month: <span className={item.net_flow_after < 0 ? 'amount-negative' : undefined} data-testid="plan-net-flow-after-amount">{formatCurrency(item.net_flow_after, currency)}</span>
-              {before != null && ` instead of ${formatCurrency(before, currency)}`}
-            </p>
-          )}
-          {item.from_saving != null && (
-            <p className={item.from_saving > 0 ? 'text-warn' : 'text-muted'} data-testid="plan-from-saving">
-              {item.from_saving > 0 ? `About ${formatCurrency(item.from_saving, currency)} of it comes out of saving` : 'None of it comes out of saving'}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
   )
 }

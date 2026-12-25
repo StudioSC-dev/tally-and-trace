@@ -1,5 +1,5 @@
 import { centavosToAmount, trySplitInstallment } from '@tally-trace/shared'
-import type { WishlistCheckStatus } from '@tally-trace/shared'
+import type { WishlistCheckStatus, WishlistFreeFlowRow, WishlistPlanItem } from '@tally-trace/shared'
 import type { WishlistItem, WishlistItemPriority } from '../../store/api'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
@@ -53,3 +53,32 @@ export const monthlyAmountOf = (item: WishlistItem): number | null => {
 /** "₱5,416.67/mo × 12 months", in the item's currency. */
 export const installmentLine = (amount: number, currency: CurrencyCode, months: number) =>
   `${formatCurrency(amount, currency)}/mo \u00d7 ${months} months`
+
+/** How an item is paid: "In full", or its monthly payment, worked out here so that a row needs no request. */
+export const paymentText = (item: WishlistItem): string => {
+  if (item.payment_plan !== 'installment') return 'In full'
+  const monthly = monthlyAmountOf(item)
+  return monthly !== null && item.installment_months != null ? installmentLine(monthly, item.currency as CurrencyCode, item.installment_months) : `${item.installment_months ?? ''} months`
+}
+
+/** A queued item's date, or the note that stands in for it: its own, else the queue's. */
+export const planWhen = (planned: WishlistPlanItem): { date: string | null; note: string; settled: boolean } => {
+  // Only a `dated` item has a date; a status the API did not send is read as the older answer, which dated by the field alone.
+  const date = !planned.projection_status || planned.projection_status === 'dated' ? planned.estimated_purchase_date : null
+  return {
+    date: date ? `~${longDate(date)} \u00b7 ${planned.cumulative_months} mo` : null,
+    note: planned.note ?? planned.projection_note ?? planned.queue_note ?? 'No date yet',
+    settled: planned.projection_status === 'paid_from_savings',
+  }
+}
+
+/**
+ * The month's net flow if the item were bought now, and what it is without. The server says it for an urgent need; for
+ * a want it is the same subtraction. Null without a net flow in the item's currency.
+ */
+export const netFlowAfter = (planned: WishlistPlanItem, flow: WishlistFreeFlowRow | undefined): { amount: number; before: number | null } | null => {
+  const before = flow?.status === 'ok' ? flow.net_flow : null
+  if (planned.net_flow_after != null) return { amount: planned.net_flow_after, before }
+  if (before === null || planned.priority === 'critical') return null
+  return { amount: (Math.round(before * 100) - Math.round(planned.estimated_cost * 100)) / 100, before }
+}
