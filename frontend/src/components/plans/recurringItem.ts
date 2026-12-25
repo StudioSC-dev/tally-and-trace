@@ -2,7 +2,7 @@ import { entryCreditWarning, firstWalkedOccurrence, formatCadenceLabel, formatEn
 import type { Account, BudgetEntry, CardCredit, FullBudgetEntry, KindGroupKey, LimitedBudgetEntry, RecurringAction, RecurringSortKey, SharedFullBudgetEntry, TagRef } from '@tally-trace/shared'
 import { amountClass, formatAmount } from '../../utils/amount'
 import { createdByLabel, isSharedAccount } from '../../utils/createdBy'
-import { dueWhen, entryFacts, kindOf, overdueNote, recordAction, reviewAction } from '../due/dueItem'
+import { dueWhen, entryFacts, kindOf, overdueNote, recordAction, reviewAction } from '../due/dueItemParts'
 import type { DueItem, DueNote } from '../due/dueItem'
 
 /** The pages a group is on, and whether its archive is unfolded. */

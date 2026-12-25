@@ -9,7 +9,7 @@ import { CARD_PAY_FORM, DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { MarkPaidDraft } from '../../store/outboxForms'
 import { MOTION, mayMove } from '../../utils/motion'
 import type { DueSaveState } from './DueButton'
-import { SAVED_WORDS } from './dueItem'
+import { SAVED_WORDS } from './dueItemParts'
 import type { DueItem } from './dueItem'
 
 const onItsWay = (entry: OutboxEntry): boolean => entry.status !== 'failed'
