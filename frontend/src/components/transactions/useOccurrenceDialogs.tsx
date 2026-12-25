@@ -25,6 +25,8 @@ interface RecordTarget {
   editOf?: string
   /** What the due list showed for the entry (STU-993); `'read'` on Edit, which reads it again. */
   due?: EntryDue | 'read'
+  /** Opened to change the amount or the account. */
+  focusAmount?: boolean
 }
 
 interface ReviewTarget {
@@ -34,7 +36,7 @@ interface ReviewTarget {
 
 export interface OccurrenceDialogs {
   /** Open Mark paid / Mark received / Charged / Posted for an occurrence, with what the due list showed for its entry if it is one of its rows. */
-  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined, due?: EntryDue) => void
+  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined, due?: EntryDue, options?: { focusAmount?: boolean }) => void
   /** Open the Change date dialog for an occurrence. */
   openChangeDate: (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => void
   /** Open the installment review dialog. */
@@ -71,7 +73,8 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
   }, [background, editEntry, dispatch])
 
   const openRecord = useCallback<OccurrenceDialogs['openRecord']>(
-    (entryId, name, occurrenceDate, action, due) => setTarget({ entryId, name, occurrenceDate, action, ...(due ? { due } : {}) }),
+    (entryId, name, occurrenceDate, action, due, options) =>
+      setTarget({ entryId, name, occurrenceDate, action, ...(due ? { due } : {}), ...(options?.focusAmount ? { focusAmount: true } : {}) }),
     [],
   )
   const openChangeDate = useCallback<OccurrenceDialogs['openChangeDate']>(
@@ -98,6 +101,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
           background={background}
           {...(target.restore ? { restore: target.restore } : {})}
           {...(target.due ? { due: target.due } : {})}
+          {...(target.focusAmount ? { focusAmount: true } : {})}
         />
       )}
       {forceTarget && (

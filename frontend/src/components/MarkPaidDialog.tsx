@@ -116,6 +116,8 @@ interface Props {
    * entries). Absent where no due list is shown: an entry that pays a card or a loan is then recorded unchecked.
    */
   due?: EntryDue | 'read'
+  /** Opened to change the amount or the account: focus goes to the first of the two it has, once they are there. */
+  focusAmount?: boolean
 }
 
 const NO_DUE_ROW: EntryDue = { dueMarker: null, held: [] }
@@ -214,7 +216,7 @@ interface FormProps extends Props {
   onRefused: (restore: MarkPaidRestore) => void
 }
 
-function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, titleId, closeRef, inPlace, onRefused }: FormProps) {
+function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, closeRef, inPlace, onRefused }: FormProps) {
   const dispatch = useDispatch<AppDispatch>()
   const changed = restore?.changed ?? null
   // A payment that was checked once is never sent again without the check.
@@ -506,6 +508,17 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   }, [lost, include, heldDay, offSchedule])
 
   const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
+
+  const toFocus = useRef(focusAmount)
+  const fieldsShown = !loading && !loadError && selected !== null
+  useEffect(() => {
+    if (!toFocus.current || !fieldsShown) return
+    toFocus.current = false
+    // Not when the person has gone on to something else meanwhile.
+    if (document.activeElement !== closeRef.current) return
+    const field = ['amount', 'from', 'day'].map((id) => document.getElementById(`${titleId}-${id}`)).find((el) => el !== null)
+    field?.focus()
+  }, [fieldsShown, closeRef, titleId])
 
   // Each button is a recurring action; the row's kind and type decide which ones, and the opener's goes first.
   const actionRow = { kind, entry_type: detailed?.entry_type ?? null, can_mark_paid: true }
