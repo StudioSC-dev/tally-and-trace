@@ -1,6 +1,6 @@
 import { Button } from '../Button'
-import { Icon } from '../Icon'
 import { Outline } from '../Kept'
+import { PanelMessage } from '../PanelMessage'
 import { useTopBar } from '../../hooks/useTopBar'
 import type { EntryFormButton } from '../../hooks/useEntryForm'
 import type { Transaction } from '../../store/api'
@@ -12,6 +12,7 @@ import { EntryTable } from './EntryTable'
 import type { RowSources } from './entryFacts'
 import { withPendingRows } from './pendingEntries'
 import type { ListItem, PendingListRow } from './pendingEntries'
+import type { ActivityFilterState } from './useActivityFilters'
 import type { useActivityList } from './useActivityList'
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
   highlightedId: number | null
   onOpen: (transaction: Transaction) => void
   onEditPending: (clientId: string) => void
-  hasActiveFilters: boolean
+  filters: ActivityFilterState
   /** What opens the entry form, or undefined for someone with no account to add to. */
   addTransaction: EntryFormButton | undefined
   onRetry: () => void
@@ -36,8 +37,48 @@ interface Props {
 
 const TOTALS_NOTE = 'Day totals add up the posted income and expenses listed. Transfers aren\'t counted.'
 
+interface NoEntriesProps {
+  /** The search the empty reply was for. */
+  search: string
+  filters: ActivityFilterState
+  addTransaction: EntryFormButton | undefined
+}
+
+/** Why there are no rows, and the way on. Another month or year is no filter: it is only empty. */
+function NoEntries({ search, filters: { hasPanelFilters, resetFilters, setSearchTerm, currentPeriodLabel }, addTransaction }: NoEntriesProps) {
+  const reset = { label: 'Reset filters', onClick: resetFilters, variant: 'secondary', testId: 'empty-reset' } as const
+  const clear = () => {
+    setSearchTerm('')
+    // The button goes with the message, so the box it emptied takes the focus.
+    document.getElementById('transactions-search')?.focus()
+  }
+  return (
+    <div className="card">
+      {search !== '' ? (
+        <PanelMessage
+          icon="search"
+          title={`No match for “${search}”`}
+          note="Search looks at descriptions."
+          action={{ label: 'Clear', onClick: clear, variant: 'secondary', testId: 'empty-clear' }}
+          also={hasPanelFilters ? reset : undefined}
+          testId="transactions-empty"
+        />
+      ) : hasPanelFilters ? (
+        <PanelMessage icon="filter" title="No match" note="No entries fit these filters." action={reset} testId="transactions-empty" />
+      ) : (
+        <PanelMessage
+          icon="receipt"
+          title={`No entries in ${currentPeriodLabel}`}
+          {...(addTransaction === undefined ? {} : { note: 'Add what you spent today.', action: { label: 'Add an entry', ...addTransaction, testId: 'empty-add' } })}
+          testId="transactions-empty"
+        />
+      )}
+    </div>
+  )
+}
+
 /** Activity's To date list, in each of its states. */
-export function ActivityList({ list, pendingRows, pending, lastPage, sources, mainCurrency, rowTargets, highlightedId, onOpen, onEditPending, hasActiveFilters, addTransaction, onRetry }: Props) {
+export function ActivityList({ list, pendingRows, pending, lastPage, sources, mainCurrency, rowTargets, highlightedId, onOpen, onEditPending, filters, addTransaction, onRetry }: Props) {
   const { transactions, page, isRefreshing } = list
   const listItems = withPendingRows(transactions, pendingRows, page, lastPage)
   const wide = useTopBar()
@@ -49,31 +90,6 @@ export function ActivityList({ list, pendingRows, pending, lastPage, sources, ma
       <EntryDays {...props} mainCurrency={mainCurrency} cut={cutDays(transactions, { offset: (page - 1) * list.pageSize, total: list.total })} />
     )
   }
-
-  const emptyState = (
-    <div className="card p-6 text-center space-y-4">
-      <div className="w-16 h-16 mx-auto rounded bg-sunken flex items-center justify-center text-muted">
-        <Icon name="receipt" />
-      </div>
-      <div>
-        <p className="text-lg font-semibold text-ink">No transactions found</p>
-        <p className="text-sm text-muted mt-1">
-          {hasActiveFilters
-            ? 'No transactions match the current filters. Try adjusting them or reset to see more.'
-            : 'No activity recorded for this month yet. Add your first transaction to get started.'}
-        </p>
-      </div>
-      {addTransaction && (
-        <Button
-          variant="primary"
-          {...addTransaction}
-          className="w-full sm:w-auto mx-auto"
-        >
-          Add transaction
-        </Button>
-      )}
-    </div>
-  )
 
   const pager = list.total > 0 && (
     <ActivityPager total={list.total} page={page} pageSize={list.pageSize} onPage={list.goToPage} onPageSize={list.setPageSize} />
@@ -102,7 +118,7 @@ export function ActivityList({ list, pendingRows, pending, lastPage, sources, ma
       </div>
     )
   }
-  if (listItems.length === 0) return list.failed ? loadErrorAlert : emptyState
+  if (listItems.length === 0) return list.failed ? loadErrorAlert : <NoEntries search={list.search} filters={filters} addTransaction={addTransaction} />
   return (
     <div className="space-y-4" aria-busy={isRefreshing}>
       {list.failed && !list.listsCurrent && loadErrorAlert}

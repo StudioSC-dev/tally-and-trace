@@ -378,7 +378,7 @@ export function TransactionsPage() {
           highlightedId={highlightedId}
           onOpen={openActionModal}
           onEditPending={(clientId) => dispatch(outboxActions.editRequested(clientId))}
-          hasActiveFilters={filters.hasActiveFilters}
+          filters={filters}
           // Nothing to add a transaction to when every account is read-only for the caller.
           addTransaction={writableAccounts.length > 0 ? addTransaction : undefined}
           onRetry={() => void refreshLists()}

@@ -205,6 +205,8 @@ export function useActivityList({ filters, partitionDay, isAuthenticated }: Sour
     transactions, total: totalTransactions, loaded: shown !== undefined,
     page, goToPage, pageSize, setPageSize,
     bounds: bounds.main, filterParams,
+    /** The search the rows are for; what is still being typed is not in it. */
+    search: effectiveSearch,
     /** The outbox drain the rows on screen were loaded under. */
     listDrainSeq,
     /** Whether the list reflects its latest request. */
