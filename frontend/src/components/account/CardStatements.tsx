@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { availableCreditText, creditPanelUnposted, payChoices, payDisabledReason, plannedChargesText, postedResultText, unpostedCounts } from '@tally-trace/shared'
 import type { CardCredit, CardCreditDetail } from '@tally-trace/shared'
 import type { CardDetail } from '../../hooks/useCardDetail'
+import type { Kept } from '../../hooks/useKept'
 import { useSaving } from '../../hooks/useSaving'
 import { usePostDueInstallmentsMutation } from '../../store/api'
 import type { Account } from '../../store/api'
@@ -108,6 +109,9 @@ function UnpostedInstallments({ detail }: { detail: CardCreditDetail | undefined
   )
 }
 
+/** Whether a reply has failed with nothing to show, through its retry as well: `phase` says "pending" then. */
+const isMissing = (reply: Kept<unknown>): boolean => reply.data === undefined && (reply.failed || reply.refused)
+
 /**
  * A credit card's statements, one line for each close date (`cardStatementLists`): the cycle open now, the ones after it,
  * then the closed ones. A line opens in place. Its owner and admins also have Pay, what their available credit is made
@@ -122,15 +126,19 @@ export function CardStatements({ account, detail }: { account: Account; detail: 
   const [showsOlder, setShowsOlder] = useState(false)
   const currency = account.currency as CurrencyCode
 
-  const failed = [...(manages && credit.phase === 'error' ? [credit] : []), ...(charges.phase === 'error' ? [charges] : [])]
-  // With one reply, its lines show and this says what they lack. With none, there are no lines.
+  const replies = manages ? [credit, charges] : [charges]
+  const failed = replies.filter(isMissing)
+  // With one reply, its lines show and this says what they lack, until a retry works. With none, there are no lines.
   const missing = failed.length > 0 && {
     message: !credit.data && !charges.data ? "Couldn't load the statements" : charges.data ? "Couldn't load the minimums and Pay" : "Couldn't load the charges",
-    onRetry: () => failed.forEach((reply) => reply.retry()),
+    onRetry: () => {
+      retried.current = true
+      failed.forEach((reply) => reply.retry())
+    },
     retrying: failed.some((reply) => reply.retrying),
   }
   // Both, so that a line doesn't change its words when the second arrives.
-  const pending = (manages && credit.phase === 'pending') || charges.phase === 'pending'
+  const pending = replies.some((reply) => reply.data === undefined && !isMissing(reply))
   const { current, later, closed } = cardStatementLists(credit.data, charges.data, today)
   const [known, setKnown] = useState<readonly KnownLine[]>([])
   const identified = identifyLines([...(current ? [current] : []), ...later, ...closed.map(({ line }) => line)], known)
@@ -143,16 +151,26 @@ export function CardStatements({ account, detail }: { account: Account; detail: 
   ]
   const about = statementLine(account)
 
+  // Try again goes when it works, with the focus it had: the title takes it.
+  const title = useRef<HTMLHeadingElement>(null)
+  const retried = useRef(false)
+  const hasMissing = failed.length > 0
+  useEffect(() => {
+    if (hasMissing || !retried.current) return
+    retried.current = false
+    if (document.activeElement === null || document.activeElement === document.body) title.current?.focus({ preventScroll: true })
+  }, [hasMissing])
+
   return (
     <section className="card" aria-labelledby={headingId} data-testid="account-statements" aria-busy={pending}>
-      <SectionHead id={headingId} title="Statements" about={about && <p className="text-sm text-muted" data-testid="account-statement-line">{about}</p>}>
+      <SectionHead id={headingId} titleRef={title} title="Statements" about={about && <p className="text-sm text-muted" data-testid="account-statement-line">{about}</p>}>
         {credit.data && <PayAction account={account} detail={credit.data} today={today} onPay={() => setPaying(true)} />}
       </SectionHead>
       <div className="space-y-4 px-4 pb-4 empty:hidden sm:px-6">
         <RefreshNotice of={[credit, charges]} />
         {credit.data?.credit && <CreditLines credit={credit.data.credit} />}
         <UnpostedInstallments detail={credit.data} />
-        {!pending && missing && <LoadFailed {...missing} testId="statements-missing" />}
+        {!pending && missing && <LoadFailed {...missing} stays testId="statements-missing" />}
         {pending && <Outline label="Loading statements" testId="statements-loading" />}
       </div>
       {!pending && lines.length > 0 && (

@@ -743,6 +743,60 @@ test.describe('half of the statements', () => {
     await expect(missing).toHaveCount(0)
   })
 
+  // One that its bank closed two days early, so that its line is known by another day once the first reply is there.
+  const MOVED_CHARGES = cardCharges().statements.map((s) => (s.close_date.startsWith('2026-02-20') ? { ...s, close_date: '2026-02-18T00:00:00' } : s))
+  const MOVED_CREDIT = creditDetail({
+    statements: creditDetail().statements.map((s) => (s.close_date === '2026-02-20' ? { ...s, close_date: '2026-02-18', close_overridden: true } : s)),
+  })
+  // Each retry's answer is held, so what shows while it is awaited is looked at for as long as it takes.
+  for (const [reply, path, message, body] of [
+    ['charges', STATEMENTS, "Couldn't load the charges", cardCharges(MOVED_CHARGES)],
+    ['minimums', CREDIT, "Couldn't load the minimums and Pay", MOVED_CREDIT],
+  ] as const)
+    test(`the other lines stay while the ${reply} are asked for again`, async ({ page }) => {
+      const boom = { body: { detail: 'boom' }, status: 500 }
+      await openAccount(page, card(), [creditRoute(MOVED_CREDIT), statementsRoute(cardCharges(MOVED_CHARGES)), sequenceRoute<unknown>('GET', path, [boom, boom, { body }])])
+      const missing = page.getByTestId('statements-missing')
+      const button = missing.getByRole('button')
+      await expect(missing).toContainText(message)
+      const before = await closes(page)
+      expect(before).toContain('2026-02-18')
+      await openStatement(page, '2026-02-18')
+      const opened = statementLine(page, '2026-02-18').locator('details')
+
+      const stays = async () => {
+        await expect(statements(page)).toHaveAttribute('aria-busy', 'false')
+        await expect(page.getByTestId('statements-loading')).toHaveCount(0)
+        expect(await closes(page)).toEqual(before)
+        await expect(opened).toHaveAttribute('open', '')
+        await expect(missing).toContainText(message)
+        await expect(button).toBeFocused()
+      }
+      const retry = async () => {
+        const held = await hold(page, 'GET', path)
+        await button.click()
+        await expect.poll(held.seen).toBe(1)
+        await expect(button).toHaveText(/Loading…/)
+        await expect(button).toHaveAttribute('aria-disabled', 'true')
+        await stays()
+        // Pressed again while it waits: nothing more is sent.
+        await button.press('Enter')
+        await stays()
+        expect(held.seen()).toBe(1)
+        held.release()
+      }
+
+      await retry()
+      await expect(button, 'it failed again').toHaveText('Try again')
+      await stays()
+      await retry()
+      await expect(missing, 'it worked').toHaveCount(0)
+      await expect(opened).toHaveAttribute('open', '')
+      await expect(page.getByRole('heading', { name: 'Statements', exact: true })).toBeFocused()
+      await expect(page.getByTestId('card-pay-open')).toBeVisible()
+      await expect(statementLine(page, '2026-02-18').getByTestId('statement-charges')).toContainText('Tindahan ni Aling Nena')
+    })
+
   test('both failed', async ({ page }) => {
     await openAccount(page, card(), [errorRoute('GET', CREDIT, 500, 'boom'), errorRoute('GET', STATEMENTS, 500, 'boom')])
     await expect(page.getByTestId('statements-missing')).toContainText("Couldn't load the statements")
