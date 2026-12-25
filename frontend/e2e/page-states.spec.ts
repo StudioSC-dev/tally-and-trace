@@ -234,7 +234,7 @@ const madeUpHtml = (p: Made): string => `<!doctype html><meta name="viewport" co
 <style>button, input { min-height: 44px; min-width: 44px } #back { position: fixed; inset: 0; background: ${p.fill} } #panel { position: absolute; inset: 40px 20px auto; max-height: 300px; overflow: auto; background: white } #save { ${p.press} }</style>
 <button id="open">Open</button><button id="menu" aria-haspopup="true" aria-label="Actions">Actions</button>${p.extra}<button id="save">Save</button><p role="status"></p>
 <div id="back" hidden><div id="panel" role="dialog"><form><input aria-label="Name"><div style="${p.main}"></div><button type="button" id="done">Done</button></form></div></div>
-<div id="items" hidden></div><div id="area"><div id="box" data-page-box>Box</div></div>
+<div id="items" hidden></div><div id="area"><div id="box" data-route-root>Box</div></div>
 <script>
   const by = (id) => document.getElementById(id)
   const save = by('save')
@@ -303,10 +303,12 @@ test('the rule checks catch a bad page', async ({ page }) => {
   }
   const form = '<div class="modal-backdrop" data-moves><button aria-label="Close transaction modal"></button></div>'
   for (const [html, ms, listed] of [
-    ['<i data-page-box data-moves></i>', 260, true],
-    ['<i data-page-box data-moves></i>', 520, false],
-    ['<div data-route-root data-moves></div>', 260, true],
-    ['<div data-route-root data-moves></div>', 320, false],
+    ['<div data-account-move><i data-moves></i></div>', 520, true],
+    ['<div data-account-move><i data-moves></i></div>', 260, false],
+    ['<div data-route-root data-moves></div>', 520, true],
+    ['<div data-route-root data-moves></div>', 260, false],
+    ['<div data-route-root><i data-part="name" data-moves></i></div>', 520, true],
+    ['<div data-route-root><i data-moves></i></div>', 520, false],
     [form, 400, true],
     [form, 300, true],
     [form, 480, false],
@@ -336,9 +338,9 @@ test('the rule checks catch a bad page', async ({ page }) => {
   expect(await check({ extra: '<button aria-haspopup="menu">More</button>' }), 'rule 9, an unlisted menu').toEqual(['menu button "More" is not on the list'])
   expect(await check({ answer: '' }), 'rule 10').toEqual(['save: nothing shows within 400 ms'])
   expect(await check({ again: '' }), 'rule 10, sent twice').toEqual(['save: sent 3 requests'])
-  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 260 })`
+  const move = `${FINE.answer}; by('box').animate([{ transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 520 })`
   expect(await check({ answer: move }), 'rule 7, an approved move').toEqual([])
-  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 260ms on what stays still'])
+  expect(await check({ answer: move, still: '#area' }), 'rule 7, a move where all stays still').toEqual(['save: move runs 520ms on what stays still'])
   expect(await check({ sends: '2' }), 'a press that sends fewer than it says').toEqual(['save: sent 1 requests'])
 })
 
@@ -371,7 +373,7 @@ test('the documents hold the rules', () => {
   expect(principles).toContain('approved all five on 25 December 2026')
   expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
   expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
-  expect(row(7)).toContain('The entry form\'s move and the sliding choice hold nothing up')
+  expect(row(7)).toContain('The entry form\'s move, an account opening and the sliding choice hold nothing up')
   const design = documentAt('design-system.md')
   // The table of times says what the code has.
   const times = design.split('\n## Motion\n')[1].split('\n## ')[0]
@@ -389,7 +391,7 @@ test('the documents hold the rules', () => {
     ['A sheet opening', MOTION.sheetOpen],
     ['A sheet closing', MOTION.sheetClose],
     ['Content wiped in', MOTION.wipe],
-    ['An account opening into its page', MOTION.account],
+    ["An account's row turning into its page, and back", MOTION.account],
   ] as const) {
     const [, , time, ease] = times.split('\n').find((line) => line.trim().startsWith(`| ${name}`))?.split('|').map((cell) => cell.trim()) ?? []
     expect([time, easing[ease as keyof typeof easing]], name).toEqual([`${move.ms}ms`, move.easing])
@@ -399,6 +401,9 @@ test('the documents hold the rules', () => {
   expect(times).toContain(`the button grows to ${MOTION.pulse.to}, a toast's check to ${MOTION.pulse.check}`)
   expect(times).toContain(`A toast arriving: ${MOTION.toast.rise}px up`)
   expect(times).toContain('It never answers a press, a failure or a delete')
+  const percent = (part: number): string => `${part * 100}%`
+  const { opening, closing } = MOTION.account
+  for (const words of [`fades in from ${percent(opening.rest)} of the time`, `in one step at ${percent(opening.colour)}.`, `gone by ${percent(closing.rest)}`, `the colour changes at ${percent(closing.colour)}`]) expect(times.replace(/\s+/g, ' ')).toContain(words)
   expect(row(1)).toContain('says "Saved" and pulses once the server has the entry')
   expect(row(10)).toContain('at 400 ms it closes and a toast goes on')
   for (const words of ['**Saved within 400ms:**', '**No reply after 400ms:**', '**Refused within 400ms:**', '**No answer within 400ms**']) expect(design).toContain(words)
@@ -406,7 +411,8 @@ test('the documents hold the rules', () => {
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
   expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, and one account as a card, a loan and a wallet.')
-  expect(row(7).split('|').at(-2)).toBe(' Opening an account still moves as a plain box, until its row turns into the page ')
+  expect(row(7).split('|').at(-2)).toBe(' Nothing ')
+  expect(row(2)).toContain("An account's row turns into its page, and back")
   expect(design).toContain('## Home\'s lead')
   expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')

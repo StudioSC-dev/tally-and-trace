@@ -22,14 +22,15 @@ let picture: Picture | null = null
 /** The moves of a form that has just gone, for the one that takes its place before the screen is drawn again. */
 let passedOn: Moves | null = null
 
-/** What only a control needs, or what finds one. */
-const NOT_LOOKS = ['id', 'name', 'for', 'form', 'list', 'role', 'href', 'tabindex', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'data-testid', 'data-field', 'data-icon']
+/** What only a control needs, or what finds one. A logo draws itself by the ids inside it, so it keeps those. */
+const NOT_LOOKS = ['id', 'name', 'for', 'form', 'list', 'role', 'href', 'tabindex', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-busy', 'data-testid', 'data-field', 'data-icon']
 
-function copyOf(panel: Element): HTMLElement {
+/** A copy of what is on the screen, with what is typed in it, that nothing finds by name. */
+export function copyOf(panel: Element): HTMLElement {
   const copy = panel.cloneNode(true) as HTMLElement
   const fields = (of: Element) => of.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
   const typed = fields(panel)
-  for (const el of [copy, ...copy.querySelectorAll('*')]) for (const name of NOT_LOOKS) el.removeAttribute(name)
+  for (const el of [copy, ...copy.querySelectorAll('*')]) for (const name of NOT_LOOKS) if (name !== 'id' || !el.closest('svg')) el.removeAttribute(name)
   // A copy has what a field started with. After the names have gone, so that radio buttons don't switch each other off.
   fields(copy).forEach((field, at) => {
     const from = typed[at]

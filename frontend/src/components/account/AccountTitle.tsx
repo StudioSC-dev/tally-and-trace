@@ -34,11 +34,11 @@ export function AccountTitle({ account, saving, back, actions }: AccountTitlePro
           <div className="min-w-0 flex-1">
             <div className="flex min-h-10 min-w-0 items-center gap-2" data-account-name-line>
               {!isCashAccount(account) && <AccountMark account={account} />}
-              <h1 tabIndex={-1} className="min-w-0 text-xl font-semibold wrap-anywhere text-ink focus:outline-hidden md:text-2xl" data-testid="account-detail-title">{account.name}</h1>
+              <h1 tabIndex={-1} className="min-w-0 text-xl font-semibold wrap-anywhere text-ink focus:outline-hidden md:text-2xl" data-part="name" data-testid="account-detail-title">{account.name}</h1>
               <AccountNetworkMark account={account} className="shrink-0 max-md:ml-auto" />
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted" data-testid="account-meta">
-              <span data-testid="account-type">{ACCOUNT_TYPE_LABELS[account.account_type]}</span>
+              <span data-part="type" data-testid="account-type">{ACCOUNT_TYPE_LABELS[account.account_type]}</span>
               <span data-testid="account-currency">{account.currency}</span>
               <AccountRoleBadge account={account} />
             </div>

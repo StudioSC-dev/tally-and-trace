@@ -12,6 +12,7 @@ import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT
 import type { HouseholdData } from './support/fixtures/household'
 import type { BudgetEntry, CashflowTimelineEvent, PaginatedResponse, Transaction } from '@tally-trace/shared'
 import { switchTheme } from './support/avatarMenu'
+import { MOTION } from '../src/utils/motion'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -222,13 +223,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'icon size').toMatch(/Phosphor.*Regular weight, 20px/)
     expect.soft(doc, 'motion').toContain('cubic-bezier(.3,0,.2,1)')
     expect.soft(doc, 'motion durations').toMatch(/100ms[\s\S]*160ms/)
-    // Tab pages don't move (STU-1004). An account does (STU-972): the rule allows it, and gives the length the code uses.
+    // Tab pages don't move (STU-1004). An account does (STU-972, STU-995): the rule allows it, and the table has its time.
     const motion = doc.slice(doc.indexOf('\n## Motion\n'), doc.indexOf('\n## Focus\n')).replace(/\s+/g, ' ')
-    const moves = readRepo('frontend/src/store/pageMoves.ts')
-    expect.soft(doc, 'rule 7 allows the one move').toMatch(/^7\. \*\*Motion answers an action\.\*\* Going to another page is instant[^*]*opens out of its row/m)
+    expect.soft(doc, 'rule 7 allows the one move').toMatch(/^7\. \*\*Motion answers an action\.\*\* Going to another page is instant[^*]*account's row turns into its page/m)
     expect.soft(motion, 'tabs are instant').toContain('Changing tab is instant')
-    expect.soft(/An account opens out of its row [^.]*\./.exec(motion)?.[0].match(/\d+ms/g), 'the length in the sentence of the account').toEqual(['260ms'])
-    expect.soft(moves, 'the length in the code').toContain('const GROW_MS = 260\n')
+    expect.soft(motion, 'the time of the account').toContain(`| An account's row turning into its page, and back | ${MOTION.account.ms}ms | standard |`)
 
     for (const name of ['Button', 'SegmentedControl` / `Tabs', 'ListSheet` and `Row', 'StatusText', 'EmptyState', 'Icon']) {
       const line = doc.split('\n').find((l) => l.startsWith(`| \`${name}\``))

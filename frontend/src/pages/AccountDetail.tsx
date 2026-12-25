@@ -8,7 +8,7 @@ import { AccountTransactionList } from '../components/AccountTransactionList'
 import { SkeletonRows } from '../components/Loading'
 import { Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
-import { recall, viewKey } from '../store/visitCache'
+import { accountRecord, accountViews, recall, viewKey } from '../store/visitCache'
 import { Pager } from '../components/Pager'
 import { TransactionActionsModal } from '../components/transactions/TransactionActionsModal'
 import { TransactionFormModal } from '../components/transactions/TransactionFormModal'
@@ -68,10 +68,10 @@ export function AccountDetailPage() {
   // which would show another account's header or rows (and clamp a page on that account's total). Every return reads
   // again, with the last figures of this account on screen meanwhile (STU-970).
   const revalidate = { skip, refetchOnMountOrArgChange: true }
-  const prefix = `account:${id}:`
+  const prefix = accountViews(id)
   const accountQuery = useGetAccountQuery(id ?? 0, revalidate)
   const { error: accountError, refetch: refetchAccount } = accountQuery
-  const accountView = useKept(`${prefix}record`, accountQuery, { dropPrefix: prefix })
+  const accountView = useKept(accountRecord(id), accountQuery, { dropPrefix: prefix })
   const account = accountView.data
   const accountListArgs = { limit: 1000 }
   // The list the Accounts page reads carries the Manila day, so this one does too and shares that answer.
