@@ -64,10 +64,9 @@ copy, and a test fails when it differs.
    tracked capitals, no mono labels, no "A • B • C" meta strings, and no "→" on links.
 5. **One radius.** Every box with corners has the same 12px (see Radius).
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
-7. **Motion answers an action.** Going to another page is one, and has two moves: tabs
-   slide the way you went, and an account opens out of its row. A page load has no
-   entrance choreography. `prefers-reduced-motion` turns both moves off and reduces
-   every other duration to 1ms.
+7. **Motion answers an action.** Going to another page is instant, except that an
+   account opens out of its row. A page load has no entrance choreography.
+   `prefers-reduced-motion` and the Animations setting each turn every move off and reduce every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
    in `index.css`. `Button`, segments and tabs, switches, colour choices, the pager, fields and `.tap-target` (a link
@@ -76,8 +75,8 @@ copy, and a test fails when it differs.
    The Playwright `phone` project (`hasTouch`) matches the condition; `desktop` does not.
 10. **One face, self-hosted via `@fontsource`,** with ₱ (U+20B1) and true tabular
     figures verified in a browser: IBM Plex Sans (see Type).
-11. **Glow only on the primary action.** It is reserved for the Add button of the new
-    navigation (plan 3.2). Nothing else glows, and nothing does yet.
+11. **Glow only on the primary action.** That is Add in the bar, which has `--shadow-glow`.
+    Nothing else glows.
 12. **The key number leads.** Each page has one figure that answers its question, and it is
     the largest and first thing on the page.
 13. **Every page handles empty, loading and error,** each with its own designed state, never a
@@ -107,7 +106,8 @@ copy, and a test fails when it differs.
 | On accent | `#F2F5F0` | `on-accent` (text on the primary button) | 9.2:1 on accent |
 | On spine | `#E8EFE8` / `#B5CBBE` | `on-spine`, `on-spine-muted` | 8.7:1 / 5.9:1 on spine |
 | Spine mark | `#FFFFFF` | `spine-mark` (the current page on the spine: a fill at 17%, an edge at 28%; a pressed tab, a fill at 8%) | the same in both themes; `on-spine` on the fill is 5.3:1 |
-| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (the Add button of plan 3.2) | 10.7:1 |
+| Money on spine | `#8CC6A0` / `#F0968C` | `on-spine-ok`, `on-spine-danger` (money in, and a figure below zero, on the spine) | the same in both themes; 5.2:1 / 4.6:1 on spine |
+| Add | `#A9DDBC` / `#0F231A` | `add`, `on-add` (Add in the bar) | 10.7:1 |
 | Ledger green | `#2A6440` | `ok` | 5.2:1 on gutter |
 | Amber pencil | `#875000` | `warn` | 4.9:1 on gutter |
 | Red pencil | `#AE2A20` | `danger` (in the red only) | 4.9:1 on gutter |
@@ -129,6 +129,7 @@ copy, and a test fails when it differs.
 | accent | `#93CDA9` (on-accent `#111915`, 9.8:1) |
 | spine | `#1F3B2D` (on-spine `#E8EFE8`, 10.4:1; on-spine-muted `#A9C0B2`, 6.3:1) |
 | spine-mark | `#FFFFFF` |
+| on-spine-ok, on-spine-danger | `#8CC6A0`, `#F0968C` (6.2:1 / 5.5:1 on spine) |
 | add | `#93CDA9` (on-add `#111915`, 9.8:1) |
 | ok | `#8CC6A0` |
 | warn | `#E4B062` |
@@ -197,9 +198,10 @@ change those by hand.
   | `text-lg` | 18 / 26 | row amounts |
   | `text-xl` | 21 / 28 | panel titles |
   | `text-2xl` | 24 / 32 | page titles |
-  | `text-3xl` | 32 / 40 | the leading figure |
+  | `text-3xl` | 32 / 40 | a page's leading figure |
 
-  Line heights sit on a 4px grid, so ruled rows keep an even pitch.
+  Line heights sit on a 4px grid, so ruled rows keep an even pitch. Home's lead is larger (see "Home's lead"): current
+  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px.
 - **Weights:** 400 body, 500 labels, 600 titles and figures.
 
 ## Spacing
@@ -208,7 +210,7 @@ change those by hand.
 (Tailwind 1, 2, 3, 4, 6, 8, 12).
 
 - Rows are 56px (desktop) and 64px (phone) between rules.
-- Panel padding: 24.
+- Panel padding: 24. Home's lead pads 20 on a phone and 28 from 768px.
 - Sections are separated by 32 of space, never a line.
 
 ### Page
@@ -250,6 +252,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 |---|---|---|---|
 | `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
 | `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+| `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
 dialog is flat: notes, stat cells, chips, and a panel nested in another. Controls and dashed
@@ -273,7 +276,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   words. A separator that reads "to" (a transfer's accounts, a date range) is the word
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
-  page's icon differs by colour only, never by a different weight or shape.
+  page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
 - **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
@@ -302,23 +305,51 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 What may move, and why, follows `docs/interaction-principles.md`. This section is the full list of
 approved motion: anything not on it is instant.
 
-- **Durations:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
-  (dialog fade; `duration-base`).
-- **Easing:** `--ease: cubic-bezier(.3,0,.2,1)` (`ease-standard`).
-- **Where:** no hover changes on panels, and no scale or slide except two moves between
-  pages. Between tab pages the new page slides 28px in 200ms, from the right for a later
-  tab and from the left for an earlier one. An account opens out of its row on the
-  Accounts page, and closes back into it, as a plain box in 260ms. The fill of a
-  strip's choice slides to the new one at `dur-base`; reduced motion stops that slide.
-- **Page load:** nothing animates on a direct load or a reload, and a page outside those
-  two moves just appears. There is no entrance fade on a page, and a loading
+- **The times.** The owner approved these on a page of live examples. They are in one file, `MOTION` in
+  `frontend/src/utils/motion.ts`, and no other file states one of its own. A page that is the first to need a move
+  marked "Later" builds it with the time from there.
+
+  | Move | Time | Easing | Where |
+  |---|---|---|---|
+  | The fill sliding to the new choice | 320ms | standard | Every strip, and the current tab in both bars |
+  | The entry form opening or closing: 40px and a fade | 400ms | in and out | From Add, a row's Edit and a toast's Edit |
+  | The dim behind the entry form | 300ms | in and out | With it |
+  | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
+  | A card opening or closing in place | 480ms | standard | Later |
+  | A pull past the end springing back, 44px at most | 640ms | spring | Later |
+  | The other rows moving aside while one is dragged | 360ms | standard | Later |
+  | A sheet opening | 480ms | standard | Later |
+  | A sheet closing | 400ms | standard | Later |
+  | Content wiped in | 400ms | standard | Later |
+  | An account opening into its page | 520ms | standard | Later: today it is a plain box, 260ms |
+
+- **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
+  `cubic-bezier(.22,1,.36,1)`. In and out is `cubic-bezier(.4,0,.2,1)`.
+- **In the stylesheet:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
+  (a fade; `duration-base`) and `--dur-fill`, the fill's 320ms.
+- **Where:** no hover changes on panels. Changing tab is instant, whether by a tab, a link, the
+  wordmark, Back or Forward: the new page is just there, and only the bar's fill slides. To and from a page
+  with no tab it doesn't. An account opens out of its row on the Accounts page, and closes back into it, as a
+  plain box in 260ms.
+- **The entry form** is open, focused and takes typing and presses from the press on, while its panel rises.
+  It moves once: the form takes the place of its loading outline, or of a message, without a move of its own. On
+  closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
+  picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
+  link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
+  from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
+- **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
+  off, it outlives signing out, and it is set before the first frame, like the theme. The device's reduced motion
+  wins over it. Turned off midway, what is moving goes to its end at once.
+- **Page load:** nothing animates on a direct load or a reload, and any other page
+  just appears. There is no entrance fade on a page, and a loading
   `Skeleton` is a still block (no pulse); a spinner is the one thing that turns.
   `.fade-in`, for an element that appears in answer to an action, is an opacity fade
   at `dur-base` with no transform.
 - **Hover:** a `.card`, `.stat-card`, `ListSheet` or `Row` has no transition and keeps
   its border, shadow and position; a card keeps its background too, and only a row may
   take the `sunken` background, at once.
-- **Reduced motion:** under `prefers-reduced-motion: reduce` every animation and
+- **Reduced motion:** under `prefers-reduced-motion: reduce`, or with the setting off, every animation and
   transition takes 1ms and runs once, smooth scrolling stops, and a spinner
   (`Spinner`, `.animate-spin`, `.loading-spinner`) does not turn at all.
 
@@ -345,15 +376,18 @@ One bar holds the pages, in this order: Home, Accounts, Activity, Plans, Forecas
 the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/components/`) draw it from one
 list, `NAV_TABS`, and only one shows at a time.
 
-- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs and the avatar menu. Its
+- **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs, Add and the avatar menu. Its
   contents line up with the page under it.
 - **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
-  tab has its icon over its name in 11px. The last 60px of the row are kept for Add.
+  tab has its icon over its name in 11px. Add is at the right end of the row.
+- **Add** (`AddButton`) opens the form for a new entry over any page. It is in the bar on every page from the first paint, for everyone,
+  in `add` with `on-add` text and the glow. On top it is a plus and the word "Add", 44px tall. On a phone it is a 48 by 48px
+  plus named "Add entry", in px so a larger text size takes nothing from the tabs. While it has the focus it keeps the glow around its ring.
 - Everything that leaves room for a bar changes at the same 768px: the page's padding, the toasts and where a scroll stops.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
-  weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow, and the fill appears at once: it
-  doesn't slide. The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
+  weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow. The fill slides to the new
+  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
   wordmark goes to Home and is never marked.
 - **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
   whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it
@@ -395,8 +429,9 @@ list, `NAV_TABS`, and only one shows at a time.
   - `Swatch`: a colour choice. It keeps its own fill and is ringed in `ink`.
   - `selectionClass` (`frontend/src/utils/selection.ts`): for a control that marks its choice another
     way, the pager's current page (`aria-current="page"`) and the account list's rows.
-- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a round track:
-  Space turns it, Enter does not. While it saves it is read-only and keeps its focus.
+- **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
+  Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
+  size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.
@@ -413,6 +448,9 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Adding an entry** is one form, in the app's frame (`EntryForm`, `useEntryForm`), so it opens over any page and the
   page under it stays: a button spreads `useEntryForm()`. Edit on a refused new entry reopens it there too. A change of
   an entry opens on Activity or on the account it was opened from. Only one of them shows at a time.
+  A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
+  are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
+  message with a link to Accounts (`EntryFormWait`).
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -561,6 +599,37 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `AccountMultiSelect` | landed (STU-820) | the account filter: pick several accounts, with bank logos (see above) |
 | `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 
+## Home's lead
+
+One panel on the dark ground of the bars (`.spine`), so its ink, muted text and rules take the on-spine values in both
+themes. Money in and a figure below zero take `on-spine-ok` and `on-spine-danger`. It reads in this order:
+
+1. **Current liquidity**, the page's leading figure: all the money that can be used now.
+2. How it has moved.
+3. What it counts.
+4. **Net worth**, beside the first figure from 768px and under it, with a rule between, on a phone.
+5. How it has moved, with an arrow up or down.
+6. What is owed on cards and loans.
+7. What net worth doesn't cover.
+8. Under a rule, the period's In, Out and Net: one line from 768px, three rows on a phone.
+
+From 768px to 1023px the two figures' columns are equal and closer together.
+
+A figure is never cut or wrapped: one too long for its place gets smaller, and current liquidity stays the larger. A
+sentence on one line gets smaller only down to 12px, and past that it wraps.
+
+**The words for a change since a date.** The change is in whole units, halves going up in size. The day is written only
+when it is a year ago; before that the compared day ends the first month on record.
+
+- "Up ₱84,507 (32%) since Mar 12, 2025", or "Down …"
+- "No change since Mar 12, 2025", when the change rounds to zero, with no arrow
+- The percentage is left out unless both ends are above zero, and reads "(under 1%)" below one percent.
+- "Can't compare with Oct 2025. An account was closed with a balance left." (or its currency was changed)
+- "Household-only accounts not included", under a figure that holds accounts its change doesn't
+
+A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
+there is nothing to say.
+
 ## Layout concept
 
 Left-aligned, with figures right-aligned on one column edge per list.
@@ -570,8 +639,9 @@ Home (desktop)
 ████████████████████████████████████████  ← spine band (the bar)
  Home                      [Tag] [W|M|Y]
 ┌──────────────────────────────────────┐
-│ Available cash          ₱296,850.40  │ leaf, panel shadow
-│ In  59,750.00   Out  45,921.20   Net │
+│ Current liquidity     Net worth      │ spine ground
+│ ₱315,000.40           ₱296,850.40    │
+│ Month to date    In    Out    Net    │
 ├──────────────────────────────────────┤ rule
 │ BPI Payroll              84,250.40   │ ruled rows, figures
 │ HSBC Red (owed)          18,742.30   │ on one right edge
@@ -587,6 +657,6 @@ Home (desktop)
 | radius | `--radius` | `rounded`; `rounded-full` for circles and bars |
 | spacing | `--spacing` (4px) | `p-4`, `gap-2` … |
 | layout | `--page-max` | `.page` (with `PageHeader`) |
-| elevation | `--shadow-panel`, `--shadow-overlay` | `shadow-panel`, `shadow-overlay` |
-| motion | `--dur-fast`, `--dur-base`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
+| elevation | `--shadow-panel`, `--shadow-overlay`, `--shadow-glow` | `shadow-panel`, `shadow-overlay`, `shadow-glow` |
+| motion | `--dur-fast`, `--dur-base`, `--dur-fill`, `--ease` | `duration-fast`, `duration-base`, `ease-standard` |
 | type | (Tailwind scale) | `text-xs` … `text-3xl` |

@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import {
   useLazyGetAllocationsQuery,
   useLazyGetAllocationQuery,
@@ -388,7 +389,7 @@ const INTRO = {
   savings: 'Long-term goals and rainy-day funds.',
 }
 
-/** The first page of the envelope list, as it was answered. */
+/** The rows of the envelope list that were on screen, as they were answered. */
 interface AllocationPage {
   items: Allocation[]
   total: number
@@ -505,6 +506,8 @@ export function AllocationsPage() {
   const showToast = useToast()
   const beginBudgetEntriesRequest = useRequestGeneration()
   const beginAllocationsRequest = useRequestGeneration()
+  const readEntries = usePageReads()
+  const readEnvelopes = usePageReads()
   // The page's reads refresh on every return, with this visit's last figures on screen meanwhile (STU-970).
   const accountsArgs = { is_active: true, limit: 100 }
   const accountsView = useKept(
@@ -630,12 +633,18 @@ export function AllocationsPage() {
         .filter((category): category is Category => Boolean(category))
     : []
   const limit = 10
-  // The first page this visit last showed, on screen while the reload below is out.
+  // The rows this visit last showed, on screen while the reload below is out.
   const [keptPage] = useState(() => recall<AllocationPage>(ALLOCATIONS_KEY))
   const [allocationItems, setAllocationItems] = useState<Allocation[]>(() => keptPage?.items ?? [])
   const [totalAllocations, setTotalAllocations] = useState(() => keptPage?.total ?? 0)
   const [hasMoreAllocations, setHasMoreAllocations] = useState(() => keptPage?.hasMore ?? true)
-  const offsetRef = useRef(0)
+  // The rows on screen as they stand now: how many a reload asks for, and where the next page starts. Every change of the
+  // rows goes through `changeRows`, so a reload that is out or has failed leaves both right.
+  const rowsRef = useRef(allocationItems)
+  const changeRows = useCallback((change: (rows: Allocation[]) => Allocation[]) => {
+    rowsRef.current = change(rowsRef.current)
+    setAllocationItems(rowsRef.current)
+  }, [])
   const loadMoreObserver = useRef<IntersectionObserver | null>(null)
   // The first load has settled; later resets keep the rows on screen until they land.
   const [hasLoaded, setHasLoaded] = useState(keptPage !== undefined)
@@ -715,8 +724,9 @@ export function AllocationsPage() {
     [choose, resetSectionPages]
   )
 
+  // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
-    async (reset = false) => {
+    async (reset = false, keepRows = false, save?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -724,18 +734,17 @@ export function AllocationsPage() {
       // A reset starts a new generation; a load-more joins it, and is dropped if a
       // reset begins before it lands.
       const isCurrent = beginAllocationsRequest(reset)
-      const nextOffset = reset ? 0 : offsetRef.current
+      const rows = keepRows ? Math.min(Math.max(limit, rowsRef.current.length), 1000) : limit
       // The ranked goals have their own section; the paged list holds the rest, so its pages and totals add up.
       const params = {
         ranked: false,
-        limit,
-        offset: nextOffset,
+        limit: rows,
+        offset: reset ? 0 : rowsRef.current.length,
       }
 
       const startedIn = currentSessionGeneration()
       try {
         if (reset) {
-          offsetRef.current = 0
           setIsResetting(true)
           setIsFetchingMore(false)
         } else {
@@ -743,16 +752,13 @@ export function AllocationsPage() {
         }
         setLoadMoreError(false)
 
-        const result = await triggerAllocations(params).unwrap()
+        const result = await readEnvelopes((afterSave) => triggerAllocations({ ...params, afterSave }).unwrap(), save)
         if (!isCurrent()) return
-        offsetRef.current = nextOffset + result.items.length
-        setAllocationItems((prev) => (reset ? result.items : [...prev, ...result.items]))
+        changeRows((shown) => (reset ? result.items : [...shown, ...result.items]))
         setTotalAllocations(result.total)
         setHasMoreAllocations(result.has_more)
-        if (reset) {
-          remember<AllocationPage>(ALLOCATIONS_KEY, { items: result.items, total: result.total, hasMore: result.has_more }, startedIn)
-          setLoadError(false)
-        }
+        remember<AllocationPage>(ALLOCATIONS_KEY, { items: rowsRef.current, total: result.total, hasMore: result.has_more }, startedIn)
+        if (reset) setLoadError(false)
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading allocations:', error)
@@ -763,7 +769,7 @@ export function AllocationsPage() {
           // Refused figures are dropped; any other failure keeps them.
           if (isRefusal(error)) {
             refuse(ALLOCATIONS_KEY)
-            setAllocationItems([])
+            changeRows(() => [])
             setTotalAllocations(0)
           }
         } else {
@@ -780,14 +786,14 @@ export function AllocationsPage() {
         }
       }
     },
-    [triggerAllocations, isAuthenticated, beginAllocationsRequest]
+    [triggerAllocations, readEnvelopes, isAuthenticated, beginAllocationsRequest, changeRows]
   )
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
       return
     }
-    loadAllocations(true)
+    loadAllocations(true, true)
   }, [authLoading, isAuthenticated, loadAllocations])
 
   // The loader runs only while Recurring is the open tab; the ref lets a refresh a dialog asks for later see that.
@@ -806,7 +812,7 @@ export function AllocationsPage() {
   // Pages through `GET budget-entries/` by `after_id`, from the first request, so an entry that is deleted or moves
   // between two requests cannot make the next one skip another. The list is replaced only once every page has come.
   // `dayChanged`: the reload after Manila midnight, asked under its own cache key so it cannot join an earlier request.
-  const loadBudgetEntries = useCallback(async (dayChanged = false) => {
+  const loadBudgetEntries = useCallback(async (dayChanged = false, save?: number) => {
     if (!isAuthenticated || !recurringOpenRef.current) {
       return
     }
@@ -818,9 +824,12 @@ export function AllocationsPage() {
       const loaded: BudgetEntry[] = []
       let afterId = 0
       for (;;) {
-        const request = triggerBudgetEntries({ limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam })
-        budgetEntriesRequestRef.current = request
-        const page = await request.unwrap()
+        const params = { limit: RECURRING_FETCH_LIMIT, after_id: afterId, ...(dayChanged ? { manilaDay: manilaToday() } : {}), ...tagParam }
+        const page = await readEntries((afterSave) => {
+          const request = triggerBudgetEntries({ ...params, afterSave })
+          budgetEntriesRequestRef.current = request
+          return request.unwrap()
+        }, save)
         if (!isCurrent()) return
         // An API that ignores the cursor would send the same page again for ever: ids must rise past it.
         const rising = page.items.every((item, i) => item.id > (i === 0 ? afterId : page.items[i - 1].id))
@@ -845,8 +854,12 @@ export function AllocationsPage() {
       }
       setFailedRecurring(key)
     }
-  }, [isAuthenticated, triggerBudgetEntries, beginBudgetEntriesRequest, selectedTag])
+  }, [isAuthenticated, triggerBudgetEntries, readEntries, beginBudgetEntriesRequest, selectedTag])
   const loadBudgetEntriesRef = useLatestRef(loadBudgetEntries)
+  useAfterSaves((save) => {
+    void loadAllocations(true, true, save)
+    void loadBudgetEntries(false, save)
+  })
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) {
@@ -1461,12 +1474,12 @@ export function AllocationsPage() {
       // A slower, older read never overwrites a newer one.
       if (seq > appliedRefresh.current) {
         appliedRefresh.current = seq
-        setAllocationItems((prev) => prev.map((item) => (item.id === id ? fresh : item)))
+        changeRows((shown) => shown.map((item) => (item.id === id ? fresh : item)))
         setActionAllocation((prev) => (prev && prev.id === id ? fresh : prev))
       }
       return fresh
     },
-    [triggerAllocation]
+    [triggerAllocation, changeRows]
   )
   // How the open snapshot's read went, keyed by the budget and attempt it belongs to: a read from an earlier open or
   // attempt counts as still loading, so Retry never shows the last list copy while its request is pending.
@@ -1511,7 +1524,7 @@ export function AllocationsPage() {
       const nextIsActive = !allocation.is_active
       await updateAllocation({ id: allocation.id, data: { is_active: nextIsActive } }).unwrap()
       const updatedAllocation: Allocation = { ...allocation, is_active: nextIsActive }
-      setAllocationItems((prev) => prev.map((item) => (item.id === allocation.id ? updatedAllocation : item)))
+      changeRows((shown) => shown.map((item) => (item.id === allocation.id ? updatedAllocation : item)))
       if (actionAllocation?.id === allocation.id) {
         setActionAllocation(updatedAllocation)
       }
@@ -2016,7 +2029,7 @@ export function AllocationsPage() {
           <Button
             variant="secondary"
             data-testid="allocations-retry"
-            onClick={() => void loadAllocations(true)}
+            onClick={() => void loadAllocations(true, true)}
           >
             Retry
           </Button>

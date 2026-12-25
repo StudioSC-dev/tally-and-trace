@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { addButton, endMoves } from './support/add'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import {
@@ -241,7 +242,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
   }
   const DIALOGS: DialogPage[] = [
     { name: 'accounts', route: '/accounts', trigger: (p) => p.getByRole('button', { name: 'Add account', exact: true }) },
-    { name: 'transactions', route: '/transactions', trigger: (p) => p.getByRole('button', { name: 'Add transaction' }).first() },
+    { name: 'transactions', route: '/transactions', trigger: (p) => addButton(p) },
     { name: 'allocations', route: '/allocations', trigger: (p) => p.getByRole('button', { name: 'Add recurring entry' }) },
     { name: 'settings categories', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add category', exact: true }) },
     { name: 'settings tags', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add tag', exact: true }) },
@@ -253,6 +254,8 @@ test.describe('tokens-only sweep (STU-691)', () => {
       await d.trigger(page).click()
       const overlay = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60').last()
       await expect(overlay).toBeVisible()
+      // The entry form's fades in.
+      await endMoves(page)
       for (const theme of THEMES) {
         await setTheme(page, theme)
         const [r, g, b] = channelsOf(await token(page, 'scrim'))

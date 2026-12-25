@@ -2,7 +2,7 @@
 // that hold on all of them: the bar, the avatar menu, what is marked, and the words.
 import type { Page } from '@playwright/test'
 import type { TagSummaryReport } from '@tally-trace/shared'
-import { accountDetailRoutes, household, householdViewRoutes, mockHousehold, tripTag } from './fixtures/household'
+import { accountDetailRoutes, household, householdRoutes, householdViewRoutes, mockHousehold, tripTag } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { addRoutes, apiRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
@@ -53,9 +53,16 @@ const tagReport: TagSummaryReport = {
 
 const everyPageRoutes = (data: HouseholdData): ApiRoute[] => [
   ...householdViewRoutes(data),
-  ...accountDetailRoutes(data, ACCOUNT_ID),
+  // Someone with no accounts can't open one.
+  ...(data.accounts.some((a) => a.id === ACCOUNT_ID) ? accountDetailRoutes(data, ACCOUNT_ID) : []),
   apiRoute<TagSummaryReport>('GET', `/tags/${tripTag.id}/summary`, tagReport),
 ]
+
+/** Answers every page above from `data` from now on, with one entry of `spent` on the tag: what a save has changed. */
+export async function changeEveryPage(page: Page, data: HouseholdData, spent: string): Promise<void> {
+  const tag = apiRoute<TagSummaryReport>('GET', `/tags/${tripTag.id}/summary`, { ...tagReport, transaction_count: 1, spent })
+  await addRoutes(page, [...householdRoutes(data), ...everyPageRoutes(data), tag])
+}
 
 /** Signs in as the household's user with the routes of every page above. */
 export async function mockEveryPage(page: Page, data: HouseholdData = household): Promise<ApiMock> {

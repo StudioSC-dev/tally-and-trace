@@ -40,6 +40,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick, chipOf, accountShown } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -157,14 +158,14 @@ async function openPage(browser, user, contextOptions = {}) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native, creates, suggests }
 }
 
 async function openAdd(page) {
   await h.waitQuiet(page)
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = createModal(page)
   await modal.waitFor()
   await h.waitQuiet(page)
@@ -897,7 +898,7 @@ async function scenarioTagsSlow(browser) {
       await gate
       return route.continue()
     })
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     const modal = createModal(page)
     await modal.waitFor()
     await until(async () => held, (n) => n >= 1)

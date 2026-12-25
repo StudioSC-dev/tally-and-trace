@@ -23,6 +23,7 @@ const { spawnSync } = require('child_process')
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -52,7 +53,7 @@ const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimation
 
 /** Every dialog on the shared overlay that the suite opens: where, how to open, its overlay. */
 const DIALOGS = [
-  { name: 'transaction', route: '/transactions', open: (p) => p.getByRole('button', { name: 'Add transaction' }).first() },
+  { name: 'transaction', route: '/transactions', open: (p) => addButton(p) },
   { name: 'account', route: '/accounts', open: (p) => p.getByRole('button', { name: 'Add account', exact: true }) },
   { name: 'recurring', route: '/allocations', open: (p) => p.getByRole('button', { name: 'Add recurring entry' }) },
   { name: 'category', route: '/settings', open: (p) => p.getByRole('button', { name: 'Add category', exact: true }) },
@@ -188,7 +189,7 @@ const toasts = (page) => page.locator(tid('save-toast'))
 const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Create|Update) Transaction$/ }) })
 
 async function fillCreate(page, { accountName, amount, description }) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = formOf(page)
   await form.waitFor()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)

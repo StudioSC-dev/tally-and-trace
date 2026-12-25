@@ -61,6 +61,7 @@ const { useDueCheck, dialogOpened, allDueRows, rowsOf, waitForRow, showRow, goTo
 const h = require('./_smooth.cjs')
 const { waitQuiet } = h
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -760,7 +761,7 @@ async function gifts(browser) {
   console.log('\n=== (g) Gifts & Donations is an expense category, not an income one')
   const w = await seed()
   const { ctx, page } = await openDue(browser, w.u)
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Add transaction' }) })
   if (!(await dialogOpened(modal, '(g) Add transaction opened the Add transaction dialog'))) return ctx.close()
   const categories = modal.locator('[data-field="category_id"]')

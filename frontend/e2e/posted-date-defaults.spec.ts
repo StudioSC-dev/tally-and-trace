@@ -28,6 +28,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { addButton as addInBar } from './support/add'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -253,7 +254,7 @@ async function openApp(page: Page, options: { refuseCreate?: boolean } = {}): Pr
     )
   }
   await page.goto('/transactions')
-  await expect(page.getByRole('button', { name: 'Add transaction', exact: true }).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
   return api
 }
 
@@ -261,7 +262,7 @@ const dialogNamed = (page: Page, heading: string): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).last()
 
 async function openAdd(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addInBar(page).click()
   const dialog = dialogNamed(page, 'Add transaction')
   await expect(dialog).toBeVisible()
   return dialog

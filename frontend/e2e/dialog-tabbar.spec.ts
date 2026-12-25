@@ -26,6 +26,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { DIALOGS, openCase } from './support/dialogs'
 import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
@@ -195,7 +196,7 @@ const swatches = [
 const transaction: DialogCase = {
   name: 'transaction',
   route: '/transactions',
-  trigger: (p) => p.getByRole('button', { name: 'Add transaction' }).first(),
+  trigger: (p) => addButton(p),
   controls: [
     'Close transaction modal',
     'Add notes about this transaction',
@@ -330,7 +331,7 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
     for (const el of fields) {
       el.scrollIntoView({ block: 'center', behavior: 'instant' })
       await frames()
-      // A switch's checkbox is out of sight: its track is what is pressed.
+      // A switch's checkbox is out of sight: its label is what is pressed.
       const target = el.closest('.switch') ?? el
       const r = target.getBoundingClientRect()
       if (!hit(target, r.left + r.width / 2, r.top + r.height / 2)) coveredFields.push(label(el))
@@ -498,6 +499,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // STU-989 AC11: a pop-up moved to the shared dialog keeps where its controls are and what it sends. Both were recorded
 // at 2ade730c, before any had moved: `DIALOG_RECORD=1`, one worker, with this file and its support files copied there.
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
+// STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */

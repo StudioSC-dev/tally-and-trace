@@ -37,6 +37,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const { expandDueCard } = require('./_due_pages.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -101,7 +102,7 @@ async function openPage(browser, user) {
   })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   const overlaySeen = () => page.evaluate(() => window.__overlaySeen === true)
   return { ctx, page, overlaySeen }
@@ -109,7 +110,7 @@ async function openPage(browser, user) {
 
 /** Fills the Create dialog with an expense on `accountName`. */
 async function fillCreate(page, { accountName, amount, description }) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = formOf(page)
   await form.waitFor()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)
@@ -160,7 +161,7 @@ async function scenarioA(browser) {
     })
     await shot(page, 'a-pending')
     await h.check('a.page-takes-input', 'B', async () => {
-      await page.getByRole('button', { name: 'Add transaction' }).first().click()
+      await addButton(page).click()
       const again = formOf(page)
       await again.waitFor({ timeout: 3000 })
       const input = again.locator('input[placeholder="Add notes about this transaction"]')

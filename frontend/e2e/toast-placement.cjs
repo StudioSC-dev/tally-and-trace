@@ -27,6 +27,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -91,14 +92,14 @@ async function openPage(browser, user, size = DESKTOP) {
   page.on('dialog', (dialog) => dialog.accept().catch(() => {}))
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await rows(page).first().waitFor()
   await h.waitQuiet(page)
   return { ctx, page }
 }
 
 async function fillCreate(page, { accountName, amount, description }) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = formOf(page)
   await form.waitFor()
   await form.locator('input[placeholder="Add notes about this transaction"]').fill(description)

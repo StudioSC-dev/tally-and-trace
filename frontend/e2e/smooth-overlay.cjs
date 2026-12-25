@@ -21,6 +21,7 @@ const h = require('./_smooth.cjs')
 const dialogs = require('./_dialogs.cjs')
 const { expandDueCard, allDueRows, showRow } = require('./_due_pages.cjs')
 const { pick } = require('./_picker.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -575,7 +576,7 @@ const waitToast = (page, description, state, ms = 10000) =>
 
 /** Fills the create-transaction modal (an expense on `accountName`); returns the form. */
 async function createTransactionUI(page, { accountName, amount, description }) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction' }) })
   await form.waitFor()
   await h.waitQuiet(page)

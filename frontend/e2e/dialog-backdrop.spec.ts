@@ -17,6 +17,7 @@ import type {
   UpcomingOccurrences,
   User,
 } from '@tally-trace/shared'
+import { addButton } from './support/add'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
@@ -113,7 +114,7 @@ const ACCOUNT: DialogCase = {
 }
 
 const OTHERS: DialogCase[] = [
-  { name: 'transaction', route: '/transactions', trigger: (p) => p.getByRole('button', { name: 'Add transaction' }).first() },
+  { name: 'transaction', route: '/transactions', trigger: (p) => addButton(p) },
   { name: 'recurring', route: '/allocations', trigger: (p) => p.getByRole('button', { name: 'Add recurring entry' }) },
   { name: 'category', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add category', exact: true }) },
   { name: 'tag', route: '/settings', trigger: (p) => p.getByRole('button', { name: 'Add tag', exact: true }) },

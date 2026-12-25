@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
+import { addButton } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -253,8 +254,8 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
 
 /** The shadows and the two colours the checks below need, as the browser computes them. */
 const LOOK = {
-  light: { panel: 'rgba(12, 19, 15, 0.14) 0px 1px 2px 0px', overlay: 'rgba(12, 19, 15, 0.28) 0px 12px 40px 0px', accent: 'rgb(34, 72, 58)', surface: 'rgb(250, 252, 249)', sunken: 'rgb(217, 225, 214)', edge: 'rgb(116, 136, 112)' },
-  dark: { panel: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', overlay: 'rgba(0, 0, 0, 0.6) 0px 12px 40px 0px', accent: 'rgb(147, 205, 169)', surface: 'rgb(26, 38, 31)', sunken: 'rgb(36, 51, 42)', edge: 'rgb(92, 117, 99)' },
+  light: { add: 'rgb(169, 221, 188)', panel: 'rgba(12, 19, 15, 0.14) 0px 1px 2px 0px', overlay: 'rgba(12, 19, 15, 0.28) 0px 12px 40px 0px', accent: 'rgb(34, 72, 58)', surface: 'rgb(250, 252, 249)', sunken: 'rgb(217, 225, 214)', edge: 'rgb(116, 136, 112)' },
+  dark: { add: 'rgb(147, 205, 169)', panel: 'rgba(0, 0, 0, 0.4) 0px 1px 2px 0px', overlay: 'rgba(0, 0, 0, 0.6) 0px 12px 40px 0px', accent: 'rgb(147, 205, 169)', surface: 'rgb(26, 38, 31)', sunken: 'rgb(36, 51, 42)', edge: 'rgb(92, 117, 99)' },
 } as const
 const SCHEMES = ['light', 'dark'] as const
 
@@ -320,7 +321,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
         check('round', el, got, all('9999px'))
         // A circle, a thin bar, or a switch: nothing else is round.
         const bar = box.height <= 12 && box.width > box.height
-        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
+        if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch-track')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
       else if (is('.seg, .seg-pill')) check('selection rule', el, got, all('12px'))
       else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
@@ -366,7 +367,8 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
     probe.remove()
     const isPanel = (el: Element): boolean => {
       const s = getComputedStyle(el)
-      if (el.matches('.card, .stat-card, [data-testid="list-sheet"]')) return true
+      // STU-994: Home's lead is a panel on the bars' dark ground, so neither its class nor its colour gives it away.
+      if (el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) return true
       const round = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].every((r) => r === '12px')
       const floats = s.position === 'absolute' || s.position === 'fixed' || el.closest('[data-testid="toast-stack"]') !== null
       return round && s.backgroundColor === surface && !floats && !el.matches('button, a, input, .min-h-full > *')
@@ -379,15 +381,17 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
       const box = el.getBoundingClientRect()
       const s = getComputedStyle(el)
       if (box.width === 0 || box.height === 0) return []
-      const what = isPanel(el)
+      const what = el.matches('[data-add-entry]')
+        ? 'add'
+        : isPanel(el)
         ? isNested(el) ? 'nested' : 'panel'
-        : el.matches('.seg-pill, .seg.is-selected:not(.seg-strip *)')
+        : el.matches('.seg-pill:not(.nav-mark), .seg.is-selected:not(.seg-strip *)')
           ? 'selected'
-          : el.matches('.switch.is-selected') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
+          : el.matches('.switch.is-selected > .switch-track') ? 'switch' : `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`
       const shadow = s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '')
       const glow = [s.filter, s.textShadow].filter((v) => v !== 'none').join(' ')
       const drawn = shadow === 'none' || shadow === '' ? '' : shadow
-      return drawn || glow || ['panel', 'nested', 'selected', 'switch'].includes(what) ? [{ what, shadow: `${drawn}${glow}` }] : []
+      return drawn || glow || ['add', 'panel', 'nested', 'selected', 'switch'].includes(what) ? [{ what, shadow: `${drawn}${glow}` }] : []
     })
   })
 
@@ -399,10 +403,11 @@ for (const p of [...PAGES, { name: 'household', url: '/household', title: 'House
     await openLook(page, p)
     for (const scheme of SCHEMES) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme)
-      const { panel, edge } = LOOK[scheme]
+      const { add, panel, edge, accent } = LOOK[scheme]
       const found = await shadowsOf(page)
       expect(found.filter((f) => f.what === 'panel').length, 'the panels on the page background').toBeGreaterThanOrEqual(PANELS[p.name])
-      const wanted: Record<string, string> = { panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset` }
+      expect(found.filter((f) => f.what === 'add'), 'one Add, which glows').toHaveLength(1)
+      const wanted: Record<string, string> = { add: `${add} 0px 0px 18px -4px`, panel, nested: '', selected: `${edge} 0px 0px 0px 1px inset`, switch: `${accent} 0px -2px 0px 0px inset` }
       // A theme change moves the edge's colour at 100ms.
       await expect.poll(async () => (await shadowsOf(page)).filter((f) => f.shadow !== wanted[f.what]), { message: `shadows in ${scheme}` }).toEqual([])
     }
@@ -418,7 +423,7 @@ for (const scheme of SCHEMES) {
         return { shadow: s.boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, /g, ''), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ') }
       })
     const onlyOverlays = async (count: number): Promise<void> => {
-      const others = (await shadowsOf(page)).filter((f) => !['panel', 'nested', 'selected', 'switch'].includes(f.what))
+      const others = (await shadowsOf(page)).filter((f) => !['add', 'panel', 'nested', 'selected', 'switch'].includes(f.what))
       expect(others.map((f) => f.shadow), 'the open overlays, and nothing else').toEqual(new Array<string>(count).fill(overlay))
     }
     await openLook(page, PAGES[1], scheme)
@@ -430,7 +435,7 @@ for (const scheme of SCHEMES) {
     await viewportShot(page, `overlay-dialog-${scheme}`)
 
     await openLook(page, PAGES[3], scheme)
-    await page.getByRole('button', { name: 'Add transaction' }).first().click()
+    await addButton(page).click()
     await page.locator('[data-account-select-trigger][data-field="account_id"]').first().click()
     const phone = testInfo.project.name === 'phone'
     const picker = phone ? page.locator('[data-account-select-sheet] > [role="dialog"]') : page.locator('[data-account-select-popup]')
@@ -618,7 +623,7 @@ test('dark sunken states remain distinct', async ({ page }, testInfo) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   expect(await fillOf(item), 'a pressed item is filled at once').toBe('rgba(255, 255, 255, 0.08)')
-  expect(await fillOf(filled('Activity')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
+  expect(await fillOf(filled('Activity').locator('.nav-mark')), 'more faintly than the current one').toBe('rgba(255, 255, 255, 0.17)')
   await viewportShot(page, 'bar-pressed')
   await page.mouse.move(0, 300)
   await page.mouse.up()

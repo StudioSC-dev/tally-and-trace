@@ -37,6 +37,9 @@ export const colours = {
   spine: { light: '#22483A', dark: '#1F3B2D' },
   'on-spine': { light: '#E8EFE8', dark: '#E8EFE8' },
   'on-spine-muted': { light: '#B5CBBE', dark: '#A9C0B2' },
+  // Money in and a figure below zero, on the spine: the dark theme's ok and danger, the same in both themes.
+  'on-spine-ok': { light: '#8CC6A0', dark: '#8CC6A0' },
+  'on-spine-danger': { light: '#F0968C', dark: '#F0968C' },
   // The current page on the spine: laid on it at 17% as a fill and 28% as its edge, the same in both themes.
   'spine-mark': { light: '#FFFFFF', dark: '#FFFFFF' },
 
@@ -95,8 +98,9 @@ export const radius = { box: 12, full: 9999, tile: 4 } as const
 /** In px. The steps are what the design uses; a utility's number is a multiple of `unit` (`p-4` is 16). */
 export const spacing = { unit: 4, steps: [4, 8, 12, 16, 24, 32, 48] } as const
 
-/** `panel` lifts a panel off the page. `overlay` is for dialogs, menus and popups. */
+/** `panel` lifts a panel off the page. `overlay` is for dialogs, menus and popups. `glow` is Add's alone. */
 export const shadows = {
   panel: { light: '0 1px 2px rgb(12 19 15 / .14)', dark: '0 1px 2px rgb(0 0 0 / .4)' },
   overlay: { light: '0 12px 40px rgb(12 19 15 / .28)', dark: '0 12px 40px rgb(0 0 0 / .6)' },
+  glow: { light: '0 0 18px -4px rgb(var(--add))', dark: '0 0 18px -4px rgb(var(--add))' },
 } as const satisfies Record<string, Themed>

@@ -7,6 +7,7 @@
 import { expect, test } from '@playwright/test'
 import type { RepeatingCreated } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { household, mockHousehold } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 
@@ -25,7 +26,7 @@ test('add-repeat: amount changed after posting', async ({ page }) => {
   ])
 
   await page.goto('/transactions')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
   await form.locator('[data-field="description"]').fill('Card purchase')
   await chooseAccount(form, 'account_id', 'BPI Payroll')

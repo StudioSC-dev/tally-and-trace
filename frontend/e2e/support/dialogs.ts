@@ -17,6 +17,7 @@ import { apiRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
 import { expandDue } from './transactions'
+import { addButton } from './add'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -361,7 +362,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: titled('Add transaction'),
     outside: false,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
-    opener: (page) => page.getByRole('button', { name: 'Add transaction', exact: true }).first(),
+    opener: (page) => addButton(page),
     starts: close,
     form: { text: (panel) => panel.getByPlaceholder('Add notes about this transaction'), ...accountChoice },
   },
@@ -479,7 +480,9 @@ export async function openCase(page: Page, d: DialogCase): Promise<Locator> {
   await d.opener(page).click()
   const panel = panelOf(page, d)
   await expect(panel).toBeVisible()
-  expect(await panel.evaluate((el) => getComputedStyle(el.closest('.modal-backdrop') ?? el).opacity), 'it shows at once').toBe('1')
+  const opacity = (): Promise<string> => panel.evaluate((el) => getComputedStyle(el.closest('.modal-backdrop') ?? el).opacity)
+  // The entry form's outline has none once the form has taken its place, which may be between finding it and reading it.
+  expect((await opacity()) || (await opacity()), 'it shows at once').toBe('1')
   await page.waitForLoadState('networkidle')
   return panel
 }

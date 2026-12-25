@@ -71,7 +71,7 @@ async function hold(page: Page, name: string): Promise<{ asked: Promise<void>; r
 async function openHome(page: Page): Promise<void> {
   await page.goto('/')
   await expect(heading(page, 'Home')).toBeVisible({ timeout: READY_MS })
-  await expect(page.getByRole('heading', { name: 'Available cash' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByRole('heading', { name: 'Current liquidity' })).toBeVisible({ timeout: READY_MS })
 }
 
 /** Records whether the page area was ever without anything to see from now on: text for screen readers only is not. */

@@ -12,6 +12,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -35,6 +36,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
+import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -72,6 +74,8 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
   // A pointer left on a control would show its hover colour; park it off every control.
   await page.mouse.move(0, 400)
+  // The entry form opens and closes with a move, and leaves a picture meanwhile.
+  await endMoves(page)
   await transitionsDone(page)
 }
 
@@ -90,6 +94,7 @@ async function openPage(page: Page, route: string, heading: string, data: Househ
   await mockApi(page, [...extraRoutes(data), ...extra])
   await page.goto(route)
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: 15_000 })
+  if (route === '/settings') await withoutAnimationsCard(page)
   await settle(page)
   return api
 }
@@ -228,7 +233,7 @@ const SURFACES: Surface[] = [
     key: 'transaction create picker',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
       await pickAccount(p, SAVINGS_ACCOUNT)
       // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
       const list = await openAccountList(dialogOf(p), 'account_id')
@@ -241,7 +246,7 @@ const SURFACES: Surface[] = [
     key: 'saved toast',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
       await dialogOf(p).getByPlaceholder('Add notes about this transaction').fill('Icon check')
       await pickAccount(p, household.accounts[0].name)
       await dialogOf(p).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
@@ -726,7 +731,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openDialog(page, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Add transaction', exact: true }).first(), 'Add transaction')
+    await openDialog(page, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
     // STU-818: the transaction form's account field is the account dropdown.
     await pickAccount(page, SAVINGS_ACCOUNT)
     const list = await openAccountList(dialogOf(page), 'account_id')

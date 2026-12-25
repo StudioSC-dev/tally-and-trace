@@ -9,7 +9,7 @@ interface NavTab {
   onboarding?: string
 }
 
-/** The pages both bars show, in order. Pages slide by the same order (`TAB_PAGES`, store/places.ts). */
+/** The pages both bars show, in order. */
 export const NAV_TABS: readonly NavTab[] = [
   { to: '/', label: 'Home', icon: 'home', onboarding: 'nav-home' },
   { to: '/accounts', label: 'Accounts', icon: 'accounts', onboarding: 'nav-accounts' },

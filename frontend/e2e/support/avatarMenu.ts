@@ -3,7 +3,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 /** The menu's button, wherever this width has it. There is never a second one. */
-export const avatarButton = (page: Page): Locator => page.locator('nav.safe-area-top button:visible, [data-testid="page-avatar"] button')
+export const avatarButton = (page: Page): Locator => page.locator('nav.safe-area-top button:visible:not([data-add-entry]), [data-testid="page-avatar"] button')
 
 export async function openAvatarMenu(page: Page): Promise<void> {
   await avatarButton(page).click()

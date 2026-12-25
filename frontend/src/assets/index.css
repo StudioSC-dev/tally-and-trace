@@ -53,6 +53,19 @@
   --ease-standard: var(--ease);
 }
 
+/*
+  Nothing moves: the device asks for less motion, or the Animations setting is off on this device (utils/motion.ts).
+  Use it inside a rule for an element, not for a pseudo-element.
+*/
+@custom-variant still {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-animations='off'], [data-animations='off'] *) {
+    @slot;
+  }
+}
+
 /* ── Kept from Tailwind 3 ─────────────────────────────────────────────────── */
 /*
   What Tailwind 3 did that Tailwind 4 does differently, kept so the upgrade changes nothing a person sees (STU-984).
@@ -282,6 +295,7 @@
   /* Motion: short, and only in answer to an action. */
   --dur-fast: 100ms; /* colour */
   --dur-base: 160ms; /* dialog fade */
+  --dur-fill: 320ms; /* a choice's fill; this and --ease equal the list in utils/motion.ts */
   --ease: cubic-bezier(.3,0,.2,1);
 
   /* One face (design-system rule 10): the serif and mono names stay so existing classes resolve, as aliases. */
@@ -769,7 +783,7 @@ select.select-field {
   color: inherit;
 }
 
-/* It crosses other choices as it slides, so a press goes through it to the choice underneath. */
+/* The fill of a strip's choice. It crosses other choices as it slides, so a press goes through it to the choice underneath. */
 .seg-pill {
   position: absolute;
   inset: 0;
@@ -779,7 +793,7 @@ select.select-field {
   background-color: rgb(var(--pill));
   box-shadow: inset 0 0 0 1px rgb(var(--line-strong));
   transition-property: translate;
-  transition-duration: var(--dur-base);
+  transition-duration: var(--dur-fill);
   transition-timing-function: var(--ease);
 }
 
@@ -789,17 +803,20 @@ select.select-field {
 }
 
 /*
-  A switch (Switch.tsx): the label is the track, and the checkbox inside it is out of sight, so the track shows the
-  checkbox's keyboard focus.
+  A switch (Switch.tsx): the label is what is pressed, at least 44px each way on touch, and the track inside it keeps its
+  size. The checkbox is out of sight, so the track shows its keyboard focus.
 */
 .switch {
   cursor: pointer;
+}
+
+.switch-track {
   transition-property: background-color, box-shadow;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease);
 }
 
-.switch.is-selected {
+.switch.is-selected > .switch-track {
   background-color: rgb(var(--surface));
   box-shadow: inset 0 -2px 0 rgb(var(--accent));
 }
@@ -808,7 +825,7 @@ select.select-field {
   cursor: default;
 }
 
-.switch[data-focus-visible] {
+.switch[data-focus-visible] > .switch-track {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }
@@ -937,28 +954,28 @@ select.select-field {
 }
 
 /*
-  Reduced motion: every animation and transition takes 1ms and runs once, and
-  smooth scrolling stops. A spinner does not turn at all (the Spinner component
-  already sets motion-reduce:animate-none; the bare animate-spin rings follow),
-  and the pill of a strip appears under the new choice without sliding.
+  Nothing moves (`still`, above), for reduced motion and the Animations setting alike: every animation and transition
+  takes 1ms and runs once, and smooth scrolling stops. A spinner does not turn at all, and the fill of a strip appears
+  under the new choice without sliding.
 */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
-  }
+* {
+  @variant still {
+    &,
+    &::before,
+    &::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
 
-  .animate-spin,
-  .loading-spinner {
-    animation: none !important;
-  }
+    &:is(.animate-spin, .loading-spinner) {
+      animation: none !important;
+    }
 
-  .seg-pill {
-    transition-property: none;
+    &.seg-pill {
+      transition-property: none;
+    }
   }
 }
 
@@ -981,6 +998,11 @@ select.select-field {
 */
 .spine :is(button, a, input, select, textarea, summary, [role='tab'], [tabindex]:not([tabindex='-1'])):focus-visible {
   box-shadow: 0 0 0 2px rgb(var(--on-spine));
+}
+
+/* Add keeps its glow around that ring. (`.spine` twice, to outweigh the rule above.) */
+.spine.spine [data-add-entry]:focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--on-spine)), var(--shadow-glow);
 }
 
 /* ── Touch devices ────────────────────────────────────────────────────────── */
@@ -1093,12 +1115,19 @@ select.select-field {
 }
 
 /*
-  Where you are: the soft fill and edge of the current tab, and of the avatar on Settings. Only on the spine. It
-  appears at once, so nothing that carries it has a transition.
+  Where you are: the soft fill and edge of the current tab, and of the avatar on Settings. Only on the spine. The tab's
+  is a strip's fill (`.seg-pill`), and slides like one.
 */
 .nav-mark {
   background-color: rgb(var(--spine-mark) / 0.17);
   border-color: rgb(var(--spine-mark) / 0.28);
+}
+
+/* Over the tab's own clear edge. */
+.nav-mark.seg-pill {
+  inset: -1px;
+  border-width: 1px;
+  box-shadow: none;
 }
 
 /* A tab held down that isn't the current one: the same fill, fainter, and as sudden. */
@@ -1121,12 +1150,18 @@ a:active > .nav-press {
 }
 
 /*
-  The phone's row of tabs. The right end is Add's: 48px and its gaps, in px like the 11px names, so a larger text size
-  takes nothing from the tabs.
+  The phone's row of tabs, then Add. Its size and the gaps are in px like the 11px names, so a larger text size takes
+  nothing from the tabs.
 */
 .tab-row {
-  padding-left: 8px;
-  padding-right: 60px;
+  padding-inline: 8px;
+}
+
+.tab-add {
+  width: 48px;
+  height: 48px;
+  margin-left: 4px;
+  align-self: center;
 }
 
 .tab-mark {

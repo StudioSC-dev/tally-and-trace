@@ -14,6 +14,7 @@ import type { Locator, Page } from '@playwright/test'
 import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRoutes, withDueRowOpeners } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import { shot } from './support/shot'
+import { labelOf, trackOf } from './support/switch'
 import { expandDue } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -179,6 +180,7 @@ const DESKTOP_BAR: readonly (readonly [string, number, number])[] = [
   ['a "Activity"', 106, 44],
   ['a "Plans"', 94, 44],
   ['a "Forecast"', 115, 44],
+  ['button "Add"', 85, 44],
   ['button "MS Mara Santos"', 158, 44],
 ]
 
@@ -208,8 +210,6 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
   ],
   transactions: [
     ...DESKTOP_BAR,
-    // 136 (was 138 at bf2f991): STU-710's sentence-case text is narrower, not a sizing change.
-    ['button "Add transaction"', 136, 38],
     ['button#due-section-toggle', 47, 26],
     // STU-687 (AC6): the Due tabs share one non-wrapping row, so each grows to fill it.
     ['tab#due-tab-due', 261.59, 32],
@@ -515,6 +515,66 @@ test.describe('STU-811 AC7: Due card row lists pass the touch-target check', () 
       expect(targets.length, `${tab}: tap targets in the Due rows`).toBeGreaterThan(0)
       const offenders = targets.filter((t) => tooSmall(t)).map((t) => `${t.id}: ${t.width}x${t.height}`)
       expect(offenders, `${tab}: Due row tap targets under ${MIN_TARGET}px (identity: width x height)`).toEqual([])
+    })
+  }
+})
+
+test.describe('STU-1004: a switch keeps its size on touch, and only what is pressed grows', () => {
+  /** The three switches there are, and how to get to each. */
+  const SWITCHES: readonly { name: string; show: (page: Page) => Promise<unknown> }[] = [
+    { name: 'Animations', show: (page) => page.goto('/settings') },
+    {
+      name: 'Account active',
+      show: async (page) => {
+        await page.goto('/accounts')
+        await page.getByRole('button', { name: 'Add account', exact: true }).click()
+      },
+    },
+    {
+      name: 'Carry over to next period',
+      show: async (page) => {
+        await page.goto('/allocations?tab=budgets')
+        await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+        await page.locator('.modal-backdrop [data-field="target_amount"]').fill('3000')
+      },
+    },
+  ]
+  for (const { name, show } of SWITCHES) {
+    test(`a switch keeps its size on touch: ${name}`, async ({ page }, testInfo) => {
+      await mockHousehold(page, household)
+      await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(household)])
+      await show(page)
+      const control = page.getByRole('switch', { name, exact: true })
+      await expect(control).toBeEnabled({ timeout: 15_000 })
+      await labelOf(control).scrollIntoViewIfNeeded()
+      const boxOf = async (what: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
+        const box = await what.boundingBox()
+        if (!box) throw new Error(`${name} has no box`)
+        return box
+      }
+      const start = await control.isChecked()
+      for (const on of [start, !start]) {
+        await expect(control).toBeChecked({ checked: on })
+        // At rest: the knob's slide has ended.
+        await expect.poll(() => trackOf(control).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+        const [label, track, knob] = [await boxOf(labelOf(control)), await boxOf(trackOf(control)), await boxOf(trackOf(control).locator('> span'))]
+        expect([track.width, track.height], 'the track').toEqual([44, 24])
+        expect([knob.width, knob.height], 'the knob').toEqual([16, 16])
+        expect(knob.x, 'inside the track').toBeGreaterThan(track.x)
+        expect(knob.x + knob.width).toBeLessThan(track.x + track.width)
+        expect(knob.y + knob.height / 2, 'halfway down it').toBeCloseTo(track.y + track.height / 2, 0)
+        expect(knob.x + knob.width / 2 > track.x + track.width / 2, 'to the right when it is on').toBe(on)
+        const touch = testInfo.project.name === 'phone'
+        expect([label.width, label.height], 'what is pressed').toEqual([44, touch ? MIN_TARGET : 24])
+        expect(label.y + label.height / 2, 'the track is in the middle of it').toBeCloseTo(track.y + track.height / 2, 0)
+        // Above the track on touch, where only the label is.
+        const [x, y] = [label.x + label.width / 2, label.y + 4]
+        if (touch) {
+          expect(y).toBeLessThan(track.y)
+          await page.touchscreen.tap(x, y)
+        } else await page.mouse.click(x, y)
+        await expect(control, 'a press turns it').toBeChecked({ checked: !on })
+      }
     })
   }
 })

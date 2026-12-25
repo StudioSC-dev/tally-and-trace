@@ -49,6 +49,12 @@ export const noteRequestOrder: Middleware = () => (next) => (action) => {
 /** One view's key: the request and every argument that selects what it shows. */
 export const viewKey = (name: string, args?: unknown): string => `${name}:${JSON.stringify(args ?? null)}`
 
+/** Where a query request stands among all those sent this visit; 0 for one that isn't known. */
+export function sentOrder(requestId: string | undefined): number {
+  startVisitIfChanged()
+  return sentAt.get(requestId ?? '') ?? 0
+}
+
 export function recall<T>(key: string): T | undefined {
   startVisitIfChanged()
   return shown.get(key) as T | undefined

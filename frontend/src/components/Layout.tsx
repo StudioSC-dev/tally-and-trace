@@ -76,7 +76,7 @@ export function Layout() {
               <div aria-hidden className="spine safe-area-top fixed inset-x-0 top-0 z-50 md:hidden" data-status-strip="" />
               <div className="relative">
                 {/* On the title line of whatever page is up, once for all of them, so it is there while a page loads or
-                    fails. It scrolls with the page, and is outside the part that slides between pages. */}
+                    fails. It scrolls with the page. */}
                 {!topBar && (
                   <div className="avatar-spot absolute z-10" data-testid="page-avatar">
                     <AvatarMenu />
@@ -85,7 +85,7 @@ export function Layout() {
                 {/* below-nav clears the top bar (or the strip) with its status-bar inset. The bottom padding clears the
                     phone's bar and its inset; --toast-room (Toast.tsx, STU-629) lifts it over the toast stack. */}
                 <main id="main-content" tabIndex={-1} className="below-nav pb-[max(calc(5rem+env(safe-area-inset-bottom,0px)),var(--toast-room,0px))] md:pb-[max(2rem,var(--toast-room,0px))]">
-                  {/* No entrance animation (no .fade-in): a page load moves nothing. Going to another page may (store/pageMoves.ts). */}
+                  {/* No entrance animation (no .fade-in): a page load moves nothing. Opening an account may (store/pageMoves.ts). */}
                   <PageArea routeRoot />
                 </main>
               </div>

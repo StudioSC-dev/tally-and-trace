@@ -50,6 +50,7 @@ import type {
   CashflowTimelineEvent,
   Category,
   DashboardDue,
+  DashboardComparison,
   DashboardSnapshot,
   DescriptionSuggestion,
   EntryOccurrences,
@@ -545,6 +546,20 @@ const occurrences: UpcomingOccurrence[] = [
   occurrence(palengkeEntry, '2026-04-11', joint),
 ]
 
+/**
+ * `GET /dashboard/comparison` for a household with nothing to compare with yet, so Home shows no change line. Its
+ * `headline` repeats the snapshot's balances, as the API reads both from the same accounts.
+ */
+export const noHistoryComparison = (snapshot: DashboardSnapshot): DashboardComparison => ({
+  today: HOUSEHOLD_TODAY,
+  compared_day: null,
+  status: 'no_history',
+  by_currency: [],
+  opened_later: null,
+  left_out: 0,
+  headline: snapshot.balances.by_currency.map(({ currency, total, liquidity }) => ({ currency, total, liquidity })),
+})
+
 const quickBalancesFor = (accounts: Account[]): QuickBalances => {
   const byId = (id: number) => accounts.find((a) => a.id === id)
   const tiles: QuickBalances['tiles'] = []
@@ -726,6 +741,7 @@ function build(parts: Parts): HouseholdData {
   const categoryList = parts.categories ?? categories
   const tagList = parts.tags ?? tags
   const total = round2(accounts.reduce((sum, a) => sum + a.balance, 0))
+  const liquidity = round2(accounts.filter((a) => a.account_type !== 'credit' && a.account_type !== 'loan').reduce((sum, a) => sum + a.balance, 0))
   const availableCash = round2(accounts.filter((a) => a.account_type !== 'credit' && !a.is_spending_wallet).reduce((sum, a) => sum + a.balance, 0))
 
   // The month to date: the fixture has no rows after today, so the month and the month to date hold the same rows.
@@ -778,7 +794,7 @@ function build(parts: Parts): HouseholdData {
     balances: {
       total,
       by_account: accounts.map((a) => ({ id: a.id, name: a.name, balance: a.balance, currency: a.currency, is_spending_wallet: a.is_spending_wallet })),
-      by_currency: [{ currency: 'PHP', total, available_cash: availableCash }],
+      by_currency: [{ currency: 'PHP', total, available_cash: availableCash, liquidity }],
     },
     upcoming_this_month: parts.upcoming,
     monthly_summary: {
@@ -1327,6 +1343,7 @@ export const householdRoutes = (data: HouseholdData = household): ApiRoute[] => 
   ...data.allocations.filter((a) => a.allocation_type === 'budget').map((a) => apiRoute<BudgetPeriod[]>('GET', `/allocations/${a.id}/periods`, [])),
   apiRoute<QuickBalances>('GET', '/dashboard/quick-balances', data.quickBalances),
   apiRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', data.snapshot),
+  apiRoute<DashboardComparison>('GET', '/dashboard/comparison', noHistoryComparison(data.snapshot)),
   apiRoute<CashflowTimeline>('GET', '/forecast/timeline', data.timeline),
   apiRoute<Tag[]>('GET', '/tags/', data.tags),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', data.summary),
@@ -1668,7 +1685,7 @@ export const withDollars = (data: HouseholdData): HouseholdData => {
     snapshot: {
       ...snapshot,
       currencies: [...snapshot.currencies, 'USD'],
-      balances: { ...snapshot.balances, by_currency: [...snapshot.balances.by_currency, { currency: 'USD', total: 1250, available_cash: 1250 }] },
+      balances: { ...snapshot.balances, by_currency: [...snapshot.balances.by_currency, { currency: 'USD', total: 1250, available_cash: 1250, liquidity: 1250 }] },
       monthly_summary: {
         ...snapshot.monthly_summary,
         by_currency: [
@@ -1709,7 +1726,7 @@ export const withFiveCurrencies = (data: HouseholdData): HouseholdData => {
     snapshot: {
       ...snapshot,
       currencies: [...snapshot.currencies, ...extra],
-      balances: { ...snapshot.balances, by_currency: [...snapshot.balances.by_currency, ...extra.map((currency) => ({ currency, total: 0, available_cash: 0 }))] },
+      balances: { ...snapshot.balances, by_currency: [...snapshot.balances.by_currency, ...extra.map((currency) => ({ currency, total: 0, available_cash: 0, liquidity: 0 }))] },
       monthly_summary: {
         ...snapshot.monthly_summary,
         by_currency: [

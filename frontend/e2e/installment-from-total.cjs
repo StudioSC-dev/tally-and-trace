@@ -72,6 +72,7 @@ const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 const { useDueCheck, readTab } = require('./_due_pages.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium, pw
@@ -143,13 +144,13 @@ async function openPage(browser, user, contextOptions = {}) {
   page.on('request', (r) => { if (isApiPost(r)) posts.push({ path: pathOf(r), body: r.postDataJSON() }) })
   await h.uiLogin(page, stack, user)
   await page.goto(`${stack.webUrl}/transactions`)
-  await page.getByRole('button', { name: 'Add transaction' }).first().waitFor()
+  await addButton(page).waitFor()
   await h.waitQuiet(page)
   return { ctx, page, native, posts }
 }
 
 async function openAdd(page, accountName) {
-  await page.getByRole('button', { name: 'Add transaction' }).first().click()
+  await addButton(page).click()
   const modal = formModal(page, 'Add transaction')
   await modal.waitFor()
   await h.waitQuiet(page)

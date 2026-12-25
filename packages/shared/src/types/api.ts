@@ -1844,6 +1844,8 @@ export interface BalanceCurrencyRow {
   total: number
   /** Pooled projection cash in `currency`. */
   available_cash: number
+  /** Every active account in `currency` but cards and loans, spending wallets included. */
+  liquidity: number
 }
 
 /** One currency's closings in the snapshot's `account_closings`. */
@@ -3052,4 +3054,43 @@ export interface StatementDatesReport {
   /** True when saving needs the user's acknowledgement of changes to reconciled or paid statements. */
   needs_acknowledgement: boolean
   history_shift_accepted: boolean
+}
+
+// ─── Comparison (GET /dashboard/comparison) ──────────────────────────────────
+
+export type ComparisonBlock = 'closed_with_balance' | 'currency_changed'
+
+/** One figure of one currency at the end of today and of the compared day. The amounts are null when `blocked_by` names a reason. */
+export interface ComparedFigure {
+  now: number | null
+  then: number | null
+  /** `now` less `then`. */
+  change: number | null
+  blocked_by: ComparisonBlock[]
+}
+
+export interface ComparisonCurrencyRow {
+  currency: CurrencyCode
+  liquidity: ComparedFigure
+  net_worth: ComparedFigure
+}
+
+/** One currency's figures today as the snapshot's `balances.by_currency` gives them. */
+export interface HeadlineCurrencyRow {
+  currency: CurrencyCode
+  total: number
+  liquidity: number
+}
+
+/** GET /dashboard/comparison: liquidity and net worth, today and on one past day. */
+export interface DashboardComparison {
+  /** The Manila day (`YYYY-MM-DD`) the reply was worked out for. */
+  today: string
+  compared_day: string | null
+  status: 'compared' | 'no_history' | 'first_month'
+  by_currency: ComparisonCurrencyRow[]
+  opened_later: number | null
+  /** Accounts seen only through a Household tag, in every currency: in `headline`, in neither date. */
+  left_out: number
+  headline: HeadlineCurrencyRow[]
 }

@@ -34,6 +34,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
+const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -87,8 +88,8 @@ const entriesNamed = async (user, name) => {
   return (entries.items ?? entries).filter((e) => e.name === name)
 }
 
-/** `ready` is what the page shows once loaded: Add transaction, or (a viewer with no account of their own has none) a row. */
-async function openPage(browser, user, contextOptions = {}, ready = (page) => page.getByRole('button', { name: 'Add transaction' }).first()) {
+/** `ready` is what the page is waited for: Add in the bar, or a row where the list matters. */
+async function openPage(browser, user, contextOptions = {}, ready = addButton) {
   const { ctx, page } = await h.newPage(browser, contextOptions)
   page.setDefaultTimeout(10000)
   const native = d.trackNativeDialogs(page)
@@ -180,7 +181,7 @@ async function scenarioA(browser) {
   {
     const { ctx, page, native, writes } = await openPage(browser, owner)
     try {
-      await page.getByRole('button', { name: 'Add transaction' }).first().click()
+      await addButton(page).click()
       let modal = formModal(page, 'Add transaction')
       await modal.waitFor()
       await h.check('a.add-label-repeat', 'S', async () => (await toggleLabel(modal).innerText()).trim() === 'Repeat' || `label ${JSON.stringify(await toggleLabel(modal).innerText())}`)

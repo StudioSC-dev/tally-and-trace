@@ -4,6 +4,7 @@
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { addButton } from './support/add'
 import {
   emptyHousehold,
   household,
@@ -251,7 +252,7 @@ for (const h of HOVER_TARGETS) {
 
 test('reduced motion stops motion: button, dialog panel, selection rule and strip pill', async ({ page }) => {
   await open(page, '/transactions', 'Activity', { reducedMotion: 'reduce' })
-  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  const add = addButton(page)
   await expect(add).toBeVisible()
   expect(await longestTransition(add), 'Add transaction button transition-duration (s)').toBeLessThanOrEqual(0.001)
   const selection = page.locator('.seg.is-selected').first()
@@ -564,6 +565,25 @@ for (const s of VIEWER_STATES) {
     await expect(empty.locator('[data-variant="primary"]')).toHaveCount(0)
     await expect(empty.getByRole('button')).toHaveCount(0)
     await shot(page, `empty-state-${slug(s.state)}-viewer`)
+  })
+}
+
+/** Activity's empty list opens the form Add opens, for those who can add (STU-990). */
+for (const [who, data, buttons] of [
+  ['someone who can add', emptyHousehold, 1],
+  ['a viewer', viewerEmptyHousehold, 0],
+  ['someone with no accounts', noAccountsHousehold, 0],
+] as const) {
+  test(`empty states invite the next step: Activity, ${who}`, async ({ page }) => {
+    await open(page, '/transactions', 'Activity', { data })
+    await expect(page.getByText('No transactions found', { exact: true })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const add = page.locator('main').getByRole('button', { name: 'Add transaction', exact: true })
+    await expect(add).toHaveCount(buttons)
+    if (buttons === 0) return
+    await add.click()
+    await expect(page.getByRole('heading', { name: 'Add transaction', exact: true })).toBeVisible()
+    await expect(page.locator('#transaction-amount')).toBeVisible()
   })
 }
 

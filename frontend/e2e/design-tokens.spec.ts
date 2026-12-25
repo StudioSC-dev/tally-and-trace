@@ -138,6 +138,14 @@ async function openDashboard(page: Page, data: HouseholdData = household): Promi
   await page.waitForLoadState('networkidle')
 }
 
+/** The first primary button on Accounts, in the page itself. */
+async function primaryOnAccounts(page: Page): Promise<Locator> {
+  await page.goto('/accounts')
+  const primary = page.locator('main [data-variant="primary"]:visible').first()
+  await expect(primary).toBeVisible()
+  return primary
+}
+
 /** Dark, set the way a reader does: the avatar menu's theme switch writes `data-theme` on <html>. */
 async function toggleDark(page: Page): Promise<void> {
   await switchTheme(page, 'dark')
@@ -208,21 +216,19 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(doc, 'rows 56/64').toMatch(/56px \(desktop\) and 64px \(phone\)/)
     expect.soft(doc, 'the one radius').toContain('One radius: `--radius`, 12px, the utility `rounded`.')
     expect.soft(doc, 'the tiles are the exception').toMatch(/bank and cash tiles keep their own 4px/)
-    for (const shadow of ['0 1px 2px rgb(12 19 15 / .14)', '0 1px 2px rgb(0 0 0 / .4)', '0 12px 40px rgb(12 19 15 / .28)', '0 12px 40px rgb(0 0 0 / .6)']) {
+    for (const shadow of ['0 1px 2px rgb(12 19 15 / .14)', '0 1px 2px rgb(0 0 0 / .4)', '0 12px 40px rgb(12 19 15 / .28)', '0 12px 40px rgb(0 0 0 / .6)', '0 0 18px -4px']) {
       expect.soft(doc, `shadow ${shadow}`).toContain(shadow)
     }
     expect.soft(doc, 'icon size').toMatch(/Phosphor.*Regular weight, 20px/)
     expect.soft(doc, 'motion').toContain('cubic-bezier(.3,0,.2,1)')
     expect.soft(doc, 'motion durations').toMatch(/100ms[\s\S]*160ms/)
-    // The two moves between pages (STU-972): the rule allows them, and gives the lengths the code uses.
+    // Tab pages don't move (STU-1004). An account does (STU-972): the rule allows it, and gives the length the code uses.
     const motion = doc.slice(doc.indexOf('\n## Motion\n'), doc.indexOf('\n## Focus\n')).replace(/\s+/g, ' ')
     const moves = readRepo('frontend/src/store/pageMoves.ts')
-    expect.soft(doc, 'rule 7 allows the two moves').toMatch(/^7\. \*\*Motion answers an action\.\*\*[^*]*slide the way you went[^*]*opens out of its row/m)
-    for (const [name, ms] of [['SLIDE_MS', 200], ['GROW_MS', 260]] as const) {
-      const sentence = name === 'SLIDE_MS' ? /Between tab pages the new page slides [^.]*\./ : /An account opens out of its row [^.]*\./
-      expect.soft(sentence.exec(motion)?.[0].match(/\d+ms/g), `the length in the sentence of ${name}`).toEqual([`${ms}ms`])
-      expect.soft(moves, `${name} is ${ms}`).toContain(`const ${name} = ${ms}\n`)
-    }
+    expect.soft(doc, 'rule 7 allows the one move').toMatch(/^7\. \*\*Motion answers an action\.\*\* Going to another page is instant[^*]*opens out of its row/m)
+    expect.soft(motion, 'tabs are instant').toContain('Changing tab is instant')
+    expect.soft(/An account opens out of its row [^.]*\./.exec(motion)?.[0].match(/\d+ms/g), 'the length in the sentence of the account').toEqual(['260ms'])
+    expect.soft(moves, 'the length in the code').toContain('const GROW_MS = 260\n')
 
     for (const name of ['Button', 'SegmentedControl` / `Tabs', 'ListSheet` and `Row', 'StatusText', 'EmptyState', 'Icon']) {
       const line = doc.split('\n').find((l) => l.startsWith(`| \`${name}\``))
@@ -272,14 +278,15 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'background-color'), '.card background is surface').toBe(rgb(LIGHT.surface))
-    const primary = page.locator('[data-variant="primary"]:visible').first()
     const secondary = page.locator('[data-variant="secondary"]:visible').first()
-    await expect(primary).toBeVisible()
     await expect(secondary).toBeVisible()
-    expect.soft(await style(primary, 'background-color'), 'a primary button background is accent').toBe(rgb(LIGHT.accent))
-    expect.soft(await style(primary, 'color'), 'a primary button text is on-accent').toBe('rgb(242, 245, 240)')
     expect.soft(await style(secondary, 'border-top-color'), 'a secondary button border is line-strong').toBe(rgb(LIGHT['line-strong']))
     await shot(page, 'light-transactions')
+
+    // Activity's own primary went to the bar as Add (STU-990); Accounts has one.
+    const primary = await primaryOnAccounts(page)
+    expect.soft(await style(primary, 'background-color'), 'a primary button background is accent').toBe(rgb(LIGHT.accent))
+    expect.soft(await style(primary, 'color'), 'a primary button text is on-accent').toBe('rgb(242, 245, 240)')
   })
 
   test('dark tokens match Columnar pad', async ({ page }) => {
@@ -298,10 +305,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const card = page.getByTestId('transactions-list-card')
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'background-color'), '.card background').toBe('rgb(26, 38, 31)')
-    const primary = page.locator('[data-variant="primary"]:visible').first()
-    await expect(primary).toBeVisible()
-    expect.soft(await style(primary, 'background-color'), 'a primary button background').toBe('rgb(147, 205, 169)')
     await shot(page, 'dark-transactions')
+
+    const primary = await primaryOnAccounts(page)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    expect.soft(await style(primary, 'background-color'), 'a primary button background').toBe('rgb(147, 205, 169)')
   })
 
   test('text contrast', async ({ page }) => {
@@ -381,11 +389,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await expect(card).toBeVisible()
     expect.soft(await style(card, 'border-radius'), '.card radius').toBe('12px')
     expect.soft(await style(card, 'box-shadow'), '.card shadow').toMatch(PANEL_SHADOW)
-    for (const variant of ['primary', 'secondary']) {
-      const button = page.locator(`[data-variant="${variant}"]:visible`).first()
-      await expect(button).toBeVisible()
-      expect.soft(await style(button, 'border-radius'), `a rendered ${variant} button radius`).toBe('12px')
-    }
+    const secondary = page.locator('[data-variant="secondary"]:visible').first()
+    await expect(secondary).toBeVisible()
+    expect.soft(await style(secondary, 'border-radius'), 'a rendered secondary button radius').toBe('12px')
     // STU-687: the Due card opens collapsed; its ruled rows show once it is expanded.
     await expandDue(page)
     const row = page.locator('[data-testid="due-row"]:visible').first()
@@ -393,7 +399,8 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft(await style(row, 'border-radius'), 'a ruled list row is square').toBe('0px')
     await shot(page, 'shape-transactions')
 
-    await page.goto('/accounts')
+    const primary = await primaryOnAccounts(page)
+    expect.soft(await style(primary, 'border-radius'), 'a rendered primary button radius').toBe('12px')
     await page.getByRole('button', { name: 'Add account', exact: true }).click()
     const panel = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
     await expect(panel).toBeVisible()
@@ -426,6 +433,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const [name, value] of Object.entries(tokens)) {
       expect.soft(squash(await token(page, name)), `--${name}`).toBe(value)
     }
+    // The glow is in Add's colour, which the browser has filled in by the time it is read.
+    const glow = async (): Promise<string> => squash(await token(page, 'shadow-glow'))
+    expect.soft(await glow(), '--shadow-glow, light').toBe(`0 0 18px -4px rgb(${channels(LIGHT.add)})`)
+    await toggleDark(page)
+    expect.soft(await glow(), '--shadow-glow, dark').toBe(`0 0 18px -4px rgb(${channels(DARK.add)})`)
 
     // The utilities' names and values: the `@theme` blocks of index.css and the generated tokens.css.
     const block = ['index.css', 'tokens.css'].map((f) => /@theme inline reference \{([\s\S]*?)\n\}/.exec(readRepo(`frontend/src/assets/${f}`))?.[1] ?? '').join('\n')
@@ -446,9 +458,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     for (const color of ['accent', 'on-accent', 'spine', 'on-spine', 'on-spine-muted', 'add', 'on-add', 'scrim']) {
       expect.soft(theme[`color-${color}`], `colour ${color}`).toBe(`rgb(var(--${color}))`)
     }
-    expect.soft(Object.keys(theme).filter((name) => /^(radius|shadow)/.test(name)).sort(), 'one radius, and two shadows').toEqual(['radius', 'radius-full', 'shadow-overlay', 'shadow-panel'])
+    expect.soft(Object.keys(theme).filter((name) => /^(radius|shadow)/.test(name)).sort(), 'one radius, and three shadows').toEqual(['radius', 'radius-full', 'shadow-glow', 'shadow-overlay', 'shadow-panel'])
     expect.soft(theme.radius, 'rounded').toBe('var(--radius)')
-    for (const name of ['shadow-panel', 'shadow-overlay']) expect.soft(theme[name], name).toBe(`var(--${name})`)
+    for (const name of ['shadow-panel', 'shadow-overlay', 'shadow-glow']) expect.soft(theme[name], name).toBe(`var(--${name})`)
     expect.soft(theme['transition-duration-fast'], 'duration-fast').toBe('var(--dur-fast)')
     expect.soft(theme['transition-duration-base'], 'duration-base').toBe('var(--dur-base)')
     expect.soft(theme['ease-standard'], 'ease-standard').toBe('var(--ease)')

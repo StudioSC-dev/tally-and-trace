@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, BudgetEntry, DescriptionSuggestion, FullBudgetEntry, FullTransaction, PaginatedResponse, Tag, TagRef, Transaction } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { budgetEntriesFor, household, householdViewRoutes, householdWishlistRoutes, mockHousehold, transactionsFor } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
@@ -164,7 +165,7 @@ const filterOptions = (page: Page): Promise<{ active: string[]; archived: string
   })
 const addTransactionForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
 const openAddTransaction = async (page: Page): Promise<Locator> => {
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = addTransactionForm(page)
   await expect(form).toBeVisible()
   return form

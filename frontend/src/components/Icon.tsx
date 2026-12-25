@@ -1,5 +1,7 @@
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react/dist/lib/types'
 import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
@@ -27,6 +29,7 @@ import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { PiggyBankIcon } from '@phosphor-icons/react/dist/csr/PiggyBank'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
@@ -44,6 +47,7 @@ import { XCircleIcon } from '@phosphor-icons/react/dist/csr/XCircle'
  */
 const ICONS = {
   accounts: BankIcon,
+  add: PlusIcon,
   allocations: WalletIcon,
   archived: ArchiveIcon,
   budget: EnvelopeIcon,
@@ -56,6 +60,7 @@ const ICONS = {
   close: XIcon,
   delete: TrashIcon,
   'drag-handle': DotsSixVerticalIcon,
+  down: ArrowDownIcon,
   edit: PencilSimpleIcon,
   error: XCircleIcon,
   'external-link': ArrowUpRightIcon,
@@ -80,6 +85,7 @@ const ICONS = {
   'theme-dark': MoonIcon,
   'theme-light': SunIcon,
   transactions: ArrowsLeftRightIcon,
+  up: ArrowUpIcon,
   warning: WarningIcon,
 } satisfies Record<string, PhosphorIcon>
 

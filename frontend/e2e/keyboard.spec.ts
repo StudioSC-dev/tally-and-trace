@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { DescriptionSuggestion } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
@@ -35,7 +36,7 @@ const categoryField = (form: Locator): Locator => form.locator('[data-field="cat
 
 async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
   const api = await open(page, '/transactions', 'Activity')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   await expect(form).toBeVisible()
   await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
@@ -225,7 +226,7 @@ test('user menu closes when the page changes', async ({ page }) => {
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(page.locator('[inert]')).toHaveCount(0)
   // The page can be focused and scrolled.
-  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  const add = addButton(page)
   await add.focus()
   await expect(add).toBeFocused()
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -250,7 +251,7 @@ test('user menu closes when only the query changes', async ({ page }) => {
   await expect(page.getByTestId('scheduled-view')).toHaveCount(0)
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(page.locator('[inert]')).toHaveCount(0)
-  const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
+  const add = addButton(page)
   await add.focus()
   await expect(add).toBeFocused()
 })
@@ -453,8 +454,8 @@ const sourceFiles = (from = ''): string[] =>
 
 test('dialog: the list has every pop-up that uses the shared dialog', () => {
   const using = sourceFiles().flatMap((name) => (fs.readFileSync(`${SRC}${name}`, 'utf8').match(/<Dialog\s/g) ?? []).map(() => name.replace('components/', '')))
-  // The review's edit step, while it loads or has failed, has its own test below.
-  expect(using.sort()).toEqual([...DIALOGS.map((d) => d.source), 'InstallmentReviewDialog.tsx'].sort())
+  // The review's edit step, while it loads or has failed, has its own test below. The wait for the form Add opens has its own in add-entry.spec.ts.
+  expect(using.sort()).toEqual([...DIALOGS.map((d) => d.source), 'EntryFormWait.tsx', 'InstallmentReviewDialog.tsx'].sort())
 })
 
 for (const d of DIALOGS) {
@@ -645,7 +646,8 @@ test('migrated dialogs use the shared dialog', () => {
   // The account lists, category picker, suggestions, chart tooltip and tour keep their own, and dragging a goal is cancelled by Escape.
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
   expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx'])
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts'])
+  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
@@ -945,7 +947,7 @@ async function withWaitingSave(page: Page): Promise<{ refuse: () => void; form: 
     await held
     return route.fulfill({ status: 422, json: { detail: 'The account is closed.' } })
   })
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
   await chooseAccount(form, 'account_id', 'BPI Payroll')

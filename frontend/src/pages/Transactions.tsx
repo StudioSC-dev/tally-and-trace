@@ -36,6 +36,7 @@ import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { useAddress } from '../hooks/useAddress'
+import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { Segment, SegmentedControl } from '../components/SegmentedControl'
 import { withSelection } from '../utils/selection'
@@ -476,6 +477,7 @@ export function TransactionsPage() {
 
   const [triggerTransactions] = useLazyGetTransactionsQuery()
   const beginTransactionsRequest = useRequestGeneration()
+  const readPage = usePageReads()
   const categoriesArgs = { is_active: true }
   const categoriesView = useKept(viewKey('categories', categoriesArgs), useGetCategoriesQuery(categoriesArgs, revalidate))
   const categoriesData = categoriesView.data
@@ -663,7 +665,7 @@ export function TransactionsPage() {
   }, [showView])
 
   const loadTransactions = useCallback(
-    async () => {
+    async (save?: number) => {
       if (!isAuthenticated) {
         return
       }
@@ -689,7 +691,8 @@ export function TransactionsPage() {
           return
         }
         const offset = (page - 1) * pageSize
-        const result = await triggerTransactions({ ...filterParams, ...rangeParams(bounds.main), limit: pageSize, offset }).unwrap()
+        const params = { ...filterParams, ...rangeParams(bounds.main), limit: pageSize, offset }
+        const result = await readPage((afterSave) => triggerTransactions({ ...params, afterSave }).unwrap(), save)
         if (!isCurrent()) return
         // The page ran past the end (rows were deleted or moved): go straight to the last one.
         if (result.total > 0 && offset >= result.total) {
@@ -713,25 +716,18 @@ export function TransactionsPage() {
         if (isCurrent() && !refetching) setIsMainLoading(false)
       }
     },
-    [beginTransactionsRequest, bounds.main, drainSeqRef, effectiveSearch, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, triggerTransactions]
+    [beginTransactionsRequest, bounds.main, drainSeqRef, effectiveSearch, filterKey, filterParams, goToPage, isAuthenticated, page, pageSize, readPage, triggerTransactions]
   )
 
   // After a change the main list is fetched again under the filters and page now on screen; the
   // Due card's queries refetch on their own (the `Transaction` tag).
-  const refreshLists = useCallback(async () => {
+  const refreshLists = useCallback(async (save?: number) => {
     // Every account is asked for again, once, as the rows and the Due card next need it (STU-813).
     resetLookups()
-    await loadTransactions()
+    await loadTransactions(save)
   }, [loadTransactions, resetLookups])
   const refreshListsRef = useLatestRef(refreshLists)
-
-  // Background saves (STU-605): once the outbox drains, the main list is fetched once again.
-  const seenDrain = useRef(outbox.drainSeq)
-  useEffect(() => {
-    if (outbox.drainSeq === seenDrain.current) return
-    seenDrain.current = outbox.drainSeq
-    void refreshListsRef.current()
-  }, [outbox.drainSeq, refreshListsRef])
+  useAfterSaves((save) => void refreshLists(save))
 
   // The success toast's View: once the list is current, its row is scrolled to and marked.
   const [highlightedId, setHighlightedId] = useState<number | null>(null)
@@ -1301,17 +1297,7 @@ export function TransactionsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Activity">
-        {canAddTransactions && (
-          <Button
-            variant="primary"
-            {...addTransaction}
-            className="w-full sm:w-auto justify-center"
-          >
-            Add transaction
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeader title="Activity" />
 
       <RefreshNotice of={lookupViews} />
       {failedLookups.length > 0 && (

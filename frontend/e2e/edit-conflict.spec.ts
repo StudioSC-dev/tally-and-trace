@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, RecordPermissions, Transaction } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -547,12 +548,36 @@ test('load the latest', async ({ page }) => {
 const addForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
 
+test('load the latest does not wait for a form that is fading away', async ({ page }) => {
+  await makeStale(page, 'edit')
+  const picture = page.locator('[data-form-picture]')
+  await expect(picture, 'the saved form has faded').toHaveCount(0)
+  // Every scripted move stays at its first frame, so the picture a closed form leaves stays too.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      animation.pause()
+      animation.currentTime = 0
+      return animation
+    }
+  })
+  await addButton(page).click()
+  await expect(addForm(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await expect(addForm(page)).toHaveCount(0)
+  await expect(picture.locator('input').first(), 'its fields are still in the picture').toBeAttached()
+  await press(page, 'Load the latest')
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+})
+
 test('load the latest waits for an open form', async ({ page }) => {
   const server = await makeStale(page, 'edit')
   server.holdNextRead()
   const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
   await press(page, 'Load the latest')
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const notes = addForm(page).getByPlaceholder('Add notes about this transaction')
   await notes.fill('Typed while reading')
   server.release()
@@ -658,7 +683,7 @@ for (const kind of ['edit', 'delete'] as const) {
   const { anyway } = KINDS[kind]
   test(`${anyway.toLowerCase()} cancels a load the latest that waits`, async ({ page }) => {
     const server = await makeStale(page, kind)
-    await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+    await addButton(page).click()
     const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
     await press(page, 'Load the latest')
     await answered
@@ -758,7 +783,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await page.route('**/api/v1/transactions/', (route) =>
     route.request().method() === 'POST' ? json(route, 422, { detail: 'Made-up refusal' }) : route.fallback(),
   )
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   const text = form.getByPlaceholder('Add notes about this transaction')
   await text.fill('Lunch')

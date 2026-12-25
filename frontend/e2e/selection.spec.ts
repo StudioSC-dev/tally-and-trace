@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, AccountInput, BudgetEntryInput, TransactionInput } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
+import { addButton } from './support/add'
 import { contrast } from './support/contrast'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -155,7 +156,7 @@ const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-
 
 async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
   const api = await openPage(page, '/transactions', 'Activity', data, householdCreateRoutes(data))
-  await page.getByRole('button', { name: 'Add transaction', exact: true }).first().click()
+  await addButton(page).click()
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   return api
 }
@@ -1484,18 +1485,22 @@ test.describe('Selection is not an action (STU-679)', () => {
     { theme: 'dark', primary: DARK_PRIMARY, ink: DARK_INK },
   ] as const
   for (const { theme, primary, ink } of themes) {
-    test(`selected never looks like the primary: transactions To date vs Add transaction (${theme})`, async ({ page }) => {
+    test(`selected never looks like the primary: transactions To date vs the form's Add transaction (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
       await openPage(page, '/transactions', 'Activity')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       await settle(page)
-      const add = page.getByRole('button', { name: 'Add transaction', exact: true }).first()
-      await expect(add).toHaveCSS('background-color', primary)
+      const bar = await addButton(page).evaluate((e) => getComputedStyle(e).backgroundColor)
       const toDate = page.getByTestId('view-to-date')
       await expect(toDate).toHaveAttribute('aria-pressed', 'true')
       const toDateBg = await toDate.evaluate((e) => getComputedStyle(e).backgroundColor)
+      // The page has no primary of its own: the form for a new entry has it.
+      await addButton(page).click()
+      const add = dialogOf(page).getByRole('button', { name: 'Add transaction', exact: true })
+      await expect(add).toHaveCSS('background-color', primary)
       expect(toDateBg, 'To date is not the primary fill').not.toBe(await add.evaluate((e) => getComputedStyle(e).backgroundColor))
       expect(toDateBg).not.toBe(primary)
+      expect(toDateBg, 'nor Add in the bar').not.toBe(bar)
       await shot(page, `primary-transactions-${theme}`)
     })
 
@@ -1508,7 +1513,7 @@ test.describe('Selection is not an action (STU-679)', () => {
         // Every chosen control on the page, and the group's own (a pager's current page is marked by aria-current).
         const chosen = page.locator('[aria-pressed="true"], [role="tab"][aria-selected="true"], label:has([role="switch"]:checked)').or(optionOf(page, g, g.selected))
         await expect(optionOf(page, g, g.selected)).toBeVisible()
-        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill') ?? e).backgroundColor}`))
+        const fills = await chosen.evaluateAll((els) => els.map((e) => `${e.textContent?.trim().slice(0, 30)}: ${getComputedStyle(e.querySelector('.seg-pill, .switch-track') ?? e).backgroundColor}`))
         expect(fills.length, 'chosen controls on the page').toBeGreaterThan(0)
         expect(fills.filter((f) => f.endsWith(`: ${primary}`) || f.endsWith(`: ${ink}`)), `no chosen control is filled with the primary (${primary}) or ink (${ink})`).toEqual([])
         await evidence(page, g, `primary-${g.key}-${theme}`, optionOf(page, g, g.selected))
@@ -1592,17 +1597,19 @@ test.describe('Selection is not an action (STU-679)', () => {
         const [from, to] = [await optionOf(page, g, g.selected).boundingBox(), await optionOf(page, g, g.other).boundingBox()]
         // Holds the slide half-way as it starts and notes where the pill is then, so no frame has to be caught in time.
         await page.evaluate(() => {
-          const w = window as unknown as { __half: number[] }
+          const w = window as unknown as { __half: { left: number; ms: number; easing: string; frames: string[] }[] }
           w.__half = []
           document.addEventListener('transitionrun', (event) => {
             const pill = event.target as Element
             if (!pill.matches('.seg-pill') || event.propertyName !== 'translate') return
             const slide = pill.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
-            const length = Number(slide?.effect?.getComputedTiming().duration)
-            if (!slide || !(length > 1)) return
+            const effect = slide?.effect as KeyframeEffect | undefined
+            const timing = effect?.getTiming()
+            const length = Number(timing?.duration)
+            if (!slide || !effect || !timing || !(length > 1)) return
             slide.pause()
             slide.currentTime = length / 2
-            w.__half.push(pill.getBoundingClientRect().left)
+            w.__half.push({ left: pill.getBoundingClientRect().left, ms: length, easing: timing.easing ?? '', frames: effect.getKeyframes().map((frame) => String(frame.translate)) })
             slide.play()
           })
         })
@@ -1611,14 +1618,18 @@ test.describe('Selection is not an action (STU-679)', () => {
         const apart = (): Promise<number> =>
           optionOf(page, g, g.other).evaluate((el) => Math.abs((el.querySelector('.seg-pill')?.getBoundingClientRect().left ?? Infinity) - el.getBoundingClientRect().left))
         await expect.poll(apart, 'the pill ends under the new choice').toBe(0)
-        const half = await page.evaluate(() => (window as unknown as { __half: number[] }).__half)
+        const half = await page.evaluate(() => (window as unknown as { __half: { left: number; ms: number; easing: string; frames: string[] }[] }).__half)
         if (motion === 'reduce') {
           expect(half, 'nothing slides').toEqual([])
           return
         }
         expect(half, 'it slides once').toHaveLength(1)
-        expect(half[0]).toBeGreaterThan(Math.min(from?.x ?? 0, to?.x ?? 0) + 1)
-        expect(half[0]).toBeLessThan(Math.max(from?.x ?? 0, to?.x ?? 0) - 1)
+        expect(half[0].ms, 'in its time').toBe(320)
+        expect(half[0].easing.replaceAll(' ', '')).toBe('cubic-bezier(0.3,0,0.2,1)')
+        // One length: a second one would be a move up or down.
+        for (const frame of half[0].frames) expect(frame, 'only sideways').toMatch(/^(none|-?[\d.]+(e-\d+)?px)$/)
+        expect(half[0].left).toBeGreaterThan(Math.min(from?.x ?? 0, to?.x ?? 0) + 1)
+        expect(half[0].left).toBeLessThan(Math.max(from?.x ?? 0, to?.x ?? 0) - 1)
       })
     }
   }
