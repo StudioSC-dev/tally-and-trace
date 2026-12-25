@@ -6,8 +6,10 @@ import { useAddress } from '../hooks/useAddress'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
+import { useManilaDay } from '../hooks/useManilaDay'
 import type { CurrencyCode } from '../utils/currency'
 import { apiErrorStatus } from '../utils/apiError'
+import { isLong } from '../utils/calendarDay'
 import { amountSign, formatAmount, formatSigned, formatWhole } from '../utils/amount'
 import { figuresIn, usualBalance, whyNone } from '../utils/estimate'
 import { estimateText, estimateTitle } from '../utils/fx'
@@ -22,12 +24,15 @@ import { ChartSpace } from '../components/forecast/ChartSpace'
 import { DayLine } from '../components/forecast/DayLine'
 import { ForecastFigures } from '../components/forecast/ForecastFigures'
 import { PanelOutline, SentenceOutline } from '../components/forecast/ForecastOutline'
-import { ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
+import { EndsToday, ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
 import { FundingShortfalls } from '../components/forecast/FundingShortfalls'
+import { OverflowPulls } from '../components/forecast/OverflowPulls'
 import { ScheduledItems } from '../components/forecast/ScheduledItems'
 import { NotIncluded, UsualSpending } from '../components/forecast/UsualSpending'
 import type { ReadBy } from '../components/forecast/ScheduledItems'
 import { useArrival } from '../components/forecast/arrival'
+import { HORIZONS, periodsFrom } from '../components/forecast/periods'
+import type { Period } from '../components/forecast/periods'
 import { useChartFile } from '../components/forecast/chartFile'
 import { TagFilter } from '../components/TagFilter'
 import { PageHeader } from '../components/PageHeader'
@@ -51,8 +56,6 @@ const chartName = (days: readonly { date: string }[], usual: boolean) =>
 // The id an overflow move names: a limited event's public id, else its event id.
 const timelineEventId = (e: CashflowTimelineEvent | LimitedTimelineEvent) => (e.view === 'limited' ? e.public_id : e.event_id)
 
-const DAY_OPTIONS = [30, 60, 90] as const
-
 /** The read Home's quick balances make, so coming from there asks for nothing more. */
 const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
 
@@ -65,11 +68,12 @@ export function ForecastPage() {
   const navigate = useNavigate()
   const { currencyCode: defaultCurrency } = useCurrency()
   const [choices, choose] = useAddress('/forecast', readForecast)
-  const days: (typeof DAY_OPTIONS)[number] = choices.days ?? 60
+  const days: Period = choices.days ?? 60
+  const manilaDay = useManilaDay()
   const selectedTag = choices.tag
   // The main account opens by default.
   const scope: 'main' | 'all' = choices.scope ?? 'main'
-  const setDays = (next: (typeof DAY_OPTIONS)[number]) => choose({ days: next === 60 ? undefined : next })
+  const setDays = (next: Period) => choose({ days: next === 60 ? undefined : next })
   const setSelectedTag = (tag: number | undefined) => choose({ tag })
   const setScope = (next: 'main' | 'all') => choose({ scope: next === 'all' ? next : undefined })
   const [refusedPin, setRefusedPin] = useState<number | null>(null)
@@ -85,7 +89,7 @@ export function ForecastPage() {
   }, [isAuthenticated, authLoading, navigate])
 
   const args = {
-    horizon: `${days}d` as const,
+    horizon: HORIZONS[days],
     // Always asked for, so the switch works at once.
     estimate: true as const,
     ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
@@ -143,6 +147,8 @@ export function ForecastPage() {
   )
   const usual = usualIn.get(currency)
   const estimate = data?.estimate
+  // Every currency has the same days.
+  const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
   // Funding shortfalls in every currency, whichever one is selected.
   const fundingShortfalls = data?.by_currency.flatMap((r) => r.account_shortfalls.map((sf) => ({ ...sf, currency: r.currency }))) ?? []
   // Pinned: a row an overflow move covers says where the money would come from. A pull
@@ -243,14 +249,22 @@ export function ForecastPage() {
       <div className="flex min-h-11 flex-wrap items-center gap-2 sm:gap-3" data-testid="forecast-period">
         <SegmentedControl
           strip
-          className="flex space-x-1 p-1"
+          className="flex p-1 sm:space-x-1"
           aria-label="Days ahead"
-          options={DAY_OPTIONS.map((d) => ({ value: d, label: `${d} days` }))}
+          options={periodsFrom(manilaDay).map(({ value, name, short }) => ({
+            value,
+            label: (
+              <>
+                <span aria-hidden="true" className="sm:hidden">{short}</span>
+                <span className="max-sm:sr-only">{name}</span>
+              </>
+            ),
+          }))}
           value={days}
           onChange={setDays}
-          segmentClassName="px-2 py-1.5 text-sm sm:px-4"
+          segmentClassName="min-w-11 whitespace-nowrap px-1 py-1.5 text-[0.8125rem] sm:px-4 sm:text-sm"
         />
-        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-2 py-1.5 text-sm sm:px-4" compactOnPhone />
+        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-2 py-1.5 text-sm sm:px-4" compactOnPhone phoneSegments={1} />
       </div>
 
       {pinLost && (
@@ -276,13 +290,14 @@ export function ForecastPage() {
             message="Not enough to forecast yet"
             action={canAdd ? { label: 'Add your pay or a bill', onClick: () => void navigate({ to: '/allocations', state: { addRecurring: true } }) } : undefined}
           />
+          {data.ends_today && <p className="text-sm text-muted"><EndsToday /></p>}
           <NotIncluded className="text-sm text-muted" />
           <FxNotice fx={data.fx} />
-          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
+          <FundingShortfalls key={`short/${figures}`} shortfalls={fundingShortfalls} accounts={accounts} date={longDate} long={long} />
         </>
       ) : (
         <>
-          <ForecastSentence rows={data.by_currency} currency={currency} account={data.account ? scopeName ?? 'your main account' : undefined} usual={usualIn} />
+          <ForecastSentence rows={data.by_currency} currency={currency} account={data.account ? scopeName ?? 'your main account' : undefined} endsToday={data.ends_today} usual={usualIn} />
 
           <div className="card p-4 sm:p-6" data-testid="forecast-panel">
             <ForecastFigures
@@ -291,6 +306,7 @@ export function ForecastPage() {
               closing={row.closing_balance}
               lowest={row.lowest_balance}
               lowestOn={row.trough_date}
+              firstDay={row.daily_balances?.[0]?.date}
               lastDay={row.daily_balances?.[row.daily_balances.length - 1]?.date}
               usual={usual}
             />
@@ -321,10 +337,11 @@ export function ForecastPage() {
 
           {/* The count is of scheduled items. The rates are those of everything shown. */}
           <FxNotice fx={usual && estimate ? { ...data.fx, rates: [...data.fx.rates, ...estimate.fx.rates] } : data.fx} />
-          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
+          <FundingShortfalls key={`short/${figures}`} shortfalls={fundingShortfalls} accounts={accounts} date={longDate} long={long} />
 
           <ScheduledItems
             key={figures}
+            byMonth={long}
             events={row.events}
             reading={reading}
             onDay={(day) => readDay(day, 'item')}
@@ -334,21 +351,7 @@ export function ForecastPage() {
             note={(e) => overflowNotes.get(timelineEventId(e))}
             counts={usual && 'Balances here count scheduled items only.'}
           >
-            {overflowPulls.length > 0 && (
-              <section className="p-4 sm:p-6 border-b border-line" aria-labelledby="overflow-pulls-heading" data-testid="timeline-overflow-pulls">
-                <h3 id="overflow-pulls-heading" className="text-sm font-semibold text-ink">Overflow pulls from this account</h3>
-                <p className="text-xs text-muted mt-1">Not in the running balance below, which would be lower by each amount from its date on.</p>
-                <ul className="mt-2 space-y-1 text-sm">
-                  {overflowPulls.map((m, i) => (
-                    <li key={`${m.date}-${m.to_account_id}-${i}`} className="flex flex-wrap gap-x-2">
-                      <span className="text-muted">{longDate(m.date)}</span>
-                      <span className="font-medium text-danger">{formatAmount('negative', m.amount, currency)}</span>
-                      <span className="text-body">to {m.to_account_name ?? 'another account'} ({m.name})</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            <OverflowPulls pulls={overflowPulls} date={longDate} amount={(n) => formatAmount('negative', n, currency)} long={long} />
           </ScheduledItems>
         </>
       )}

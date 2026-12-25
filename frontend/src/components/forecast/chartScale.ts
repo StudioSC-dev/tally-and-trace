@@ -1,6 +1,6 @@
 // Where the forecast chart's marks go: the steps of its amounts, the dates under it, and the place of the low label.
 // Lengths are in px, and a day is its number from the first one: day `i` takes the space from `i` to `i + 1`.
-import { shortDate } from '../../utils/calendarDay'
+import { isLong, shortDate } from '../../utils/calendarDay'
 import { CURRENCY_CONFIGS } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 
@@ -68,8 +68,6 @@ export function shortAmount(amount: number, currency: CurrencyCode): string {
 
 const monthOf = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(iso))
 
-/** Longer periods name their months. */
-const MONTHS_FROM_DAYS = 120
 /** Clear space between two dates. */
 const DATE_GAP = 12
 
@@ -79,12 +77,12 @@ export interface DateMark {
 }
 
 /**
- * The dates written under the chart: every so many days, or months for a long period, as many as fit side by side
+ * The dates written under the chart: every so many days, or the starts of months for a long period, as many as fit side by side
  * without touching. `width` is that of all the days together. None passes the end.
  */
 export function dateMarks(dates: readonly string[], width: number, widthOf: (text: string) => number): DateMark[] {
   if (dates.length === 0 || width <= 0) return []
-  const long = dates.length > MONTHS_FROM_DAYS
+  const long = isLong(dates.length)
   const at = (day: number): number => ((day + 0.5) / dates.length) * width
   const all = dates.flatMap((iso, day) => (long && !iso.slice(0, 10).endsWith('-01') ? [] : [{ day, text: long ? monthOf(iso) : shortDate(iso) }]))
   const fits = (marks: DateMark[]): boolean =>

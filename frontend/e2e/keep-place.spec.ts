@@ -690,6 +690,17 @@ test.describe('address keeps search, filters and section', () => {
       await pressed(button(scope, 'All cash accounts'))
       await expect(tagFilter(page)).toHaveValue(String(TAG.id))
     })
+    // The longer periods too, through a reload, and through another page and Back.
+    for (const [name, value] of [['6 months', '6m'], ['End of 2026', 'eoy']] as const) {
+      await button(days, name).click()
+      await survivesReload(page, () => pressed(button(days, name)))
+      expect(query(page).get('days')).toBe(value)
+      await goTab(page, 'Home')
+      await page.goBack()
+      await settled(page)
+      await pressed(button(days, name))
+      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+    }
   })
 })
 
@@ -1097,9 +1108,11 @@ test('unknown value falls back', async ({ page }) => {
   await open(page, `/?period=decade&tag=${TAG.id}`)
   await pressed(periodToggle(page, 'month'))
   await expect(tagFilter(page)).toHaveValue(String(TAG.id))
-  await page.goto('/forecast?days=45&scope=nope&tag=9999')
-  await settled(page)
-  await pressed(button(page.getByRole('group', { name: 'Days ahead' }), '60 days'))
+  for (const days of ['7m', 'eoy2027', '60d', '45']) {
+    await page.goto(`/forecast?days=${days}&scope=nope&tag=9999`)
+    await settled(page)
+    await pressed(button(page.getByRole('group', { name: 'Days ahead' }), '60 days'))
+  }
   await expect(tagFilter(page)).toHaveValue('')
   // The default view is someone else's Household.
   await page.goto('/accounts/household?sharer=abc&tab=nope&from=2026-99')

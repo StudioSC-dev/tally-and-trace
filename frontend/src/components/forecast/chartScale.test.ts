@@ -67,7 +67,8 @@ describe('the dates', () => {
 
   it('are months over a long period', () => {
     expect(dateMarks(days(184), 1_300, widthOf).map((m) => m.text)).toEqual(['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'])
-    expect(dateMarks(days(60), 1_300, widthOf)[0]).toEqual({ day: 0, text: 'Mar 12' })
+    expect(dateMarks(days(90), 1_300, widthOf)[0], 'ninety days are not long').toEqual({ day: 0, text: 'Mar 12' })
+    expect(dateMarks(days(91), 1_300, widthOf)).toEqual([{ day: 20, text: 'Apr' }, { day: 50, text: 'May' }, { day: 81, text: 'Jun' }])
   })
 
   it('are none without days or room', () => {

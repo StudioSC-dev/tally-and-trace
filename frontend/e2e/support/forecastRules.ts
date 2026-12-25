@@ -10,6 +10,7 @@ import type { CashflowTimeline, EstimateSettings, SpendingEstimate } from '@tall
 import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { chooseCurrency } from './forecastChart'
 import { labelOf } from './switch'
 
 const day = (n: number): string => dayAfter(HOUSEHOLD_TODAY, n)
@@ -22,18 +23,19 @@ const UNCOUNTED: HouseholdData = { ...household, timeline: { ...household.timeli
 const usual = (timeline: CashflowTimeline): SpendingEstimate => estimateOf([spends('PHP')], [balanceWith(timeline, 'PHP', (i) => 150 * (i + 1), (i) => 300 * Math.sqrt(i + 1))])
 
 /** Shows Forecast, with `path` never answered or refused. */
-async function show(page: Page, data: HouseholdData, path: string, state: PageState, estimate?: typeof usual): Promise<void> {
+async function show(page: Page, data: HouseholdData, path: string, state: PageState, estimate?: typeof usual, address = '/forecast'): Promise<void> {
   await mockHousehold(page, data)
   await addRoutes(page, [timelineRoute(data.timeline, estimate)])
   if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
   // Never answered, so the page stays in its loading state.
   if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
-  await page.goto('/forecast')
+  await page.goto(address)
   await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: 15_000 })
 }
 
 const outline = (page: Page): Locator => page.getByTestId('forecast-outline')
 const words = (page: Page): Locator => page.getByText('Not enough to forecast yet')
+const toYearEnd = (page: Page): Locator => page.getByRole('button', { name: 'End of 2026', exact: true })
 
 export const FORECAST_CASES: readonly PageCase[] = [
   {
@@ -66,6 +68,23 @@ export const FORECAST_CASES: readonly PageCase[] = [
       }),
       loading: (page) => ({ 'the outline': outline(page), 'the room for the words': page.getByTestId('usual-spending') }),
       error: (page) => ({ 'the message': page.getByText("Couldn't load the forecast"), 'Try again': page.getByRole('button', { name: 'Try again' }) }),
+    },
+    figures: (page) => ({
+      leading: page.locator('[data-testid="forecast-lowest"], [data-testid="forecast-lowest-pending"], [data-testid="load-failed"]'),
+      others: page.locator('[data-testid="forecast-figure"], [data-testid="day-line-balance"], [data-testid="usual-words"]'),
+    }),
+  },
+  {
+    name: 'forecast to the end of the year',
+    open: (page, state) => show(page, withPesos([], 9_000), '/forecast/timeline', state, usual, '/forecast?days=eoy'),
+    proof: {
+      empty: (page) => ({
+        'the period': toYearEnd(page),
+        'the bars by month': page.getByText('Money in and out, by month'),
+        'the items message': page.getByText('No income or payables scheduled in this window.'),
+      }),
+      loading: (page) => ({ 'the period': toYearEnd(page), 'the outline': outline(page) }),
+      error: (page) => ({ 'the period': toYearEnd(page), 'the message': page.getByText("Couldn't load the forecast"), 'Try again': page.getByRole('button', { name: 'Try again' }) }),
     },
     figures: (page) => ({
       leading: page.locator('[data-testid="forecast-lowest"], [data-testid="forecast-lowest-pending"], [data-testid="load-failed"]'),
@@ -120,7 +139,7 @@ export const FORECAST_RULES: RuleCase = {
     press('tag', 1, tagPicker, async (page) => {
       await tagPicker(page).selectOption('41')
     }),
-    press('currency', 0, (page) => page.getByTestId('currency-control').getByRole('button', { name: 'USD', exact: true })),
+    press('currency', 0, (page) => page.getByTestId('currency-control').getByRole('button', { name: 'USD', exact: true }).or(page.getByTestId('currency-select')).filter({ visible: true }), (page) => chooseCurrency(page, 'USD')),
     press('an item', 0, (page) => page.getByTestId('timeline-date').nth(2)),
     {
       name: 'usual spending',
@@ -132,5 +151,15 @@ export const FORECAST_RULES: RuleCase = {
       },
     },
     press('show more items', 0, (page) => page.getByTestId('timeline-more')),
+    press('a long period', 1, toYearEnd),
+    {
+      ...press('a month', 0, (page) => page.getByTestId('items-month-toggle').nth(1)),
+      open: async (page) => {
+        await openForecast(page)
+        await toYearEnd(page).click()
+        await page.waitForLoadState('networkidle')
+        return page.getByTestId('items-month-toggle').nth(1)
+      },
+    },
   ],
 }

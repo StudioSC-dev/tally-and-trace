@@ -36,21 +36,33 @@ function factsOf({ events, shortfalls }: CashflowTimelineCurrencyRow): CashflowS
   }
 }
 
-/** The timeline's days from its first one, as many as `horizon` names. */
+/** The date six months on, or the last of its month where that has no such day. */
+export function sixMonthsOn(iso: string): string {
+  const [year, month, date] = iso.slice(0, 10).split('-').map(Number)
+  const last = new Date(Date.UTC(year, month + 6, 0)).getUTCDate()
+  return new Date(Date.UTC(year, month + 5, Math.min(date, last))).toISOString().slice(0, 10)
+}
+
+/** The timeline's days from its first one to the last that `horizon` names. */
 export function withHorizon(timeline: CashflowTimeline, horizon: string): CashflowTimeline {
-  const count = Number(/^(30|60|90)d$/.exec(horizon)?.[1])
-  if (!count) throw new Error(`no such horizon: ${horizon}`)
-  const days = Array.from({ length: count }, (_, i) => dayAfter(timeline.window_start.slice(0, 10), i))
-  const grouping = count <= 30 ? 'day' : 'week'
+  const first = timeline.window_start.slice(0, 10)
+  const named = /^(30|60|90)d$/.exec(horizon)?.[1]
+  const last = named ? dayAfter(first, Number(named) - 1) : horizon === '6m' ? sixMonthsOn(first) : horizon === 'eoy' ? `${first.slice(0, 4)}-12-31` : null
+  if (last === null) throw new Error(`no such horizon: ${horizon}`)
+  const count = daysBetween(first, last) + 1
+  const days = Array.from({ length: count }, (_, i) => dayAfter(first, i))
+  const grouping = count <= 30 ? 'day' : last <= sixMonthsOn(first) ? 'week' : 'month'
   const spans: string[][] = []
-  // A week is Monday to Sunday, cut to the period.
+  // A week is Monday to Sunday and a month the calendar's, cut to the period.
   for (const day of days) {
-    if (spans.length === 0 || grouping === 'day' || new Date(day).getUTCDay() === 1) spans.push([])
+    if (spans.length === 0 || grouping === 'day' || (grouping === 'week' ? new Date(day).getUTCDay() === 1 : day.endsWith('-01'))) spans.push([])
     spans[spans.length - 1].push(day)
   }
   const cents = (amounts: number[]): number => Math.round(amounts.reduce((sum, a) => sum + a, 0) * 100) / 100
   return {
     ...timeline,
+    // For so many days the server names the day after their last.
+    window_end: named ? timeline.window_end : last,
     ends_today: count === 1,
     grouping,
     by_currency: timeline.by_currency.map((row) => {

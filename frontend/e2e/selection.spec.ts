@@ -1016,7 +1016,11 @@ const INVENTORY: Group[] = [
     route: '/forecast',
     what: 'Forecast: Currency (CurrencyControl, SegmentedControl)',
     kind: 'pressed',
-    open: (page) => openPage(page, '/forecast', 'Forecast', withDollarTimeline(household)),
+    open: async (page) => {
+      // Below 640px a select is in the strip's place (`forecast-estimate.spec.ts`, "five fit 360 px in one row").
+      if (page.viewportSize()!.width < 640) await page.setViewportSize({ width: 640, height: 844 })
+      return openPage(page, '/forecast', 'Forecast', withDollarTimeline(household))
+    },
     group: (page) => page.getByRole('group', { name: 'Currency' }),
     selected: 'PHP',
     other: 'USD',

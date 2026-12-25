@@ -6,7 +6,7 @@ import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, Reference
 import type { BarShapeProps, XAxisTickContentProps, YAxisTickContentProps } from 'recharts'
 import type { CashflowDayBalance, CashflowGroup, CashflowTimeline } from '@tally-trace/shared'
 import { formatSigned, formatWhole } from '../../utils/amount'
-import { shortDate } from '../../utils/calendarDay'
+import { dayText } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
 import type { UsualBalance } from '../../utils/estimate'
 import { tokenColor } from '../../utils/palette'
@@ -194,7 +194,7 @@ export function BalanceChart({ currency, opening, days, lowest: scheduledLowest,
   // The low point: the middle of its day, or the start of the line when nothing goes below the opening balance.
   const low = lowAt < 0 ? { at: 0, from: opening } : { at: lowAt + 0.5, from: usual?.days[lowAt].estimated === lowest ? lowest : days[lowAt].balance }
   const dips = lowest < low.from
-  const lowText = `Low ${usual ? `about ${formatWhole(lowest, currency)}` : formatSigned(lowest, currency)}, ${lowAt < 0 ? 'now' : shortDate(days[lowAt].date)}`
+  const lowText = `Low ${usual ? `about ${formatWhole(lowest, currency)}` : formatSigned(lowest, currency)}, ${lowAt < 0 ? 'now' : dayText(days[lowAt].date, days[0].date)}`
   const dot: Point = { x: toX(low.at), y: toY(lowest) }
   /** The corners of a line in steps. */
   const cornersOf = (points: readonly { at: number; amount: number }[]): Point[] =>

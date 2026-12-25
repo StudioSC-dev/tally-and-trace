@@ -1818,7 +1818,7 @@ export interface CashflowTimelineCurrencyRow extends CashflowTimelineBody {
 }
 
 /** The periods a forecast can be asked for by name. */
-export type ForecastHorizon = '30d' | '60d' | '90d'
+export type ForecastHorizon = '30d' | '60d' | '90d' | '6m' | 'eoy'
 
 /**
  * GET /forecast/timeline. The scalars (balances, shortfalls, events) are the default

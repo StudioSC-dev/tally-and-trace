@@ -1016,9 +1016,10 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'forecast': {
     headings: ['Forecast', 'On track', 'Scheduled items 11'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', '30 days', '60 days', '90 days', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more'],
+    buttons: ['Add', 'MS Mara Santos', '30 days', '60 days', '90 days', '6 months', 'End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more'],
     phone: {
-      buttons: ['MS', '30 days', '60 days', '90 days', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more', 'Add entry'],
+      // Each period has its short name, then the full one for a screen reader.
+      buttons: ['MS', '30d 30 days', '60d 60 days', '90d 90 days', '6 mo 6 months', 'End 2026 End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more', 'Add entry'],
     },
   },
   'settings': {
