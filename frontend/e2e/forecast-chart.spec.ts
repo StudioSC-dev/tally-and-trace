@@ -675,23 +675,30 @@ test.describe('tap', () => {
       await page.setViewportSize({ width, height: 900 })
       await openForecast(page, withItems(9_000, list), count)
       await chart(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-      // The chart is all there: its wipe is over.
-      await drawing(page).evaluate((el) => el.getAnimations().forEach((move) => move.finish()))
-      const dot = await boxOf(page.locator('.chart-low circle'))
-      /** The dot as it is painted: the square inside its edge. */
-      const painted = (): Promise<Buffer> => page.screenshot({ clip: { x: dot.x + dot.width / 2 - 3, y: dot.y + dot.height / 2 - 3, width: 6, height: 6 } })
-      const alone = await painted()
       const across = await daysAcross(page, count)
       for (const n of chosen) {
         const words = `${count} days at ${width} px, day ${n}`
         await pointAt(page, n, count)
         await expect(page.getByTestId('day-line-date')).toHaveText(longDate(day(n)))
-        const ring = page.locator('.chart-chosen circle')
-        await expect(ring, words).toHaveAttribute('fill', 'none')
-        const box = await boxOf(ring)
-        expect(Math.abs(box.x + box.width / 2 - across(n)), `${words}: on its own day`).toBeLessThan(1)
-        expect(box.width, `${words}: larger than the dot`).toBeGreaterThan(dot.width + 2)
-        expect((await painted()).equals(alone), `${words}: the low dot is as it was`).toBe(true)
+        await expect(page.locator('.chart-chosen circle'), words).toHaveCount(1)
+        const { dot, ring, dotIsOver } = await page.evaluate(() => {
+          const read = (circle: SVGCircleElement) => {
+            const { left, top, width, height } = circle.getBoundingClientRect()
+            const { strokeWidth, fillOpacity, opacity } = getComputedStyle(circle)
+            return { x: left + width / 2, y: top + height / 2, r: circle.r.baseVal.value, edge: parseFloat(strokeWidth), fill: circle.getAttribute('fill'), seen: Number(fillOpacity) * Number(opacity) }
+          }
+          const low = document.querySelector<SVGCircleElement>('.chart-low circle')
+          const mark = document.querySelector<SVGCircleElement>('.chart-chosen circle')
+          if (!low || !mark) throw new Error('a mark is missing')
+          // An SVG paints its parts in the order they stand in it.
+          return { dot: read(low), ring: read(mark), dotIsOver: (mark.compareDocumentPosition(low) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 }
+        })
+        expect(Math.abs(ring.x - across(n)), `${words}: on its own day`).toBeLessThan(1)
+        expect(Math.hypot(ring.x - dot.x, ring.y - dot.y), `${words}: so near that a usual mark would touch the dot`).toBeLessThan(5 + 1 + dot.r + dot.edge / 2)
+        expect({ fill: ring.fill, edge: ring.edge }, `${words}: open`).toEqual({ fill: 'none', edge: 2 })
+        expect(ring.r - ring.edge / 2, `${words}: larger than the whole dot`).toBeGreaterThan(dot.r + dot.edge / 2)
+        expect(dot, `${words}: the low dot is as always`).toMatchObject({ r: 5.5, edge: 2, fill: 'rgb(var(--danger))', seen: 1 })
+        expect(dotIsOver, `${words}: the dot is painted over the ring`).toBe(true)
       }
       // Away from the low dot it is the usual mark.
       await pointAt(page, 25, count)
