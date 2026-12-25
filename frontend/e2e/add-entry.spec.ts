@@ -2100,6 +2100,148 @@ test('save and add another: a quick failure clears nothing', async ({ page }) =>
   expect(server.made).toHaveLength(1)
 })
 
+/** What a quick refusal leaves when something of the next entry was typed meanwhile: the first in its toast, the next in the form. */
+async function bothKept(page: Page, next: (form: Locator) => Promise<void>): Promise<void> {
+  await expect(toastState(page)).toHaveText('Not saved')
+  await expect(toastMessage(page)).toContainText(REFUSED)
+  expect(await offers(page)).toEqual(['Edit', 'Discard'])
+  expect(await stored(page), 'this device keeps it too').toBe(1)
+  await next(formOf(page))
+  await expect(formError(page), 'the form says nothing of the first').toHaveCount(0)
+  await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('')
+  await expect(mainButton(page)).toHaveText('Add transaction')
+  await expect(anotherButton(page)).toHaveText('Save and add another')
+  // Edit takes nothing's place: it says what to do first.
+  await editToast(page).click()
+  await expect(saveToast(page).getByTestId('save-toast-note')).toHaveText('Save or close the entry in the form first, then press Edit.')
+  await next(formOf(page))
+  await expect(toastState(page)).toHaveText('Not saved')
+}
+
+/** Saves the next entry, then the first from its toast's Edit: each is made once, with a key of its own. */
+async function bothSaved(page: Page, server: SaveServer, first: Kind): Promise<Try[]> {
+  const before = server.tries.length
+  server.reply = 'saved'
+  await mainButton(page).click()
+  await expect.poll(() => server.made.length).toBe(1)
+  await expect(mainButton(page)).toHaveText(/Saved$/)
+  await page.clock.runFor(480)
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(failedToast(page).getByTestId('save-toast-note')).toHaveCount(0)
+  await editToast(page).click()
+  await first.typed(formOf(page))
+  await expect(formError(page)).toHaveText(REFUSED)
+  await mainButton(page).click()
+  await expect.poll(() => server.made.length).toBe(2)
+  await expect(mainButton(page)).toHaveText(/Saved$/)
+  await page.clock.runFor(480)
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(failedToast(page)).toHaveCount(0)
+  expect(await stored(page)).toBe(0)
+  expect(server.tries).toHaveLength(before + 2)
+  expect(new Set([server.tries[0], ...server.made].map((t) => t.key)).size, 'three requests to make an entry, three keys').toBe(3)
+  expect(server.made[1].body, 'the first goes as it was').toEqual(server.tries[0].body)
+  return server.made
+}
+
+const NEXT: readonly { name: string; first: Kind; change: (form: Locator) => Promise<void>; holds: (form: Locator) => Promise<void>; sends: (body: unknown) => void }[] = [
+  {
+    name: 'the next one typed',
+    first: KINDS[0],
+    change: async (form) => {
+      await describe(form, 'Coffee')
+      await form.locator('#transaction-amount').fill('95')
+    },
+    holds: async (form) => {
+      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Coffee')
+      await expect(form.locator('#transaction-amount')).toHaveValue('95')
+      await expect(account(form)).toContainText('GCash')
+    },
+    sends: (body) => expect(body).toMatchObject({ description: 'Coffee', amount: 95 }),
+  },
+  {
+    name: 'Repeat switched on',
+    first: KINDS[0],
+    change: async (form) => form.getByTestId('repeat-toggle').check(),
+    holds: async (form) => {
+      await KINDS[0].typed(form)
+      await expect(form.getByTestId('repeat-toggle')).toBeChecked()
+    },
+    sends: (body) => expect(body).toHaveProperty('repeat'),
+  },
+  {
+    name: 'Installment switched off',
+    first: KINDS[4],
+    change: async (form) => {
+      await form.getByTestId('installment-toggle').uncheck()
+      await form.locator('#transaction-amount').fill('95')
+    },
+    holds: async (form) => {
+      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Washing machine')
+      await expect(form.getByTestId('installment-toggle')).not.toBeChecked()
+      await expect(form.locator('#transaction-amount')).toHaveValue('95')
+    },
+    sends: (body) => expect(body).toMatchObject({ description: 'Washing machine', amount: 95 }),
+  },
+]
+for (const { name, first, change, holds, sends } of NEXT) {
+  test(`save and add another: a quick failure, with ${name} meanwhile`, async ({ page }) => {
+    const server = await openForSaves(page)
+    await first.fill(await openForm(page))
+    await ready(page)
+    server.reply = 'refused'
+    const reply = server.hold()
+    await anotherButton(page).click()
+    await expect.poll(() => server.tries.length).toBe(1)
+    await change(formOf(page))
+    await reply()
+    await bothKept(page, holds)
+    expect(await answered(page), 'no pulse').toEqual(['toast 320ms'])
+    sends((await bothSaved(page, server, first))[0].body)
+  })
+}
+
+test('save and add another: a quick failure, after no answer, with the next one typed', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'dropped'
+  const reply = server.hold()
+  await anotherButton(page).click()
+  await expect.poll(() => server.tries.length).toBe(1)
+  await NEXT[0].change(formOf(page))
+  await reply()
+  await expect(formError(page)).toHaveText(NO_ANSWER)
+  server.reply = 'refused'
+  await mainButton(page).click()
+  await expect.poll(() => server.tries.length).toBe(2)
+  expect(server.tries[1], 'the same one again').toEqual(server.tries[0])
+  await bothKept(page, NEXT[0].holds)
+  NEXT[0].sends((await bothSaved(page, server, KINDS[0]))[0].body)
+})
+
+test('save and add another: Edit waits for a next entry, and not for an empty form', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  server.reply = 'refused'
+  const reply = server.hold()
+  await anotherButton(page).click()
+  await page.clock.runFor(400)
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
+  await reply()
+  await expect(toastState(page)).toHaveText('Not saved')
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await editToast(page).click()
+  await expect(saveToast(page).getByTestId('save-toast-note')).toBeVisible()
+  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('Coffee')
+  await formOf(page).getByPlaceholder(DESCRIPTION).fill('')
+  await expect(saveToast(page).getByTestId('save-toast-note')).toHaveCount(0)
+  await editToast(page).click()
+  await KINDS[0].typed(formOf(page))
+  await expect(saveToast(page)).toHaveCount(0)
+})
+
 // ─── Every kind of save, in the four cases ──────────────────────────────────────────────────────
 
 const EDIT: Kind = {

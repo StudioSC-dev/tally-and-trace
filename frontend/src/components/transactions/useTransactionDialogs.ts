@@ -1,5 +1,5 @@
 import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useUpdateTransactionMutation, useFetchReceiptMutation, useUploadReceiptMutation, useGetTagsQuery, accountingApi } from '../../store/api'
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import type {
   Account,
@@ -484,9 +484,16 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       setNotice(null)
       setPendingRefusal(refusalOf(entry))
     },
+    onRefusedAfterChange: () => {
+      setNotice(null)
+      setNextEntry('typed')
+    },
   })
   // What the form held at the last Save, to tell what has been changed since.
   const sent = useRef<SentForm | null>(null)
+  // The next entry in a form that stayed open: `typed` when it began before the last one was settled, else what the form
+  // held once `cleared`, to tell whether anything has been typed since.
+  const [nextEntry, setNextEntry] = useState<'typed' | 'cleared' | SentForm | null>(null)
   const dispatch = useDispatch<AppDispatch>()
   const store = useStore<RootState>()
   // Read from the store itself: a second press can come before the first one's render.
@@ -1155,6 +1162,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFieldErrors({})
     setFormError(null)
     setNotice(null)
+    setNextEntry(null)
     entrySave.letGo()
     opening.current += 1
     resetRepeat()
@@ -1742,6 +1750,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const clearSent = () => {
     if (sent.current === null) return
     const { formData: was, ...before } = sent.current
+    setNextEntry(changedSinceSent() ? 'typed' : 'cleared')
     sent.current = null
     const fresh = createInitialFormState()
     // The amount moves between these three as Posted and Installment are switched: where it is now, it is still the old one.
@@ -1777,6 +1786,21 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFormError(null)
     setFocusRequest({ n: ++focusSeq.current, to: 'description' })
   }
+
+  useLayoutEffect(() => {
+    if (nextEntry === 'cleared') setNextEntry({ formData, repeatOn, repeatDraft, installment })
+  }, [nextEntry, formData, repeatOn, repeatDraft, installment])
+  // A toast's Edit would take the place of what is typed here, so meanwhile it waits (Toast.tsx).
+  const nextTyped =
+    isCreateModalOpen &&
+    nextEntry !== null &&
+    nextEntry !== 'cleared' &&
+    (nextEntry === 'typed' || !same({ formData, repeatOn, repeatDraft, installment }, nextEntry))
+  useEffect(() => {
+    if (!nextTyped) return
+    dispatch(outboxActions.nextTyped(true))
+    return () => void dispatch(outboxActions.nextTyped(false))
+  }, [nextTyped, dispatch])
 
   // The toast's Edit on a refused transaction save: the form reopens with what the user typed,
   // and the refusal is shown on its field as the dialog showed it before saves went background.

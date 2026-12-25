@@ -469,6 +469,9 @@ list, `NAV_TABS`, and only one shows at a time.
     Closing hands it to a toast, "Not confirmed".
   - The form takes one press and no changes while it saves. "Save and add another" stays open instead: it clears what was
     sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
+  - **Refused after something was changed for the next entry:** the form keeps the next entry and says nothing of the
+    last one, which goes to a toast, "Not saved", with Edit and Discard. While a next entry is in the form, Edit in a
+    toast opens nothing: the toast asks to save or close that entry first.
   - With animations off the words are the same, and the form closes as soon as the reply is there.
 - **Toast (`Toaster`):** one for each save. The first line is its state ("Saving…", "Saved", "Deleting…", "Deleted", "Not
   saved" or "Not confirmed", and "Installment plan saved" for a plan) with a spinner, a check or a warning icon. The
