@@ -152,14 +152,6 @@ export function ForecastPage() {
   const spent = figuresIn(data, currency)?.spent
   // The window keeps the figures it opened with.
   const [adjusting, setAdjusting] = useState<UsualFigures | null>(null)
-  // After it saved, the forecast is read once more. A read that is out may be from before, so it is waited for.
-  const [stale, setStale] = useState(false)
-  const { isFetching, refetch } = query
-  useEffect(() => {
-    if (!stale || isFetching) return
-    setStale(false)
-    void refetch()
-  }, [stale, isFetching, refetch])
   // Every currency has the same days.
   const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
   // Funding shortfalls in every currency, whichever one is selected.
@@ -374,10 +366,7 @@ export function ForecastPage() {
         <UsualWindow
           figures={adjusting}
           accounts={accounts}
-          onClose={(changed) => {
-            setAdjusting(null)
-            if (changed) setStale(true)
-          }}
+          onClose={() => setAdjusting(null)}
         />
       )}
     </div>

@@ -1765,6 +1765,49 @@ test.describe('use this', () => {
   })
 })
 
+test.describe('left while it saves, and back before that ends', () => {
+  const WORDS = { old: 'About ₱12,100 a month', new: 'About ₱8,900 a month' }
+  for (const [what, readFirst, answers] of [['the forecast is read once more', true, []], ['a forecast still being read is read again', false, []], ['a save that failed counts too', true, [500]]] as const)
+    test(what, async ({ page }) => {
+      let reads = (): number => 0
+      // The second read after leaving is the first to have it.
+      await openChart(page, DATA, (t, q) => windowed(reads() > 1 ? { everyday_level: 8_000 } : {})(t, q))
+      await expect(words(page).first()).toContainText(WORDS.old)
+      const server = await usualServer(page)
+      // Another page is one step ahead.
+      await page.locator('a[href="/transactions"]').filter({ visible: true }).first().click()
+      await expect(page).toHaveURL(/\/transactions/)
+      await page.goBack()
+      await drawn(page)
+      await openUsualWindow(page)
+      await slider(page).press('ArrowLeft')
+      server.answerWith(...answers)
+      const answer = server.hold()
+      await saveButton(page).click()
+      await expect.poll(() => changed(server)).toHaveLength(1)
+      await page.goForward()
+      await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toHaveCount(0)
+
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
+      reads = () => timelines.sent().length
+      await page.goBack()
+      await expect.poll(reads).toBe(1)
+      if (readFirst) await timelines.release()
+      await drawn(page)
+      await expect(words(page).first()).toContainText(WORDS.old)
+      await expect(usualWindow(page)).toHaveCount(0)
+      if (readFirst) await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+      const ended = page.waitForResponse((r) => r.request().method() === 'PATCH')
+      answer()
+      await ended
+      // It was asked for before the save, so its answer is without it.
+      if (!readFirst) await timelines.release()
+      await expect.poll(reads).toBe(2)
+      await expect(words(page).first()).toContainText(WORDS.new)
+      expect(reads()).toBe(2)
+    })
+})
+
 test.describe('partly saved', () => {
   const failed = (page: Page): Locator => usualWindow(page).getByRole('alert')
   const NOT_SAVED = "Some of this wasn't saved. Try again."
