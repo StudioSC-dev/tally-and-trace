@@ -150,6 +150,17 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await shot(page, 'two-currencies')
   })
 
+  test('Free for the wishlist leads: the largest figure, with the main currency before any other, whatever the order sent', async ({ page }) => {
+    const [php, usd] = PLAN_TWO_CURRENCIES.net_flow ?? []
+    await open(page, { ...PLAN_TWO_CURRENCIES, net_flow: [usd, php] })
+    await expect(panel(page).locator('[data-testid^="flow-"] [data-testid="flow-free"] dd')).toHaveText(['₱18,000.00', '$600.00'])
+    const sizes = await panel(page).locator('[data-testid="flow-PHP"] dd, [data-testid="flow-USD"] dd').evaluateAll((all) =>
+      all.map((dd) => ({ text: dd.textContent, size: parseFloat(getComputedStyle(dd).fontSize) })))
+    const size = (text: string): number => sizes.find((one) => one.text === text)?.size ?? 0
+    for (const { text, size: other } of sizes) if (text !== '₱18,000.00') expect(size('₱18,000.00'), `larger than ${text}`).toBeGreaterThan(other)
+    for (const text of ['$900.00', '$300.00']) expect(size('$600.00'), `larger than ${text}`).toBeGreaterThan(size(text))
+  })
+
   test('AC2: a user with no full month of history is told what is needed, and sees no figures', async ({ page }) => {
     await open(page, PLAN_NOT_ESTIMATED)
     const status = panel(page).getByTestId('flow-status')
