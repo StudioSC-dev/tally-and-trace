@@ -485,7 +485,7 @@ export const DIALOGS: readonly DialogCase[] = [
   },
   {
     name: 'wishlist item form',
-    source: 'WishlistPanel.tsx',
+    source: 'plans/WishlistTab.tsx',
     role: 'dialog',
     label: 'Add item',
     overlay: titled('Add item'),
