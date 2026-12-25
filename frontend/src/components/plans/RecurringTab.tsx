@@ -618,8 +618,8 @@ export function RecurringTab({
             renderDueIndicator(entry)
           )
         }
-        // On a phone "Due in 3 days" and "Not reviewed" are never cut, so beside a button and a long amount they take a line of their own.
-        wideMeta={actions.length > 0 && (dueIndicator(entry) !== null || showAutoPost)}
+        // On a phone "Due in 3 days" and "Not reviewed" are never cut, so where a button and a long amount leave them no room they take a line of their own.
+        wideMeta="when-covered"
         meta={<>{metaItems}</>}
         details={[
           entry.description && <p>{entry.description}</p>,

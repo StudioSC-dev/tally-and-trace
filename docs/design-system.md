@@ -352,8 +352,8 @@ approved motion: anything not on it is instant.
   chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
   of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
 - **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, or on the due
-  row's button if that is where it was pressed, and on the toast's check when neither is on screen. It never answers a
-  press, a failure or a delete.
+  row's button if that is where it was pressed, and on the toast's check when neither is on screen.
+  It never answers a press, a failure or a delete.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
   from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
 - **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
@@ -519,7 +519,8 @@ list, `NAV_TABS`, and only one shows at a time.
     row. The fit is measured before paint after every render (so a new title or a
     saving badge refits at once) and again when the line resizes.
   - A row with one meta line is 56px between rules on desktop and 64px on a phone,
-    whatever badges, tags or controls it carries.
+    whatever badges, tags or controls it carries. `wideMeta="when-covered"` lets a phone
+    row be taller only while a state under its title has no room beside its buttons.
   - Hooks: `data-testid="row"` (fixed; callers cannot replace it), `row-meta` (one per
     meta line), `row-badges`, `row-tags`, `row-tags-more`, `row-actions` and
     `row-amount`. What a row lists is

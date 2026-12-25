@@ -8,6 +8,8 @@ const TITLE_MIN_PX = 96
 /** `gap-1.5` between chips and `gap-2` between the title and what follows it, in px. */
 const CHIP_GAP_PX = 6
 const LINE_GAP_PX = 8
+/** `gap-3` between the text, the controls and the amount, in px. */
+const COLUMN_GAP_PX = 12
 const MORE_CLASS = 'inline-flex items-center rounded border border-line-strong px-2 py-0.5 text-xs font-semibold text-body'
 /**
  * The "+N" button's box around its chip: the chip's own size on a fine pointer, 44px on a coarse one (`.tap-target`),
@@ -49,8 +51,10 @@ interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
    * On a phone, the meta line and every line under it take the row's full width under the title and the amount, and
    * the meta line's own parts are its flex items, so a part may take a line of its own (`basis-full`): for a row whose
    * meta must never be cut beside a wide amount (STU-815). From `sm` up the row is laid out as any other.
+   * `'when-covered'`: only while a state or a button under the title, which never shrink, has no room beside the
+   * row's own controls and its amount. A row where they fit keeps the usual height.
    */
-  wideMeta?: boolean
+  wideMeta?: boolean | 'when-covered'
   /**
    * Opens the row's record. The title becomes a button named after it, and its hit area stretches over the whole row
    * (`.row-open`), so a click anywhere but the row's own controls opens the record. The row itself is not a control,
@@ -67,7 +71,7 @@ interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
  * controls, then the amount. A row with one meta line is 56px between rules on desktop and 64px
  * on a phone. A row that opens its record takes `onOpen`; other attributes pass through to the `<article>`.
  */
-export function Row({ title, badges, tags = [], meta, status, details = [], actions, amount, kind, wrap = false, wideMeta = false, onOpen, openDisabled = false, className = '', ...rest }: RowProps) {
+export function Row({ title, badges, tags = [], meta, status, details = [], actions, amount, kind, wrap = false, wideMeta: metaWidth = false, onOpen, openDisabled = false, className = '', ...rest }: RowProps) {
   const lines = details.filter((d) => d !== undefined && d !== null && d !== false && d !== '')
   const lineRef = useRef<HTMLDivElement>(null)
   const rulerRef = useRef<HTMLSpanElement>(null)
@@ -111,6 +115,28 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
     return () => observer.disconnect()
   }, [tagKey])
 
+  // `'when-covered'`: the widths read here are the same in both layouts, so the answer never turns itself around.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [covered, setCovered] = useState(false)
+  const roomRef = useRef<() => void>(() => undefined)
+  roomRef.current = () => {
+    const box = boxRef.current
+    if (!box || metaWidth !== 'when-covered') return
+    const widest = (of: string) => Math.max(0, ...[...box.querySelectorAll<HTMLElement>(of)].map((e) => e.getBoundingClientRect().width))
+    const beside = ['[data-testid="row-actions"]', '[data-testid="row-amount"]'].map(widest).filter((width) => width > 0)
+    const room = beside.reduce((left, width) => left - width - COLUMN_GAP_PX, box.clientWidth)
+    setCovered(widest('[data-testid="row-meta"] :is([data-status], button)') > room)
+  }
+  useLayoutEffect(() => roomRef.current())
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box || metaWidth !== 'when-covered' || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => roomRef.current())
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [metaWidth])
+  const wideMeta = metaWidth === 'when-covered' ? covered : metaWidth
+
   const hidden = tags.slice(shown)
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
   const cut = wrap ? 'break-words' : 'truncate'
@@ -136,7 +162,7 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
       data-testid="row"
       data-row-kind={kind}
     >
-      <div className={`flex items-center gap-3 ${wide.grid}`}>
+      <div ref={boxRef} className={`flex items-center gap-3 ${wide.grid}`}>
         <div className={`min-w-0 flex-1 ${wide.left}`}>
           <div ref={lineRef} className={`flex min-w-0 items-center gap-2 ${wide.first}`}>
             {onOpen ? (

@@ -975,7 +975,7 @@ test('at 360 px no button covers a word of its entry', async ({ page }) => {
   await expect(rows).toHaveCount(4)
   await expect(rows.filter({ hasText: 'Due in 3 days' }).getByRole('button', { name: 'Mark received' })).toBeVisible()
   await expect(rows.filter({ hasText: 'Not reviewed' }).getByRole('button', { name: 'Charged' })).toBeVisible()
-  const covered = await rows.evaluateAll((all) =>
+  const covered = () => rows.evaluateAll((all) =>
     all.flatMap((row) => {
       const buttons = [...row.querySelectorAll('button:not([data-row-title])')].filter((b) => b.checkVisibility())
       const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
@@ -997,7 +997,15 @@ test('at 360 px no button covers a word of its entry', async ({ page }) => {
       return found
     }),
   )
-  expect(covered).toEqual([])
+  // Turned to a wider phone and back, a row takes the extra line only while it needs it.
+  const height = async (name: string) => Math.round((await rows.filter({ has: page.locator('[data-row-title]', { hasText: name }) }).boundingBox())!.height)
+  for (const width of [360, 390, 430, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(covered, `${width} px`).toEqual([])
+    expect(await height('Gym membership'), `${width} px: one with nothing in the way keeps its height`).toBeLessThanOrEqual(65)
+    if (width === 430) expect(await height('Payroll'), 'where it fits').toBeLessThanOrEqual(65)
+    if (width === 360) expect(await height('Payroll'), 'where it does not').toBeGreaterThan(65)
+  }
 })
 
 test.describe('a list row’s neighbour is not covered (AC8)', () => {
