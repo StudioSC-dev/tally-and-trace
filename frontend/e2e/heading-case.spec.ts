@@ -1027,11 +1027,11 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'forecast': {
-    headings: ['Forecast', 'Scheduled items'],
+    headings: ['Forecast', 'On track', 'Scheduled items 11'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', '30 days', '60 days', '90 days'],
+    buttons: ['Add', 'MS Mara Santos', '30 days', '60 days', '90 days', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more'],
     phone: {
-      buttons: ['MS', '30 days', '60 days', '90 days', 'Add entry'],
+      buttons: ['MS', '30 days', '60 days', '90 days', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more', 'Add entry'],
     },
   },
   'settings': {

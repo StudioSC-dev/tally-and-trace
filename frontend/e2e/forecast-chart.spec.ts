@@ -1,13 +1,14 @@
-// STU-991: the Forecast chart, the bars under it and the fixed line above it. The API is faked in the browser and every
-// figure is made up here. The chart's marks are read from the page: text boxes, the line's path and the bars' boxes.
+// STU-991: the Forecast chart, the bars under it and the fixed line above it, and the page around them: the sentence, the
+// four figures, the funding shortfalls and the items. The API is faked in the browser and every figure is made up here. The chart's marks are read from the page: text boxes, the line's path and the bars' boxes.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import type { CashflowTimeline } from '@tally-trace/shared'
-import { household, mockHousehold, withDollarTimeline, withMainAccount } from './support/fixtures/household'
+import type { AccountShortfall, CashflowTimeline } from '@tally-trace/shared'
+import { household, mockHousehold, viewerEmptyHousehold, withDollarTimeline, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { dayAfter, forecastOf, planned, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
-import { addRoutes } from './support/mockApi'
+import { addButton } from './support/add'
+import { addRoutes, errorRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { shot } from './support/shot'
 
@@ -93,6 +94,8 @@ async function openForecast(page: Page, data: HouseholdData = DATA, count = 60):
 
 /** `Mar 28, 2026`, as the page writes a date. */
 const longDate = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
+/** `Mar 28`, as the chart and the sentence write a date. */
+const shortDate = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
 const peso = (n: number): string => `${n < 0 ? '−' : ''}₱${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 interface Box {
@@ -166,13 +169,22 @@ async function daysAcross(page: Page, count: number): Promise<(n: number) => num
   return (n) => left + ((n + 0.5) / count) * (right - left)
 }
 
+/** Scrolls to the chart, if any of it is out of sight. */
+const inSight = (page: Page): Promise<void> => chart(page).evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
+
 /** Points at day `n` of `count` with the mouse. */
 async function pointAt(page: Page, n: number, count: number): Promise<void> {
+  await inSight(page)
   const box = await boxOf(chart(page))
   await page.mouse.move((await daysAcross(page, count))(n), box.y + 100)
 }
 
-const tableRow = (page: Page, item: string): Locator => page.getByRole('row').filter({ hasText: item }).first()
+const tableRow = (page: Page, item: string): Locator => page.getByTestId('timeline-row').filter({ hasText: item }).first()
+/** Shows every item of the table. */
+async function showAll(page: Page): Promise<void> {
+  const button = page.getByTestId('timeline-more')
+  while ((await button.count()) > 0) await button.click()
+}
 
 test.describe('fits its panel', () => {
   const CASES = [
@@ -477,6 +489,7 @@ test.describe('detail line', () => {
       const data = withItems(opening, amounts.map((amount, i) => planned(day(9), `Made-up item ${i + 1}`, amount)))
       await openForecast(page, data)
       const rows = page.getByTestId('day-line-rows')
+      await inSight(page)
       const before = await boxOf(dayLine(page))
       await pointAt(page, 9, 60)
       await expect(page.getByTestId('day-line-balance')).toHaveText(peso(amounts.reduce((sum, a) => sum + a, opening)))
@@ -509,12 +522,13 @@ test.describe('detail line', () => {
     await openForecast(page, DATA, 30)
     const { days } = sent(DATA, 30)
     const dates = [...new Set(MIXED.map((e) => e.date))].filter((d) => d <= days[29].date)
+    await showAll(page)
     for (const at of dates) {
       const n = days.findIndex((d) => d.date === at)
       await pointAt(page, n, 30)
       await expect(page.getByTestId('day-line-date')).toHaveText(longDate(at))
-      const rows = page.getByRole('row').filter({ hasText: longDate(at) })
-      const lines = await rows.evaluateAll((all) => all.map((r) => [r.querySelectorAll('td')[1]?.textContent, r.querySelector('[data-testid="timeline-amount"]')?.textContent]))
+      const rows = page.getByTestId('timeline-row').filter({ hasText: longDate(at) })
+      const lines = await rows.evaluateAll((all) => all.map((r) => [r.querySelector('[data-testid="timeline-name"]')?.textContent, r.querySelector('[data-testid="timeline-amount"]')?.textContent]))
       expect(lines.length).toBe(MIXED.filter((e) => e.date === at).length)
       expect(await items(page).evaluateAll((all) => all.map((i) => [...i.children].map((c) => c.textContent)))).toEqual(lines.slice(0, 3))
     }
@@ -796,17 +810,20 @@ test.describe('tap', () => {
 
 test('limited and foreign rows', async ({ page }) => {
   await openForecast(page)
-  for (const [n, name, amount] of [[13, FX_NAME, '−≈ PHP 640.00 (USD 11.99)'], [16, 'Household item', '−₱1,500.00']] as const) {
+  for (const [n, name, amount, says] of [
+    [13, FX_NAME, '−≈ PHP 640.00 (USD 11.99)', 'Estimated at 53.4 per USD, rate for 2026-03-24'],
+    [16, 'Household item', '−₱1,500.00', null],
+  ] as const) {
     await pointAt(page, n, 60)
     await expect(page.getByTestId('day-line-date')).toHaveText(longDate(day(n)))
     await expect(items(page)).toHaveCount(1)
     await expect(page.getByTestId('day-line-name')).toHaveText(name)
     await expect(page.getByTestId('day-line-amount')).toHaveText(amount)
     await expect(tableRow(page, name).getByTestId('timeline-amount')).toHaveText(amount)
-    // What the amount says when pointed at is the table's too, which is nothing for a limited item.
-    const said = await tableRow(page, name).getByTestId('timeline-amount').getAttribute('title')
-    expect(await page.getByTestId('day-line-amount').getAttribute('title')).toBe(said)
-    if (n === 16) expect(said).toBeNull()
+    // What the amount says when pointed at: the rate and its day, and nothing for a limited item.
+    for (const shown of [page.getByTestId('day-line-amount'), tableRow(page, name).getByTestId('timeline-amount')]) {
+      expect(await shown.getAttribute('title')).toBe(says)
+    }
   }
 })
 
@@ -876,7 +893,7 @@ test.describe('arrives once', () => {
         return getComputedStyle(el).clipPath
       }, at)
     expect(await seen(0)).toBe('inset(0px 100% 0px 0px)')
-    await expect(page.getByText('Lowest (trough)')).toBeVisible()
+    await expect(page.getByTestId('forecast-lowest')).toBeVisible()
     await expect(page.getByTestId('day-line-balance')).toHaveText(peso(OPENING))
     await expect(page.getByTestId('timeline-amount').first()).toBeVisible()
     await expect(page.getByTestId('chart-key')).toBeVisible()
@@ -972,12 +989,12 @@ test('chart file fails', async ({ page }) => {
   const failed = page.getByTestId('chart-failed')
   await expect(failed.getByRole('alert')).toHaveText("Couldn't load the chart", { timeout: READY_MS })
   // The rest works, in the same space.
-  await expect(page.getByText('Lowest (trough)')).toBeVisible()
+  await expect(page.getByTestId('forecast-lowest')).toBeVisible()
   await expect(page.getByTestId('timeline-amount').first()).toBeVisible()
   await expect(page.getByTestId('day-line-balance')).toHaveText(peso(OPENING))
   const table = await page.getByRole('heading', { name: 'Scheduled items' }).evaluate((h) => h.getBoundingClientRect().y + window.scrollY)
   await period(page, 30).click()
-  await expect(page.getByText('Close (30d)')).toBeVisible()
+  await expect(page.getByText(`On ${shortDate(day(29))}`, { exact: true })).toBeVisible()
   await expect(failed).toBeVisible()
   expect(refused, 'it is not asked for again by itself').toBe(1)
   await failed.getByRole('button', { name: 'Try again' }).click()
@@ -1026,20 +1043,22 @@ test('same request', async ({ page }) => {
   await page.locator('nav').getByRole('link', { name: 'Forecast', exact: true }).filter({ visible: true }).first().click()
   await drawn(page)
   await page.waitForLoadState('networkidle')
-  expect(asked, 'the page asks for the forecast once, and nothing else').toEqual(['GET /forecast/timeline?horizon=60d&account_id=11'])
+  expect(asked, 'the page asks for the forecast once, and nothing else: Home has read the accounts').toEqual(['GET /forecast/timeline?horizon=60d&account_id=11'])
 
   /** The four figures and every field of every item, as the page writes them, against the answer to what was asked. */
   const same = async (request: string): Promise<void> => {
     const q = new URLSearchParams(request.split('?')[1])
     const { account, by_currency } = answerTo(q)
     const row = by_currency[0]
+    await expect(page.getByTestId('forecast-sentence-account')).toHaveText(account ? ['This is BPI Payroll alone, before overflow.'] : [])
+    await showAll(page)
     await expect
       .poll(() => page.locator('dl > div').evaluateAll((all) => all.map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent])), { message: `${request}: the figures` })
       .toEqual([
-        [account ? 'Opening · BPI Payroll' : 'Opening', peso(row.opening_balance)],
-        ['Lowest (trough)', peso(row.lowest_balance)],
-        [`Close (${q.get('horizon')})`, peso(row.closing_balance)],
-        ['Net change', peso(row.closing_balance - row.opening_balance)],
+        ['Lowest point', peso(row.lowest_balance)],
+        ['Now', peso(row.opening_balance)],
+        [`On ${shortDate(day(parseInt(q.get('horizon')!, 10) - 1))}`, peso(row.closing_balance)],
+        ['Change', peso(row.closing_balance - row.opening_balance)],
       ])
     const signed = (amount: number): string => `${amount > 0 ? '+' : ''}${peso(amount)}`
     const sentRows = row.events.map((e) => {
@@ -1058,8 +1077,8 @@ test('same request', async ({ page }) => {
         () =>
           page.locator('tbody tr').evaluateAll((rows) =>
             rows.map((r) => {
-              const [date, name, from, amount, balance] = [...r.querySelectorAll('td')]
-              return { date: date.textContent, name: name.textContent, account: from.textContent, amount: amount.textContent, said: amount.querySelector('[data-testid="timeline-amount"]')?.getAttribute('title') ?? null, balance: balance.textContent }
+              const [date, name, from, amount, balance] = ['date', 'name', 'account', 'amount', 'balance'].map((id) => r.querySelector(`[data-testid="timeline-${id}"]`)!)
+              return { date: date.textContent, name: name.textContent, account: from.textContent, amount: amount.textContent, said: amount.getAttribute('title'), balance: balance.textContent }
             }),
           ),
         { message: `${request}: every item` },
@@ -1098,4 +1117,688 @@ test('same request', async ({ page }) => {
   expect(timelines()).toEqual(['GET /forecast/timeline?days=60'])
   const home = answerTo(new URLSearchParams('days=60')).by_currency[0]
   await expect(page.locator('[data-onboarding="cashflow-timeline"] dl dd')).toHaveText([home.opening_balance, home.lowest_balance, home.closing_balance].map(peso))
+})
+
+// ─── The page around the chart ──────────────────────────────────────────────────────────────────
+
+const sentence = (page: Page): Locator => page.getByTestId('forecast-sentence')
+const title = (page: Page): Locator => page.getByTestId('forecast-sentence-title')
+const text = (page: Page): Locator => page.getByTestId('forecast-sentence-text')
+const rowsOf = (page: Page): Locator => page.getByTestId('timeline-row')
+const marked = (page: Page): Locator => page.locator('[data-testid="timeline-row"][data-chosen]')
+const dateOf = (row: Locator): Locator => row.getByRole('button')
+const more = (page: Page): Locator => page.getByTestId('timeline-more')
+const dollar = (n: number): string => peso(n).replace('₱', '$')
+
+const SALARY = 42_500
+const BILLS = [planned(day(4), 'Electric bill', -3_200.5), planned(day(8), 'Card', -6_000), planned(day(10), 'Rent', -15_000)]
+const LARGEST = 'The largest bills up to then: Rent ₱15,000.00, Card ₱6,000.00, Electric bill ₱3,200.50.'
+
+/** Opens each made-up forecast of 30 days and reads its sentence. */
+async function eachSays(page: Page, cases: readonly { what: string; opening: number; items: readonly (Planned | PlannedLimited)[]; title: string; text: string }[]): Promise<void> {
+  for (const c of cases) {
+    await openForecast(page, withItems(c.opening, c.items), 30)
+    await expect(title(page), c.what).toHaveText(c.title)
+    await expect(text(page), c.what).toHaveText(c.text)
+    // An icon and words, not only a colour.
+    await expect(sentence(page).locator(`svg[data-icon="${c.title.includes('hort') ? 'warning' : 'check'}"]`), c.what).toHaveCount(1)
+  }
+}
+
+test('shortfall sentence', async ({ page }) => {
+  const short = `Will run short on ${shortDate(day(10))}`
+  const end = shortDate(day(29))
+  await eachSays(page, [
+    { what: 'income 3 days later', opening: 20_000, items: [...BILLS, planned(day(13), 'Salary', SALARY)], title: short, text: `Rent leaves it at −₱4,200.50. The next income is 3 days later. ${LARGEST}` },
+    { what: 'income the next day', opening: 20_000, items: [...BILLS, planned(day(11), 'Salary', SALARY)], title: short, text: `Rent leaves it at −₱4,200.50. The next income is 1 day later. ${LARGEST}` },
+    { what: 'income the same day', opening: 20_000, items: [...BILLS, planned(day(10), 'Salary', SALARY)], title: short, text: `Rent leaves it at −₱4,200.50. Income arrives later that day. ${LARGEST}` },
+    { what: 'no income', opening: 20_000, items: BILLS, title: short, text: `Rent leaves it at −₱4,200.50. No income comes in before ${end}. ${LARGEST}` },
+    { what: 'a transfer in is not income', opening: 20_000, items: [...BILLS, planned(day(12), 'From savings', 9_000, { type: 'transfer' })], title: short, text: `Rent leaves it at −₱4,200.50. No income comes in before ${end}. ${LARGEST}` },
+    { what: 'a bill and an item without a name', opening: 9_000, items: [planned(day(10), '', -15_000)], title: short, text: `An item leaves it at −₱6,000.00. No income comes in before ${end}. The largest bills up to then: An item ₱15,000.00.` },
+    { what: 'a limited item without a name', opening: 1_000, items: [{ ...LIMITED, date: day(10), display_name: '' }], title: short, text: `An item leaves it at −₱500.00. No income comes in before ${end}. The largest bills up to then: An item ₱1,500.00.` },
+    { what: 'no bills', opening: 9_000, items: [planned(day(10), 'To savings', -9_500, { type: 'transfer' })], title: short, text: `To savings leaves it at −₱500.00. No income comes in before ${end}.` },
+  ])
+})
+
+test('short now', async ({ page }) => {
+  await eachSays(page, [
+    { what: 'with income coming', opening: -500, items: [planned(day(16), 'Internet', -400), planned(day(18), 'Salary', SALARY)], title: 'Short now', text: `The balance is −₱500.00. The lowest point is −₱900.00 on ${shortDate(day(16))}.` },
+    { what: 'without income', opening: -500, items: [planned(day(16), 'Internet', -400)], title: 'Short now', text: `The balance is −₱500.00. The lowest point is −₱900.00 on ${shortDate(day(16))}.` },
+    { what: 'and it only gets better', opening: -500, items: [planned(day(3), 'Salary', SALARY)], title: 'Short now', text: 'The balance is −₱500.00. The lowest point is −₱500.00, now.' },
+    { what: 'with nothing scheduled', opening: -500, items: [], title: 'Short now', text: 'The balance is −₱500.00. The lowest point is −₱500.00, now.' },
+  ])
+})
+
+test('no shortfall', async ({ page }) => {
+  await eachSays(page, [
+    { what: 'a low point later', opening: 9_000, items: [planned(day(16), 'Rent', -7_800), planned(day(18), 'Salary', SALARY)], title: 'On track', text: `The lowest point is ₱1,200.00 on ${shortDate(day(16))}.` },
+    { what: 'the low point is now', opening: 9_000, items: [planned(day(3), 'Salary', SALARY)], title: 'On track', text: 'The lowest point is ₱9,000.00, now.' },
+    { what: 'nothing scheduled', opening: 9_000, items: [], title: 'On track', text: 'Nothing is scheduled in this period, so the balance stays at ₱9,000.00.' },
+  ])
+})
+
+/** `data` with dollars of its own beside the pesos. */
+const withDollarItems = (data: HouseholdData, opening: number, list: readonly Planned[]): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, list, 'USD') })
+const inDollars = (date: string, name: string, amount: number): Planned => planned(date, name, amount, { currency: 'USD' })
+
+test('other currencies and main account', async ({ page }) => {
+  const other = (code: string): Locator => page.getByTestId(`forecast-short-${code}`)
+  const currency = (code: string): Locator => page.getByTestId('currency-control').getByRole('button', { name: code, exact: true })
+  const onTrack = withItems(9_000, [planned(day(16), 'Rent', -7_800)])
+  // Pesos on track, dollars short: named while pesos are chosen.
+  await openForecast(page, withDollarItems(onTrack, 100, [inDollars(day(20), 'Hosting', -220)]), 30)
+  await expect(title(page)).toHaveText('On track')
+  await expect(other('USD')).toHaveText(`USD runs short. Its lowest point is ${dollar(-120)} on ${shortDate(day(20))}.`)
+  await expect(other('USD').locator('svg[data-icon="warning"]')).toHaveCount(1)
+  // An amount is never split over two lines.
+  for (const width of [320, 340, 360, 380, 400]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await sentence(page).locator('span').filter({ hasText: /^−/ }).evaluateAll((all) => all.map((el) => el.getClientRects().length)), `at ${width} px`).toEqual([1])
+  }
+  // With dollars chosen the sentence is about them, and pesos have nothing to say.
+  await currency('USD').click()
+  await expect(title(page)).toHaveText(`Will run short on ${shortDate(day(20))}`)
+  await expect(text(page)).toContainText(`Hosting leaves it at ${dollar(-120)}.`)
+  await expect(sentence(page).locator('[data-testid^="forecast-short-"]')).toHaveCount(0)
+
+  // The other way round, and already short.
+  await openForecast(page, withDollarItems(withItems(-500, []), 100, []), 30)
+  await expect(sentence(page).locator('[data-testid^="forecast-short-"]')).toHaveCount(0)
+  await currency('USD').click()
+  await expect(title(page)).toHaveText('On track')
+  await expect(other('PHP')).toHaveText('PHP is short now. Its lowest point is −₱500.00, now.')
+
+  // One main account is named, with "before overflow", short or not.
+  for (const [data, says] of [[onTrack, 'On track'], [withItems(20_000, BILLS), `Will run short on ${shortDate(day(10))}`]] as const) {
+    await mockHousehold(page, withMainAccount(data))
+    await addRoutes(page, [timelineRoute((q) => (q.has('account_id') ? { ...data.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } : data.timeline))])
+    await page.goto('/forecast?days=30')
+    await drawn(page)
+    await expect(title(page)).toHaveText(says)
+    await expect(page.getByTestId('forecast-sentence-account')).toHaveText('This is BPI Payroll alone, before overflow.')
+    await page.getByTestId('timeline-scope').getByRole('button', { name: 'All cash accounts' }).click()
+    await drawn(page)
+    await expect(title(page)).toHaveText(says)
+    await expect(page.getByTestId('forecast-sentence-account')).toHaveCount(0)
+  }
+})
+
+/** What each of the four says: its name, its amount and, for the lowest point, when. */
+const figuresOf = (page: Page): Promise<(string | undefined)[][]> =>
+  page.locator('[data-testid="forecast-figures"] > div').evaluateAll((all) => all.map((f) => [...f.children].map((part) => part.textContent ?? undefined)))
+
+test('four figures', async ({ page }) => {
+  for (const [what, opening, list, when] of [
+    ['rising', 5_000, [planned(day(5), 'Salary', 42_500.25), planned(day(20), 'Rent', -15_000)], 'now'],
+    ['falling', 45_000, [planned(day(12), 'Rent', -30_000), planned(day(26), 'Card', -20_000.75)], shortDate(day(26))],
+    ['flat', 9_000, [], 'now'],
+  ] as const) {
+    const data = withItems(opening, list)
+    await openForecast(page, data, 30)
+    const { row, days } = sent(data, 30)
+    await expect
+      .poll(() => figuresOf(page), { message: what })
+      .toEqual([
+        ['Lowest point', peso(row.lowest_balance), when],
+        ['Now', peso(row.opening_balance)],
+        [`On ${shortDate(days[29].date)}`, peso(row.closing_balance)],
+        ['Change', peso(row.closing_balance - row.opening_balance)],
+      ])
+    const sizes = await page.locator('[data-testid="forecast-figures"] dd').evaluateAll((all) => all.map((dd) => parseFloat(getComputedStyle(dd).fontSize)))
+    expect(Math.max(...sizes.slice(1)), `${what}: the lowest point is the largest`).toBeLessThan(sizes[0])
+  }
+  // Very large ones stay whole.
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await openForecast(page, withItems(98_765_432_101.25, [planned(day(9), 'House', -198_765_432_101.5)]), 30)
+    expect(await page.locator('[data-testid="forecast-figures"] dd').evaluateAll((all) => all.filter((dd) => dd.scrollWidth > dd.clientWidth).map((dd) => dd.textContent)), `at ${width} px`).toEqual([])
+  }
+})
+
+test.describe('detail line and table', () => {
+  const scrolled = (page: Page): Promise<number> => page.evaluate(() => window.scrollY)
+  const date = (page: Page): Locator => page.getByTestId('day-line-date')
+
+  test('a key on a day marks all its items and shows the hidden ones', async ({ page }) => {
+    await openForecast(page, DATA, 30)
+    const { row } = sent(DATA, 30)
+    await expect(rowsOf(page)).toHaveCount(8)
+    await expect(marked(page)).toHaveCount(0)
+    await inSight(page)
+    await chart(page).evaluate((el: HTMLElement | SVGElement) => el.focus({ preventScroll: true }))
+    const at = await scrolled(page)
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 9; i += 1) await page.keyboard.press('ArrowRight')
+    await expect(marked(page)).toHaveCount(2)
+    await expect(marked(page).nth(0)).toContainText('Rent')
+    await expect(marked(page).nth(1)).toContainText('Salary')
+    await expect(rowsOf(page), 'none was hidden').toHaveCount(8)
+    // Seven items, most of them further down.
+    for (let i = 0; i < 12; i += 1) await page.keyboard.press('ArrowRight')
+    await expect(marked(page)).toHaveCount(7)
+    for (const { name } of CROWDED) await expect(marked(page).filter({ hasText: name })).toHaveCount(1)
+    expect(await scrolled(page), 'the page stays').toBe(at)
+    // They stay once shown.
+    await page.keyboard.press('Escape')
+    await expect(marked(page)).toHaveCount(0)
+    await expect(rowsOf(page)).toHaveCount(row.events.length)
+  })
+
+  test('choosing an item moves nothing in the table', async ({ page }) => {
+    await openForecast(page)
+    const places = (): Promise<number[]> =>
+      page.getByTestId('scheduled-items').evaluate((el) => [...el.querySelectorAll('th, td, [data-testid="timeline-date"]')].flatMap((c) => {
+        const r = c.getBoundingClientRect()
+        return [r.left, r.width, r.height]
+      }))
+    const before = await places()
+    await page.getByTestId('timeline-date').nth(4).click()
+    await expect(marked(page).first()).toBeVisible()
+    expect(await places()).toEqual(before)
+  })
+
+  test('a mouse passing over marks only the items that show', async ({ page }) => {
+    await openForecast(page, DATA, 30)
+    await inSight(page)
+    const at = await scrolled(page)
+    await pointAt(page, 21, 30)
+    await expect(date(page)).toHaveText(longDate(day(21)))
+    const { row } = sent(DATA, 30)
+    await expect(marked(page)).toHaveCount(row.events.slice(0, 8).filter((e) => e.date === day(21)).length)
+    expect(await marked(page).count(), 'some show').toBeGreaterThan(0)
+    await expect(rowsOf(page)).toHaveCount(8)
+    expect(await scrolled(page)).toBe(at)
+    await title(page).hover()
+    await expect(marked(page)).toHaveCount(0)
+  })
+
+  test('a tap shows the hidden items of its day', async ({ page }) => {
+    test.skip(test.info().project.name !== 'phone', 'a touch screen')
+    await openForecast(page, DATA, 30)
+    await chart(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const at = await scrolled(page)
+    await page.touchscreen.tap((await daysAcross(page, 30))(21), (await boxOf(chart(page))).y + 100)
+    await expect(date(page)).toHaveText(longDate(day(21)))
+    await expect(marked(page)).toHaveCount(7)
+    expect(await scrolled(page)).toBe(at)
+  })
+
+  test('pressing an item chooses its day', async ({ page }) => {
+    await openForecast(page, DATA, 30)
+    const phone = test.info().project.name === 'phone'
+    const rent = rowsOf(page).filter({ hasText: 'Rent' })
+    const electric = rowsOf(page).filter({ hasText: 'Electric bill' })
+    const chosen = async (n: number, count: number): Promise<void> => {
+      await expect(date(page)).toHaveText(longDate(day(n)))
+      await expect(marked(page)).toHaveCount(count)
+      const ring = await boxOf(page.locator('.chart-chosen circle'))
+      expect(Math.abs(ring.x + ring.width / 2 - (await daysAcross(page, 30))(n)), 'in the chart').toBeLessThan(1)
+      await expect(spoken(page), 'read out').toContainText(longDate(day(n)))
+    }
+    await dateOf(rent).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const at = await scrolled(page)
+    if (phone) await dateOf(rent).tap()
+    else await dateOf(rent).click()
+    await chosen(9, 2)
+    await expect(dateOf(rent)).toHaveAttribute('aria-pressed', 'true')
+    await expect(dateOf(electric)).toHaveAttribute('aria-pressed', 'false')
+    expect(await scrolled(page), 'the page stays').toBe(at)
+    // Pressed again it stays, and anywhere on the item will do.
+    if (phone) await dateOf(rent).tap()
+    else await dateOf(rent).click()
+    await chosen(9, 2)
+    if (phone) await electric.getByTestId('timeline-amount').tap()
+    else await electric.getByTestId('timeline-amount').click()
+    await chosen(4, 1)
+    // With the keyboard, and Escape clears from the table.
+    await dateOf(rent).focus()
+    await page.keyboard.press('Enter')
+    await chosen(9, 2)
+    await page.keyboard.press('Escape')
+    await expect(date(page)).toHaveText(`Today, ${longDate(TODAY)}`)
+    await expect(marked(page)).toHaveCount(0)
+    await expect(dateOf(rent), 'focus stays').toBeFocused()
+    await page.keyboard.press('Space')
+    await chosen(9, 2)
+    // From the chart too.
+    await chart(page).press('Escape')
+    await expect(marked(page)).toHaveCount(0)
+  })
+
+  test('an item stays chosen when the chart scrolls away under a still mouse', async ({ page }) => {
+    test.skip(test.info().project.name !== 'desktop', 'a mouse')
+    await openForecast(page, DATA, 30)
+    await pointAt(page, 4, 30)
+    await expect(date(page)).toHaveText(longDate(day(4)))
+    const rent = dateOf(rowsOf(page).filter({ hasText: 'Rent' }))
+    await rent.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }))
+    await page.keyboard.press('Enter')
+    await expect(date(page)).toHaveText(longDate(day(9)))
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await page.mouse.move(2, 2)
+    await expect(date(page)).toHaveText(longDate(day(9)))
+    await expect(marked(page)).toHaveCount(2)
+  })
+})
+
+/** 27 made-up items over 30 days, one with a long name, one foreign and one limited. */
+const MANY = [...Array.from({ length: 22 }, (_, i) => planned(day(i), `Item ${i + 1}`, i % 5 === 0 ? 4_000.5 + i : -(700.25 + i), { accounts: [{ account_id: 11, account_name: 'BPI Payroll', amount: 1, currency: 'PHP' }] })), FX, LIMITED, planned(day(24), LONG_NAME, -1_234_567.89), planned(day(25), 'Bonus', 9_876_543.21), planned(day(26), 'Rent', -15_000)]
+
+for (const width of [360, 1440]) {
+  test(`all values in the table at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const data = withItems(OPENING, MANY)
+    await openForecast(page, data, 30)
+    const { row } = sent(data, 30)
+    expect(row.events).toHaveLength(27)
+    await expect(page.getByRole('heading', { name: 'Scheduled items' })).toHaveText(/^Scheduled items\s*27$/)
+    await expect(rowsOf(page)).toHaveCount(8)
+    await expect(more(page)).toHaveText('Show 12 more')
+    await more(page).click()
+    await expect(rowsOf(page)).toHaveCount(20)
+    await expect(more(page), 'what is left').toHaveText('Show 7 more')
+    await more(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(rowsOf(page)).toHaveCount(27)
+    await expect(more(page)).toHaveCount(0)
+    await expect(dateOf(rowsOf(page).nth(20)), 'focus goes on to the first of them').toBeFocused()
+
+    const read = await rowsOf(page).evaluateAll((all) =>
+      all.map((r) => {
+        const part = (id: string) => r.querySelector(`[data-testid="timeline-${id}"]`)!
+        const boxes = [...r.querySelectorAll('td')].map((td) => {
+          const range = document.createRange()
+          range.selectNodeContents(td)
+          const { left, right, top, bottom } = range.getBoundingClientRect()
+          return { left, right, top, bottom }
+        })
+        return { texts: ['date', 'name', 'account', 'amount', 'balance'].map((id) => part(id).textContent), boxes }
+      }),
+    )
+    const signed = (amount: number): string => `${amount > 0 ? '+' : ''}${peso(amount)}`
+    expect(read.map((r) => r.texts)).toEqual(
+      row.events.map((e) => [
+        longDate(e.date),
+        e.view === 'limited' ? e.display_name : e.name,
+        e.view === 'limited' || !e.accounts ? '—' : 'BPI Payroll',
+        e.view !== 'limited' && e.estimated ? '−≈ PHP 640.00 (USD 11.99)' : signed(e.view === 'limited' ? e.cash_delta : e.amount),
+        peso(e.running_balance),
+      ]),
+    )
+    // All of it is on the screen, and nothing scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await page.getByRole('table').evaluate((t) => { for (let el: Element | null = t; el; el = el.parentElement) if (el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX !== 'visible') return el.className; return null }), 'no scroll box').toBeNull()
+    for (const { boxes, texts } of read) for (const box of boxes) expect(box.left >= 0 && box.right <= width, `${texts[1]} is on the screen`).toBe(true)
+    if (width === 360) {
+      // Two lines: the name and the amount, then the date, the account and the balance after it.
+      for (const { boxes: [when, name, account, amount, balance], texts } of read) {
+        expect(Math.abs(name.top - amount.top), `${texts[1]}: one line`).toBeLessThan(4)
+        for (const second of [when, account, balance]) expect(second.top, `${texts[1]}: under it`).toBeGreaterThanOrEqual(Math.max(name.bottom, amount.bottom) - 1)
+        const middle = (b: { top: number; bottom: number }): number => (b.top + b.bottom) / 2
+        expect(Math.abs(middle(when) - middle(balance)), `${texts[1]}: the second line`).toBeLessThan(4)
+      }
+    }
+    if (test.info().project.name === 'phone') for (const box of await written(rowsOf(page).getByRole('button'))) expect(box.height, `"${box.text}" can be tapped`).toBeGreaterThanOrEqual(44)
+    await expect(page.getByRole('columnheader')).toHaveText(['Date', 'Item', 'Account', 'Amount', 'Running balance'])
+  })
+}
+
+/** The payroll account and the wallet with their banks, whose logos show. */
+const withBanks = (data: HouseholdData): HouseholdData => ({ ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, bank: 'bpi' } : a.id === 13 ? { ...a, bank: 'gcash' } : a)) })
+const shortOf = (name: string, account_id: number, account_name: string, short_amount: number, overflow_used = 0): AccountShortfall => ({ date: day(12), name, account_id, account_name, short_amount, overflow_used })
+
+test('funding shortfalls', async ({ page }) => {
+  const base = withDollarItems(withItems(OPENING, [planned(day(12), 'Rent', -4_000)]), 100, [inDollars(day(12), 'Hosting', -20)])
+  const pesos = [shortOf('Rent', 11, 'BPI Payroll', 4_200.5), shortOf('Water bill', 13, 'GCash', 300, 150.25), shortOf('Condo dues', 11, 'BPI Payroll', 1_000), shortOf('Phone plan', 999, 'Someone else’s', 80)]
+  const dollars = [shortOf('Hosting', 11, 'BPI Payroll', 12.5)]
+  const data: HouseholdData = { ...withBanks(base), timeline: { ...base.timeline, by_currency: base.timeline.by_currency.map((r) => ({ ...r, account_shortfalls: r.currency === 'USD' ? dollars : pesos })) } }
+  const list = page.getByTestId('funding-shortfall')
+  const when = longDate(day(12))
+  const all = [
+    [`Rent`, `${when} · from BPI Payroll`, 'short ₱4,200.50'],
+    [`Water bill`, `${when} · from GCash · ₱150.25 pulled from overflow`, 'short ₱300.00'],
+    [`Condo dues`, `${when} · from BPI Payroll`, 'short ₱1,000.00'],
+    [`Phone plan`, `${when} · from Someone else’s`, 'short ₱80.00'],
+    [`Hosting`, `${when} · from BPI Payroll`, 'short $12.50'],
+  ]
+  const read = (): Promise<(string | null)[][]> => list.evaluateAll((rows) => rows.map((r) => ['name', 'from', 'amount'].map((id) => r.querySelector(`[data-testid="funding-${id}"]`)!.textContent)))
+  await openForecast(page, data)
+  await expect(page.getByRole('heading', { name: "Bills their account can't cover on the day" })).toBeVisible()
+  await expect.poll(read, { message: 'every one, in every currency' }).toEqual(all)
+  await expect.poll(() => list.evaluateAll((rows) => rows.map((r) => r.querySelector('[data-bank]')?.getAttribute('data-bank') ?? null))).toEqual(['bpi', 'gcash', 'bpi', null, 'bpi'])
+
+  // The accounts can't be read: all of it but the logos.
+  await addRoutes(page, [errorRoute('GET', '/accounts/', 500, 'boom')])
+  await page.reload()
+  await drawn(page)
+  await page.waitForLoadState('networkidle')
+  await expect.poll(read).toEqual(all)
+  await expect(list.locator('[data-bank]')).toHaveCount(0)
+  await expect(title(page)).toHaveText('On track')
+  await expect(rowsOf(page)).toHaveCount(1)
+
+  // None: no list.
+  await openForecast(page)
+  await expect(page.getByTestId('funding-shortfalls')).toHaveCount(0)
+})
+
+test.describe('empty, error and tiny', () => {
+  const place = (page: Page): Promise<Record<string, number[]>> =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        ['forecast-period', 'forecast-sentence', 'forecast-panel', 'forecast-figures', 'day-line', 'chart-space', 'chart-key', 'scheduled-items'].map((id) => {
+          const el = document.querySelector(`[data-testid="${id}"]`)
+          if (!el) throw new Error(`no ${id}`)
+          const { x, y, width, height } = el.getBoundingClientRect()
+          // The list ends where its items do, so only its start is known.
+          return [id, id === 'scheduled-items' ? [x, y + window.scrollY, width] : [x, y + window.scrollY, width, height]]
+        }),
+      ),
+    )
+
+  for (const width of [360, 390, 768, 1440]) {
+    test(`nothing changes place when loading ends, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const onTrack = withItems(45_000, [planned(day(12), 'Rent', -15_000), planned(day(26), 'Salary', 20_000)])
+      const short = withItems(20_000, [...BILLS, planned(day(13), 'Salary', SALARY)])
+      let release = (): void => undefined
+      let gate = Promise.resolve()
+      await mockHousehold(page, onTrack)
+      await page.route(/\/api\/v1\/forecast\/timeline/, async (route) => {
+        await gate
+        await route.fallback()
+      })
+      for (const [what, data] of [
+        ['on track', onTrack],
+        ['runs short', short],
+        ['nothing scheduled', withItems(9_000, [])],
+        ['two currencies', withDollarItems(onTrack, 500, [inDollars(day(20), 'Hosting', -20)])],
+        ['a main account', withMainAccount({ ...short, timeline: { ...short.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } })],
+      ] as const) {
+        gate = new Promise<void>((resolve) => (release = resolve))
+        await mockHousehold(page, data)
+        await page.goto('/forecast')
+        await expect(page.getByTestId('forecast-outline'), what).toBeVisible({ timeout: READY_MS })
+        await expect(page.getByTestId('forecast-outline')).toHaveAttribute('aria-busy', 'true')
+        await page.waitForFunction(() => document.fonts.status === 'loaded')
+        // The chart's file comes on its own, and stands in the same space.
+        const before = await place(page)
+        release()
+        await drawn(page)
+        await expect(page.getByTestId('forecast-outline')).toHaveCount(0)
+        expect(await place(page), what).toEqual(before)
+      }
+    })
+  }
+
+  for (const width of [320, 360, 390, 640, 768, 1024, 1440]) {
+    test(`nothing changes place when the tags arrive, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      let release = (): void => undefined
+      let gate = Promise.resolve()
+      await mockHousehold(page, DATA)
+      await page.route(/\/api\/v1\/tags\//, async (route) => {
+        await gate
+        await route.fallback()
+      })
+      const longest = { ...household.tags[0], name: 'Our long trip to the northern islands' }
+      const pinned = withMainAccount({ ...DATA, timeline: { ...DATA.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } })
+      for (const [what, data] of [['no main account', DATA], ['a main account', pinned]] as const) {
+        gate = new Promise<void>((resolve) => (release = resolve))
+        await mockHousehold(page, { ...data, tags: [...data.tags, longest] })
+        await page.goto('/forecast')
+        await drawn(page)
+        await page.waitForFunction(() => document.fonts.status === 'loaded')
+        const options = page.getByTestId('tag-filter').locator('option')
+        await expect(options, what).toHaveCount(1)
+        const before = await place(page)
+        release()
+        await expect(options.filter({ hasText: longest.name })).toHaveCount(1)
+        expect(await place(page), what).toEqual(before)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing runs past the side').toBeLessThanOrEqual(0)
+      }
+    })
+  }
+
+  test('failed, with and without kept figures', async ({ page }) => {
+    await mockHousehold(page, DATA)
+    await addRoutes(page, [errorRoute('GET', '/forecast/timeline', 500, 'boom')])
+    await page.goto('/forecast')
+    const failed = page.getByTestId('load-failed')
+    await expect(failed.getByRole('alert')).toHaveText("Couldn't load the forecast", { timeout: READY_MS })
+    await expect(sentence(page)).toHaveCount(0)
+    await addRoutes(page, [timelineRoute(DATA.timeline)])
+    await failed.getByRole('button', { name: 'Try again' }).click()
+    await drawn(page)
+    await expect(failed).toHaveCount(0)
+    await expect(rowsOf(page)).toHaveCount(8)
+
+    // Away and back, and the refresh fails: the kept figures and today's notice.
+    const go = (name: string) => page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
+    await go('Accounts')
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+    await addRoutes(page, [errorRoute('GET', '/forecast/timeline', 500, 'boom')])
+    await go('Forecast')
+    await expect(page.getByTestId('refresh-notice')).toContainText("Couldn't refresh. These are the last figures.", { timeout: READY_MS })
+    await drawn(page)
+    await expect(title(page)).toBeVisible()
+    await expect(rowsOf(page)).toHaveCount(8)
+  })
+
+  const bare = (data: HouseholdData, by_currency: CashflowTimeline['by_currency']): HouseholdData => ({ ...data, timeline: { ...data.timeline, by_currency } })
+  const none = withItems(0, [])
+  const empty: CashflowTimeline['by_currency'] = [{ ...none.timeline.by_currency[0], by_account: [] }]
+  const emptyState = (page: Page): Locator => page.getByTestId('empty-state')
+
+  test('no account counts', async ({ page }) => {
+    for (const [what, data] of [['no row', bare(none, [])], ['a row with no account', bare(none, empty)]] as const) {
+      await mockHousehold(page, data)
+      await page.goto('/forecast')
+      await expect(emptyState(page), what).toBeVisible({ timeout: READY_MS })
+      await expect(emptyState(page).locator('p')).toHaveText('Not enough to forecast yet')
+      for (const gone of [sentence(page), chart(page), page.getByTestId('forecast-figures'), page.getByTestId('scheduled-items')]) await expect(gone, what).toHaveCount(0)
+      await expect(period(page, 30), 'the pickers stay').toBeVisible()
+    }
+    // The button opens the recurring form in Plans, once.
+    await emptyState(page).getByRole('button', { name: 'Add your pay or a bill' }).click()
+    await expect(page).toHaveURL(/\/allocations$/)
+    const form = page.getByRole('dialog')
+    await expect(form.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible({ timeout: READY_MS })
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await expect(form, 'not again').toHaveCount(0)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/forecast$/)
+    await page.goForward()
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+    await page.waitForLoadState('networkidle')
+    await expect(form).toHaveCount(0)
+  })
+
+  test('the recurring form opens after its accounts could not be read', async ({ page }) => {
+    await mockHousehold(page, bare(none, empty))
+    let failing = false
+    await page.route(/\/api\/v1\/accounts\/\?/, (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback()))
+    await page.goto('/forecast')
+    const add = emptyState(page).getByRole('button', { name: 'Add your pay or a bill' })
+    await expect(add).toBeVisible({ timeout: READY_MS })
+    failing = true
+    await add.click()
+    const form = page.getByRole('dialog')
+    const failed = page.getByTestId('recurring-accounts-failed')
+    const again = failed.getByRole('button')
+    await expect(failed.getByRole('alert')).toHaveText("Couldn't load your accounts", { timeout: READY_MS })
+    await expect(form).toHaveCount(0)
+    // It fails once more, and the form is still asked for.
+    const second = page.waitForResponse((r) => /\/api\/v1\/accounts\/\?/.test(r.url()) && r.status() === 500)
+    await again.click()
+    await second
+    await expect(again).toHaveText('Try again')
+    await expect(form).toHaveCount(0)
+    failing = false
+    await again.click()
+    await expect(form.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+    await expect(failed).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    const settled = async (): Promise<void> => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+      await expect(form, 'not again').toHaveCount(0)
+    }
+    await page.reload()
+    await settled()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/forecast$/)
+    await page.goForward()
+    await settled()
+    // Plans opened by itself says nothing about accounts it could not read, as before.
+    failing = true
+    await page.reload()
+    await settled()
+    await expect(failed).toHaveCount(0)
+  })
+
+  for (const [what, act] of [
+    ['a form opened by hand', async (page: Page) => {
+      await page.getByTestId('page-header').getByRole('button', { name: 'Add recurring entry' }).click()
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+      await page.keyboard.press('Escape')
+    }],
+    ['Add in the bar', async (page: Page) => {
+      await addButton(page).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+    }],
+    ['a change of section', async (page: Page) => {
+      await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+      await expect(page.getByText('Budget envelopes', { exact: true })).toBeVisible()
+    }],
+  ] as const) {
+    test(`the recurring form asked for gives way to ${what}`, async ({ page }) => {
+      await mockHousehold(page, bare(none, empty))
+      let holding = false
+      let release = (): void => undefined
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      await page.route(/\/api\/v1\/accounts\/\?/, async (route) => {
+        if (holding) await gate
+        await route.fallback()
+      })
+      await page.goto('/forecast')
+      const add = emptyState(page).getByRole('button', { name: 'Add your pay or a bill' })
+      await expect(add).toBeVisible({ timeout: READY_MS })
+      holding = true
+      const asked = (): Promise<unknown> => page.evaluate(() => (window.history.state as { addRecurring?: true }).addRecurring)
+      const accounts = page.waitForResponse((r) => /\/api\/v1\/accounts\/\?/.test(r.url()) && r.url().includes('limit=100') && !r.url().includes('limit=1000'))
+      await add.click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: READY_MS })
+      expect(await asked(), 'the form waits for the accounts').toBe(true)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await act(page)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect.poll(asked, 'the request is gone').toBeUndefined()
+      release()
+      await (await accounts).finished()
+      await page.waitForLoadState('networkidle')
+      await expect(page.getByRole('dialog'), 'it stays closed').toHaveCount(0)
+    })
+  }
+
+  test('no account counts, and none can be added to', async ({ page }) => {
+    // Another currency that dips is still named.
+    const dollars = withDollarItems(none, 100, [inDollars(day(20), 'Hosting', -220)]).timeline.by_currency[1]
+    const data = { ...bare(viewerEmptyHousehold, [...empty, dollars]), timeline: { ...none.timeline, currencies: ['PHP', 'USD'] as CashflowTimeline['currencies'], by_currency: [...empty, dollars] } }
+    await mockHousehold(page, data)
+    await page.goto('/forecast')
+    await expect(emptyState(page).locator('p')).toHaveText('Not enough to forecast yet', { timeout: READY_MS })
+    await expect(emptyState(page).getByRole('button')).toHaveCount(0)
+    await expect(page.getByTestId('forecast-short-USD')).toHaveText(`USD runs short. Its lowest point is ${dollar(-120)} on ${shortDate(day(20))}.`)
+    // The accounts can't be read: the same, with no button.
+    await mockHousehold(page, bare(none, empty))
+    await addRoutes(page, [errorRoute('GET', '/accounts/', 500, 'boom')])
+    await page.goto('/forecast')
+    await expect(emptyState(page).locator('p')).toHaveText('Not enough to forecast yet', { timeout: READY_MS })
+    await expect(emptyState(page).getByRole('button')).toHaveCount(0)
+  })
+
+  test('no account counts, while the accounts are read', async ({ page }) => {
+    await mockHousehold(page, bare(none, empty))
+    let release = (): void => undefined
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/api\/v1\/accounts\//, async (route) => {
+      await gate
+      await route.fallback()
+    })
+    const forecast = page.waitForResponse(/\/api\/v1\/forecast\/timeline/)
+    await page.goto('/forecast')
+    await (await forecast).finished()
+    // The sentence comes with its button, so neither shows yet. The pause gives a page that would not wait time to go wrong.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 300)))
+    await expect(page.getByTestId('forecast-outline')).toBeVisible()
+    await expect(emptyState(page)).toHaveCount(0)
+    release()
+    await expect(emptyState(page).getByRole('button', { name: 'Add your pay or a bill' })).toBeVisible()
+  })
+
+  test('nothing scheduled', async ({ page }) => {
+    await openForecast(page, withItems(9_000, []))
+    await expect(text(page)).toHaveText('Nothing is scheduled in this period, so the balance stays at ₱9,000.00.')
+    await expect.poll(() => figuresOf(page)).toEqual([['Lowest point', '₱9,000.00', 'now'], ['Now', '₱9,000.00'], [`On ${shortDate(day(59))}`, '₱9,000.00'], ['Change', '₱0.00']])
+    expect(new Set((await corners(page)).map(({ y }) => Math.round(y * 10))).size, 'a flat line').toBe(1)
+    await expect(page.locator('[data-testid="chart-in"], [data-testid="chart-out"]')).toHaveCount(0)
+    await expect(page.getByText('No income or payables scheduled in this window.')).toBeVisible()
+    await expect(page.getByRole('table')).toHaveCount(0)
+    await expect(more(page)).toHaveCount(0)
+  })
+
+  test('one or two days, or a single figure', async ({ page }) => {
+    for (const [what, opening, list] of [
+      ['one day', 9_000, [planned(day(3), 'Rent', -4_000)]],
+      ['two days', 9_000, [planned(day(3), 'Rent', -4_000), planned(day(4), 'Salary', 4_000)]],
+      ['a single figure', 0, []],
+    ] as const) {
+      await openForecast(page, withItems(opening, list), 30)
+      const { steps } = await scaleOf(page, 'chart-balance')
+      expect(new Set(steps).size, `${what}: the scale has steps`).toBeGreaterThanOrEqual(2)
+      expect((await corners(page)).every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)), what).toBe(true)
+      await expect(rowsOf(page), what).toHaveCount(list.length)
+      await expect(more(page), what).toHaveCount(0)
+    }
+  })
+})
+
+test('one read of the accounts', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/v1/')) asked.push(`${url.pathname.replace('/api/v1', '')}${url.search}`)
+  })
+  const reads = (): string[] => asked.filter((a) => a.startsWith('/accounts/'))
+  // Opened by its address: once, whatever is changed after that.
+  const pinned = withBanks(withMainAccount(DATA))
+  await mockHousehold(page, pinned)
+  await addRoutes(page, [timelineRoute((q) => (q.has('account_id') ? { ...DATA.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } : DATA.timeline))])
+  await page.goto('/forecast')
+  await drawn(page)
+  await page.waitForLoadState('networkidle')
+  expect(reads()).toEqual(['/accounts/?is_active=true&limit=1000'])
+  await expect(page.getByTestId('timeline-scope').locator('[data-bank="bpi"]'), 'the main account has its logo').toHaveCount(1)
+  await expect(page.getByTestId('timeline-scope').getByRole('button').first()).toHaveAccessibleName('Main: BPI Payroll')
+  await period(page, 30).click()
+  await drawn(page)
+  await page.getByTestId('timeline-scope').getByRole('button', { name: 'All cash accounts' }).click()
+  await drawn(page)
+  await page.waitForLoadState('networkidle')
+  expect(reads()).toHaveLength(1)
+})
+
+test('the link to pin a main account can be tapped', async ({ page }) => {
+  test.skip(test.info().project.name !== 'phone', 'a touch screen')
+  await openForecast(page)
+  const box = await boxOf(page.getByRole('link', { name: 'Pin a main account in Settings' }))
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(box.width).toBeGreaterThanOrEqual(44)
 })

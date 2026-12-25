@@ -1038,6 +1038,13 @@ const INVENTORY: Group[] = [
     after: async (page) => {
       await expect(page.getByText('$1,250.00').first()).toBeVisible()
     },
+    gone: {
+      controls: ['Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026'].map((d) => ` › ${d}`),
+      why: 'the table lists the items in the chosen currency, so the peso items and their dates go',
+      check: async (page) => {
+        await expect(page.getByTestId('timeline-row').filter({ hasText: '₱' })).toHaveCount(0)
+      },
+    },
   },
   {
     key: 'household-tabs',

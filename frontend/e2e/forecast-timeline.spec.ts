@@ -20,7 +20,7 @@ const PAYROLL = accountOf(11)
 const WALLET = accountOf(13)
 const CARD = accountOf(15)
 
-/** Two accounts with long names, for the pair a phone has to scroll to read. */
+/** Two accounts with long names, for a pair that takes more than one line on a phone. */
 const LONG_SAVINGS: Account = {
   ...accountOf(12),
   id: 21,
@@ -117,6 +117,9 @@ async function openTimeline(page: Page): Promise<void> {
   await page.goto('/forecast')
   await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: READY_MS })
   await expect(page.getByTestId('timeline-account').first()).toBeVisible({ timeout: READY_MS })
+  // Eight items show at first.
+  const more = page.getByTestId('timeline-more')
+  while ((await more.count()) > 0) await more.click()
 }
 
 const accountCell = (page: Page, item: string): Locator =>
@@ -144,50 +147,22 @@ test('Statement shows payer and card', async ({ page }) => {
   for (const cell of await cells.all()) await expect(cell).toHaveText(`${PAYROLL.name} → ${CARD.name}`)
 })
 
-/** Where `name` sits within the account cell's text, relative to the visible part of the table's scroll box. */
-interface NameBox {
-  left: number
-  right: number
-  boxLeft: number
-  boxRight: number
-  viewport: number
-}
-
-/** Scrolls the timeline table so `name` starts at its left edge (as far as it scrolls), then measures it. */
-async function scrollToName(cell: Locator, name: string): Promise<NameBox> {
-  return cell.evaluate((td, wanted): NameBox => {
-    const box = td.closest('.overflow-x-auto')
-    const text = td.firstChild
-    if (!(box instanceof HTMLElement) || !(text instanceof Text)) throw new Error('no scroll box or text in the cell')
-    const start = text.data.indexOf(wanted)
-    if (start < 0) throw new Error(`"${wanted}" is not in "${text.data}"`)
-    const range = document.createRange()
-    range.setStart(text, start)
-    range.setEnd(text, start + wanted.length)
-    box.scrollLeft += range.getBoundingClientRect().left - box.getBoundingClientRect().left
-    const r = range.getBoundingClientRect()
-    const b = box.getBoundingClientRect()
-    return { left: r.left, right: r.right, boxLeft: b.left, boxRight: b.right, viewport: window.innerWidth }
-  }, name)
-}
-
-test('Long account pair can be read by scrolling the timeline table', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'phone', 'the 390 px phone project only')
+test('Long account pair wraps in the timeline table', async ({ page }, testInfo) => {
   await openTimeline(page)
   const cell = accountCell(page, LONG_PAYMENT.name)
   await expect(cell).toHaveText(`${LONG_SAVINGS.name} → ${LONG_LOAN.name}`)
   await cell.scrollIntoViewIfNeeded()
-  const scrolls = await cell.evaluate((td) => {
-    const box = td.closest('.overflow-x-auto')
-    return box instanceof HTMLElement && box.scrollWidth > box.clientWidth
+  const { sideways, left, right, viewport, lines } = await cell.evaluate((td) => {
+    const range = document.createRange()
+    range.selectNodeContents(td)
+    const box = range.getBoundingClientRect()
+    let sideways = false
+    for (let up: Element | null = td; up; up = up.parentElement) sideways ||= up.scrollWidth > up.clientWidth && getComputedStyle(up).display !== 'inline'
+    return { sideways, left: box.left, right: box.right, viewport: window.innerWidth, lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size }
   })
-  expect(scrolls, 'the timeline table is wider than a 390 px phone and scrolls sideways').toBe(true)
-  for (const name of [LONG_SAVINGS.name, LONG_LOAN.name]) {
-    const at = await scrollToName(cell, name)
-    expect.soft(at.left, `${name} starts inside the table's scroll box`).toBeGreaterThanOrEqual(at.boxLeft - 0.5)
-    expect.soft(at.right, `${name} ends inside the table's scroll box`).toBeLessThanOrEqual(at.boxRight + 0.5)
-    expect.soft(at.left, `${name} starts on screen`).toBeGreaterThanOrEqual(-0.5)
-    expect.soft(at.right, `${name} ends on screen`).toBeLessThanOrEqual(at.viewport + 0.5)
-    await shot(page, `timeline-long-pair-${name === LONG_SAVINGS.name ? 'payer' : 'destination'}`)
-  }
+  expect(sideways, 'nothing scrolls sideways').toBe(false)
+  expect(left, 'starts on screen').toBeGreaterThanOrEqual(-0.5)
+  expect(right, 'ends on screen').toBeLessThanOrEqual(viewport + 0.5)
+  if (testInfo.project.name === 'phone') expect(lines, 'on more than one line on a phone').toBeGreaterThan(1)
+  await shot(page, 'timeline-long-pair')
 })

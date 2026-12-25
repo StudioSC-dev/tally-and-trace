@@ -659,7 +659,7 @@ test.describe('unavailable data clears old figures', () => {
       )
       await open(page, data, [timeline])
       // Only the pinned account's figures are labelled with its name.
-      const pinned = page.getByText(`Opening · ${PAYROLL.name}`)
+      const pinned = page.getByText(`This is ${PAYROLL.name} alone, before overflow.`)
       await page.goto('/forecast')
       await expect(pinned).toBeVisible({ timeout: READY_MS })
       await page.waitForLoadState('networkidle')

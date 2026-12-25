@@ -33,13 +33,23 @@ function spoken({ date, balance, asLowAs, items }: Props): string {
   return `${day} ${listed.join(', ')}.`
 }
 
+const FRAME = '@container rounded bg-sunken/50 px-3 py-2 text-sm text-body'
+const HEIGHT = 'h-30 @xl:h-15 @4xl:h-10'
+
+/** The same line before there are figures. */
+export const DayLineOutline = ({ className }: { className?: string }) => (
+  <div className={className}>
+    <div className={FRAME} data-testid="day-line"><div className={HEIGHT} /></div>
+  </div>
+)
+
 export function DayLine(props: Props) {
   const { date, balance, asLowAs, items, announce } = props
   const rest = items && more(items)
   return (
-    <div className="@container rounded bg-sunken/50 px-3 py-2 text-sm text-body" data-testid="day-line">
+    <div className={FRAME} data-testid="day-line">
       <p className="sr-only" aria-live="polite" data-testid="day-line-spoken">{announce ? spoken(props) : ''}</p>
-      <div className="h-30 @xl:h-15 @4xl:h-10" data-testid="day-line-rows">
+      <div className={HEIGHT} data-testid="day-line-rows">
         <div className="whitespace-nowrap @xl:flex @xl:gap-x-4">
           <p className="flex justify-between gap-x-4">
             <span className="shrink-0 font-semibold text-ink" data-testid="day-line-date">{date}</span>

@@ -1572,7 +1572,7 @@ export const withDollarTimeline = (data: HouseholdData): HouseholdData => {
           lowest_balance: 1250,
           trough_date: data.today,
           closing_balance: 1250,
-          by_account: [],
+          by_account: [{ account_id: 31, account_name: 'Dollar savings', opening_balance: 1250, closing_balance: 1250, currency: 'USD' }],
           events: [],
         },
       ],
