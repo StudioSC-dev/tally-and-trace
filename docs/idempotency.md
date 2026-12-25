@@ -79,7 +79,15 @@ changed since the list was read.
 - **Refused:** `{"detail": {"code": "due_changed", "message", "source", "source_id", "name", "currency", "items":
   [{"due_date", "amount"}], "total"}}`, what is owed now. A loan with nothing due in the next 30 days shows its next
   payment. Nothing is stored, so the same key may be used again.
-- Without a marker and a confirmation, nothing is checked.
+- **Without a confirmation** what the list showed isn't checked, and without a marker the card or loan isn't. A date of an
+  expense that is already paid is still never recorded again, whatever account paid it (STU-1018):
+  - Post all due moves the schedule past it. The payment is in `results` as `already_posted`, or left out of them, and of
+    what is stored for the key, when the caller can't read it.
+  - Mark paid is a 200 `already_posted` that moves the schedule on. With `advance` false it is a 409 "This occurrence is
+    already recorded", and so it is for an entry with a last payment when the payment is on another account than the
+    entry's.
+  - Charged is a 409 "This occurrence is already recorded".
+  - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
   form showed. Mark paid, Mark received and Posted send the chosen occurrence's date and amount, and the marker of the
   entry's row when it pays a card or loan. Pay on a card's row, and posting a held payment into a card or loan in Plans,

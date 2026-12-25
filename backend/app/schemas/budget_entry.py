@@ -449,7 +449,8 @@ class MaterializeDueItem(BaseModel):
 
 
 class MaterializeDueResult(BaseModel):
-    """POST /budget-entries/{id}/materialize-due: every due occurrence, in order."""
+    """POST /budget-entries/{id}/materialize-due: every due occurrence, in order, but one paid
+    on another account by a payment the caller can't read."""
     entry_id: int
     results: List[MaterializeDueItem]
     next_occurrence: datetime
