@@ -13,7 +13,7 @@
 //   (b) a subscription larger than the credit shows "Would exceed available credit"
 //   (c) a planned payment (a pending transfer into the card, dated today + 3) shows
 //       "with planned payment by <date>", on the card and on the charge it covers
-//   (d) the Accounts card rows show the Available cell from the same API
+//   (d) the Accounts card rows show what is available from the same API
 //   (e) the edit form stores a bank preset (BDO), its edited floor, and None clears it;
 //       Security Bank's empty effective date is handled
 //   (f) an editor and a viewer see no credit text, and /cards/{id}/credit is 404
@@ -127,7 +127,7 @@ const cardSection = (page, name) =>
   page.locator('[data-testid="card-charges-card"]').filter({ has: page.locator('[data-testid="card-charges-name"]', { hasText: name }) })
 const chargeRows = (section, name) =>
   section.locator('[data-testid="card-charge-row"]').filter({ has: section.page().getByText(name, { exact: true }) })
-const accountRow = (page, name) => page.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+const accountRow = (page, name) => page.locator('[data-testid="account-card"]').filter({ has: page.getByText(name, { exact: true }) })
 
 // The owner and the three cards the scenarios share.
 let owner, bank, cardA, cardB, cardC, plannedDay, subCDay
@@ -226,9 +226,9 @@ async function plannedPayment(browser) {
   await ctx.close()
 }
 
-// (d) The Accounts card rows show the Available cell.
+// (d) The Accounts card rows show what is available.
 async function accountsRows(browser) {
-  console.log('\n=== (d) the Accounts card rows show the Available cell')
+  console.log('\n=== (d) the Accounts card rows show what is available')
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/accounts`)
@@ -238,7 +238,7 @@ async function accountsRows(browser) {
     const credit = await cardCredit(owner, c.id)
     const row = accountRow(page, c.name)
     const text = (await row.locator(`[data-testid="account-credit-${c.id}"] [data-testid="credit-available"]`).textContent())?.trim()
-    check(`(d) ${c.name} reads the API's available_now`, text, `${credit.complete ? '' : 'at most '}${peso(credit.available_now)}`)
+    check(`(d) ${c.name} reads the API's available_now`, text, `${credit.complete ? '' : 'at most '}${peso(credit.available_now)} available`)
   }
   const plannedLine = accountRow(page, cardC.name).locator('[data-testid="credit-with-planned"]')
   const creditC = await cardCredit(owner, cardC.id)
@@ -325,10 +325,10 @@ async function othersSeeNoCredit(browser) {
     check(`(f) ${who}: no credit line or badge on the dashboard`,
       await page.locator('[data-testid="credit-summary"], [data-testid="credit-check-badge"]').count(), 0)
     await page.goto(`${stack.webUrl}/accounts`)
-    await page.locator('article').first().waitFor()
+    await page.locator('[data-testid="account-card"]').first().waitFor()
     await settle(page)
-    check(`(f) ${who}: no Available or Used cell on the Accounts page`,
-      await page.locator('[data-testid="credit-available"], [data-testid="credit-used"]').count(), 0)
+    check(`(f) ${who}: no available credit or used bar on the Accounts page`,
+      await page.locator('[data-testid="credit-available"], [data-testid="credit-used-bar"]').count(), 0)
     await ctx.close()
   }
 }

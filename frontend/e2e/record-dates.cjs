@@ -454,7 +454,7 @@ async function loanPayment(browser) {
   const { ctx, page, sent, mark } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/accounts`)
-  await page.locator('article').first().waitFor()
+  await page.locator('[data-testid="account-card"]').first().waitFor()
   await settle(page)
   await openFromAccounts(page, 'Dates Loan')
   await page.getByRole('button', { name: 'Record payment', exact: true }).first().click()
