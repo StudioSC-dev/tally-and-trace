@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { DashboardDue, PostDueInstallmentsResult } from '@tally-trace/shared'
-import { household, housingLoan, householdDialogRoutes, householdSaveRoutes, mockHousehold, withInstallmentReview, withNothingDue } from './support/fixtures/household'
+import { dueRowRoutes, household, HOUSEHOLD_NOW, housingLoan, householdDialogRoutes, householdSaveRoutes, mockHousehold, withDueRows, withInstallmentReview, withNothingDue } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { chooseAccount } from './support/accountSelect'
 import { endMoves } from './support/add'
@@ -14,9 +14,9 @@ import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './support/payments'
 import type { Debt, PayServer } from './support/payments'
-import { REFUSED, saveToast } from './support/saves'
+import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { DUE_URL, expandDue } from './support/transactions'
+import { dueCount, DUE_URL, expandDue, filterDue, onPhone, pressRowAction } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -64,15 +64,14 @@ test('due installments', async ({ page }) => {
   await tabButton(page, 'Recurring').click()
   await expect.poll(posts).toBe(1)
   await expandDue(page)
-  await page.getByTestId('due-tab-due').click()
+  await filterDue(page, 'due')
   await expect(page.getByTestId('due-page-open-result')).toBeVisible()
   await expect.poll(() => api.count('GET', '/budget-entries/'), 'the entries are read again after the posting').toBeGreaterThan(entries + 1)
-  for (const name of ['upcoming', 'subscriptions', 'installments', 'not-posted', 'due']) await page.getByTestId(`due-tab-${name}`).click()
+  for (const name of ['upcoming', 'subscriptions', 'installments', 'not-posted', 'due'] as const) await filterDue(page, name)
   await page.getByTestId('recurring-search').fill('rent')
   await expect(page).toHaveURL(/q=rent/)
-  await page.getByTestId('due-section-toggle').click()
   await quiet()
-  expect(posts(), 'a filter, a search or closing the list is the same visit').toBe(1)
+  expect(posts(), 'a filter or a search is the same visit').toBe(1)
 
   await tabButton(page, 'Budgets').click()
   await tabButton(page, 'Recurring').click()
@@ -104,13 +103,13 @@ const dueRow = (page: Page, tab: DueTabName, name: string): Locator => page.getB
 async function openDue(page: Page, tab: DueTabName = 'due'): Promise<void> {
   await page.goto(DUE_URL)
   await expandDue(page)
-  await page.getByTestId(`due-tab-${tab}`).click()
+  await filterDue(page, tab)
   await expect(page.getByTestId(`due-panel-${tab}`)).toBeVisible()
   await page.waitForLoadState('networkidle')
 }
 /** Presses a row's record button; its form is there and read. */
 async function openRecord(page: Page, tab: DueTabName, name: string, button = 'due-mark-paid'): Promise<void> {
-  await dueRow(page, tab, name).getByTestId(button).click()
+  await pressRowAction(dueRow(page, tab, name), button)
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
 async function openPay(page: Page): Promise<void> {
@@ -489,7 +488,7 @@ test('held payment', async ({ page }) => {
   await expect(dueRow(page, 'not-posted', HELD.name)).toHaveCount(0)
   expect(server.recorded).toEqual([{ what: HELD.name, amount: 1200 }])
   expect(bodies(server)).toEqual([{ ...HELD_BODY, amount: 1200, exchange_rate: 0.8, due_marker: 'card-1' }])
-  await page.getByTestId('due-tab-due').click()
+  await filterDue(page, 'due')
   await expect(dueRow(page, 'due', CARD_NAME).getByTestId('due-amount'), 'the list shows what is left').toHaveText('₱3,000.00')
 })
 
@@ -666,7 +665,7 @@ test('changed since: a bill due two days running, the first paid by someone else
   const entry = bill({ cadence: 'semi_monthly' })
   const server = await payServer(page, { held: [], debts: [], entries: [{ entry, days: [{ day: BILL.day }, { day: '2026-03-11' }, { day: '2026-04-10' }] }] })
   await openDue(page)
-  await dueRow(page, 'due', BILL.name).first().getByTestId('due-posted').click()
+  await pressRowAction(dueRow(page, 'due', BILL.name).first(), 'due-posted')
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
   await page.getByTestId('mark-paid-amount').fill('1622.40')
   server.books.entries[0].days = [{ day: '2026-03-11' }, { day: '2026-04-10' }, { day: '2026-04-11' }]
@@ -1355,7 +1354,7 @@ test('already paid', async ({ page }) => {
   await page.getByTestId('card-pay-submit').click()
   await expect(saveToast(page).filter({ hasText: 'Saved' })).toHaveCount(1)
   await endMoves(page)
-  expect(await pulses()).toEqual(['check'])
+  expect(await pulses(), 'once, on its row').toEqual(['button'])
 })
 
 test('already paid: found on the second press', async ({ page }) => {
@@ -1398,10 +1397,14 @@ test('failed payment', async ({ page }) => {
   const release = server.hold()
   await submit(page).click()
   await expect(markPaid(page)).toHaveCount(0)
-  await expect(row.getByTestId('due-posted'), 'no press while it is on its way').toBeDisabled()
+  const button = row.locator('[data-due-main]')
+  await expect(button).toHaveAccessibleName('Saving…')
+  await expect(button, 'no press while it is on its way').toHaveAttribute('aria-disabled', 'true')
+  await expect(row.locator('button[data-row-title]')).toHaveCount(0)
   await release()
   await expect(failed(page)).toContainText(REFUSED)
-  await expect(row.getByTestId('due-posted'), 'the row is back').toBeEnabled()
+  await expect(button, 'the row is back').toBeEnabled()
+  await expect(row.locator('button[data-row-title]')).toHaveCount(1)
   expect(await page.getByTestId('due-panel-due').getByTestId('due-row').first().textContent()).toContain(BILL.name)
   await editFailed(page)
   await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
@@ -1744,3 +1747,411 @@ test('edit from another page: one saved by the version before', async ({ page })
   expect(bodies(server).at(-1)).toMatchObject({ confirmed_due_date: BILL.day, confirmed_amount: 1500, amount: 1622.4 })
   expect(server.recorded).toHaveLength(1)
 })
+
+// ─── AC9 ────────────────────────────────────────────────────────────────────────────────────────
+
+const LONG = 'Homeowners association dues, two parking slots and garbage collection for the second quarter, block 12'
+/** The list with every state and warning a row can have, and names too long for a row. */
+const everyState = (): HouseholdData => {
+  const data = withDueRows(household, ['missed', 'overduePayable', 'charged', 'statementPostable', 'limitedPayable', 'oneOff', 'occurrence', 'incomeOccurrence', 'subscription', 'planReview'])
+  const { due } = data
+  const [spotify] = data.occurrences.filter((o) => o.plan_kind === 'subscription')
+  const [charges] = due.card_charges
+  const occurrences = data.occurrences.map((o) => (o.name === 'Palengke run' ? { ...o, name: `${LONG}, market`, effective_date: '2026-03-16' } : o))
+  return {
+    ...data,
+    occurrences,
+    installmentPlans: data.installmentPlans.map((p) => ({ ...p, missed: 2 })),
+    due: {
+      ...due,
+      missed: due.missed?.map((m) => ({ ...m, count: 3, unlinked_count: 3, kind: 'installment', auto_post: 'unreviewed', can_review: true })),
+      payables: due.payables.map((p) => (p.view === 'limited' ? { ...p, display_name: `${LONG}, shared` } : { ...p, name: LONG, account_name: 'Joint household account for the condo and the car' })),
+      card_statements_due: due.card_statements_due?.map((c) => ({ ...c, statement_count: 3, oldest_due: '2026-02-13', overdue: true, incomplete: true })),
+      card_charges: [
+        {
+          ...charges,
+          credit: {
+            account_id: CARD, currency: 'PHP', limit: 60000, as_of: TODAY, available_now: 100, available_with_planned: 100, planned_by: null, complete: true, uncounted_shared: 0, unknown_count: 0,
+            opening: { balance_owed: 59900, pending_total: 0, installment_hold: 0, missed_total: 0 },
+            planned_charges_total: 0, missed: [], planned_payments: [], fx: [], fx_buffer_pct: 0,
+            checks: [{ source: 'budget_entry', source_id: spotify.entry_id, date: spotify.occurrence_date, occurrence_date: spotify.occurrence_date, kind: 'subscription', amount: spotify.amount, available_after: -139, available_after_without_planned: -139, status: 'at_risk', relies_on_planned: null }],
+          },
+        },
+      ],
+      upcoming_occurrences: { ...due.upcoming_occurrences!, items: occurrences.filter((o) => o.plan_kind !== 'subscription') },
+    },
+  }
+}
+
+/** Each filter's rows: what stands under the name, when it is due, its main button and what a press opens. */
+const EVERY_ROW: readonly { tab: DueTabName; name: string; notes: string; when: string; main: string | null; opens: 'details' | 'actions' | 'review' | 'nothing' }[] = [
+  {
+    tab: 'due',
+    name: 'HSBC Red Mastercard statement',
+    notes: 'Overdue · includes 2 earlier statements · Full leaves out 1 installment month not yet posted · May be low: some foreign charges have no exchange rate',
+    when: '27 days overdue',
+    main: 'Pay',
+    opens: 'details',
+  },
+  { tab: 'due', name: 'HMO dependent add-on', notes: '3 missed since Feb 20th, 2026 · Review to auto-post', when: '20 days overdue', main: 'Review', opens: 'details' },
+  { tab: 'due', name: `${LONG}, shared`, notes: 'Overdue · Shared item', when: '7 days overdue', main: null, opens: 'nothing' },
+  { tab: 'due', name: LONG, notes: 'Overdue', when: '4 days overdue', main: 'Mark paid', opens: 'details' },
+  { tab: 'due', name: 'Netflix Standard', notes: 'Charged', when: 'Due today', main: 'Posted', opens: 'actions' },
+  { tab: 'not-posted', name: 'Lazada order, pending', notes: 'logged 1 day ago', when: '', main: 'Mark posted', opens: 'actions' },
+  { tab: 'upcoming', name: `${LONG}, market`, notes: 'Not recorded · Moved from Mar 14', when: 'In 4 days', main: 'Mark paid', opens: 'details' },
+  { tab: 'upcoming', name: 'Payroll', notes: 'Not recorded', when: 'In 3 days', main: 'Mark received', opens: 'details' },
+  { tab: 'subscriptions', name: 'Spotify Duo', notes: 'Not recorded Would exceed available credit', when: 'In 23 days', main: 'Charged', opens: 'details' },
+  { tab: 'installments', name: 'Laptop, 12 months', notes: '10 of 12 left · 2 missed · Review to auto-post', when: 'In 8 days', main: 'Review', opens: 'review' },
+]
+
+/** Goes over every page of the filter on screen. */
+async function eachRow(page: Page, tab: DueTabName, visit: (row: Locator) => Promise<void>): Promise<void> {
+  const panel = page.getByTestId(`due-panel-${tab}`)
+  const next = panel.getByRole('button', { name: 'Next', exact: true })
+  for (;;) {
+    const rows = panel.getByTestId('due-row')
+    for (let i = 0; i < (await rows.count()); i += 1) await visit(rows.nth(i))
+    if ((await next.count()) === 0 || (await next.isDisabled())) return
+    await next.click()
+  }
+}
+
+/** The texts of a row that its box cuts off, on either axis. */
+const cutTexts = (row: Locator): Promise<string[]> =>
+  row.evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>('*')]
+      .filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+      .filter((e) => {
+        const box = e.closest<HTMLElement>('.truncate, .line-clamp-2')
+        return box !== null && (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + 1)
+      })
+      .map((e) => e.innerText.trim()))
+
+for (const width of [1440, 360] as const) {
+  test(`row and details: ${width} px`, async ({ page }, testInfo) => {
+    test.skip((testInfo.project.name === 'phone') !== (width === 360), 'each screen has its own size')
+    await page.setViewportSize({ width, height: 900 })
+    const wide = width === 1440
+    const data = everyState()
+    await mockHousehold(page, data)
+    await addRoutes(page, [...householdDialogRoutes(data), ...dueRowRoutes(data)])
+    await page.goto(DUE_URL)
+    // No press opens the list.
+    await expect(page.getByTestId('due-panel-due').getByTestId('due-row').first()).toBeVisible()
+    await expect(page.getByTestId('due-section').locator('[aria-expanded]:not([aria-haspopup])')).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+
+    const seen: unknown[] = []
+    let cuts = 0
+    for (const tab of ['due', 'not-posted', 'upcoming', 'subscriptions', 'installments'] as const) {
+      await filterDue(page, tab)
+      await eachRow(page, tab, async (row) => {
+        const name = await row.getByTestId('due-name').innerText()
+        const main = row.locator('[data-due-main]')
+        const has = (await main.count()) > 0
+        const label = has ? ((await main.getAttribute('aria-label')) ?? (await main.innerText())).replace(`: ${name}`, '') : null
+        const notes = (await row.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')
+        expect(await overlaps(row), `${name}: nothing lies over anything else, or sticks out`).toEqual([])
+        if (!wide && has) {
+          const box = (await main.boundingBox())!
+          expect(Math.min(box.width, box.height), `${name}: its button`).toBeGreaterThanOrEqual(44)
+          await expect(row.getByTestId('due-more')).toHaveCount(0)
+        }
+        const cut = await cutTexts(row)
+        cuts += cut.length
+        const opener = row.locator('button[data-row-title]')
+        let opens = 'nothing'
+        if ((await opener.count()) > 0) {
+          await opener.click()
+          const dialog = page.getByRole('dialog')
+          await expect(dialog).toBeVisible()
+          opens = (await page.getByTestId('due-details').count()) > 0 ? 'details' : (await page.getByTestId('installment-review-title').count()) > 0 ? 'review' : 'actions'
+          for (const text of cut) await expect(dialog, `${text} in full`).toContainText(text)
+          // It says what the row says of its state.
+          if (opens === 'details') expect((await dialog.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')).toBe(notes)
+          await page.keyboard.press('Escape')
+          await expect(dialog).toHaveCount(0)
+        } else expect(cut, `${name}: nothing opens, so nothing is cut`).toEqual([])
+        seen.push({ tab, name, notes, when: wide ? await row.getByTestId('due-when').innerText() : null, main: label, opens })
+      })
+    }
+    expect(seen).toEqual(EVERY_ROW.map((row) => ({ ...row, when: wide ? row.when : null })))
+    // A wide row has room for two lines of the longest name here.
+    if (!wide) expect(cuts, 'a long name was cut').toBeGreaterThan(0)
+  })
+}
+
+/** The parts of a row that lie over another or stick out of it. */
+const overlaps = (row: Locator): Promise<string[]> =>
+  row.evaluate((el) => {
+    const parts = [...el.querySelectorAll<HTMLElement>('[data-testid="due-tile"], [data-testid="due-name"], [data-testid="due-facts"], [data-testid="due-notes"], [data-testid="due-tag"], [data-testid="due-when"], [data-testid="due-amount"], [data-due-main], [data-testid="due-more"]')]
+      .filter((e) => e.checkVisibility() && (e.innerText.trim() || e.querySelector('svg')))
+      .map((e) => ({ name: e.dataset.testid ?? '', box: e.getBoundingClientRect() }))
+    const own = el.getBoundingClientRect()
+    const out = parts.filter(({ box }) => box.left < own.left - 0.5 || box.right > own.right + 0.5 || box.top < own.top - 0.5 || box.bottom > own.bottom + 0.5).map((p) => `${p.name} sticks out`)
+    const over = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => a.box.left < b.box.right - 0.5 && b.box.left < a.box.right - 0.5 && a.box.top < b.box.bottom - 0.5 && b.box.top < a.box.bottom - 0.5).map((b) => `${a.name} over ${b.name}`))
+    return [...out, ...over]
+  })
+
+// ─── AC12 ───────────────────────────────────────────────────────────────────────────────────────
+
+/** Notes what each row's main button and each toast says, as it changes. Before the page loads. */
+async function recordDue(page: Page): Promise<void> {
+  await recordMotion(page)
+  await recordWords(page)
+  await page.addInitScript(() => {
+    const { __said: said } = window as unknown as { __said: string[] }
+    const last = new WeakMap<Element, string>()
+    new MutationObserver(() => {
+      for (const button of document.querySelectorAll<HTMLElement>('[data-due-main]')) {
+        const words = button.getAttribute('aria-label') ?? button.innerText.trim()
+        const before = last.get(button)
+        last.set(button, words)
+        if (words !== before && before !== undefined) said.push(`row: ${words}`)
+      }
+    }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true })
+  })
+}
+const pulses = async (page: Page): Promise<string[]> =>
+  (await moved(page)).flatMap((m) => (m.what === 'move' && (m.piece === 'check' || m.piece === 'button') ? [`${m.piece} ${m.ms}ms`] : []))
+/** What was said until it has said `until`, by who said it. */
+async function saidBy(page: Page, until: string): Promise<Record<string, string[]>> {
+  const said: string[] = []
+  await expect.poll(async () => said.push(...(await words(page))) && said).toContain(until)
+  const by: Record<string, string[]> = {}
+  for (const line of said) {
+    const [who, what] = line.split(': ')
+    if (what !== undefined) (by[who] ??= []).push(what)
+  }
+  return by
+}
+
+/** Opens the list on `tab` with a clock to stop, and everything said and moved on record. */
+async function openToPay(page: Page, books: Parameters<typeof payServer>[1], tab: DueTabName = 'due'): Promise<PayServer> {
+  await recordDue(page)
+  const server = await payServer(page, books)
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await openDue(page, tab)
+  return server
+}
+/** Stops the clock and presses `button` in the open form, the reply held. What it returns lets that go. */
+async function pressHeld(page: Page, server: PayServer, button: Locator, reply: PayServer['reply'] = 'saved'): Promise<() => Promise<void>> {
+  await page.waitForLoadState('networkidle')
+  await stopClock(page)
+  await endMoves(page)
+  await words(page)
+  await pulses(page)
+  server.reply = reply
+  const answer = server.hold()
+  const tries = server.tries.length
+  await button.click()
+  await expect.poll(() => server.tries.length).toBe(tries + 1)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  return answer
+}
+/** The next frame, by the page's clock: what was read is drawn with it. */
+const FRAME = 20
+/** Waits until the list has been read again and is on the page, but for what waits longer than that frame. */
+async function listRead(page: Page, server: PayServer, before: number): Promise<void> {
+  await expect.poll(server.dueReads).toBeGreaterThan(before)
+  await page.waitForLoadState('networkidle')
+  await page.clock.runFor(FRAME)
+}
+/** Up to a millisecond before the pulse's 480 are over, after `listRead`. */
+const almost = (page: Page): Promise<void> => page.clock.runFor(479 - FRAME)
+
+const RENT = { name: 'Rent', amount: 1500 }
+const rent = (days = [{ day: BILL.day }, { day: '2026-04-10' }]) => ({ entry: entryOf(RENT.name, RENT.amount, BILL.day), days })
+
+test('paid pulse: from the press to the row that goes', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [statement()], entries: [rent()] })
+  const row = dueRow(page, 'due', RENT.name)
+  const button = row.locator('[data-due-main]')
+  const phone = onPhone(page)
+  await expect(button).toHaveAccessibleName(phone ? 'Mark paid: Rent' : 'Mark paid')
+  await expect(dueCount(page, 'due')).toContainText('2')
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱5,700.00')
+  await openRecord(page, 'due', RENT.name)
+  const answer = await pressHeld(page, server, submit(page))
+
+  await expect(button).toHaveAccessibleName('Saving…')
+  await expect(button.getByTestId('spinner')).toHaveCount(phone ? 1 : 0)
+  await page.clock.runFor(5_000)
+  expect(await pulses(page), 'nothing before the reply').toEqual([])
+  expect((await words(page)).filter((said) => /Paid|Saved/.test(said)), 'nor a word of it').toEqual([])
+  await expect(page.locator('body')).not.toContainText(/\bPaid\b/)
+  await expect(row.locator('button[data-row-title]'), 'the row takes no press').toHaveCount(0)
+  await button.click({ force: true })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const reads = server.dueReads()
+  await answer()
+  await expect(button).toHaveAccessibleName('Paid')
+  await expect(button.locator('[data-icon="check"]')).toBeVisible()
+  await listRead(page, server, reads)
+  expect(await saidBy(page, 'toast: Saved')).toEqual({ row: ['Paid'], toast: ['Saved'] })
+  expect(await pulses(page), 'one, on the row').toEqual(['button 480ms'])
+  // What the list adds up to is new already.
+  await expect(dueCount(page, 'due')).toContainText('1')
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱4,200.00')
+  await almost(page)
+  await expect(row).toHaveCount(1)
+  await expect(button).toHaveAccessibleName('Paid')
+  await page.clock.runFor(1)
+  await expect(row).toHaveCount(0)
+  await expect(dueRow(page, 'due', CARD_NAME)).toHaveCount(1)
+  await page.clock.runFor(10_000)
+  expect(await pulses(page)).toEqual([])
+  expect(server.recorded).toEqual([{ what: RENT.name, amount: RENT.amount }])
+})
+
+const music = () => later(entryOf('Music', 239, '2026-03-20', { account_id: CARD, kind: 'subscription' }))
+/** Each button of a row, and what the row says once it has recorded something. */
+const SAID: readonly { button: string; books: Parameters<typeof payServer>[1]; tab: DueTabName; name: string; open: string; press: (page: Page) => Locator; says: string }[] = [
+  { button: 'Mark received', books: { held: [], debts: [], entries: [later(entryOf('Side gig', 5000, '2026-03-20', { entry_type: 'income', kind: null }))] }, tab: 'upcoming', name: 'Side gig', open: 'upcoming-mark-received', press: submit, says: 'Received' },
+  { button: 'Posted', books: { held: [], debts: [], entries: [music()] }, tab: 'subscriptions', name: 'Music', open: 'upcoming-posted', press: submit, says: 'Posted' },
+  { button: 'Charged', books: { held: [], debts: [], entries: [music()] }, tab: 'subscriptions', name: 'Music', open: 'upcoming-charged', press: (page) => page.getByTestId('mark-paid-charged'), says: 'Charged' },
+]
+for (const c of SAID) {
+  test(`paid pulse: ${c.button} says ${c.says}`, async ({ page }) => {
+    const server = await openToPay(page, c.books, c.tab)
+    await openRecord(page, c.tab, c.name, c.open)
+    const answer = await pressHeld(page, server, c.press(page))
+    await expect(dueRow(page, c.tab, c.name).locator('[data-due-main]')).toHaveAccessibleName('Saving…')
+    await answer()
+    await expect(dueRow(page, c.tab, c.name).locator('[data-due-main]')).toHaveAccessibleName(c.says)
+    expect(await pulses(page)).toEqual(['button 480ms'])
+  })
+}
+
+test('paid pulse: a held payment says Posted', async ({ page }) => {
+  const server = await openToPay(page, { entries: [], debts: [], held: [heldOf(9301, '2026-03-08', 'Dentist', 1500)] }, 'not-posted')
+  const button = dueRow(page, 'not-posted', 'Dentist').locator('[data-due-main]')
+  await button.click()
+  await expect(postingAmount(page)).toBeVisible()
+  const answer = await pressHeld(page, server, actions(page).getByRole('button', { name: 'Save posted amount' }))
+  await expect(button).toHaveAccessibleName('Saving…')
+  const reads = server.dueReads()
+  await answer()
+  await expect(button).toHaveAccessibleName('Posted')
+  await listRead(page, server, reads)
+  expect(await pulses(page)).toEqual(['button 480ms'])
+  await almost(page)
+  await expect(button).toHaveCount(1)
+  await page.clock.runFor(1)
+  await expect(button).toHaveCount(0)
+})
+
+test('paid pulse: part of a card leaves what is still owed', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [statement()], entries: [] })
+  const row = dueRow(page, 'due', CARD_NAME)
+  const button = row.locator('[data-due-main]')
+  await openPay(page)
+  await page.getByTestId('card-pay-amount').fill('1000')
+  const answer = await pressHeld(page, server, page.getByTestId('card-pay-submit'))
+  const reads = server.dueReads()
+  await answer()
+  await expect(button).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  await expect(page.getByTestId('to-pay-total'), 'the total does not wait').toHaveText('₱3,200.00')
+  await almost(page)
+  await expect(row.getByTestId('due-amount')).toHaveText('₱4,200.00')
+  await expect(button).toHaveAccessibleName('Paid')
+  await page.clock.runFor(1)
+  await expect(row.getByTestId('due-amount')).toHaveText('₱3,200.00')
+  await expect(button).toHaveAccessibleName(onPhone(page) ? `Pay: ${CARD_NAME} statement` : 'Pay')
+  await expect(button).toBeEnabled()
+  expect(await pulses(page)).toEqual(['button 480ms'])
+})
+
+test('paid pulse: one of two missed dates leaves the other', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [], entries: [{ ...rent([{ day: '2026-02-10' }, { day: BILL.day }]), missed: true }] })
+  const row = dueRow(page, 'due', RENT.name)
+  const button = row.locator('[data-due-main]')
+  await expect(row.getByTestId('due-missed-text')).toHaveText('2 missed since Feb 10th, 2026')
+  await openRecord(page, 'due', RENT.name)
+  const answer = await pressHeld(page, server, submit(page))
+  const reads = server.dueReads()
+  await answer()
+  await expect(button).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  await almost(page)
+  await expect(row.getByTestId('due-missed-text')).toHaveText('2 missed since Feb 10th, 2026')
+  await page.clock.runFor(1)
+  await expect(row.getByTestId('due-missed-text')).toHaveText('1 missed since Mar 10th, 2026')
+  await expect(button).toHaveAccessibleName(onPhone(page) ? 'Mark paid: Rent' : 'Mark paid')
+  await expect(button).toBeEnabled()
+  expect(await pulses(page)).toEqual(['button 480ms'])
+})
+
+test('paid pulse: from another tab it is on the message', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
+  await openRecord(page, 'due', RENT.name)
+  const answer = await pressHeld(page, server, submit(page))
+  await tabButton(page, 'Budgets').click()
+  await expect(page.getByTestId('due-section')).toHaveCount(0)
+  await answer()
+  await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Saved')
+  expect(await pulses(page)).toEqual(['check 480ms'])
+  // Back on the list there is no row of it, and no second pulse.
+  await tabButton(page, 'Recurring').click()
+  await expect(page.getByTestId('due-panel-due')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await expect(dueRow(page, 'due', RENT.name)).toHaveCount(0)
+  expect(await pulses(page)).toEqual([])
+})
+
+for (const [how, reply, state] of [
+  ['a refusal', 'refused', 'Not saved'],
+  ['no answer', 'dropped', 'Not confirmed'],
+] as const) {
+  test(`paid pulse: ${how} has none`, async ({ page }) => {
+    const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
+    const button = dueRow(page, 'due', RENT.name).locator('[data-due-main]')
+    await openRecord(page, 'due', RENT.name)
+    const answer = await pressHeld(page, server, submit(page), reply)
+    await answer()
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText(state)
+    await expect(button).toHaveAccessibleName(onPhone(page) ? 'Mark paid: Rent' : 'Mark paid')
+    await page.clock.runFor(2_000)
+    expect(await pulses(page)).toEqual([])
+    expect((await words(page)).filter((said) => /Paid/.test(said))).toEqual([])
+    expect(server.recorded).toEqual([])
+  })
+}
+
+test('paid pulse: Already paid says so in the same place for the same time, without one', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
+  const button = dueRow(page, 'due', RENT.name).locator('[data-due-main]')
+  await openRecord(page, 'due', RENT.name)
+  server.books.entries[0].days[0].paid = true
+  const answer = await pressHeld(page, server, submit(page))
+  const reads = server.dueReads()
+  await answer()
+  await expect(button).toHaveAccessibleName('Already paid')
+  await listRead(page, server, reads)
+  await almost(page)
+  await expect(button).toHaveAccessibleName('Already paid')
+  await page.clock.runFor(1)
+  await expect(button).toHaveCount(0)
+  expect(await pulses(page)).toEqual([])
+  expect(server.recorded).toEqual([])
+})
+
+for (const cause of ['the setting', 'the device'] as const) {
+  test(`paid pulse: animations off by ${cause}`, async ({ page }) => {
+    if (cause === 'the device') await page.emulateMedia({ reducedMotion: 'reduce' })
+    else await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+    const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
+    await openRecord(page, 'due', RENT.name)
+    const answer = await pressHeld(page, server, submit(page))
+    const reads = server.dueReads()
+    await answer()
+    // Nothing but the frame the list is drawn in, and the row has gone.
+    await listRead(page, server, reads)
+    await expect(dueRow(page, 'due', RENT.name)).toHaveCount(0)
+    expect(await saidBy(page, 'toast: Saved'), 'the same words').toEqual({ row: ['Saving…', 'Paid'], toast: ['Saving…', 'Saved'] })
+    expect((await moved(page)).filter((m) => m.what === 'move' || m.ms > 1)).toEqual([])
+  })
+}
