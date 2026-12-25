@@ -877,7 +877,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   const noRows = async (): Promise<void> => {
     await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
     await expect(page).toHaveURL(/\/transactions$/)
-    await page.waitForLoadState('networkidle')
+    await expect(page.getByText('No transactions found')).toBeVisible()
     await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
     await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
     await page.goBack()
@@ -885,15 +885,18 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await expect.poll(() => plans.length).toBe(1)
   await expect(dialog).toBeHidden()
   await expect(savedToast(page)).toHaveCount(0)
-  await noRows()
-  await expandDue(page)
-  await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
-  await page.waitForLoadState('networkidle')
-  const before = {
+  const reads = () => ({
     plans: api.count('GET', '/budget-entries/installment-plans'),
     credit: api.count('GET', `/cards/${CARD_ID}/credit`),
     due: api.count('GET', '/dashboard/due'),
-  }
+  })
+  const away = reads()
+  await noRows()
+  await expandDue(page)
+  await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
+  // Coming back to Plans reads its lists again: what is counted below is asked for after the save.
+  await expect.poll(() => reads().plans > away.plans && reads().due > away.due).toBe(true)
+  const before = reads()
   releasePlan()
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
