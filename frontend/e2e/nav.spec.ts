@@ -876,6 +876,32 @@ function partsOf(page: Page) {
   return { tabs, strip: tabs[0].locator('..'), add: bar.getByRole('button', { name: 'Add', exact: true }), avatar: avatarButton(page) }
 }
 
+/** Whether the tab lies inside the strip, side to side. Half a pixel is layout rounding. */
+async function isWithin(tab: Locator, strip: Locator): Promise<boolean> {
+  const [[x, , width], [left, , room]] = [await boxOf(tab), await boxOf(strip)]
+  return x >= left - 0.5 && x + width <= left + room + 0.5
+}
+
+/** Moves the strip towards its first tab as a reader would: a swipe along it, or the wheel turned sideways over it. */
+async function dragStripToStart(page: Page, strip: Locator, touch: boolean): Promise<void> {
+  const [left, top, width, height] = await boxOf(strip)
+  const [x, y] = [left + width / 2, top + height / 2]
+  const distance = await strip.evaluate((e) => e.scrollWidth)
+  if (!touch) {
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(-distance, 0)
+    return
+  }
+  const cdp = await page.context().newCDPSession(page)
+  // A finger cannot travel further than the strip is wide, so it swipes again until the whole length is covered.
+  const [from, reach, steps] = [left + 4, width - 8, 8]
+  for (let gone = 0; gone < distance; gone += reach) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y }] })
+    for (let i = 1; i <= steps; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + (reach * i) / steps, y }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+}
+
 /** The tab lies inside the strip and stops short of Add. Half a pixel is layout rounding. */
 async function expectWhole(page: Page, i: number, where: string): Promise<void> {
   const { tabs, strip, add } = partsOf(page)
@@ -936,12 +962,24 @@ for (const touch of [true, false]) {
         await page.waitForLoadState('networkidle')
         await page.evaluate(() => document.fonts.ready)
         const { strip } = partsOf(page)
-        await expect.poll(async () => {
-          const [[x, , w], [left, , room]] = [await boxOf(partsOf(page).tabs[4]), await boxOf(strip)]
-          return x >= left - 0.5 && x + w <= left + room + 0.5
-        }, { message: 'Forecast is in view before any scrolling' }).toBe(true)
+        await expect.poll(() => isWithin(partsOf(page).tabs[4], strip), { message: 'Forecast is in view before any scrolling' }).toBe(true)
         await expectWhole(page, 4, 'Forecast opened directly')
         await viewportShot(page, `tablet-${what === '200% text' ? 'large-text' : 'long-name'}-${touch ? 'touch' : 'mouse'}`)
+        const overflows = await strip.evaluate((e) => e.scrollWidth > e.clientWidth)
+        expect(overflows, 'only the doubled text leaves the tabs no room').toBe(what === '200% text')
+        if (overflows) {
+          // By hand: a click would scroll its target into view by itself, even in a strip a reader cannot move.
+          await dragStripToStart(page, strip, touch)
+          await expect.poll(() => isWithin(partsOf(page).tabs[0], strip), { message: 'Home is in view after scrolling by hand' }).toBe(true)
+          await expectWhole(page, 0, 'Home, scrolled to by hand')
+          const left = await strip.evaluate((e) => e.scrollLeft)
+          await page.waitForTimeout(500)
+          expect(await strip.evaluate((e) => e.scrollLeft), 'the strip stays where the reader left it').toBe(left)
+          await topBar(page).getByRole('link', { name: 'Home', exact: true }).click()
+          await expect(page.locator('main h1')).toHaveText('Home')
+        } else {
+          for (const [i, d] of DESTINATIONS.entries()) await expectWhole(page, i, `${d.title}, with nothing to scroll`)
+        }
         for (const [i, d] of DESTINATIONS.entries()) {
           await topBar(page).getByRole('link', { name: d.title, exact: true }).click()
           await expect(page.locator('main h1')).toHaveText(d.title)
