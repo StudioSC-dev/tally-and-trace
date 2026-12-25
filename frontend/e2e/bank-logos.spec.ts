@@ -29,6 +29,7 @@ import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } f
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 
@@ -855,6 +856,8 @@ test.describe('Out-of-scope surfaces stay free of bank logos and cash icons', ()
 
     // An unsaved row on a banked account stays plain.
     await addRoutes(page, [errorRoute('POST', '/transactions/', 422, 'The amount is over this account’s limit')])
+    // The refusal comes after the form has closed, so it leaves a failed row (STU-1004).
+    await slowReplies(page)
     await addButton(page).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
     await expect(form).toBeVisible()

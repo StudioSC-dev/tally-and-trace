@@ -43,5 +43,6 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'spending breakdown rows': [[269, 87, 378, 36], [269, 124, 378, 36], [269, 161, 378, 36], [269, 198, 378, 36], [269, 235, 378, 36], [269, 272, 378, 36], [269, 309, 378, 36], [269, 346, 378, 36]],
   'statement summary': [[38, 302, 596, 20]],
   'switch to transfer': [[65, 529.2, 99, 16]],
-  'toast dismiss': [[1375, 805, 28, 24]],
+  // 16px higher since STU-1004: a save's toast says its state on a line of its own.
+  'toast dismiss': [[1375, 789, 28, 24]],
 }
