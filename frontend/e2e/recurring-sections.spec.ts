@@ -511,6 +511,52 @@ test('one list: an entry opens the due row\'s details, and one this person canno
   await expect(rowOf(page, 'Internet')).toContainText('Fibre, second floor')
 })
 
+test('form heading: "Edit recurring entry" when editing, "Add recurring entry" for a new one, from every place that opens it', async ({ page }) => {
+  const water = entry('Water', { amount: 720, next_occurrence: day(5) })
+  const data = withDueRows({ ...household, entries: [...household.entries, water] }, ['overduePayable'])
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdViewRoutes(data), ...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+  await page.goto('/allocations?tab=recurring')
+  await expect(rowOf(page, 'Water')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const heading = page.getByRole('dialog').getByRole('heading', { level: 2 })
+  const says = async (what: 'Add recurring entry' | 'Edit recurring entry'): Promise<void> => {
+    await expect(heading).toHaveText(what)
+    await expect(page.getByRole('dialog', { name: what, exact: true })).toHaveCount(1)
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  await says('Add recurring entry')
+  // From a row of each list: its menu, and its details.
+  const due = page.getByTestId('due-section').getByTestId('due-row').first()
+  for (const row of [rowOf(page, 'Water'), due]) {
+    if (!onPhone(page)) {
+      await chooseFromRow(row, 'Edit recurring entry')
+      await says('Edit recurring entry')
+    }
+    await (await openDetails(row)).getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
+    await says('Edit recurring entry')
+  }
+  // A new one after an edited one is a new one again.
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  await says('Add recurring entry')
+})
+
+test('form heading: from the empty list and from another page', async ({ page }) => {
+  await open(page, [])
+  const empty = page.getByTestId('recurring-empty')
+  await expect(empty).toContainText('No bills yet')
+  await expect(empty).toContainText("Add rent, pay and subscriptions to see what's coming.")
+  await empty.getByRole('button', { name: 'Add a recurring entry', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Add recurring entry', exact: true })).toBeVisible()
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  // As Forecast's "Add your pay or a bill" asks for it.
+  await page.evaluate(() => window.history.pushState({ addRecurring: true }, '', '/allocations'))
+  await expect(page.getByRole('dialog', { name: 'Add recurring entry', exact: true })).toBeVisible()
+})
+
 test.describe('Recurring sections', () => {
   test('loads more than 200 entries across API pages while Recurring is open', async ({ page }) => {
     // Display order (next date) runs against id order, so only a cursor on the id returns every entry once.
