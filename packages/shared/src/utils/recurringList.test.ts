@@ -66,6 +66,14 @@ describe('sorts and filters recurring entries through recurringList', () => {
     expect(ids(sortRecurringEntries(all, 'name'))).toEqual([5, 3, 2, 4, 1])
   })
 
+  it('sorts by the date the list shows: the first of an entry\'s own days, and last with none left', () => {
+    // Days 1 and 15, stored on the 6th: its next is the 15th.
+    const twice = full(6, { name: 'Allowance', next_occurrence: '2026-10-06T00:00:00', cadence: 'semi_monthly', semi_monthly_day_1: 1, semi_monthly_day_2: 15 })
+    const over = { ...twice, id: 7, end_mode: 'on_date' as const, end_date: '2026-10-12T00:00:00' }
+    const paid = full(8, { next_occurrence: '2026-10-01T00:00:00', end_mode: 'after_occurrences', max_occurrences: 0 })
+    expect(ids(sortRecurringEntries([...all, paid, over, twice], 'due'))).toEqual([2, 3, 5, 6, 1, 4, 7, 8])
+  })
+
   it('does not change the list it is given', () => {
     const copy = [...all]
     sortRecurringEntries(all, 'name')

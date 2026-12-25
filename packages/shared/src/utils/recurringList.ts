@@ -1,5 +1,6 @@
 import type { BudgetEntry } from '../types/api'
-import { parseEntryDate } from './entryDate'
+import { entryDay, parseEntryDate } from './entryDate'
+import { firstWalkedOccurrence } from './markPaid'
 
 /** How the recurring list is ordered: the next due first, the largest amount first, or by name. */
 export type RecurringSortKey = 'due' | 'amount' | 'name'
@@ -89,9 +90,16 @@ function entryName(entry: BudgetEntry): string {
   return (entry.view === 'limited' ? entry.display_name : entry.name) ?? ''
 }
 
+/**
+ * When an entry is next due, as the list shows it: the first of its own days (one due twice a month can be stored off
+ * them), and never once no date is left, so that it goes last.
+ */
 function dueTime(entry: BudgetEntry): number {
+  const first = entry.view === 'limited' ? undefined : firstWalkedOccurrence(entry)
+  if (first === null) return Number.POSITIVE_INFINITY
   // Wall time stored as UTC parts: read it so, never through the browser's zone (a DST gap would reorder it).
-  const time = parseEntryDate(entry.next_occurrence).getTime()
+  const stored = parseEntryDate(entry.next_occurrence)
+  const time = (first === undefined || first === entryDay(stored) ? stored : parseEntryDate(first)).getTime()
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time
 }
 
