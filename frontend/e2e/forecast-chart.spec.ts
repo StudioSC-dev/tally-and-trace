@@ -528,13 +528,17 @@ test('keyboard', async ({ page }) => {
 
   // Up, Down and the Page keys scroll the page and leave the day.
   await at('ArrowRight', 1)
-  const top = (): Promise<number> => page.evaluate(() => window.scrollY)
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  // Read where each scroll ended: a key pressed while the page still moves starts from halfway.
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    document.addEventListener('scrollend', () => { document.body.dataset.ended = String(window.scrollY) })
+  })
+  const ended = (): Promise<number> => page.evaluate(() => Number(document.body.dataset.ended ?? 0))
   for (const [down, up] of [['ArrowDown', 'ArrowUp'], ['PageDown', 'PageUp']]) {
     await page.keyboard.press(down)
-    await expect.poll(top, { message: `${down} scrolls` }).toBeGreaterThan(0)
+    await expect.poll(ended, { message: `${down} scrolls` }).toBeGreaterThan(0)
     await page.keyboard.press(up)
-    await expect.poll(top, { message: `${up} scrolls back` }).toBe(0)
+    await expect.poll(ended, { message: `${up} scrolls back` }).toBe(0)
   }
   await expect(date).toHaveText(longDate(day(1)))
   await expect(chart(page)).toBeFocused()
