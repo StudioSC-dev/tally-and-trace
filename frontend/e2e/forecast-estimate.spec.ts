@@ -946,11 +946,29 @@ test.describe('long periods', () => {
       expect(await page.evaluate(() => new Date().getFullYear()), 'in the browser').toBe(2026)
       await expect(period(page, 'End of 2026')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('forecast-ends-today')).toBeVisible()
-      // The page is open as the year begins in Manila.
+      // The page is open as the year begins in Manila: the server answers about the new year from then on.
+      const january = asOf('2027-01-01', 20_000, within('2027-01-01', '2027-12-31'))
+      await addRoutes(page, [timelineRoute(january.timeline)])
+      // With the tags still on their way at midnight, all of it would be read twice.
+      await page.waitForLoadState('networkidle')
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
       await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+08:00'))
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect(period(page, 'End of 2027')).toHaveAttribute('aria-pressed', 'true')
       await expect(strip(page).getByRole('button')).toHaveCount(5)
+      // Its figures are read again, once, with nothing pressed. The old ones stay until then.
+      await expect.poll(() => timelines.sent().length, 'the figures are read again').toBe(1)
+      await expect(page.getByTestId('chart-balance')).toBeVisible()
+      await timelines.release()
+      await expect(page.getByTestId('forecast-ends-today')).toHaveCount(0)
+      await expect(page.getByTestId('forecast-figures')).toContainText(`On ${shortDate('2027-12-31')}`)
+      await chart(page).focus()
+      await page.keyboard.press('End')
+      await expect(readDate(page)).toHaveText('Dec 31, 2027')
+      // The day is the same from here on, so it isn't read once more.
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readDate(page)).toHaveText('Dec 31, 2027')
+      expect(timelines.sent()).toHaveLength(1)
 
       // Opened then, the browser is still in the old year.
       await openOn(page, '2027-01-01T00:30:00+08:00', 'eoy', asOf('2027-01-01', 20_000, within('2027-01-01', '2027-12-31')))
