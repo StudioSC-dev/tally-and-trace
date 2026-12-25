@@ -91,10 +91,6 @@ export function TransactionsPage() {
   const failedLookups = lookupViews.filter((view) => view.phase === 'error')
 
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
-  const accountCurrencies = useMemo(
-    () => new Map(accounts.map((account) => [account.id, account.currency as CurrencyCode])),
-    [accounts],
-  )
   // The form pickers' recent choices on this device, written only after a save succeeds.
   const recentAccounts = useRecentPicks('account')
   const recentCategories = useRecentPicks('category')
@@ -119,6 +115,7 @@ export function TransactionsPage() {
     [accountsById, freshAccounts]
   )
   const outbox = useSelector((state: RootState) => state.outbox)
+  const [scheduledRefreshing, setScheduledRefreshing] = useState(false)
   const [scheduledAnswered, setScheduledAnswered] = useState(() => searchTerm.trim())
   // The accounts the listed rows name, for the card network logos beside their names (STU-813): read from `accounts`,
   // and those it lacks looked up (`lookUpLogoAccount`).
@@ -329,7 +326,7 @@ export function TransactionsPage() {
 
   // The month list's outline is its own sign, so the line leaves it to that.
   const isUpdating = isScheduled
-    ? searchTerm.trim() !== scheduledAnswered
+    ? scheduledRefreshing || searchTerm.trim() !== scheduledAnswered
     : !listPending && (list.isRefreshing || searchTerm.trim() !== list.listAnswered)
 
   return (
@@ -365,7 +362,8 @@ export function TransactionsPage() {
           onOpenTransaction={openActionModal}
           onChanged={() => void refreshListsRef.current()}
           onSearchAnswered={setScheduledAnswered}
-          accountCurrencies={accountCurrencies}
+          onRefreshing={setScheduledRefreshing}
+          accountsById={accountsById}
           filtered={filters.hasActiveFilters}
         />
       ) : (
