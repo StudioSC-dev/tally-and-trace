@@ -630,9 +630,9 @@ test('changed since: a bill', async ({ page }) => {
 })
 
 /** The form asks which payment is meant: it says so, shows what was typed, and a press sends nothing. */
-async function expectAsks(page: Page, server: PayServer): Promise<void> {
+async function expectAsks(page: Page, server: PayServer, why = 'The payment you were making is no longer listed'): Promise<void> {
   const tries = server.tries.length
-  await expect(page.getByTestId('mark-paid-which')).toHaveText('The payment you were making is no longer listed. Choose the one you are paying.')
+  await expect(page.getByTestId('mark-paid-which')).toHaveText(`${why}. Choose the one you are paying.`)
   await expect(occurrenceList(page)).toHaveValue('')
   await expect(confirmed(page)).toHaveCount(0)
   await submit(page).click()
@@ -1420,6 +1420,77 @@ test('failed payment', async ({ page }) => {
   expect(second.key).toBe(first.key)
   expect(second.body).toEqual(first.body)
   expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 4200 }])
+})
+
+for (const [what, payFrom] of [
+  ["the entry's account", null],
+  ['another account', 'BPI Payroll'],
+] as const) {
+  test(`failed payment: paid by someone else before Edit, from ${what}`, async ({ page }) => {
+    const server = await payServer(page, billBooks()())
+    await openDue(page)
+    await openRecord(page, 'due', BILL.name, 'due-posted')
+    await page.getByTestId('mark-paid-amount').fill('1622.40')
+    await page.getByTestId('mark-paid-date').fill('2026-03-11')
+    if (payFrom) await chooseAccount(markPaid(page), 'mark-paid-pay-from', payFrom)
+    server.reply = 'refused'
+    await submit(page).click()
+    await expect(failed(page)).toContainText(REFUSED)
+    server.reply = 'saved'
+    server.books.entries[0].days = [{ day: '2026-04-10' }, { day: '2026-05-10' }]
+
+    await editFailed(page)
+    await expectAsks(page, server)
+    await expect(page.getByTestId('mark-paid-amount'), 'what was typed stays').toHaveValue('1622.40')
+    await expect(page.getByTestId('mark-paid-date')).toHaveValue('2026-03-11')
+    await occurrenceList(page).selectOption('2026-04-10')
+    await expect(confirmed(page)).toHaveText('Due Apr 10, ₱1,500.00')
+    await submit(page).click()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+    expect(bodies(server)).toHaveLength(2)
+    expect(bodies(server)[1]).toEqual({ ...bodies(server)[0], occurrence_date: wire('2026-04-10'), confirmed_due_date: '2026-04-10' })
+    expect(bodies(server)[1]).toMatchObject({ amount: 1622.4, transaction_date: wire('2026-03-11') })
+    expect(bodies(server)[1].account_id).toBe(payFrom ? 11 : undefined)
+    expectNewKeys(server)
+  })
+}
+
+test('failed payment: an older installment month is open before Edit', async ({ page }) => {
+  const entry = bill({ kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 6 })
+  const server = await payServer(page, { held: [], debts: [], entries: [{ entry, capped: true, days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.reply = 'refused'
+  await submit(page).click()
+  await expect(failed(page)).toContainText(REFUSED)
+  server.reply = 'saved'
+  server.books.entries[0].days.unshift({ day: '2026-02-10' })
+  await editFailed(page)
+  await expectAsks(page, server, 'An older payment has to be recorded before the one you were making')
+  await occurrenceList(page).selectOption('2026-02-10')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toHaveLength(1)
+  expect(bodies(server).map((b) => b.occurrence_date)).toEqual([wire(BILL.day), wire('2026-02-10')])
+})
+
+test('changed since: one the list is now cut before stays chosen, in the open form', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [{ entry: bill(), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+  await openEntry(page, BILL.name, 'entry-posted-button')
+  await occurrenceList(page).selectOption('2026-04-10')
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  const [row] = server.books.entries
+  row.listed = 1
+  row.entry.amount = 1650
+  await submit(page).click()
+  await expect(confirmed(page)).toHaveText('Due Apr 10, ₱1,650.00')
+  await expect(page.getByTestId('mark-paid-which')).toHaveCount(0)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  expect(bodies(server).at(-1)).toMatchObject({ occurrence_date: wire('2026-04-10') })
 })
 
 test('failed payment: a held payment', async ({ page }) => {

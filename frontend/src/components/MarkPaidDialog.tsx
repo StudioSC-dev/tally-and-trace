@@ -218,7 +218,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   // The clicked occurrence is asked for explicitly; one the schedule no longer has (a 422) falls back to the plain list.
   // Opened on the entry's own next date, the first walked occurrence is asked for (an off-day semi-monthly date is not one).
-  const [requested, setRequested] = useState<string | null>(() => markPaidRequestedOccurrence(occurrenceDate, entry))
+  // After a refusal the refused one is, whatever the form was opened on, so a list cut short still has it.
+  const refusedDay = restore?.draft.occurrenceDate ?? null
+  const [requested, setRequested] = useState<string | null>(() => refusedDay ?? markPaidRequestedOccurrence(occurrenceDate, entry))
   const [include, setInclude] = useState<string | undefined>(requested ?? undefined)
   const occurrencesQuery = useGetEntryOccurrencesQuery(
     include ? { id: entryId, include } : { id: entryId },
@@ -273,7 +275,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // there is what is paid, whatever amount is picked after it.
   const [askWhich, setAskWhich] = useState(false)
   const [choseOccurrence, setChoseOccurrence] = useState(false)
-  // The refused occurrence is no longer listed, moved or paid by someone else: `askWhich`, over the whole list.
+  // The refused occurrence is not listed any more: `askWhich`, over the whole list.
   const [gone, setGone] = useState(false)
   // The server had it recorded already, so it recorded nothing.
   const [alreadyPaid, setAlreadyPaid] = useState(false)
@@ -398,6 +400,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const isOnDate = (occurrenceDate: string) =>
     occurrences.some((o) => o.occurrence_date === occurrenceDate && effectiveDay(o.occurrence_date, o.effective_date) === shownOccurrence?.dueDate)
 
+  // Still on the schedule, so its request was answered: an installment lists its oldest month alone, now an older one.
+  const olderFirst = gone && include !== undefined && include === refusedDay
+
   const ambiguous = selected?.linked === 'ambiguous'
   // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
   // accounts are looked up one by one.
@@ -435,10 +440,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     if (restored || !restore || !restoreReady) return
     const currencies = new Map<number, CurrencyCode>(payAccounts.map((a) => [a.id, a.currency]))
     if (source) currencies.set(source.id, source.currency)
-    // What is owed changed and the occurrence is not listed. Its day may have moved, or someone else paid it, which the
-    // list doesn't say: what was typed waits for the person to say which one they are paying.
-    const refusedDay = restore.draft.occurrenceDate
-    const unlisted = changed !== null && refusedDay !== null && !occurrences.some((o) => o.occurrence_date === refusedDay)
+    // The refused occurrence is not listed. Its day may have moved, or someone else paid it, which the list doesn't say:
+    // whatever the refusal was, what was typed waits for the person to say which one they are paying.
+    const unlisted = refusedDay !== null && !occurrences.some((o) => o.occurrence_date === refusedDay)
     const asks = unlisted && occurrences.length > 0
     // Until then the form stands on one that can still take the account picked.
     const standIn = occurrences.find((o) => o.linked === null) ?? occurrences[0]
@@ -460,7 +464,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     setAskWhich(asks)
     setGone(asks)
     setRestored(true)
-  }, [restored, restore, changed, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
+  }, [restored, restore, refusedDay, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
 
   // Nothing more can be sent: it is paid, nothing is owed, or what was checked can't be checked any more.
   const nothingOwed = changed !== null && changed.items.length === 0
@@ -655,7 +659,11 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               </select>
               {askWhich && (gone || shownOccurrence) && (
                 <p className="mt-1 text-sm text-ink" role="status" data-testid="mark-paid-which">
-                  {gone || !shownOccurrence ? 'The payment you were making is no longer listed' : `More than one payment is due ${shortDay(shownOccurrence.dueDate, today)}`}. Choose the one you are paying.
+                  {olderFirst
+                    ? 'An older payment has to be recorded before the one you were making'
+                    : gone || !shownOccurrence
+                      ? 'The payment you were making is no longer listed'
+                      : `More than one payment is due ${shortDay(shownOccurrence.dueDate, today)}`}. Choose the one you are paying.
                 </p>
               )}
               {listing.capped && (
@@ -850,7 +858,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
             </Button>
           ))}
-          {showPostAll && dueRange && !changed && (
+          {showPostAll && dueRange && !changed && !gone && (
             <Button
               variant="secondary"
               onClick={() => void handlePostAll()}

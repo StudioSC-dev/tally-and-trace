@@ -45,6 +45,8 @@ export interface Entry {
   days: Day[]
   /** An installment: only its oldest month is listed. */
   capped?: boolean
+  /** How many of the days are listed, but for one asked for: a list that is cut short. */
+  listed?: number
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -257,7 +259,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   }
   const total = (d: Debt): number => cents(d.items.reduce((sum, item) => sum + item.amount, 0))
 
-  const occurrences = (e: Entry): EntryOccurrences => ({
+  const occurrences = (e: Entry, include: string | null): EntryOccurrences => ({
     entry_id: e.entry.id,
     today: TODAY,
     capped: e.capped === true,
@@ -267,7 +269,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     latest_due: null,
     oldest_unrecorded: unpaid(e)[0]?.day ?? null,
     omitted: 0,
-    occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? e.days : []).map((d): EntryOccurrence => ({
+    occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? e.days.filter((d, i) => i < (e.listed ?? Infinity) || d.day === include) : []).map((d): EntryOccurrence => ({
       occurrence_date: d.day,
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
@@ -466,7 +468,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     if (entry?.[2] && e) {
       const include = new URL(request.url()).searchParams.get('include')
       if (include !== null && !e.days.some((d) => d.day === include)) return route.fulfill({ status: 422, json: { detail: 'Not an occurrence of this schedule' } })
-      return json(occurrences(e))
+      return json(occurrences(e, include))
     }
     if (entry && e) return json(e.entry)
     const card = /^\/cards\/(\d+)\/credit$/.exec(path)
