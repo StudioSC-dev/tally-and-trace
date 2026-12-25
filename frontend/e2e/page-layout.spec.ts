@@ -75,8 +75,8 @@ const BASE_TRANSACTIONS_SECTIONS = ['due-in-plans-link', 'transactions-list-card
  */
 const ALLOCATION_TABS = [
   { label: 'Recurring', param: 'recurring', action: 'Add recurring entry', intro: null },
-  { label: 'Budgets', param: 'budgets', action: 'Add budget', intro: 'Budget envelopes' },
-  { label: 'Savings', param: 'savings', action: 'Add savings goal', intro: 'Savings & investment targets' },
+  { label: 'Budgets', param: 'budgets', action: 'Add budget', intro: 'Budgets' },
+  { label: 'Savings', param: 'savings', action: 'Add savings goal', intro: 'Savings goals' },
   { label: 'Wishlist', param: 'wishlist', action: 'Add wishlist item', intro: 'Wishlist' },
 ] as const
 
@@ -390,10 +390,10 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
     await expect(page.getByTestId('section-intro')).toHaveCount(tab.intro === null ? 0 : 1)
 
     // Exactly one create action on the page, in the header's actions, with the tab's label: any button whose name starts
-    // with Add or Create, of any variant, outside an empty state's own action.
+    // with Add or Create, of any variant, outside an empty state's own action. A goal's name is a button too, and one is "New laptop".
     const creates = await page.locator('main button').evaluateAll((all) =>
       all
-        .filter((e) => /^(add|create|new)\b/i.test((e.textContent ?? '').trim()) && !e.closest('[data-testid="empty-state"]'))
+        .filter((e) => /^(add|create|new)\b/i.test((e.textContent ?? '').trim()) && !e.closest('[data-testid="empty-state"], [data-testid="goal-name"]'))
         .map((e) => ({ text: (e.textContent ?? '').trim(), inActions: !!e.closest('[data-testid="page-actions"]') })),
     )
     expect(creates, `the ${tab.label} tab has one create action, in the header`).toEqual([{ text: tab.action, inActions: true }])
@@ -421,8 +421,10 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
       await expect(heading, `${tab.label}'s intro heading is text-xl`).toHaveClass(/(^|\s)text-xl(\s|$)/)
       const description = intro.locator('p')
       expect(((await description.innerText()) ?? '').trim().length, `${tab.label}'s intro has a description`).toBeGreaterThan(0)
+      // The words of Savings are the approved drawing's (STU-993), and take two lines on a phone.
+      const most = phone && tab.param === 'savings' ? 2 : 1
       const lines = await description.evaluate((e) => ({ height: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).lineHeight) }))
-      expect(lines.height, `${tab.label}'s description is one rendered line (${lines.height}px high, line ${lines.line}px)`).toBeLessThanOrEqual(lines.line + 1)
+      expect(lines.height, `${tab.label}'s description is ${most} rendered line at most (${lines.height}px high, line ${lines.line}px)`).toBeLessThanOrEqual(lines.line * most + 1)
     } else {
       await expect(page.getByTestId('recurring-list').getByRole('heading', { level: 2, name: 'All recurring entries', exact: true })).toBeVisible()
     }
@@ -564,9 +566,8 @@ async function dirtyWishlistForm(page: Page): Promise<void> {
 test('STU-803: the Savings tab has one heading, its intro', async ({ page }) => {
   await open(page, ROUTES[2], household, POPULATED_WISHLIST)
   await page.getByRole('button', { name: 'Savings', exact: true }).click()
-  await expect(page.getByTestId('section-intro').getByRole('heading', { level: 2, name: 'Savings & investment targets', exact: true })).toBeVisible()
+  await expect(page.getByTestId('section-intro').getByRole('heading', { level: 2, name: 'Savings goals', exact: true })).toBeVisible()
   await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: 'Savings goals' })).toHaveCount(0)
   await expect(page.getByTestId('ranked-goals').getByRole('heading')).toHaveCount(0)
 })
 
@@ -574,7 +575,7 @@ test('STU-803: the ranked list keeps its name and its guidance line before the l
   await open(page, ROUTES[2], household, POPULATED_WISHLIST)
   await page.getByRole('button', { name: 'Savings', exact: true }).click()
   const ranked = page.getByTestId('ranked-goals')
-  const guidance = ranked.getByText('Put your goals in order. When money is short, the goal at the bottom gives way first.', { exact: true })
+  const guidance = page.getByTestId('section-intro').getByText('When money is short, the goal at the bottom gives way first.', { exact: true })
   const list = ranked.getByRole('list', { name: 'Savings goals, top first', exact: true })
   await expect(guidance).toBeVisible()
   await expect(list).toBeVisible()
@@ -739,7 +740,7 @@ test('allocation header actions preserve create flows: leaving Wishlist closes t
   await budgets.focus()
   await expect(budgets).not.toBeFocused()
   await budgets.dispatchEvent('click')
-  await expect(page.getByTestId('section-intro').getByRole('heading', { name: 'Budget envelopes' })).toBeVisible()
+  await expect(page.getByTestId('section-intro').getByRole('heading', { name: 'Budgets' })).toBeVisible()
   await page.locator('main nav').getByRole('button', { name: 'Wishlist', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('section-intro').getByRole('heading', { name: 'Wishlist', exact: true })).toBeVisible()

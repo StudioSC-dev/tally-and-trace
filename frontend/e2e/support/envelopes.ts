@@ -57,7 +57,7 @@ export async function mockEnvelopes(page: Page): Promise<Envelopes> {
   }
 }
 
-const cards = (page: Page): Locator => page.locator('#main-content article[data-allocation-id]')
+const cards = (page: Page): Locator => page.getByTestId('budget-card')
 /** The names on screen, sorted: each envelope once, none missing. */
 const namesOf = async (page: Page): Promise<string[]> =>
   (await cards(page).evaluateAll((all) => all.map((card) => /Envelope \d\d/.exec(card.textContent ?? '')?.[0] ?? 'no name'))).sort()

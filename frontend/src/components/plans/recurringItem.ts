@@ -1,4 +1,4 @@
-import { entryCreditWarning, formatCadenceLabel, formatEntryDate, formatScheduleLabel, recurringActionsFor, settlementLabel, shortDay } from '@tally-trace/shared'
+import { entryCreditWarning, firstWalkedOccurrence, formatCadenceLabel, formatEntryDate, formatScheduleLabel, recurringActionsFor, settlementLabel, shortDay } from '@tally-trace/shared'
 import type { Account, BudgetEntry, CardCredit, FullBudgetEntry, KindGroupKey, LimitedBudgetEntry, RecurringAction, RecurringSortKey, SharedFullBudgetEntry, TagRef } from '@tally-trace/shared'
 import { amountClass, formatAmount } from '../../utils/amount'
 import { createdByLabel, isSharedAccount } from '../../utils/createdBy'
@@ -103,7 +103,8 @@ function limitedItem(entry: LimitedBudgetEntry, look: RecurringLookups): DueItem
  */
 export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueItem {
   if (entry.view === 'limited') return limitedItem(entry, look)
-  const day = entry.next_occurrence.slice(0, 10)
+  // The stored date need not be one of the entry's days (days 1 and 15 from the 26th). The server records the first that is.
+  const day = firstWalkedOccurrence(entry)
   const account = entry.account_id === undefined ? undefined : look.accountOf(entry.account_id)
   const into = entry.transfer_to_account_id == null ? undefined : look.accountOf(entry.transfer_to_account_id)
   const income = entry.entry_type === 'income'
@@ -117,12 +118,14 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
   const made = entry.occurrences_paid ?? 0
   const all = made + (left ?? 0)
   const done = left === 0
-  const runs = entry.is_active && !done
+  const ended = day === null && !done
+  const next = entry.is_active && !done ? day : null
+  const runs = next !== null
 
   const canEdit = entry.permissions.can_edit
   const reviewed = entry.auto_post_enabled === true || entry.installment_reviewed === true
   const autoPosts = entry.kind === 'installment' && runs
-  const actions = runs ? recurringActionsFor({ ...entry, can_mark_paid: entry.permissions.can_post }) : []
+  const actions = next === null ? [] : recurringActionsFor({ ...entry, can_mark_paid: entry.permissions.can_post }).map((action) => recordAction(action, entry.id, next, TEST_IDS))
   const warning =
     entry.is_active && (entry.kind === 'subscription' || entry.kind === 'bill') && entry.account_id !== undefined
       ? entryCreditWarning(look.creditOf(entry.account_id)?.checks ?? [], entry.id)
@@ -137,7 +140,7 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
   const accountText = into === undefined ? (account?.name ?? null) : `${account?.name ?? 'Source'} to ${into.name}`
   const sign = income ? 'in' : 'out'
   const amount = formatAmount(sign, entry.amount, entry.currency)
-  const next = entry.next_occurrence_amount
+  const nextAmount = entry.next_occurrence_amount
 
   return {
     ...shared(entry),
@@ -147,16 +150,17 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
     plan: kind ?? undefined,
     name: entry.name,
     icon: what.icon,
-    date: shortDay(day, look.today),
-    dateInFull: formatEntryDate(day),
-    when: runs ? dueWhen(day, look.today) : null,
+    date: day === null ? null : shortDay(day, look.today),
+    dateInFull: day === null ? null : formatEntryDate(day),
+    when: next === null ? null : dueWhen(next, look.today),
     account,
     accountText,
     autopay: entry.settlement === 'autopay',
     amount: { text: amount, className: amountClass(sign) },
     notes: [
-      ...overdueNote(runs && day < look.today),
+      ...overdueNote(next !== null && next < look.today),
       ...(done ? [{ id: 'paid', text: 'Fully paid', tone: 'ok', dot: true, testId: 'installment-paid' } as const] : []),
+      ...(ended ? [{ id: 'ended', text: 'No date left', tone: 'muted', dot: true, testId: 'ended-badge' } as const] : []),
       ...(entry.is_active ? [] : [{ id: 'paused', text: 'Paused', tone: 'muted', dot: true, testId: 'paused-badge' } as const]),
       ...(autoPosts ? [autoPostNote(entry)] : []),
       ...muted('left', left !== null && left > 0 ? `${left} left` : null),
@@ -175,16 +179,16 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
     creditWarning: warning ?? undefined,
     actions: [
       ...(autoPosts && canEdit && !reviewed ? [reviewAction(entry.id, 'installment-review')] : []),
-      ...actions.map((action) => recordAction(action, entry.id, day, TEST_IDS)),
+      ...actions,
     ],
     // The form asks the server for the day it stands on now: the list has only the scheduled one.
-    changeDate: runs && canEdit && entry.permissions.can_post ? { occurrenceDate: day } : null,
+    changeDate: next !== null && canEdit && entry.permissions.can_post ? { occurrenceDate: next } : null,
     entryId: entry.id,
     entry,
     opens: canEdit ? 'details' : 'nothing',
     facts: [
-      ...entryFacts({ amount, due: formatEntryDate(day), what: what.text, type, kind, entry, accountText }, look),
-      ...pair('Next payment', next != null && next !== entry.amount ? formatAmount(sign, next, entry.currency) : null),
+      ...entryFacts({ amount, due: day === null ? null : formatEntryDate(day), what: what.text, type, kind, entry, accountText }, look),
+      ...pair('Next payment', nextAmount != null && nextAmount !== entry.amount ? formatAmount(sign, nextAmount, entry.currency) : null),
       ...pair('Ends', ends),
       ...pair('Payments', payments),
       ...pair('Envelope', envelope),

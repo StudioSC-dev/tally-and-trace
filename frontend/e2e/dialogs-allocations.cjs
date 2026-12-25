@@ -291,8 +291,8 @@ async function scenarioG(browser) {
   }
 }
 
-// (c) Delete from the action modal: a refusal keeps the Confirm open with the server's
-// reason; Cancel keeps the modal; a retry deletes the allocation and closes the modal.
+// (c) Delete from the budget's open card: a refusal keeps the Confirm open with the server's
+// reason; Cancel keeps the card open; a retry deletes the allocation.
 async function scenarioC(browser) {
   console.log('\n=== (c) delete an allocation: a refusal shows in the dialog; a retry deletes it')
   const alloc = await client.post(owner.token, '/allocations/', {
@@ -306,8 +306,9 @@ async function scenarioC(browser) {
   page.on('request', (r) => { if (isDelete(alloc.id)(r)) deletes.push(r.url()) })
   let fail = null
   try {
-    await page.locator('article[role="button"]').filter({ has: page.getByText(alloc.name, { exact: true }) }).click()
-    const opener = page.getByRole('button', { name: 'Delete allocation' })
+    const card = page.getByTestId('budget-card').filter({ has: page.getByText(alloc.name, { exact: true }) })
+    await card.locator('button[aria-expanded]').click()
+    const opener = card.getByTestId('budget-delete')
     await opener.waitFor()
     await h.waitQuiet(page)
     fail = await h.failWith(page, isDelete(alloc.id), 500, { times: 1 })
@@ -329,7 +330,7 @@ async function scenarioC(browser) {
     await cd.cancel.click()
     await h.check('c.cancel-closes', 'B', async () =>
       (await cd.dialog.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false)) || 'dialog still open')
-    await h.check('c.modal-remains', 'B', async () => (await opener.count()) === 1 || 'the action modal closed')
+    await h.check('c.modal-remains', 'B', async () => (await opener.count()) === 1 || 'the card closed')
     await h.check('c.focus-returns', 'B', async () =>
       (await opener.evaluate((el) => el === document.activeElement)) || `active ${await d.activeTestId(page)}`)
     await h.check('c.no-inert-left', 'B', async () => {
@@ -338,18 +339,18 @@ async function scenarioC(browser) {
     })
     await h.check('c.still-exists', 'B', async () =>
       (await client.api(owner.token, 'GET', `/allocations/${alloc.id}`)).json?.is_active === true || 'the allocation is gone')
-    // The retry is not refused: it deletes the allocation and the page closes the modal.
+    // The retry is not refused: it deletes the allocation.
     await opener.click()
     await cd.dialog.waitFor({ timeout: 3000 })
     await cd.accept.click()
-    await opener.waitFor({ state: 'detached', timeout: 5000 }).catch(() => null)
+    await cd.dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
     await h.check('c.retry-deletes', 'B', async () => {
-      const closed = (await opener.count()) === 0 && (await cd.dialog.count()) === 0
+      const closed = (await cd.dialog.count()) === 0
       // The API's delete is soft: the allocation stays, marked inactive.
       const after = await client.api(owner.token, 'GET', `/allocations/${alloc.id}`)
       const gone = after.status === 200 && after.json?.is_active === false
-      return (closed && gone) || `modal closed ${closed}, allocation inactive ${gone} (status ${after.status})`
+      return (closed && gone) || `dialog closed ${closed}, allocation inactive ${gone} (status ${after.status})`
     })
     await h.check('c.two-deletes', 'B', async () => deletes.length === 2 || `${deletes.length} DELETE request(s)`)
   } finally {

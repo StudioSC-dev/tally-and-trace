@@ -472,29 +472,13 @@ const EMPTY_STATES = [
     sentence: 'No accounts yet. Start by adding your first account.',
     dialog: 'Create account',
   },
-  {
-    state: 'Budgets',
-    url: '/allocations?tab=budgets',
-    heading: 'Plans',
-    data: noEnvelopesHousehold,
-    extra: [],
-    sentence: 'No budget envelopes yet. Create one to keep monthly spending in check.',
-    dialog: 'Create budget envelope',
-  },
-  {
-    state: 'Savings',
-    url: '/allocations?tab=savings',
-    heading: 'Plans',
-    data: noEnvelopesHousehold,
-    extra: [],
-    sentence: 'No savings or goal envelopes yet. Create one to start building your future plans.',
-    dialog: 'Create savings tracker',
-  },
 ] as const
 
-/** Plans' two lists say it in their own panel, in the middle and in the drawing's words (STU-993). */
+/** Plans' lists say it in their own panel, in the middle and in the drawing's words (STU-993). */
 const EMPTY_PANELS = [
   { state: 'Recurring', url: '/allocations?tab=recurring', panel: 'recurring-empty', data: emptyHousehold, extra: [], says: ['No bills yet', "Add rent, pay and subscriptions to see what's coming."], action: 'Add a recurring entry', dialog: 'Add recurring entry' },
+  { state: 'Budgets', url: '/allocations?tab=budgets', panel: 'budgets-empty', data: noEnvelopesHousehold, extra: [], says: ['No budgets yet', "Set one to see what's left before you spend it."], action: 'Set a budget', dialog: 'Create budget envelope' },
+  { state: 'Savings', url: '/allocations?tab=savings', panel: 'ranked-goals-empty', data: noEnvelopesHousehold, extra: [], says: ['No savings goals yet', 'Name it, set a date, and see what it takes each month.'], action: 'Add a goal', dialog: 'Create savings tracker' },
   { state: 'Wishlist', url: '/allocations?tab=wishlist', panel: 'wishlist-empty', data: emptyHousehold, extra: householdWishlistRoutes([]), says: ['Nothing on the list', 'Park something you want and see when it fits.'], action: 'Add an item', dialog: 'Add item' },
 ] as const
 
@@ -557,24 +541,12 @@ for (const s of EMPTY_PANELS) {
   })
 }
 
-test('empty states invite the next step: Recurring, viewer', async ({ page }) => {
-  await open(page, '/allocations?tab=recurring', 'Plans', { data: viewerEmptyHousehold })
-  const empty = page.getByTestId('recurring-empty')
-  await expect(empty.locator('p')).toHaveText([...EMPTY_PANELS[0].says])
-  await expect(empty.getByRole('button')).toHaveCount(0)
-  await shot(page, 'empty-state-recurring-viewer')
-})
-
 /** A viewer owns no account and can add records to none, so these lists offer no create action. */
-const VIEWER_STATES = EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings')
-
-for (const s of VIEWER_STATES) {
+for (const s of EMPTY_PANELS.filter((panel) => panel.state !== 'Wishlist')) {
   test(`empty states invite the next step: ${s.state}, viewer`, async ({ page }) => {
-    await open(page, s.url, s.heading, { data: viewerEmptyHousehold })
-    const empty = page.getByTestId('empty-state')
-    await expect(empty).toHaveCount(1)
-    await expect(empty.locator('p')).toHaveText(s.sentence)
-    await expect(empty.locator('[data-variant="primary"]')).toHaveCount(0)
+    await open(page, s.url, 'Plans', { data: viewerEmptyHousehold })
+    const empty = page.getByTestId(s.panel)
+    await expect(empty.locator('p')).toHaveText([...s.says])
     await expect(empty.getByRole('button')).toHaveCount(0)
     await shot(page, `empty-state-${slug(s.state)}-viewer`)
   })
@@ -601,8 +573,9 @@ for (const [who, data, buttons] of [
 
 /** The lists whose create action depends on the caller's accounts. */
 const ACCOUNT_GATED = [
-  ...EMPTY_STATES.filter((s) => s.state === 'Budgets' || s.state === 'Savings').map((s) => ({ ...s, panel: 'empty-state', listPath: '/api/v1/allocations/' })),
-  { ...EMPTY_PANELS[0], heading: 'Plans', listPath: '/api/v1/budget-entries/' },
+  { ...EMPTY_PANELS[0], listPath: '/api/v1/budget-entries/' },
+  { ...EMPTY_PANELS[1], listPath: '/api/v1/allocations/' },
+  { ...EMPTY_PANELS[2], listPath: '/api/v1/allocations/ranked' },
 ]
 
 for (const s of ACCOUNT_GATED) {
@@ -636,7 +609,7 @@ for (const s of ACCOUNT_GATED) {
     )
     const list = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(s.listPath))
     await page.goto(s.url)
-    await expect(page.getByRole('heading', { level: 1, name: s.heading })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
     await list
     expect(asked, 'the accounts request is held').toBeGreaterThan(0)
     await expect(page.getByTestId(s.panel), 'no empty state while the accounts load').toHaveCount(0)
@@ -648,6 +621,24 @@ for (const s of ACCOUNT_GATED) {
     expect(await page.evaluate(() => (window as unknown as { firstEmpty?: string }).firstEmpty), 'the empty state first appears').toBe('with its action')
   })
 }
+
+test('empty states invite the next step: Savings waits for its other goals', async ({ page }) => {
+  await mockHousehold(page, noEnvelopesHousehold)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route((url) => url.pathname.endsWith('/api/v1/allocations/'), async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/allocations?tab=savings')
+  await expect(page.getByRole('heading', { level: 2, name: 'Savings goals' })).toBeVisible({ timeout: 15_000 })
+  // The number's outline goes as the goals in order come in: there are none.
+  await expect(page.getByTestId('plan-figure-pending')).toHaveCount(0)
+  await expect(page.locator('main').getByText('Loading savings goals', { exact: true })).toHaveCount(1)
+  await expect(page.getByTestId('ranked-goals-empty'), 'nothing is said of the goals yet').toHaveCount(0)
+  release()
+  await expect(page.getByTestId('ranked-goals-empty')).toContainText('No savings goals yet')
+})
 
 // ─── AC6 and AC7 ────────────────────────────────────────────────────────────────────────────────
 

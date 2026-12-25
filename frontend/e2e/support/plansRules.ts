@@ -1,8 +1,9 @@
-// STU-993: Plans' Recurring and Wishlist tabs, for the test every page takes: their states, and their dialogs, menus and
+// STU-993: Plans' four tabs, for the test every page takes: their states, and their dialogs, menus and
 // actions, listed by name for the five rules. Every figure is made up.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { avatarButton } from './avatarMenu'
+import { goalRow, openBudget, openGoal } from './budgets'
 import { DIALOGS, dialogRoutes, openCase, panelOf } from './dialogs'
 import { dueRowRoutes, emptyHousehold, household, householdDialogRoutes, householdWishlistRoutes, mockHousehold, reviewPlanEntry, withDueRows } from './fixtures/household'
 import { IDS, ITEMS, PLAN_TWO_CURRENCIES, outlookOf } from './fixtures/wishlistPlan'
@@ -247,4 +248,127 @@ const WISHLIST: RuleCase = {
   ],
 }
 
-export const PLANS_RULES: readonly RuleCase[] = [RECURRING, WISHLIST]
+// ─── Budgets and Savings ────────────────────────────────────────────────────────────────────────
+
+const [BUDGET, GOAL] = ['Dining out', 'Japan trip, October']
+const PAUSED_GOAL = { ...household.allocations.find((a) => a.name === GOAL)!, id: 992, name: 'Piano', is_active: false }
+const ALLOCATIONS = { ...household, allocations: [...household.allocations, PAUSED_GOAL] }
+const openTab = async (page: Page, tab: 'budgets' | 'savings'): Promise<void> => {
+  await mockHousehold(page, ALLOCATIONS)
+  await addRoutes(page, dialogRoutes(ALLOCATIONS))
+  await page.goto(`/allocations?tab=${tab}`)
+  await page.locator('[data-testid="budget-card"], [data-testid="other-goal"]').first().waitFor()
+  await page.waitForLoadState('networkidle')
+}
+const openBudgets = (page: Page): Promise<void> => openTab(page, 'budgets')
+const openGoals = (page: Page): Promise<void> => openTab(page, 'savings')
+
+/** The three states of a tab, with what it reads for itself failing or never answered. */
+const tabState = (tab: 'budgets' | 'savings', reads: readonly string[]) => async (page: Page, state: PageState): Promise<void> => {
+  const data = state === 'empty' ? { ...household, allocations: [] } : household
+  await mockHousehold(page, data)
+  await addRoutes(page, dialogRoutes(data))
+  for (const path of reads) {
+    if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
+    if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
+  }
+  await page.goto(`/allocations?tab=${tab}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
+}
+
+export const BUDGETS_CASE: PageCase = {
+  name: 'plans, budgets',
+  open: tabState('budgets', ['/allocations/']),
+  proof: {
+    empty: (page) => ({ 'no budgets': page.getByText('No budgets yet', { exact: true }), 'the way to a first one': page.getByRole('button', { name: 'Set a budget', exact: true }) }),
+    loading: (page) => ({ 'the outline of the number': page.getByTestId('plan-figure-pending'), 'the outline of the cards': page.getByTestId('allocations-outline') }),
+    error: (page) => ({ 'the message': page.getByText("Couldn't load your budgets", { exact: true }), 'Try again': page.getByTestId('allocations-retry') }),
+  },
+  // None of the three has a figure. The full list does: see BUDGETS_FULL.
+  figures: null,
+}
+
+export const SAVINGS_CASE: PageCase = {
+  name: 'plans, savings',
+  open: tabState('savings', ['/allocations/', '/allocations/ranked']),
+  proof: {
+    empty: (page) => ({ 'no goals': page.getByText('No savings goals yet', { exact: true }), 'the way to a first one': page.getByRole('button', { name: 'Add a goal', exact: true }) }),
+    loading: (page) => ({ 'the outline of the number': page.getByTestId('plan-figure-pending'), 'the outline of the goals': page.getByTestId('outline').filter({ hasText: 'Loading savings goals' }) }),
+    error: (page) => ({ 'the message': page.getByText("Couldn't load your savings goals", { exact: true }), 'Try again': page.getByTestId('ranked-goals-retry') }),
+  },
+  figures: null,
+}
+
+const noProof: PageCase['proof'] = { empty: () => ({}), loading: () => ({}), error: () => ({}) }
+/** The number each tab leads with, over every other on it, those of an open budget included. */
+export const BUDGETS_FULL: PageCase = {
+  name: 'plans, budgets, full',
+  open: async (page) => {
+    await openBudgets(page)
+    await openBudget(page, BUDGET)
+  },
+  proof: noProof,
+  figures: (page) => ({ leading: page.getByTestId('plan-figure-main').locator('span').first(), others: page.locator('[data-testid="budget-card"] :is([data-part="left"], [data-testid^="card-"])') }),
+}
+export const SAVINGS_FULL: PageCase = {
+  name: 'plans, savings, full',
+  open: openGoals,
+  proof: noProof,
+  figures: (page) => ({ leading: page.getByTestId('plan-figure-main').locator('span').first(), others: page.locator('[data-testid="goal-saved"], [data-testid="ranked-goal-pace"], [data-testid="ranked-goal-underfunded"]') }),
+}
+
+const onBudgets = (name: string, method: string, path: RegExp, open: ActionRule['open'], more: Partial<ActionRule> = {}): ActionRule => ({ name, method, path, open: async (page) => { await openBudgets(page); return open(page) }, ...more })
+const onGoals = (name: string, method: string, path: RegExp, open: ActionRule['open'], more: Partial<ActionRule> = {}): ActionRule => ({ name, method, path, open: async (page) => { await openGoals(page); return open(page) }, ...more })
+const confirming = (page: Page): Locator => page.getByTestId('confirm-dialog-confirm')
+const question = (name: string, open: DialogRule['open'], show: DialogRule['show']): DialogRule => ({ name, open, show, panel: (page) => page.getByTestId('confirm-dialog'), close: (page) => page.getByTestId('confirm-dialog-cancel').click() })
+const firstText: NonNullable<DialogRule['form']>['last'] = (page) => page.getByRole('dialog').locator('input, select, textarea, .seg').filter({ visible: true }).last()
+const ONE = /\/allocations\/\d+$/
+
+const BUDGETS: RuleCase = {
+  name: 'plans, budgets',
+  open: openBudgets,
+  dialogs: [
+    listed('envelope history'),
+    listed('allocation form', { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create budget envelope', exact: true }) }),
+    question('delete a budget', openBudgets, async (page) => (await openBudget(page, BUDGET)).getByTestId('budget-delete').click()),
+  ],
+  menus: [{ name: 'User menu', button: avatarButton }],
+  actions: [
+    // It opens on the press, and only reads its own figures again.
+    onBudgets('open a budget', 'PUT', ANY, async (page) => page.getByTestId('budget-card').first().locator('button[aria-expanded]'), { sends: 0 }),
+    onBudgets('pause a budget', 'PUT', ONE, async (page) => (await openBudget(page, BUDGET)).getByTestId('budget-toggle')),
+    onBudgets('delete a budget', 'DELETE', ONE, async (page) => {
+      await (await openBudget(page, BUDGET)).getByTestId('budget-delete').click()
+      return confirming(page)
+    }),
+  ],
+}
+
+const SAVINGS: RuleCase = {
+  name: 'plans, savings',
+  open: openGoals,
+  dialogs: [
+    listed('allocation actions'),
+    {
+      name: 'the form of a goal',
+      open: openGoals,
+      show: (page) => page.getByRole('button', { name: 'Add savings goal', exact: true }).click(),
+      panel: (page) => page.getByRole('dialog', { name: 'Create savings tracker' }),
+      close: (page) => page.keyboard.press('Escape'),
+      form: { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create savings tracker', exact: true }) },
+    },
+    question('delete a goal', openGoals, async (page) => (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()),
+  ],
+  menus: [{ name: 'User menu', button: avatarButton }],
+  actions: [
+    onGoals('move a goal', 'PUT', /\/allocations\/ranked$/, async (page) => goalRow(page, GOAL).getByTestId('ranked-goal-down')),
+    onGoals('pause a goal', 'PUT', ONE, async (page) => (await openGoal(page, GOAL)).getByTestId('goal-toggle')),
+    onGoals('resume a goal', 'PUT', ONE, async (page) => (await openGoal(page, PAUSED_GOAL.name)).getByTestId('goal-toggle')),
+    onGoals('delete a goal', 'DELETE', ONE, async (page) => {
+      await (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()
+      return confirming(page)
+    }),
+  ],
+}
+
+export const PLANS_RULES: readonly RuleCase[] = [RECURRING, BUDGETS, SAVINGS, WISHLIST]

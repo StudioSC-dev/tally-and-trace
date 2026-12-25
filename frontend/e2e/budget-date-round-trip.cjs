@@ -106,7 +106,14 @@ const editForm = (page) => page.locator('form').filter({ has: page.getByRole('bu
 const modal = (page) => page.getByLabel('Close allocation modal')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(400) }
 const cardNamed = (page, name) =>
-  page.locator('article[role="button"]').filter({ has: page.getByText(name, { exact: true }) })
+  page.locator('[data-testid="budget-card"], [data-testid="ranked-goal"], [data-testid="other-goal"]').filter({ has: page.getByText(name, { exact: true }) })
+/** A budget's card, opened in place, where its dates are. */
+async function openCard(page, name) {
+  const card = cardNamed(page, name)
+  const opener = card.locator('button[aria-expanded]')
+  if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
+  return card
+}
 const label = (day) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
@@ -166,8 +173,11 @@ async function createSavings(page, bank, name, { target, amount = '5000' } = {})
 
 /** Opens a card's edit form and returns it. */
 async function openEdit(page, name) {
-  await cardNamed(page, name).click()
-  await page.getByRole('button', { name: 'Edit allocation' }).click()
+  if (await page.getByTestId('budget-card').count()) await (await openCard(page, name)).getByTestId('budget-edit').click()
+  else {
+    await cardNamed(page, name).getByTestId('goal-name').click()
+    await page.getByRole('button', { name: 'Edit allocation' }).click()
+  }
   const form = editForm(page)
   await form.waitFor()
   return form
@@ -216,7 +226,7 @@ async function enteredCalendarDateIsPreserved(browser) {
 
       // Shown back: the edit form's date inputs and the card's start label.
       await openTab(page, 'Budgets')
-      check(`${tag}: card shows the period start`, (await cardNamed(page, budget).innerText()).includes(label(c.start)), true)
+      check(`${tag}: card shows the period start`, (await (await openCard(page, budget)).innerText()).includes(label(c.start)), true)
       let form = await openEdit(page, budget)
       check(`${tag}: edit form period_start`, await field(form, 'period_start').inputValue(), c.start)
       check(`${tag}: edit form period_end`, await field(form, 'period_end').inputValue(), c.end)
@@ -330,7 +340,7 @@ async function clearsOptionalDateOnEdit(browser) {
 
   // Budget: clear the period end.
   await openTab(page, 'Budgets')
-  check('before: the card shows the period end', (await cardNamed(page, budget).innerText()).includes(label(dayBefore('2031-04-01'))), true)
+  check('before: the card shows the period end', (await (await openCard(page, budget)).innerText()).includes(label(dayBefore('2031-04-01'))), true)
   let form = await openEdit(page, budget)
   await field(form, 'period_end').fill('')
   await saveEdit(page, form)
@@ -339,7 +349,7 @@ async function clearsOptionalDateOnEdit(browser) {
   const b = await byName(user.token, budget)
   check('budget: API returns period_end null', b.period_end, null)
   await openTab(page, 'Budgets')
-  check('budget: the card shows no period end', (await cardNamed(page, budget).innerText()).includes(label(dayBefore('2031-04-01'))), false)
+  check('budget: the card shows no period end', (await (await openCard(page, budget)).innerText()).includes(label(dayBefore('2031-04-01'))), false)
   form = await openEdit(page, budget)
   check('budget: edit form period_end is empty', await field(form, 'period_end').inputValue(), '')
   check('budget: edit form period_start kept', await field(form, 'period_start').inputValue(), '2031-03-01')
@@ -347,14 +357,14 @@ async function clearsOptionalDateOnEdit(browser) {
 
   // Savings: clear the target date.
   await openTab(page, 'Savings')
-  check('before: the card shows the target date', /Target \d/.test(await cardNamed(page, goal).innerText()), true)
+  check('before: the card shows the target date', /By \w{3} \d/.test(await cardNamed(page, goal).innerText()), true)
   form = await openEdit(page, goal)
   await field(form, 'target_date').fill('')
   await saveEdit(page, form)
   check('savings: target_date stored as null', stored(goal, 'target_date'), '')
   check('savings: API returns target_date null', (await byName(user.token, goal)).target_date, null)
   await openTab(page, 'Savings')
-  check('savings: the card shows no target date', /Target \d/.test(await cardNamed(page, goal).innerText()), false)
+  check('savings: the card shows no target date', /By \w{3} \d/.test(await cardNamed(page, goal).innerText()), false)
   form = await openEdit(page, goal)
   check('savings: edit form target_date is empty', await field(form, 'target_date').inputValue(), '')
   await closeEdit(page)

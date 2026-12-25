@@ -1,7 +1,7 @@
 // STU-1004: the one list of times, what in the code may state one, and the Animations setting.
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, hasPressed, mayMove, setAnimations, subscribeToMotion, watchMotion, wipeIn } from './motion'
+import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, hasPressed, mayMove, pullBehind, pullPast, setAnimations, subscribeToMotion, watchMotion, wipeIn } from './motion'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -156,6 +156,28 @@ describe('the Animations setting', () => {
     device.asks(true)
     wipeIn(element)
     expect(animate, 'switched off, and on a device that asks for less').toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a pull past the end be followed less and less, up to 44 px, or not at all', () => {
+    const device = browser()
+    device.load()
+    const pulls = [0, 1, 10, 40, 80, 200, 1000, 100_000]
+    const followed = pulls.map(pullPast)
+    expect(followed[0]).toBe(0)
+    for (let at = 1; at < pulls.length; at += 1) {
+      expect(followed[at], `${pulls[at]} px`).toBeGreaterThan(followed[at - 1])
+      expect(followed[at] / pulls[at], `${pulls[at]} px, less than before`).toBeLessThan(at === 1 ? 1 : followed[at - 1] / pulls[at - 1])
+      expect(followed[at], `${pulls[at]} px`).toBeLessThan(MOTION.pull.most)
+      expect(pullPast(-pulls[at]), 'the other way').toBe(-followed[at])
+    }
+    expect(followed[followed.length - 1]).toBeCloseTo(44, 1)
+    // Caught on its way back, it goes on from where it is.
+    for (const offset of [-43, -20, 0, 5, 30, 43]) expect(pullPast(pullBehind(offset)), `${offset} px out`).toBeCloseTo(offset, 6)
+    setAnimations(false)
+    expect(pullPast(200)).toBe(0)
+    setAnimations(true)
+    device.asks(true)
+    expect(pullPast(200), 'on a device that asks for less').toBe(0)
   })
 
   it('knows a press from a load', () => {

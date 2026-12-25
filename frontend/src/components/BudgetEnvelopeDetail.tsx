@@ -26,8 +26,6 @@ interface Props {
    */
   refresh: (id: number) => Promise<Allocation>
   onClose: () => void
-  /** The element focus goes back to on close (the envelope's card); the element focused at open when it is gone. */
-  restoreFocus?: () => HTMLElement | null
 }
 
 /** A window as dates: its first day to its last (the stored end is exclusive), read from the UTC components. */
@@ -38,12 +36,12 @@ const windowLabel = (period: Pick<BudgetPeriod, 'start' | 'end'>): string => {
 }
 
 /**
- * One envelope's history (STU-798), opened from its snapshot dialog: the last 12 windows, newest first, and the
+ * One envelope's history (STU-798), opened from its card: the last 12 windows, newest first, and the
  * transactions the selected window counts, 10 to a page. The envelope is refetched first; the two history reads
  * wait for it, and the dialog is drawn from the copy it returns (a rename or a currency change shows at once). A
  * failed read shows its error in its own section, never the figures it replaces.
  */
-export function BudgetEnvelopeDetail({ allocation, refresh, onClose, restoreFocus }: Props) {
+export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
   const { id } = allocation
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -138,7 +136,6 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose, restoreFocu
       onClose={onClose}
       closesOutside
       initialFocus={closeRef}
-      returnFocus={restoreFocus}
       aria-labelledby={titleId}
       width="max-w-2xl"
       className="p-6"

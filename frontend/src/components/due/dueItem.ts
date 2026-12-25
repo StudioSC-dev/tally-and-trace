@@ -178,7 +178,7 @@ const varies = (type: string | null, kind: string | null): boolean => type === '
 
 interface FactsOf {
   amount: string
-  due: string
+  due: string | null
   what: string
   type: string | null
   kind: string | null

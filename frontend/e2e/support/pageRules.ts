@@ -54,8 +54,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes or Forecast's chart. */
-  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes, Forecast's chart, a budget's card or a row that can be put in order. */
+  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | 'card' | 'row' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -67,6 +67,8 @@ export async function recordMotion(page: Page): Promise<void> {
     ;(window as unknown as { motion: Motion[] }).motion = seen
     const parts: Record<NonNullable<Motion['piece']>, string> = {
       fill: '.seg-pill',
+      // Before the account's page, which every page's parts are inside the root of.
+      card: '[data-testid="budget-card"], [data-testid="budget-card"] [data-part]',
       knob: '.switch-track > *',
       track: '.switch-track',
       account: '[data-account-move] *, [data-route-root], [data-route-root] :is([data-part], [data-account-mark], [data-card-network])',
@@ -77,6 +79,7 @@ export async function recordMotion(page: Page): Promise<void> {
       form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
       icon: '[data-icon-swap] > *',
       chart: '[data-testid="forecast-chart-drawing"]',
+      row: '[data-row-id]',
     }
     const piece = (element: Element): Motion['piece'] => (Object.keys(parts) as (keyof typeof parts)[]).find((part) => element.matches(parts[part])) ?? null
     const still = (element: Element): boolean => element.closest('[data-still]') !== null
@@ -120,7 +123,7 @@ export async function recordMotion(page: Page): Promise<void> {
 /** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
 const FILL = 320
-const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400] }
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400], card: [480], row: [360, 640] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */

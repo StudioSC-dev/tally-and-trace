@@ -18,7 +18,7 @@ import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
-import { PLANS_CASES, PLANS_RULES, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
+import { BUDGETS_CASE, BUDGETS_FULL, PLANS_CASES, PLANS_RULES, SAVINGS_CASE, SAVINGS_FULL, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -118,6 +118,8 @@ const CASES: PageCase[] = [
   ...ACCOUNT_CASES,
   ...FORECAST_CASES,
   ...PLANS_CASES,
+  BUDGETS_CASE,
+  SAVINGS_CASE,
   WISHLIST_CASE,
 ]
 
@@ -152,6 +154,14 @@ for (const theme of ['light', 'dark'] as const) {
     expect(sizes[2]).toBeGreaterThan(Math.max(sizes[0], sizes[1]))
     await shot(page, `plans, wishlist-full-${theme}`)
   })
+
+  for (const c of [BUDGETS_FULL, SAVINGS_FULL])
+    test(`${c.name}: its number leads, ${theme}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(sizeOf(testInfo.project.name))
+      await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+      expect(await problemsOf(page, c, 'empty', { touch: testInfo.project.name === 'phone' })).toEqual([])
+      await shot(page, `${c.name}-${theme}`)
+    })
 }
 
 /** A made-up page that passes, in parts, so a test can swap one part for a bad one. */
@@ -338,6 +348,13 @@ test('the rule checks catch a bad page', async ({ page }) => {
     ['<div data-testid="save-toast" data-moves></div>', 320, true],
     ['<div data-testid="toast" data-moves></div>', 320, true],
     ['<div data-testid="save-toast" data-moves></div>', 480, false],
+    ['<article data-testid="budget-card" data-moves></article>', 480, true],
+    ['<article data-testid="budget-card"><span data-part="left" data-moves></span></article>', 480, true],
+    ['<article data-testid="budget-card"><span data-moves></span></article>', 480, false],
+    ['<article data-testid="budget-card" data-moves></article>', 360, false],
+    ['<ul><li data-row-id="1" data-moves></li></ul>', 360, true],
+    ['<ul><li data-row-id="1" data-moves></li></ul>', 640, true],
+    ['<ul><li data-row-id="1" data-moves></li></ul>', 480, false],
     ['<i data-moves></i>', 200, false],
     ['<i data-moves></i>', 260, false],
   ] as const) {
@@ -370,12 +387,12 @@ test('the documents hold the rules', () => {
   expect(row(8)).not.toMatch(/at the top of the page|not on every page/)
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
-  // What is left is named, not claimed done: these send with no working words yet.
-  for (const name of ['Pause allocation', 'Resume allocation', 'Skip', 'Get started', 'Mark as not posted'])
+  // What is left is named, not claimed done: the tour's two send with no working words yet.
+  for (const name of ['Skip', 'Get started'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
   // What the lists of recurring entries and of the wishlist have put right is gone from it (STU-993).
-  for (const name of ['Mark as purchased', 'Archive', 'Unarchive', 'Turn off', 'Mark purchased']) expect(row(10).split('|').at(-2), name).not.toContain(`"${name}`)
-  for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"']) expect(row(10)).toContain(words)
+  for (const name of ['Mark as purchased', 'Archive', 'Unarchive', 'Turn off', 'Mark purchased', 'Pause', 'Resume', 'Mark as not posted']) expect(row(10).split('|').at(-2), name).not.toContain(`"${name}`)
+  for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"', '"Pause" and "Resume" on a budget, "Pause allocation" and "Resume allocation" on a savings goal, and "Mark as not posted" say "Saving…" too']) expect(row(10)).toContain(words)
   expect(row(8)).not.toContain('"Link"')
   expect(row(9)).toContain("a wishlist row's one action")
   expect(row(9).split('|').at(-2)).toBe(' Nothing ')
@@ -432,10 +449,23 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' Recurring and Wishlist tabs, and one account as a card, a loan and a wallet.')
+  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' four tabs, and one account as a card, a loan and a wallet.')
   // The due list (STU-993).
   expect(times.split('\n').find((line) => line.includes('| The pulse of a save that worked'))).toContain('the main button of a due row')
   expect(row(1)).toContain('A due row\'s button says "Paid" and pulses once')
+  // Budgets and Savings (STU-993).
+  expect(row(2)).toContain("A budget's card opens in place")
+  expect(row(2).split('|').at(-2)).not.toContain('udget')
+  expect(row(4)).toContain(`to ${MOTION.pull.most} px at most, and springs back`)
+  expect(row(4).split('|').at(-2)).toBe(' No sheet can be dragged yet. It comes with its own step ')
+  expect(row(8)).toContain("A savings goal's handle and its two buttons are 44 px")
+  expect(row(9)).toContain("a goal's Up and Down")
+  const moves = times.split('\n')
+  for (const [move, where] of [['A card opening or closing in place', "A budget's card"], ['A pull past the end springing back', 'A goal that is let go'], ['The other rows moving aside', 'The goals in their order']])
+    expect(moves.find((line) => line.includes(`| ${move}`)), move).toContain(where)
+  const [budgets, goals] = ['Budgets', 'Savings goals'].map((name) => design.split(`\n## ${name}\n`)[1].split('\n## ')[0].replace(/\s+/g, ' '))
+  for (const words of ['"₱4,200 left of ₱15,000"', 'One that is overspent counts below zero', 'never added up', '**A press opens the card in place:**', 'Past periods, Pause, Edit and Delete']) expect(budgets).toContain(words)
+  for (const words of ['"When money is short, the goal at the bottom gives way first."', '"Short by ₱800 a month"', '**The handle** at the left is at least 44 by 44px', "the page's own scrolling is never touched", '"Japan trip is now 2 of 3"', '**No card or row is faded,**']) expect(goals).toContain(words)
   expect(row(9)).toContain('the menu on a due row')
   expect(row(9).split('|').at(-2)).not.toContain('due row')
   expect(row(10)).toContain('a due row says "Saving…" while its payment is on its way')

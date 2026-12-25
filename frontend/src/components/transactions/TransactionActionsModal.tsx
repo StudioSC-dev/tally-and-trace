@@ -53,6 +53,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     actionLoanStatus,
     actionLocked,
     actionBusy,
+    actionReverting,
     actionPermissions,
     heldBack,
     actionOnlyClose,
@@ -330,7 +331,8 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
               <Button
                 variant="secondary"
                 onClick={() => handleRevertPostedFromModal(actionTransaction)}
-                disabled={actionLocked}
+                disabled={actionLocked && !actionReverting}
+                pending={actionReverting}
                 className="flex min-h-11 py-2.5"
               >
                 <Icon name="check" />

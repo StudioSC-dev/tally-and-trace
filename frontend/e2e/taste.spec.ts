@@ -251,6 +251,35 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
   await viewportShot(page, 'unchanged-transactions')
 })
 
+test('mark as not posted says it is saving and is sent once', async ({ page }) => {
+  await open(page, '/transactions', rows(page).first(), household, 'light')
+  const row = rows(page).filter({ hasText: 'Posted' }).first()
+  const id = Number(await row.getAttribute('data-transaction-id'))
+  const txn = household.transactions.find((t) => t.id === id)
+  if (!txn || txn.view === 'limited') throw new Error(`fixture transaction ${id} not found`)
+  const sent: unknown[] = []
+  let letGo: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (letGo = resolve))
+  await page.route(`**/api/v1/transactions/${id}`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    sent.push(route.request().postDataJSON())
+    await held
+    await route.fulfill({ json: { ...txn, is_posted: false } })
+  })
+  await row.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Mark as not posted', exact: true }).click()
+  const saving = dialog.getByRole('button', { name: 'Saving…', exact: true })
+  await expect(saving).toBeVisible()
+  await saving.click({ force: true })
+  await saving.press('Enter')
+  expect(sent, 'what was sent').toHaveLength(1)
+  letGo()
+  await expect(saving).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Mark as not posted', exact: true })).toHaveCount(0)
+  expect(sent, 'what was sent in all').toHaveLength(1)
+})
+
 // ─── STU-986: one radius, and shadows only where named (docs/design-system.md, "Radius" and "Elevation") ───────────
 
 /** The shadows and the two colours the checks below need, as the browser computes them. */

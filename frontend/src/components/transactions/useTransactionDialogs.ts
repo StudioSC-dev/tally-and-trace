@@ -876,6 +876,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     : 'not_loan'
   // The row is being changed outside the queue (Mark as not posted, a receipt upload): every action waits for it.
   const actionBusy = actionTransaction !== null && outbox.lockedRows.includes(actionTransaction.id)
+  // The row whose Mark as not posted is out: its button says so, not one that only waits for a receipt.
+  const [revertingId, setRevertingId] = useState<number | null>(null)
+  const actionReverting = actionBusy && revertingId === actionTransaction.id
   const actionLocked = lockedBy(actionLoanStatus) || actionBusy || (heldBack !== null && heldBack.phase !== 'ready')
   const actionOnlyClose = heldBack !== null && onlyCloseLeft(heldBack)
   // Every control follows the row's server-computed flags, never its view kind.
@@ -2093,6 +2096,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     // Sent straight away, with no key: the version is the dialog's.
     if (transaction.updated_at !== undefined) payload.expected_updated_at = transaction.updated_at
     clearActionErrors()
+    setRevertingId(transaction.id)
     dispatch(outboxActions.rowLocked(transaction.id))
     // The dialog may have closed since, or shown another row, whose own state is left alone.
     const isShown = () => receiptFor.current === transaction.id
@@ -2100,6 +2104,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     try {
       updatedTransaction = await updateTransaction({ id: transaction.id, data: payload }).unwrap()
     } catch (error) {
+      setRevertingId((id) => (id === transaction.id ? null : id))
       dispatch(outboxActions.rowUnlocked(transaction.id))
       if (isStaleCopy(error)) {
         if (!isShown()) return
@@ -2117,6 +2122,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       setActionTransaction(updatedTransaction)
       resetPostingFormState()
     }
+    setRevertingId((id) => (id === transaction.id ? null : id))
     dispatch(outboxActions.rowUnlocked(transaction.id))
     onChangedRef.current()
   }
@@ -2599,6 +2605,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionLoanStatus,
     actionLocked,
     actionBusy,
+    actionReverting,
     actionPermissions,
     heldBack,
     actionOnlyClose,

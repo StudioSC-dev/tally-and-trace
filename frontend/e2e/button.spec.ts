@@ -27,13 +27,15 @@
 //
 // STU-993 moved the due list to Plans, so the entries for both pages and for the dialogs the list opens were recorded
 // again: the list's controls went from one page to the other as they were, a line that says so took their place, and
-// Mark paid shows and sends the date and amount it confirms.
+// Mark paid shows and sends the date and amount it confirms. Budgets and Savings were recorded again too: a budget's card
+// opens in place, so the actions dialog here is a goal's, over the numbered list.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { Account, Category, EntryOccurrences, QuickBalances, Tag, WishlistItem } from '@tally-trace/shared'
+import { goalRow } from './support/budgets'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -416,8 +418,8 @@ const SETTINGS_CATEGORIES = household.categories.filter((c) => c.is_active)
 /** The accounts the dashboard's Quick balances show, in order. */
 const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
 
-/** The first budget envelope, whose panel opens the allocation actions. */
-const BUDGET = household.allocations.find((a) => a.allocation_type === 'budget')?.name ?? ''
+/** The first savings goal, whose row opens its actions. */
+const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
   { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: ['Edit'] },
@@ -704,8 +706,8 @@ const DIALOGS: Surface[] = [
   {
     key: 'allocation-actions',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
-    migrated: ['View period history', 'Pause allocation', 'Edit allocation', 'Delete allocation'],
+    open: (p) => openDialog(p, '/allocations?tab=savings', 'Plans', (q) => goalRow(q, GOAL).getByTestId('goal-name'), GOAL),
+    migrated: ['Pause allocation', 'Edit allocation', 'Delete allocation'],
   },
   {
     key: 'payable-detail',

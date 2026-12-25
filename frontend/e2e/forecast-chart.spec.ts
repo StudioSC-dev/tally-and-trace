@@ -1570,7 +1570,7 @@ test.describe('empty, error and tiny', () => {
     }],
     ['a change of section', async (page: Page) => {
       await page.getByRole('button', { name: 'Budgets', exact: true }).click()
-      await expect(page.getByText('Budget envelopes', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Budgets', exact: true })).toBeVisible()
     }],
   ] as const) {
     test(`the recurring form asked for gives way to ${what}`, async ({ page }) => {

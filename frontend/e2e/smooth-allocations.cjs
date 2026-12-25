@@ -94,8 +94,8 @@ async function openPage(browser) {
 
 /** The names on the envelope cards, in screen order. */
 const cardNames = (page) =>
-  page.locator('article[role="button"]').evaluateAll((rows) =>
-    rows.map((r) => (r.querySelector('p.text-base.font-semibold')?.textContent || '').trim()))
+  page.getByTestId('budget-card').evaluateAll((rows) =>
+    rows.map((r) => (r.querySelector('h3')?.textContent || '').trim()))
 const showingText = async (page) =>
   ((await page.getByText(/^Showing \d+ of \d+ envelopes$/).textContent().catch(() => '')) || '').trim()
 
@@ -372,7 +372,7 @@ async function scenarioD(browser) {
       return (await page.locator(tid('allocations-retry')).count()) === 1 || 'no allocations-retry'
     })
     await h.check('d.no-empty', 'B', async () =>
-      (await h.expectAbsentFor(page, page.getByText('No budget envelopes yet', { exact: false }), 1500)) || '"No budget envelopes yet" shown')
+      (await h.expectAbsentFor(page, page.getByText('No budgets yet', { exact: false }), 1500)) || '"No budgets yet" shown')
   } finally {
     await allocFail?.stop()
     await entriesFail?.stop()
@@ -406,7 +406,7 @@ async function scenarioF(browser) {
       const alert = page.locator(tid('allocations-load-error'))
       try { await alert.waitFor({ timeout: 3000 }) } catch { return 'no allocations-load-error' }
       const alertBox = await alert.boundingBox()
-      const cardBox = await page.locator('article[role="button"]').first().boundingBox()
+      const cardBox = await page.getByTestId('budget-card').first().boundingBox()
       const retry = await page.locator(tid('allocations-retry')).count()
       return (retry === 1 && alertBox && cardBox && alertBox.y + alertBox.height <= cardBox.y) || `retry ${retry} alert ${JSON.stringify(alertBox)} card ${JSON.stringify(cardBox)}`
     })
@@ -416,7 +416,7 @@ async function scenarioF(browser) {
       return (alerts === 1 && footer === 0) || `alerts ${alerts} footer ${footer}`
     })
     await h.check('f.no-empty', 'B', async () =>
-      (await h.expectAbsentFor(page, page.getByText('No budget envelopes yet', { exact: false }), 1500)) || '"No budget envelopes yet" shown')
+      (await h.expectAbsentFor(page, page.getByText('No budgets yet', { exact: false }), 1500)) || '"No budgets yet" shown')
     await page.locator(tid('allocations-retry')).click()
     await h.waitQuiet(page)
     await h.check('f.retry-restores', 'B', async () => {

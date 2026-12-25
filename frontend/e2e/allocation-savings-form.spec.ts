@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, CardCredit, Category, PaginatedResponse, User, WishlistItem } from '@tally-trace/shared'
+import { goalRow, openGoal } from './support/budgets'
 import { chooseAccount } from './support/accountSelect'
 import { householdWishlistRoutes } from './support/fixtures/household'
 import { dueStubs, landingStubs } from './support/landing'
@@ -155,7 +156,7 @@ const labelsOf = (form: Locator): Promise<string[]> =>
 
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
 const card = (page: Page, name: string): Locator =>
-  page.locator('article[role="button"]').filter({ has: page.getByText(name, { exact: true }) })
+  goalRow(page, name)
 
 const SAVINGS_TAIL = ['Name', 'Description', 'Currency', 'Target amount (optional)', 'Monthly target (optional)', 'Target date']
 
@@ -258,7 +259,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
 
   test('the edit dialog shows a read-only Current progress with its source, and no Current amount input', async ({ page }) => {
     await openAllocations(page, 'Savings')
-    await card(page, baseSavings.name).click()
+    await openGoal(page, baseSavings.name)
     await page.getByRole('button', { name: 'Edit allocation' }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
     await expect(form).toBeVisible()
@@ -277,7 +278,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     const note = 'Excludes USD: no exchange rate yet'
     await expect(card(page, incomplete.name).getByTestId('allocation-card-excluded-note')).toHaveText(note)
     await expect(card(page, baseSavings.name).getByTestId('allocation-card-excluded-note')).toHaveCount(0)
-    await card(page, incomplete.name).click()
+    await openGoal(page, incomplete.name)
     await page.getByRole('button', { name: 'Edit allocation' }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
     await expect(form.getByTestId('savings-excluded-note')).toHaveText(note)
@@ -368,13 +369,10 @@ test.describe('savings form tracking mode (STU-778)', () => {
     const usdCard = card(page, usdSavings.name)
     await expect(usdCard).toContainText('$1,200.00')
     await expect(usdCard).toContainText('$3,000.00')
-    await expect(usdCard).toContainText('Monthly $100.00')
     await expect(card(page, baseSavings.name)).toContainText('₱1,000.00')
-    await usdCard.click()
-    // Only the action modal writes the target as one run of text ("Target $3,000.00").
-    await expect(page.getByText('Target $3,000.00', { exact: true })).toBeVisible()
-    await expect(page.getByText('Monthly target $100.00', { exact: true })).toBeVisible()
-    await expect(page.getByText('$1,200.00', { exact: true })).toHaveCount(2)
+    const actions = await openGoal(page, usdSavings.name)
+    await expect(actions).toContainText('$1,200.00 of $3,000.00')
+    await expect(actions.locator('[data-fact="Monthly target"] dd')).toHaveText('$100.00')
     await page.getByRole('button', { name: 'Edit allocation' }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
     await expect(form.getByLabel('Currency', { exact: true })).toHaveValue('USD')

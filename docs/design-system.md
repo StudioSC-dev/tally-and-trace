@@ -319,9 +319,9 @@ approved motion: anything not on it is instant.
   | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
   | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, the main button of a due row, and a toast that says "Saved" |
   | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
-  | A card opening or closing in place | 480ms | standard | Later |
-  | A pull past the end springing back, 44px at most | 640ms | spring | Later |
-  | The other rows moving aside while one is dragged | 360ms | standard | Later |
+  | A card opening or closing in place | 480ms | standard | A budget's card |
+  | A pull past the end springing back, 44px at most | 640ms | spring | A goal that is let go, from wherever it is |
+  | The other rows moving aside while one is dragged | 360ms | standard | The goals in their order, and one moved by its buttons |
   | A sheet opening | 480ms | standard | Later |
   | A sheet closing | 400ms | standard | Later |
   | Content wiped in | 400ms | standard | Forecast's chart, once for each visit |
@@ -348,6 +348,12 @@ approved motion: anything not on it is instant.
   closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
   link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **A budget's card** opens where it stands: its name, amount and bar go to their new places, a text by its size and
+  never its scale, and the rest of the page moves with it. Pressed again midway, it goes back from what is on screen.
+  The button says whether it is open from the press on.
+- **A dragged goal** follows the pointer with no move of its own, with animations off too. Past the first or last place it
+  gives way less and less, to 44px at most (`pullPast` in `utils/motion.ts`, which takes a distance and knows nothing of
+  goals). Let go, the order is changed and sent at once, and the row settles on the spring.
 - **Forecast's chart** is wiped in from left to right when it first takes the place of its loading picture. Only the
   chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
   of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
@@ -533,8 +539,8 @@ list, `NAV_TABS`, and only one shows at a time.
     `data-row-kind` (`limited-entry`, `pending-row`). Click, keyboard and ARIA
     attributes pass through to the `<article>`.
   - Used by Activity. Plans' Recurring and Wishlist tabs have rows of their own (see "The due
-    list" and "All recurring entries"). Budget and savings allocations stay `.card` panels: each is a goal with
-    its own progress, not a list line.
+    list" and "All recurring entries"). A budget is a `.card` that opens in place and a savings goal a
+    row with a handle (see "Budgets" and "Savings goals").
   - Home's quick balances are account lines on their panel, ruled with
     `line`, figures right-aligned, with no tile fill; their editor's controls are
     outlined, and its Add account list sits under a rule, not on a fill.
@@ -875,6 +881,45 @@ action,** "Mark purchased" (a check on a phone) or "Not purchased".
 **A press on the row** opens the item: its cost, target date, payment, net flow if bought this month, budget and card
 limit, and the outlook of one paid by installments. Edit, "Create savings goal", "Create budget" and Delete are there.
 What fits is asked for as the item opens, not before.
+
+## Budgets
+
+Plans' Budgets tab: a card for every budget, in two columns from 768px and one on a phone.
+
+**The number it leads with** is what is left of the limits: "₱4,200 left of ₱15,000", over the active budgets that have a
+limit, each in its current period. One that is overspent counts below zero. Every other currency has a line of its own,
+and they are never added up.
+
+**A card** shows the name, what is left, the spent amount of the limit, and a bar. An overspent one says how far over in
+the danger colour, and its bar is full.
+
+**A press opens the card in place:** the limit, what was carried in, the spent amount, when it starts again, the accounts,
+the categories, carry over and the description, then Past periods, Pause, Edit and Delete. Nothing covers the next card. Several
+can be open, and none is when the page opens. The button is the budget's name, it covers the head of the card, and the
+focus stays on it.
+
+## Savings goals
+
+Plans' Savings tab: one numbered list, first the goal that is kept for first. "When money is short, the goal at the bottom
+gives way first." Goals with no place in the order stay in a list below it.
+
+**The number it leads with** is what is saved of the active goals' targets. A goal with no target isn't in it. Currencies
+are kept apart, as on Budgets.
+
+**A row** shows the name, what is saved of the target, a bar, the date, what the goal needs a month and, where today's pace
+says so, "Short by ₱800 a month". A press on it opens its actions.
+
+**The order** is changed in two ways, and each sends the whole order in one request:
+
+- **The handle** at the left is at least 44 by 44px. It starts a drag at once, by mouse or touch. The rest of the row scrolls the page,
+  and the page's own scrolling is never touched. Escape, a lost pointer, a call or leaving the page puts the row back and
+  sends nothing.
+- **Up and Down** do the same by mouse or keyboard. The focus stays on the button, or goes to the other one at the end of the
+  list, and a screen reader hears "Japan trip is now 2 of 3".
+
+An order the server refuses goes back, with the reason.
+
+**No card or row is faded,** as in the other tabs: a paused budget or goal says "Paused".
 
 ## Layout concept
 

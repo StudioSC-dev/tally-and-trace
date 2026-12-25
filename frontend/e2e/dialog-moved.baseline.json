@@ -2173,55 +2173,48 @@
    [
     "the pop-up",
     384,
-    195,
+    254,
     672,
-    510
+    393
    ],
    [
-    "Dining out",
+    "Emergency fund",
     408,
-    219,
-    509,
+    278,
+    158,
     28
    ],
    [
     "Close allocation actions modal",
     1012,
-    219,
+    278,
     20,
     24
    ],
    [
-    "View period history",
-    408,
-    525,
-    624,
-    44
-   ],
-   [
     "Pause allocation",
     408,
-    581,
+    523,
     306,
     44
    ],
    [
     "Edit allocation",
     726,
-    581,
+    523,
     306,
     44
    ],
    [
     "Delete allocation",
     408,
-    637,
+    579,
     624,
     44
    ]
   ],
   "sent": [
-   "PUT /api/v1/allocations/66 {\"is_active\":false}"
+   "PUT /api/v1/allocations/61 {\"is_active\":false}"
   ]
  },
  "phone | transaction form": {
@@ -3286,55 +3279,48 @@
    [
     "the pop-up",
     16,
-    54,
+    198,
     358,
-    736
+    449
    ],
    [
-    "Dining out",
+    "Emergency fund",
     40,
-    78,
-    250,
+    222,
+    158,
     28
    ],
    [
     "Close allocation actions modal",
     306,
-    78,
+    222,
     44,
-    44
-   ],
-   [
-    "View period history",
-    40,
-    554,
-    310,
     44
    ],
    [
     "Pause allocation",
     40,
-    610,
+    467,
     310,
     44
    ],
    [
     "Edit allocation",
     40,
-    666,
+    523,
     310,
     44
    ],
    [
     "Delete allocation",
     40,
-    722,
+    579,
     310,
     44
    ]
   ],
   "sent": [
-   "PUT /api/v1/allocations/66 {\"is_active\":false}"
+   "PUT /api/v1/allocations/61 {\"is_active\":false}"
   ]
  },
  "desktop | statement minimum": {
