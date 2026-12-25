@@ -463,7 +463,12 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     }
     const entry = /^\/budget-entries\/(\d+)(\/occurrences)?$/.exec(path)
     const e = entry && own.entries.find((x) => x.entry.id === Number(entry[1]))
-    if (entry && e) return json(entry[2] ? occurrences(e) : e.entry)
+    if (entry?.[2] && e) {
+      const include = new URL(request.url()).searchParams.get('include')
+      if (include !== null && !e.days.some((d) => d.day === include)) return route.fulfill({ status: 422, json: { detail: 'Not an occurrence of this schedule' } })
+      return json(occurrences(e))
+    }
+    if (entry && e) return json(e.entry)
     const card = /^\/cards\/(\d+)\/credit$/.exec(path)
     if (card && debtOf(Number(card[1]))) return json(credit(Number(card[1])))
     const row = /^\/transactions\/(\d+)$/.exec(path)
