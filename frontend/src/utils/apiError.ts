@@ -13,3 +13,6 @@ export const apiErrorStatus = (error: unknown): number | undefined => {
   const status = (error as { status?: unknown } | undefined)?.status
   return typeof status === 'number' ? status : undefined
 }
+
+/** Whether the caller was refused what they asked for: it is no longer there, or no longer theirs to read. */
+export const isRefusal = (error: unknown): boolean => [403, 404].includes(apiErrorStatus(error) ?? 0)
