@@ -447,8 +447,14 @@ wait for their parts, then fail unless every part passed and, together, they ran
 full collection finds. Their logs and the run's summary show the counts for each part and in total.
 Lint and the performance budgets run in a job of their own.
 
-The backend parts are picked by file size (`scripts/ci_parts.py split --of 4`, run from `backend/`),
-so a new test file needs no list. The browser tests are split by Playwright's `--shard`.
+The backend parts are picked by file size, so a new test file needs no list. To list the files of one
+part (here the first), run this from `backend/`:
+
+```bash
+python ../scripts/ci_parts.py split --of 4 --part 1 --exclude app/tests/test_perf_budgets.py
+```
+
+The browser tests are split by Playwright's `--shard`.
 
 ### When a deploy happens
 
