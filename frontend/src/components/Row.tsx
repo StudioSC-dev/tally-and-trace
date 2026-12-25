@@ -125,6 +125,8 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
     metaLine: wideMeta ? 'max-sm:col-span-full max-sm:flex-wrap max-sm:gap-y-0' : '',
     metaText: wideMeta ? 'max-sm:contents' : '',
     trailing: wideMeta ? 'max-sm:row-start-1' : '',
+    // Its buttons are taller than the title's line, and stay clear of the line under it.
+    buttons: wideMeta ? 'max-sm:py-0.5' : '',
     amount: wideMeta ? 'max-sm:[&>*]:leading-6' : '',
   }
   return (
@@ -217,7 +219,7 @@ export function Row({ title, badges, tags = [], meta, status, details = [], acti
           ))}
         </div>
         {actions !== undefined && (
-          <div data-testid="row-actions" className={`row-actions flex shrink-0 items-center gap-2 ${wide.trailing}`}>
+          <div data-testid="row-actions" className={`row-actions flex shrink-0 items-center gap-2 ${wide.trailing} ${wide.buttons}`}>
             {actions}
           </div>
         )}
