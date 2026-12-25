@@ -39,7 +39,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'show and hide: archived tags': [[129, 1619.8, 83, 20]],
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
   // 160px up since the cards are shorter (STU-995).
-  'show and hide: inactive accounts': [[104, 1462, 139, 20]],
+  // Accounts are rows since STU-995, so the list is shorter and this sits higher.
+  'show and hide: inactive accounts': [[104, 1075, 139, 20]],
   'show and hide: more payables': [[749, 2301, 158, 16]],
   'show and hide: review notice': [[121, 345, 255, 20]],
   'skip onboarding': [[280, 17, 23, 16]],

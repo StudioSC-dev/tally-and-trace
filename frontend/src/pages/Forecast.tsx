@@ -1,12 +1,11 @@
-import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
-import { formatCurrency } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import { apiErrorStatus } from '../utils/apiError'
 import { amountSign, formatAmount, formatSigned } from '../utils/amount'
@@ -14,14 +13,24 @@ import { estimateText, estimateTitle } from '../utils/fx'
 import { CurrencyControl } from '../components/CurrencyControl'
 import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
 import { FxNotice } from '../components/FxNotice'
-import { ShortfallBanner } from '../components/ShortfallBanner'
-import { useGetForecastTimelineQuery } from '../store/api'
-import { RunningBalanceChart } from '../components/RunningBalanceChart'
+import { EmptyState } from '../components/EmptyState'
+import { AccountMark } from '../components/bankLogo/BankMark'
+import { useGetAccountsQuery, useGetForecastTimelineQuery } from '../store/api'
+import { ChartSpace } from '../components/forecast/ChartSpace'
+import { DayLine } from '../components/forecast/DayLine'
+import { ForecastFigures } from '../components/forecast/ForecastFigures'
+import { PanelOutline, SentenceOutline } from '../components/forecast/ForecastOutline'
+import { ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
+import { FundingShortfalls } from '../components/forecast/FundingShortfalls'
+import { ScheduledItems } from '../components/forecast/ScheduledItems'
+import type { ReadBy } from '../components/forecast/ScheduledItems'
+import { useArrival } from '../components/forecast/arrival'
+import { useChartFile } from '../components/forecast/chartFile'
 import { TagFilter } from '../components/TagFilter'
 import { PageHeader } from '../components/PageHeader'
 import { SegmentedControl } from '../components/SegmentedControl'
 
-import { overflowPullsFrom, timelineEventAccountLabel, timelineEventAmount, timelineEventName } from '@tally-trace/shared'
+import { overflowPullsFrom, timelineEventAmount, timelineEventName } from '@tally-trace/shared'
 import type { CashflowTimelineEvent, LimitedTimelineEvent } from '@tally-trace/shared'
 import { readForecast } from '../addresses/forecast'
 
@@ -32,10 +41,17 @@ const longDate = (iso: string | null) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(d)
 }
 
+/** The chart's name for a screen reader. The period ends on the last day there is a balance for. */
+const chartName = (days: readonly { date: string }[]) =>
+  `Balance and money in and out from ${longDate(days[0]?.date ?? null)} to ${longDate(days[days.length - 1]?.date ?? null)}. The same figures are in the Scheduled items table.`
+
 // The id an overflow move names: a limited event's public id, else its event id.
 const timelineEventId = (e: CashflowTimelineEvent | LimitedTimelineEvent) => (e.view === 'limited' ? e.public_id : e.event_id)
 
 const DAY_OPTIONS = [30, 60, 90] as const
+
+/** The read Home's quick balances make, so coming from there asks for nothing more. */
+const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
 
 // A pinned request the API refuses (the account is no longer usable) falls back to pooled.
 const PIN_REFUSALS: readonly number[] = [400, 404]
@@ -66,7 +82,7 @@ export function ForecastPage() {
   }, [isAuthenticated, authLoading, navigate])
 
   const args = {
-    days,
+    horizon: `${days}d` as const,
     ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
     ...(accountId !== undefined ? { account_id: accountId } : {}),
   }
@@ -95,6 +111,12 @@ export function ForecastPage() {
     if (scopeName) setMainName(scopeName)
   }, [scopeName])
 
+  // Only for logos and the add button: the page works without them.
+  const accountsQuery = useGetAccountsQuery(ACTIVE_ACCOUNTS, { skip: !isAuthenticated })
+  const accounts = useMemo(() => new Map((accountsQuery.data?.items ?? []).map((a) => [a.id, a])), [accountsQuery.data])
+  const accountsSettled = accountsQuery.data !== undefined || accountsQuery.isError
+  const canAdd = useMemo(() => [...accounts.values()].some((a) => a.permissions.can_add_transactions), [accounts])
+
   // The currency control stays while another range or tag loads.
   const currenciesRef = useRef<CurrencyCode[] | undefined>(undefined)
   if (data) currenciesRef.current = data.currencies
@@ -118,6 +140,23 @@ export function ForecastPage() {
     }
   }
 
+  const failed = !data && view.phase === 'error' && !refused
+  // No account counts in this currency. It waits for the accounts, so the button comes with its sentence.
+  const bare = data !== undefined && (!row || (row.by_account.length === 0 && row.events.length === 0))
+  const loading = !failed && (!data || (bare && !accountsSettled))
+  const file = useChartFile()
+  const arrived = useArrival(failed ? 'failed' : loading ? 'picture' : bare ? 'none' : file.Chart ? 'chart' : file.failed ? 'failed' : 'picture')
+
+  // The day being read. It belongs to the figures it was chosen in: other ones start with none.
+  const figures = viewKey(currency, args)
+  const [reading, setReading] = useState<{ figures: string; day: string; by: ReadBy } | null>(null)
+  if (reading && reading.figures !== figures) setReading(null)
+  // A mouse leaving the chart clears only what a mouse passing over it chose.
+  const readDay = useCallback(
+    (day: string | null, by: ReadBy) => setReading((now) => (day !== null ? { figures, day, by } : by === 'mouse' && now?.by !== 'mouse' ? now : null)),
+    [figures],
+  )
+
   if (!isAuthenticated) return null
 
   // A converted event reads "≈ PHP 4,640.00 (USD 80.00)"; a limited one has no labels to show.
@@ -126,30 +165,61 @@ export function ForecastPage() {
     return `${amountSign(amount, currency)}${e.view === 'limited' ? format(Math.abs(amount)) : estimateText(Math.abs(amount), currency, e)}`
   }
 
+  const mainAccount = pinnedId === null ? undefined : accounts.get(pinnedId)
+
+  const dayLine = () => {
+    if (!data || !row) return null
+    const chosen = reading?.figures === figures ? row.daily_balances?.find(({ date }) => date.slice(0, 10) === reading.day) : undefined
+    if (!chosen) return <DayLine date={`Today, ${longDate(data.window_start)}`} balance={format(row.opening_balance)} items={null} announce={false} />
+    const events = row.events.filter((e) => e.date.slice(0, 10) === reading?.day)
+    const lowest = Math.min(...events.map((e) => e.running_balance))
+    return (
+      <DayLine
+        date={longDate(chosen.date)}
+        balance={format(chosen.balance)}
+        asLowAs={lowest < chosen.balance ? format(lowest) : undefined}
+        items={events.map((e) => ({ name: timelineEventName(e), amount: signedEvent(e), title: e.view === 'limited' ? undefined : estimateTitle(e) }))}
+        announce={reading?.by !== 'mouse'}
+      />
+    )
+  }
+
   return (
     <div className="page">
-      <PageHeader title="Forecast">
-        <TagFilter value={selectedTag} onChange={setSelectedTag} />
+      <PageHeader title="Forecast" stackOnPhone>
+        {/* Its width never comes from the tags' names where they could push the header onto another line. */}
+        <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-32 flex-1 sm:w-40 sm:flex-none lg:w-auto lg:max-w-72" compact />
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl
             strip
-            className="flex space-x-1 p-1 self-start"
+            className="flex max-w-full space-x-1 p-1"
             aria-label="Accounts"
             data-testid="timeline-scope"
             options={[
-              { value: 'main' as const, label: `Main: ${mainName ?? 'account'}` },
+              {
+                value: 'main' as const,
+                label: (
+                  <span className="flex min-w-0 items-center justify-center gap-2">
+                    {/* The name beside it says whose logo it is. */}
+                    <span aria-hidden="true" className="contents"><AccountMark account={mainAccount} size="meta" /></span>
+                    <span className="truncate">Main: {mainName ?? mainAccount?.name ?? 'account'}</span>
+                  </span>
+                ),
+              },
               { value: 'all' as const, label: 'All cash accounts' },
             ]}
             value={scope}
             onChange={setScope}
-            segmentClassName="px-4 py-1.5 text-sm"
+            segmentClassName="min-w-0 px-2 py-1.5 text-sm last:shrink-0 sm:max-w-72 sm:px-4"
           />
         ) : (
-          <Link to="/settings" className="text-sm text-muted hover:text-ink hover:underline">
+          <Link to="/settings" className="tap-target flex items-center text-sm text-muted hover:text-ink hover:underline">
             Pin a main account in Settings
           </Link>
         )}
-        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} />
+      </PageHeader>
+
+      <div className="flex min-h-11 flex-wrap items-center gap-2 sm:gap-3" data-testid="forecast-period">
         <SegmentedControl
           strip
           className="flex space-x-1 p-1"
@@ -157,12 +227,10 @@ export function ForecastPage() {
           options={DAY_OPTIONS.map((d) => ({ value: d, label: `${d} days` }))}
           value={days}
           onChange={setDays}
-          segmentClassName="px-4 py-1.5 text-sm"
+          segmentClassName="px-2 py-1.5 text-sm sm:px-4"
         />
-      </PageHeader>
-      <p className="text-sm text-muted">
-        Running balance walked in date order. It surfaces the trough before payday, not just the month-end total.
-      </p>
+        <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-2 py-1.5 text-sm sm:px-4" compactOnPhone />
+      </div>
 
       {pinLost && (
         <p className="text-sm text-muted" role="status" data-testid="main-account-lost">
@@ -172,76 +240,66 @@ export function ForecastPage() {
 
       <RefreshNotice of={[{ ...view, data }]} />
 
-      {!data && (view.phase !== 'error' || refused) ? (
-        <Outline label="Loading the cash-flow timeline" rows={5} testId="forecast-outline" />
+      {loading ? (
+        <div className="space-y-8" data-testid="forecast-outline" data-outline aria-busy="true">
+          <span role="status" className="sr-only">Loading the forecast</span>
+          <SentenceOutline account={accountId !== undefined} />
+          <PanelOutline />
+        </div>
       ) : !data ? (
-        <LoadFailed
-          message="Could not load the cash-flow timeline."
-          onRetry={view.retry}
-          retrying={view.retrying}
-          className="card p-6"
-        />
-      ) : !row ? (
+        <LoadFailed message="Couldn't load the forecast" onRetry={view.retry} retrying={view.retrying} className="card p-6" />
+      ) : !row || bare ? (
         <>
-          <ShortfallBanner rows={data.by_currency} selected={currency} days={days} accountName={data.account ? scopeName : undefined} />
+          <OtherShortfalls rows={data.by_currency} currency={currency} />
+          <EmptyState
+            message="Not enough to forecast yet"
+            action={canAdd ? { label: 'Add your pay or a bill', onClick: () => void navigate({ to: '/allocations', state: { addRecurring: true } }) } : undefined}
+          />
           <FxNotice fx={data.fx} />
-          <div className="card p-6 text-sm text-muted">No {currency} cash is projected in this window.</div>
+          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
         </>
       ) : (
         <>
-          <ShortfallBanner rows={data.by_currency} selected={currency} days={days} accountName={data.account ? scopeName : undefined} />
-          <FxNotice fx={data.fx} />
+          <ForecastSentence rows={data.by_currency} currency={currency} account={data.account ? scopeName ?? 'your main account' : undefined} />
 
-          {/* Chart */}
-          <div className="card p-4 sm:p-6">
-            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} tooltip={{ amountText: signedEvent, dateText: longDate }} />
-            <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: data.account ? `Opening · ${scopeName ?? 'account'}` : 'Opening', value: row.opening_balance, color: 'text-ink' },
-                { label: 'Lowest (trough)', value: row.lowest_balance, color: row.lowest_balance < 0 ? 'text-danger' : 'text-ink' },
-                { label: `Close (${days}d)`, value: row.closing_balance, color: row.closing_balance < 0 ? 'text-danger' : 'text-ok' },
-                { label: 'Net change', value: row.closing_balance - row.opening_balance, color: row.closing_balance - row.opening_balance >= 0 ? 'text-ok' : 'text-danger' },
-              ].map(({ label, value, color }) => (
-                <div key={label} className="rounded bg-sunken/50 py-3 px-3">
-                  <dt className="text-xs text-muted">{label}</dt>
-                  <dd className={`text-base font-semibold ${color}`}>{format(value)}</dd>
-                </div>
-              ))}
-            </dl>
+          <div className="card p-4 sm:p-6" data-testid="forecast-panel">
+            <ForecastFigures
+              currency={currency}
+              opening={row.opening_balance}
+              closing={row.closing_balance}
+              lowest={row.lowest_balance}
+              lowestOn={row.trough_date}
+              lastDay={row.daily_balances?.[row.daily_balances.length - 1]?.date}
+            />
+            <div className="mt-4">{dayLine()}</div>
+            <div className="mt-3">
+              <ChartSpace
+                file={file}
+                currency={currency}
+                opening={row.opening_balance}
+                days={row.daily_balances ?? []}
+                lowest={row.lowest_balance}
+                lowestOn={row.trough_date}
+                bars={{ groups: row.groups ?? [], by: data.grouping ?? 'day' }}
+                reading={{ label: chartName(row.daily_balances ?? []), day: reading?.day ?? null, onDay: readDay }}
+                onDrawn={arrived}
+              />
+            </div>
           </div>
 
-          {/* Account funding shortfalls (UC1) */}
-          {fundingShortfalls.length > 0 && (
-            <div className="card">
-              <div className="p-4 sm:p-6 border-b border-line">
-                <h2 className="text-lg font-semibold text-ink">Funding shortfalls</h2>
-                <p className="text-sm text-muted">
-                  Bills where the account you pay from can't cover them (even after overflow). You'd need to move money in first.
-                </p>
-              </div>
-              <ul className="divide-y divide-line/50">
-                {fundingShortfalls.map((s, i) => (
-                  <li key={`${s.currency}-${s.account_id}-${i}`} className="p-4 sm:px-6 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="font-medium text-ink truncate">{s.name}</p>
-                      <p className="text-xs text-muted">
-                        {longDate(s.date)} · from {s.account_name ?? 'account'}
-                        {s.overflow_used > 0 ? ` · ${formatCurrency(s.overflow_used, s.currency)} pulled from overflow` : ''}
-                      </p>
-                    </div>
-                    <p className="text-sm font-semibold text-warn shrink-0">short {formatCurrency(s.short_amount, s.currency)}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <FxNotice fx={data.fx} />
+          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
 
-          {/* Event table (the accessible table view of the chart) */}
-          <div className="card">
-            <div className="p-4 sm:p-6 border-b border-line flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-ink">Scheduled items</h2>
-              <span className="badge badge-info">{row.events.length}</span>
-            </div>
+          <ScheduledItems
+            key={figures}
+            events={row.events}
+            reading={reading}
+            onDay={(day) => readDay(day, 'item')}
+            date={longDate}
+            amount={(e) => ({ text: signedEvent(e), title: e.view === 'limited' ? undefined : estimateTitle(e) })}
+            balance={format}
+            note={(e) => overflowNotes.get(timelineEventId(e))}
+          >
             {overflowPulls.length > 0 && (
               <section className="p-4 sm:p-6 border-b border-line" aria-labelledby="overflow-pulls-heading" data-testid="timeline-overflow-pulls">
                 <h3 id="overflow-pulls-heading" className="text-sm font-semibold text-ink">Overflow pulls from this account</h3>
@@ -257,44 +315,7 @@ export function ForecastPage() {
                 </ul>
               </section>
             )}
-            {row.events.length === 0 ? (
-              <p className="p-4 sm:p-6 text-sm text-muted">No income or payables scheduled in this window.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-b-[calc(var(--radius)_-_1px)]">
-                <table className="min-w-full divide-y divide-line text-sm">
-                  <thead>
-                    <tr className="text-left text-xs font-semibold text-muted">
-                      <th className="py-3 px-4 sm:px-6">Date</th>
-                      <th className="py-3 px-4">Item</th>
-                      <th className="py-3 px-4">Account</th>
-                      <th className="py-3 px-4 text-right">Amount</th>
-                      <th className="py-3 px-4 sm:px-6 text-right">Running balance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line/50">
-                    {row.events.map((e, i) => (
-                      <tr key={e.view === 'limited' ? e.public_id : `${e.source}-${e.source_id}-${i}`} className="hover:bg-sunken/50 transition-colors duration-150">
-                        <td className="py-3 px-4 sm:px-6 whitespace-nowrap text-muted">{longDate(e.date)}</td>
-                        <td className="py-3 px-4 text-ink">
-                          {timelineEventName(e)}
-                          {overflowNotes.has(timelineEventId(e)) && (
-                            <span className="block text-xs text-muted" data-testid="timeline-overflow-note">{overflowNotes.get(timelineEventId(e))}</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-muted" data-testid="timeline-account">{timelineEventAccountLabel(e)}</td>
-                        <td className={`py-3 px-4 text-right font-medium ${timelineEventAmount(e) >= 0 ? 'text-ok' : 'text-danger'}`}>
-                          <span title={e.view === 'limited' ? undefined : estimateTitle(e)} data-testid="timeline-amount">{signedEvent(e)}</span>
-                        </td>
-                        <td className={`py-3 px-4 sm:px-6 text-right font-semibold ${e.running_balance < 0 ? 'text-danger' : 'text-ink'}`}>
-                          {format(e.running_balance)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          </ScheduledItems>
         </>
       )}
     </div>

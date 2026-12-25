@@ -1014,12 +1014,12 @@ const INVENTORY: Group[] = [
     group: (page) => page.getByRole('group', { name: 'Days ahead' }),
     selected: '60 days',
     other: '30 days',
-    effect: 'Thirty days asks the timeline for days=30 (the page opens on 60)',
+    effect: 'Thirty days asks the timeline for horizon=30d (the page opens on 60)',
     before: async (_page, seen) => {
-      expect(lastCall(seen, '/forecast/timeline')?.searchParams.get('days')).toBe('60')
+      expect(lastCall(seen, '/forecast/timeline')?.searchParams.get('horizon')).toBe('60d')
     },
     after: async (_page, seen) => {
-      await expect.poll(() => lastCall(seen, '/forecast/timeline')?.searchParams.get('days')).toBe('30')
+      await expect.poll(() => lastCall(seen, '/forecast/timeline')?.searchParams.get('horizon')).toBe('30d')
     },
   },
   {
@@ -1038,13 +1038,20 @@ const INVENTORY: Group[] = [
     after: async (page) => {
       await expect(page.getByText('$1,250.00').first()).toBeVisible()
     },
+    gone: {
+      controls: ['Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026'].map((d) => ` › ${d}`),
+      why: 'the table lists the items in the chosen currency, so the peso items and their dates go',
+      check: async (page) => {
+        await expect(page.getByTestId('timeline-row').filter({ hasText: '₱' })).toHaveCount(0)
+      },
+    },
   },
   {
     key: 'household-tabs',
     route: '/accounts/household',
     what: 'Household view tabs (Tabs, role=tab)',
     kind: 'tab',
-    open: (page) => openPage(page, '/accounts/household', 'Your household', household, householdViewRoutes(household)),
+    open: (page) => openPage(page, '/accounts/household', 'Accounts', household, householdViewRoutes(household)),
     group: (page) => page.getByRole('tablist'),
     selected: 'Dashboard',
     other: 'Transactions',

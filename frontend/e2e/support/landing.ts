@@ -12,6 +12,7 @@ import type {
   Transaction,
   TransactionSummary,
 } from '@tally-trace/shared'
+import { timelineRoute } from './forecast'
 import { apiRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 
@@ -92,7 +93,7 @@ export const landingStubs = (): ApiRoute[] => [
   apiRoute<QuickBalances>('GET', '/dashboard/quick-balances', emptyQuickBalances),
   apiRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', emptySnapshot),
   apiRoute<DashboardComparison>('GET', '/dashboard/comparison', { today: '2026-03-12', compared_day: null, status: 'no_history', by_currency: [], opened_later: null, left_out: 0, headline: [] }),
-  apiRoute<CashflowTimeline>('GET', '/forecast/timeline', emptyTimeline),
+  timelineRoute(emptyTimeline),
   apiRoute<Tag[]>('GET', '/tags/', []),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', emptySummary),
 ]

@@ -7,3 +7,6 @@ export function dayText(value: string, thisYear?: string): string {
   const withYear = thisYear === undefined || day.slice(0, 4) !== thisYear.slice(0, 4)
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' })
 }
+
+/** The same day without its year, for a forecast, which is about the days just ahead. */
+export const shortDate = (value: string): string => dayText(value, value)

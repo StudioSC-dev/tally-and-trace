@@ -380,7 +380,7 @@ async function noChoice(browser) {
 
   const asked = ofKind(log, 'options').length
   await page.goto(`${stack.webUrl}/accounts`)
-  await page.locator('article').first().waitFor()
+  await page.locator('[data-testid="account-card"]').first().waitFor()
   await settle(page)
   await openFromAccounts(page, 'D Car loan')
   await page.locator('[data-testid="loan-due-dates"]').waitFor()

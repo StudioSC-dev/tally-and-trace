@@ -6,20 +6,10 @@ import { AccountRoleBadge } from '../AccountRoleBadge'
 import { AccountMark } from '../bankLogo/BankMark'
 import { isCashAccount } from '../bankLogo/banks'
 import { AccountNetworkMark } from '../cardNetwork/CardNetworkMark'
-import { Icon } from '../Icon'
 import { StatusText } from '../StatusText'
 import { TagChips } from '../TagChips'
 import { NotInForecast } from './NotInForecast'
-import { TYPE_ICONS } from './accountType'
-
-/** The type as an icon on a tile. For cash it is the cash mark's own icon, so no mark stands beside the name. */
-function TypeTile({ account }: { account: Account }) {
-  return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded bg-sunken text-body" data-testid="account-type-tile" data-type={account.account_type}>
-      <Icon name={TYPE_ICONS[account.account_type]} />
-    </span>
-  )
-}
+import { TypeTile } from './TypeTile'
 
 interface AccountTitleProps {
   account: Account
@@ -40,7 +30,7 @@ export function AccountTitle({ account, saving, back, actions }: AccountTitlePro
       <div className="col-start-1 row-start-1 md:col-span-2">{back}</div>
       <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3 md:col-span-1">
         <div className="flex min-w-0 basis-full gap-3 md:flex-1 md:basis-96">
-          <TypeTile account={account} />
+          <TypeTile type={account.account_type} />
           <div className="min-w-0 flex-1">
             <div className="flex min-h-10 min-w-0 items-center gap-2" data-account-name-line>
               {!isCashAccount(account) && <AccountMark account={account} />}

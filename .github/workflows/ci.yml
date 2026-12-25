@@ -14,10 +14,10 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Backend – lint & test
+  # Backend – lint and budgets, tests in four parts, and one job that judges them
   # ---------------------------------------------------------------------------
-  backend:
-    name: Backend (Python / FastAPI)
+  backend-checks:
+    name: Backend lint and budgets
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,14 +64,13 @@ jobs:
       - name: Apply database migrations
         run: alembic upgrade head
 
-      - name: Run tests
-        run: |
-          pip install pytest pytest-cov httpx
-          pytest --tb=short -q --ignore=app/tests/test_perf_budgets.py
+      - name: Install test tools
+        run: pip install pytest pytest-cov httpx
 
-      # Part of the Backend job, so the "Backend" merge gate covers it. Hard gates on SQL
+      # The "Backend" job needs this one, so the merge gate covers it. Hard gates on SQL
       # statements, response bytes and work counters; CPU time is reported and gated only
       # at 3x the committed baseline (app/tests/test_perf_budgets.py).
+      # This job runs no other tests beside the budgets: they measure CPU time.
       - name: Performance budgets
         env:
           PERF_BUDGETS_REPORT: ${{ github.workspace }}/perf-budgets.md
@@ -90,6 +89,116 @@ jobs:
           name: perf-budgets
           path: perf-budgets.md
           if-no-files-found: ignore
+
+  backend-tests:
+    name: Backend tests (part ${{ matrix.part }} of 4)
+    strategy:
+      # Let every part finish, so the counts cover all of them.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: tally_trace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://test_user:test_password@localhost:5432/tally_trace_test
+      SECRET_KEY: ci-test-secret-key
+      ENVIRONMENT: test
+      REQUIRE_DB: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Apply database migrations
+        run: alembic upgrade head
+
+      - name: Install test tools
+        run: pip install pytest pytest-cov httpx
+
+      # What a whole run would collect. The "Backend" job compares the parts with it.
+      # --rootdir keeps test names the same whether pytest is given files or not.
+      - name: Collect the full test list
+        if: matrix.part == 1
+        run: |
+          mkdir -p ../results
+          pytest --collect-only -q --rootdir=. --ignore=app/tests/test_perf_budgets.py > ../results/collected.txt
+
+      - name: Upload the full test list
+        if: matrix.part == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-collection
+          path: results/collected.txt
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
+      # The files are picked by size, so a new test file joins a part by itself.
+      - name: Run tests
+        run: |
+          files=$(python ../scripts/ci_parts.py split --of 4 --part ${{ matrix.part }} --exclude app/tests/test_perf_budgets.py)
+          pytest --tb=short -q --rootdir=. --junitxml=../results/results-${{ matrix.part }}.xml $files
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-results-part-${{ matrix.part }}
+          path: results/results-${{ matrix.part }}.xml
+          retention-days: 14
+          # No report must fail the part, or a rerun is judged by the earlier one.
+          if-no-files-found: error
+          overwrite: true
+
+  # The merge gate. GitHub counts a skipped job as passed, and so does Render, so
+  # this job always runs and reads the other results itself.
+  backend:
+    name: Backend (Python / FastAPI)
+    needs: [backend-checks, backend-tests]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download test results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: backend-*
+          path: results
+
+      - name: Check the parts
+        if: always()
+        run: >-
+          python3 scripts/ci_parts.py check --suite backend --parts 4 --dir results
+          --need backend-checks=${{ needs.backend-checks.result }}
+          --need backend-tests=${{ needs.backend-tests.result }}
 
   # ---------------------------------------------------------------------------
   # Frontend – build check
@@ -136,10 +245,15 @@ jobs:
           VITE_API_URL: https://tally-and-trace-api.onrender.com
 
   # ---------------------------------------------------------------------------
-  # E2E – Playwright suite (required check: a failed test fails the job)
+  # E2E – Playwright suite in four parts, and one job that judges them
   # ---------------------------------------------------------------------------
-  e2e:
-    name: e2e
+  e2e-parts:
+    name: e2e (part ${{ matrix.part }} of 4)
+    strategy:
+      # Let every part finish, so the counts cover all of them.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -166,14 +280,55 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
+      # What a whole run would collect. The "e2e" job compares the parts with it.
+      - name: Collect the full test list
+        if: matrix.part == 1
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-list.json
+        run: pnpm exec playwright test --list --reporter=json
+
+      - name: Upload the full test list
+        if: matrix.part == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-collection
+          path: frontend/e2e-list.json
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
       - name: Run e2e suite
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.part }}/4
 
       - name: Upload e2e results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-part-${{ matrix.part }}
+          overwrite: true
           path: frontend/test-results/
           retention-days: 14
-          if-no-files-found: ignore
+          # No report must fail the part, or a rerun is judged by the earlier one.
+          if-no-files-found: error
+
+  # The merge gate. It always runs, for the same reason as the "Backend" job.
+  e2e:
+    name: e2e
+    needs: [e2e-parts]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download e2e results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-*
+          path: results
+
+      - name: Check the parts
+        if: always()
+        run: >-
+          python3 scripts/ci_parts.py check --suite e2e --parts 4 --dir results
+          --need e2e-parts=${{ needs.e2e-parts.result }}

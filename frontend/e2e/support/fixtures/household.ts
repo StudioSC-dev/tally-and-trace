@@ -103,6 +103,7 @@ import type {
   WishlistOutlook,
   WishlistPlan,
 } from '@tally-trace/shared'
+import { timelineRoute } from '../forecast'
 import { apiRoute, errorRoute, mockApi, queryRoute, sequenceRoute } from '../mockApi'
 import type { ApiMock, ApiRoute } from '../mockApi'
 import { signedIn } from '../signedIn'
@@ -1344,7 +1345,7 @@ export const householdRoutes = (data: HouseholdData = household): ApiRoute[] => 
   apiRoute<QuickBalances>('GET', '/dashboard/quick-balances', data.quickBalances),
   apiRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', data.snapshot),
   apiRoute<DashboardComparison>('GET', '/dashboard/comparison', noHistoryComparison(data.snapshot)),
-  apiRoute<CashflowTimeline>('GET', '/forecast/timeline', data.timeline),
+  timelineRoute(data.timeline),
   apiRoute<Tag[]>('GET', '/tags/', data.tags),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', data.summary),
   apiRoute<Category[]>('GET', '/categories/', data.categories),
@@ -1571,7 +1572,7 @@ export const withDollarTimeline = (data: HouseholdData): HouseholdData => {
           lowest_balance: 1250,
           trough_date: data.today,
           closing_balance: 1250,
-          by_account: [],
+          by_account: [{ account_id: 31, account_name: 'Dollar savings', opening_balance: 1250, closing_balance: 1250, currency: 'USD' }],
           events: [],
         },
       ],

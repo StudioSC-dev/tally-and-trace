@@ -415,6 +415,14 @@ async function expectAtLineEnd(logo: Locator, name: Locator, line: Locator): Pro
   expect(Math.abs(l.x + l.width - (box.x + box.width)), "the logo ends at the line's right edge").toBeLessThanOrEqual(1)
 }
 
+/** On Accounts (STU-995): `logo` ends where the balance under it does, at the right end of `row`. */
+async function expectByAmount(logo: Locator, row: Locator): Promise<void> {
+  const [l, b] = await Promise.all([logo.boundingBox(), row.getByTestId('account-balance').boundingBox()])
+  if (!l || !b) throw new Error('the logo or the balance is not laid out')
+  expect(Math.abs(l.x + l.width - (b.x + b.width)), "the logo ends at the balance's right edge").toBeLessThanOrEqual(1)
+  expect(l.y + l.height, 'the logo is over the balance').toBeLessThanOrEqual(b.y + 1)
+}
+
 /**
  * A row's account text as it reads, each logo written `[network]` where it sits: the text of a transfer's accounts
  * (`data-row-accounts`) or of the element holding the row's first logo, or the row's whole text when it has none.
@@ -440,14 +448,14 @@ interface Surface {
   show: (page: Page, account: Account) => Promise<{ scope: Locator; name: Locator }>
   /** The card shown for each network: the standalone cards, or the group's holder and member. */
   cards?: Record<'visa' | 'mastercard', Account>
-  /** Where the logo sits: at the right edge of the name's line (cards, headers, tiles) or just before the name (rows). */
-  placement: 'line-end' | 'beside'
+  /** Where the logo sits: at the right edge of the name's line (headers, tiles), just before the name (rows), or over the balance (Accounts). */
+  placement: 'line-end' | 'beside' | 'by-amount'
 }
 
 const SURFACES: Surface[] = [
   {
     key: 'accounts-card',
-    placement: 'line-end',
+    placement: 'by-amount',
     show: async (page, account) => {
       await openAccounts(page, surfaces)
       const scope = cardOf(page, account.name)
@@ -456,7 +464,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'shared-limit-member',
-    placement: 'line-end',
+    placement: 'by-amount',
     cards: { visa: holder, mastercard: member },
     show: async (page, account) => {
       await openAccounts(page, surfaces)
@@ -503,6 +511,7 @@ test.describe('Card network logo shows on every surface', () => {
         const logo = await expectLogo(scope, network)
         await expect(name).toContainText(account.name)
         if (surface.key === 'account-detail' && testInfo.project.name === 'desktop') await expectAfter(logo, name)
+        else if (surface.placement === 'by-amount') await expectByAmount(logo, scope)
         else if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
         else await expectBeside(logo, name)
         await shot(page, `${surface.key}-${network}`)
@@ -546,7 +555,6 @@ test.describe('No logo without a network', () => {
   test('No logo without a network: Accounts cards and their page', async ({ page }) => {
     await openAccounts(page, surfaces)
     for (const a of [plainCard, savings, payroll, cash]) await expect(logos(cardOf(page, a.name)), `${a.name} has no logo`).toHaveCount(0)
-    await expect(cardOf(page, plainCard.name).getByTestId('account-logo-slot'), 'the empty slot takes no room').toBeHidden()
     for (const a of [plainCard, savings]) {
       await openFromList(page, a.name)
       await expect(logos(page.getByTestId('account-detail')), `${a.name}'s page has no logo`).toHaveCount(0)

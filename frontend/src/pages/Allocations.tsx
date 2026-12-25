@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
 import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
 import {
@@ -24,6 +24,7 @@ import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { Dialog } from '../components/Dialog'
+import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { PageReads } from '../hooks/useFirstRead'
 import { useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -39,7 +40,7 @@ import type { RecurringForm } from '../components/plans/RecurringTab'
 import { PageHeader } from '../components/PageHeader'
 import { SectionIntro } from '../components/SectionIntro'
 import { EmptyState } from '../components/EmptyState'
-import { Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
@@ -399,8 +400,9 @@ export function AllocationsPage() {
   // viewer never sees an action that then goes.
   const accountsSettled = accountsLoaded || accountsFailed
   const canCreateAllocation = ownAccounts.length > 0
+  const canCreateRecurring = useMemo(() => accounts.some((a) => a.permissions.can_add_transactions), [accounts])
   // Every account they see is one they can only read: no recurring entry could be saved, so its Add isn't offered.
-  const onlyReads = accounts.length > 0 && !accounts.some((a) => a.permissions.can_add_transactions)
+  const onlyReads = accounts.length > 0 && !canCreateRecurring
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   // An expense or income category may share the name, so the transfer "Savings" wins.
   const savingsCategory = useMemo(
@@ -632,6 +634,22 @@ export function AllocationsPage() {
     setEditingAllocation(null)
     setIsCreateModalOpen(true)
   }, [activeTab, createAllocationDefaults])
+
+  // Asked for by another page's button (Forecast's). It waits for the accounts, also past a read that failed, and is
+  // cleared as the form opens, so Back and a reload don't open it again.
+  const askedForRecurring = useRouterState({ select: ({ location }) => location.pathname === '/allocations' && location.state.addRecurring === true })
+  const forgetAsked = useCallback(
+    () => void navigate({ to: '/allocations', search: true, state: (state) => ({ ...state, addRecurring: undefined }), replace: true, resetScroll: false }),
+    [navigate]
+  )
+  useEffect(() => {
+    if (!askedForRecurring || !accountsLoaded) return
+    if (canCreateRecurring) openCreateModal()
+    forgetAsked()
+  }, [askedForRecurring, accountsLoaded, canCreateRecurring, openCreateModal, forgetAsked])
+  // Whatever the reader opens by hand while it waits takes its place. A change of section drops it by itself, as
+  // the move starts a history state of its own.
+  useEffect(() => (askedForRecurring && !accountsLoaded ? onDialogOpened(forgetAsked) : undefined), [askedForRecurring, accountsLoaded, forgetAsked])
 
   const openAllocationFromWishlist = useCallback(
     (item: WishlistItem, kind: 'budget' | 'savings') => {
@@ -1441,6 +1459,12 @@ export function AllocationsPage() {
       {activeTab === 'budgets' && <SectionIntro title="Budget envelopes" description={INTRO.budgets} />}
       {activeTab === 'savings' && <SectionIntro title="Savings & investment targets" description={INTRO.savings} />}
 
+      {/* The form asked for can't open without the accounts, so the page says why and offers to read them again, above
+          the due list, where it is seen. */}
+      {askedForRecurring && !accountsLoaded && (accountsView.failed || accountsView.refused) && (
+        <LoadFailed message="Couldn't load your accounts" onRetry={accountsView.retry} retrying={accountsView.retrying} stays testId="recurring-accounts-failed" />
+      )}
+
       <RecurringTab
         active={activeTab === 'subscriptions'}
         choices={choices}
@@ -1457,6 +1481,7 @@ export function AllocationsPage() {
         setRecurringModal={setRecurringModal}
         openRecurringModal={openRecurringModal}
         openCreateModal={openCreateModal}
+        canCreateRecurring={canCreateRecurring}
       >
         <RefreshNotice of={[accountsView, categoriesView]} />
       </RecurringTab>

@@ -174,7 +174,7 @@ async function openEdit(page, key, name) {
 }
 async function openLoan(page, name) {
   await page.goto(`${stack.webUrl}/accounts`)
-  await page.locator('article').first().waitFor()
+  await page.locator('[data-testid="account-card"]').first().waitFor()
   await settle(page)
   await openFromAccounts(page, name)
   await page.locator('[data-testid="loan-due-dates"], [data-testid="settlement-control"]').first().waitFor()

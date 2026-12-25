@@ -282,7 +282,8 @@ test.describe('Archived tags on records', () => {
     world.fake.now = after
     await page.clock.setFixedTime(after)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByTestId('account-card').getByRole('group', { name: 'Taiwan Trip (archived)' }), 'the open accounts list reloaded').toBeVisible()
+    // On a phone a row leaves its tags to the account's page (STU-995), but it has them.
+    await expect(page.getByTestId('account-card').getByRole('group', { name: 'Taiwan Trip (archived)', includeHidden: true }), 'the open accounts list reloaded').toHaveCount(1)
 
     // Back to before midnight, on a fresh load of the Recurring tab, then across midnight again.
     world.fake.now = before

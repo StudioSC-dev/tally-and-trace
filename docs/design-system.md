@@ -250,8 +250,8 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 
 | Token | Light | Dark | Used on |
 |---|---|---|---|
-| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
-| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+| `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card` and `ListSheet` |
+| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups and toasts |
 | `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
@@ -277,25 +277,25 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
   page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
-- **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
+- **Exempt:** the charts (`BalanceChart`, `RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
   (`frontend/src/components/cardNetwork/`) draws the Visa, Mastercard, American Express,
   JCB, UnionPay and Discover logos in their own full colour, from the pinned upstream
   artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
-  not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
-  (cards) and the title of an account's page, Home's quick
+  not a Phosphor icon, and shows only in a credit card's row on Accounts and in a
+  Household, the title of an account's page, Home's quick
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
-  exempt this one file and these rendered marks, nothing else. On cards, headers and
+  exempt this one file and these rendered marks, nothing else. On
   quick-balance tiles it sits at the right edge of the name's line, on an account's page
-  right after the name where there is room; on rows it gives its
+  right after the name where there is room, in an account's row after the word over its balance; on rows it gives its
   slot to the card's bank logo when the card has one.
 - **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
   shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
   bank, never redrawn or recoloured), contained in a small white tile left of the
-  account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
+  account's name: 72×28 on headers, 44×16 on rows, Due statement rows and
   quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
   the cash tile, named "Cash"; on its own page the type's tile has that icon, and no mark
   stands beside the name. The tile colours are the `--logo-tile` and `--cash-tile`
@@ -324,7 +324,7 @@ approved motion: anything not on it is instant.
   | The other rows moving aside while one is dragged | 360ms | standard | Later |
   | A sheet opening | 480ms | standard | Later |
   | A sheet closing | 400ms | standard | Later |
-  | Content wiped in | 400ms | standard | Later |
+  | Content wiped in | 400ms | standard | Forecast's chart, once for each visit |
   | An account opening into its page | 520ms | standard | Later: today it is a plain box, 260ms |
 
 - **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
@@ -340,6 +340,9 @@ approved motion: anything not on it is instant.
   closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
   link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **Forecast's chart** is wiped in from left to right when it first takes the place of its loading picture. Only the
+  chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
+  of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
 - **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, else on the
   toast's check. It never answers a press, a failure or a delete.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
@@ -383,7 +386,8 @@ the page's icon and its title. `Navigation` and `BottomNav` (`frontend/src/compo
 list, `NAV_TABS`, and only one shows at a time.
 
 - **From 768px it is a band across the top** (`md`), 64px tall: the wordmark, the five tabs, Add and the avatar menu. Its
-  contents line up with the page under it.
+  contents line up with the page under it, and are 8px apart, 24px from 1024px. Where a large text size leaves the tabs
+  no room, their strip scrolls, and the current tab is scrolled into it.
 - **Below 768px it is a band across the bottom**, 64px plus the phone's bottom inset, and there is no band on top. A
   tab has its icon over its name in 11px. Add is at the right end of the row.
 - **Add** (`AddButton`) opens the form for a new entry over any page. It is in the bar on every page from the first paint, for everyone,
@@ -393,7 +397,7 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Solid `spine` background.** Inside it, `ink`, `body`, `muted` and `line` are re-pointed to the on-spine values.
 - **The current tab** has a soft fill, white at 17%, with an edge of white at 28% (`.nav-mark`, `spine-mark`), `on-spine` text and
   weight 600 against 500. On a phone the fill is behind the icon. No underline and no shadow. The fill slides to the new
-  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and Household mark Accounts; a tag's page marks nothing. The
+  tab along the bar, as in a strip (`SelectionPill`). The others are `on-spine-muted`, and while pressed have the same fill at 8% (`.nav-press`). One account and a Household mark Accounts; a tag's page marks nothing. The
   wordmark goes to Home and is never marked.
 - **The avatar menu** holds the name, email and currency, then Settings, the theme switch ("Dark theme" or "Light theme",
   whichever it would turn on) and Sign out. It is in the band on top. On a phone the frame (`Layout`) draws it
@@ -536,6 +540,35 @@ list, `NAV_TABS`, and only one shows at a time.
     line (`status`) outside the text that is cut, so the facts after it are cut instead.
   - An action on a state (Mark paid, Charged, Posted) stays a secondary `Button`.
   - "Overdue" and negative balances are the only red text.
+- **Forecast chart (`BalanceChart`, `frontend/src/components/forecast/`):**
+  - The balance at the end of each day as a line in steps, and under it money in (up) and money out (down) by day, week or
+    month. It is the one file that imports Recharts, whose animations, tooltip and keyboard are off, and it loads on
+    demand. `ChartSpace` keeps its place meanwhile, or offers Try again. The bars, the reading of days and the height
+    are the caller's to give.
+  - Colours: the line, the dot and its label are `ink`, zero is `line-strong`, other steps are `line`, below zero is
+    `danger` at 8%, and a dot below zero is `danger`. In is `ok` and Out is `line-strong`. The key names all three, and
+    direction and shading say the same as the colours.
+  - Dates and amounts are 13px `muted`, and there are fewer of them when they don't fit. Steps are 1, 2, 2.5 or 5 times a power of ten.
+  - The low point's label goes above, below, left or right of its dot, the first place clear of the line, the dot and
+    the edge, and is left out when there is none.
+  - 248px high on a phone and 304px from 768px, with 144px of bars. It fills its panel.
+  - One Tab stop: Left, Right, Home and End read the days, Escape clears, and Up, Down and the Page keys scroll the page. A
+    mouse reads the day under it, a tap keeps its day, and a finger reads days sideways and scrolls up and down.
+- **The fixed line (`DayLine`, the same folder)** stands above the chart in place of a tooltip: the day, its balance
+  and up to three of its items, then "and 4 more". It keeps one height for every day. A screen reader hears it on a key
+  or a tap, not as a mouse moves.
+- **Forecast's sentence (`ForecastSentence`, the same folder)** says whether money runs short, before any figure:
+  - "Short now", "Will run short on Mar 28" or "On track", with a warning or a check beside it, then what happens, when
+    income comes and the largest bills. Every other currency that goes below zero is named under it, and a forecast of
+    one account says "before overflow".
+  - It takes the server's rows and works nothing out, so any page that has them can show it. Its card keeps the height of
+    a usual shortfall, also while it loads. Amounts have their centavos and never break over two lines.
+- **The table that follows the chart (`ScheduledItems`, the same folder)** is the chart's full reading:
+  - On a phone each item is two lines: its name and amount, then its date, account and the balance after it. Nothing
+    scrolls sideways. Eight items show, then twelve more at a press.
+  - The date is the button: pressing it, or anywhere on the item, chooses its day in the chart and the line. A day chosen in
+    the chart marks its items and shows the hidden ones. A mouse passing over marks only those that show. Escape clears
+    from either. The page never scrolls by itself.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
@@ -587,7 +620,7 @@ list, `NAV_TABS`, and only one shows at a time.
     they can add records to) sees the sentence alone.
   - The sentence and its action arrive together: a list whose action depends on the
     caller's accounts shows no empty state until the accounts have loaded.
-  - Used by Accounts, the Budgets and Savings lists, Recurring and the Wishlist. A
+  - Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast. A
     filter or search that matches nothing ("No accounts have this tag.", "No recurring
     entries match") is a result, not an empty list, and keeps its own line.
   - Hook: `data-testid="empty-state"`.
@@ -655,6 +688,43 @@ when it is a year ago; before that the compared day ends the first month on reco
 
 A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
 there is nothing to say.
+
+## Accounts
+
+The title, with "Whose accounts" (Mine, Household) and "Add account" beside it, or under it on a phone. Then the tag
+filter, net worth, the groups, the inactive accounts, how many show, and "Shared with me".
+
+**Net worth** is the page's leading figure, in one panel: Net worth at 36px, then "Have" and "Owe" at 18px, one line from
+768px. Have is every account but cards and loans, Owe is the cards and loans, and Net worth is Have less Owe. They add up
+every active account the person sees, the same ones as Home's. Each currency has its own, picked with the currency
+control. They don't follow the tag filter, and with a tag on the panel says so: "All your accounts, whatever the tag."
+There is no panel when the list holds fewer accounts than there are.
+
+**The groups** are panels, in this order, each left out when it has nothing:
+
+| Group | Holds | Sum at the right end of its title |
+|---|---|---|
+| Bank accounts | Checking, debit and savings | Per currency |
+| Cards and loans | Cards, the ones on one limit outlined together under their shared credit, then loans | "Owed", per currency |
+| Wallets and cash | E-wallets and cash | Per currency |
+| Shared | What isn't yours alone, of any type | None: "Manage household sharing" |
+
+**A row** is one link to the account's page, and one stop for the keyboard. It has the type's icon on its tile, the logos
+and name, the type and currency, and the balance at the right end in the words of the table below. In between:
+
+| | From 768px | On a phone |
+|---|---|---|
+| Card | "₱43,738.25 available of ₱50,000.00" over a bar of how much is used, and what a planned payment brings it to | What is available |
+| Loan | Payments left and Next due | The same, on a line of its own |
+| Tags, "Not in Forecast", description, statement day | Shown | Only "Not in Forecast", after the currency |
+
+A row keeps its height when these figures arrive, fail or are asked for again. A card's place is 64px high from 768px,
+with room for a planned payment on two lines, and the figures above the bar stay on one line, smaller if they must be.
+When they can't be read the row says so in their place, and the message with Try again stands above the groups.
+
+**A Household** is the other side of the switch, with an address of its own, and read-only. Its accounts are the same
+rows, without a link, and without credit, payments, a description or "Not in Forecast". Which Household it is stands
+under the title. With none, it says "No one shares with you yet".
 
 ## An account's page
 

@@ -174,6 +174,8 @@ interface Props {
   setRecurringModal: (form: RecurringForm | null) => void
   openRecurringModal: (entry?: BudgetEntry) => void
   openCreateModal: () => void
+  /** An account they see takes entries, so one can be added. */
+  canCreateRecurring: boolean
   /** Shown between the toolbar and the sections, on every tab. */
   children: ReactNode
 }
@@ -195,6 +197,7 @@ export function RecurringTab({
   setRecurringModal,
   openRecurringModal,
   openCreateModal,
+  canCreateRecurring,
   children,
 }: Props) {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth()
@@ -222,7 +225,6 @@ export function RecurringTab({
   const creditsView = useKept(viewKey('cards/credit', today), creditsQuery)
   const creditData = creditsView.data
   const deleteRecurringEntry = useDeleteRecurringEntry()
-  const canCreateRecurring = useMemo(() => accounts.some((a) => a.permissions.can_add_transactions), [accounts])
   // The server fills this only for cards the caller owns or administers that have a limit.
   const creditByCard = useMemo(() => {
     const map = new Map<number, CardCredit>()

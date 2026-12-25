@@ -194,11 +194,11 @@ interface HoverTarget {
 
 const HOVER_TARGETS: HoverTarget[] = [
   {
+    // Its rows answer the pointer with a fill, as every list's do (STU-995).
     name: 'account card',
     url: '/accounts',
     heading: 'Accounts',
-    target: (p) => p.locator('main article.card').first(),
-    fill: (p) => p.locator('main article.card').first().getByRole('link'),
+    target: (p) => p.getByTestId('accounts-group-bank'),
   },
   {
     name: 'budget envelope card',

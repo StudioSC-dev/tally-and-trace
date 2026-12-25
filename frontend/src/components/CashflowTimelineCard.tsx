@@ -54,14 +54,14 @@ export function CashflowTimelineCard({ tag, currency }: { tag?: number; currency
           <LoadFailed message="Could not load the cash-flow timeline." onRetry={view.retry} retrying={view.retrying} testId="timeline-failed" />
         ) : !row ? (
           <>
-            <ShortfallBanner rows={data.by_currency} selected={currency} compact />
+            <ShortfallBanner rows={data.by_currency} selected={currency} />
             <p className="text-sm text-muted">No {currency} cash is projected in this window.</p>
           </>
         ) : (
           <>
-            <ShortfallBanner rows={data.by_currency} selected={currency} compact />
+            <ShortfallBanner rows={data.by_currency} selected={currency} />
 
-            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={150} compact />
+            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={150} />
 
             {shortfalls.length > 0 && (
               <div className="flex items-start gap-2 text-xs text-warn">

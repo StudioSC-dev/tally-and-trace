@@ -5,7 +5,8 @@
 // AC7's text and names check compares each surface with `icons.baseline.json`, recorded once on the PR base, before
 // the icons changed: `ICONS_RECORD=1 pnpm exec playwright test icons -g "icon replacement preserves existing
 // behaviour: .* text and names" --workers=1`. A recording run only writes the baseline; it asserts nothing.
-// STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page.
+// STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page. Again
+// when that list became rows in groups, under the net worth panel.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -55,7 +56,7 @@ const EMOJI = /\p{Extended_Pictographic}/u
 const GLYPHS = ['⚠', '✕', '✓', '○', '→'] as const
 /** Every character the change removed: AC1's glyphs plus the other glyph icons it replaced, and emoji. */
 const REMOVED = /[\p{Extended_Pictographic}\u{FE0F}⚠✕✓○→×‹›▾▴↗]/gu
-/** The charts draw their own SVG and are exempt (there is no Recharts in the app; `.recharts-surface` is kept). */
+/** The charts draw their own SVG and are exempt (Forecast's comes from Recharts, `.recharts-surface`). */
 const CHART = 'svg.recharts-surface, svg[role="img"][aria-label^="Projected running balance"], svg[role="img"][aria-label="Spending by category"]'
 /** Every open dialog; the last one in the document is on top. */
 const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdialog"]'
@@ -536,7 +537,7 @@ test.describe('AC5: source has one icon path', () => {
     '@axe-core/playwright', '@fontsource/ibm-plex-sans', '@phosphor-icons/react', '@playwright/test', '@reduxjs/toolkit', '@sentry/react',
     '@tailwindcss/vite', '@tally-trace/shared', '@tanstack/react-router', '@tanstack/router-cli', '@types/react', '@types/react-dom',
     '@typescript-eslint/eslint-plugin', '@typescript-eslint/parser', '@vitejs/plugin-react', 'eslint', 'eslint-plugin-react-hooks',
-    'eslint-plugin-react-refresh', 'react', 'react-dom', 'react-redux', 'tailwindcss', 'typescript', 'vite', 'vitest',
+    'eslint-plugin-react-refresh', 'react', 'react-dom', 'react-redux', 'recharts', 'tailwindcss', 'typescript', 'vite', 'vitest',
   ]
 
   // STU-989: the component library came without the packages its usual setup brings. A package added later goes on the

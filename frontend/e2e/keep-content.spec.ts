@@ -3,7 +3,7 @@
 // in the browser with the shared household fixture; there is no backend. A held reply is an explicit gate.
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page, Request, Route } from '@playwright/test'
-import type { Account, CardCredit, CardCreditDetail, CashflowTimeline, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
+import type { Account, CardCredit, CardCreditDetail, HouseholdView, Tag, TagSummaryReport, Transaction, User } from '@tally-trace/shared'
 import {
   HOUSEHOLD_NOW,
   accountDetailRoutes,
@@ -18,8 +18,9 @@ import {
   withMainAccount,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, apiRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
+import { addRoutes, apiRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { timelineRoute } from './support/forecast'
 import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
@@ -243,9 +244,9 @@ test.describe('returning shows the last content', () => {
   }
 })
 
-test("a loan card's figures show at once on return", async ({ page }) => {
+test("a loan's figures show at once on return", async ({ page }) => {
   await open(page, withLoan(household), [loanScheduleRoute()])
-  const covered: Covered = { name: 'loan', path: '/accounts', feed: '/accounts/17/loan-schedule', figures: (p) => p.getByTestId('loan-owed'), outline: (p) => p.getByText('Loading loan details...') }
+  const covered: Covered = { name: 'loan', path: '/accounts', feed: '/accounts/17/loan-schedule', figures: (p) => p.getByTestId('loan-next-due'), outline: (p) => p.getByText('Loading loan details...') }
   await visitAndLeave(page, covered)
   const held = await hold(page, covered.feed)
   await go(page, covered.path)
@@ -614,7 +615,8 @@ test.describe('failed refresh keeps figures', () => {
       // Try again shows busy while its read is out. The lists' own Retry alerts have no busy state.
       for (const button of await page.getByRole('button', { name: 'Try again', exact: true }).all()) await expect(button).toBeDisabled()
       await renderAgain(page)
-      await expect(retryButtons(page)).toHaveCount(buttons)
+      // Accounts' own says "Loading…" while it asks (STU-995).
+      await expect(page.getByRole('button', { name: /^(Try again|Retry|Loading…)$/ })).toHaveCount(buttons)
       await expect(covered.figures(page)).toBeVisible()
       await expect(replaced).toHaveCount(0)
       held.release()
@@ -652,12 +654,12 @@ test.describe('unavailable data clears old figures', () => {
   for (const status of [400, 404]) {
     test(`Forecast's pinned account on ${status}`, async ({ page }) => {
       const data = withMainAccount(household)
-      const timeline = queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
+      const timeline = timelineRoute((q) =>
         q.get('account_id') === null ? data.timeline : { ...data.timeline, account: { account_id: PAYROLL.id, account_name: PAYROLL.name, currency: PAYROLL.currency } },
       )
       await open(page, data, [timeline])
       // Only the pinned account's figures are labelled with its name.
-      const pinned = page.getByText(`Opening · ${PAYROLL.name}`)
+      const pinned = page.getByText(`This is ${PAYROLL.name} alone, before overflow.`)
       await page.goto('/forecast')
       await expect(pinned).toBeVisible({ timeout: READY_MS })
       await page.waitForLoadState('networkidle')
@@ -812,7 +814,7 @@ test('Household views that fail on Accounts offer their own retry', async ({ pag
   const failed = page.getByTestId('household-views-failed')
   await expect(failed).toContainText('Could not load your Households.')
   await pressRetry(failed.getByRole('button', { name: 'Try again' }))
-  await expect(page.getByTestId('household-links')).toBeVisible()
+  await expect(page.getByTestId('household-manage-link')).toBeVisible()
   await expect(failed).toHaveCount(0)
   await expect(page.getByTestId('account-card').first()).toBeVisible()
 })

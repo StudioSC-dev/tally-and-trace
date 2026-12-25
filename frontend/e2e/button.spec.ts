@@ -22,7 +22,8 @@
 //
 // STU-995 gives an account's page its actions, so the panel over the Accounts list has no entries any more. What it moves
 // was re-recorded: a card on that list is one link and has no "Transactions" of its own, sharing and a loan's payment open
-// over the account's page, and on a phone the account form's Spending wallet line is 44px tall.
+// over the account's page, and on a phone the account form's Spending wallet line is 44px tall. Its list then became rows in
+// groups with the Mine and Household switch, so Accounts and a Household were re-recorded once more.
 //
 // STU-993 moved the due list to Plans, so the entries for both pages and for the dialogs the list opens were recorded
 // again: the list's controls went from one page to the other as they were, a line that says so took their place, and
@@ -1285,7 +1286,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
   /** The pages with a strip that the surfaces above do not show, and the open form for a loan's payment. */
   const STRIP_PAGES: Pick<Surface, 'key' | 'dialog' | 'open'>[] = [
     { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Forecast') },
-    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
+    { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Accounts', householdViewRoutes(household)) },
     { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Plans') },
     {
       key: 'loan-payment-form',
@@ -1378,11 +1379,12 @@ test.describe('AC7: source has one button path', () => {
     )
   const BUTTON_FILE = 'src/components/Button.tsx'
   const CSS_FILE = 'src/assets/index.css'
-  /** `bg-ok` uses that are not actions: two status dots and a status icon. */
+  /** `bg-ok` uses that are not actions: two status dots, a status icon and the mark for money in beside Forecast's chart. */
   const OK_FILLS = [
     { file: 'src/pages/Settings.tsx', marker: "dot: 'bg-ok'" },
     { file: 'src/pages/Home.tsx', marker: 'bg-ok' },
     { file: CSS_FILE, marker: '@apply bg-ok' },
+    { file: 'src/components/forecast/ChartSpace.tsx', marker: '<Mark className="size-3 bg-ok" name="In" />' },
   ]
 
   test('source has one button path', async ({ page }) => {
@@ -1391,7 +1393,7 @@ test.describe('AC7: source has one button path', () => {
     expect(scan(/bg-ink text-paper/), 'bg-ink text-paper').toEqual([])
     expect(scan(/hover:bg-ok\b/), 'hover:bg-ok').toEqual([])
     const okFills = scan(/\bbg-ok\b/)
-    expect(okFills.filter((hit) => !OK_FILLS.some((o) => hit.startsWith(`${o.file}:`) && hit.includes(o.marker))), 'bg-ok outside the status dots and icon').toEqual([])
+    expect(okFills.filter((hit) => !OK_FILLS.some((o) => hit.startsWith(`${o.file}:`) && hit.includes(o.marker))), 'bg-ok outside the status dots, the icon and the mark').toEqual([])
     expect(okFills.filter((hit) => /<(button|a|Link)\b|onClick/.test(hit)), 'bg-ok on an action').toEqual([])
     expect(scan(/\bbtn-(primary|secondary|danger)\b/, tsx), 'React elements using btn-primary, btn-secondary or btn-danger').toEqual([])
     const helpers = scan(/\b(const|let|var|function)\s+(buttonClass|primaryButtonClass)\b/).map((h) => h.split(':')[0])
@@ -1489,7 +1491,7 @@ test.describe('STU-989: shared controls come from the library', () => {
 
   test('shared controls use their specified parts: Tabs', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openPage(page, '/accounts/household', 'Your household', householdViewRoutes(household))
+    await openPage(page, '/accounts/household', 'Accounts', householdViewRoutes(household))
     await drawnByLibrary(page.getByRole('tablist'), 'the Household strip', 1)
     await drawnByLibrary(page.getByRole('tab'), 'the Household tabs', 4)
     await openPage(page, '/allocations?tab=recurring', 'Plans')
