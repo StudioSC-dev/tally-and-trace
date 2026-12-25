@@ -412,36 +412,37 @@ const PAGES: Surface[] = [
   {
     key: 'transactions',
     dialog: false,
-    // STU-687: the Due card opens collapsed, so it is expanded to show its row actions; the list's controls are the
-    // view switch with Spending breakdown, then one toolbar row ending in Filters.
-    open: async (p) => {
-      const api = await openPage(p, '/allocations?tab=recurring', 'Plans')
-      await expandDue(p)
-      return api
-    },
-    migrated: [
-      'Hide due items',
-      'Mark paid',
-      'Change date',
-      'Pay',
-      'Spending breakdown',
-      'View previous month',
-      'View next month',
-      'Filters',
-      'Previous',
-      'Next',
-    ],
+    // The list's controls are the view switch with Spending breakdown, then one toolbar row ending in Filters.
+    open: (p) => openPage(p, '/transactions', 'Activity'),
+    migrated: ['Spending breakdown', 'View previous month', 'View next month', 'Filters', 'Previous', 'Next'],
   },
   {
     key: 'allocations-recurring',
     dialog: false,
+    // The due list opens collapsed (STU-687), so it is expanded to show its row actions.
     open: async (p) => {
       const api = await openPage(p, '/allocations', 'Plans')
       await expect(p.getByRole('button', { name: 'Recurring', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expandDue(p)
       return api
     },
-    // STU-799: each section lists 5 entries a page, so the first pages hold five Mark paid rows and the Cash pager's two buttons.
-    migrated: ['Add recurring entry', 'Charged', 'Posted', 'Charged', 'Posted', ...Array<string>(5).fill('Mark paid'), 'Previous', 'Next', 'Mark received'],
+    // The due list's row actions, then the entries. STU-799: each section lists 5 entries a page, so the first pages hold
+    // five Mark paid rows and the Cash pager's two buttons.
+    migrated: [
+      'Add recurring entry',
+      'Hide due items',
+      'Mark paid',
+      'Change date',
+      'Pay',
+      'Charged',
+      'Posted',
+      'Charged',
+      'Posted',
+      ...Array<string>(5).fill('Mark paid'),
+      'Previous',
+      'Next',
+      'Mark received',
+    ],
   },
   { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Add account'] },
   {

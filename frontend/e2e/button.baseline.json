@@ -473,7 +473,7 @@
           {
             "name": "Plans",
             "height": 44,
-            "icons": 1,
+            "icons": 2,
             "variant": null,
             "selection": true,
             "look": "rgba(255, 255, 255, 0.17) | rgb(232, 239, 232) | 600 | none | rgba(255, 255, 255, 0.28) | 12px",
@@ -552,9 +552,108 @@
             "floored": true
           },
           {
-            "name": "Ascending",
+            "name": "Hide due items",
+            "height": 26,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Due and overdue2",
+            "height": 32,
+            "icons": 1,
+            "variant": null,
+            "selection": true,
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Not posted yet0",
             "height": 32,
             "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Upcoming16",
+            "height": 32,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Subscriptions2",
+            "height": 32,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Installments0",
+            "height": 32,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Emergency fund top-up",
+            "height": 20,
+            "icons": 0,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "Mark paid",
+            "height": 26,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Change date",
+            "height": 26,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "HSBC Red Mastercard statement",
+            "height": 20,
+            "icons": 0,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "Pay",
+            "height": 24,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Ascending",
+            "height": 32,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -572,7 +671,7 @@
           {
             "name": "All",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -671,7 +770,7 @@
           {
             "name": "Ascending",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -689,7 +788,7 @@
           {
             "name": "All",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -851,7 +950,7 @@
           {
             "name": "Ascending",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -869,7 +968,7 @@
           {
             "name": "All",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -921,7 +1020,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke runHouseholdHousehold+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salaryHouseholdHousehold+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad waterHouseholdHousehold+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke runHouseholdHousehold+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salaryHouseholdHousehold+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad waterHouseholdHousehold+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00HomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -3260,7 +3359,7 @@
           {
             "name": "Activity",
             "height": 44,
-            "icons": 1,
+            "icons": 2,
             "variant": null,
             "selection": true,
             "look": "rgba(255, 255, 255, 0.17) | rgb(232, 239, 232) | 600 | none | rgba(255, 255, 255, 0.28) | 12px",
@@ -3303,103 +3402,13 @@
             "floored": false
           },
           {
-            "name": "Hide due items",
-            "height": 26,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "Due and overdue2",
-            "height": 32,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Not posted yet0",
-            "height": 32,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Upcoming16",
-            "height": 32,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Subscriptions2",
-            "height": 32,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Installments0",
-            "height": 32,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Emergency fund top-up",
-            "height": 20,
+            "name": "Due and overdue bills are in Plans",
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": false,
             "look": "",
             "floored": false
-          },
-          {
-            "name": "Mark paid",
-            "height": 26,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "Change date",
-            "height": 26,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard statement",
-            "height": 20,
-            "icons": 0,
-            "variant": null,
-            "selection": false,
-            "look": "",
-            "floored": false
-          },
-          {
-            "name": "Pay",
-            "height": 24,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
           },
           {
             "name": "To date",
@@ -3431,7 +3440,7 @@
           {
             "name": "Month",
             "height": 32,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -3479,7 +3488,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Lunch, Kanto Freestyle",
@@ -3487,7 +3497,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Grab to Makati",
@@ -3495,7 +3506,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Mercury Drug",
@@ -3503,7 +3515,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Meralco February bill",
@@ -3511,7 +3524,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Palengke, Marikina market",
@@ -3519,7 +3533,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Netflix Standard",
@@ -3527,7 +3542,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Move to emergency fund",
@@ -3535,7 +3551,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Dinner, Manam",
@@ -3543,7 +3560,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Logo design, Kapé Co.",
@@ -3551,7 +3569,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "PLDT Fibr",
@@ -3559,7 +3578,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "S&R bulk run",
@@ -3567,7 +3587,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Shell V-Power",
@@ -3575,7 +3596,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Spotify Duo",
@@ -3583,7 +3605,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Water refill, 4 gallons",
@@ -3591,7 +3614,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Coffee, Yardstick",
@@ -3599,7 +3623,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Yaya salary, Feb 16–28",
@@ -3607,7 +3632,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Household fund, March",
@@ -3615,7 +3641,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "March rent",
@@ -3623,7 +3650,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Previous",
@@ -3653,7 +3681,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosActivityDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledSpending breakdownSearch transactionsMonthYearMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosActivityDue and overdue bills are in PlansTo dateScheduledSpending breakdownSearch transactionsMonthYearMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100HomeAccountsActivityPlansForecast"
       },
       "wishlist-item": {
         "controls": [
@@ -4238,9 +4266,10 @@
         ],
         "rows": [],
         "url": "/allocations",
-        "dialogs": 1,
+        "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4261,6 +4290,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4319,6 +4359,93 @@
         ],
         "requests": []
       },
+      "allocations-recurring | Change date | 1": {
+        "fields": [
+          "date:2026-03-08"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Change date: Emergency fund top-up"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Close",
+          "Save"
+        ],
+        "requests": []
+      },
       "allocations-recurring | Charged | 1": {
         "fields": [
           "select-one:2026-04-04",
@@ -4329,6 +4456,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4349,6 +4477,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4411,6 +4550,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4431,6 +4571,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4483,7 +4634,173 @@
           "GET /budget-entries/705/occurrences?include=2026-04-09"
         ]
       },
+      "allocations-recurring | Hide due items | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Show due items",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received"
+        ],
+        "requests": []
+      },
       "allocations-recurring | Mark paid | 1": {
+        "fields": [
+          "select-one:2026-03-08",
+          "date:2026-03-08"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Mark Emergency fund top-up as paid"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Close",
+          "BPI PayrollCheckingPHP",
+          "Mark paid",
+          "Cancel"
+        ],
+        "requests": [
+          "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08"
+        ]
+      },
+      "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
           "date:2026-03-12"
@@ -4493,6 +4810,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4513,6 +4831,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4564,7 +4893,7 @@
           "GET /budget-entries/711/occurrences?include=2026-03-14"
         ]
       },
-      "allocations-recurring | Mark paid | 2": {
+      "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
           "date:2026-03-12"
@@ -4574,6 +4903,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4594,6 +4924,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4645,7 +4986,7 @@
           "GET /budget-entries/712/occurrences?include=2026-03-15"
         ]
       },
-      "allocations-recurring | Mark paid | 3": {
+      "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
           "date:2026-03-12"
@@ -4655,6 +4996,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4675,6 +5017,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4726,7 +5079,7 @@
           "GET /budget-entries/709/occurrences?include=2026-03-18"
         ]
       },
-      "allocations-recurring | Mark paid | 4": {
+      "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
           "date:2026-03-12"
@@ -4736,6 +5089,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4756,6 +5110,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4807,7 +5172,7 @@
           "GET /budget-entries/708/occurrences?include=2026-03-20"
         ]
       },
-      "allocations-recurring | Mark paid | 5": {
+      "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
           "date:2026-03-12"
@@ -4817,6 +5182,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4837,6 +5203,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4899,6 +5276,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4919,6 +5297,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -4976,6 +5365,7 @@
         "dialogs": 0,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -4995,6 +5385,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -5038,6 +5439,95 @@
         ],
         "requests": []
       },
+      "allocations-recurring | Pay | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Pay HSBC Red Mastercard"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Close",
+          "Pay",
+          "Cancel"
+        ],
+        "requests": [
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /cards/15/credit"
+        ]
+      },
       "allocations-recurring | Posted | 1": {
         "fields": [
           "select-one:2026-04-04",
@@ -5048,6 +5538,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -5068,6 +5559,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -5130,6 +5632,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -5150,6 +5653,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -11637,73 +12151,6 @@
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc"
         ]
       },
-      "transactions | Change date | 1": {
-        "fields": [
-          "date:2026-03-08"
-        ],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Change date: Emergency fund top-up"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add",
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Spending breakdown",
-          "Month",
-          "Year",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Close",
-          "Save"
-        ],
-        "requests": []
-      },
       "transactions | Filters | 1": {
         "fields": [],
         "rows": [],
@@ -11711,7 +12158,6 @@
         "dialogs": 0,
         "headings": [
           "Activity",
-          "Due and overdue",
           "Accounts",
           "Transaction types",
           "Categories",
@@ -11727,17 +12173,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Spending breakdown",
@@ -11788,201 +12224,6 @@
           "GET /tags/"
         ]
       },
-      "transactions | Hide due items | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 0,
-        "headings": [
-          "Activity",
-          "Due and overdue"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add",
-          "MSMara Santos",
-          "Show due items",
-          "To date",
-          "Scheduled",
-          "Spending breakdown",
-          "Month",
-          "Year",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next"
-        ],
-        "requests": []
-      },
-      "transactions | Mark paid | 1": {
-        "fields": [
-          "select-one:2026-03-08",
-          "date:2026-03-08"
-        ],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Mark Emergency fund top-up as paid"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add",
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Spending breakdown",
-          "Month",
-          "Year",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
-        ],
-        "requests": [
-          "GET /accounts/?limit=200",
-          "GET /budget-entries/707",
-          "GET /budget-entries/707/occurrences?include=2026-03-08"
-        ]
-      },
-      "transactions | Pay | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Pay HSBC Red Mastercard"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add",
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Spending breakdown",
-          "Month",
-          "Year",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Close",
-          "Pay",
-          "Cancel"
-        ],
-        "requests": [
-          "GET /accounts/?is_active=true&limit=1000",
-          "GET /cards/15/credit"
-        ]
-      },
       "transactions | Spending breakdown | 1": {
         "fields": [],
         "rows": [],
@@ -11990,7 +12231,6 @@
         "dialogs": 2,
         "headings": [
           "Activity",
-          "Due and overdue",
           "Spending breakdown"
         ],
         "buttons": [
@@ -12002,17 +12242,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Spending breakdown",
@@ -12064,8 +12294,7 @@
         "url": "/transactions?month=2026-02",
         "dialogs": 0,
         "headings": [
-          "Activity",
-          "Due and overdue"
+          "Activity"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -12076,17 +12305,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Spending breakdown",
@@ -12627,7 +12846,7 @@
           {
             "name": "MSMara Santos",
             "height": 44,
-            "icons": 1,
+            "icons": 0,
             "variant": null,
             "selection": false,
             "look": "",
@@ -12679,9 +12898,108 @@
             "floored": true
           },
           {
-            "name": "Ascending",
+            "name": "Hide due items",
             "height": 44,
             "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Due and overdue2",
+            "height": 44,
+            "icons": 1,
+            "variant": null,
+            "selection": true,
+            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Not posted yet0",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Upcoming16",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Subscriptions2",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Installments0",
+            "height": 44,
+            "icons": 0,
+            "variant": null,
+            "selection": true,
+            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
+            "floored": true
+          },
+          {
+            "name": "Emergency fund top-up",
+            "height": 20,
+            "icons": 0,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "Mark paid",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Change date",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "HSBC Red Mastercard statement",
+            "height": 20,
+            "icons": 0,
+            "variant": null,
+            "selection": false,
+            "look": "",
+            "floored": false
+          },
+          {
+            "name": "Pay",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Ascending",
+            "height": 44,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -12699,7 +13017,7 @@
           {
             "name": "All",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -12798,7 +13116,7 @@
           {
             "name": "Ascending",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -12816,7 +13134,7 @@
           {
             "name": "All",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -13005,7 +13323,7 @@
           {
             "name": "Ascending",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -13023,7 +13341,7 @@
           {
             "name": "All",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -13077,7 +13395,7 @@
           {
             "name": "Home",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -13086,7 +13404,7 @@
           {
             "name": "Accounts",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -13095,7 +13413,7 @@
           {
             "name": "Activity",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -13113,7 +13431,7 @@
           {
             "name": "Forecast",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -13129,7 +13447,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke run+1Household+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salary+1Household+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad water+1Household+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayRecurring entriesRegular income, bills and subscriptions.Search recurring entriesTagAll tagsHouseholdJapan tripSubscriptions3SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for SubscriptionsAll accountsDisney+ PremiumPausedMonthly · day 2 · ScheduledNext Apr 2nd, 2026 · In 21 daysAccount: HSBC Red Mastercard₱369.00Spotify DuoMonthly · day 4 · ScheduledNext Apr 4th, 2026 · In 23 daysAccount: HSBC Red MastercardChargedPosted₱239.00Netflix StandardMonthly · day 9 · ScheduledNext Apr 9th, 2026 · In 28 daysAccount: HSBC Red MastercardChargedPosted₱549.00Cash expenses10SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Cash expensesAll accountsPalengke run+1Household+1Due in 2 daysWeekly · Saturday · ManualNext Mar 14th, 2026 · In 2 daysAccount: BDO Joint household · by Mara S.Mark paid₱1,300.00Yaya salary+1Household+1Due in 3 daysTwice a month · ManualNext Mar 15th, 2026 · In 3 daysAccount: BDO Joint household · by Mara S.Mark paid₱4,500.00Globe PostpaidDue in 6 daysMonthly · day 18 · Auto-payNext Mar 18th, 2026 · In 6 daysAccount: BPI PayrollMark paid₱1,299.00HMO dependent add-onMonthly · day 20 · ManualNext Mar 20th, 2026 · In 8 daysAccount: BPI PayrollMark paid₱1,450.00Maynilad water+1Household+1Monthly · day 27 · ManualNext Mar 27th, 2026 · In 15 daysAccount: BPI PayrollMark paid₱720.001–5 of 10Previous12NextIncome & transfers1SortNext dueAmountNameAscendingDescendingAllActivePausedAccount for Income & transfersAll accountsPayrollDue in 3 daysTwice a month · ScheduledNext Mar 15th, 2026 · In 3 daysAccount: BPI PayrollMark received+₱41,250.00HomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -15400,69 +15718,6 @@
           {
             "name": "MSMara Santos",
             "height": 44,
-            "icons": 1,
-            "variant": null,
-            "selection": false,
-            "look": "",
-            "floored": false
-          },
-          {
-            "name": "Hide due items",
-            "height": 44,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "Due and overdue2",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Not posted yet0",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Upcoming16",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Subscriptions2",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Installments0",
-            "height": 44,
-            "icons": 0,
-            "variant": null,
-            "selection": true,
-            "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 500 | none | rgb(229, 231, 235) | 12px",
-            "floored": true
-          },
-          {
-            "name": "Emergency fund top-up",
-            "height": 20,
             "icons": 0,
             "variant": null,
             "selection": false,
@@ -15470,40 +15725,13 @@
             "floored": false
           },
           {
-            "name": "Mark paid",
+            "name": "Due and overdue bills are in Plans",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "Change date",
-            "height": 44,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
-          },
-          {
-            "name": "HSBC Red Mastercard statement",
-            "height": 20,
             "icons": 0,
             "variant": null,
             "selection": false,
             "look": "",
             "floored": false
-          },
-          {
-            "name": "Pay",
-            "height": 44,
-            "icons": 0,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
-            "floored": true
           },
           {
             "name": "To date",
@@ -15526,7 +15754,7 @@
           {
             "name": "Month",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -15583,7 +15811,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Lunch, Kanto Freestyle",
@@ -15591,7 +15820,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Grab to Makati",
@@ -15599,7 +15829,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Mercury Drug",
@@ -15607,7 +15838,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Meralco February bill",
@@ -15615,7 +15847,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Palengke, Marikina market",
@@ -15623,7 +15856,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Netflix Standard",
@@ -15631,7 +15865,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Move to emergency fund",
@@ -15639,7 +15874,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Dinner, Manam",
@@ -15647,7 +15883,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Logo design, Kapé Co.",
@@ -15655,7 +15892,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "PLDT Fibr",
@@ -15663,7 +15901,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "S&R bulk run",
@@ -15671,7 +15910,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Shell V-Power",
@@ -15679,7 +15919,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Spotify Duo",
@@ -15687,7 +15928,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Water refill, 4 gallons",
@@ -15695,7 +15937,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Coffee, Yardstick",
@@ -15703,7 +15946,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Yaya salary, Feb 16–28",
@@ -15711,7 +15955,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Household fund, March",
@@ -15719,7 +15964,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "March rent",
@@ -15727,7 +15973,8 @@
             "icons": 0,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": false
           },
           {
             "name": "Previous",
@@ -15759,7 +16006,7 @@
           {
             "name": "Home",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -15768,7 +16015,7 @@
           {
             "name": "Accounts",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -15786,7 +16033,7 @@
           {
             "name": "Plans",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -15795,7 +16042,7 @@
           {
             "name": "Forecast",
             "height": 64,
-            "icons": 2,
+            "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
@@ -15811,7 +16058,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosActivityDue and overdue2 dueOverdueEmergency fund top-upHideDue and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8th, 2026 · BPI Payroll · Overdue₱10,000.00Mark paidChange dateHSBC Red Mastercard statementClosed Feb 20th, 2026 · due Mar 13th, 2026₱12,480.55PayTo dateScheduledMonthYearSpending breakdownSearch transactionsMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosActivityDue and overdue bills are in PlansTo dateScheduledMonthYearSpending breakdownSearch transactionsMarch 2026FiltersPuregold weekly groceriesHouseholdHousehold+1PostedMar 12th, 2026HSBC Red MastercardGroceries · Expense₱3,184.50Lunch, Kanto FreestylePostedMar 11th, 2026Cash on handDining out · Expense₱420.00Grab to MakatiPostedMar 11th, 2026GCashTransport · Expense₱286.00Mercury DrugPostedMar 10th, 2026GCashHealth · Expense₱965.25Meralco February billHouseholdHousehold+1PostedMar 10th, 2026BPI PayrollUtilities · Expense₱4,812.65Palengke, Marikina marketHouseholdHousehold+1PostedMar 10th, 2026BDO Joint household · by Jun R.Groceries · Expense₱1,385.00Netflix StandardPostedMar 9th, 2026HSBC Red MastercardSubscriptions · Expense₱549.00Move to emergency fundPostedMar 8th, 2026BPI Payroll to Metrobank SavingsSavings transfer · Transfer · Fee ₱25.00₱10,000.00Dinner, ManamJapan tripJapan trip+1PostedMar 7th, 2026HSBC Red MastercardDining out · Expense₱2,140.00Logo design, Kapé Co.PostedMar 7th, 2026BPI PayrollFreelance · Income+₱18,500.00PLDT FibrHouseholdHousehold+1PostedMar 6th, 2026BPI PayrollUtilities · Expense₱1,899.00S&R bulk runHouseholdHousehold+1PostedMar 5th, 2026HSBC Red MastercardGroceries · Expense₱6,420.80Shell V-PowerPostedMar 5th, 2026HSBC Red MastercardTransport · Expense₱2,650.00Spotify DuoPostedMar 4th, 2026HSBC Red MastercardSubscriptions · Expense₱239.00Water refill, 4 gallonsHouseholdHousehold+1PostedMar 4th, 2026BDO Joint household · by Jun R.Utilities · Expense₱160.00Coffee, YardstickPostedMar 3rd, 2026GCashDining out · Expense₱210.00Yaya salary, Feb 16–28HouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Mara S.Household help · Expense₱4,500.00Household fund, MarchHouseholdHousehold+1PostedMar 1st, 2026BDO Joint household · by Jun R.Salary · Income+₱15,000.00March rentHouseholdHousehold+1PostedMar 1st, 2026BPI PayrollRent · Expense₱22,000.001–19 of 19Previous1NextPer page2550100HomeAccountsActivityPlansForecast"
       },
       "wishlist-item": {
         "controls": [
@@ -16383,9 +16630,10 @@
         ],
         "rows": [],
         "url": "/allocations",
-        "dialogs": 1,
+        "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16399,6 +16647,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16443,6 +16702,12 @@
           "All accounts",
           "Payroll",
           "Mark received",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
           "Close allocation modal",
           "Expense",
           "Income",
@@ -16456,13 +16721,96 @@
           "Japan trip",
           "Active",
           "Save recurring entry",
-          "Cancel",
+          "Cancel"
+        ],
+        "requests": []
+      },
+      "allocations-recurring | Change date | 1": {
+        "fields": [
+          "date:2026-03-08"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Change date: Emergency fund top-up"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Yaya salary",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
           "Home",
           "Accounts",
           "Activity",
           "Plans",
           "Forecast",
-          "Add entry"
+          "Add entry",
+          "Close",
+          "Save"
         ],
         "requests": []
       },
@@ -16476,6 +16824,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16489,6 +16838,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16560,6 +16920,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16573,6 +16934,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16634,7 +17006,177 @@
           "GET /budget-entries/705/occurrences?include=2026-04-09"
         ]
       },
+      "allocations-recurring | Hide due items | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Show due items",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Yaya salary",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
       "allocations-recurring | Mark paid | 1": {
+        "fields": [
+          "select-one:2026-03-08",
+          "date:2026-03-08"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Mark Emergency fund top-up as paid"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Yaya salary",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "BPI PayrollCheckingPHP",
+          "Mark paid",
+          "Cancel"
+        ],
+        "requests": [
+          "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08"
+        ]
+      },
+      "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
           "date:2026-03-12"
@@ -16644,6 +17186,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16657,6 +17200,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16717,7 +17271,7 @@
           "GET /budget-entries/711/occurrences?include=2026-03-14"
         ]
       },
-      "allocations-recurring | Mark paid | 2": {
+      "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
           "date:2026-03-12"
@@ -16727,6 +17281,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16740,6 +17295,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16800,7 +17366,7 @@
           "GET /budget-entries/712/occurrences?include=2026-03-15"
         ]
       },
-      "allocations-recurring | Mark paid | 3": {
+      "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
           "date:2026-03-12"
@@ -16810,6 +17376,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16823,6 +17390,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16883,7 +17461,7 @@
           "GET /budget-entries/709/occurrences?include=2026-03-18"
         ]
       },
-      "allocations-recurring | Mark paid | 4": {
+      "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
           "date:2026-03-12"
@@ -16893,6 +17471,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16906,6 +17485,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -16966,7 +17556,7 @@
           "GET /budget-entries/708/occurrences?include=2026-03-20"
         ]
       },
-      "allocations-recurring | Mark paid | 5": {
+      "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
           "date:2026-03-12"
@@ -16976,6 +17566,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -16989,6 +17580,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -17060,6 +17662,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -17073,6 +17676,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -17139,6 +17753,7 @@
         "dialogs": 0,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -17151,6 +17766,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -17201,6 +17827,97 @@
         ],
         "requests": []
       },
+      "allocations-recurring | Pay | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due and overdue",
+          "Recurring entries",
+          "Subscriptions",
+          "Cash expenses",
+          "Income & transfers",
+          "Pay HSBC Red Mastercard"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Posted",
+          "Netflix Standard",
+          "Charged",
+          "Posted",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Palengke run",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Yaya salary",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Show 1 more tag: Household",
+          "Mark paid",
+          "Previous",
+          "1",
+          "2",
+          "Next",
+          "Ascending",
+          "Descending",
+          "All",
+          "Active",
+          "Paused",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "Pay",
+          "Cancel"
+        ],
+        "requests": [
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /cards/15/credit"
+        ]
+      },
       "allocations-recurring | Posted | 1": {
         "fields": [
           "select-one:2026-04-04",
@@ -17211,6 +17928,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -17224,6 +17942,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -17295,6 +18024,7 @@
         "dialogs": 2,
         "headings": [
           "Plans",
+          "Due and overdue",
           "Recurring entries",
           "Subscriptions",
           "Cash expenses",
@@ -17308,6 +18038,17 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Hide due items",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Change date",
+          "HSBC Red Mastercard statement",
+          "Pay",
           "Ascending",
           "Descending",
           "All",
@@ -23716,72 +24457,6 @@
           "GET /transactions/?start_date=2026-03-13T00%3A00%3A00Z&end_date=2026-04-11T23%3A59%3A59.999999Z&is_posted=false&limit=100&offset=0&order=asc"
         ]
       },
-      "transactions | Change date | 1": {
-        "fields": [
-          "date:2026-03-08"
-        ],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Change date: Emergency fund top-up"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Month",
-          "Year",
-          "Spending breakdown",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry",
-          "Close",
-          "Save"
-        ],
-        "requests": []
-      },
       "transactions | Filters | 1": {
         "fields": [],
         "rows": [],
@@ -23789,7 +24464,6 @@
         "dialogs": 0,
         "headings": [
           "Activity",
-          "Due and overdue",
           "Accounts",
           "Transaction types",
           "Categories",
@@ -23798,17 +24472,7 @@
         ],
         "buttons": [
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Month",
@@ -23865,198 +24529,6 @@
           "GET /tags/"
         ]
       },
-      "transactions | Hide due items | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 0,
-        "headings": [
-          "Activity",
-          "Due and overdue"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Show due items",
-          "To date",
-          "Scheduled",
-          "Month",
-          "Year",
-          "Spending breakdown",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry"
-        ],
-        "requests": []
-      },
-      "transactions | Mark paid | 1": {
-        "fields": [
-          "select-one:2026-03-08",
-          "date:2026-03-08"
-        ],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Mark Emergency fund top-up as paid"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Month",
-          "Year",
-          "Spending breakdown",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
-        ],
-        "requests": [
-          "GET /accounts/?limit=200",
-          "GET /budget-entries/707",
-          "GET /budget-entries/707/occurrences?include=2026-03-08"
-        ]
-      },
-      "transactions | Pay | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/transactions",
-        "dialogs": 2,
-        "headings": [
-          "Activity",
-          "Due and overdue",
-          "Pay HSBC Red Mastercard"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
-          "To date",
-          "Scheduled",
-          "Month",
-          "Year",
-          "Spending breakdown",
-          "View previous month",
-          "View next month",
-          "Filters",
-          "Puregold weekly groceries",
-          "Lunch, Kanto Freestyle",
-          "Grab to Makati",
-          "Mercury Drug",
-          "Meralco February bill",
-          "Palengke, Marikina market",
-          "Netflix Standard",
-          "Move to emergency fund",
-          "Dinner, Manam",
-          "Logo design, Kapé Co.",
-          "PLDT Fibr",
-          "S&R bulk run",
-          "Shell V-Power",
-          "Spotify Duo",
-          "Water refill, 4 gallons",
-          "Coffee, Yardstick",
-          "Yaya salary, Feb 16–28",
-          "Household fund, March",
-          "March rent",
-          "Previous",
-          "1",
-          "Next",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry",
-          "Close",
-          "Pay",
-          "Cancel"
-        ],
-        "requests": [
-          "GET /accounts/?is_active=true&limit=1000",
-          "GET /cards/15/credit"
-        ]
-      },
       "transactions | Spending breakdown | 1": {
         "fields": [],
         "rows": [],
@@ -24064,22 +24536,11 @@
         "dialogs": 2,
         "headings": [
           "Activity",
-          "Due and overdue",
           "Spending breakdown"
         ],
         "buttons": [
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Month",
@@ -24137,22 +24598,11 @@
         "url": "/transactions?month=2026-02",
         "dialogs": 0,
         "headings": [
-          "Activity",
-          "Due and overdue"
+          "Activity"
         ],
         "buttons": [
           "MSMara Santos",
-          "Hide due items",
-          "Due and overdue2",
-          "Not posted yet0",
-          "Upcoming16",
-          "Subscriptions2",
-          "Installments0",
-          "Emergency fund top-up",
-          "Mark paid",
-          "Change date",
-          "HSBC Red Mastercard statement",
-          "Pay",
+          "Due and overdue bills are in Plans",
           "To date",
           "Scheduled",
           "Month",
