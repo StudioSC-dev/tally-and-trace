@@ -260,3 +260,22 @@ export function occurrenceForAmount<T extends ListedOccurrence>(args: {
   const [only, ...others] = costing.length > 0 ? costing : sameDay.filter(unknown)
   return only !== undefined && others.length === 0 ? only : null
 }
+
+const daysApart = (a: string, b: string): number => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000
+
+/**
+ * Where a refused occurrence went when the schedule no longer has its day; null when that can't be told, and the person
+ * says which they are paying. It moved only if nothing was paid since the refusal (every day its answer owes is still
+ * listed and unpaid), and one listed day is nearer to the old one than to any other of its own schedule. The next
+ * payment, listed because someone else made this one, is a whole turn of the schedule away.
+ */
+export function movedOccurrence<T extends ListedOccurrence>(changed: Pick<DueChanged, 'source' | 'items'>, occurrences: readonly T[], refusedDay: string): T | null {
+  if (changed.source !== 'budget_entry') return null
+  const open = occurrences.filter((o) => o.linked !== 'posted')
+  if (!changed.items.every((item) => open.some((o) => dueDay(o) === item.due_date))) return null
+  const from = (o: T) => daysApart(o.occurrence_date, refusedDay)
+  const [nearest, ...others] = [...open].sort((a, b) => from(a) - from(b))
+  if (nearest === undefined || others.length === 0 || !changed.items.some((item) => item.due_date === dueDay(nearest))) return null
+  const turn = Math.min(...others.map((o) => daysApart(o.occurrence_date, nearest.occurrence_date)))
+  return from(nearest) * 2 < turn ? nearest : null
+}
