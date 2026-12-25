@@ -53,14 +53,12 @@ import {
   pendingLinkIds,
   pendingPostLabel,
   freshFor,
-  homeDueRows,
-  type HomeDueEntry,
-  type HomeDueRow,
   installmentPlanView,
   orderSubscriptionRows,
   subscriptionPastRows,
   toPayBy,
 } from './dueSection'
+import { homeDueRows, type HomeDueEntry, type HomeDueRow } from './homeDue'
 import { RECURRING_ACTION_LABELS } from './recurringActions'
 import { pageWindow } from './transactionList'
 
