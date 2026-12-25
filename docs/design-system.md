@@ -685,8 +685,9 @@ and name, the type and currency, and the balance at the right end in the words o
 | Loan | Payments left and Next due | The same, on a line of its own |
 | Tags, "Not in Forecast", description, statement day | Shown | Only "Not in Forecast", after the currency |
 
-A row keeps its height when these figures arrive. When they can't be read it says so in their place, and Try again stands
-beside the link, not in it.
+A row keeps its height when these figures arrive, fail or are asked for again. A card's place is 64px high from 768px,
+with room for a planned payment on two lines, and the figures above the bar stay on one line, smaller if they must be.
+When they can't be read the row says so in their place, and the message with Try again stands above the groups.
 
 **A Household** is the other side of the switch, with an address of its own, and read-only. Its accounts are the same
 rows, without a link, and without credit, payments, a description or "Not in Forecast". Which Household it is stands

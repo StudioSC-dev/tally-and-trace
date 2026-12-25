@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { availableCreditText, usedPercent } from '@tally-trace/shared'
 import type { CardCredit } from '@tally-trace/shared'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { formatSigned } from '../../utils/amount'
+import { useFittedText } from '../../hooks/useFittedText'
 import { Skeleton } from '../Loading'
 
 /** `value` when the API sent a finite number, else null: an older or partial snapshot may leave a figure out. */
@@ -26,15 +28,19 @@ interface CreditLineProps {
   currency: CurrencyCode
   /** Takes the figures' place while they load, when they failed, or when the API serves none for a group. */
   fallback: CreditFallback
-  /** Everything on a phone too, where a row has only what is available. */
+  /** The limit and the bar on a phone too, where a row has only what is available. */
   whole?: boolean
 }
 
 /**
  * A card's credit: "₱43,738.25 available of ₱50,000.00" over a bar of how much is used, then the planned payment the
- * credit counts, if any. Its place is as tall before the figures arrive as after, so the row doesn't move.
+ * credit counts, if any. Its place has room for all of it from the start: the figures on one line, smaller if they must
+ * be, the bar, and a planned payment on two lines. That is as tall as a card with its statement line, so the row doesn't
+ * move when the figures arrive.
  */
 export function CreditLine({ id, credit, limit, currency, fallback, whole = false }: CreditLineProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFittedText(ref)
   const shown = fallback === null ? credit : undefined
   // A snapshot without an available figure says nothing about it (a real zero still shows).
   const availableNow = finite(shown?.available_now)
@@ -50,9 +56,9 @@ export function CreditLine({ id, credit, limit, currency, fallback, whole = fals
       : null
   const rest = whole ? '' : 'max-md:hidden'
   return (
-    <div className={`tnum text-sm text-muted md:flex md:min-h-12 md:flex-col md:justify-center ${whole ? 'max-md:min-h-7' : ''}`} data-testid="credit-section">
+    <div ref={ref} className={`tnum text-sm text-muted md:flex md:min-h-16 md:flex-col md:justify-center ${whole ? 'max-md:min-h-10' : ''}`} data-testid="credit-section">
       <div data-testid={shown ? `account-credit-${id}` : undefined}>
-        <div className="flex flex-wrap justify-between gap-x-3">
+        <div className={`flex justify-between gap-x-3 ${figure !== null ? 'whitespace-nowrap' : 'flex-wrap'}`} data-fit={figure !== null ? 'line' : undefined}>
           {fallback === 'pending' && (
             <span className="flex h-5 items-center" data-testid={`account-credit-pending-${id}`}>
               <Skeleton className="h-4 w-32" />
@@ -76,7 +82,7 @@ export function CreditLine({ id, credit, limit, currency, fallback, whole = fals
             <div className="h-full bg-accent" style={{ width: `${used.fill}%` }} data-testid="credit-used-fill" />
           </div>
         )}
-        {planned && <p className={`mt-0.5 text-xs text-info ${rest}`} data-testid="credit-with-planned">{planned}</p>}
+        {planned && <p className="mt-0.5 text-xs text-info max-md:hidden" data-testid="credit-with-planned">{planned}</p>}
       </div>
     </div>
   )

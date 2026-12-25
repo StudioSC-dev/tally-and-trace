@@ -34,7 +34,7 @@ export function AccountSummary({ account, meta, about, labels, figures }: Summar
   // On a phone the parts are the grid's own cells, so whatever is under the balance has the whole width.
   return (
     <div
-      className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 md:items-center md:gap-x-4 md:px-5 ${figures ? 'md:grid-cols-[auto_minmax(0,1fr)_15rem_minmax(8.5rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_18rem_minmax(9rem,auto)]' : ''}`}
+      className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 md:items-center md:gap-x-4 md:px-5 ${figures ? 'md:grid-cols-[auto_minmax(0,1fr)_18rem_minmax(7rem,auto)] lg:grid-cols-[auto_minmax(0,1fr)_18rem_minmax(9rem,auto)]' : ''}`}
     >
       <div className="max-md:row-span-2">
         <TypeTile type={account.account_type} />
@@ -80,12 +80,10 @@ interface AccountRowProps {
   /** What a card has to do with a shared limit. */
   limit?: ReactNode
   figures?: ReactNode
-  /** What the row offers besides its page (Try again): beside the link, so that a press on it opens nothing. */
-  beside?: ReactNode
 }
 
 /** An account on the Accounts page: one link to its page, over the whole row. */
-export function AccountRow({ account, limit, figures, beside }: AccountRowProps) {
+export function AccountRow({ account, limit, figures }: AccountRowProps) {
   const statement = account.account_type === 'credit' ? statementLine(account) : null
   return (
     <li data-testid="account-card" data-account-id={account.id}>
@@ -122,7 +120,6 @@ export function AccountRow({ account, limit, figures, beside }: AccountRowProps)
           figures={figures}
         />
       </Link>
-      {beside}
     </li>
   )
 }

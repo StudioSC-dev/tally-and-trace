@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { LoadingLine } from './Loading'
 import { useGetLoanScheduleQuery } from '../store/api'
 import type { Account } from '../store/api'
@@ -23,13 +24,26 @@ function useLoanSchedule(accountId: number, canView: boolean) {
   return useKept(viewKey('loan-schedule', accountId), query)
 }
 
-/** What a loan's row says when its schedule could not be read. It sits beside the row's link, never inside it. */
-export function LoanFailure({ account }: { account: Account }) {
-  const view = useLoanSchedule(account.id, account.permissions.can_view_details)
-  if (view.phase === 'error' && !view.refused) {
-    return <LoadFailed message={`Could not load the loan details for ${account.name}.`} onRetry={view.retry} retrying={view.retrying} className="px-4 pb-3 md:px-5" />
-  }
-  return <RefreshNotice of={[view]} className="mx-4 mb-3 md:mx-5" />
+/**
+ * What the loans' rows could not read, above the groups as the cards' credit is, so that no row changes height for it.
+ * Each failure names its loan. Last figures that could not be refreshed share the page's one notice, with `of`. It calls
+ * itself with the loans that are left, because each one's read is a hook.
+ */
+export function LoanNotices({ loans, of }: { loans: readonly Account[]; of: ComponentProps<typeof RefreshNotice>['of'] }) {
+  const [loan, ...rest] = loans
+  return loan ? <LoanNotice key={loan.id} loan={loan} rest={rest} of={of} /> : <RefreshNotice of={of} />
+}
+
+function LoanNotice({ loan, rest, of }: { loan: Account; rest: readonly Account[]; of: ComponentProps<typeof RefreshNotice>['of'] }) {
+  const view = useLoanSchedule(loan.id, loan.permissions.can_view_details)
+  return (
+    <>
+      {view.phase === 'error' && !view.refused && (
+        <LoadFailed message={`Could not load the loan details for ${loan.name}.`} onRetry={view.retry} retrying={view.retrying} />
+      )}
+      <LoanNotices loans={rest} of={[...of, view]} />
+    </>
+  )
 }
 
 /**

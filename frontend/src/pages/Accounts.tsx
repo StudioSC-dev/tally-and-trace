@@ -19,12 +19,12 @@ import { useManilaDay } from '../hooks/useManilaDay'
 import { useCurrency } from '../hooks/useCurrency'
 import { useAuth } from '../contexts/AuthContext'
 import { balanceWords } from '../utils/accountBalance'
-import { LoanFailure, LoanLine } from '../components/LoanPanel'
+import { LoanLine, LoanNotices } from '../components/LoanPanel'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { TagFilter } from '../components/TagFilter'
 import { SharedWithMe } from '../components/SharedWithMe'
-import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, Outline } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import type { Kept } from '../hooks/useKept'
 import { PageReads } from '../hooks/useFirstRead'
@@ -83,7 +83,6 @@ function LoanRow({ account }: { account: Account }) {
     <AccountRow
       account={account}
       figures={account.permissions.can_view_details && <LoanLine account={account} />}
-      beside={<LoanFailure account={account} />}
     />
   )
 }
@@ -434,7 +433,10 @@ export function AccountsPage() {
         <Outline label="Loading accounts" rows={5} testId="accounts-outline" />
       ) : (
       <>
-      <RefreshNotice of={[creditsView, householdViewsView, ...(selectedTag === undefined ? [] : [{ ...allAccountsView, data: wholeList }])]} />
+      <LoanNotices
+        loans={[...activeAccounts, ...(inactiveOpen ? inactiveAccounts : [])].filter((a) => a.account_type === 'loan')}
+        of={[creditsView, householdViewsView, ...(selectedTag === undefined ? [] : [{ ...allAccountsView, data: wholeList }])]}
+      />
       {householdViewsView.failed && householdViews === undefined && (
         <LoadFailed
           message="Could not load your Households."

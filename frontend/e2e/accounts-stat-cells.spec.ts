@@ -1132,38 +1132,90 @@ test.describe('Account card behaviour', () => {
     })
   }
 
-  test('Account cards preserve loading, failure, and restricted-detail states: rows keep their height', async ({ page }) => {
-    const data = { accounts: [payroll, hsbc, housingLoan, unionBank, amex], credits: everyTypeCredit }
-    await openAccounts(page, data)
-    // The same visit again, with both replies held until the rows were measured.
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => {
-      release = resolve
+  for (const width of [1440, 768, 360]) {
+    test(`Account cards preserve loading, failure, and restricted-detail states: rows keep their height at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      // Nothing but a short name, so the figures alone decide the row's height. Their planned payments are long.
+      const bare = (id: number, name: string, over: Partial<Account> = {}) => acct({ id, name, account_type: 'credit', balance: -500, ...over })
+      const atMost = bare(51, 'Visa', { credit_limit: 150000 })
+      const millions = bare(52, 'Amex', { credit_limit: 1500000 })
+      const holder = bare(53, 'JCB', { credit_limit: 480000 })
+      const planned = { planned_by: '2026-09-20' }
+      const credits = [
+        creditFor(atMost, 150000, 143738.25, { ...planned, available_with_planned: 145000, complete: false }),
+        creditFor(millions, 1500000, 1243738.25, { ...planned, available_with_planned: 1245000 }),
+        ...pooled([holder, bare(54, 'UnionPay', { shares_limit_with_account_id: holder.id })], 480000, 343738.25, { ...planned, available_with_planned: 345000, complete: false }),
+      ]
+      const accounts = [payroll, atMost, millions, holder, bare(54, 'UnionPay', { shares_limit_with_account_id: holder.id }), hsbc, housingLoan]
+      await openAccounts(page, { accounts, credits: [...credits, creditFor(hsbc, 120000, 90000)] })
+      // The same visit again, with both replies as the test says: held, failed, or as served.
+      let how: 'hold' | 'fail' | 'serve' = 'hold'
+      let release: () => void = () => undefined
+      let gate = Promise.resolve()
+      const hold = () => {
+        how = 'hold'
+        gate = new Promise<void>((resolve) => {
+          release = resolve
+        })
+      }
+      const answer = (as: 'fail' | 'serve') => {
+        how = as
+        release()
+      }
+      for (const url of ['**/api/v1/cards/credit', '**/loan-schedule'])
+        await page.route(url, async (route) => {
+          if (how === 'hold') await gate
+          return how === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"It failed"}' }) : route.fallback()
+        })
+      const heights = () =>
+        page.locator('[data-testid="account-card"], [data-testid^="shared-limit-group-"]').evaluateAll((els) => els.map((el) => `${el.querySelector('[data-testid="account-name"]')?.textContent}: ${Math.round(el.getBoundingClientRect().height)}`))
+      const waits = async () => {
+        await expect(page.getByTestId(`account-credit-pending-${atMost.id}`)).toBeVisible()
+        await expect(page.getByText('Loading loan details...')).toBeVisible()
+      }
+      const arrived = async () => {
+        await expect(figure(cardOf(page, 'Visa'), 'available')).toHaveText('at most ₱143,738.25 available')
+        await expect(cardOf(page, 'Visa').getByTestId('credit-with-planned')).toHaveText('₱145,000.00 with planned payment by Sep 20th, 2026')
+        await expect(page.getByTestId('loan-next-due')).toHaveText('Mar 15, 2026')
+      }
+      hold()
+      await page.reload()
+      await waits()
+      const before = await heights()
+      answer('serve')
+      await arrived()
+      expect(await heights(), 'the figures arrived').toEqual(before)
+      // None of it is cut.
+      expect(await page.locator('[data-testid="credit-section"] *').evaluateAll((els) => els.filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth).map((el) => el.textContent))).toEqual([])
+
+      hold()
+      await page.reload()
+      await waits()
+      answer('fail')
+      await expect(page.getByTestId(`account-credit-error-${atMost.id}`)).toBeVisible()
+      await expect(page.getByText('Loan details unavailable.')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(2)
+      expect(await heights(), 'they failed').toEqual(before)
+      hold()
+      // Each button leaves while its read is under way.
+      await page.getByRole('button', { name: 'Try again' }).first().click()
+      await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1)
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await waits()
+      expect(await heights(), 'they were asked for again').toEqual(before)
+      answer('serve')
+      await arrived()
+      expect(await heights(), 'they arrived after that').toEqual(before)
     })
-    for (const url of ['**/api/v1/cards/credit', '**/loan-schedule'])
-      await page.route(url, async (route) => {
-        await held
-        return route.fallback()
-      })
-    await page.reload()
-    const heights = () => page.locator('[data-testid="account-card"], [data-testid^="shared-limit-group-"]').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
-    await expect(page.getByTestId(`account-credit-pending-${hsbc.id}`)).toBeVisible()
-    await expect(page.getByText('Loading loan details...')).toBeVisible()
-    const before = await heights()
-    release()
-    await expect(figure(cardOf(page, 'HSBC Red Mastercard'), 'available')).toHaveText('₱90,000.00 available')
-    await expect(page.getByTestId('loan-next-due')).toHaveText('Mar 15, 2026')
-    expect(await heights()).toEqual(before)
-  })
+  }
 
   test('Account cards preserve loading, failure, and restricted-detail states: try again asks only for what failed', async ({ page }) => {
     const mock = await openAccounts(page, { accounts: everyType, credits: 'error', loan: 'error' })
     const since = () => mock.requests().slice(seen)
     let seen = 0
-    const loanRow = cardOf(page, 'Pag-IBIG housing loan')
-    const loanAgain = loanRow.getByRole('button', { name: 'Try again' })
-    await expect(loanRow.getByText('Could not load the loan details for Pag-IBIG housing loan.')).toBeVisible()
-    await expect(loanRow.getByRole('link').getByRole('button'), 'the button is beside the link').toHaveCount(0)
+    const loanAgain = page.getByTestId('load-failed').filter({ hasText: 'Could not load the loan details for Pag-IBIG housing loan.' }).getByRole('button', { name: 'Try again' })
+    await expect(loanAgain).toBeVisible()
+    await expect(page.getByTestId('account-card').getByRole('button'), 'no row has a button').toHaveCount(0)
     await expect(page.getByText('Could not load card credit.')).toBeVisible()
     seen = mock.requests().length
     await addRoutes(page, [loanScheduleRoute()])
@@ -1177,6 +1229,27 @@ test.describe('Account card behaviour', () => {
     await expect(figure(cardOf(page, 'HSBC Red Mastercard'), 'available')).toHaveText('₱90,000.00 available')
     expect(since()).toEqual(['GET /cards/credit'])
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  })
+
+  test('Account cards preserve loading, failure, and restricted-detail states: figures that could not be refreshed', async ({ page }) => {
+    const mock = await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    const loanRow = cardOf(page, 'Pag-IBIG housing loan')
+    await expect(loanRow.getByTestId('loan-next-due')).toHaveText('Mar 15, 2026')
+    const before = await loanRow.boundingBox()
+    await openFromList(page, payroll.name)
+    await addRoutes(page, [errorRoute('GET', `/accounts/${housingLoan.id}/loan-schedule`, 500, 'Loan schedule failed')])
+    await backToList(page)
+    // The last figures stay, and one notice over the groups says so.
+    const notice = page.getByTestId('refresh-notice')
+    await expect(notice).toHaveCount(1)
+    await expect(page.getByTestId('account-card').getByTestId('refresh-notice')).toHaveCount(0)
+    await expect(loanRow.getByTestId('loan-next-due')).toHaveText('Mar 15, 2026')
+    expect((await loanRow.boundingBox())?.height).toBe(before?.height)
+    await addRoutes(page, [loanScheduleRoute()])
+    const seen = mock.requests().length
+    await notice.getByRole('button', { name: 'Try again' }).click()
+    await expect(notice).toHaveCount(0)
+    expect(mock.requests().slice(seen)).toEqual([`GET /accounts/${housingLoan.id}/loan-schedule`])
   })
 
   const ZERO_LIMIT: { state: string; credits: CardCredit[] | Held; fallback: 'unavailable' | Held }[] = [
