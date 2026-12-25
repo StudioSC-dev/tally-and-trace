@@ -8,7 +8,8 @@ import { usePostDueInstallmentsMutation } from '../../store/api'
 import type { Account } from '../../store/api'
 import { formatSigned } from '../../utils/amount'
 import { apiErrorMessage } from '../../utils/apiError'
-import { cardStatementLists } from '../../utils/cardStatements'
+import { cardStatementLists, identifyLines } from '../../utils/cardStatements'
+import type { KnownLine } from '../../utils/cardStatements'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { statementLine } from '../../utils/statementLine'
@@ -131,6 +132,9 @@ export function CardStatements({ account, detail }: { account: Account; detail: 
   // Both, so that a line doesn't change its words when the second arrives.
   const pending = (manages && credit.phase === 'pending') || charges.phase === 'pending'
   const { current, later, closed } = cardStatementLists(credit.data, charges.data, today)
+  const [known, setKnown] = useState<readonly KnownLine[]>([])
+  const identified = identifyLines([...(current ? [current] : []), ...later, ...closed.map(({ line }) => line)], known)
+  if (identified !== known) setKnown(identified)
   const olderCount = closed.filter(({ older }) => older).length
   const lines = [
     ...(current ? [{ line: current, current: true }] : []),
@@ -157,7 +161,7 @@ export function CardStatements({ account, detail }: { account: Account; detail: 
           <ul className="divide-y divide-line border-t border-line" data-testid="card-statements">
             {lines.map(({ line, current: isCurrent }) => (
               <StatementRow
-                key={line.dates?.usual_close ?? line.close}
+                key={identified.find(({ close }) => close === line.close)?.id}
                 accountId={account.id}
                 line={line}
                 isCurrent={isCurrent}

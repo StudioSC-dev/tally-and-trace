@@ -394,6 +394,52 @@ test.describe('per-statement dates on the card page', () => {
     await expect(rowFor(page, oct.close)).toHaveCount(0)
   })
 
+  // The two replies come one after the other, so for a moment they disagree on the day it closes. It moves back a day, so
+  // the line of the day it had is the first of the two.
+  for (const [first, late] of [
+    ['dates', `/accounts/${CARD_ID}/statements`],
+    ['charges', `/cards/${CARD_ID}/credit`],
+  ] as const)
+    test(`a moved statement stays open when its ${first} come first`, async ({ page }) => {
+      let world: World | null = null
+      const { world: held } = await openApp(page, (call) => {
+        if (call.body.dry_run === false && world) world.statements = [jul, sep, { ...oct, close: '2026-11-01' }]
+        return { status: 200, body: report({ dry_run: call.body.dry_run !== false, close_date_after: '2026-11-01' }) }
+      })
+      world = held
+      await rowFor(page, oct.close).locator('summary').click()
+      await expect(rowFor(page, oct.close).locator('details')).toHaveAttribute('open', '')
+
+      let release = (): void => undefined
+      const released = new Promise<void>((resolve) => (release = resolve))
+      await page.route(
+        (url) => url.pathname === `/api/v1${late}`,
+        async (route) => {
+          await released
+          await route.fallback()
+        },
+      )
+      await editDates(page, rowFor(page, oct.close))
+      await page.getByTestId('statement-dates-close').fill('2026-11-01')
+      await page.getByTestId('statement-dates-confirm').click()
+      await expect(page.getByTestId('statement-dates-dialog')).toHaveCount(0)
+
+      // Both days have a line, and only the one that was open is.
+      const moved = rowFor(page, '2026-11-01')
+      await expect(moved).toHaveCount(1)
+      await expect(rowFor(page, oct.close)).toHaveCount(1)
+      const own = first === 'dates' ? moved : rowFor(page, oct.close)
+      await expect(own.locator('details')).toHaveAttribute('open', '')
+      await expect(page.locator('[data-testid="card-statement"] details[open]')).toHaveCount(1)
+
+      release()
+      await expect(rowFor(page, oct.close)).toHaveCount(0)
+      await expect(moved).toHaveCount(1)
+      await expect(moved.locator('details')).toHaveAttribute('open', '')
+      await expect(page.locator('[data-testid="card-statement"] details[open]')).toHaveCount(1)
+      await expect(moved.getByTestId('card-statement-actions')).toBeFocused()
+    })
+
   test('save retries reuse one idempotency key and a fresh save gets a new one', async ({ page }) => {
     let failSave = true
     const { calls, keys } = await openApp(page, (call) => {

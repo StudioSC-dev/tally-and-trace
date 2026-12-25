@@ -79,3 +79,35 @@ export function cardStatementLists(
   const closed = lines.filter((line) => line.close < today).reverse()
   return { current, later, closed: closed.map((line, index) => ({ line, older: index >= LATEST && !staysInView(line) })) }
 }
+
+/** A line of the list and the number it keeps. */
+export interface KnownLine {
+  id: number
+  close: string
+  /** The day its cycle usually closes; null while only the charges have it. */
+  usual: string | null
+}
+
+/**
+ * Gives each line a number of its own, which it keeps while its replies come in one by one: a line opened stays that
+ * line. `known` are the lines shown before. The usual close tells a cycle whose close was moved, and the close tells a
+ * line that only the charges had. When nothing changed, `known` itself is returned.
+ */
+export function identifyLines(lines: readonly Pick<StatementLineView, 'close' | 'dates'>[], known: readonly KnownLine[]): readonly KnownLine[] {
+  const free = new Set(known)
+  const take = (match: (line: KnownLine) => boolean): KnownLine | undefined => {
+    const found = [...free].find(match)
+    if (found) free.delete(found)
+    return found
+  }
+  const wanted = lines.map(({ close, dates }) => ({ close, usual: dates ? dayOf(dates.usual_close) : null }))
+  // Every usual close first, so that a stale reply's line can't take the number of the cycle that was moved from its day.
+  const byUsual = wanted.map(({ usual }) => (usual === null ? undefined : take((line) => line.usual === usual)))
+  let next = Math.max(0, ...known.map(({ id }) => id))
+  const identified = wanted.map(({ close, usual }, index) => {
+    const before = byUsual[index] ?? take((line) => line.close === close && (usual === null || line.usual === null))
+    return { id: before?.id ?? ++next, close, usual: usual ?? before?.usual ?? null }
+  })
+  const same = identified.length === known.length && identified.every((line, i) => line.id === known[i]?.id && line.close === known[i].close && line.usual === known[i].usual)
+  return same ? known : identified
+}

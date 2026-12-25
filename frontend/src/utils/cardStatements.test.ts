@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardCreditDetail, LimitedStatement, StatementDue } from '@tally-trace/shared'
-import { cardStatementLists } from './cardStatements'
+import { cardStatementLists, identifyLines } from './cardStatements'
 
 const TODAY = '2026-03-12'
 
@@ -87,5 +87,33 @@ describe('cardStatementLists', () => {
 
   it('has no line when neither reply has one', () => {
     expect(days(cardStatementLists(undefined, { statements: [] }, TODAY))).toEqual({ current: null, later: [], closed: [], older: [] })
+  })
+})
+
+describe('identifyLines', () => {
+  const own = (close: string, usual = close) => ({ close, dates: closed(close, { usual_close: usual }) })
+  const only = (close: string) => ({ close, dates: null })
+  const ids = (lines: ReturnType<typeof identifyLines>) => Object.fromEntries(lines.map(({ close, id }) => [close, id]))
+
+  it('gives two lines two numbers while one reply is behind, and the moved one keeps its own', () => {
+    const before = identifyLines([own('2026-02-20'), own('2026-01-20')], [])
+    const moved = ids(before)['2026-02-20']
+    // The charges still have the day it closed before.
+    const between = identifyLines([only('2026-02-20'), own('2026-02-18', '2026-02-20'), own('2026-01-20')], before)
+    expect(new Set(between.map(({ id }) => id)).size).toBe(3)
+    expect(ids(between)['2026-02-18']).toBe(moved)
+    const after = identifyLines([own('2026-02-18', '2026-02-20'), own('2026-01-20')], between)
+    expect(ids(after)).toEqual({ '2026-02-18': moved, '2026-01-20': ids(before)['2026-01-20'] })
+  })
+
+  it('keeps the number of a line only the charges had when its dates come', () => {
+    const before = identifyLines([only('2026-02-18'), only('2026-01-20')], [])
+    expect(ids(identifyLines([own('2026-02-18', '2026-02-20'), own('2026-01-20')], before))).toEqual(ids(before))
+  })
+
+  it('returns what it was given when nothing changed', () => {
+    const lines = [only('2026-03-20'), own('2026-02-18', '2026-02-20')]
+    const known = identifyLines(lines, [])
+    expect(identifyLines(lines, known)).toBe(known)
   })
 })
