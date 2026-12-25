@@ -629,22 +629,6 @@ test('changed since: a bill', async ({ page }) => {
   expectNewKeys(server)
 })
 
-test('changed since: a bill whose schedule moved', async ({ page }) => {
-  const server = await payServer(page, billBooks()())
-  await openDue(page)
-  await openRecord(page, 'due', BILL.name, 'due-posted')
-  server.books.entries[0].days = [{ day: '2026-03-11' }, { day: '2026-04-11' }]
-  await page.getByTestId('mark-paid-amount').fill('1622.40')
-  await submit(page).click()
-  await editFailed(page)
-  await expectOwed(page, ['Mar 11 ₱1,500.00', 'Apr 11 ₱1,500.00'], '₱3,000.00')
-  await expect(confirmed(page)).toHaveText('Due Mar 11, ₱1,500.00')
-  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
-  await submit(page).click()
-  await expect(saveToast(page)).toContainText('Saved')
-  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
-})
-
 /** The form asks which payment is meant: it says so, shows what was typed, and a press sends nothing. */
 async function expectAsks(page: Page, server: PayServer): Promise<void> {
   const tries = server.tries.length
@@ -657,6 +641,47 @@ async function expectAsks(page: Page, server: PayServer): Promise<void> {
   expect(server.tries).toHaveLength(tries)
   expect(server.recorded).toEqual([])
 }
+
+test('changed since: a bill whose schedule moved', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.books.entries[0].days = [{ day: '2026-03-11' }, { day: '2026-04-11' }]
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  await submit(page).click()
+  await editFailed(page)
+  await expectOwed(page, ['Mar 11 ₱1,500.00', 'Apr 11 ₱1,500.00'], '₱3,000.00')
+  await expectAsks(page, server)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await occurrenceList(page).selectOption('2026-03-11')
+  await expect(confirmed(page)).toHaveText('Due Mar 11, ₱1,500.00')
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  expect(bodies(server).map((b) => [b.confirmed_due_date, b.amount])).toEqual([[BILL.day, 1622.4], ['2026-03-11', 1622.4]])
+})
+
+test('changed since: a bill due two days running, the first paid by someone else', async ({ page }) => {
+  const entry = bill({ cadence: 'semi_monthly' })
+  const server = await payServer(page, { held: [], debts: [], entries: [{ entry, days: [{ day: BILL.day }, { day: '2026-03-11' }, { day: '2026-04-10' }] }] })
+  await openDue(page)
+  await dueRow(page, 'due', BILL.name).first().getByTestId('due-posted').click()
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  server.books.entries[0].days = [{ day: '2026-03-11' }, { day: '2026-04-10' }, { day: '2026-04-11' }]
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectAsks(page, server)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await occurrenceList(page).selectOption('2026-04-10')
+  await expect(confirmed(page)).toHaveText('Due Apr 10, ₱1,500.00')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  expect(bodies(server).map((b) => [b.occurrence_date, b.amount])).toEqual([[wire(BILL.day), 1622.4], [wire('2026-04-10'), 1622.4]])
+})
 
 test('changed since: a bill someone else paid before Edit', async ({ page }) => {
   const server = await payServer(page, billBooks()())

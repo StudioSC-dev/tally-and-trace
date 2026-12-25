@@ -22,7 +22,6 @@ import {
   occurrenceForAmount,
   PENDING_AMOUNT_HINT,
   markPaidWireDate,
-  movedOccurrence,
   accountPickerGroups,
   omittedRuns,
   payFromRequestFields,
@@ -274,7 +273,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // there is what is paid, whatever amount is picked after it.
   const [askWhich, setAskWhich] = useState(false)
   const [choseOccurrence, setChoseOccurrence] = useState(false)
-  // The refused occurrence is no longer listed and can't be told from the next one: `askWhich`, over the whole list.
+  // The refused occurrence is no longer listed, moved or paid by someone else: `askWhich`, over the whole list.
   const [gone, setGone] = useState(false)
   // The server had it recorded already, so it recorded nothing.
   const [alreadyPaid, setAlreadyPaid] = useState(false)
@@ -436,14 +435,13 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     if (restored || !restore || !restoreReady) return
     const currencies = new Map<number, CurrencyCode>(payAccounts.map((a) => [a.id, a.currency]))
     if (source) currencies.set(source.id, source.currency)
-    // What is owed changed and the occurrence is not listed: what was typed goes with it to its new day. When it can't be
-    // told to have moved, someone may have paid it, so what was typed waits for the person to say which they are paying.
+    // What is owed changed and the occurrence is not listed. Its day may have moved, or someone else paid it, which the
+    // list doesn't say: what was typed waits for the person to say which one they are paying.
     const refusedDay = restore.draft.occurrenceDate
     const unlisted = changed !== null && refusedDay !== null && !occurrences.some((o) => o.occurrence_date === refusedDay)
-    const moved = unlisted ? movedOccurrence(changed, occurrences, refusedDay) : null
-    const asks = unlisted && moved === null && occurrences.length > 0
+    const asks = unlisted && occurrences.length > 0
     // Until then the form stands on one that can still take the account picked.
-    const standIn = moved ?? occurrences.find((o) => o.linked === null) ?? occurrences[0]
+    const standIn = occurrences.find((o) => o.linked === null) ?? occurrences[0]
     const result = restoreMarkPaidDraft({
       draft: unlisted ? { ...restore.draft, occurrenceDate: standIn?.occurrence_date ?? null } : restore.draft,
       occurrences,
