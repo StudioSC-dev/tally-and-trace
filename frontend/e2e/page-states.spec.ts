@@ -422,6 +422,12 @@ test('the documents hold the rules', () => {
   expect(design).toContain('**The fixed line (`DayLine`')
   expect(design).toContain('**Forecast\'s sentence (`ForecastSentence`')
   expect(design).toContain('**The table that follows the chart (`ScheduledItems`')
+  // Usual spending on Forecast (STU-992).
+  expect(design).toContain('The balance with usual spending is a dashed line')
+  expect(design).toContain('from the low to the high end of the likely range')
+  expect(design).toContain('**Red and "will" are for what is scheduled. Amber (`warn`) and "could" are for when only the estimate goes below zero:**')
+  expect(design).toContain('A likely range that dips below zero is no warning')
+  expect(design).toContain('**Usual spending (`UsualSpending`')
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-panel`'))).not.toContain('Forecast')
   expect(design).toContain('Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast.')
   expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')
