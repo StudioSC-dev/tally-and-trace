@@ -33,7 +33,6 @@ import { BudgetEnvelopeDetail } from '../components/BudgetEnvelopeDetail'
 import { formatSigned } from '../utils/amount'
 import { CURRENCY_CONFIGS, getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
-import { AllocationActions } from '../components/plans/AllocationActions'
 import type { AllocationList } from '../components/plans/AllocationsFooter'
 import { excludedCurrenciesNote, formatBudgetCadenceLabel } from '../components/plans/allocationText'
 import type { AllocationGoalMode } from '../components/plans/allocationText'
@@ -238,8 +237,6 @@ export function AllocationsPage() {
   // The recurring entry form: null when closed, else the entry it edits (null to add one).
   // An entry the caller can edit is one they see in full or shared-full, never Limited.
   const [recurringModal, setRecurringModal] = useState<RecurringForm | null>(null)
-  const [isActionModalOpen, setIsActionModalOpen] = useState(false)
-  const [actionAllocation, setActionAllocation] = useState<Allocation | null>(null)
   // `?tab=recurring` (or the older `subscriptions`) opens the recurring tab; its internal id stays `subscriptions`.
   const [choices, choose] = useAddress('/allocations', readAllocations)
   const activeTab: AllocationsTab = parseAllocationsTab(choices.tab) ?? 'subscriptions'
@@ -1009,8 +1006,8 @@ export function AllocationsPage() {
     return deleted
   }
 
-  // Opening a budget's snapshot dialog or history refetches the envelope: the fresh copy replaces the list's and the
-  // open dialog's, so a window that rolled over since the list loaded shows the same figures everywhere (STU-798).
+  // Opening a budget's card or its history reads the envelope again: the fresh copy replaces the list's, so a window
+  // that rolled over since the list loaded shows the same figures everywhere (STU-798).
   const [triggerAllocation] = useLazyGetAllocationQuery()
   // The last read of each budget that was asked for, and the last one shown.
   const refreshes = useRef({ asked: 0, shown: new Map<number, number>() })
@@ -1023,49 +1020,13 @@ export function AllocationsPage() {
       if (own > (applied.get(id) ?? 0)) {
         applied.set(id, own)
         changeRows((shown) => shown.map((item) => (item.id === id ? fresh : item)))
-        setActionAllocation((prev) => (prev && prev.id === id ? fresh : prev))
       }
       return fresh
     },
     [triggerAllocation, changeRows]
   )
-  // How the open snapshot's read went, keyed by the budget and attempt it belongs to: a read from an earlier open or
-  // attempt counts as still loading, so Retry never shows the last list copy while its request is pending.
-  const [snapshotResult, setSnapshotResult] = useState<{ key: string; status: 'ok' | 'error' } | null>(null)
-  const [snapshotAttempt, setSnapshotAttempt] = useState(0)
-  // The budget whose snapshot dialog is open.
-  const snapshotBudgetId = isActionModalOpen && actionAllocation?.allocation_type === 'budget' ? actionAllocation.id : null
-  const snapshotKey = `${snapshotBudgetId}:${snapshotAttempt}`
-  const snapshotRead: 'loading' | 'ok' | 'error' = snapshotResult?.key === snapshotKey ? snapshotResult.status : 'loading'
-  useEffect(() => {
-    if (snapshotBudgetId === null) {
-      setSnapshotResult(null)
-      return
-    }
-    let current = true
-    refreshEnvelope(snapshotBudgetId)
-      .then(() => {
-        if (current) setSnapshotResult({ key: snapshotKey, status: 'ok' })
-      })
-      .catch(() => {
-        if (current) setSnapshotResult({ key: snapshotKey, status: 'error' })
-      })
-    return () => {
-      current = false
-    }
-  }, [snapshotBudgetId, snapshotAttempt, snapshotKey, refreshEnvelope])
   // The budget whose history dialog is open.
   const [historyFor, setHistoryFor] = useState<Allocation | null>(null)
-
-  const openActionModal = (allocation: Allocation) => {
-    setActionAllocation(allocation)
-    setIsActionModalOpen(true)
-  }
-
-  const closeActionModal = () => {
-    setIsActionModalOpen(false)
-    setActionAllocation(null)
-  }
 
   const handleToggleAllocationActive = async (allocation: Allocation): Promise<Allocation | null> => {
     const nextIsActive = !allocation.is_active
@@ -1081,16 +1042,6 @@ export function AllocationsPage() {
     // A goal pausing or resuming moves between the ranked section and this list (STU-787).
     await loadAllocations(true, true)
     return { ...allocation, is_active: nextIsActive }
-  }
-
-  const openEditFromModal = (allocation: Allocation) => {
-    closeActionModal()
-    handleEdit(allocation)
-  }
-
-  const toggleFromModal = async (allocation: Allocation) => {
-    const now = await handleToggleAllocationActive(allocation)
-    if (now) setActionAllocation((prev) => (prev?.id === now.id ? now : prev))
   }
 
   const list: AllocationList = {
@@ -1192,16 +1143,9 @@ export function AllocationsPage() {
       </RecurringTab>
 
       {activeTab === 'budgets' && (
-        <BudgetsTab
-          budgets={budgetEnvelopes}
-          list={list}
-          accountsById={accountsById}
-          categories={categories}
-          categoriesById={categoriesById}
-          accountsSettled={accountsSettled}
-          onCreate={tab.onCreate}
-          onOpen={openActionModal}
-        />
+        <PageReads.Provider value={pageReads}>
+          <BudgetsTab budgets={budgetEnvelopes} refresh={refreshEnvelope} onHistory={setHistoryFor} {...tab} />
+        </PageReads.Provider>
       )}
 
       {activeTab === 'savings' && (
@@ -1221,22 +1165,6 @@ export function AllocationsPage() {
             onCreateAllocationFromItem={openAllocationFromWishlist}
           />
         </PageReads.Provider>
-      )}
-
-      {isActionModalOpen && actionAllocation && (
-        <AllocationActions
-          allocation={actionAllocation}
-          accountsById={accountsById}
-          categories={categories}
-          categoriesById={categoriesById}
-          snapshotRead={snapshotRead}
-          onRetrySnapshot={() => setSnapshotAttempt((n) => n + 1)}
-          onClose={closeActionModal}
-          onHistory={setHistoryFor}
-          onToggleActive={(allocation) => void toggleFromModal(allocation)}
-          onEdit={openEditFromModal}
-          onDelete={(id) => void handleDelete(id).then((deleted) => deleted && closeActionModal())}
-        />
       )}
 
       {/* Create/Edit Modal */}
@@ -1757,7 +1685,6 @@ export function AllocationsPage() {
           key={historyFor.id}
           allocation={historyFor}
           refresh={refreshEnvelope}
-          restoreFocus={() => document.querySelector<HTMLElement>(`article[data-allocation-id="${historyFor.id}"]`)}
           onClose={() => setHistoryFor(null)}
         />
       )}

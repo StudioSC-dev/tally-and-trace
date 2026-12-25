@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, CardCredit, Category, PaginatedResponse, User } from '@tally-trace/shared'
+import { budgetCard, goalRow, openBudget, openGoal } from './support/budgets'
 import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -97,10 +98,11 @@ const budget: StoredAllocation = {
   configuration: { category_ids: [groceries.id] },
 }
 
-// A budget card names the last day of its period, one before the stored (exclusive) end.
-const BUDGET_START_CHIP = 'Starts Mar 1, 2031'
-const BUDGET_END_CHIP = 'Ends Mar 31, 2031'
-const GOAL_TARGET_TEXT = 'Target 9/15/2031'
+// An open budget names the last day of its period, one before the stored (exclusive) end, which is when it starts again.
+const BUDGET_STARTS = 'Mar 1, 2031'
+const BUDGET_START_TEXT = 'From Mar 1, 2031'
+const BUDGET_ENDS = 'Apr 1, 2031'
+const GOAL_TARGET_TEXT = 'By Sep 15, 2031'
 
 const page_ = <T>(items: T[]): PaginatedResponse<T> => ({ items, total: items.length, has_more: false })
 
@@ -132,22 +134,17 @@ async function openAllocations(page: Page, tab: 'Savings' | 'Budgets', lists: St
   return api
 }
 
-const card = (page: Page, name: string): Locator =>
-  page.locator('article[role="button"]').filter({ has: page.getByText(name, { exact: true }) })
-
-// The date chips on a card: "Target <date>" on a savings card, "Ends <date>" on a budget card. The savings
-// card also has a "Target" amount label, which has no date after it, so the chip needs text after the word.
-const targetChip = (page: Page, name: string): Locator =>
-  card(page, name).locator('span').filter({ hasText: /^\s*Target\s+\S/ })
-const endChip = (page: Page, name: string): Locator =>
-  card(page, name).locator('span').filter({ hasText: /^\s*Ends\s+\S/ })
+// Where the dates are: "By <date>" on a goal's row, and an open budget's "This period" and "Starts again".
+const targetChip = (page: Page, name: string): Locator => goalRow(page, name).getByTestId('goal-date')
+const period = (page: Page, name: string): Locator => budgetCard(page, name).locator('[data-fact="This period"] dd')
+const startsAgain = (page: Page, name: string): Locator => budgetCard(page, name).getByTestId('card-starts-again')
 
 const editForm = (page: Page): Locator =>
   page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
 
 async function openEdit(page: Page, name: string): Promise<Locator> {
-  await card(page, name).click()
-  await page.getByRole('button', { name: 'Edit allocation' }).click()
+  if (await page.getByTestId('budget-cards').count()) await (await openBudget(page, name)).getByTestId('budget-edit').click()
+  else await (await openGoal(page, name)).getByRole('button', { name: 'Edit allocation' }).click()
   const form = editForm(page)
   await expect(form).toBeVisible()
   return form
@@ -178,8 +175,7 @@ test.describe('allocation dates on edit', () => {
       apiRoute<StoredAllocation>('PUT', `/allocations/${GOAL_ID}`, savedGoal),
       apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, savedBudget),
     ])
-    await expect(card(page, goal.name)).toContainText(GOAL_TARGET_TEXT)
-    await expect(targetChip(page, goal.name)).toHaveCount(1)
+    await expect(targetChip(page, goal.name)).toHaveText(GOAL_TARGET_TEXT)
 
     // Savings: clear the target date.
     let form = await openEdit(page, goal.name)
@@ -198,8 +194,8 @@ test.describe('allocation dates on edit', () => {
 
     // Budget: clear the period end; the start stays.
     await page.getByRole('button', { name: 'Budgets', exact: true }).click()
-    await expect(card(page, budget.name)).toContainText(BUDGET_END_CHIP)
-    await expect(endChip(page, budget.name)).toHaveCount(1)
+    await openBudget(page, budget.name)
+    await expect(startsAgain(page, budget.name)).toHaveText(BUDGET_ENDS)
     form = await openEdit(page, budget.name)
     await expect(field(form, 'period_end')).toHaveValue('2031-04-01')
     await field(form, 'period_end').fill('')
@@ -207,8 +203,8 @@ test.describe('allocation dates on edit', () => {
     await expect.poll(() => updates(api, BUDGET_ID).length).toBe(1)
     expect(updates(api, BUDGET_ID)[0]).toHaveProperty('period_end', null)
 
-    await expect(endChip(page, budget.name)).toHaveCount(0)
-    await expect(card(page, budget.name)).toContainText(BUDGET_START_CHIP)
+    await expect(startsAgain(page, budget.name)).toHaveCount(0)
+    await expect(period(page, budget.name)).toHaveText(BUDGET_START_TEXT)
     form = await openEdit(page, budget.name)
     await expect(field(form, 'period_end')).toHaveValue('')
     await expect(field(form, 'period_start')).toHaveValue('2031-03-01')
@@ -255,7 +251,8 @@ test.describe('allocation dates on edit', () => {
   test('a refused clear shows an inline error', async ({ page }) => {
     const api = await openAllocations(page, 'Budgets', [[goal, budget]])
     await mockApi(page, [apiRoute<StoredAllocation>('GET', `/allocations/${BUDGET_ID}`, budget), apiRoute<StoredAllocation>('PUT', `/allocations/${BUDGET_ID}`, budget)])
-    await expect(card(page, budget.name)).toContainText(BUDGET_START_CHIP)
+    await openBudget(page, budget.name)
+    await expect(period(page, budget.name)).toContainText(BUDGET_STARTS)
 
     const form = await openEdit(page, budget.name)
     await field(form, 'period_start').fill('')
@@ -273,7 +270,7 @@ test.describe('allocation dates on edit', () => {
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(form).toBeHidden()
-    await expect(card(page, budget.name)).toContainText(BUDGET_START_CHIP)
+    await expect(period(page, budget.name)).toContainText(BUDGET_STARTS)
   })
 
   test('mock helper change is additive', async ({ page }) => {

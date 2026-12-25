@@ -63,11 +63,3 @@ export function configuredIds(allocation: Allocation, key: 'account_ids' | 'cate
 /** How much of a goal's target is saved, from 0 up; null for one with no target. */
 export const savedPercent = (goal: Allocation): number | null =>
   goal.target_amount ? Math.min(Math.max((goal.current_amount / goal.target_amount) * 100, 0), 999) : null
-
-/** Which accounts a budget counts: its `configuration.account_ids`, or every account when there are none. */
-export const budgetAccountLabel = (allocation: Allocation, accountsById: ReadonlyMap<number, Account>): string => {
-  const raw = (allocation.configuration ?? {})['account_ids']
-  const ids = Array.isArray(raw) ? raw.map((id) => Number(id)).filter((id) => Number.isFinite(id)) : []
-  if (ids.length === 0) return 'All accounts'
-  return ids.map((id) => accountsById.get(id)?.name ?? `Account ${id}`).join(', ')
-}

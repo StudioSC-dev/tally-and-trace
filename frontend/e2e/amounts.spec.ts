@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { openBudget } from './support/budgets'
 import { accountDetailRoutes, budgetEntriesFor, calmHousehold, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
@@ -140,17 +141,13 @@ test.describe('amount colours (STU-680)', () => {
     })
   }
 
-  test('red means overdue, negative or failed only: nothing red in a calm budget modal', async ({ page }) => {
+  test('red means overdue, negative or failed only: nothing red in a calm open budget', async ({ page }) => {
     await open(page, '/allocations?tab=budgets', calmHousehold)
-    const budget = page.locator('article').filter({ hasText: 'Groceries' }).first()
-    await expect(budget).toBeVisible()
-    await expect(budget.getByText('Spent this period')).toBeVisible()
-    expect(await colourOf(budget.getByText('Spent this period').locator('xpath=following-sibling::span')), 'Spent this period on the card').toBe(LIGHT.ink)
-    await budget.click()
-    const dialog = page.locator('.modal-backdrop')
-    await expect(dialog.getByText(/^Spent/)).toBeVisible()
-    expect(await redCount(page), 'elements painted in the red pencil in a calm budget modal').toBe(0)
-    await viewportShot(page, 'calm-budget-modal')
+    const budget = await openBudget(page, 'Groceries')
+    await expect(budget.getByTestId('card-period-spent')).toBeVisible()
+    expect(await colourOf(budget.getByTestId('card-period-spent')), 'Spent this period on the card').toBe(LIGHT.ink)
+    expect(await redCount(page), 'elements painted in the red pencil in a calm open budget').toBe(0)
+    await viewportShot(page, 'calm-budget-open')
   })
 
   test('red means overdue, negative or failed only: nothing red in a calm transfer with a fee', async ({ page }) => {
@@ -320,13 +317,8 @@ test.describe('envelope bars', () => {
             : page.locator('article').filter({ hasText: envelope.name })
           const fill = row.getByTestId('budget-usage-fill')
           if (surface === 'Allocations' && envelope.level === '120%') {
-            // An overspent envelope draws no bar on the Allocations card; it says how far over, in the danger tone (STU-798).
-            await expect(fill).toHaveCount(0)
-            const over = row.getByTestId('card-over')
-            await expect(over).toBeVisible()
-            expect(await colourOf(over), `the over line on Allocations in ${theme}`).toBe((theme === 'light' ? LIGHT : DARK).danger)
-            await shot(page, `envelope-allocations-120-${theme}`)
-            return
+            // It says how far over, in the danger tone (STU-798), above its full bar.
+            await expect.poll(() => colourOf(row.getByTestId('card-over')), { message: `the over line on Allocations in ${theme}` }).toBe((theme === 'light' ? LIGHT : DARK).danger)
           }
           await expect(fill).toBeVisible()
           await expect.poll(() => fillOf(fill), { message: `the ${envelope.level} fill on ${surface} in ${theme}` }).toBe(envelope.fill[index])
@@ -398,8 +390,7 @@ test.describe('amount classes', () => {
     }
     expectCalls('src/components/plans/recurringItem.ts', /className: amountClass\(/g, 2, 'both recurring entry amounts take amountClass(')
     expect(count(readFrontend('src/components/due/DueRow.tsx'), /<DueRowAmount [^>]*className=\{item\.amount\.className\}/g), 'the due row draws what it is given').toBe(1)
-    // The budget card and snapshot dialog share one figures block (STU-798), which owns the Spent amount.
-    expect(count(readFrontend('src/components/BudgetFigures.tsx'), /font-semibold \$\{amountClass\('out'\)\}`\}[^\n]*data-testid=\{hook\('spent'\)\}/g), 'the budget card and modal Spent amount is amount-out').toBe(1)
+    expect(count(readFrontend('src/components/plans/BudgetCard.tsx'), /className=\{amountClass\('out'\)\} data-testid="card-period-spent"/g), 'the budget card Spent amount is amount-out').toBe(1)
     expectCalls('src/components/plans/recurringItem.ts', /formatAmount\(/g, 3, 'both recurring entry amounts, and a next one that differs, are formatted with formatAmount(')
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
     expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
@@ -454,21 +445,12 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: budget card spent', async ({ page }) => {
     await open(page, '/allocations?tab=budgets')
-    const spent = page.getByText('Spent this period').locator('xpath=following-sibling::span')
-    await expect(spent.first()).toBeVisible()
-    const count = await spent.count()
-    expect(count, 'the Budgets tab lists budget cards').toBeGreaterThan(2)
-    expect(await semanticOf(spent), 'every budget card Spent amount').toEqual(same(count, 'amount-out'))
+    // The card says it in full once it is open (STU-993).
+    for (const { name } of ENVELOPES) await openBudget(page, name)
+    const spent = page.getByTestId('card-period-spent')
+    await expect(spent).toHaveCount(ENVELOPES.length)
+    expect(await semanticOf(spent), 'every budget card Spent amount').toEqual(same(ENVELOPES.length, 'amount-out'))
     await shot(page, 'classes-budget-card')
-  })
-
-  test('amount colour is a class, not a selector shim: budget modal spent', async ({ page }) => {
-    await open(page, '/allocations?tab=budgets')
-    await page.locator('article').filter({ hasText: 'Groceries' }).first().click()
-    const spent = page.getByTestId('snapshot-spent')
-    await expect(spent).toBeVisible()
-    expect(await semanticOf(spent), 'the budget modal Spent amount').toEqual(['amount-out'])
-    await viewportShot(page, 'classes-budget-modal')
   })
 
   for (const [kind, description, cls] of [

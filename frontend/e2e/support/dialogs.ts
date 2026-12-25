@@ -17,6 +17,7 @@ import {
 } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { actionsButton, chooseAction, openFromList } from './accountPage'
+import { goalRow, openBudget } from './budgets'
 import { apiRoute, addRoutes, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
@@ -390,12 +391,11 @@ export const DIALOGS: readonly DialogCase[] = [
     ready: async (page) => {
       const api = await openPage(page, '/allocations', 'Plans')
       await page.getByRole('button', { name: 'Budgets', exact: true }).click()
-      await page.locator('article[data-allocation-id="66"]').click()
+      await openBudget(page, 'Dining out')
       return api
     },
     opener: (page) => page.getByTestId('open-budget-history'),
     starts: close,
-    returns: (page) => page.locator('article[data-allocation-id="66"]'),
   },
   {
     name: 'share account',
@@ -521,13 +521,13 @@ export const DIALOGS: readonly DialogCase[] = [
   },
   {
     name: 'allocation actions',
-    source: 'pages/Allocations.tsx',
+    source: 'plans/GoalActions.tsx',
     role: 'dialog',
-    label: 'Dining out',
-    overlay: titled('Dining out'),
+    label: 'Emergency fund',
+    overlay: titled('Emergency fund'),
     outside: true,
-    ready: (page) => openPage(page, '/allocations?tab=budgets', 'Plans'),
-    opener: (page) => page.locator('article[data-allocation-id="66"]'),
+    ready: (page) => openPage(page, '/allocations?tab=savings', 'Plans'),
+    opener: (page) => goalRow(page, 'Emergency fund').getByTestId('goal-name').getByRole('button'),
     starts: close,
   },
   {

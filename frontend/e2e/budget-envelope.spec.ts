@@ -14,16 +14,19 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, clearAccounts, closeAccountList, openAccountList, optionName } from './support/accountSelect'
+import { budgetCard as card, budgetOpener, openBudget } from './support/budgets'
 import { householdWishlistRoutes } from './support/fixtures/household'
 import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { trackOf } from './support/switch'
 
 // STU-798 in the browser: the budget envelope form (account picker, carry-over switch, no "Amount already spent"),
-// the card and snapshot figures, the refetch on opening a dialog, and the envelope detail (period history and the
+// the card, the refetch on opening it or its history, and the envelope detail (period history and the
 // transactions each window counts). The API is faked, so no stack is needed.
 
 test.use({ locale: 'en-US' })
@@ -146,9 +149,6 @@ async function openAllocations(page: Page, { list, routes = [], tab = 'Budgets' 
   return api
 }
 
-const card = (page: Page, name: string): Locator =>
-  page.locator('article[role="button"]').filter({ has: page.getByText(name, { exact: true }) })
-
 const addForm = async (page: Page): Promise<Locator> => {
   await page.getByRole('button', { name: 'Add budget' }).click()
   await expect(page.getByRole('heading', { name: /^Create budget envelope/ })).toBeVisible()
@@ -156,8 +156,7 @@ const addForm = async (page: Page): Promise<Locator> => {
 }
 
 const editForm = async (page: Page, name = 'Groceries'): Promise<Locator> => {
-  await card(page, name).click()
-  await page.getByRole('button', { name: 'Edit allocation' }).click()
+  await (await openBudget(page, name)).getByTestId('budget-edit').click()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
   await expect(form).toBeVisible()
   return form
@@ -175,7 +174,6 @@ const accountsShown = (form: Locator): Locator => accountTrigger(form, ACCOUNTS)
 const accountCheck = async (form: Locator, name: string): Promise<Locator> =>
   (await openAccountList(form, ACCOUNTS)).getByRole('checkbox', { name: optionName(name) })
 const pickCategory = (form: Locator): Promise<void> => form.getByRole('button', { name: /Groceries/ }).first().click()
-const snapshot = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByText('Budget snapshot') })
 const detail = (page: Page): Locator => page.getByTestId('budget-detail')
 
 /** A route that answers from state each time it is called, so a write changes what the next read returns. */
@@ -323,7 +321,7 @@ test.describe('budget form (STU-798)', () => {
       ],
     })
     holder.api = api
-    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
+    await expect((await openBudget(page, carried.name)).getByTestId('card-carry-over')).toHaveText('On')
 
     const form = await addForm(page)
     const sw = carrySwitch(form)
@@ -352,7 +350,7 @@ test.describe('budget form (STU-798)', () => {
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('carry_over', true)
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).not.toHaveProperty('carry_over_from')
     await expect(form).toBeHidden()
-    await expect(card(page, 'Dining').getByTestId('card-carry-chip')).toHaveText('Carry over on')
+    await expect((await openBudget(page, 'Dining')).getByTestId('card-carry-over')).toHaveText('On')
     const diningEdit = await editForm(page, 'Dining')
     await expect(carrySwitch(diningEdit)).toBeChecked()
     await diningEdit.getByRole('button', { name: 'Cancel' }).click()
@@ -371,9 +369,9 @@ test.describe('budget form (STU-798)', () => {
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).toHaveProperty('target_amount', 9000)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).not.toHaveProperty('carry_over_from')
     await expect(card(page, carried.name).getByTestId('card-limit')).toHaveText('₱9,000.00')
-    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
+    await expect((await openBudget(page, carried.name)).getByTestId('card-carry-over')).toHaveText('On')
 
-    // Turned off: carry_over false, and after the refetch the card drops the line and the form reads off.
+    // Turned off: carry_over false, and after the refetch the card says so and the form reads off.
     const off = await editForm(page)
     await expect(field(off, 'target_amount')).toHaveValue('9000')
     await expect(carrySwitch(off)).toBeChecked()
@@ -384,7 +382,7 @@ test.describe('budget form (STU-798)', () => {
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(2)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).toHaveProperty('carry_over', false)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).not.toHaveProperty('carry_over_from')
-    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
+    await expect(card(page, carried.name).getByTestId('card-carry-over')).toHaveText('Off')
 
     // Turned back on through an edit: carry_over true, and the server starts it this period.
     const on = await editForm(page)
@@ -397,7 +395,7 @@ test.describe('budget form (STU-798)', () => {
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('carry_over', true)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).not.toHaveProperty('carry_over_from')
-    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveText('Carry over on')
+    await expect((await openBudget(page, carried.name)).getByTestId('card-carry-over')).toHaveText('On')
 
     // Clearing the limit while carry is on clears carry on save, and the limit goes as null.
     const cleared = await editForm(page)
@@ -412,7 +410,7 @@ test.describe('budget form (STU-798)', () => {
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).toHaveProperty('carry_over', false)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).toHaveProperty('target_amount', null)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).not.toHaveProperty('carry_over_from')
-    await expect(card(page, carried.name).getByTestId('card-carry-chip')).toHaveCount(0)
+    await expect(card(page, carried.name).getByTestId('card-carry-over')).toHaveText('Off')
   })
 
   test('An unlimited envelope reads as no limit and cannot turn carry on', async ({ page }) => {
@@ -493,7 +491,7 @@ test.describe('budget form (STU-798)', () => {
         apiRoute<Allocation>('PUT', `/allocations/${legacy.id}`, legacy),
       ],
     })
-    await expect(card(page, legacy.name).getByTestId('card-limit')).toHaveText('₱6,000.00')
+    await expect((await openBudget(page, legacy.name)).getByTestId('card-limit')).toHaveText('₱6,000.00')
     const edit = await editForm(page)
     await expect(field(edit, 'target_amount')).toHaveValue('6000')
     await expect(carrySwitch(edit)).toBeEnabled()
@@ -553,79 +551,70 @@ test.describe('budget form (STU-798)', () => {
   })
 })
 
-// ─── Card and snapshot dialog ────────────────────────────────────────────────
+// ─── The card ────────────────────────────────────────────────────────────────
 
-/** Opens an envelope's snapshot dialog; the detail read answers with `fresh` (the list's own copy by default). */
-async function openSnapshot(page: Page, env: Allocation, fresh: Allocation = env): Promise<{ api: ApiMock; dialog: Locator }> {
-  const api = await openAllocations(page, { list: [env], routes: [apiRoute<Allocation>('GET', `/allocations/${env.id}`, fresh)] })
-  await card(page, env.name).click()
-  const dialog = snapshot(page)
-  await expect(dialog).toBeVisible()
-  return { api, dialog }
+/** Opens the Budgets tab and an envelope's card; its read answers with `fresh` (the list's own copy by default). */
+async function openCard(page: Page, env: Allocation, fresh: Allocation = env): Promise<Locator> {
+  await openAllocations(page, { list: [env], routes: [apiRoute<Allocation>('GET', `/allocations/${env.id}`, fresh)] })
+  return openBudget(page, env.name)
 }
 
-const texts = async (scope: Locator, prefix: 'card' | 'snapshot', names: string[]): Promise<Record<string, string | null>> => {
+const texts = async (scope: Locator, names: string[]): Promise<Record<string, string | null>> => {
   const out: Record<string, string | null> = {}
   for (const name of names) {
-    const el = scope.getByTestId(`${prefix}-${name}`)
+    const el = scope.getByTestId(`card-${name}`)
     out[name] = (await el.count()) === 0 ? null : ((await el.textContent()) ?? '').trim()
   }
   return out
 }
 
-test.describe('budget card and snapshot (STU-798)', () => {
-  test('Card and snapshot agree on spent, available and carry', async ({ page }) => {
+test.describe('budget card (STU-798)', () => {
+  test('The card agrees on spent, available and carry, open and closed', async ({ page }) => {
     const env = envelope({ carry_over_from: '2031-02-01T00:00:00', carry_in: 500, available: 8500, current_amount: 2500 })
-    const { dialog } = await openSnapshot(page, env)
-    const onCard = card(page, env.name)
-    await expect(onCard.getByTestId('card-carry')).toHaveText('₱500.00')
-    const names = ['limit', 'carry', 'available', 'spent', 'remaining', 'usage']
-    const cardFigures = await texts(onCard, 'card', names)
-    const dialogFigures = await texts(dialog, 'snapshot', names)
-    expect(cardFigures).toEqual({
+    const own = await openCard(page, env)
+    expect(await texts(own, ['limit', 'carry', 'available', 'spent', 'period-spent', 'remaining', 'usage'])).toEqual({
       limit: '₱8,000.00',
       carry: '₱500.00',
       available: '₱8,500.00',
       spent: '₱2,500.00',
+      'period-spent': '₱2,500.00',
       remaining: '₱6,000.00',
       usage: '29.4% of available used',
     })
-    expect(dialogFigures).toEqual(cardFigures)
-    await shot(page, 'budget-snapshot-carry')
+    await expect(own).toContainText('₱2,500.00 of ₱8,500.00 available')
+    await shot(page, 'budget-card-carry')
+    await budgetOpener(own).click()
+    await expect(own.getByTestId('budget-more')).toHaveCount(0)
+    await expect(own.getByTestId('card-remaining')).toHaveText('₱6,000.00')
+    await expect(own).toContainText('₱2,500.00 of ₱8,500.00 available')
   })
 
   test('Overspent envelopes show the overage without a usage ratio', async ({ page }) => {
-    const over = envelope({ current_amount: 9000, available: 8000 })
-    const { dialog } = await openSnapshot(page, over)
-    for (const [scope, prefix] of [[card(page, over.name), 'card'], [dialog, 'snapshot']] as const) {
-      await expect(scope.getByTestId(`${prefix}-over`)).toHaveText('Over by ₱1,000.00')
-      await expect(scope.getByTestId(`${prefix}-over`)).toHaveClass(/text-danger/)
-      await expect(scope.getByTestId('budget-usage-track')).toHaveCount(0)
-      await expect(scope.getByTestId(`${prefix}-usage`)).toHaveCount(0)
-      await expect(scope.getByTestId(`${prefix}-remaining`)).toHaveCount(0)
-      await expect(scope.getByText(/% of (limit|available) used/)).toHaveCount(0)
-    }
+    const own = await openCard(page, envelope({ current_amount: 9000, available: 8000 }))
+    await expect(own.getByTestId('card-over')).toHaveText('Over by ₱1,000.00')
+    await expect(own.getByTestId('card-over')).toHaveClass(/text-danger/)
+    // The bar is full. No figure says how full.
+    await expect(own.getByTestId('budget-usage-fill')).toHaveAttribute('style', 'width: 100%;')
+    await expect(own.getByTestId('card-usage')).toHaveCount(0)
+    await expect(own.getByTestId('card-remaining')).toHaveCount(0)
+    await expect(own.getByText(/% of (limit|available) used/)).toHaveCount(0)
     await shot(page, 'budget-over')
   })
 
   test('Overspending against a carried-in debt is over available, not over the limit', async ({ page }) => {
     // 6,500 spent is under the 8,000 limit but over the 6,000 available once 2,000 of debt carries in.
-    const env = envelope({ carry_over_from: '2031-02-01T00:00:00', carry_in: -2000, available: 6000, current_amount: 6500 })
-    const { dialog } = await openSnapshot(page, env)
-    await expect(card(page, env.name).getByTestId('card-carry')).toHaveText('−₱2,000.00')
-    await expect(card(page, env.name).getByTestId('card-over')).toHaveText('Over by ₱500.00')
-    await expect(dialog.getByTestId('snapshot-over')).toHaveText('Over by ₱500.00')
+    const own = await openCard(page, envelope({ carry_over_from: '2031-02-01T00:00:00', carry_in: -2000, available: 6000, current_amount: 6500 }))
+    await expect(own.getByTestId('card-carry')).toHaveText('−₱2,000.00')
+    await expect(own.getByText('Overspending taken from last period')).toBeVisible()
+    await expect(own.getByTestId('card-over')).toHaveText('Over by ₱500.00')
   })
 
   test('Zero spent and zero available show zero left', async ({ page }) => {
-    const zero = envelope({ target_amount: 1000, carry_over_from: '2031-02-01T00:00:00', carry_in: -1000, available: 0, current_amount: 0 })
-    const { dialog } = await openSnapshot(page, zero)
-    for (const [scope, prefix] of [[card(page, zero.name), 'card'], [dialog, 'snapshot']] as const) {
-      await expect(scope.getByTestId(`${prefix}-zero`)).toHaveText('0 left')
-      await expect(scope.getByTestId('budget-usage-track')).toHaveCount(0)
-      await expect(scope.getByTestId(`${prefix}-over`)).toHaveCount(0)
-      await expect(scope.getByTestId(`${prefix}-remaining`)).toHaveCount(0)
-    }
+    const own = await openCard(page, envelope({ target_amount: 1000, carry_over_from: '2031-02-01T00:00:00', carry_in: -1000, available: 0, current_amount: 0 }))
+    await expect(own.getByTestId('card-zero')).toHaveText('0 left')
+    await expect(own.getByTestId('budget-usage-track')).toHaveCount(0)
+    await expect(own.getByTestId('card-over')).toHaveCount(0)
+    await expect(own.getByTestId('card-remaining')).toHaveCount(0)
   })
 
   test('Current and inherited missing rates mark estimates', async ({ page }) => {
@@ -633,11 +622,10 @@ test.describe('budget card and snapshot (STU-798)', () => {
     const inherited = envelope({ id: 42, name: 'Upstream gap', provisional: true, inherited_missing: ['EUR'] })
     const both = envelope({ id: 43, name: 'Both gaps', complete: false, missing: ['USD'], provisional: true, inherited_missing: ['EUR', 'USD'] })
     const exact = envelope({ id: 44, name: 'Exact' })
-    const api = await openAllocations(page, {
+    await openAllocations(page, {
       list: [own, inherited, both, exact],
       routes: [own, inherited, both, exact].map((e) => apiRoute<Allocation>('GET', `/allocations/${e.id}`, e)),
     })
-    void api
     const expected: Array<[Allocation, string | null]> = [
       [own, 'Estimate — missing rates for USD'],
       [inherited, 'Estimate — missing rates for EUR'],
@@ -648,41 +636,38 @@ test.describe('budget card and snapshot (STU-798)', () => {
       const onCard = card(page, env.name)
       if (text) await expect(onCard.getByTestId('card-estimate')).toHaveText(text)
       else await expect(onCard.getByTestId('card-estimate')).toHaveCount(0)
-      await onCard.click()
-      const dialog = snapshot(page)
-      await expect(dialog).toBeVisible()
-      if (text) await expect(dialog.getByTestId('snapshot-estimate')).toHaveText(text)
-      else await expect(dialog.getByTestId('snapshot-estimate')).toHaveCount(0)
-      await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
-      await expect(dialog).toBeHidden()
+      await openBudget(page, env.name)
+      if (text) await expect(onCard.getByTestId('card-estimate')).toHaveText(text)
+      else await expect(onCard.getByTestId('card-estimate')).toHaveCount(0)
     }
+    // The figure over them all is an estimate as well.
+    await expect(page.getByTestId('plan-figure-note')).toHaveText('Estimate — missing rates for USD, EUR')
     await shot(page, 'budget-estimates')
   })
 
   test('Unlimited envelopes show spent without limit figures', async ({ page }) => {
-    const unlimited = envelope({
+    const own = await openCard(page, envelope({
       target_amount: undefined,
       monthly_target: undefined,
       available: null,
       current_amount: 1200,
       complete: false,
       missing: ['USD'],
-    })
-    const { dialog } = await openSnapshot(page, unlimited)
-    for (const [scope, prefix] of [[card(page, unlimited.name), 'card'], [dialog, 'snapshot']] as const) {
-      await expect(scope.getByTestId(`${prefix}-spent`)).toHaveText('₱1,200.00')
-      await expect(scope.getByTestId(`${prefix}-estimate`)).toHaveText('Estimate — missing rates for USD')
-      for (const hidden of ['limit', 'remaining', 'carry', 'available', 'over', 'zero', 'usage']) {
-        await expect(scope.getByTestId(`${prefix}-${hidden}`)).toHaveCount(0)
-      }
-      await expect(scope.getByTestId('budget-usage-track')).toHaveCount(0)
-      await expect(scope.getByText('Spending limit')).toHaveCount(0)
+    }))
+    await expect(own.getByTestId('card-spent')).toHaveText('₱1,200.00')
+    await expect(own.getByText('No limit', { exact: true })).toBeVisible()
+    await expect(own.getByTestId('card-estimate')).toHaveText('Estimate — missing rates for USD')
+    for (const hidden of ['limit', 'remaining', 'carry', 'available', 'over', 'zero', 'usage']) {
+      await expect(own.getByTestId(`card-${hidden}`)).toHaveCount(0)
     }
+    await expect(own.getByTestId('budget-usage-track')).toHaveCount(0)
+    // With no budget that has a limit, there is nothing to lead with.
+    await expect(page.getByTestId('plan-figure')).toHaveCount(0)
     await shot(page, 'budget-unlimited')
   })
 
-  test('Opening either dialog refreshes the card and dialog after a period roll', async ({ page }) => {
-    // The list loaded before midnight; by the time the dialog opens the window has rolled and 5,500 carries in.
+  test('Opening a card or its history refreshes the card after a period roll', async ({ page }) => {
+    // The list loaded before midnight; by the time the card opens the window has rolled and 5,500 carries in.
     const stale = envelope({ carry_over_from: '2031-02-01T00:00:00', carry_in: 0, available: 8000, current_amount: 2500 })
     const rolled = envelope({
       carry_over_from: '2031-02-01T00:00:00',
@@ -709,15 +694,14 @@ test.describe('budget card and snapshot (STU-798)', () => {
     await expect(card(page, stale.name).getByTestId('card-spent')).toHaveText('₱2,500.00')
     expect(api.count('GET', `/allocations/${stale.id}`)).toBe(0)
 
-    // Opening the snapshot dialog refetches; the fresh copy replaces the card's and the dialog's.
-    await card(page, stale.name).click()
-    const dialog = snapshot(page)
-    await expect(dialog.getByTestId('snapshot-spent')).toHaveText('₱300.00')
-    await expect(dialog.getByTestId('snapshot-carry')).toHaveText('₱5,500.00')
-    await expect(dialog.getByTestId('snapshot-available')).toHaveText('₱13,500.00')
+    // Opening the card refetches, and the fresh copy replaces the list's.
+    const own = await openBudget(page, stale.name)
+    await expect(own.getByTestId('card-spent')).toHaveText('₱300.00')
+    await expect(own.getByTestId('card-carry')).toHaveText('₱5,500.00')
+    await expect(own.getByTestId('card-available')).toHaveText('₱13,500.00')
+    await expect(own.getByTestId('card-starts-again')).toHaveText('May 1, 2031')
+    await expect(page.getByTestId('plan-figure-main')).toHaveText('₱13,200.00 left of ₱13,500.00')
     expect(api.count('GET', `/allocations/${stale.id}`)).toBe(1)
-    await expect(card(page, stale.name).getByTestId('card-spent')).toHaveText('₱300.00')
-    await expect(card(page, stale.name).getByTestId('card-carry')).toHaveText('₱5,500.00')
 
     // Opening the history refetches too, and reads no history until that read is back.
     let release: () => void = () => undefined
@@ -728,7 +712,7 @@ test.describe('budget card and snapshot (STU-798)', () => {
       await held
       await route.fallback()
     })
-    await dialog.getByTestId('open-budget-history').click()
+    await own.getByTestId('open-budget-history').click()
     await expect(page.getByTestId('budget-detail')).toBeVisible()
     await page.waitForTimeout(300)
     expect(api.requests().filter((r) => r === `GET /allocations/${stale.id}/periods`)).toHaveLength(0)
@@ -833,8 +817,7 @@ test.describe('budget envelope detail (STU-798)', () => {
         queryRoute<BudgetTransactionPage>('GET', `/allocations/${env.id}/transactions`, () => countedPage([], 0, 1000)),
       ],
     })
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     const periods = detail(page).getByTestId('budget-periods')
     await expect(periods.getByTestId('list-sheet'), 'a list inside a dialog is flat (docs/design-system.md, Elevation)').toHaveCSS('box-shadow', 'none')
     const rows = rowsOf(periods, 'budget-period')
@@ -894,8 +877,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
     void api
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     const counted = detail(page).getByTestId('budget-counted')
     const periodRows = rowsOf(detail(page).getByTestId('budget-periods'), 'budget-period')
 
@@ -963,8 +945,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
     // First open: March is current and its rows load; then close, which leaves both answers in the cache.
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await expect(rowsOf(detail(page), 'budget-period').nth(0)).toHaveAttribute('data-start', before[0].start)
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
     await page.getByRole('button', { name: 'Close envelope history' }).click()
@@ -980,8 +961,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       await held
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(after) })
     })
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await expect(detail(page)).toBeVisible()
     await page.waitForTimeout(400)
     await expect(rowsOf(detail(page), 'budget-period')).toHaveCount(0)
@@ -1026,8 +1006,7 @@ test.describe('budget envelope detail (STU-798)', () => {
         }),
       ],
     })
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     const counted = detail(page).getByTestId('budget-counted')
     await expect(rowsOf(counted, 'counted-transaction')).toHaveCount(10)
     await counted.getByRole('button', { name: 'Next' }).click()
@@ -1043,7 +1022,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(counted.getByTestId('counted-page-empty')).toHaveCount(0)
   })
 
-  test('History traps focus, closes on Escape and returns focus to the envelope card', async ({ page }, testInfo) => {
+  test('History traps focus, closes on Escape and returns focus to Past periods', async ({ page }, testInfo) => {
     const env = envelope()
     const windows = [period('2031-03-01', '2031-04-01', { spent: 2500, remaining: 5500, is_current: true })]
     await openAllocations(page, {
@@ -1056,8 +1035,7 @@ test.describe('budget envelope detail (STU-798)', () => {
         ),
       ],
     })
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     const close = page.getByRole('button', { name: 'Close envelope history' })
     await expect(close).toBeFocused()
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
@@ -1077,14 +1055,13 @@ test.describe('budget envelope detail (STU-798)', () => {
     }
     await page.keyboard.press('Escape')
     await expect(detail(page)).toHaveCount(0)
-    await expect(card(page, env.name)).toBeFocused()
+    await expect(card(page, env.name).getByTestId('open-budget-history')).toBeFocused()
 
-    // The close button returns focus to the card too.
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    // The close button returns focus there too.
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await close.click()
     await expect(detail(page)).toHaveCount(0)
-    await expect(card(page, env.name)).toBeFocused()
+    await expect(card(page, env.name).getByTestId('open-budget-history')).toBeFocused()
   })
 
   test('Budget changes preserve other Allocations flows', async ({ page }) => {
@@ -1114,9 +1091,9 @@ test.describe('budget envelope detail (STU-798)', () => {
     expect(body).not.toHaveProperty('carry_over')
     expect(body).not.toHaveProperty('carry_over_from')
     expect(body).not.toHaveProperty('configuration.account_ids')
-    await card(page, savingsGoal.name).click()
+    await page.getByRole('button', { name: savingsGoal.name, exact: true }).click()
+    await expect(page.getByTestId('goal-actions')).toBeVisible()
     await expect(page.getByTestId('open-budget-history')).toHaveCount(0)
-    await expect(page.getByText('Current progress')).toBeVisible()
     await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
     expect(api.count('GET', `/allocations/${savingsGoal.id}`)).toBe(0)
 
@@ -1124,8 +1101,8 @@ test.describe('budget envelope detail (STU-798)', () => {
     await mockApi(page, householdWishlistRoutes([]))
     for (const [tab, add, heading] of [
       ['Recurring', 'Add recurring entry', 'All recurring entries'],
-      ['Budgets', 'Add budget', 'Budget envelopes'],
-      ['Savings', 'Add savings goal', 'Savings & investment targets'],
+      ['Budgets', 'Add budget', 'Budgets'],
+      ['Savings', 'Add savings goal', 'Savings goals'],
       ['Wishlist', 'Add wishlist item', 'Wishlist'],
     ] as const) {
       await page.getByRole('button', { name: tab, exact: true }).click()
@@ -1134,7 +1111,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     }
   })
 
-  test('Dialog read failures do not show stale figures or rows', async ({ page }) => {
+  test('A failed read keeps the card and shows no stale history', async ({ page }) => {
     const env = envelope({ current_amount: 2500 })
     const windows = [
       period('2031-03-01', '2031-04-01', { spent: 2500, remaining: 5500, is_current: true }),
@@ -1144,7 +1121,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     const api = await openAllocations(page, {
       list: [env],
       routes: [
-        // The first envelope read fails (the snapshot dialog), the second succeeds (the history), the third fails.
+        // The first envelope read fails (the card), the second succeeds (the history), the third fails.
         sequenceRoute<Allocation | { detail: string }>('GET', `/allocations/${env.id}`, [
           { body: { detail: 'down' }, status: 500 },
           { body: env },
@@ -1158,34 +1135,29 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
 
-    // 1. The envelope refetch fails: the dialog says so and shows no figures; the card keeps its last good data.
-    await card(page, env.name).click()
-    const dialog = snapshot(page)
-    await expect(dialog.getByTestId('snapshot-error')).toBeVisible()
-    await expect(dialog.getByTestId('snapshot-figures')).toHaveCount(0)
-    await expect(card(page, env.name).getByTestId('card-spent')).toHaveText('₱2,500.00')
-    // Retry reads it again. While that read is pending the dialog shows neither the error nor the list copy's figures.
-    let releaseRetry: () => void = () => undefined
-    const heldRetry = new Promise<void>((resolve) => {
-      releaseRetry = resolve
+    // 1. The envelope refetch fails: the open card says so and keeps its last good data.
+    const own = await openBudget(page, env.name)
+    const notice = own.getByTestId('refresh-notice')
+    await expect(notice).toBeVisible()
+    await expect(own.getByTestId('card-spent')).toHaveText('₱2,500.00')
+    await expect(own.getByTestId('card-limit')).toHaveText('₱8,000.00')
+    // Trying again reads it once more, and the card says that it does.
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
     })
     await page.route(`**/api/v1/allocations/${env.id}`, async (route: Route) => {
-      await heldRetry
+      await held
       await route.fallback()
     })
-    await dialog.getByTestId('snapshot-error').getByRole('button', { name: 'Retry' }).click()
-    await expect(dialog.getByTestId('snapshot-loading')).toBeVisible()
-    await expect(dialog.getByTestId('snapshot-error')).toHaveCount(0)
-    await page.waitForTimeout(300)
-    await expect(dialog.getByTestId('snapshot-figures')).toHaveCount(0)
-    await expect(dialog.getByTestId('snapshot-spent')).toHaveCount(0)
-    releaseRetry()
-    // The second answer succeeds.
-    await expect(dialog.getByTestId('snapshot-spent')).toHaveText('₱2,500.00')
-    await expect(dialog.getByTestId('snapshot-loading')).toHaveCount(0)
+    await notice.getByRole('button', { name: 'Try again' }).click()
+    await expect(notice.getByRole('button', { name: 'Try again' })).toBeDisabled()
+    await expect(own.getByTestId('card-spent')).toHaveText('₱2,500.00')
+    release()
+    await expect(notice).toHaveCount(0)
 
     // 2. The history's own envelope read fails (the third answer): history stays hidden and reads nothing.
-    await dialog.getByTestId('open-budget-history').click()
+    await own.getByTestId('open-budget-history').click()
     await expect(page.getByTestId('budget-detail-error')).toBeVisible()
     await expect(page.getByTestId('budget-periods')).toHaveCount(0)
     await expect(page.getByTestId('budget-counted')).toHaveCount(0)
@@ -1195,8 +1167,7 @@ test.describe('budget envelope detail (STU-798)', () => {
 
     // 3. Periods fail: that section shows an error and no rows; the counted section waits on a window.
     await mockApi(page, [sequenceRoute<Allocation>('GET', `/allocations/${env.id}`, [{ body: env }])])
-    await card(page, env.name).click()
-    await snapshot(page).getByTestId('open-budget-history').click()
+    await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await expect(page.getByTestId('budget-periods-error')).toBeVisible()
     await expect(rowsOf(detail(page), 'budget-period')).toHaveCount(0)
     await expect(page.getByTestId('budget-counted')).toHaveCount(0)
@@ -1244,7 +1215,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
     holder.api = api
-    const cards = page.locator('article[role="button"]')
+    const cards = page.getByTestId('budget-card')
     await expect(card(page, env.name)).toBeVisible()
     await expect(cards).toHaveCount(1)
 
@@ -1305,4 +1276,230 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(cards).toHaveCount(2)
     expect(bodiesOf(api, 'PUT', `/allocations/${env.id}`)).toHaveLength(2)
   })
+})
+
+// ─── STU-993: the card opens in place ────────────────────────────────────────
+
+const STANDARD = 'cubic-bezier(0.3, 0, 0.2, 1)'
+const diningBudget = envelope({ id: 32, name: 'Dining', configuration: { category_ids: [dining.id], account_ids: [] } })
+const transport = envelope({ id: 33, name: 'Transport', target_amount: 3000, available: 3000, current_amount: 600, configuration: { category_ids: [], account_ids: [] } })
+const three = [envelope(), diningBudget, transport]
+const ownReads = (list: Allocation[]): ApiRoute[] => list.map((e) => apiRoute<Allocation>('GET', `/allocations/${e.id}`, e))
+
+interface Look {
+  left: number
+  top: number
+  width: number
+  height: number
+  fontSize: string
+}
+/** Where the parts of a card's head are on screen, and the card. */
+const looks = (own: Locator): Promise<Record<string, Look>> =>
+  own.evaluate((el) =>
+    Object.fromEntries(
+      [el, ...el.querySelectorAll<HTMLElement>('[data-part]:not([data-part="more"])')].map((part) => {
+        const { left, top, width, height } = part.getBoundingClientRect()
+        return [part === el ? 'card' : (part as HTMLElement).dataset.part!, { left, top, width, height, fontSize: getComputedStyle(part).fontSize }]
+      }),
+    ),
+  )
+function expectSamePlace(now: Record<string, Look>, before: Record<string, Look>, why: string): void {
+  expect(Object.keys(now)).toEqual(Object.keys(before))
+  for (const [part, look] of Object.entries(now)) {
+    for (const side of ['left', 'top'] as const) expect(Math.abs(look[side] - before[part][side]), `${why}: ${part}, ${side}`).toBeLessThanOrEqual(1)
+    expect(Math.abs(parseFloat(look.fontSize) - parseFloat(before[part].fontSize)), `${why}: ${part}, its text`).toBeLessThanOrEqual(0.5)
+  }
+  expect(Math.abs(now.card.height - before.card.height), `${why}: the card's height`).toBeLessThanOrEqual(1)
+}
+
+test.describe('a budget card opens in place (STU-993)', () => {
+  test('a budget card opens in place with one move, and the page goes with it', async ({ page }, info) => {
+    await stopMoves(page)
+    await openAllocations(page, { list: three, routes: ownReads(three) })
+    const [own, below] = [card(page, 'Groceries'), card(page, 'Transport')]
+    await expect(budgetOpener(own)).toHaveAttribute('aria-expanded', 'false')
+    const closed = await looks(own)
+    const gap = (await below.boundingBox())!.y - (closed.card.top + closed.card.height)
+    await budgetOpener(own).click()
+    // The state is there on the press: every move still stands at its first frame.
+    await expect(budgetOpener(own)).toHaveAttribute('aria-expanded', 'true')
+    await expect(budgetOpener(own)).toBeFocused()
+    const all = await movesOf(page)
+    expect(all.map((m) => m.on).sort()).toEqual(['bar', 'budget-card', 'left', 'more', 'name', 'spent'])
+    for (const { on, duration, easing } of all) expect({ duration, easing }, on).toEqual({ duration: 480, easing: STANDARD })
+    expectSamePlace(await looks(own), closed, 'at the start')
+    // The figure grows as text, never as a picture of it.
+    const left = all.find((m) => m.on === 'left')!
+    expect(left.frames.map((f) => f.fontSize)).toEqual(['14px', '21px'])
+    expect(JSON.stringify(all)).not.toContain('scale')
+    let last = closed.card.height
+    for (const ms of [120, 240, 360, 470]) {
+      await seekMoves(page, ms)
+      const box = (await own.boundingBox())!
+      expect(box.height, `after ${ms} ms`).toBeGreaterThan(last)
+      last = box.height
+      expect((await below.boundingBox())!.y - (box.y + box.height), `the card below stands clear of it after ${ms} ms`).toBeCloseTo(gap, 0)
+    }
+    await endMoves(page)
+    await expect(own.getByTestId('budget-more')).toBeVisible()
+    expect((await below.boundingBox())!.y - ((await own.boundingBox())!.y + (await own.boundingBox())!.height)).toBeCloseTo(gap, 0)
+    // Two columns on a desktop, one on a phone.
+    const [a, b] = [(await card(page, 'Dining').boundingBox())!, (await own.boundingBox())!]
+    if (info.project.name === 'phone') expect(b.y).toBeGreaterThan(a.y + a.height)
+    else expect([b.y, b.x >= a.x + a.width]).toEqual([a.y, true])
+    await shot(page, 'budget-card-open')
+  })
+
+  test('a budget card pressed again midway carries on from what is on screen', async ({ page }) => {
+    await stopMoves(page)
+    await openAllocations(page, { list: three, routes: ownReads(three) })
+    const own = card(page, 'Groceries')
+    const closed = await looks(own)
+    await budgetOpener(own).click()
+    await seekMoves(page, 150)
+    const opening = await looks(own)
+    expect(opening.card.height).toBeGreaterThan(closed.card.height + 5)
+    // Pressed where the pointer is, over the head of the card.
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(budgetOpener(own)).toHaveAttribute('aria-expanded', 'false')
+    expectSamePlace(await looks(own), opening, 'on its way back')
+    for (const { on, duration } of await movesOf(page)) expect(duration, on).toBe(480)
+    await seekMoves(page, 100)
+    const closing = await looks(own)
+    expect(closing.card.height).toBeLessThan(opening.card.height)
+    await budgetOpener(own).click()
+    await expect(budgetOpener(own)).toHaveAttribute('aria-expanded', 'true')
+    expectSamePlace(await looks(own), closing, 'opening again')
+    await budgetOpener(own).click()
+    await endMoves(page)
+    await expect(own.getByTestId('budget-more')).toHaveCount(0)
+    expectSamePlace(await looks(own), closed, 'closed')
+    await expect(budgetOpener(own)).toBeFocused()
+  })
+
+  for (const [why, off] of [
+    ['reduced motion', (page: Page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+    ['animations off', (page: Page) => page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))],
+  ] as const)
+    test(`a budget card opens and closes at once with ${why}`, async ({ page }) => {
+      await off(page)
+      await stopMoves(page)
+      await openAllocations(page, { list: three, routes: ownReads(three) })
+      const own = await openBudget(page, 'Groceries')
+      await expect(own.getByTestId('budget-more')).toBeVisible()
+      expect(await movesOf(page)).toEqual([])
+      await budgetOpener(own).click()
+      await expect(own.getByTestId('budget-more')).toHaveCount(0)
+      expect(await movesOf(page)).toEqual([])
+    })
+
+  test('an open card has every fact and action, and several can be open', async ({ page }) => {
+    const bpi = { ...everyday, bank: 'bpi' } as Account
+    const full = envelope({
+      description: 'Weekly shop and the market',
+      carry_over_from: '2031-02-01T00:00:00',
+      carry_in: 500,
+      available: 8500,
+      configuration: { category_ids: [groceries.id, dining.id], account_ids: [bpi.id, joint.id] },
+    })
+    const list = [full, diningBudget, transport]
+    await openAllocations(page, { list, routes: [...ownReads(list), apiRoute<PaginatedResponse<Account>>('GET', '/accounts/', page_([bpi, joint]))] })
+    const own = await openBudget(page, 'Groceries')
+    await expect(own.getByTestId('card-description')).toHaveText('Weekly shop and the market')
+    const facts = await own.locator('[data-fact]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
+    expect(facts).toEqual([
+      'Limit ₱8,000.00',
+      'Carried in from last period ₱500.00',
+      'Available ₱8,500.00',
+      'Spent this period ₱2,500.00 29.4% of available used',
+      'Repeats Monthly',
+      'This period Mar 1, 2031 to Mar 31, 2031',
+      'Starts again Apr 1, 2031',
+      'Accounts Everyday Joint savings',
+      'Categories Groceries Dining',
+      'Carry over On',
+    ])
+    await expect(own.locator('[data-bank="bpi"]')).toBeVisible()
+    const actions = own.getByTestId('budget-more').getByRole('button')
+    expect(await actions.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).toEqual(['Past periods of Groceries', 'Pause Groceries', 'Edit Groceries', 'Delete Groceries'])
+    // The next one opens beside it, and neither closes the other.
+    const second = await openBudget(page, 'Transport')
+    await expect(second.getByTestId('budget-more')).toBeVisible()
+    await expect(own.getByTestId('budget-more')).toBeVisible()
+    // Open cards aren't kept.
+    await page.getByRole('button', { name: 'Savings', exact: true }).click()
+    await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+    await expect(page.getByTestId('budget-card')).toHaveCount(3)
+    await expect(page.locator('[data-testid="budget-card"] button[aria-expanded="true"]')).toHaveCount(0)
+    await page.goto('/allocations?tab=budgets')
+    await expect(page.getByTestId('budget-card')).toHaveCount(3)
+    await expect(page.locator('[data-testid="budget-card"] button[aria-expanded="true"]')).toHaveCount(0)
+  })
+
+  test('a budget is paused once, says so meanwhile, and a refusal says why', async ({ page }) => {
+    const rows = new Map(three.map((e) => [e.id, e]))
+    let answer: { status: number; body: unknown } = { status: 500, body: { detail: 'Not now' } }
+    let release: () => void = () => undefined
+    let sent = 0
+    await openAllocations(page, { list: three, routes: [...ownReads(three), live<PaginatedResponse<Allocation>>('GET', '/allocations/', () => page_([...rows.values()].sort((a, b) => Number(b.is_active) - Number(a.is_active))))] })
+    await page.route('**/api/v1/allocations/31', async (route: Route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      sent += 1
+      expect(route.request().postDataJSON()).toEqual({ is_active: false })
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) })
+    })
+    const own = await openBudget(page, 'Groceries')
+    const toggle = own.getByTestId('budget-toggle')
+    await toggle.dblclick()
+    await expect(toggle).toHaveText(/Saving…$/)
+    await expect(toggle).toBeFocused()
+    await expect(page.getByTestId('plan-figure-main')).toHaveText('₱13,400.00 left of ₱19,000.00')
+    release()
+    await expect(page.getByTestId('toast-message')).toHaveText('Not now')
+    await expect(toggle).toHaveText('Pause')
+    expect(sent).toBe(1)
+    const paused = { ...three[0], is_active: false }
+    answer = { status: 200, body: paused }
+    await toggle.click()
+    await expect.poll(() => sent).toBe(2)
+    rows.set(31, paused)
+    release()
+    await expect(toggle).toHaveText('Resume')
+    await expect(toggle).toHaveAttribute('aria-label', 'Resume Groceries')
+    await expect(own.getByTestId('card-paused')).toHaveText('Paused')
+    // Last in the list now, open as it was, and out of the figure.
+    await expect(page.getByTestId('budget-card').last()).toHaveAttribute('data-allocation-id', '31')
+    await expect(own.getByTestId('budget-more')).toBeVisible()
+    await expect(toggle).toBeFocused()
+    await expect(page.getByTestId('plan-figure-main')).toHaveText('₱7,900.00 left of ₱11,000.00')
+  })
+
+  for (const scheme of ['light', 'dark'] as const)
+    test(`no budget or goal is faded, and its state is a word: ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      const paused = envelope({ is_active: false })
+      const over = envelope({ id: 34, name: 'Overspent', current_amount: 9000 })
+      const goal = { ...savingsGoal, is_active: false }
+      await openAllocations(page, { list: [paused, over, goal], routes: [...ownReads([paused, over]), apiRoute<{ items: Allocation[] }>('GET', '/allocations/ranked', { items: [] })] })
+      const readable = async (row: Locator, word: string): Promise<void> => {
+        await expect(row.getByText(word, { exact: true })).toBeVisible()
+        expect(await fadedOver(row), word).toEqual([])
+        const texts = await colouredTexts(row)
+        expect(texts.map((t) => t.text)).toContain(word)
+        for (const { text, colour, behind } of texts) expect(contrast(colour, behind), `${text}: ${colour} on ${behind}`).toBeGreaterThanOrEqual(4.5)
+      }
+      await readable(card(page, 'Groceries'), 'Paused')
+      await readable(await openBudget(page, 'Groceries'), 'Paused')
+      await readable(await openBudget(page, 'Overspent'), 'Pause')
+      // One being saved stays as readable.
+      await page.route('**/api/v1/allocations/31', (route: Route) => (route.request().method() === 'PUT' ? undefined : route.fallback()))
+      await card(page, 'Groceries').getByTestId('budget-toggle').click()
+      await readable(card(page, 'Groceries'), 'Saving…')
+      await page.getByRole('button', { name: 'Savings', exact: true }).click()
+      await readable(page.getByTestId('other-goal'), 'Paused')
+    })
 })

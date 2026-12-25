@@ -14,10 +14,10 @@ export function BudgetUsageBar({ spent, limit }: Props) {
   const width = Math.min(Math.max((spent / limit) * 100, 0), 100)
 
   return (
-    <div className="relative w-full overflow-hidden h-2 rounded-full transition-colors duration-300 bg-sunken" data-testid="budget-usage-track">
+    <div className="relative w-full overflow-hidden h-2 rounded-full bg-sunken" data-testid="budget-usage-track">
       {width > 0 && (
         <div
-          className={`absolute right-0 top-0 h-full transition-all duration-300 ${budgetFillClass(spent, limit)}`}
+          className={`absolute right-0 top-0 h-full ${budgetFillClass(spent, limit)}`}
           style={{ width: `${width}%` }}
           data-testid="budget-usage-fill"
         />

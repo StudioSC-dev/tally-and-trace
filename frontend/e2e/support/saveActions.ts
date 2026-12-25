@@ -1,6 +1,7 @@
 // STU-1003: the saves, shares and changes of the ticket's table, each with how to reach its button.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { openBudget, openGoal } from './budgets'
 import { chooseAction, openFromList } from './accountPage'
 import { chooseAccount, accountTrigger } from './accountSelect'
 import { CARD_ID, openPage } from './dialogs'
@@ -133,8 +134,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       // A budget needs a category before it can be saved.
       await openPage(page, '/allocations?tab=budgets', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 66 ? { ...a, configuration: { category_ids: [household.categories.find((c) => c.name === 'Dining out')!.id] } } : a)) })
       const open = async () => {
-        await page.locator('article[data-allocation-id="66"]').click()
-        await named(dialog(page), 'Edit allocation').click()
+        await (await openBudget(page, 'Dining out')).getByTestId('budget-edit').click()
       }
       await open()
       const button = () => named(dialog(page), 'Update allocation')
@@ -166,8 +166,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     open: async (page) => {
       await openPage(page, '/allocations?tab=savings', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
       const open = async () => {
-        await page.locator('article[data-allocation-id="61"]').click()
-        await named(dialog(page), 'Edit allocation').click()
+        await named(await openGoal(page, 'Emergency fund'), 'Edit allocation').click()
       }
       await open()
       const button = () => named(dialog(page), 'Update allocation')

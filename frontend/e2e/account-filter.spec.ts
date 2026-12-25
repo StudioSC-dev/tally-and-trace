@@ -12,6 +12,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, FullBudgetEntry, RecordPermissions } from '@tally-trace/shared'
+import { openBudget } from './support/budgets'
 import { accountTrigger, chooseAccount, closeAccountList, openAccountList, optionName } from './support/accountSelect'
 import {
   acct,
@@ -234,8 +235,7 @@ async function openDiningBudgets(
   const data: HouseholdData = { ...world, allocations: world.allocations.map((a): Allocation => (a.id === dining.id ? dining : a)) }
   const api = await openAllocations(page, 'budgets', data)
   const editDining = async (): Promise<Locator> => {
-    await page.locator('article[role="button"]').filter({ has: page.getByText('Dining out', { exact: true }) }).click()
-    await page.getByRole('button', { name: 'Edit allocation' }).click()
+    await (await openBudget(page, 'Dining out')).getByTestId('budget-edit').click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
     await expect(form).toBeVisible()
     return form

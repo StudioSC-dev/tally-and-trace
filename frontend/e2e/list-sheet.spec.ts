@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
+import { budgetCard, budgetOpener, goalRow } from './support/budgets'
 import { budgetEntriesFor, colouredHousehold, entryOccurrencesRoute, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -793,54 +794,42 @@ test('list sheet is a component and other allocation panels are unchanged: sourc
   await shot(page, 'component-source')
 })
 
-const PANELS = [
-  {
-    tab: 'Budgets',
-    url: '/allocations?tab=budgets',
-    names: household.allocations.filter((a) => a.allocation_type === 'budget').map((a) => a.name),
-    progress: '% of limit used',
-  },
-  {
-    tab: 'Savings',
-    url: '/allocations?tab=savings',
-    names: household.allocations.filter((a) => a.allocation_type !== 'budget').map((a) => a.name),
-    progress: '% funded',
-  },
-] as const
+const BUDGET_NAMES = household.allocations.filter((a) => a.allocation_type === 'budget').map((a) => a.name)
+const GOAL_NAMES = household.allocations.filter((a) => a.allocation_type !== 'budget').map((a) => a.name)
 
-for (const p of PANELS) {
-  for (const gesture of ['click', 'Enter'] as const) {
-    test(`list sheet is a component and other allocation panels are unchanged: ${p.tab}, ${gesture}`, async ({ page }) => {
-      await open(page, p.url)
-      const cards = page.locator('main article.card')
-      await expect(cards.first()).toBeVisible()
-      expect(await cards.count(), `every ${p.tab} allocation is a .card panel`).toBe(p.names.length)
-      expect(await page.locator('main').getByTestId('list-sheet').count(), `${p.tab} has no list sheet`).toBe(0)
-      const style = await sheetStyle(cards.first())
-      expect(style.background, 'the panel is leaf').toBe(SURFACE)
-      expect(style.radius, 'the panel keeps the radius').toEqual(new Array<string>(4).fill(RADIUS))
-      for (const name of p.names) {
-        const card = cards.filter({ has: page.getByText(name, { exact: true }) })
-        expect.soft(await card.count(), `${name} is one panel`).toBe(1)
-        // An overspent envelope says how far over instead of drawing its bar and ratio (STU-798).
-        const over = p.tab === 'Budgets' && (await card.getByTestId('card-over').count()) === 1
-        if (over) {
-          expect.soft(await card.getByTestId('budget-usage-fill').count(), `${name} draws no usage bar`).toBe(0)
-          continue
-        }
-        expect.soft(await card.getByText(p.progress).count(), `${name} shows its progress`).toBe(1)
-        if (p.tab === 'Budgets') expect.soft(await card.getByTestId('budget-usage-fill').count(), `${name} draws its usage bar`).toBe(1)
-      }
-      const overCount = p.tab === 'Budgets' ? await page.locator('main article.card').getByTestId('card-over').count() : 0
-      expect(await page.locator('main article.card').filter({ hasText: p.progress }).count() + overCount, `${p.tab} panels with their progress`).toBe(p.names.length)
-      const first = cards.filter({ has: page.getByText(p.names[0], { exact: true }) })
-      await trigger(page, first, gesture)
-      const modal = page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Edit allocation' }) })
-      await expect(modal).toBeVisible()
-      expect(await modal.getByText(p.names[0], { exact: true }).count(), "the panel's dialog is for the same allocation").toBeGreaterThan(0)
-      await viewportShot(page, `panels-${p.tab.toLowerCase()}-${gesture.toLowerCase()}`)
-    })
-  }
+for (const gesture of ['click', 'Enter'] as const) {
+  // STU-993: a budget's card opens in place, where it opened a dialog.
+  test(`list sheet is a component and other allocation panels are unchanged: Budgets, ${gesture}`, async ({ page }) => {
+    await open(page, '/allocations?tab=budgets')
+    const cards = page.locator('main article.card')
+    await expect(cards.first()).toBeVisible()
+    expect(await cards.count(), 'every budget is a .card panel').toBe(BUDGET_NAMES.length)
+    expect(await page.locator('main').getByTestId('list-sheet').count(), 'Budgets has no list sheet').toBe(0)
+    const style = await sheetStyle(cards.first())
+    expect(style.background, 'the panel is leaf').toBe(SURFACE)
+    expect(style.radius, 'the panel keeps the radius').toEqual(new Array<string>(4).fill(RADIUS))
+    for (const name of BUDGET_NAMES) {
+      await expect.soft(budgetCard(page, name), `${name} is one panel`).toHaveCount(1)
+      await expect.soft(budgetCard(page, name).getByTestId('budget-usage-fill'), `${name} draws its usage bar`).toHaveCount(1)
+    }
+    await trigger(page, budgetOpener(budgetCard(page, BUDGET_NAMES[0])), gesture)
+    await expect(budgetOpener(budgetCard(page, BUDGET_NAMES[0]))).toHaveAttribute('aria-expanded', 'true')
+    await expect(budgetCard(page, BUDGET_NAMES[0]).getByTestId('budget-edit')).toBeVisible()
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+    await viewportShot(page, `panels-budgets-${gesture.toLowerCase()}`)
+  })
+
+  // STU-993: the goals are rows of one numbered list.
+  test(`list sheet is a component and other allocation panels are unchanged: Savings, ${gesture}`, async ({ page }) => {
+    await open(page, '/allocations?tab=savings')
+    await expect(page.getByTestId('ranked-goal')).toHaveCount(GOAL_NAMES.length)
+    expect(await page.locator('main').getByTestId('list-sheet').count(), 'Savings has no list sheet').toBe(0)
+    for (const name of GOAL_NAMES) await expect.soft(goalRow(page, name).getByTestId('goal-percent'), `${name} shows its progress`).toHaveCount(1)
+    await trigger(page, goalRow(page, GOAL_NAMES[0]).getByTestId('goal-name').getByRole('button'), gesture)
+    await expect(page.getByTestId('goal-actions').getByRole('button', { name: 'Edit allocation' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: GOAL_NAMES[0] }), "the goal's dialog is for the same allocation").toBeVisible()
+    await viewportShot(page, `panels-savings-${gesture.toLowerCase()}`)
+  })
 }
 
 // ─── AC8 ────────────────────────────────────────────────────────────────────────────────────────
