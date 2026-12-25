@@ -1,7 +1,7 @@
 // STU-1004: the one list of times, what in the code may state one, and the Animations setting.
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, hasPressed, mayMove, setAnimations, subscribeToMotion, watchMotion } from './motion'
+import { ANIMATIONS_STORAGE_KEY, MOTION, animationsOn, hasPressed, mayMove, setAnimations, subscribeToMotion, watchMotion, wipeIn } from './motion'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -142,6 +142,21 @@ describe('the Animations setting', () => {
     device.asks(true)
     device.asks(false)
     expect(mayMove(), 'the switch counts again').toBe(false)
+  })
+
+  it('lets the wipe run from left to right for its time, or not at all', () => {
+    const device = browser()
+    device.load()
+    const animate = vi.fn()
+    const element = { animate } as unknown as Element
+    wipeIn(element)
+    expect(animate.mock.calls).toEqual([[[{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: MOTION.wipe.ms, easing: MOTION.wipe.easing, fill: 'none' }]])
+    setAnimations(false)
+    wipeIn(element)
+    setAnimations(true)
+    device.asks(true)
+    wipeIn(element)
+    expect(animate, 'switched off, and on a device that asks for less').toHaveBeenCalledTimes(1)
   })
 
   it('knows a press from a load', () => {
