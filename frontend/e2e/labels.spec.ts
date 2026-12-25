@@ -134,7 +134,6 @@ const DASHBOARD: Surface = {
     'Close (60d)',
     'Projected',
     'Available cash',
-    'Also coming up',
   ],
 }
 const TRANSACTIONS: Surface = {
@@ -511,8 +510,11 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     const snapshot = page.locator('[data-onboarding="financial-snapshot"]')
     const leading = page.getByTestId('leading-figure')
     const tile = (name: string): Locator => page.getByTestId('quick-balance-tile').filter({ has: page.getByTestId('quick-balance-name').getByText(name, { exact: true }) })
-    const payable = (name: string): Locator => page.getByTestId('payable-row').filter({ has: page.getByText(name, { exact: true }) })
-    const upcoming = (index: number): Locator => page.getByTestId('other-upcoming-row').nth(index)
+    // STU-997: one list, in the order of its days, with how a payment is settled in its details.
+    const wide = page.viewportSize()!.width >= 768
+    await page.getByTestId('due-next-more').click()
+    const due = (name: string, nth = 0): Locator => page.getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) }).nth(nth)
+    const soon = (text: string): string[] => (wide ? [text] : [])
     const lines: [string, Locator, string[]][] = [
       ['the Cash-flow subtitle', cashflow, ['next 60 days', 'before payday', 'month-end']],
       ['the Cash-flow figures', cashflow, ['Opening', '₱84,250.40', 'Trough', '₱71,769.85', 'Close (60d)', '₱106,040.10', 'Mar 13, 2026']],
@@ -522,21 +524,20 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       // STU-688: the period totals sit under the leading figure as In, Out and Net.
       ['the period totals', leading, ['Current liquidity', '₱348,506.65', 'Net worth', '₱329,764.35', 'Month to date', 'In', '₱33,500.00', 'Out', '₱51,821.20', 'Net', '−₱18,321.20']],
       ['the snapshot projection', snapshot, ['Projected', 'Available cash', '₱343,230.90']],
-      ['the Emergency fund top-up payable', payable('Emergency fund top-up'), ['Mar 8th, 2026', '₱10,000.00', 'Scheduled', 'Manual', 'from BPI Payroll', 'Overdue']],
-      ['the HMO dependent add-on payable', payable('HMO dependent add-on'), ['Mar 20th, 2026', '₱1,450.00', 'Scheduled', 'Manual', 'from BPI Payroll', '8 days remaining']],
-      ['the Rent payable', payable('Rent'), ['Apr 1st, 2026', '₱22,000.00', 'Scheduled', 'Manual', 'from BPI Payroll', '20 days remaining']],
-      ['the PLDT Fibr payable', payable('PLDT Fibr'), ['Apr 6th, 2026', '₱1,899.00', 'Scheduled', 'Autopay', 'from BPI Payroll', '25 days remaining']],
-      ['the HSBC statement payable', payable('HSBC Red Mastercard statement'), ['Apr 9th, 2026', '₱6,261.75', 'Card statement', 'from BPI Payroll', '28 days remaining']],
-      ['the Meralco payable', payable('Meralco'), ['Apr 10th, 2026', '₱4,600.00', 'Scheduled', 'Manual', 'from BPI Payroll', '29 days remaining']],
-      ['the first Also coming up row', upcoming(0), ['Payroll', 'Mar 15th, 2026', 'Money in', 'Scheduled', '₱41,250.00']],
-      ['the second Also coming up row', upcoming(1), ['Payroll', 'Mar 30th, 2026', 'Money in', 'Scheduled', '₱41,250.00']],
+      ['the Emergency fund top-up', due('Emergency fund top-up'), ['Mar 8', '₱10,000.00', 'BPI Payroll', 'Overdue', ...soon('4 days overdue')]],
+      ['the first Payroll', due('Payroll'), ['Mar 15', '+₱41,250.00', ...soon('In 3 days')]],
+      ['the HMO dependent add-on', due('HMO dependent add-on'), ['Mar 20', '₱1,450.00', 'BPI Payroll', ...soon('In 8 days')]],
+      ['the second Payroll', due('Payroll', 1), ['Mar 30', '+₱41,250.00', ...soon('In 18 days')]],
+      ['the Rent', due('Rent'), ['Apr 1', '₱22,000.00', 'BPI Payroll', ...soon('In 20 days')]],
+      ['the PLDT Fibr', due('PLDT Fibr'), ['Apr 6', '₱1,899.00', 'BPI Payroll', ...soon('Autopay'), ...soon('In 25 days')]],
+      ['the HSBC statement', due('HSBC Red Mastercard statement'), ['Apr 9', '₱6,261.75', 'BPI Payroll', ...soon('In 28 days')]],
+      ['the Meralco', due('Meralco'), ['Apr 10', '₱4,600.00', 'BPI Payroll', ...soon('In 29 days')]],
     ]
     for (const [what, scope, facts] of lines) {
       for (const fact of facts) await expect.soft(scope, `${what} keeps "${fact}"`).toContainText(fact)
     }
     await expect.soft(leading.getByRole('heading', { name: 'Month to date' }), 'the period heading keeps its period').toHaveText('Month to date')
-    await expect.soft(page.getByTestId('payable-row'), 'every payable is still listed').toHaveCount(6)
-    await expect.soft(page.getByTestId('other-upcoming-row'), 'both incoming payrolls are still listed').toHaveCount(2)
+    await expect.soft(page.getByTestId('due-row'), 'six payables and two payrolls are still listed').toHaveCount(8)
     await shot(page, 'facts-dashboard')
   })
 })

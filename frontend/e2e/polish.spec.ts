@@ -625,8 +625,7 @@ for (const s of ACCOUNT_GATED) {
 // ─── AC6 and AC7 ────────────────────────────────────────────────────────────────────────────────
 
 const STATES = [
-  { state: 'Overdue', url: '/', heading: 'Home', colour: DANGER, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Overdue$/ }).first() },
-  { state: 'Due today', url: '/', heading: 'Home', colour: WARN, find: (p: Page) => p.getByTestId('payable-due-state').filter({ hasText: /^Due today$/ }).first() },
+  { state: 'Overdue', url: '/', heading: 'Home', colour: DANGER, find: (p: Page) => p.getByTestId('due-overdue').first() },
   {
     state: 'Pending',
     url: '/transactions',
@@ -683,7 +682,6 @@ const STATES = [
 /** The words each state shows. */
 const WORDS: Record<(typeof STATES)[number]['state'], string> = {
   Overdue: 'Overdue',
-  'Due today': 'Due today',
   Pending: 'Pending',
   Paid: 'Fully paid',
   Posted: 'Posted',

@@ -20,11 +20,11 @@ import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { BudgetEnvelopes } from '../components/home/BudgetEnvelopes'
+import { DueNext } from '../components/home/DueNext'
 import { FinancialSnapshot } from '../components/home/FinancialSnapshot'
 import { LeadPanel } from '../components/home/LeadPanel'
 import { PeriodTotals } from '../components/home/PeriodTotals'
 import { SnapshotFailed } from '../components/home/SnapshotFailed'
-import { UpcomingPayables } from '../components/home/UpcomingPayables'
 import { useHomeComparison } from '../hooks/useHomeComparison'
 import { useNewestBalances } from '../hooks/useNewestBalances'
 import { readHome } from '../addresses/home'
@@ -72,7 +72,6 @@ export function Dashboard() {
   const currencyReady = snapshotPhase === 'ready'
   // A snapshot that failed has no currency to give; the totals then read in the default one.
   const totalsPending = summaryPhase === 'pending' || snapshotPhase === 'pending'
-  const payablesPending = snapshotPhase === 'pending'
   // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
   const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
@@ -137,6 +136,8 @@ export function Dashboard() {
         <PeriodTotals summaryRow={summaryRow} period={selectedPeriod} currency={currency} pending={totalsPending} failed={summaryPhase === 'error'} view={summaryView} />
       </LeadPanel>
 
+      <DueNext snapshot={snapshot} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} read={snapshotQuery} tag={selectedTag} manilaDay={manilaDay} />
+
       <QuickBalances />
 
       {/* Under the accounts, so a notice that arrives with the snapshot never moves the figure or the accounts. */}
@@ -148,11 +149,7 @@ export function Dashboard() {
       {/* Financial Snapshot */}
       <FinancialSnapshot snapshot={snapshot} currency={currency} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} tagged={selectedTag !== undefined} />
 
-      {/* Two column grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <BudgetEnvelopes allocationsData={allocationsData} pending={envelopesPending} failed={allocationsPhase === 'error'} view={allocationsView} defaultCurrency={defaultCurrency} />
-        <UpcomingPayables snapshot={snapshot} cardCharges={cardCharges} pending={payablesPending} failed={snapshotFailed} view={snapshotView} defaultCurrency={defaultCurrency} manilaDay={manilaDay} />
-      </div>
+      <BudgetEnvelopes allocationsData={allocationsData} pending={envelopesPending} failed={allocationsPhase === 'error'} view={allocationsView} defaultCurrency={defaultCurrency} />
 
       <CardChargesPanel cards={cardCharges} />
     </div>

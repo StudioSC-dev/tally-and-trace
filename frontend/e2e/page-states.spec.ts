@@ -18,6 +18,7 @@ import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
+import { HOME_DUE_RULES, HOME_FULL } from './support/homeRules'
 import { BUDGETS_CASE, BUDGETS_FULL, PLANS_CASES, PLANS_RULES, SAVINGS_CASE, SAVINGS_FULL, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
@@ -30,6 +31,8 @@ const HOME_READS = ['/dashboard/snapshot', '/dashboard/comparison', '/dashboard/
 
 const openHome = async (page: Page): Promise<void> => {
   await mockHousehold(page, withDollars(household))
+  // The second press on a new entry's Save comes as the form has closed, so it meets the due row behind it and opens that.
+  await addRoutes(page, household.entries.map((entry) => apiRoute('GET', `/budget-entries/${entry.id}`, entry)))
   await page.goto('/')
   await page.getByTestId('leading-figure-amount').waitFor()
   await page.getByTestId('quick-balance-tile').first().waitFor()
@@ -59,7 +62,11 @@ const HOME_RULES: RuleCase = {
   name: 'home',
   open: openHome,
   dialogs: [],
-  menus: [{ name: 'User menu', button: avatarButton }],
+  menus: [
+    { name: 'User menu', button: avatarButton },
+    // On a touch screen its choices are in the details.
+    ...['Emergency fund top-up', 'HMO dependent add-on', 'Rent'].map((bill) => ({ name: `More on ${bill}`, button: (page: Page) => page.getByRole('button', { name: `More for ${bill}`, exact: true }), mouseOnly: true })),
+  ],
   actions: [
     homePick('period', /\/transactions\/summary\/period$/, 1, periodPicker),
     // The tag's snapshot, totals and timeline.
@@ -85,9 +92,9 @@ const CASES: PageCase[] = [
       await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
     },
     proof: {
-      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }) }),
-      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending') }),
-      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed') }),
+      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }), 'no bills yet': page.getByTestId('due-next-none').filter({ hasText: 'No bills yet' }) }),
+      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending'), 'the outline of the due rows': page.getByTestId('due-next-outline') }),
+      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed'), 'the due message': page.getByTestId('due-next-failed') }),
     },
     figures: (page) => ({
       leading: page.locator('[data-testid="leading-figure-amount"], [data-testid="leading-figure-pending"], [data-testid="leading-figure-failed"]'),
@@ -155,7 +162,7 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `plans, wishlist-full-${theme}`)
   })
 
-  for (const c of [BUDGETS_FULL, SAVINGS_FULL])
+  for (const c of [HOME_FULL, BUDGETS_FULL, SAVINGS_FULL])
     test(`${c.name}: its number leads, ${theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize(sizeOf(testInfo.project.name))
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
@@ -219,7 +226,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, HOME_DUE_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -355,6 +362,10 @@ test('the rule checks catch a bad page', async ({ page }) => {
     ['<ul><li data-row-id="1" data-moves></li></ul>', 360, true],
     ['<ul><li data-row-id="1" data-moves></li></ul>', 640, true],
     ['<ul><li data-row-id="1" data-moves></li></ul>', 480, false],
+    ['<section data-testid="due-next-rows" data-moves></section>', 480, true],
+    ['<section data-testid="due-next-rows"><div data-testid="due-next-rest" data-moves></div></section>', 400, true],
+    ['<section data-testid="due-next-rows"><i data-moves></i></section>', 480, false],
+    ['<section data-testid="due-next-rows" data-moves></section>', 520, false],
     ['<i data-moves></i>', 200, false],
     ['<i data-moves></i>', 260, false],
   ] as const) {

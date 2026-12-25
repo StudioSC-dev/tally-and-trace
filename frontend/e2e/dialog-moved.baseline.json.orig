@@ -1,0 +1,4134 @@
+{
+ "desktop | question": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    367,
+    448,
+    166
+   ],
+   [
+    "Delete transaction?",
+    521,
+    392,
+    398,
+    26
+   ],
+   [
+    "Cancel",
+    684,
+    470,
+    77,
+    38
+   ],
+   [
+    "Delete transaction",
+    769,
+    470,
+    150,
+    38
+   ]
+  ],
+  "sent": [
+   "DELETE /api/v1/transactions/502 "
+  ]
+ },
+ "desktop | closing day": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    326,
+    448,
+    248
+   ],
+   [
+    "Change the closing day",
+    521,
+    351,
+    398,
+    26
+   ],
+   [
+    "Cancel",
+    676,
+    505,
+    77,
+    44
+   ],
+   [
+    "Change closing day",
+    761,
+    505,
+    158,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/closing-day {\"close_day\":24,\"dry_run\":false,\"accept_history_shift\":false}",
+   "PUT /api/v1/accounts/15 {\"name\":\"HSBC Red Mastercard\",\"account_type\":\"credit\",\"balance\":-18742.3,\"description\":\"\",\"credit_limit\":120000,\"billing_cycle_start\":24,\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true}"
+  ]
+ },
+ "desktop | statement dates": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    294,
+    512,
+    312
+   ],
+   [
+    "Edit dates",
+    489,
+    319,
+    462,
+    26
+   ],
+   [
+    "INPUT",
+    489,
+    413,
+    225,
+    40
+   ],
+   [
+    "INPUT",
+    726,
+    389,
+    225,
+    40
+   ],
+   [
+    "Go back to the usual dates",
+    489,
+    537,
+    199,
+    44
+   ],
+   [
+    "Cancel",
+    761,
+    537,
+    77,
+    44
+   ],
+   [
+    "Save dates",
+    846,
+    537,
+    105,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":true,\"accept_history_shift\":false}",
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":false,\"accept_history_shift\":false}"
+  ]
+ },
+ "desktop | card payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    207,
+    448,
+    485
+   ],
+   [
+    "Pay HSBC Red Mastercard: Feb 20th, 2026 statement, due Mar 13th, 2026",
+    521,
+    232,
+    312,
+    52
+   ],
+   [
+    "Close",
+    849,
+    232,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    521,
+    321,
+    398,
+    40
+   ],
+   [
+    "Full ₱1,000.00",
+    521,
+    377,
+    126,
+    38
+   ],
+   [
+    "Minimum",
+    655,
+    377,
+    93,
+    38
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    484,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    574,
+    398,
+    40
+   ],
+   [
+    "Pay",
+    521,
+    630,
+    58,
+    38
+   ],
+   [
+    "Cancel",
+    587,
+    630,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
+  ]
+ },
+ "desktop | payable detail": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    328,
+    448,
+    244
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    353,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    353,
+    70,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | spending breakdown": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    193,
+    672,
+    515
+   ],
+   [
+    "Spending breakdown",
+    409,
+    218,
+    197,
+    26
+   ],
+   [
+    "Close",
+    961,
+    218,
+    70,
+    38
+   ],
+   [
+    "Rent₱22,000.0042.5%",
+    653,
+    280,
+    378,
+    36
+   ],
+   [
+    "Groceries₱10,990.3021.2%",
+    653,
+    317,
+    378,
+    36
+   ],
+   [
+    "Utilities₱6,871.6513.3%",
+    653,
+    354,
+    378,
+    36
+   ],
+   [
+    "Household help₱4,500.008.7%",
+    653,
+    391,
+    378,
+    36
+   ],
+   [
+    "Transport₱2,936.005.7%",
+    653,
+    428,
+    378,
+    36
+   ],
+   [
+    "Dining out₱2,770.005.3%",
+    653,
+    465,
+    378,
+    36
+   ],
+   [
+    "Health₱965.251.9%",
+    653,
+    502,
+    378,
+    36
+   ],
+   [
+    "Subscriptions₱788.001.5%",
+    653,
+    539,
+    378,
+    36
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | mark paid": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    235,
+    448,
+    429
+   ],
+   [
+    "Mark Emergency fund top-up as paid",
+    521,
+    260,
+    307,
+    26
+   ],
+   [
+    "Close",
+    849,
+    260,
+    70,
+    38
+   ],
+   [
+    "SELECT",
+    521,
+    335,
+    398,
+    40
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    436,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    546,
+    398,
+    40
+   ],
+   [
+    "Mark paid",
+    521,
+    602,
+    98,
+    38
+   ],
+   [
+    "Cancel",
+    627,
+    602,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\",\"confirmed_due_date\":\"2026-03-08\",\"confirmed_amount\":10000}"
+  ]
+ },
+ "desktop | change date": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    306,
+    448,
+    289
+   ],
+   [
+    "Change date: Emergency fund top-up",
+    521,
+    331,
+    312,
+    52
+   ],
+   [
+    "Close",
+    849,
+    331,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    521,
+    439,
+    398,
+    40
+   ],
+   [
+    "Save",
+    521,
+    531,
+    398,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-18\"}"
+  ]
+ },
+ "desktop | installment review": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    273,
+    512,
+    354
+   ],
+   [
+    "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)",
+    489,
+    298,
+    376,
+    52
+   ],
+   [
+    "Close",
+    881,
+    298,
+    70,
+    38
+   ],
+   [
+    "Move the next date instead",
+    676,
+    466,
+    148,
+    16
+   ],
+   [
+    "Record 1 month and turn on auto-post",
+    489,
+    518,
+    277,
+    38
+   ],
+   [
+    "Change date",
+    774,
+    518,
+    112,
+    38
+   ],
+   [
+    "Cancel",
+    489,
+    564,
+    77,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
+  ]
+ },
+ "desktop | envelope history": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    373,
+    672,
+    154
+   ],
+   [
+    "Dining out",
+    408,
+    397,
+    154,
+    28
+   ],
+   [
+    "Close envelope history",
+    1012,
+    397,
+    20,
+    20
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | share account": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    282,
+    512,
+    337
+   ],
+   [
+    "Share BPI Payroll",
+    489,
+    307,
+    282,
+    28
+   ],
+   [
+    "Close share dialog",
+    931,
+    307,
+    20,
+    24
+   ],
+   [
+    "Role for Jun R.",
+    755,
+    449,
+    89,
+    40
+   ],
+   [
+    "Remove",
+    852,
+    450,
+    86,
+    38
+   ],
+   [
+    "Email address of the person to share with",
+    489,
+    554,
+    371,
+    40
+   ],
+   [
+    "Look up",
+    868,
+    554,
+    83,
+    40
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/11/shares {\"email\":\"lia@example.com\",\"role\":\"viewer\"}"
+  ]
+ },
+ "phone | question": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    340,
+    358,
+    164
+   ],
+   [
+    "Delete transaction?",
+    37,
+    361,
+    316,
+    26
+   ],
+   [
+    "Cancel",
+    118,
+    439,
+    77,
+    44
+   ],
+   [
+    "Delete transaction",
+    203,
+    439,
+    150,
+    44
+   ]
+  ],
+  "sent": [
+   "DELETE /api/v1/transactions/502 "
+  ]
+ },
+ "phone | closing day": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    276,
+    358,
+    292
+   ],
+   [
+    "Change the closing day",
+    37,
+    297,
+    316,
+    26
+   ],
+   [
+    "Cancel",
+    37,
+    503,
+    316,
+    44
+   ],
+   [
+    "Change closing day",
+    37,
+    451,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/closing-day {\"close_day\":24,\"dry_run\":false,\"accept_history_shift\":false}",
+   "PUT /api/v1/accounts/15 {\"name\":\"HSBC Red Mastercard\",\"account_type\":\"credit\",\"balance\":-18742.3,\"description\":\"\",\"credit_limit\":120000,\"billing_cycle_start\":24,\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true}"
+  ]
+ },
+ "phone | statement dates": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    178,
+    358,
+    488
+   ],
+   [
+    "Edit dates",
+    37,
+    199,
+    316,
+    26
+   ],
+   [
+    "INPUT",
+    37,
+    269,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    353,
+    316,
+    44
+   ],
+   [
+    "Go back to the usual dates",
+    37,
+    601,
+    316,
+    44
+   ],
+   [
+    "Cancel",
+    37,
+    549,
+    316,
+    44
+   ],
+   [
+    "Save dates",
+    37,
+    497,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":true,\"accept_history_shift\":false}",
+   "POST /api/v1/cards/15/statements/2026-02-20/dates {\"close\":\"2026-02-21\",\"dry_run\":false,\"accept_history_shift\":false}"
+  ]
+ },
+ "phone | card payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    160,
+    358,
+    523
+   ],
+   [
+    "Pay HSBC Red Mastercard: Feb 20th, 2026 statement, due Mar 13th, 2026",
+    37,
+    181,
+    251,
+    78
+   ],
+   [
+    "Close",
+    304,
+    181,
+    49,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    296,
+    316,
+    44
+   ],
+   [
+    "Full ₱1,000.00",
+    37,
+    356,
+    126,
+    44
+   ],
+   [
+    "Minimum",
+    171,
+    356,
+    93,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    469,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    559,
+    316,
+    44
+   ],
+   [
+    "Pay",
+    37,
+    619,
+    58,
+    44
+   ],
+   [
+    "Cancel",
+    103,
+    619,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
+  ]
+ },
+ "phone | payable detail": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    304,
+    358,
+    236
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    325,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    325,
+    70,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "phone | spending breakdown": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    811
+   ],
+   [
+    "Spending breakdown",
+    33,
+    41,
+    197,
+    26
+   ],
+   [
+    "Close",
+    287,
+    41,
+    70,
+    44
+   ],
+   [
+    "Rent₱22,000.0042.5%",
+    33,
+    303,
+    324,
+    44
+   ],
+   [
+    "Groceries₱10,990.3021.2%",
+    33,
+    348,
+    324,
+    44
+   ],
+   [
+    "Utilities₱6,871.6513.3%",
+    33,
+    393,
+    324,
+    44
+   ],
+   [
+    "Household help₱4,500.008.7%",
+    33,
+    438,
+    324,
+    44
+   ],
+   [
+    "Transport₱2,936.005.7%",
+    33,
+    483,
+    324,
+    44
+   ],
+   [
+    "Dining out₱2,770.005.3%",
+    33,
+    528,
+    324,
+    44
+   ],
+   [
+    "Health₱965.251.9%",
+    33,
+    573,
+    324,
+    44
+   ],
+   [
+    "Subscriptions₱788.001.5%",
+    33,
+    618,
+    324,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "phone | mark paid": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    197,
+    358,
+    449
+   ],
+   [
+    "Mark Emergency fund top-up as paid",
+    37,
+    218,
+    238,
+    52
+   ],
+   [
+    "Close",
+    291,
+    218,
+    62,
+    44
+   ],
+   [
+    "SELECT",
+    37,
+    307,
+    316,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    412,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    522,
+    316,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    582,
+    98,
+    44
+   ],
+   [
+    "Cancel",
+    143,
+    582,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/707/materialize {\"occurrence_date\":\"2026-03-08T00:00:00Z\",\"transaction_date\":\"2026-03-08T00:00:00Z\",\"confirmed_due_date\":\"2026-03-08\",\"confirmed_amount\":10000}"
+  ]
+ },
+ "phone | change date": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    277,
+    358,
+    291
+   ],
+   [
+    "Change date: Emergency fund top-up",
+    37,
+    298,
+    239,
+    52
+   ],
+   [
+    "Close",
+    292,
+    298,
+    61,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    406,
+    316,
+    44
+   ],
+   [
+    "Save",
+    37,
+    502,
+    316,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/budget-entries/707/occurrences/2026-03-08/date {\"effective_date\":\"2026-03-18\"}"
+  ]
+ },
+ "phone | installment review": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    192,
+    358,
+    460
+   ],
+   [
+    "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)",
+    37,
+    213,
+    249,
+    78
+   ],
+   [
+    "Close",
+    302,
+    213,
+    51,
+    44
+   ],
+   [
+    "Move the next date instead",
+    37,
+    439,
+    148,
+    44
+   ],
+   [
+    "Record 1 month and turn on auto-post",
+    37,
+    535,
+    277,
+    44
+   ],
+   [
+    "Change date",
+    37,
+    587,
+    112,
+    44
+   ],
+   [
+    "Cancel",
+    157,
+    587,
+    77,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/795/auto-post-review {\"entry_version\":null,\"review_token\":\"review-795\",\"links\":[]}"
+  ]
+ },
+ "phone | envelope history": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    345,
+    358,
+    154
+   ],
+   [
+    "Dining out",
+    40,
+    369,
+    154,
+    28
+   ],
+   [
+    "Close envelope history",
+    306,
+    369,
+    44,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "phone | share account": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    214,
+    358,
+    417
+   ],
+   [
+    "Share BPI Payroll",
+    41,
+    239,
+    248,
+    28
+   ],
+   [
+    "Close share dialog",
+    305,
+    239,
+    44,
+    44
+   ],
+   [
+    "Role for Jun R.",
+    153,
+    401,
+    112,
+    44
+   ],
+   [
+    "Remove",
+    273,
+    401,
+    63,
+    44
+   ],
+   [
+    "Email address of the person to share with",
+    41,
+    510,
+    308,
+    44
+   ],
+   [
+    "Look up",
+    41,
+    562,
+    308,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/11/shares {\"email\":\"lia@example.com\",\"role\":\"viewer\"}"
+  ]
+ },
+ "desktop | transaction form": {
+  "boxes": [
+   [
+    "the pop-up",
+    432,
+    24,
+    576,
+    1038
+   ],
+   [
+    "Add transaction",
+    456,
+    48,
+    406,
+    28
+   ],
+   [
+    "Close transaction modal",
+    964,
+    48,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    456,
+    137,
+    528,
+    40
+   ],
+   [
+    "Choose an account",
+    456,
+    218,
+    528,
+    44
+   ],
+   [
+    "Change",
+    909,
+    326,
+    75,
+    44
+   ],
+   [
+    "Income",
+    456,
+    435,
+    73,
+    32
+   ],
+   [
+    "Expense",
+    537,
+    435,
+    79,
+    32
+   ],
+   [
+    "Transfer",
+    624,
+    435,
+    77,
+    32
+   ],
+   [
+    "INPUT",
+    456,
+    508,
+    528,
+    40
+   ],
+   [
+    "INPUT",
+    456,
+    589,
+    256,
+    40
+   ],
+   [
+    "INPUT",
+    728,
+    589,
+    256,
+    40
+   ],
+   [
+    "INPUT",
+    456,
+    652,
+    13,
+    13
+   ],
+   [
+    "Household",
+    456,
+    710,
+    107,
+    32
+   ],
+   [
+    "Japan trip",
+    571,
+    710,
+    102,
+    32
+   ],
+   [
+    "INPUT",
+    456,
+    774,
+    20,
+    20
+   ],
+   [
+    "SELECT",
+    456,
+    914,
+    528,
+    38
+   ],
+   [
+    "Add transaction",
+    456,
+    1000,
+    168,
+    38
+   ],
+   [
+    "Save and add another",
+    636,
+    1000,
+    168,
+    38
+   ],
+   [
+    "Cancel",
+    816,
+    1000,
+    168,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Pet food\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+  ]
+ },
+ "desktop | recurring entry form": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    24,
+    672,
+    1420
+   ],
+   [
+    "Add recurring entry",
+    408,
+    48,
+    525,
+    28
+   ],
+   [
+    "Close allocation modal",
+    1012,
+    48,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    408,
+    140,
+    624,
+    42
+   ],
+   [
+    "Expense",
+    412,
+    230,
+    79,
+    28
+   ],
+   [
+    "Income",
+    491,
+    230,
+    73,
+    28
+   ],
+   [
+    "Select account",
+    408,
+    306,
+    304,
+    44
+   ],
+   [
+    "SELECT",
+    728,
+    306,
+    304,
+    39
+   ],
+   [
+    "None",
+    408,
+    394,
+    624,
+    44
+   ],
+   [
+    "None (a payment)",
+    408,
+    502,
+    624,
+    44
+   ],
+   [
+    "SELECT",
+    408,
+    626,
+    624,
+    39
+   ],
+   [
+    "INPUT",
+    408,
+    709,
+    624,
+    42
+   ],
+   [
+    "SELECT",
+    408,
+    795,
+    304,
+    39
+   ],
+   [
+    "INPUT",
+    728,
+    795,
+    304,
+    44
+   ],
+   [
+    "SELECT",
+    408,
+    883,
+    304,
+    39
+   ],
+   [
+    "INPUT",
+    408,
+    1006,
+    304,
+    42
+   ],
+   [
+    "SELECT",
+    728,
+    1006,
+    304,
+    39
+   ],
+   [
+    "Keep running",
+    408,
+    1092,
+    110,
+    28
+   ],
+   [
+    "On date",
+    526,
+    1092,
+    74,
+    28
+   ],
+   [
+    "After runs",
+    608,
+    1092,
+    87,
+    28
+   ],
+   [
+    "Household",
+    408,
+    1161,
+    107,
+    32
+   ],
+   [
+    "Japan trip",
+    523,
+    1161,
+    102,
+    32
+   ],
+   [
+    "Active",
+    923,
+    1165,
+    92,
+    28
+   ],
+   [
+    "TEXTAREA",
+    408,
+    1262,
+    624,
+    90
+   ],
+   [
+    "Save recurring entry",
+    408,
+    1380,
+    306,
+    40
+   ],
+   [
+    "Cancel",
+    726,
+    1380,
+    306,
+    40
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/ {\"name\":\"Water delivery\",\"entry_type\":\"expense\",\"amount\":350,\"currency\":\"PHP\",\"account_id\":11,\"next_occurrence\":\"2026-03-12T10:00:00Z\",\"cadence\":\"monthly\",\"anchor_day\":12,\"day_rule\":null,\"end_mode\":\"indefinite\",\"billing_kind\":null,\"lead_time_days\":0,\"is_active\":true,\"tag_ids\":[]}"
+  ]
+ },
+ "desktop | account form": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    24,
+    448,
+    946
+   ],
+   [
+    "Create account",
+    521,
+    49,
+    148,
+    28
+   ],
+   [
+    "Close account modal",
+    899,
+    51,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    521,
+    122,
+    398,
+    40
+   ],
+   [
+    "SELECT",
+    521,
+    203,
+    398,
+    40
+   ],
+   [
+    "SELECT",
+    521,
+    283,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    347,
+    13,
+    13
+   ],
+   [
+    "SELECT",
+    521,
+    444,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    525,
+    398,
+    40
+   ],
+   [
+    "Household",
+    521,
+    606,
+    107,
+    32
+   ],
+   [
+    "Japan trip",
+    636,
+    606,
+    102,
+    32
+   ],
+   [
+    "TEXTAREA",
+    521,
+    679,
+    398,
+    89
+   ],
+   [
+    "Account active",
+    858,
+    807,
+    44,
+    24
+   ],
+   [
+    "Create account",
+    521,
+    895,
+    193,
+    50
+   ],
+   [
+    "Cancel",
+    726,
+    895,
+    193,
+    50
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/ {\"name\":\"Maya savings\",\"account_type\":\"savings\",\"balance\":0,\"description\":\"\",\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true,\"tag_ids\":[]}"
+  ]
+ },
+ "desktop | allocation form": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    24,
+    672,
+    1066
+   ],
+   [
+    "Create budget envelope",
+    408,
+    48,
+    467,
+    28
+   ],
+   [
+    "Close allocation modal",
+    1012,
+    48,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    408,
+    140,
+    624,
+    42
+   ],
+   [
+    "TEXTAREA",
+    408,
+    226,
+    624,
+    90
+   ],
+   [
+    "Dining out",
+    408,
+    356,
+    90,
+    44
+   ],
+   [
+    "Groceries",
+    506,
+    356,
+    86,
+    44
+   ],
+   [
+    "Health",
+    600,
+    356,
+    67,
+    44
+   ],
+   [
+    "Household help",
+    675,
+    356,
+    124,
+    44
+   ],
+   [
+    "Rent",
+    807,
+    356,
+    54,
+    44
+   ],
+   [
+    "All 11 categories",
+    869,
+    356,
+    155,
+    44
+   ],
+   [
+    "All accounts",
+    408,
+    464,
+    624,
+    44
+   ],
+   [
+    "Daily",
+    408,
+    576,
+    57,
+    28
+   ],
+   [
+    "Weekly",
+    473,
+    576,
+    72,
+    28
+   ],
+   [
+    "Monthly",
+    553,
+    576,
+    75,
+    28
+   ],
+   [
+    "Quarterly",
+    636,
+    576,
+    84,
+    28
+   ],
+   [
+    "INPUT",
+    408,
+    668,
+    304,
+    44
+   ],
+   [
+    "INPUT",
+    728,
+    668,
+    304,
+    44
+   ],
+   [
+    "INPUT",
+    408,
+    756,
+    304,
+    42
+   ],
+   [
+    "Carry over to next period",
+    971,
+    873,
+    44,
+    24
+   ],
+   [
+    "Active",
+    923,
+    953,
+    92,
+    28
+   ],
+   [
+    "Create budget envelope",
+    408,
+    1026,
+    306,
+    40
+   ],
+   [
+    "Cancel",
+    726,
+    1026,
+    306,
+    40
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false}"
+  ]
+ },
+ "desktop | tag form": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    250,
+    448,
+    399
+   ],
+   [
+    "Add tag",
+    521,
+    275,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    348,
+    398,
+    40
+   ],
+   [
+    "Colour #2563eb",
+    521,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #7c3aed",
+    557,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #16a34a",
+    593,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #f97316",
+    629,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #db2777",
+    665,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #0891b2",
+    701,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #ca8a04",
+    737,
+    429,
+    28,
+    28
+   ],
+   [
+    "Colour #dc2626",
+    773,
+    429,
+    28,
+    28
+   ],
+   [
+    "Custom colour",
+    810,
+    430,
+    38,
+    26
+   ],
+   [
+    "Long-lived",
+    521,
+    498,
+    92,
+    36
+   ],
+   [
+    "Temporary",
+    621,
+    498,
+    92,
+    36
+   ],
+   [
+    "Create",
+    521,
+    579,
+    193,
+    46
+   ],
+   [
+    "Cancel",
+    726,
+    579,
+    193,
+    46
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/tags/ {\"name\":\"Pet care\",\"color\":\"#2563eb\"}"
+  ]
+ },
+ "desktop | category form": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    208,
+    448,
+    484
+   ],
+   [
+    "Add category",
+    521,
+    233,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    306,
+    398,
+    40
+   ],
+   [
+    "SELECT",
+    521,
+    387,
+    398,
+    40
+   ],
+   [
+    "Colour #2563eb",
+    521,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #7c3aed",
+    557,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #16a34a",
+    593,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #f97316",
+    629,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #db2777",
+    665,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #0891b2",
+    701,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #ca8a04",
+    737,
+    467,
+    28,
+    28
+   ],
+   [
+    "Colour #dc2626",
+    773,
+    467,
+    28,
+    28
+   ],
+   [
+    "Custom colour",
+    810,
+    468,
+    38,
+    26
+   ],
+   [
+    "INPUT",
+    521,
+    536,
+    398,
+    40
+   ],
+   [
+    "Create",
+    521,
+    621,
+    193,
+    46
+   ],
+   [
+    "Cancel",
+    726,
+    621,
+    193,
+    46
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/categories/ {\"name\":\"Pet care\",\"description\":\"\",\"color\":\"#2563eb\",\"is_expense\":false}"
+  ]
+ },
+ "desktop | wishlist item form": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    24,
+    448,
+    992
+   ],
+   [
+    "Add item",
+    521,
+    49,
+    90,
+    28
+   ],
+   [
+    "Close wishlist modal",
+    899,
+    51,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    521,
+    122,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    203,
+    193,
+    40
+   ],
+   [
+    "SELECT",
+    726,
+    203,
+    193,
+    40
+   ],
+   [
+    "INPUT",
+    534,
+    308,
+    13,
+    13
+   ],
+   [
+    "INPUT",
+    534,
+    384,
+    13,
+    13
+   ],
+   [
+    "High",
+    562,
+    430,
+    54,
+    28
+   ],
+   [
+    "Medium",
+    624,
+    430,
+    75,
+    28
+   ],
+   [
+    "Low",
+    707,
+    430,
+    50,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    512,
+    398,
+    40
+   ],
+   [
+    "No account",
+    521,
+    593,
+    398,
+    44
+   ],
+   [
+    "Full",
+    521,
+    674,
+    56,
+    36
+   ],
+   [
+    "Installments",
+    585,
+    674,
+    114,
+    36
+   ],
+   [
+    "INPUT",
+    521,
+    751,
+    398,
+    40
+   ],
+   [
+    "TEXTAREA",
+    521,
+    831,
+    398,
+    65
+   ],
+   [
+    "Add",
+    521,
+    941,
+    193,
+    50
+   ],
+   [
+    "Cancel",
+    726,
+    941,
+    193,
+    50
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/wishlist/ {\"name\":\"Standing desk\",\"estimated_cost\":12000,\"currency\":\"PHP\",\"priority\":\"medium\",\"account_id\":null,\"payment_plan\":\"full\",\"installment_months\":null}"
+  ]
+ },
+ "desktop | transaction actions": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    206,
+    672,
+    488
+   ],
+   [
+    "Transaction actions",
+    408,
+    230,
+    190,
+    28
+   ],
+   [
+    "Close actions modal",
+    1012,
+    230,
+    20,
+    24
+   ],
+   [
+    "INPUT",
+    408,
+    522,
+    272,
+    26
+   ],
+   [
+    "Upload receipt",
+    688,
+    516,
+    126,
+    38
+   ],
+   [
+    "Mark as not posted",
+    408,
+    570,
+    306,
+    44
+   ],
+   [
+    "Edit transaction",
+    726,
+    570,
+    306,
+    44
+   ],
+   [
+    "Delete transaction",
+    408,
+    626,
+    306,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
+  ]
+ },
+ "desktop | allocation actions": {
+  "boxes": [
+   [
+    "the pop-up",
+    384,
+    254,
+    672,
+    393
+   ],
+   [
+    "Emergency fund",
+    408,
+    278,
+    158,
+    28
+   ],
+   [
+    "Close allocation actions modal",
+    1012,
+    278,
+    20,
+    24
+   ],
+   [
+    "Pause allocation",
+    408,
+    523,
+    306,
+    44
+   ],
+   [
+    "Edit allocation",
+    726,
+    523,
+    306,
+    44
+   ],
+   [
+    "Delete allocation",
+    408,
+    579,
+    624,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/allocations/61 {\"is_active\":false}"
+  ]
+ },
+ "phone | transaction form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    1261
+   ],
+   [
+    "Add transaction",
+    40,
+    48,
+    266,
+    28
+   ],
+   [
+    "Close transaction modal",
+    306,
+    48,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    157,
+    310,
+    44
+   ],
+   [
+    "Choose an account",
+    40,
+    242,
+    310,
+    44
+   ],
+   [
+    "Change",
+    275,
+    366,
+    75,
+    44
+   ],
+   [
+    "Income",
+    40,
+    475,
+    73,
+    44
+   ],
+   [
+    "Expense",
+    121,
+    475,
+    79,
+    44
+   ],
+   [
+    "Transfer",
+    208,
+    475,
+    77,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    560,
+    310,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    645,
+    310,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    726,
+    310,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    805,
+    13,
+    13
+   ],
+   [
+    "Household",
+    40,
+    874,
+    107,
+    44
+   ],
+   [
+    "Japan trip",
+    155,
+    874,
+    102,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    950,
+    20,
+    20
+   ],
+   [
+    "SELECT",
+    40,
+    1091,
+    310,
+    44
+   ],
+   [
+    "Add transaction",
+    40,
+    1183,
+    95,
+    78
+   ],
+   [
+    "Save and add another",
+    147,
+    1183,
+    95,
+    78
+   ],
+   [
+    "Cancel",
+    255,
+    1183,
+    95,
+    78
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/transactions/ {\"account_id\":11,\"amount\":120,\"currency\":\"PHP\",\"description\":\"Pet food\",\"transaction_type\":\"debit\",\"transaction_date\":\"2026-03-12T00:00:00.000Z\",\"posting_date\":\"2026-03-12T00:00:00.000Z\",\"is_posted\":true,\"transfer_fee\":0,\"transfer_from_account_id\":null,\"transfer_to_account_id\":null,\"tag_ids\":[],\"projected_amount\":120,\"projected_currency\":\"PHP\",\"exchange_rate\":1}"
+  ]
+ },
+ "phone | recurring entry form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    1914
+   ],
+   [
+    "Add recurring entry",
+    40,
+    48,
+    266,
+    28
+   ],
+   [
+    "Close allocation modal",
+    306,
+    48,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    160,
+    310,
+    44
+   ],
+   [
+    "Expense",
+    44,
+    252,
+    79,
+    44
+   ],
+   [
+    "Income",
+    123,
+    252,
+    73,
+    44
+   ],
+   [
+    "Select account",
+    40,
+    344,
+    310,
+    44
+   ],
+   [
+    "SELECT",
+    40,
+    428,
+    310,
+    40
+   ],
+   [
+    "None",
+    40,
+    512,
+    310,
+    44
+   ],
+   [
+    "None (a payment)",
+    40,
+    636,
+    310,
+    44
+   ],
+   [
+    "SELECT",
+    40,
+    792,
+    310,
+    40
+   ],
+   [
+    "INPUT",
+    40,
+    876,
+    310,
+    44
+   ],
+   [
+    "SELECT",
+    40,
+    963,
+    310,
+    40
+   ],
+   [
+    "INPUT",
+    40,
+    1043,
+    310,
+    46
+   ],
+   [
+    "SELECT",
+    40,
+    1133,
+    310,
+    40
+   ],
+   [
+    "INPUT",
+    40,
+    1257,
+    310,
+    44
+   ],
+   [
+    "SELECT",
+    40,
+    1340,
+    310,
+    40
+   ],
+   [
+    "Keep running",
+    40,
+    1424,
+    110,
+    44
+   ],
+   [
+    "On date",
+    158,
+    1424,
+    74,
+    44
+   ],
+   [
+    "After runs",
+    240,
+    1424,
+    87,
+    44
+   ],
+   [
+    "Household",
+    40,
+    1509,
+    107,
+    44
+   ],
+   [
+    "Japan trip",
+    155,
+    1509,
+    102,
+    44
+   ],
+   [
+    "Active",
+    241,
+    1586,
+    92,
+    44
+   ],
+   [
+    "TEXTAREA",
+    40,
+    1691,
+    310,
+    95
+   ],
+   [
+    "Save recurring entry",
+    40,
+    1814,
+    310,
+    44
+   ],
+   [
+    "Cancel",
+    40,
+    1870,
+    310,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/budget-entries/ {\"name\":\"Water delivery\",\"entry_type\":\"expense\",\"amount\":350,\"currency\":\"PHP\",\"account_id\":11,\"next_occurrence\":\"2026-03-12T10:00:00Z\",\"cadence\":\"monthly\",\"anchor_day\":12,\"day_rule\":null,\"end_mode\":\"indefinite\",\"billing_kind\":null,\"lead_time_days\":0,\"is_active\":true,\"tag_ids\":[]}"
+  ]
+ },
+ "phone | account form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    1054
+   ],
+   [
+    "Create account",
+    41,
+    49,
+    100,
+    56
+   ],
+   [
+    "Close account modal",
+    141,
+    55,
+    208,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    150,
+    308,
+    44
+   ],
+   [
+    "SELECT",
+    41,
+    235,
+    308,
+    44
+   ],
+   [
+    "SELECT",
+    41,
+    319,
+    308,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    399,
+    13,
+    13
+   ],
+   [
+    "SELECT",
+    41,
+    520,
+    308,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    605,
+    308,
+    44
+   ],
+   [
+    "Household",
+    41,
+    690,
+    107,
+    44
+   ],
+   [
+    "Japan trip",
+    156,
+    690,
+    102,
+    44
+   ],
+   [
+    "TEXTAREA",
+    41,
+    775,
+    308,
+    94
+   ],
+   [
+    "Account active",
+    288,
+    901,
+    44,
+    44
+   ],
+   [
+    "Create account",
+    41,
+    1003,
+    148,
+    50
+   ],
+   [
+    "Cancel",
+    201,
+    1003,
+    148,
+    50
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/ {\"name\":\"Maya savings\",\"account_type\":\"savings\",\"balance\":0,\"description\":\"\",\"currency\":\"PHP\",\"days_until_due_date\":21,\"is_spending_wallet\":false,\"is_active\":true,\"tag_ids\":[]}"
+  ]
+ },
+ "phone | allocation form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    1525
+   ],
+   [
+    "Create budget envelope",
+    40,
+    48,
+    266,
+    28
+   ],
+   [
+    "Close allocation modal",
+    306,
+    48,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    160,
+    310,
+    44
+   ],
+   [
+    "TEXTAREA",
+    40,
+    248,
+    310,
+    95
+   ],
+   [
+    "Dining out",
+    40,
+    382,
+    90,
+    44
+   ],
+   [
+    "Groceries",
+    138,
+    382,
+    86,
+    44
+   ],
+   [
+    "Health",
+    232,
+    382,
+    67,
+    44
+   ],
+   [
+    "Household help",
+    40,
+    434,
+    124,
+    44
+   ],
+   [
+    "Rent",
+    172,
+    434,
+    54,
+    44
+   ],
+   [
+    "All 11 categories",
+    40,
+    486,
+    155,
+    44
+   ],
+   [
+    "All accounts",
+    40,
+    610,
+    310,
+    44
+   ],
+   [
+    "Daily",
+    40,
+    738,
+    57,
+    44
+   ],
+   [
+    "Weekly",
+    105,
+    738,
+    72,
+    44
+   ],
+   [
+    "Monthly",
+    185,
+    738,
+    75,
+    44
+   ],
+   [
+    "Quarterly",
+    40,
+    790,
+    84,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    914,
+    310,
+    46
+   ],
+   [
+    "INPUT",
+    40,
+    1000,
+    310,
+    46
+   ],
+   [
+    "INPUT",
+    40,
+    1090,
+    310,
+    44
+   ],
+   [
+    "Carry over to next period",
+    289,
+    1214,
+    44,
+    44
+   ],
+   [
+    "Active",
+    241,
+    1328,
+    92,
+    44
+   ],
+   [
+    "Create budget envelope",
+    40,
+    1425,
+    310,
+    44
+   ],
+   [
+    "Cancel",
+    40,
+    1481,
+    310,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/allocations/ {\"name\":\"Pet care\",\"allocation_type\":\"budget\",\"target_amount\":3000,\"period_frequency\":\"monthly\",\"period_start\":\"2026-03-01T00:00:00Z\",\"period_end\":\"2026-04-01T00:00:00Z\",\"is_active\":true,\"configuration\":{\"category_ids\":[23],\"account_ids\":[]},\"carry_over\":false}"
+  ]
+ },
+ "phone | tag form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    181,
+    358,
+    481
+   ],
+   [
+    "Add tag",
+    41,
+    206,
+    308,
+    28
+   ],
+   [
+    "INPUT",
+    41,
+    279,
+    308,
+    44
+   ],
+   [
+    "Colour #2563eb",
+    41,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #7c3aed",
+    93,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #16a34a",
+    145,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #f97316",
+    197,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #db2777",
+    249,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #0891b2",
+    301,
+    364,
+    44,
+    44
+   ],
+   [
+    "Colour #ca8a04",
+    41,
+    417,
+    44,
+    44
+   ],
+   [
+    "Colour #dc2626",
+    93,
+    417,
+    44,
+    44
+   ],
+   [
+    "Custom colour",
+    146,
+    417,
+    44,
+    44
+   ],
+   [
+    "Long-lived",
+    41,
+    503,
+    92,
+    44
+   ],
+   [
+    "Temporary",
+    141,
+    503,
+    92,
+    44
+   ],
+   [
+    "Create",
+    41,
+    592,
+    148,
+    46
+   ],
+   [
+    "Cancel",
+    201,
+    592,
+    148,
+    46
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/tags/ {\"name\":\"Pet care\",\"color\":\"#2563eb\"}"
+  ]
+ },
+ "phone | category form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    139,
+    358,
+    566
+   ],
+   [
+    "Add category",
+    41,
+    164,
+    308,
+    28
+   ],
+   [
+    "INPUT",
+    41,
+    237,
+    308,
+    44
+   ],
+   [
+    "SELECT",
+    41,
+    322,
+    308,
+    44
+   ],
+   [
+    "Colour #2563eb",
+    41,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #7c3aed",
+    93,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #16a34a",
+    145,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #f97316",
+    197,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #db2777",
+    249,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #0891b2",
+    301,
+    406,
+    44,
+    44
+   ],
+   [
+    "Colour #ca8a04",
+    41,
+    459,
+    44,
+    44
+   ],
+   [
+    "Colour #dc2626",
+    93,
+    459,
+    44,
+    44
+   ],
+   [
+    "Custom colour",
+    146,
+    459,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    545,
+    308,
+    44
+   ],
+   [
+    "Create",
+    41,
+    634,
+    148,
+    46
+   ],
+   [
+    "Cancel",
+    201,
+    634,
+    148,
+    46
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/categories/ {\"name\":\"Pet care\",\"description\":\"\",\"color\":\"#2563eb\",\"is_expense\":false}"
+  ]
+ },
+ "phone | wishlist item form": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    1092
+   ],
+   [
+    "Add item",
+    41,
+    57,
+    90,
+    28
+   ],
+   [
+    "Close wishlist modal",
+    305,
+    49,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    138,
+    308,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    223,
+    148,
+    44
+   ],
+   [
+    "SELECT",
+    201,
+    223,
+    148,
+    44
+   ],
+   [
+    "INPUT",
+    54,
+    332,
+    13,
+    13
+   ],
+   [
+    "INPUT",
+    54,
+    428,
+    13,
+    13
+   ],
+   [
+    "High",
+    82,
+    494,
+    54,
+    44
+   ],
+   [
+    "Medium",
+    144,
+    494,
+    75,
+    44
+   ],
+   [
+    "Low",
+    227,
+    494,
+    50,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    592,
+    308,
+    44
+   ],
+   [
+    "No account",
+    41,
+    677,
+    308,
+    44
+   ],
+   [
+    "Full",
+    41,
+    758,
+    56,
+    44
+   ],
+   [
+    "Installments",
+    105,
+    758,
+    114,
+    44
+   ],
+   [
+    "INPUT",
+    41,
+    843,
+    308,
+    44
+   ],
+   [
+    "TEXTAREA",
+    41,
+    927,
+    308,
+    68
+   ],
+   [
+    "Add",
+    41,
+    1041,
+    148,
+    50
+   ],
+   [
+    "Cancel",
+    201,
+    1041,
+    148,
+    50
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/wishlist/ {\"name\":\"Standing desk\",\"estimated_cost\":12000,\"currency\":\"PHP\",\"priority\":\"medium\",\"account_id\":null,\"payment_plan\":\"full\",\"installment_months\":null}"
+  ]
+ },
+ "phone | transaction actions": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    56,
+    358,
+    732
+   ],
+   [
+    "Transaction actions",
+    40,
+    80,
+    190,
+    28
+   ],
+   [
+    "Close actions modal",
+    306,
+    80,
+    44,
+    44
+   ],
+   [
+    "INPUT",
+    40,
+    496,
+    310,
+    44
+   ],
+   [
+    "Upload receipt",
+    40,
+    548,
+    310,
+    44
+   ],
+   [
+    "Mark as not posted",
+    40,
+    608,
+    310,
+    44
+   ],
+   [
+    "Edit transaction",
+    40,
+    664,
+    310,
+    44
+   ],
+   [
+    "Delete transaction",
+    40,
+    720,
+    310,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/transactions/502 {\"is_posted\":false,\"amount\":286,\"currency\":\"PHP\"}"
+  ]
+ },
+ "phone | allocation actions": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    198,
+    358,
+    449
+   ],
+   [
+    "Emergency fund",
+    40,
+    222,
+    158,
+    28
+   ],
+   [
+    "Close allocation actions modal",
+    306,
+    222,
+    44,
+    44
+   ],
+   [
+    "Pause allocation",
+    40,
+    467,
+    310,
+    44
+   ],
+   [
+    "Edit allocation",
+    40,
+    523,
+    310,
+    44
+   ],
+   [
+    "Delete allocation",
+    40,
+    579,
+    310,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/allocations/61 {\"is_active\":false}"
+  ]
+ },
+ "desktop | statement minimum": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    336,
+    448,
+    229
+   ],
+   [
+    "Enter the minimum",
+    521,
+    361,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    445,
+    398,
+    40
+   ],
+   [
+    "Cancel",
+    764,
+    501,
+    77,
+    38
+   ],
+   [
+    "Save",
+    853,
+    501,
+    66,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/cards/15/statements/2026-02-20/minimum-due {\"amount\":500}"
+  ]
+ },
+ "desktop | loan payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    172,
+    448,
+    556
+   ],
+   [
+    "Record payment",
+    521,
+    197,
+    398,
+    28
+   ],
+   [
+    "INPUT",
+    521,
+    262,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    339,
+    193,
+    40
+   ],
+   [
+    "INPUT",
+    726,
+    339,
+    193,
+    40
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    521,
+    463,
+    398,
+    53
+   ],
+   [
+    "INPUT",
+    521,
+    553,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    623,
+    13,
+    13
+   ],
+   [
+    "Save",
+    521,
+    665,
+    193,
+    38
+   ],
+   [
+    "Cancel",
+    726,
+    665,
+    193,
+    38
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
+  ]
+ },
+ "phone | statement minimum": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    307,
+    358,
+    231
+   ],
+   [
+    "Enter the minimum",
+    37,
+    328,
+    316,
+    28
+   ],
+   [
+    "INPUT",
+    37,
+    412,
+    316,
+    44
+   ],
+   [
+    "Cancel",
+    198,
+    472,
+    77,
+    44
+   ],
+   [
+    "Save",
+    287,
+    472,
+    66,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/cards/15/statements/2026-02-20/minimum-due {\"amount\":500}"
+  ]
+ },
+ "phone | loan payment": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    129,
+    358,
+    586
+   ],
+   [
+    "Record payment",
+    37,
+    150,
+    316,
+    28
+   ],
+   [
+    "INPUT",
+    37,
+    215,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    296,
+    152,
+    44
+   ],
+   [
+    "INPUT",
+    201,
+    296,
+    152,
+    44
+   ],
+   [
+    "BPI PayrollCheckingPHP",
+    37,
+    440,
+    316,
+    53
+   ],
+   [
+    "INPUT",
+    37,
+    530,
+    316,
+    44
+   ],
+   [
+    "INPUT",
+    37,
+    606,
+    13,
+    13
+   ],
+   [
+    "Save",
+    37,
+    650,
+    152,
+    44
+   ],
+   [
+    "Cancel",
+    201,
+    650,
+    152,
+    44
+   ]
+  ],
+  "sent": [
+   "POST /api/v1/accounts/17/loan-payment {\"from_account_id\":11,\"transaction_date\":\"2026-03-12T00:00:00\",\"is_posted\":true}"
+  ]
+ },
+ "desktop | due details": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    179,
+    448,
+    542
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    204,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    204,
+    70,
+    38
+   ],
+   [
+    "Mark paid",
+    521,
+    566,
+    98,
+    38
+   ],
+   [
+    "Change amount or account",
+    627,
+    566,
+    201,
+    38
+   ],
+   [
+    "Change date",
+    521,
+    612,
+    112,
+    38
+   ],
+   [
+    "Edit recurring entry",
+    641,
+    612,
+    155,
+    38
+   ],
+   [
+    "View account",
+    521,
+    658,
+    119,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | due details": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    146,
+    358,
+    552
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    167,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    167,
+    70,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    529,
+    98,
+    44
+   ],
+   [
+    "Change amount or account",
+    143,
+    529,
+    201,
+    44
+   ],
+   [
+    "Change date",
+    37,
+    581,
+    112,
+    44
+   ],
+   [
+    "Edit recurring entry",
+    157,
+    581,
+    155,
+    44
+   ],
+   [
+    "View account",
+    37,
+    633,
+    119,
+    44
+   ]
+  ],
+  "sent": []
+ },
+ "desktop | wishlist item": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    249,
+    448,
+    403
+   ],
+   [
+    "Work laptop",
+    521,
+    274,
+    102,
+    26
+   ],
+   [
+    "Close",
+    849,
+    274,
+    70,
+    38
+   ],
+   [
+    "Mark purchased",
+    521,
+    543,
+    138,
+    38
+   ],
+   [
+    "Edit",
+    667,
+    543,
+    59,
+    38
+   ],
+   [
+    "Create savings goal",
+    734,
+    543,
+    155,
+    38
+   ],
+   [
+    "Create budget",
+    521,
+    589,
+    123,
+    38
+   ],
+   [
+    "Delete",
+    652,
+    589,
+    76,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/wishlist/801 {\"is_purchased\":true}"
+  ]
+ },
+ "phone | wishlist item": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    193,
+    358,
+    459
+   ],
+   [
+    "Work laptop",
+    37,
+    214,
+    102,
+    26
+   ],
+   [
+    "Close",
+    283,
+    214,
+    70,
+    44
+   ],
+   [
+    "Mark purchased",
+    37,
+    483,
+    138,
+    44
+   ],
+   [
+    "Edit",
+    183,
+    483,
+    59,
+    44
+   ],
+   [
+    "Create savings goal",
+    37,
+    535,
+    155,
+    44
+   ],
+   [
+    "Create budget",
+    200,
+    535,
+    123,
+    44
+   ],
+   [
+    "Delete",
+    37,
+    587,
+    76,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/wishlist/801 {\"is_purchased\":true}"
+  ]
+ },
+ "desktop | usual spending": {
+  "boxes": [
+   [
+    "the pop-up",
+    464,
+    24,
+    512,
+    852
+   ],
+   [
+    "Usual spending",
+    489,
+    43,
+    129,
+    26
+   ],
+   [
+    "Close",
+    881,
+    37,
+    70,
+    38
+   ],
+   [
+    "INPUT",
+    720,
+    258,
+    129,
+    16
+   ],
+   [
+    "Count Groceries",
+    907,
+    361,
+    44,
+    24
+   ],
+   [
+    "Count Transportation",
+    907,
+    406,
+    44,
+    24
+   ],
+   [
+    "Count Dining out",
+    907,
+    450,
+    44,
+    24
+   ],
+   [
+    "Count Travel",
+    907,
+    582,
+    44,
+    24
+   ],
+   [
+    "Leave out Household supplies, Feb 16",
+    839,
+    841,
+    95,
+    38
+   ],
+   [
+    "Leave out Transportation, Jan 8",
+    839,
+    898,
+    95,
+    38
+   ],
+   [
+    "Leave out Travel, Dec 19, 2025",
+    839,
+    955,
+    95,
+    38
+   ],
+   [
+    "Leave out Dining out, Nov 21, 2025",
+    839,
+    1012,
+    95,
+    38
+   ],
+   [
+    "Leave out Transportation, Oct 3, 2025",
+    839,
+    1069,
+    95,
+    38
+   ],
+   [
+    "Show more: One-off buys",
+    489,
+    1125,
+    105,
+    38
+   ],
+   [
+    "Count it Streaming, Feb 5",
+    850,
+    1257,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Jan 5",
+    850,
+    1314,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Dec 5, 2025",
+    850,
+    1371,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Nov 5, 2025",
+    850,
+    1428,
+    84,
+    38
+   ],
+   [
+    "Count it Streaming, Oct 5, 2025",
+    850,
+    1485,
+    84,
+    38
+   ],
+   [
+    "Show more: Same amount every month",
+    489,
+    1541,
+    105,
+    38
+   ],
+   [
+    "Reset",
+    489,
+    801,
+    71,
+    38
+   ],
+   [
+    "Use this",
+    572,
+    801,
+    379,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
+  ]
+ },
+ "phone | usual spending": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    24,
+    358,
+    796
+   ],
+   [
+    "Usual spending",
+    33,
+    46,
+    129,
+    26
+   ],
+   [
+    "Close",
+    287,
+    37,
+    70,
+    44
+   ],
+   [
+    "INPUT",
+    195,
+    284,
+    129,
+    16
+   ],
+   [
+    "Count Groceries",
+    313,
+    381,
+    44,
+    44
+   ],
+   [
+    "Count Transportation",
+    313,
+    434,
+    44,
+    44
+   ],
+   [
+    "Count Dining out",
+    313,
+    487,
+    44,
+    44
+   ],
+   [
+    "Count Travel",
+    313,
+    628,
+    44,
+    44
+   ],
+   [
+    "Leave out Household supplies, Feb 16",
+    245,
+    903,
+    95,
+    44
+   ],
+   [
+    "Leave out Transportation, Jan 8",
+    245,
+    968,
+    95,
+    44
+   ],
+   [
+    "Leave out Travel, Dec 19, 2025",
+    245,
+    1049,
+    95,
+    44
+   ],
+   [
+    "Leave out Dining out, Nov 21, 2025",
+    245,
+    1130,
+    95,
+    44
+   ],
+   [
+    "Leave out Transportation, Oct 3, 2025",
+    245,
+    1195,
+    95,
+    44
+   ],
+   [
+    "Show more: One-off buys",
+    33,
+    1258,
+    105,
+    44
+   ],
+   [
+    "Count it Streaming, Feb 5",
+    256,
+    1425,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Jan 5",
+    256,
+    1506,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Dec 5, 2025",
+    256,
+    1587,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Nov 5, 2025",
+    256,
+    1668,
+    84,
+    44
+   ],
+   [
+    "Count it Streaming, Oct 5, 2025",
+    256,
+    1749,
+    84,
+    44
+   ],
+   [
+    "Show more: Same amount every month",
+    33,
+    1820,
+    105,
+    44
+   ],
+   [
+    "Reset",
+    33,
+    739,
+    71,
+    44
+   ],
+   [
+    "Use this",
+    116,
+    739,
+    241,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
+  ]
+ }
+}

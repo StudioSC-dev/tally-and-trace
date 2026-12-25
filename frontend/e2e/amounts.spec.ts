@@ -160,11 +160,11 @@ test.describe('amount colours (STU-680)', () => {
     await viewportShot(page, 'calm-transfer')
   })
 
-  test('red means overdue, negative or failed only: the overdue payable is red', async ({ page }) => {
+  test('red means overdue, negative or failed only: the overdue bill on Home is red', async ({ page }) => {
     await open(page, '/')
-    const overdue = page.locator('[data-testid="payable-status"][aria-label="Overdue"]').first()
+    const overdue = page.getByTestId('due-next').getByTestId('due-overdue').first()
     await expect(overdue).toBeVisible()
-    expect(await colourOf(overdue), 'the dashboard overdue payable badge').toBe(LIGHT.danger)
+    expect(await colourOf(overdue), 'Overdue on a row of Due next').toBe(LIGHT.danger)
     await shot(page, 'overdue-dashboard')
   })
 
@@ -364,7 +364,8 @@ test.describe('amount classes', () => {
       'src/pages/Transactions.tsx',
       'src/pages/Allocations.tsx',
       'src/components/plans/recurringItem.ts',
-      'src/pages/Home.tsx',
+      // Home's parts, each in a file of its own since STU-997.
+      ...['BudgetEnvelopes.tsx', 'FinancialSnapshot.tsx', 'homeDueItem.ts', 'LeadPanel.tsx', 'PeriodTotals.tsx'].map((name) => `src/components/home/${name}`),
       'src/pages/Accounts.tsx',
       'src/components/AccountTransactionList.tsx',
       'src/components/transactions/UpcomingOccurrenceRow.tsx',
@@ -375,7 +376,7 @@ test.describe('amount classes', () => {
       expect(helperSource(site), `${site} imports the shared amount helper`).toMatch(/from '(\.\.\/)+utils\/amount'/)
       const source = colourSource(site)
       expect(lines(source, /text-danger/).filter((l) => /usedAmount|current_amount|transferFeeLabel|amountLabel|amountClass|expenses|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l)), `${site}: no amount is coloured text-danger directly`).toEqual([])
-      expect(lines(source, /text-ok/).filter((l) => /amountLabel|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l) || (site !== 'src/pages/Home.tsx' && /balance/i.test(l))), `${site}: no amount or balance is coloured text-ok directly`).toEqual([])
+      expect(lines(source, /text-ok/).filter((l) => /amountLabel|entry_type|transaction_type|direction|formatAmount|formatBalance/.test(l) || /balance/i.test(l)), `${site}: no amount or balance is coloured text-ok directly`).toEqual([])
     }
     // Per site: the amount markup takes its class from the helper, and only from the helper. Any literal colour
     // beside an amount's markup, or a lost helper call, fails here even when the rendered colour is unchanged.
@@ -404,7 +405,7 @@ test.describe('amount classes', () => {
     expect(count(panel, /\$\{negative \? 'text-on-spine-danger' : 'text-ink'\}/g), 'the account page balance is red only below zero').toBe(1)
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
     expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
-    expectCalls('src/pages/Home.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
+    expectCalls('src/components/home/PeriodTotals.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
     const helper = readFrontend('src/utils/amount.ts')
     expect(helper, 'the helper maps out, in and negative to the three classes').toMatch(/'amount-out'[\s\S]*'amount-in'[\s\S]*'amount-negative'/)
     await shot(page, 'classes-source')

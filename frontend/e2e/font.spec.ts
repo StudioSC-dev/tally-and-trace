@@ -23,14 +23,14 @@ interface PageCase {
   amount: (row: Locator) => Locator
   /**
    * What renders after the row and moves it: on Transactions the Due banner (fed by /dashboard/due; STU-687 made the
-   * Due card a one-line banner above the list); on the dashboard the payables panel. The scenario waits for it explicitly.
+   * Due card a one-line banner above the list); on the dashboard Due next. The scenario waits for it explicitly.
    */
   late?: (page: Page) => Locator
 }
 
 /** The three pages. `row` is the fixed locator for the first content row of each. */
 const PAGES: PageCase[] = [
-  { name: 'dashboard', path: '/', row: (page) => page.getByTestId('quick-balance-tile').first(), late: (page) => page.getByTestId('payables'), label: (row) => row.getByTestId('quick-balance-name'), amount: (row) => row.getByTestId('quick-balance-balance') },
+  { name: 'dashboard', path: '/', row: (page) => page.getByTestId('quick-balance-tile').first(), late: (page) => page.getByTestId('due-next'), label: (row) => row.getByTestId('quick-balance-name'), amount: (row) => row.getByTestId('quick-balance-balance') },
   { name: 'transactions', path: '/transactions', row: (page) => page.locator('article[data-transaction-id]').first(), label: (row) => row.locator('[data-row-title]'), amount: (row) => row.locator('p.text-lg') },
   { name: 'allocations', path: '/allocations', row: (page) => entryRows(page).first(), label: (row) => row.getByTestId('due-name'), amount: (row) => row.getByTestId('due-amount') },
 ]

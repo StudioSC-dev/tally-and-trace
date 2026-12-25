@@ -204,32 +204,6 @@
    "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
   ]
  },
- "desktop | payable detail": {
-  "boxes": [
-   [
-    "the pop-up",
-    496,
-    328,
-    448,
-    244
-   ],
-   [
-    "Emergency fund top-up",
-    521,
-    353,
-    197,
-    26
-   ],
-   [
-    "Close",
-    849,
-    353,
-    70,
-    38
-   ]
-  ],
-  "sent": []
- },
  "desktop | spending breakdown": {
   "boxes": [
    [
@@ -759,32 +733,6 @@
   "sent": [
    "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
   ]
- },
- "phone | payable detail": {
-  "boxes": [
-   [
-    "the pop-up",
-    16,
-    304,
-    358,
-    236
-   ],
-   [
-    "Emergency fund top-up",
-    37,
-    325,
-    197,
-    26
-   ],
-   [
-    "Close",
-    283,
-    325,
-    70,
-    44
-   ]
-  ],
-  "sent": []
  },
  "phone | spending breakdown": {
   "boxes": [
@@ -4130,5 +4078,113 @@
   "sent": [
    "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
   ]
+ },
+ "desktop | due details, Home": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    202,
+    448,
+    496
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    227,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    227,
+    70,
+    38
+   ],
+   [
+    "Mark paid",
+    521,
+    589,
+    98,
+    38
+   ],
+   [
+    "Change amount or account",
+    627,
+    589,
+    201,
+    38
+   ],
+   [
+    "Change date",
+    521,
+    635,
+    112,
+    38
+   ],
+   [
+    "Edit recurring entry",
+    641,
+    635,
+    155,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | due details, Home": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    172,
+    358,
+    500
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    193,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    193,
+    70,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    555,
+    98,
+    44
+   ],
+   [
+    "Change amount or account",
+    143,
+    555,
+    201,
+    44
+   ],
+   [
+    "Change date",
+    37,
+    607,
+    112,
+    44
+   ],
+   [
+    "Edit recurring entry",
+    157,
+    607,
+    155,
+    44
+   ]
+  ],
+  "sent": []
  }
 }

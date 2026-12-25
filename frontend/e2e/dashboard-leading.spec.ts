@@ -14,6 +14,7 @@ import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { contrast as contrastOf } from './support/contrast'
 import { shot } from './support/shot'
+import { dueOnHome, payableOf } from './support/homeDue'
 
 /** How long a page may take to first render: the dev server compiles each route on its first visit. */
 const READY_MS = 15_000
@@ -180,19 +181,18 @@ for (const c of PERIOD_CASES) {
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
-test('dashboard order is figure, accounts, chart', async ({ page }) => {
+test('dashboard order is figure, due next, accounts, chart', async ({ page }) => {
   await open(page)
   await expect(timeline(page)).toBeVisible()
-  const sections = [leading(page), quickBalances(page), timeline(page)]
+  const sections = [leading(page), page.getByTestId('due-next'), quickBalances(page), timeline(page)]
   const handles = await Promise.all(sections.map((s) => s.elementHandle()))
-  const following = await page.evaluate(([a, b, c]) => {
+  const following = await page.evaluate(([a, b, c, d]) => {
     const follows = (x: Node | null, y: Node | null): boolean => !!x && !!y && (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-    return [follows(a, b), follows(b, c)]
+    return [follows(a, b), follows(b, c), follows(c, d)]
   }, handles)
-  expect(following, 'in the document: the leading figure, then the quick balances, then the Cash-flow timeline').toEqual([true, true])
+  expect(following, 'in the document: the leading figure, Due next, the quick balances, then the Cash-flow timeline').toEqual([true, true, true])
   const ys = await Promise.all(sections.map(async (s) => (await boxOf(s)).y))
-  expect(ys[0], `the quick balances (y ${ys[1]}) sit below the leading figure (y ${ys[0]})`).toBeLessThan(ys[1])
-  expect(ys[1], `the Cash-flow timeline (y ${ys[2]}) sits below the quick balances (y ${ys[1]})`).toBeLessThan(ys[2])
+  expect(ys, 'each below the one before').toEqual([...ys].sort((a, b) => a - b))
   await shot(page, 'order')
 })
 
@@ -202,9 +202,12 @@ test('dashboard order is figure, accounts, chart', async ({ page }) => {
  * The snapshot held on the busy month, and on the same month with exchange-rate facts, whose FX notice only appears once
  * the snapshot lands: neither may move the quick balances.
  */
+/** Due next waits at the height of five rows (STU-997), so with five of them nothing below moves. A sixth brings the "more" button. */
+const fiveDue = (data: HouseholdData): HouseholdData =>
+  dueOnHome({ payables: [1, 2, 3, 4, 5].map((n) => payableOf(`Bill ${n}`, 8000 + n, `2026-03-${12 + n}`, 100 * n)) }, data)
 const HELD_CASES: readonly { name: string; data: HouseholdData; fx: boolean }[] = [
-  { name: 'busy month', data: household, fx: false },
-  { name: 'with an FX notice', data: withFxNotice(household), fx: true },
+  { name: 'busy month', data: fiveDue(household), fx: false },
+  { name: 'with an FX notice', data: fiveDue(withFxNotice(household)), fx: true },
 ]
 
 for (const c of HELD_CASES) {

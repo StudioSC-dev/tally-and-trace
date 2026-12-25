@@ -593,7 +593,7 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
 async function openDashboard(page: Page): Promise<void> {
   await open(page, '/')
   await expect(page.getByTestId('quick-balance-tile').first()).toBeVisible()
-  await expect(page.getByTestId('payables')).toBeVisible()
+  await expect(page.getByTestId('due-next')).toBeVisible()
   await page.waitForLoadState('networkidle')
 }
 

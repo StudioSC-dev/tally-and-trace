@@ -87,6 +87,8 @@ export interface PayServer extends SaveServer {
   /** What there is to pay, which a test changes as someone else would. */
   books: Required<Books>
   recorded: Recorded[]
+  /** The due list as it is now. */
+  due: () => DashboardDue
   /** How often the due list was read. */
   dueReads: () => number
   /** Answers the due list's reads from now on with a 500. */
@@ -534,6 +536,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     api,
     books: own,
     recorded,
+    due: () => due(),
     dueReads: () => dueReads,
     dueDown: (value: boolean) => {
       down = value
