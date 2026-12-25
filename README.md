@@ -439,6 +439,17 @@ Both the backend and the web frontend are deployed on **Render** via the `render
 
 **Note:** The database is hosted on **Supabase** (not Render). Connection string is configured via the `DATABASE_URL` environment variable.
 
+### The checks
+
+A merge needs three checks: **Backend (Python / FastAPI)**, **Frontend (Vite / React)** and **e2e**.
+The backend tests and the browser tests each run in four parts at once. The Backend and e2e checks
+wait for their parts, then fail unless every part passed and, together, they ran exactly the tests a
+full collection finds. Their logs and the run's summary show the counts for each part and in total.
+Lint and the performance budgets run in a job of their own.
+
+The backend parts are picked by file size (`scripts/ci_parts.py split --of 4`, run from `backend/`),
+so a new test file needs no list. The browser tests are split by Playwright's `--shard`.
+
 ### When a deploy happens
 
 Render deploys a commit on `main` only after every CI check on that commit has passed
