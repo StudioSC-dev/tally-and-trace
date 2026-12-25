@@ -875,6 +875,104 @@ for (const [pick, day, what] of [
   })
 }
 
+// Two held payments on one date, whose rows on the due list say which is which.
+const TWO_HELD = (amounts: [number, number]) => ({
+  debts: [],
+  held: [
+    heldOf(9101, '2026-02-10', 'Gym, February', amounts[0], { budget_entry_id: 1 }),
+    heldOf(9102, '2026-03-10', 'Gym, March', amounts[1], { budget_entry_id: 1 }),
+  ],
+  entries: [{ entry: entryOf('Gym', 780, '2026-02-10', { id: 1 }), days: [{ day: '2026-02-10', due: '2026-03-10', held: 9101 }, { day: '2026-03-10', held: 9102 }] }],
+})
+for (const [pick, day, what] of [
+  ['₱950.00', '2026-02-10', 'Gym, February'],
+  ['₱1,000.00', '2026-03-10', 'Gym, March'],
+] as const) {
+  test(`changed since: two held on one date, the one of ${pick}`, async ({ page }) => {
+    const server = await payServer(page, TWO_HELD([900, 1000]))
+    await openEntry(page, 'Gym')
+    await expect(confirmed(page)).toHaveText('Due Mar 10, ₱900.00')
+    server.books.held[0].amount = 950
+    await submit(page).click()
+    await expectOwed(page, ['Mar 10 ₱950.00', 'Mar 10 ₱1,000.00'], '₱1,950.00')
+    await page.getByTestId('owed-amount').filter({ hasText: pick }).click()
+    await expect(page.getByTestId('mark-paid-occurrence'), 'the list shows whose amount it is').toHaveValue(day)
+    await expect(confirmed(page)).toHaveText(`Due Mar 10, ${pick}`)
+    await submit(page).click()
+    await expect(markPaid(page)).toHaveCount(0)
+    expect(bodies(server)).toHaveLength(2)
+    expect(bodies(server)[1]).toMatchObject({ occurrence_date: wire(day), confirmed_due_date: '2026-03-10' })
+    expect(server.recorded).toEqual([{ what, amount: Number(pick.replace(/[₱,]/g, '')) }])
+  })
+}
+
+// The due list has neither of these rows, so the form can't know and asks.
+const TWO_AHEAD = () => ({
+  debts: [],
+  held: [
+    heldOf(9101, '2026-03-20', 'Gym, March', 950, { budget_entry_id: 1 }),
+    heldOf(9102, '2026-04-20', 'Gym, April', 1000, { budget_entry_id: 1 }),
+  ],
+  entries: [{ entry: entryOf('Gym', 780, '2026-03-20', { id: 1 }), days: [{ day: '2026-03-20', held: 9101 }, { day: '2026-04-20', due: '2026-03-20', held: 9102 }] }],
+})
+/** Opens the first of the two, sends it, and reopens it once it is refused. */
+async function reopenTwoAhead(page: Page): Promise<PayServer> {
+  const server = await payServer(page, TWO_AHEAD())
+  await openDue(page, 'upcoming')
+  await dueRow(page, 'upcoming', 'Gym').getByTestId('upcoming-mark-paid').first().click()
+  await page.getByTestId('mark-paid-date').fill('2026-03-09')
+  await submit(page).click()
+  await editFailed(page)
+  await expectOwed(page, ['Mar 20 ₱950.00', 'Mar 20 ₱1,000.00'], '₱1,950.00')
+  return server
+}
+const occurrenceList = (page: Page): Locator => page.getByTestId('mark-paid-occurrence')
+const owedChoice = (page: Page, pick: string): Locator => page.getByTestId('owed-amount').filter({ hasText: pick })
+
+for (const [pick, day, what] of [
+  ['₱950.00', '2026-03-20', 'Gym, March'],
+  ['₱1,000.00', '2026-04-20', 'Gym, April'],
+] as const) {
+  test(`changed since: two held on one date the list says nothing of, the one of ${pick}`, async ({ page }) => {
+    const server = await reopenTwoAhead(page)
+    await owedChoice(page, pick).click()
+    await expect(page.getByTestId('mark-paid-which')).toHaveText('More than one payment is due Mar 20. Choose the one you are paying.')
+    await expect(confirmed(page), 'nothing is confirmed until the person says').toHaveCount(0)
+    await expect(occurrenceList(page).locator('option:checked')).toHaveText('Choose the one you are paying')
+    const choices = await occurrenceList(page).locator('option:enabled').allTextContents()
+    expect(choices).toEqual([expect.stringMatching(/^Mar 20th, 2026 · /), expect.stringMatching(/^Mar 20th, 2026 \(moved from Apr 20th, 2026\)/)])
+    await submit(page).click()
+    await expect(page.getByTestId('mark-paid-error')).toHaveText('Choose the occurrence you are paying')
+    expect(server.tries).toHaveLength(1)
+    await occurrenceList(page).selectOption(day)
+    await expect(confirmed(page)).toHaveText(`Due Mar 20, ${pick}`)
+    await expect(page.getByTestId('mark-paid-date'), 'what was typed stays').toHaveValue('2026-03-09')
+    await submit(page).click()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(bodies(server)).toHaveLength(2)
+    expect(bodies(server)[1]).toMatchObject({ occurrence_date: wire(day), transaction_date: wire('2026-03-09'), confirmed_due_date: '2026-03-20' })
+    expect(server.recorded).toEqual([{ what, amount: Number(pick.replace(/[₱,]/g, '')) }])
+  })
+}
+
+test('changed since: two held on one date, the wrong one chosen first', async ({ page }) => {
+  const server = await reopenTwoAhead(page)
+  // Chosen in the list first, it stays the one paid whatever amount is picked.
+  await occurrenceList(page).selectOption('2026-04-20')
+  await owedChoice(page, '₱950.00').click()
+  await expect(page.getByTestId('mark-paid-which')).toHaveCount(0)
+  await expect(occurrenceList(page)).toHaveValue('2026-04-20')
+  await submit(page).click()
+  await editFailed(page)
+  expect(server.recorded, 'a wrong pair records nothing').toEqual([])
+  await owedChoice(page, '₱1,000.00').click()
+  await occurrenceList(page).selectOption('2026-04-20')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => [b.occurrence_date, b.confirmed_amount])).toEqual([[wire('2026-03-20'), 780], [wire('2026-04-20'), 950], [wire('2026-04-20'), 1000]])
+  expect(server.recorded).toEqual([{ what: 'Gym, April', amount: 1000 }])
+})
+
 test('changed since: nothing is owed any more', async ({ page }) => {
   const debt = statement()
   const server = await payServer(page, { ...billBooks()(), debts: [debt] })

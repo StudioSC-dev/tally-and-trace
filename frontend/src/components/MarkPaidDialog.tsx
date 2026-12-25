@@ -38,6 +38,7 @@ import {
   recurringDialogTitle,
   defaultRecurringAction,
   sameStatementCycle,
+  shortDay,
   skippedBefore,
   skippedNotice,
   statementCycleClose,
@@ -73,8 +74,8 @@ import { useFreshAnswer } from '../hooks/useFreshAnswer'
 import { ALREADY_PAID } from '../utils/paymentWords'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
-import { OwedAmountPick, OwedNow } from './OwedNow'
 import { LoadFailed } from './Kept'
+import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
 
@@ -268,6 +269,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const [error, setError] = useState<string | null>(restore?.error ?? null)
   // Which amount is being paid, when what is owed now has several on the occurrence's date.
   const [pickedOwed, setPickedOwed] = useState<number | null>(null)
+  // Whose amount that is, when more than one occurrence on the date could cost it: the list asks, and what is chosen
+  // there is what is paid, whatever amount is picked after it.
+  const [askWhich, setAskWhich] = useState(false)
+  const [choseOccurrence, setChoseOccurrence] = useState(false)
   // The server had it recorded already, so it recorded nothing.
   const [alreadyPaid, setAlreadyPaid] = useState(false)
 
@@ -385,9 +390,16 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const owedAmounts = shownOccurrence !== null && changed?.source === 'budget_entry' ? amountsOwedOn(changed, shownOccurrence.dueDate) : []
   const mustPick = owedAmounts.length > 1 && pickedOwed === null
   const confirmed =
-    shownOccurrence === null || mustPick ? null : { ...shownOccurrence, amount: pickedOwed ?? owedAmounts[0] ?? shownOccurrence.amount }
+    shownOccurrence === null || mustPick || askWhich ? null : { ...shownOccurrence, amount: pickedOwed ?? owedAmounts[0] ?? shownOccurrence.amount }
+
+  /** Whether an occurrence is due on the day the picked amount is for. */
+  const isOnDate = (occurrenceDate: string) =>
+    occurrences.some((o) => o.occurrence_date === occurrenceDate && effectiveDay(o.occurrence_date, o.effective_date) === shownOccurrence?.dueDate)
 
   const ambiguous = selected?.linked === 'ambiguous'
+  // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
+  // accounts are looked up one by one.
+  const accountsError = restored ? undefined : accountsQuery.error
   const loadError = occurrencesError && !(include && 'status' in occurrencesError && occurrencesError.status === 422)
     ? apiErrorMessage(occurrencesError) || "Couldn't load this entry's occurrences."
     : entryLookup.error
@@ -405,9 +417,6 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     if (dueError !== null) rereadDue()
   }
   const retryingLoad = rereadingDue || failedReads.some((q) => q.isFetching)
-  // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
-  // accounts are looked up one by one.
-  const accountsError = restored ? undefined : accountsQuery.error
   const entryRefetched = useFreshAnswer(entryLookup, entry !== undefined || restore === undefined)
   const occurrencesRefetched = useFreshAnswer(occurrencesQuery, restore === undefined)
   const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
@@ -473,6 +482,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   const handleSubmit = async (submitted: RecurringAction) => {
     if (!selected) return
+    if (askWhich) {
+      setError('Choose the occurrence you are paying')
+      return
+    }
     if (!day) {
       setError('Choose the date')
       return
@@ -591,13 +604,20 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               <label className="label" htmlFor={`${titleId}-occurrence`}>Occurrence</label>
               <select
                 id={`${titleId}-occurrence`}
-                value={selected?.occurrence_date ?? ''}
+                value={askWhich ? '' : selected?.occurrence_date ?? ''}
                 onChange={(e) => {
                   setSelectedInput(e.target.value)
+                  setChoseOccurrence(true)
+                  setAskWhich(false)
                   // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
                   if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
                     setPickInput(null)
                     setMakeEntryInput(false)
+                  }
+                  // The answer to whose the picked amount is: what was typed is for that one.
+                  if (askWhich && isOnDate(e.target.value)) {
+                    setError(null)
+                    return
                   }
                   setDayInput(null)
                   // A figure typed for one occurrence is not another's: each starts from its own default.
@@ -610,6 +630,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                 className="select-field focus-ring"
                 data-testid="mark-paid-occurrence"
               >
+                {askWhich && <option value="" disabled>Choose the one you are paying</option>}
                 {items.map((item) =>
                   item.type === 'gap' ? (
                     <option key={item.key} value="" disabled>
@@ -622,12 +643,17 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   ),
                 )}
               </select>
+              {askWhich && shownOccurrence && (
+                <p className="mt-1 text-sm text-ink" role="status" data-testid="mark-paid-which">
+                  More than one payment is due {shortDay(shownOccurrence.dueDate, today)}. Choose the one you are paying.
+                </p>
+              )}
               {listing.capped && (
                 <p className="mt-1 text-xs text-muted" data-testid="mark-paid-capped-note">
                   An installment is recorded oldest month first.
                 </p>
               )}
-              {selected?.linked === 'pending' && (
+              {selected?.linked === 'pending' && !askWhich && (
                 <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
                   A pending transaction stands for this occurrence; it will be posted.
                 </p>
@@ -658,7 +684,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               currency={detailed.currency}
               onChange={(amount) => {
                 setPickedOwed(amount)
-                setSelectedInput(occurrenceForAmount({ entry: detailed, occurrences, chosen: selected, amount }).occurrence_date)
+                const paid = choseOccurrence ? selected : occurrenceForAmount({ entry: detailed, occurrences, held: due?.held ?? [], chosen: selected, amount })
+                if (paid) setSelectedInput(paid.occurrence_date)
+                setAskWhich(paid === null)
                 setError(null)
               }}
             />
