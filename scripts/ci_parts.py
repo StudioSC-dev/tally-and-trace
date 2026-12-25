@@ -66,22 +66,28 @@ def backend_collection(folder):
 
 
 def backend_results(folder):
-    """``{part: {test: outcome}}`` from the parts' JUnit files."""
+    """``{part: [(test, outcome), ...]}`` from the parts' JUnit files, one record per run of a test."""
     results = {}
     for path in folder.rglob("results-*.xml"):
-        tests = {}
+        tests = results.setdefault(int(path.stem.split("-")[1]), [])
+        failed_call = None
         for case in ET.parse(path).getroot().iter("testcase"):
             name = f"{case.get('classname')}::{case.get('name')}"
-            if case.find("failure") is not None or case.find("error") is not None:
+            failure, error = case.find("failure"), case.find("error")
+            # pytest lists a test twice when its call fails and then its teardown errors:
+            # that is one run. Any other repeat is a test that ran again, and is kept.
+            if (name == failed_call and failure is None and error is not None
+                    and error.get("message", "").startswith("failed on teardown")):
+                failed_call = None
+                continue
+            failed_call = name if failure is not None else None
+            if failure is not None or error is not None:
                 outcome = "failed"
             elif case.find("skipped") is not None:
                 outcome = "skipped"
             else:
                 outcome = "passed"
-            # A test with an error at teardown can be listed twice: it counts once.
-            if tests.get(name) != "failed":
-                tests[name] = outcome
-        results[int(path.stem.split("-")[1])] = tests
+            tests.append((name, outcome))
     return results
 
 
@@ -107,7 +113,7 @@ def e2e_collection(folder):
 
 
 def e2e_results(folder):
-    """``{part: {test: outcome}}``; an expected failure counts as passed, as Playwright reports it."""
+    """``{part: [(test, outcome), ...]}``; an expected failure counts as passed, as Playwright reports it."""
     outcomes = {"expected": "passed", "flaky": "passed", "unexpected": "failed", "skipped": "skipped"}
     results = {}
     for path in folder.rglob("report.json"):
@@ -115,9 +121,8 @@ def e2e_results(folder):
         shard = (report.get("config") or {}).get("shard")
         if not shard:
             continue
-        results[shard["current"]] = {
-            name: outcomes[status] for name, status in e2e_tests(report) if status in outcomes
-        }
+        results.setdefault(shard["current"], []).extend(
+            (name, outcomes[status]) for name, status in e2e_tests(report) if status in outcomes)
     return results
 
 
@@ -143,9 +148,9 @@ def check(suite, parts, folder, needs):
             problems.append(f"part {part} has no results")
             rows.append(f"| {part} | no results | | |")
             continue
-        counts = Counter(results[part].values())
+        counts = Counter(outcome for _, outcome in results[part])
         total.update(counts)
-        ran.update(results[part].keys())
+        ran.update(name for name, _ in results[part])
         rows.append(f"| {part} | " + " | ".join(str(counts[o]) for o in OUTCOMES) + " |")
     rows.append("| **Total** | " + " | ".join(str(total[o]) for o in OUTCOMES) + " |")
 
