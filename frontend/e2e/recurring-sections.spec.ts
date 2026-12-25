@@ -6,12 +6,13 @@
 // while one is in flight. There is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, RecordPermissions, WishlistItem } from '@tally-trace/shared'
+import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { expandDue } from './support/transactions'
+import { contrast } from './support/contrast'
+import { dueCount, expandDue, filterDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -201,6 +202,37 @@ const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdia
 const top = (page: Page): Locator => page.locator(DIALOG).last()
 const tab = (page: Page, label: string): Locator => page.getByRole('button', { name: label, exact: true })
 
+/** What makes `row` see-through: its own parts and everything it lies in, but for an icon's own strokes. */
+const fadedOver = (row: Locator): Promise<string[]> =>
+  row.evaluate((el) => {
+    const around: Element[] = []
+    for (let up: Element | null = el; up; up = up.parentElement) around.push(up)
+    return [...around, ...el.querySelectorAll('*:not(svg *)')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => `${e.tagName} ${e.className}`)
+  })
+/** Each text of `row` that is drawn, with its colour and the one behind it, both as `rgb()`. */
+const colouredTexts = (row: Locator): Promise<{ text: string; colour: string; behind: string }[]> =>
+  row.evaluate((el) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    // Fills are laid on each other as the page does, from the furthest one that lets nothing through.
+    const paint = (colours: string[]): string => {
+      ctx.clearRect(0, 0, 1, 1)
+      for (const colour of colours) {
+        ctx.fillStyle = colour
+        ctx.fillRect(0, 0, 1, 1)
+      }
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return `rgb(${r}, ${g}, ${b})`
+    }
+    return [...el.querySelectorAll('*')]
+      .filter((e) => e.checkVisibility({ checkVisibilityCSS: true }) && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+      .map((e) => {
+        const fills: string[] = []
+        for (let up: Element | null = e; up; up = up.parentElement) fills.unshift(getComputedStyle(up).backgroundColor)
+        const behind = paint(fills)
+        return { text: (e.textContent ?? '').trim(), colour: paint([behind, getComputedStyle(e).color]), behind }
+      })
+  })
+
 /** A gate a hook can wait on until the test opens it. */
 function gate(): { wait: Promise<void>; open: () => void } {
   let release = (): void => undefined
@@ -221,38 +253,105 @@ test('due list', async ({ page }) => {
   await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
   const due = page.getByTestId('due-section')
   await expect(due).toHaveCount(1)
-  await expect(page.getByTestId('due-section-toggle')).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('due-tabs')).toHaveCount(0)
   await expandDue(page)
   const [list, search, first] = await Promise.all([due.boundingBox(), searchBox(page).boundingBox(), page.locator('[data-testid^="kind-section-"]').first().boundingBox()])
   if (!list || !search || !first) throw new Error('nothing drawn')
   expect(list.y + list.height, 'above the search').toBeLessThanOrEqual(search.y)
   expect(search.y + search.height, 'and the entries').toBeLessThanOrEqual(first.y)
 
-  const tabs = page.getByTestId('due-tabs').getByRole('tab')
-  const shown: { tab: string; badge: string; rows: string[] }[] = []
-  for (let i = 0; i < (await tabs.count()); i += 1) {
-    await tabs.nth(i).click()
-    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true')
+  const shown: { filter: string; count: string; rows: string[] }[] = []
+  for (const filter of ['due', 'not-posted', 'upcoming', 'subscriptions', 'installments'] as const) {
+    await filterDue(page, filter)
     const rows = page.getByTestId('due-list').getByTestId('due-row')
     await expect(rows.first()).toBeVisible()
-    const badge = await tabs.nth(i).locator('.badge').innerText()
-    const label = (await tabs.nth(i).innerText()).replace(badge, '').trim()
-    // A row's name is the first text it draws.
-    shown.push({ tab: label, badge, rows: await rows.evaluateAll((els) => els.map((el) => el.querySelector<HTMLElement>('p, button')?.innerText.split('\n')[0] ?? '')) })
+    // On a phone the filter is one picker, whose choices say "Upcoming (3)".
+    const said = await dueCount(page, filter).evaluate((el) => (el.closest('option') ?? el.closest('[role="tab"]'))?.textContent?.trim() ?? '')
+    const [, label, count] = /^(.*?) ?\(?(\d+)\)?$/.exec(said) ?? []
+    shown.push({ filter: label, count, rows: await rows.getByTestId('due-name').allInnerTexts() })
   }
   expect(shown).toEqual([
-    { tab: 'Due and overdue', badge: '3', rows: ['Emergency fund top-up', 'Meralco February bill, pending', 'HSBC Red Mastercard statement'] },
-    { tab: 'Not posted yet', badge: '2', rows: ['Angkas ride, pending', 'Lazada order, pending'] },
-    { tab: 'Upcoming', badge: '3', rows: ['Palengke run', 'Payroll', 'Condo dues'] },
-    { tab: 'Subscriptions', badge: '1', rows: ['Spotify Duo'] },
-    { tab: 'Installments', badge: '1', rows: ['Laptop, 12 months'] },
+    { filter: 'Due and overdue', count: '3', rows: ['Emergency fund top-up', 'Meralco February bill, pending', 'HSBC Red Mastercard statement'] },
+    { filter: 'Not posted yet', count: '2', rows: ['Angkas ride, pending', 'Lazada order, pending'] },
+    { filter: 'Upcoming', count: '3', rows: ['Palengke run', 'Payroll', 'Condo dues'] },
+    { filter: 'Subscriptions', count: '1', rows: ['Spotify Duo'] },
+    { filter: 'Installments', count: '1', rows: ['Laptop, 12 months'] },
   ])
 
   // The other tabs have none of it.
   for (const name of ['Budgets', 'Savings', 'Wishlist']) {
     await tab(page, name).click()
     await expect(due).toHaveCount(0)
+  }
+})
+
+/** One of each kind of thing that is due, today being March 12 (AC11). The figures are `dueSection.test.ts`'s. */
+const oneOfEach = (): HouseholdData => {
+  const base = withDueRows(household, ['incomeOccurrence', 'subscription', 'charged'])
+  const RENT = entry('Rent', { amount: 1500, next_occurrence: day(-5) })
+  const INTERNET = entry('Internet', { amount: 900, next_occurrence: day(-36) })
+  const SALARY = entry('Salary', { amount: 45000, entry_type: 'income', next_occurrence: day(-2) })
+  const LOAN = entry('Pay the car loan', { amount: 4100, transfer_to_account_id: SAVINGS, next_occurrence: day(-6) })
+  const LIMITED = 'limited' as const
+  const own = (id: number, name: string, amount: number, offset: number, more: Partial<Payable> = {}): Payable => ({
+    account_id: PAYROLL, account_name: 'BPI Payroll', overflow_account_id: null, overflow_account_name: null, currency: 'PHP', name, amount, source: 'budget_entry', source_id: id,
+    due_date: day(Math.max(offset, 0)).slice(0, 10), original_date: day(offset).slice(0, 10), occurrence_date: day(offset).slice(0, 10), overdue: offset < 0, settlement: 'manual', can_mark_paid: true, kind: 'cash', ...more,
+  })
+  const late = (e: FullBudgetEntry, count: number, more: Partial<RecurringMissed> = {}): RecurringMissed => ({
+    view: 'full', entry_id: e.id, name: e.name, entry_type: e.entry_type, kind: 'cash', plan_kind: null, is_transfer: false, capped: false, account_name: 'BPI Payroll', count,
+    oldest: e.next_occurrence.slice(0, 10), oldest_effective: e.next_occurrence.slice(0, 10), unlinked_count: count, oldest_unlinked: e.next_occurrence.slice(0, 10),
+    pending_transaction_ids: [], can_mark_paid: true, auto_post: null, block_reason: null, can_review: false, ...more,
+  })
+  return {
+    ...base,
+    entries: [...base.entries, RENT, INTERNET, SALARY, LOAN],
+    due: {
+      ...base.due,
+      payables: [
+        own(9102, 'Cloud storage', 549, 0, { kind: 'subscription', plan_kind: 'subscription' }),
+        // The card's two statements, the later one less what the planned transfer into it covers.
+        own(CARD, 'HSBC Red Mastercard', 2000, -5, { source: 'statement', can_mark_paid: false }),
+        own(9171, 'Pay HSBC Red Mastercard', 1200, 1, { source: 'transaction', can_mark_paid: false }),
+        own(CARD, 'HSBC Red Mastercard', 3800, 2, { source: 'statement', can_mark_paid: false }),
+        own(9112, 'Car loan', 4100, -2, { source: 'loan', can_mark_paid: false }),
+        own(9172, 'Dentist', 350, 1, { source: 'transaction', can_mark_paid: false }),
+        own(9173, 'Internet', 950, -36, { source: 'transaction', can_mark_paid: false }),
+        own(9103, 'Water, day three', 1000, 3),
+        own(9104, 'Tuition, day four', 70000, 4),
+        own(9105, 'Server', 25.5, 0, { currency: 'USD' }),
+        { view: LIMITED, public_id: 'made-up', date: day(0).slice(0, 10), original_date: null, overdue: false, display_name: "Jun's water refill", face_amount: 100, cash_delta: -100, currency: 'PHP', account: { id: JOINT, name: 'BDO Joint household' }, kind: 'expense' },
+      ],
+      missed: [
+        late(RENT, 1),
+        late(INTERNET, 3, { unlinked_count: 2, pending_transaction_ids: [9173] }),
+        // Its entry isn't among those this person can read.
+        { ...late(RENT, 2), entry_id: 9199, name: 'Not to be seen' },
+        late(SALARY, 1, { kind: null }),
+        late(LOAN, 1, { kind: null, is_transfer: true }),
+      ],
+    },
+  }
+}
+
+test('to pay by', async ({ page }) => {
+  const data = oneOfEach()
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+  await page.goto('/allocations?tab=recurring')
+  await expandDue(page)
+  const said = page.getByTestId('to-pay')
+  // 549 + 2,000 + 1,200 + 3,800 + 4,100 + 350 + 950 held + 1,000 + 100 shared + 1,500 Rent + 2 x 900 Internet. Not Tuition on
+  // day four, the salary, what goes into the card or loan twice, the card's own charges, or a sum of two currencies.
+  const all = async (): Promise<void> => {
+    await expect(said).toContainText('To pay by Mar 15')
+    await expect(said.getByTestId('to-pay-total')).toHaveText('₱17,349.00')
+    await expect(said.getByTestId('to-pay-other')).toHaveText(['$25.50'])
+    await expect(said.getByTestId('to-pay-without')).toHaveText('and 1 without an amount')
+  }
+  await all()
+  for (const filter of ['not-posted', 'upcoming', 'subscriptions', 'installments', 'due'] as const) {
+    await filterDue(page, filter)
+    await expect(page.getByTestId(`due-panel-${filter}`)).toBeVisible()
+    await all()
   }
 })
 
@@ -611,17 +710,27 @@ test.describe('Recurring sections', () => {
     await expect(section(page, 'subscription').getByTestId('kind-credit-lines')).toHaveCount(0)
   })
 
-  test('mutes paused entries and shows the Paused badge', async ({ page }) => {
-    await open(page, [entry('Running', { next_occurrence: day(30) }), entry('On hold', { next_occurrence: day(31), is_active: false })])
-    const held = rowOf(page, 'On hold')
-    await expect(held.getByTestId('paused-badge')).toHaveText('Paused')
-    await expect(held).toHaveAttribute('data-paused', 'true')
-    expect(await held.evaluate((el) => getComputedStyle(el).opacity), 'the row is muted').toBe('0.6')
-    const running = rowOf(page, 'Running')
-    await expect(running.getByTestId('paused-badge')).toHaveCount(0)
-    expect(await running.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
-    await expect(held.getByTestId('row-badges')).toContainText('Paused')
-  })
+  for (const theme of ['light', 'dark'] as const) {
+    test(`paused entries say so in full strength: ${theme}`, async ({ page }) => {
+      await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+      await open(page, [
+        entry('Running', { next_occurrence: day(30) }),
+        entry('On hold', { next_occurrence: day(31), is_active: false, tags: [HOUSEHOLD_TAG] }),
+        entry('Card on hold', { kind: 'subscription', account_id: CARD, next_occurrence: day(32), is_active: false }),
+      ])
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      for (const name of ['On hold', 'Card on hold']) {
+        const held = rowOf(page, name)
+        await expect(held.getByTestId('paused-badge')).toHaveText('Paused')
+        await expect(held).toHaveAttribute('data-paused', 'true')
+        expect(await fadedOver(held), 'no part of it, and nothing around it, is see-through').toEqual([])
+        const texts = await colouredTexts(held)
+        expect(texts.map((t) => t.text), 'its name and its state among them').toEqual(expect.arrayContaining([name, 'Paused']))
+        for (const { text, colour, behind } of texts) expect(contrast(colour, behind), `"${text}", ${colour} on ${behind}`).toBeGreaterThanOrEqual(4.5)
+      }
+      await expect(rowOf(page, 'Running').getByTestId('paused-badge')).toHaveCount(0)
+    })
+  }
 
   test('shows due-today, seven-day, and overdue indicators only for full active entries', async ({ page }) => {
     const rows = [
@@ -854,6 +963,51 @@ test.describe('Recurring sections', () => {
 // STU-1003 (AC8): "Delete recurring entry" is 44px tall in a shorter line, so it reaches 12px into what is above and
 // below it. It is drawn in two places: under a limited row's facts, and on a row's action line when deleting is all
 // that is allowed.
+test('at 360 px no button covers a word of its entry', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await open(page, [
+    entry('Payroll', { entry_type: 'income', kind: null, amount: 41250, next_occurrence: day(3) }),
+    entry('Condominium association dues', { amount: 112400.55, next_occurrence: day(2) }),
+    entry('Laptop, 12 months', { kind: 'installment', amount: 12500, next_occurrence: day(9), max_occurrences: 12 }),
+    entry('Gym membership', { amount: 1500, next_occurrence: day(20) }),
+  ])
+  const rows = page.locator('[data-testid="row"]').filter({ has: page.getByTestId('row-actions').getByRole('button') })
+  await expect(rows).toHaveCount(4)
+  await expect(rows.filter({ hasText: 'Due in 3 days' }).getByRole('button', { name: 'Mark received' })).toBeVisible()
+  await expect(rows.filter({ hasText: 'Not reviewed' }).getByRole('button', { name: 'Charged' })).toBeVisible()
+  const covered = () => rows.evaluateAll((all) =>
+    all.flatMap((row) => {
+      const buttons = [...row.querySelectorAll('button:not([data-row-title])')].filter((b) => b.checkVisibility())
+      const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      const found: string[] = []
+      while (words.nextNode()) {
+        const node = words.currentNode
+        const parent = node.parentElement!
+        if (!node.textContent!.trim() || !parent.checkVisibility() || buttons.some((b) => b.contains(parent))) continue
+        // What a cut line shows of its words ends at that line's own edge, and a word's box is 2 px taller than its letters at both ends.
+        const line = parent.closest('.truncate')?.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const t of range.getClientRects()) {
+          const right = Math.min(t.right, line?.right ?? Infinity)
+          const over = buttons.find((b) => ((r) => t.left < r.right - 0.5 && r.left < right - 0.5 && t.top + 2 < r.bottom && r.top < t.bottom - 2)(b.getBoundingClientRect()))
+          if (over) found.push(`"${over.textContent!.trim()}" over "${node.textContent!.trim()}"`)
+        }
+      }
+      return found
+    }),
+  )
+  // Turned to a wider phone and back, a row takes the extra line only while it needs it.
+  const height = async (name: string) => Math.round((await rows.filter({ has: page.locator('[data-row-title]', { hasText: name }) }).boundingBox())!.height)
+  for (const width of [360, 390, 430, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(covered, `${width} px`).toEqual([])
+    expect(await height('Gym membership'), `${width} px: one with nothing in the way keeps its height`).toBeLessThanOrEqual(65)
+    if (width === 430) expect(await height('Payroll'), 'where it fits').toBeLessThanOrEqual(65)
+    if (width === 360) expect(await height('Payroll'), 'where it does not').toBeGreaterThan(65)
+  }
+})
+
 test.describe('a list row’s neighbour is not covered (AC8)', () => {
   test.skip(({ hasTouch }) => !hasTouch, 'touch only')
 

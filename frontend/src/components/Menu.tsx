@@ -42,6 +42,8 @@ interface MenuProps {
   iconOnly?: boolean
   /** Shown above the items. It is read with them and cannot be chosen. */
   header?: ReactNode
+  /** It can't be opened for now. */
+  disabled?: boolean
   /** The button's test id. */
   'data-testid'?: string
   /** `MenuLink`s and `MenuAction`s. */
@@ -54,7 +56,7 @@ interface MenuProps {
  * button's right end, on `<body>`, so it takes the page's colours wherever the button sits. Any change of location
  * closes it (the browser's Back does so without a pick), because an open menu keeps the page behind it switched off.
  */
-export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly = false, header, 'data-testid': testId, children }: MenuProps) {
+export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly = false, header, disabled = false, 'data-testid': testId, children }: MenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const picked = useRef<Action | null>(null)
   const [isOpen, setOpen] = useState(false)
@@ -63,7 +65,7 @@ export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly 
   const items = <PickedContext.Provider value={picked}>{children}</PickedContext.Provider>
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={setOpen}>
-      <Button ref={button} className={triggerClassName} aria-label={iconOnly ? label : undefined} data-testid={testId}>{trigger}</Button>
+      <Button ref={button} isDisabled={disabled} className={triggerClassName} aria-label={iconOnly ? label : undefined} data-testid={testId}>{trigger}</Button>
       <Popover placement="bottom end" className="w-52 rounded border border-line bg-surface py-1 shadow-overlay" data-testid="menu-panel">
         <AriaMenu aria-label={label} className="outline-hidden">
           {header ? (

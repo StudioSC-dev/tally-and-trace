@@ -51,11 +51,9 @@ const wire = (day) => `${day}T00:00:00`
 let stack, client
 
 const tid = (id) => `[data-testid="${id}"]`
-/** The card opens collapsed, its counts unmounted (STU-687). Opens it without waiting for a count, since a scenario holds them. */
+/** Waits for the due list, which is always open (STU-993), and for no count, since scenarios hold them. */
 async function openCard(page) {
-  const toggle = page.locator(tid('due-section-toggle'))
-  await toggle.waitFor()
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await page.locator(tid('due-section')).waitFor()
 }
 // STU-603: the card's rows come from `/dashboard/due` (TT_DUE_API=real) or, with that route answered 404, from the
 // older queries. The scenarios hold whichever request brings the rows: the route itself in one case, the linked

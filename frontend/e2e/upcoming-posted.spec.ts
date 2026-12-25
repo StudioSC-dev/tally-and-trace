@@ -22,7 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, gotoDue } from './support/transactions'
+import { dueCount, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
@@ -62,16 +62,15 @@ async function openDue(page: Page, data: HouseholdData, tab: Tab = 'upcoming', e
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data), ...extraRoutes])
   await gotoDue(page)
   await expandDue(page)
-  const button = page.getByTestId(`due-tab-${tab}`)
-  await button.click()
-  await expect(button).toHaveAttribute('aria-selected', 'true')
+  await filterDue(page, tab)
   await expect(panel(page, tab)).toBeVisible()
   return api
 }
 
 const panel = (page: Page, tab: Tab): Locator => page.getByTestId(`due-panel-${tab}`)
 const rowNamed = (page: Page, tab: Tab, name: string): Locator => panel(page, tab).getByTestId('due-row').filter({ hasText: name })
-const upcomingBadge = (page: Page): Locator => page.getByTestId('due-upcoming-count')
+/** A filter's count, as its tab or, on a phone, the picker says it. */
+const counts = (page: Page, tab: Tab, count: string): Promise<void> => expect(dueCount(page, tab), `${tab} count`).toHaveText(onPhone(page) ? new RegExp(` \\(${count}\\)$`) : count)
 
 /** Every `GET /transactions/` request for the Upcoming window (T+1 to T+30), whatever its order, as its query string. */
 function recordWindow(page: Page): URLSearchParams[] {
@@ -90,7 +89,7 @@ test('Upcoming lists only the unposted transaction and shows a badge of one', as
   await expect(rowNamed(page, 'upcoming', UNPOSTED_NAME)).toHaveCount(1)
   await expect(rowNamed(page, 'upcoming', POSTED_NAME)).toHaveCount(0)
   await expect(panel(page, 'upcoming').getByTestId('due-row')).toHaveCount(1)
-  await expect(upcomingBadge(page)).toHaveText('1')
+  await counts(page, 'upcoming', '1')
   await shot(page, 'unposted-only')
 })
 
@@ -101,17 +100,17 @@ test('Upcoming preserves recurring occurrences and the other Due card tabs', asy
   await expect(rowNamed(page, 'upcoming', UNPOSTED_NAME)).toHaveCount(1)
   await expect(rowNamed(page, 'upcoming', 'Palengke run')).toHaveCount(1)
   await expect(panel(page, 'upcoming').getByTestId('due-row')).toHaveCount(2)
-  await expect(upcomingBadge(page)).toHaveText('2')
+  await counts(page, 'upcoming', '2')
   // The other tabs keep their fixture rows and counts.
-  const tabs: readonly { tab: Tab; badge: string; count: string; row: string }[] = [
-    { tab: 'due', badge: 'due-count', count: '1', row: 'Emergency fund top-up' },
-    { tab: 'not-posted', badge: 'due-not-posted-count', count: '1', row: 'Lazada order, pending' },
-    { tab: 'subscriptions', badge: 'due-subscriptions-count', count: '1', row: 'Spotify Duo' },
-    { tab: 'installments', badge: 'due-installments-count', count: '1', row: 'Laptop, 12 months' },
+  const tabs: readonly { tab: Tab; count: string; row: string }[] = [
+    { tab: 'due', count: '1', row: 'Emergency fund top-up' },
+    { tab: 'not-posted', count: '1', row: 'Lazada order, pending' },
+    { tab: 'subscriptions', count: '1', row: 'Spotify Duo' },
+    { tab: 'installments', count: '1', row: 'Laptop, 12 months' },
   ]
-  for (const { tab, badge, count, row } of tabs) {
-    await expect(page.getByTestId(badge), `${tab} badge`).toHaveText(count)
-    await page.getByTestId(`due-tab-${tab}`).click()
+  for (const { tab, count, row } of tabs) {
+    await counts(page, tab, count)
+    await filterDue(page, tab)
     await expect(panel(page, tab)).toBeVisible()
     await expect(panel(page, tab).getByTestId('due-row').filter({ hasText: row }), `${tab} row`).toHaveCount(1)
   }
@@ -144,11 +143,11 @@ test('Posting an Upcoming transaction removes its row and decrements the badge w
     },
   ])
   sent = () => api.bodies('PUT', putPath)
-  await expect(upcomingBadge(page)).toHaveText('2')
+  await counts(page, 'upcoming', '2')
   const navigations: string[] = []
   page.on('framenavigated', (f) => navigations.push(f.url()))
 
-  await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('upcoming-transaction').click()
+  await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('due-name').click()
   const modal = page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
   await expect(modal).toHaveCount(1)
   await modal.getByRole('button', { name: 'Mark as posted' }).click()
@@ -157,7 +156,7 @@ test('Posting an Upcoming transaction removes its row and decrements the badge w
   await expect.poll(() => api.count('PUT', `/transactions/${DUE_OPEN_IDS.upcomingFull}`), { message: 'one save' }).toBe(1)
   expect(api.bodies('PUT', putPath), 'the save posts the row').toMatchObject([{ is_posted: true }])
   await expect(rowNamed(page, 'upcoming', UNPOSTED_NAME)).toHaveCount(0)
-  await expect(upcomingBadge(page)).toHaveText('1')
+  await counts(page, 'upcoming', '1')
   await expect(rowNamed(page, 'upcoming', 'Palengke run')).toHaveCount(1)
   expect(navigations, 'no reload or navigation').toEqual([])
   await shot(page, 'posted-leaves')
@@ -166,9 +165,9 @@ test('Posting an Upcoming transaction removes its row and decrements the badge w
 test('Failed posting preserves the Upcoming row and badge', async ({ page }) => {
   const base = withRows(['upcomingFull', 'occurrence'])
   const api = await openDue(page, base, 'upcoming', [errorRoute('PUT', `/transactions/${DUE_OPEN_IDS.upcomingFull}`, 500, 'Internal server error')])
-  await expect(upcomingBadge(page)).toHaveText('2')
+  await counts(page, 'upcoming', '2')
 
-  await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('upcoming-transaction').click()
+  await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('due-name').click()
   const modal = page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
   await modal.getByRole('button', { name: 'Mark as posted' }).click()
   await modal.getByRole('button', { name: 'Save posted amount' }).click()
@@ -180,21 +179,21 @@ test('Failed posting preserves the Upcoming row and badge', async ({ page }) => 
   await expect(failure).toBeVisible()
   await expect(page.getByText(/Condo dues/).and(page.locator('[role="status"], [role="alert"], [data-testid^="save-toast"]')).first()).toBeVisible()
   await expect(rowNamed(page, 'upcoming', UNPOSTED_NAME)).toHaveCount(1)
-  await expect(upcomingBadge(page)).toHaveText('2')
+  await counts(page, 'upcoming', '2')
   await shot(page, 'failed-post')
 })
 
 test('A posted-only Upcoming window shows the empty state and a zero badge', async ({ page }) => {
-  // One row keeps the card on the page (a card with every tab empty is not drawn); the window holds only a posted row.
+  // The window holds only a posted row.
   const data = withRows(['overduePayable'], [postedFuture(withDueRows(household, ['upcomingFull']))])
   await openDue(page, data)
-  await expect(page.getByTestId('due-upcoming-empty')).toHaveText('Nothing coming up in the next 30 days.')
-  await expect(upcomingBadge(page)).toHaveText('0')
+  await expect(page.getByTestId('due-upcoming-empty')).toHaveText('Nothing coming up in the next 30 days')
+  await counts(page, 'upcoming', '0')
   await expect(panel(page, 'upcoming').getByTestId('due-row')).toHaveCount(0)
   await shot(page, 'posted-only')
 })
 
-test('A posted-only window with nothing else due hides the whole card', async ({ page }) => {
+test('A posted-only window with nothing else due says that nothing is left to pay', async ({ page }) => {
   const data = { ...withNothingDue(household), transactions: [postedFuture(withDueRows(household, ['upcomingFull'])), ...withNothingDue(household).transactions] }
   await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
@@ -205,8 +204,9 @@ test('A posted-only window with nothing else due hides the whole card', async ({
   await gotoDue(page)
   await answered
   await page.waitForLoadState('networkidle')
-  await expect(page.getByTestId('due-section')).toHaveCount(0)
-  await shot(page, 'card-hidden')
+  await expect(page.getByTestId('due-section')).toContainText('Nothing left to pay')
+  await counts(page, 'upcoming', '0')
+  await shot(page, 'nothing-due')
 })
 
 test('Scheduled still lists a posted future transaction', async ({ page }) => {
@@ -233,7 +233,7 @@ test('Scheduled still lists a posted future transaction', async ({ page }) => {
 test('Upcoming adds the unposted filter to its existing window request', async ({ page }) => {
   const seen = recordWindow(page)
   await openDue(page, withRows(['upcomingFull', 'occurrence']))
-  await expect(upcomingBadge(page)).toHaveText('2')
+  await counts(page, 'upcoming', '2')
   await page.waitForLoadState('networkidle')
   expect(seen, 'exactly one request for the Upcoming window, whatever its order').toHaveLength(1)
   const q = seen[0]

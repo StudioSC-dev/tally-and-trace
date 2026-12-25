@@ -37,7 +37,7 @@ import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue, pressRowAction } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -470,10 +470,10 @@ const savedToast = (page: Page): Locator => page.locator('[data-testid="save-toa
 async function postEarlierPlanHeld(page: Page, app: App): Promise<() => void> {
   await page.goto('/transactions')
   await expandDue(page)
-  await page.getByTestId('due-tab-installments').click()
+  await filterDue(page, 'installments')
   const row = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${earlierPlan.entry_id}"]`)
   const release = app.holdPosted()
-  await row.getByTestId('due-posted').click()
+  await pressRowAction(row, 'due-posted')
   const record = page.getByTestId('mark-paid-dialog')
   await expect(record).toBeVisible()
   const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith(`/budget-entries/${earlierPlan.entry_id}/materialize`))
@@ -863,7 +863,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await page.goto(`/accounts/${CARD_ID}`)
   await expect(page.getByTestId('credit-available')).toHaveText('₱100,000.00')
   await expandDue(page)
-  await page.getByTestId('due-tab-installments').click()
+  await filterDue(page, 'installments')
   await expect(page.locator('[data-testid="due-row"][data-kind="installment"]')).toHaveCount(1)
 
   const dialog = await openAdd(page)
@@ -936,11 +936,11 @@ test('card_shows_full_credit_hold_all_payments_left_and_next_charge', async ({ p
 
   // The Installments tab: all three payments left, the next charge on the chosen close.
   await expandDue(page)
-  await page.getByTestId('due-tab-installments').click()
+  await filterDue(page, 'installments')
   const plan = page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${PLAN_ID}"]`)
   await expect(plan).toBeVisible()
   await expect(plan).toContainText('3 of 3 left')
-  await expect(plan).toContainText('Next charge Feb 5th, 2027')
+  await expect(plan.getByTestId('due-date')).toHaveText('Feb 5, 2027')
   await expect(plan).toHaveAttribute('data-day', '2027-02-05')
 
   // The card page: the full price is held at once, with nothing pending or owed for the purchase.

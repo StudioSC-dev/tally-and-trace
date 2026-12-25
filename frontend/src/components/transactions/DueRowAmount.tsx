@@ -6,6 +6,8 @@ interface Props {
   tip?: string | undefined
   /** The row's opener (`DueRowTitle`'s `onOpen`), when it has one: a click on a figure with hover text calls it. */
   onOpen?: (() => void) | undefined
+  /** Its colour. */
+  className?: string
 }
 
 /**
@@ -13,16 +15,16 @@ interface Props {
  * row's own controls, so the pointer reaches it and the browser shows its text, and a click on it still opens the row.
  * Tab reaches it too, and keyboard focus shows the same text under it (STU-811).
  */
-export function DueRowAmount({ children, tip, onOpen }: Props) {
+export function DueRowAmount({ children, tip, onOpen, className = 'text-ink' }: Props) {
   if (tip === undefined) {
     return (
-      <p className="text-sm font-semibold text-ink" data-testid="due-amount">
+      <p className={`text-sm font-semibold ${className}`} data-testid="due-amount">
         {children}
       </p>
     )
   }
   return (
-    <p className="row-tip text-sm font-semibold text-ink" data-testid="due-amount" title={tip} tabIndex={0} onClick={onOpen}>
+    <p className={`row-tip text-sm font-semibold ${className}`} data-testid="due-amount" title={tip} tabIndex={0} onClick={onOpen}>
       {children}
     </p>
   )

@@ -25,7 +25,7 @@ import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import type { CardStatements } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { expandDue } from './support/transactions'
+import { expandDue, filterDue } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 /** The one negative format: a minus sign, the peso sign, grouped digits and two decimals. */
@@ -93,12 +93,11 @@ const SURFACES: readonly {
   {
     name: 'due list upcoming',
     url: '/allocations?tab=recurring',
-    ready: (page) => page.getByTestId('due-section-toggle'),
+    ready: (page) => page.getByTestId('due-section'),
     then: async (page) => {
-      // STU-687: the Due card opens collapsed, with no tabs until it is expanded.
       await expandDue(page)
-      await page.getByTestId('due-tab-upcoming').click()
-      await expect(page.getByTestId('upcoming-occurrence-amount').first()).toBeVisible()
+      await filterDue(page, 'upcoming')
+      await expect(page.getByTestId('due-panel-upcoming').getByTestId('due-amount').first()).toBeVisible()
     },
   },
   {

@@ -113,13 +113,11 @@ const dueCard = (page) => page.locator(tid('due-and-overdue'))
 
 async function openTransactions(page) {
   await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
-  await page.locator(tid('due-section-toggle')).waitFor()
+  await page.locator(tid('due-section')).waitFor()
 }
-/** The card opens collapsed, its rows, tabs and counts unmounted (STU-687). Opens it without waiting for a count, since scenarios hold them. */
+/** Waits for the due list, which is always open (STU-993), and for no count, since scenarios hold them. */
 async function openCard(page) {
-  const toggle = page.locator(tid('due-section-toggle'))
-  await toggle.waitFor()
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await page.locator(tid('due-section')).waitFor()
 }
 
 const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Create|Update) Transaction$/ }) })

@@ -218,11 +218,8 @@ async function openTransactions(page, { expand = true } = {}) {
   if (expand) await expandDue(page)
   else await settle(page)
 }
-/** Expands the card if it is collapsed, then waits for its counts. */
+/** Waits for the list's counts. */
 async function expandDue(page) {
-  const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
-  await page.locator('[data-testid="due-section-toggle"]').waitFor()
-  if (await collapsed.count()) await collapsed.click()
   await page.locator('[data-testid="due-count"]').filter({ hasNotText: '…' }).waitFor()
   await settle(page)
 }
@@ -348,20 +345,13 @@ async function listing(browser) {
   console.log('\n=== (b) the section lists recurring, missed and pending rows with the right buttons')
   const w = await seed()
   const { ctx, page } = await openDue(browser, w.u, { expand: false })
-  const toggle = page.locator('[data-testid="due-section-toggle"]')
   const list = page.locator('[data-testid="due-list"]')
-  // STU-687: the card starts collapsed, with no tabs and no list, until it is opened.
-  check('(b) the section starts collapsed', [await toggle.getAttribute('aria-expanded'), await page.locator('[data-testid="due-tabs"]').count(), await list.count()], ['false', 0, 0])
   await expandDue(page)
-  check('(b) the toggle opens it', await toggle.getAttribute('aria-expanded'), 'true')
+  check('(b) the list is open from the start (STU-993)', [await page.locator('[data-testid="due-tabs"]').count(), await list.count()], [1, 1])
   const all = await allDueRows(page)
   check('(b) the count is the number of rows over every page', Number(await page.locator('[data-testid="due-count"]').textContent()), all.length)
   check('(b) the first page has at most 3 rows, and a pager only past 3', [await page.locator('[data-testid="due-row"]').count(), await hasPager(page)],
     [Math.min(3, all.length), all.length > 3])
-  await toggle.click()
-  check('(b) the toggle collapses the section', [await toggle.getAttribute('aria-expanded'), await list.count()], ['false', 0])
-  await toggle.click()
-  check('(b) and opens it again', [await toggle.getAttribute('aria-expanded'), await list.count()], ['true', 1])
 
   const rent = await rowsOf(page, 'Rent')
   check('(b) Rent: Mark paid', [rent.length, rent[0]?.buttons], [1, ['due-mark-paid']])
@@ -649,11 +639,8 @@ async function postingDefaultDay(browser) {
     // until the section has its count. No screen loader ever shields input (STU-605).
     const overlays = () => page.locator('[data-testid="busy-overlay"]').count()
     const ready = () => page.evaluate(() => (document.querySelector('[data-testid="due-count"]')?.textContent ?? '…') !== '…')
-    // The card opens collapsed, its count unmounted (STU-687): it is expanded as soon as its toggle is there.
-    const collapsed = page.locator('[data-testid="due-section-toggle"][aria-expanded="false"]')
     let settled = 0
     while (!(await ready()) && settled < 3000) {
-      if (await collapsed.count()) await collapsed.click()
       await page.waitForTimeout(40)
       await page.clock.runFor(100)
       settled += 100

@@ -1,8 +1,8 @@
 // STU-811: every Due and overdue row opens the record behind it. The row's title is a button named after the row, and
 // its hit area stretches over the whole row (`.row-open`, as `Row` draws it), so a click on the title, on blank space
-// or on the amount opens the row's target: the transaction action modal, the record dialog, the plan's review or the
-// card's account page. The row's own buttons keep doing only their own job, and a row with no usable target keeps a
-// plain title. The API is faked in the browser with the shared household fixture (`withDueRows` draws only the named
+// or on the amount opens the row's target. Since STU-993 that is the row's details for an entry, a card statement, an
+// upcoming occurrence and a plan with nothing to review, the action modal for a transaction, and the review for a plan
+// that has one. The row's own buttons keep doing only their own job, and a row with no usable target keeps a plain title. The API is faked in the browser with the shared household fixture (`withDueRows` draws only the named
 // rows); there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
@@ -22,11 +22,10 @@ import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, gotoDue } from './support/transactions'
+import { actionInside, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
-const CARD_ID = 15
 const CARD_NAME = 'HSBC Red Mastercard'
 
 /** Signs in, fakes the API from `data` (plus the dialogs, the saves and what the rows open), opens Plans and the due list's `tab`. */
@@ -43,9 +42,7 @@ async function open(page: Page, data: HouseholdData, tab: Tab): Promise<ApiMock>
 
 /** Selects a Due card tab and waits for its panel. */
 async function showTab(page: Page, tab: Tab): Promise<void> {
-  const button = page.getByTestId(`due-tab-${tab}`)
-  await button.click()
-  await expect(button).toHaveAttribute('aria-selected', 'true')
+  await filterDue(page, tab)
   await expect(panel(page, tab)).toBeVisible()
   await page.mouse.move(0, 0)
 }
@@ -60,6 +57,7 @@ const opener = (row: Locator): Locator => row.locator('button[data-row-title]')
 
 /** What a row opens. */
 type Target =
+  | { kind: 'details'; name: string; main?: string; rest: string[] }
   | { kind: 'modal'; description: string }
   | { kind: 'record'; title: string; day: string; primary: 'Mark paid' | 'Mark received' | 'Charged' | 'Posted' }
   | { kind: 'review'; name: string }
@@ -67,14 +65,41 @@ type Target =
 
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const recordDialog = (page: Page): Locator => page.getByTestId('mark-paid-dialog')
+const details = (page: Page): Locator => page.getByTestId('due-details')
 const reviewDialog = (page: Page): Locator => page.getByTestId('installment-review-dialog')
 
 /** Every dialog a Due row or its buttons can open. */
 const ANY_DIALOG = '.modal-backdrop'
 
+/** The row's payment is on its way: its button says so and takes no press, and More opens nothing. */
+async function expectSaving(row: Locator): Promise<void> {
+  const main = row.locator('[data-due-main]')
+  await expect(main).toHaveAccessibleName('Saving…')
+  await expect(main).toHaveAttribute('aria-disabled', 'true')
+  if (!onPhone(row.page()) && (await row.getByTestId('due-more').count()) > 0) await expect(row.getByTestId('due-more')).toBeDisabled()
+}
+
+/** While its list is read again a row still opens, and nothing can be recorded from it. */
+async function expectWaits(page: Page, row: Locator): Promise<void> {
+  await expect(row.locator('[data-due-main]')).toBeDisabled()
+  await opener(row).click()
+  await expect(details(page)).toBeVisible()
+  const buttons = details(page).getByTestId('due-details-actions').getByRole('button')
+  await expect(buttons).toHaveText([/^(Mark paid|Charged)$/, ...((await buttons.count()) === 6 ? ['Posted'] : []), 'Change amount or account', 'Change date', 'Edit recurring entry', 'View account'])
+  for (const button of (await buttons.all()).slice(0, -2)) await expect(button).toBeDisabled()
+  await dismiss(page, { kind: 'details', name: '', rest: [] }, 'due')
+}
+
 /** Waits for `target` to be open, once. */
 async function expectOpened(page: Page, target: Target): Promise<void> {
   switch (target.kind) {
+    case 'details': {
+      await expect(details(page)).toHaveCount(1)
+      await expect(details(page).getByTestId('due-details-title')).toHaveText(target.name)
+      const buttons = details(page).getByTestId('due-details-actions').getByRole('button')
+      await expect(buttons).toHaveText([...(target.main === undefined ? [] : [target.main]), ...target.rest])
+      break
+    }
     case 'modal': {
       await expect(actionModal(page)).toHaveCount(1)
       await expect(actionModal(page)).toContainText(target.description)
@@ -106,6 +131,9 @@ async function expectOpened(page: Page, target: Target): Promise<void> {
 /** Closes `target` and comes back to the tab. */
 async function dismiss(page: Page, target: Target, tab: Tab): Promise<void> {
   switch (target.kind) {
+    case 'details':
+      await details(page).getByRole('button', { name: 'Close', exact: true }).click()
+      break
     case 'modal':
       await page.getByRole('button', { name: 'Close actions modal' }).click()
       break
@@ -225,8 +253,7 @@ interface OpenCase {
   check?: (page: Page) => Promise<void>
 }
 
-/** A pending row's amount: the first line of its right-hand column. */
-const pendingAmount = (row: Locator): Locator => row.locator('.text-right > p').first()
+const dueAmount = (row: Locator): Locator => row.getByTestId('due-amount')
 
 const OPEN_CASES: readonly OpenCase[] = [
   {
@@ -234,7 +261,7 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['tied'],
     tab: 'due',
     title: 'Meralco February bill, pending',
-    amount: pendingAmount,
+    amount: dueAmount,
     target: { kind: 'modal', description: 'Meralco February bill, pending' },
   },
   {
@@ -242,7 +269,7 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['oneOff'],
     tab: 'not-posted',
     title: 'Lazada order, pending',
-    amount: pendingAmount,
+    amount: dueAmount,
     target: { kind: 'modal', description: 'Lazada order, pending' },
   },
   {
@@ -250,7 +277,7 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['editOnly'],
     tab: 'not-posted',
     title: 'Office supplies, pending',
-    amount: pendingAmount,
+    amount: dueAmount,
     target: { kind: 'modal', description: 'Office supplies, pending' },
     check: async (page) => {
       await expect(actionModal(page).getByRole('button', { name: 'Edit transaction' })).toBeEnabled()
@@ -262,7 +289,7 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['transferFound'],
     tab: 'not-posted',
     title: 'Move to old savings',
-    amount: pendingAmount,
+    amount: dueAmount,
     target: { kind: 'modal', description: 'Move to old savings' },
     check: async (page) => {
       await expect(actionModal(page).getByRole('button', { name: 'Edit transaction' })).toBeEnabled()
@@ -273,7 +300,7 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['transferDeletable'],
     tab: 'not-posted',
     title: 'Move to old e-wallet',
-    amount: pendingAmount,
+    amount: dueAmount,
     target: { kind: 'modal', description: 'Move to old e-wallet' },
     check: async (page) => {
       await expect(actionModal(page).getByRole('button', { name: 'Delete transaction' })).toBeEnabled()
@@ -286,22 +313,22 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['overduePayable'],
     tab: 'due',
     title: 'Emergency fund top-up',
-    amount: (row) => row.getByTestId('due-amount'),
-    target: { kind: 'record', title: 'Mark Emergency fund top-up as paid', day: '2026-03-08', primary: 'Mark paid' },
+    amount: dueAmount,
+    target: { kind: 'details', name: 'Emergency fund top-up', main: 'Mark paid', rest: ['Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
   {
     name: 'missed',
     parts: ['missed'],
     tab: 'due',
     title: 'HMO dependent add-on',
-    target: { kind: 'record', title: 'Mark HMO dependent add-on as paid', day: '2026-02-20', primary: 'Mark paid' },
+    target: { kind: 'details', name: 'HMO dependent add-on', main: 'Mark paid', rest: ['Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
   {
     name: 'plan',
     parts: ['planReview'],
     tab: 'installments',
     title: 'Laptop, 12 months',
-    amount: (row) => row.getByTestId('due-amount'),
+    amount: dueAmount,
     target: { kind: 'review', name: 'Laptop, 12 months' },
   },
   {
@@ -309,39 +336,39 @@ const OPEN_CASES: readonly OpenCase[] = [
     parts: ['statement'],
     tab: 'due',
     title: `${CARD_NAME} statement`,
-    amount: (row) => row.getByTestId('due-amount'),
-    target: { kind: 'account', id: CARD_ID },
+    amount: dueAmount,
+    target: { kind: 'details', name: `${CARD_NAME} statement`, main: 'Pay', rest: ['View account'] },
   },
   {
     name: 'statement: installment months not posted, with no amount',
     parts: ['statementUnpostedOnly'],
     tab: 'due',
-    title: `${CARD_NAME} · 2 installment months not yet posted`,
-    target: { kind: 'account', id: CARD_ID },
+    title: CARD_NAME,
+    target: { kind: 'details', name: CARD_NAME, rest: ['View account'] },
   },
   {
     name: 'upcoming occurrence',
     parts: ['occurrence'],
     tab: 'upcoming',
     title: 'Palengke run',
-    amount: (row) => row.getByTestId('upcoming-occurrence-amount'),
-    target: { kind: 'record', title: 'Mark Palengke run as paid', day: '2026-03-14', primary: 'Mark paid' },
+    amount: dueAmount,
+    target: { kind: 'details', name: 'Palengke run', main: 'Mark paid', rest: ['Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
   {
     name: 'upcoming occurrence: income',
     parts: ['incomeOccurrence'],
     tab: 'upcoming',
     title: 'Payroll',
-    amount: (row) => row.getByTestId('upcoming-occurrence-amount'),
-    target: { kind: 'record', title: 'Mark Payroll as received', day: '2026-03-15', primary: 'Mark received' },
+    amount: dueAmount,
+    target: { kind: 'details', name: 'Payroll', main: 'Mark received', rest: ['Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
   {
-    name: 'subscription occurrence: Charged and Posted, opening on Charged',
+    name: 'subscription occurrence: Charged and Posted',
     parts: ['subscription'],
     tab: 'subscriptions',
     title: 'Spotify Duo',
-    amount: (row) => row.getByTestId('upcoming-occurrence-amount'),
-    target: { kind: 'record', title: 'Record Spotify Duo', day: '2026-04-04', primary: 'Charged' },
+    amount: dueAmount,
+    target: { kind: 'details', name: 'Spotify Duo', main: 'Charged', rest: ['Posted', 'Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
 ]
 
@@ -388,7 +415,7 @@ const KEY_CASES: readonly OpenCase[] = OPEN_CASES.filter((c) =>
     'statement',
     'upcoming occurrence',
     'upcoming occurrence: income',
-    'subscription occurrence: Charged and Posted, opening on Charged',
+    'subscription occurrence: Charged and Posted',
   ].includes(c.name),
 )
 
@@ -534,7 +561,7 @@ const ACTION_CASES: readonly ActionCase[] = [
     parts: ['overduePayable'],
     tab: 'due',
     title: 'Emergency fund top-up',
-    control: 'row-change-date',
+    control: 'change-date',
     expectEffect: async (page) => {
       await expect(page.getByTestId('force-date-dialog')).toBeVisible()
       await expect(recordDialog(page)).toHaveCount(0)
@@ -545,7 +572,7 @@ const ACTION_CASES: readonly ActionCase[] = [
     parts: ['occurrence'],
     tab: 'upcoming',
     title: 'Palengke run',
-    control: 'occurrence-change-date',
+    control: 'change-date',
     expectEffect: async (page) => {
       await expect(page.getByTestId('force-date-dialog')).toBeVisible()
       await expect(recordDialog(page)).toHaveCount(0)
@@ -659,21 +686,48 @@ for (const c of ACTION_CASES) {
     const api = await open(page, withDueRows(household, c.parts), c.tab)
     const row = rowNamed(page, c.tab, c.title)
     await expect(opener(row), 'the row has an opener of its own').toHaveCount(1)
-    const control = row.getByTestId(c.control)
+    const main = row.locator('[data-due-main]')
+    const isMain = (await main.getAttribute('data-testid')) === c.control
+    const inMenu = !isMain && c.control === 'change-date' && !onPhone(page)
+    // A control in the menu stands in the row too: opening it must not open the row either. Any other is in the details.
+    if (inMenu) {
+      await countClicks(opener(row), 'stu811Opener')
+      await row.getByTestId('due-more').click()
+      await expect(details(page)).toHaveCount(0)
+    } else if (!isMain) {
+      await row.getByTestId('due-name').click()
+    }
+    const control = isMain ? main : inMenu ? page.getByRole('menuitem', { name: 'Change date' }) : actionInside(page, c.control)
     await expect(control).toHaveCount(1)
-    await countClicks(opener(row), 'stu811Opener')
+    if (isMain) await countClicks(opener(row), 'stu811Opener')
     await countClicks(control, 'stu811Control')
     await control.click()
     await c.expectEffect(page, api)
     // Only the control's effect: the control ran once, the row's opener never did (even where both would open the
     // same dialog), one dialog at most, and the page did not move to the row's target.
-    expect(await clicksOf(page, 'stu811Control'), 'the control ran once').toBe(1)
-    expect(await clicksOf(page, 'stu811Opener'), 'the row opener did not run').toBe(0)
+    if (!inMenu) expect(await clicksOf(page, 'stu811Control'), 'the control ran once').toBe(1)
+    if (isMain || inMenu) expect(await clicksOf(page, 'stu811Opener'), 'the row opener did not run').toBe(0)
+    await expect(details(page), 'its details have closed').toHaveCount(0)
     expect(await page.locator(ANY_DIALOG).count(), 'at most one dialog').toBeLessThanOrEqual(1)
     await expect(page).toHaveURL(ON_PLANS)
     await shot(page, `action-${slug(c.name)}`)
   })
 }
+
+test('Work started in one row\'s details closes those and no others', async ({ page }) => {
+  await open(page, withDueRows(household, ['statementPostable', 'payableNoRecord']), 'due')
+  const held = await hold(page, /\/budget-entries\/post-due-installments$/)
+  await opener(rowNamed(page, 'due', `${CARD_NAME} statement`)).click()
+  await actionInside(page, 'due-unposted-post').click()
+  await held.reached
+  await expect(actionInside(page, 'due-unposted-post')).toHaveAttribute('data-pending', 'true')
+  await details(page).getByRole('button', { name: 'Close' }).click()
+  await opener(rowNamed(page, 'due', 'Rent')).click()
+  held.release()
+  await expect(page.getByTestId('due-post-now-result')).toHaveText('Posted 1')
+  await page.waitForLoadState('networkidle')
+  await expect(details(page).getByTestId('due-details-title')).toHaveText('Rent')
+})
 
 // ─── AC4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -688,13 +742,6 @@ interface BlockedCase {
 const BLOCKED_CASES: readonly BlockedCase[] = [
   { name: 'a pending transaction whose modal would be read-only', parts: ['tiedReadOnly'], tab: 'due', titles: ['Globe Postpaid, pending'] },
   { name: 'a read-only transaction in Not posted yet', parts: ['oneOffReadOnly'], tab: 'not-posted', titles: ['Shopee order, pending'] },
-  { name: 'a recurring row with no record action', parts: ['payableNoRecord'], tab: 'due', titles: ['Rent'] },
-  { name: 'a missed row with no record action', parts: ['missedNoRecord'], tab: 'due', titles: ['Maynilad water'] },
-  { name: 'an occurrence that cannot be recorded, though its date can change', parts: ['occurrenceNotRecordable'], tab: 'upcoming', titles: ['Yaya salary'] },
-  { name: 'a subscription occurrence that cannot be recorded', parts: ['subscriptionNotRecordable'], tab: 'subscriptions', titles: ['Netflix Standard'] },
-  { name: 'a plan with no next charge', parts: ['planNoNext'], tab: 'installments', titles: ['Rice cooker, 6 months'] },
-  { name: 'a plan the caller cannot review', parts: ['planNoReviewRight'], tab: 'installments', titles: ['Aircon, 12 months'] },
-  { name: 'a plan whose auto-post state needs no review', parts: ['planIneligible'], tab: 'installments', titles: ['Sofa, 12 months'] },
   { name: 'limited payable and card-charge rows', parts: ['limitedPayable', 'limitedCharge'], tab: 'due', titles: ["Jun's water refill", "Jun's streaming add-on"] },
 ]
 
@@ -703,6 +750,28 @@ for (const c of BLOCKED_CASES) {
     await open(page, withDueRows(household, c.parts), c.tab)
     await shot(page, `blocked-${slug(c.name)}`)
     for (const title of c.titles) await expectBlocked(page, rowNamed(page, c.tab, title), title)
+  })
+}
+
+const DETAILS_CASES: readonly { name: string; part: DuePartName; tab: Tab; title: string; rest: string[] }[] = [
+  { name: 'a recurring row', part: 'payableNoRecord', tab: 'due', title: 'Rent', rest: ['Edit recurring entry'] },
+  { name: 'a missed row', part: 'missedNoRecord', tab: 'due', title: 'Maynilad water', rest: ['Edit recurring entry'] },
+  { name: 'an occurrence whose date can change', part: 'occurrenceNotRecordable', tab: 'upcoming', title: 'Yaya salary', rest: ['Change date', 'Edit recurring entry'] },
+  { name: 'a subscription occurrence', part: 'subscriptionNotRecordable', tab: 'subscriptions', title: 'Netflix Standard', rest: ['Edit recurring entry'] },
+  { name: 'a plan with no next charge', part: 'planNoNext', tab: 'installments', title: 'Rice cooker, 6 months', rest: [] },
+  { name: 'a plan the caller cannot review', part: 'planNoReviewRight', tab: 'installments', title: 'Aircon, 12 months', rest: ['Change date'] },
+  { name: 'a plan whose auto-post state needs no review', part: 'planIneligible', tab: 'installments', title: 'Sofa, 12 months', rest: ['Change date'] },
+]
+
+for (const c of DETAILS_CASES) {
+  test(`A due row that cannot be recorded opens its details, which offer nothing it could not do: ${c.name}`, async ({ page }) => {
+    await open(page, withDueRows(household, [c.part]), c.tab)
+    const row = rowNamed(page, c.tab, c.title)
+    await expect(row.locator('[data-due-main]')).toHaveCount(0)
+    await opener(row).click()
+    await expect(details(page).getByTestId('due-details-title')).toHaveText(c.title)
+    expect((await details(page).getByTestId('due-details-actions').getByRole('button').allInnerTexts()).filter((name) => name !== 'View account')).toEqual(c.rest)
+    await shot(page, `details-${slug(c.name)}`)
   })
 }
 
@@ -741,7 +810,7 @@ test('Due rows without a usable target have no opener: a pending outbox save', a
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-posted').click()
   await save.reached
-  await expect(row.getByTestId('due-mark-posted')).toBeDisabled()
+  await expectSaving(row)
   await shot(page, 'blocked-pending-save')
   await expectBlocked(page, row, 'Angkas ride, pending')
   save.release()
@@ -757,7 +826,7 @@ test('Due rows without a usable target have no opener: a missed entry with a que
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
   await expect(recordDialog(page)).toHaveCount(0)
-  await expect(row.getByTestId('due-mark-paid')).toBeDisabled()
+  await expectSaving(row)
   await shot(page, 'blocked-queued-entry-save')
   await expectBlocked(page, row, 'HMO dependent add-on')
   save.release()
@@ -773,13 +842,13 @@ test('Due rows without a usable target have no opener: a recurring entry with a 
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
   await expect(recordDialog(page)).toHaveCount(0)
-  await expect(row.getByTestId('due-mark-paid')).toBeDisabled()
+  await expectSaving(row)
   await shot(page, 'blocked-queued-recurring-save')
   await expectBlocked(page, row, 'Emergency fund top-up')
   save.release()
 })
 
-test('Due rows without a usable target have no opener: while the Due lists refetch', async ({ page }) => {
+test('nothing can be recorded from a due row while the Due lists refetch', async ({ page }) => {
   await open(page, withDueRows(household, ['missed', 'overduePayable', 'tied']), 'due')
   const titles = ['HMO dependent add-on', 'Emergency fund top-up', 'Meralco February bill, pending']
   for (const title of titles) await expect(opener(rowNamed(page, 'due', title))).toHaveCount(1)
@@ -788,26 +857,27 @@ test('Due rows without a usable target have no opener: while the Due lists refet
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await refetch.reached
   await shot(page, 'blocked-lists-fetching')
-  for (const title of titles) await expectBlocked(page, rowNamed(page, 'due', title), title)
+  await expectBlocked(page, rowNamed(page, 'due', titles[2]), titles[2])
+  for (const title of titles.slice(0, 2)) await expectWaits(page, rowNamed(page, 'due', title))
   refetch.release()
   for (const title of titles) await expect(opener(rowNamed(page, 'due', title))).toHaveCount(1)
 })
 
-test('Due rows without a usable target have no opener: while the occurrences refetch', async ({ page }) => {
+test('nothing can be recorded from a due row while the occurrences refetch', async ({ page }) => {
   await open(page, withDueRows(household, ['occurrence', 'subscription']), 'upcoming')
   await expect(opener(rowNamed(page, 'upcoming', 'Palengke run'))).toHaveCount(1)
   const refetch = await hold(page, /^\/dashboard\/due$/)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await refetch.reached
   await shot(page, 'blocked-occurrences-fetching')
-  await expectBlocked(page, rowNamed(page, 'upcoming', 'Palengke run'), 'Palengke run')
+  await expectWaits(page, rowNamed(page, 'upcoming', 'Palengke run'))
   await showTab(page, 'subscriptions')
-  await expectBlocked(page, rowNamed(page, 'subscriptions', 'Spotify Duo'), 'Spotify Duo')
+  await expectWaits(page, rowNamed(page, 'subscriptions', 'Spotify Duo'))
   refetch.release()
-  await expect(opener(rowNamed(page, 'subscriptions', 'Spotify Duo'))).toHaveCount(1)
+  await expect(rowNamed(page, 'subscriptions', 'Spotify Duo').locator('[data-due-main]')).toBeEnabled()
 })
 
-test('Due rows without a usable target have no opener: while the older API’s occurrence lists refetch, the Due lists settled', async ({ page }) => {
+test('nothing can be recorded from a due row while the older API’s occurrence lists refetch, the Due lists settled', async ({ page }) => {
   // On an older API (`/dashboard/due` answers 404) the occurrences have their own queries, so their refetch is gated
   // on its own (`occurrenceActionsOff`), apart from the Due lists'.
   const data = withDueRows(household, ['occurrence', 'oneOff'])
@@ -849,9 +919,9 @@ test('Due rows without a usable target have no opener: while the older API’s o
   await expect(opener(rowNamed(page, 'not-posted', 'Lazada order, pending'))).toHaveCount(1)
   await showTab(page, 'upcoming')
   await shot(page, 'blocked-legacy-occurrences-fetching')
-  await expectBlocked(page, row, 'Palengke run')
+  await expectWaits(page, row)
   refetch.release()
-  await expect(opener(row)).toHaveCount(1)
+  await expect(row.locator('[data-due-main]')).toBeEnabled()
 })
 
 test('A transfer whose destination lookup fails keeps a plain title, is not looked up again until the lists refresh, then opens', async ({ page }) => {
@@ -956,13 +1026,7 @@ const TIP_CASES: readonly { name: string; title: string; tip: string; target: Ta
     name: 'a recurring estimate',
     title: 'Emergency fund top-up',
     tip: 'Estimated at 58 per USD, rate for 2026-03-09',
-    target: { kind: 'record', title: 'Mark Emergency fund top-up as paid', day: '2026-03-08', primary: 'Mark paid' },
-  },
-  {
-    name: 'a statement that may be low',
-    title: `${CARD_NAME} statement`,
-    tip: 'may be low: some foreign charges have no exchange rate',
-    target: { kind: 'account', id: CARD_ID },
+    target: { kind: 'details', name: 'Emergency fund top-up', main: 'Mark paid', rest: ['Change amount or account', 'Change date', 'Edit recurring entry', 'View account'] },
   },
 ]
 
@@ -1032,15 +1096,15 @@ for (const variant of [
     await open(page, withDueRows(household, [variant.part]), 'upcoming')
     const row = rowNamed(page, 'upcoming', variant.description)
     await expect(row).toHaveAttribute('data-view', variant.name)
-    // The row is still one button, as before: no title opener of its own.
-    await expect(opener(row)).toHaveCount(0)
-    await row.getByTestId('upcoming-transaction').click()
+    await expect(row.locator('[data-due-main]')).toHaveCount(0)
+    await expect(row.getByTestId('due-more')).toHaveCount(0)
+    await opener(row).click()
     await expectOpened(page, { kind: 'modal', description: variant.description })
     await shot(page, `upcoming-transaction-${variant.name}`)
   })
 }
 
-test('Due summary, review notice and Today status keep their existing controls', async ({ page }) => {
+test('The open list, the review notice and the Today status keep their existing controls', async ({ page }) => {
   const data = withDueRows(household, ['overduePayable', 'reviewNotice', 'todayLine'])
   await mockHousehold(page, data)
   await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
@@ -1049,18 +1113,9 @@ test('Due summary, review notice and Today status keep their existing controls',
   const section = page.getByTestId('due-section')
   const plain = (el: Locator): Promise<boolean> => el.evaluate((e) => e.closest('button, a, [role="button"], [role="link"]') === null)
 
-  // The collapsed summary: its item name is plain text, and Show expands the card.
-  await expect(section).toHaveAttribute('data-state', 'collapsed')
-  const item = page.getByTestId('due-banner-item')
-  await expect(item).toHaveText('Emergency fund top-up')
-  expect(await plain(item), 'the summary item is not a control').toBe(true)
-  await clickCentre(page, item)
-  await expectNothingOpened(page)
-  await expect(section).toHaveAttribute('data-state', 'collapsed')
-  await shot(page, 'summary-collapsed')
-  await page.getByTestId('due-section-toggle').click()
-  await expect(section).toHaveAttribute('data-state', 'expanded')
-  await page.mouse.move(0, 0)
+  // The list is always open.
+  await expect(section.getByTestId('due-list')).toBeVisible()
+  await expect(section.getByRole('button', { name: /^(Show|Hide)$/ })).toHaveCount(0)
 
   // The review notice: its heading toggles it; the entry name is plain; its Review opens the review.
   const toggle = page.getByTestId('due-review-notice-toggle')
@@ -1095,8 +1150,9 @@ test('Due summary, review notice and Today status keep their existing controls',
 
 const ACCOUNT_NOT_LISTED = 987_654
 
-/** A row's date-and-status line: its first muted line. */
-const metaLine = (row: Locator): Locator => row.locator('p.text-xs.text-muted').first()
+/** A row's date and account, and the states under them. */
+const factsLine = (row: Locator): Locator => row.getByTestId('due-facts')
+const notesLine = (row: Locator): Locator => row.getByTestId('due-notes')
 
 /** `data` with every pending transaction tagged to an account the page's accounts list does not hold. */
 function withUnknownAccount(data: HouseholdData): HouseholdData {
@@ -1109,34 +1165,46 @@ function withUnknownAccount(data: HouseholdData): HouseholdData {
 }
 
 test('Due and overdue and Not posted yet rows name the account the transaction is tagged to', async ({ page }) => {
-  await open(page, withDueRows(household, ['tied', 'oneOff']), 'due')
-  await expect(metaLine(rowNamed(page, 'due', 'Meralco February bill, pending'))).toHaveText(/^Mar 10th, 2026 · BPI Payroll · Pending/)
+  const data = withDueRows(household, ['tied', 'oneOff'])
+  await open(page, { ...data, accounts: data.accounts.map((a) => (a.name === 'HSBC Red Mastercard' ? { ...a, bank: 'hsbc' } : a)) }, 'due')
+  const pending = rowNamed(page, 'due', 'Meralco February bill, pending')
+  await expect(pending.getByTestId('due-date')).toHaveText('Mar 10')
+  // An account with no logo is named, on a phone too.
+  await expect(pending.getByTestId('due-account')).toHaveText('BPI Payroll')
+  await expect(notesLine(pending)).toHaveText(/^Pending/)
   await showTab(page, 'not-posted')
-  await expect(metaLine(rowNamed(page, 'not-posted', 'Lazada order, pending'))).toHaveText(/^Mar 11th, 2026 · HSBC Red Mastercard · /)
+  const held = rowNamed(page, 'not-posted', 'Lazada order, pending')
+  await expect(held.getByTestId('due-date')).toHaveText('Mar 11')
+  // On a phone the logo stands for the account.
+  await expect(factsLine(held).locator('[data-account-mark]').first()).toBeVisible()
+  await expect(held.getByTestId('due-account')).toHaveText(onPhone(page) ? [] : ['HSBC Red Mastercard'])
 })
 
-/** A date line with no account name, no `undefined` and no doubled separator. */
-async function expectNoAccountText(line: Locator): Promise<void> {
-  for (const text of ['undefined', '· ·', 'HSBC', 'BPI']) await expect(line).not.toContainText(text)
+/** A date line with no account name, no `undefined` and no dangling separator. */
+async function expectNoAccount(row: Locator, day: string): Promise<void> {
+  await expect(factsLine(row)).toHaveText(day)
+  await expect(factsLine(row).locator('img, svg')).toHaveCount(0)
 }
 
 test('Due and overdue and Not posted yet rows leave the account out when the page does not list it', async ({ page }) => {
   // The page looks the unlisted account up and is told it is not found.
   await addRoutes(page, [errorRoute('GET', `/accounts/${ACCOUNT_NOT_LISTED}`, 404, 'Account not found')])
   await open(page, withUnknownAccount(withDueRows(household, ['tied', 'oneOff'])), 'due')
-  const pending = metaLine(rowNamed(page, 'due', 'Meralco February bill, pending'))
-  await expect(pending).toHaveText(/^Mar 10th, 2026 · Pending(?: · Overdue)?$/)
-  await expectNoAccountText(pending)
+  const pending = rowNamed(page, 'due', 'Meralco February bill, pending')
+  await expectNoAccount(pending, 'Mar 10')
+  await expect(notesLine(pending)).toHaveText(/^Pending(?: · Overdue)?$/)
   await showTab(page, 'not-posted')
-  const notPosted = metaLine(rowNamed(page, 'not-posted', 'Lazada order, pending'))
-  const logged = (await notPosted.locator('[data-testid="due-logged"]').innerText()).trim()
-  expect(logged).not.toBe('')
-  await expect(notPosted).toHaveText(`Mar 11th, 2026 · ${logged}`)
-  await expectNoAccountText(notPosted)
+  const held = rowNamed(page, 'not-posted', 'Lazada order, pending')
+  await expectNoAccount(held, 'Mar 11')
+  await expect(held.getByTestId('due-logged')).not.toHaveText('')
 })
 
 test('Limited Due rows name the payable\'s account when the API sent one, and never invent one for a card charge', async ({ page }) => {
   await open(page, withDueRows(household, ['limitedPayable', 'limitedCharge']), 'due')
-  await expect(metaLine(rowNamed(page, 'due', "Jun's water refill"))).toHaveText('Mar 5th, 2026 · BDO Joint household · Shared item')
-  await expect(metaLine(rowNamed(page, 'due', "Jun's streaming add-on"))).toHaveText('Mar 6th, 2026 · Shared item')
+  const payable = rowNamed(page, 'due', "Jun's water refill")
+  await expect(factsLine(payable)).toHaveText(/^Mar 5\W*BDO Joint household$/)
+  await expect(notesLine(payable)).toContainText('Shared item')
+  const charge = rowNamed(page, 'due', "Jun's streaming add-on")
+  await expectNoAccount(charge, 'Mar 6')
+  await expect(notesLine(charge)).toContainText('Shared item')
 })

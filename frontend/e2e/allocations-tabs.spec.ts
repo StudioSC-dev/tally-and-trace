@@ -5,9 +5,13 @@
 // `recurring-search.cjs` checks. The API is faked in the browser with the shared household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { household, householdViewRoutes, householdWishlistRoutes, mockHousehold } from './support/fixtures/household'
+import { offeredBy, showDue } from './support/dueOffers'
+import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, withDueRows } from './support/fixtures/household'
+import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import { shot } from './support/shot'
+import { DUE_URL, expandDue, filterDue, onPhone } from './support/transactions'
+import type { DueFilter } from './support/transactions'
 
 /** The four tabs in order, the `?tab=` value that opens each, and a line only its panel shows (fixture data). */
 const TABS = [
@@ -257,3 +261,162 @@ for (const view of TABS) {
     await shot(page, `selection-rule-${view.key}`)
   })
 }
+
+// ─── The due list: what each row offers (STU-993) ───────────────────────────────────────────────
+
+const CHANGE = ['Change amount or account', 'Change date', 'Edit recurring entry']
+interface Choices {
+  name: string
+  part: DuePartName
+  tab: DueFilter
+  title: string
+  /** Its buttons before the change, as that version drew them. Its opener, where it had one, isn't among them. */
+  was: readonly string[]
+  main: string | null
+  menu: readonly string[]
+  /** What a press opens: the details with these buttons beside the main one and the menu's, or a dialog of its own. */
+  opens: readonly string[] | 'the transaction' | 'the review' | 'nothing'
+}
+const CARD_STATEMENT = 'HSBC Red Mastercard statement'
+/** `was` was read off the list as a2628a1b drew it, with these same rows. */
+const EACH_KIND: readonly Choices[] = [
+  { name: 'an overdue entry', part: 'overduePayable', tab: 'due', title: 'Emergency fund top-up', was: ['Mark paid', 'Change date'], main: 'Mark paid', menu: CHANGE, opens: ['View account'] },
+  { name: 'one the reader can not record', part: 'payableNoRecord', tab: 'due', title: 'Rent', was: [], main: null, menu: ['Edit recurring entry'], opens: ['View account'] },
+  { name: "someone else's payment", part: 'limitedPayable', tab: 'due', title: "Jun's water refill", was: [], main: null, menu: [], opens: 'nothing' },
+  { name: "someone else's card charge", part: 'limitedCharge', tab: 'due', title: "Jun's streaming add-on", was: [], main: null, menu: [], opens: 'nothing' },
+  { name: 'a missed entry', part: 'missed', tab: 'due', title: 'HMO dependent add-on', was: ['Mark paid', 'Change date'], main: 'Mark paid', menu: CHANGE, opens: ['View account'] },
+  { name: 'a missed one the reader can not record', part: 'missedNoRecord', tab: 'due', title: 'Maynilad water', was: [], main: null, menu: ['Edit recurring entry'], opens: ['View account'] },
+  { name: 'a held payment', part: 'tied', tab: 'due', title: 'Meralco February bill, pending', was: ['Mark posted'], main: 'Mark posted', menu: [], opens: 'the transaction' },
+  { name: 'a held payment to read', part: 'tiedReadOnly', tab: 'due', title: 'Globe Postpaid, pending', was: [], main: null, menu: [], opens: 'nothing' },
+  { name: 'a charged subscription', part: 'charged', tab: 'due', title: 'Netflix Standard', was: ['Posted'], main: 'Posted', menu: [], opens: 'the transaction' },
+  { name: 'a statement', part: 'statement', tab: 'due', title: CARD_STATEMENT, was: ['Pay'], main: 'Pay', menu: [], opens: ['View account'] },
+  { name: 'a statement with a month to post', part: 'statementPostable', tab: 'due', title: CARD_STATEMENT, was: ['Post due installments now', 'Pay'], main: 'Pay', menu: [], opens: ['Post due installments now', 'View account'] },
+  { name: 'a statement of months only', part: 'statementUnpostedOnly', tab: 'due', title: 'HSBC Red Mastercard', was: [], main: null, menu: [], opens: ['View account'] },
+  { name: 'a pending purchase', part: 'oneOff', tab: 'not-posted', title: 'Lazada order, pending', was: ['Mark posted'], main: 'Mark posted', menu: [], opens: 'the transaction' },
+  { name: 'a pending purchase to read', part: 'oneOffReadOnly', tab: 'not-posted', title: 'Shopee order, pending', was: [], main: null, menu: [], opens: 'nothing' },
+  { name: 'a pending purchase to edit', part: 'editOnly', tab: 'not-posted', title: 'Office supplies, pending', was: [], main: null, menu: [], opens: 'the transaction' },
+  { name: 'a transfer to an account that is gone', part: 'transferLocked', tab: 'not-posted', title: 'Move to closed account', was: ['Mark posted'], main: 'Mark posted', menu: [], opens: 'nothing' },
+  { name: 'an upcoming bill', part: 'occurrence', tab: 'upcoming', title: 'Palengke run', was: ['Mark paid', 'Change date'], main: 'Mark paid', menu: CHANGE, opens: ['View account'] },
+  { name: 'upcoming income', part: 'incomeOccurrence', tab: 'upcoming', title: 'Payroll', was: ['Mark received', 'Change date'], main: 'Mark received', menu: CHANGE, opens: ['View account'] },
+  { name: 'one that can only move', part: 'occurrenceNotRecordable', tab: 'upcoming', title: 'Yaya salary', was: ['Change date'], main: null, menu: ['Change date', 'Edit recurring entry'], opens: ['View account'] },
+  { name: 'an upcoming transaction', part: 'upcomingFull', tab: 'upcoming', title: 'Condo dues', was: [], main: null, menu: [], opens: 'the transaction' },
+  { name: "someone else's upcoming one", part: 'upcomingLimited', tab: 'upcoming', title: "Jun's dentist", was: [], main: null, menu: [], opens: 'the transaction' },
+  { name: 'a card subscription', part: 'subscription', tab: 'subscriptions', title: 'Spotify Duo', was: ['Charged', 'Posted', 'Change date'], main: 'Charged', menu: CHANGE, opens: ['Posted', 'View account'] },
+  { name: 'a subscription to read', part: 'subscriptionNotRecordable', tab: 'subscriptions', title: 'Netflix Standard', was: [], main: null, menu: ['Edit recurring entry'], opens: ['View account'] },
+  { name: 'an installment to review', part: 'planReview', tab: 'installments', title: 'Laptop, 12 months', was: ['Review', 'Charged', 'Posted', 'Change date'], main: 'Review', menu: CHANGE, opens: 'the review' },
+  // These three have no entry of the reader's to edit, and so no account to view.
+  { name: 'an installment with nothing left to charge', part: 'planNoNext', tab: 'installments', title: 'Rice cooker, 6 months', was: [], main: null, menu: [], opens: [] },
+  { name: 'an installment someone else reviews', part: 'planNoReviewRight', tab: 'installments', title: 'Aircon, 12 months', was: ['Change date'], main: null, menu: ['Change date'], opens: [] },
+  { name: 'an installment that posts by itself', part: 'planIneligible', tab: 'installments', title: 'Sofa, 12 months', was: ['Change date'], main: null, menu: ['Change date'], opens: [] },
+]
+/** What a row may offer that it didn't: the one more way into the same form, and what was one press away on the entry's own row or the account's. */
+const NEW = ['Close', 'Change amount or account', 'Edit recurring entry', 'View account']
+
+for (const kind of EACH_KIND) {
+  test(`few choices: ${kind.name}`, async ({ page }) => {
+    const data = withDueRows(household, [kind.part])
+    await mockHousehold(page, data)
+    await addRoutes(page, [...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+    await page.goto(DUE_URL)
+    await expandDue(page)
+    const rows = (await showDue(page, kind.tab)).getByTestId('due-row')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.getByTestId('due-name')).toHaveText(kind.title)
+    const offered = await offeredBy(page, rows)
+    const { main, menu, opens } = kind
+
+    // On the row: its name where a press opens something, its one button, and More where there is more. Never two buttons.
+    const wide = !onPhone(page)
+    expect(offered.row).toEqual([
+      ...(opens === 'nothing' ? [] : [kind.title]),
+      ...(main === null ? [] : [wide ? main : `${main}: ${kind.title}`]),
+      ...(wide && menu.length > 0 ? [`More for ${kind.title}`] : []),
+    ])
+    expect(offered.menu).toEqual(wide ? menu : [])
+    expect(menu.length, 'three at most, and never the first alone').toBeLessThanOrEqual(3)
+    expect(menu).not.toEqual(['Change amount or account'])
+
+    // In what it opens: a phone has no menu, so the details hold all of it.
+    if (Array.isArray(opens)) {
+      const [first, ...rest] = [...(main === null ? [] : [main]), ...opens]
+      const inside = main === null ? ['Close', ...menu, ...opens] : ['Close', first, ...rest.filter((name) => name !== 'View account'), ...menu, 'View account']
+      expect(offered.inside).toEqual(inside)
+    } else if (opens === 'the review') expect(offered.inside).toEqual(expect.arrayContaining(['Charged', 'Posted', ...menu]))
+    else if (opens === 'the transaction') expect(offered.inside[0]).toBe('Close actions modal')
+    else expect(offered.inside).toEqual([])
+
+    // Nothing is lost, and nothing is there that was not.
+    const said = [...(main === null ? [] : [main]), ...offered.menu, ...(Array.isArray(opens) || opens === 'the review' ? offered.inside : [])]
+    expect(said).toEqual(expect.arrayContaining([...kind.was]))
+    if (Array.isArray(opens)) expect([...new Set(said)].filter((name) => !kind.was.includes(name) && !NEW.includes(name))).toEqual([])
+  })
+}
+
+// ─── AC21 ───────────────────────────────────────────────────────────────────────────────────────
+
+/** Opens Recurring with `data`; the paths in `down` answer 500 until the test takes them out. */
+async function openRecurring(page: Page, data: HouseholdData, down = new Set<string>()): Promise<void> {
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+  await page.route('**/api/v1/**', (route) =>
+    route.request().method() === 'GET' && down.has(new URL(route.request().url()).pathname.replace('/api/v1', '')) ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback())
+  await page.goto(DUE_URL)
+  await expect(page.getByTestId('due-section')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+}
+const WITH_ALL = withDueRows(household, ['overduePayable', 'statement', 'occurrence', 'planReview'])
+
+test('two currencies give two lines and never one sum', async ({ page }) => {
+  const [first] = WITH_ALL.due.payables.filter((p) => p.view !== 'limited')
+  await openRecurring(page, { ...WITH_ALL, due: { ...WITH_ALL.due, payables: [first, { ...first, source_id: 9901, name: 'Server', currency: 'USD', amount: 25.5 }] } })
+  const toPay = page.getByTestId('to-pay')
+  await expect(toPay.getByTestId('to-pay-total')).toHaveText('₱10,000.00')
+  await expect(toPay.getByTestId('to-pay-other')).toHaveText(['$25.50'])
+  await expect(toPay).toContainText('To pay by Mar 15')
+})
+
+test('a failed part leaves the others working: the due list', async ({ page }) => {
+  const down = new Set(['/dashboard/due'])
+  await openRecurring(page, WITH_ALL, down)
+  await expect(page.getByTestId('due-load-failed')).toContainText('Could not load what is due.')
+  await expect(page.getByTestId('to-pay-unknown'), 'no total is said').toHaveText('—')
+  await expect(page.getByTestId('to-pay-total')).toHaveCount(0)
+  // The installments are read on their own, and so are the entries below.
+  await filterDue(page, 'installments')
+  await expect(page.getByTestId('due-panel-installments').getByTestId('due-name')).toHaveText(['Laptop, 12 months'])
+  await expect(page.locator('[data-testid^="kind-section-"]').first()).toBeVisible()
+  await page.getByTestId('entry-charged-button').first().click()
+  await expect(page.getByTestId('mark-paid-dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  down.clear()
+  await page.getByTestId('due-load-failed').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱10,000.00')
+  await expect(page.getByTestId('due-load-failed')).toHaveCount(0)
+  await filterDue(page, 'due')
+  await expect(page.getByTestId('due-panel-due').getByTestId('due-row')).toHaveCount(2)
+})
+
+test('a failed part leaves the others working: the installments', async ({ page }) => {
+  const down = new Set(['/budget-entries/installment-plans'])
+  await openRecurring(page, WITH_ALL, down)
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱10,000.00')
+  await expect(page.getByTestId('due-panel-due').getByTestId('due-row')).toHaveCount(2)
+  await filterDue(page, 'installments')
+  await expect(page.getByTestId('due-plans-error')).toContainText('Could not load the installment plans.')
+  down.clear()
+  await page.getByTestId('due-plans-retry').click()
+  await expect(page.getByTestId('due-panel-installments').getByTestId('due-name')).toHaveText(['Laptop, 12 months'])
+})
+
+test('a failed part leaves the others working: the recurring entries', async ({ page }) => {
+  await openRecurring(page, WITH_ALL, new Set(['/budget-entries/']))
+  // What a missed date of an entry adds up to can't be known without them, so no total is said. The rows are there.
+  await expect(page.getByTestId('to-pay-unknown')).toBeVisible()
+  await expect(page.getByTestId('due-panel-due').getByTestId('due-row')).toHaveCount(2)
+  await page.getByTestId('due-mark-paid').first().click()
+  await expect(page.getByTestId('mark-paid-dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await tabOf(page, 'Budgets').click()
+  await expect(TABS[1].panel(page)).toBeVisible()
+})
