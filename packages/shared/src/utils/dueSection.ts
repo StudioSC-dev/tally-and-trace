@@ -287,7 +287,11 @@ interface MissedSource {
 }
 
 function missedSources(snapshot: DueLists): MissedSource[] {
-  const card: MissedSource[] = snapshot.card_charges.flatMap((c) =>
+  return [...cardMissed(snapshot), ...entryMissed(snapshot)]
+}
+
+function cardMissed(snapshot: Pick<DueLists, 'card_charges'>): MissedSource[] {
+  return snapshot.card_charges.flatMap((c) =>
     c.missed.map((m) => ({
       view: null,
       entry_id: m.entry_id,
@@ -309,7 +313,10 @@ function missedSources(snapshot: DueLists): MissedSource[] {
       plan_kind: m.plan_kind ?? null,
     })),
   )
-  const other: MissedSource[] = snapshot.missed.map((m) => ({
+}
+
+function entryMissed(snapshot: Pick<DueLists, 'missed'>): MissedSource[] {
+  return snapshot.missed.map((m) => ({
     view: m.view,
     entry_id: m.entry_id,
     name: m.name,
@@ -328,7 +335,6 @@ function missedSources(snapshot: DueLists): MissedSource[] {
     can_review: m.can_review,
     plan_kind: m.plan_kind ?? null,
   }))
-  return [...card, ...other]
 }
 
 function limitedRows(snapshot: DueLists): DueLimitedRow[] {
@@ -371,7 +377,7 @@ function overduePayables(due: Pick<DueLists, 'payables'>, entryId: number): Paya
 }
 
 /** The missed dates a row stands for, by their payables; null unless those are all there. */
-function missedDates(snapshot: DueLists, m: MissedSource, oldest: string): DueMissedDate[] | null {
+function missedDates(snapshot: Pick<DueLists, 'payables'>, m: MissedSource, oldest: string): DueMissedDate[] | null {
   const dates = overduePayables(snapshot, m.entry_id)
     .map((p): DueMissedDate => ({
       occurrenceDate: day(p.occurrence_date ?? p.due_date),
@@ -382,6 +388,39 @@ function missedDates(snapshot: DueLists, m: MissedSource, oldest: string): DueMi
     }))
     .sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate))
   return dates.length === m.unlinked_count && dates[0]?.occurrenceDate === oldest ? dates : null
+}
+
+/** The missed row of an entry, or null while each of its missed dates has a payment waiting. */
+function missedRow(snapshot: Pick<DueLists, 'payables' | 'auto_post_scheduled'>, m: MissedSource): DueMissedRow | null {
+  if (m.unlinked_count <= 0 || m.oldest_unlinked === null) return null
+  const oldest = day(m.oldest_unlinked)
+  // `oldest_effective` belongs to the oldest missed day; a later unlinked one has no forced date to show.
+  const known = m.oldest_effective !== null && day(m.oldest) === oldest
+  const oldestEffective = known && m.oldest_effective !== null ? day(m.oldest_effective) : oldest
+  return {
+    kind: 'missed',
+    view: m.view,
+    key: `missed:${m.entry_id}`,
+    entryId: m.entry_id,
+    name: m.name,
+    entry_type: m.entry_type,
+    recurring_kind: m.kind,
+    capped: m.capped,
+    accountName: m.account_name,
+    count: m.unlinked_count,
+    dates: missedDates(snapshot, m, oldest),
+    oldest,
+    oldestEffective,
+    oldestEffectiveKnown: known,
+    text: `${m.unlinked_count} missed since ${formatEntryDate(oldestEffective)}`,
+    can_mark_paid: m.can_mark_paid,
+    // The oldest unlinked occurrence has no pending link and no posted one.
+    actions: recurringActionsFor({ kind: m.kind, entry_type: m.entry_type, can_mark_paid: m.can_mark_paid }),
+    autoPost: m.auto_post,
+    blockReason: m.block_reason,
+    autoPostLabel: autoPostLabel(m.auto_post, snapshot.auto_post_scheduled, m.block_reason),
+    review: m.can_review && (m.auto_post === 'unreviewed' || m.auto_post === 'held'),
+  }
 }
 
 /**
@@ -453,36 +492,8 @@ function recurringRows(snapshot: DueLists, today: string, plan: PlanKind | null)
   }
 
   for (const m of missed) {
-    if (m.plan_kind !== plan) continue
-    if (m.unlinked_count <= 0 || m.oldest_unlinked === null) continue
-    const oldest = day(m.oldest_unlinked)
-    // `oldest_effective` belongs to the oldest missed day; a later unlinked one has no forced date to show.
-    const known = m.oldest_effective !== null && day(m.oldest) === oldest
-    const oldestEffective = known && m.oldest_effective !== null ? day(m.oldest_effective) : oldest
-    rows.push({
-      kind: 'missed',
-      view: m.view,
-      key: `missed:${m.entry_id}`,
-      entryId: m.entry_id,
-      name: m.name,
-      entry_type: m.entry_type,
-      recurring_kind: m.kind,
-      capped: m.capped,
-      accountName: m.account_name,
-      count: m.unlinked_count,
-      dates: missedDates(snapshot, m, oldest),
-      oldest,
-      oldestEffective,
-      oldestEffectiveKnown: known,
-      text: `${m.unlinked_count} missed since ${formatEntryDate(oldestEffective)}`,
-      can_mark_paid: m.can_mark_paid,
-      // The oldest unlinked occurrence has no pending link and no posted one.
-      actions: recurringActionsFor({ kind: m.kind, entry_type: m.entry_type, can_mark_paid: m.can_mark_paid }),
-      autoPost: m.auto_post,
-      blockReason: m.block_reason,
-      autoPostLabel: autoPostLabel(m.auto_post, snapshot.auto_post_scheduled, m.block_reason),
-      review: m.can_review && (m.auto_post === 'unreviewed' || m.auto_post === 'held'),
-    })
+    const row = m.plan_kind === plan ? missedRow(snapshot, m) : null
+    if (row !== null) rows.push(row)
   }
 
   return rows
