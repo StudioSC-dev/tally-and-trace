@@ -2,14 +2,16 @@ import { Skeleton } from '../components/Loading'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
+import { NoHousehold } from '../components/household/NoHousehold'
 import { PageHeader } from '../components/PageHeader'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { WhoseAccounts } from '../components/WhoseAccounts'
+import { useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useAddress } from '../hooks/useAddress'
 import { noteDefaultSharer } from '../store/places'
 import { useAuth } from '../contexts/AuthContext'
 import { useGetHouseholdViewsQuery } from '../store/api'
-import { apiErrorMessage } from '../utils/apiError'
+import type { HouseholdView } from '../store/api'
 import { HouseholdDashboardTab } from '../components/household/HouseholdDashboard'
 import { HouseholdMonthlyTab } from '../components/household/HouseholdMonthly'
 import { HouseholdTransactionsTab } from '../components/household/HouseholdTransactions'
@@ -26,6 +28,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'upcoming', label: 'Upcoming' },
   { id: 'monthly', label: 'Monthly' },
 ]
+
+const householdName = (view: HouseholdView): string => (view.is_self ? 'Your household' : `${view.sharer_name}'s household`)
 
 /**
  * A Household view: one person's Household-tagged accounts and records, read-only. Your own
@@ -46,8 +50,6 @@ export function HouseholdPage() {
   const viewsQuery = useGetHouseholdViewsQuery(undefined, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
   const viewsView = useKept(viewKey('household/views'), viewsQuery)
   const { data: views } = viewsView
-  const { error } = viewsQuery
-  // The title names the sharer, so it waits for the views instead of flipping from "Household".
   const viewsPhase = viewsView.phase
 
   // Which Household a bare address shows, so naming it later is not another section (STU-971).
@@ -65,47 +67,48 @@ export function HouseholdPage() {
 
   return (
     <div className="page">
-      <PageHeader
-        title={current ? (current.is_self ? 'Your household' : `${current.sharer_name}'s household`) : 'Household'}
-        titleTestId="household-title"
-        placeholder={
-          viewsPhase === 'pending' ? (
-            <div data-testid="household-title-pending">
-              <Skeleton className="h-8 w-56" />
-            </div>
-          ) : undefined
-        }
-      >
-        <Link to="/accounts" activeOptions={{ exact: true }} className="tap-target text-sm text-muted hover:text-ink pointer-coarse:inline-flex pointer-coarse:items-center" data-testid="household-back">
-          &larr; Accounts
-        </Link>
-        {views && views.length > 1 && (
-          <div className="flex items-center gap-2">
-            <label className="label" htmlFor="household-sharer">Household</label>
-            <select
-              id="household-sharer"
-              className="select-field focus-ring"
-              value={current?.sharer_id}
-              onChange={(event) => navigate({ to: '/accounts/household', search: { ...choices, sharer: Number(event.target.value) } })}
-              data-testid="household-switcher"
-            >
-              {views.map((view) => (
-                <option key={view.sharer_id} value={view.sharer_id}>
-                  {view.is_self ? 'Your household' : `${view.sharer_name}'s household`}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+      <PageHeader title="Accounts" stackOnPhone>
+        <WhoseAccounts value="household" />
       </PageHeader>
-      <p className="text-sm text-muted">
-        The accounts and records tagged Household, read-only.
-      </p>
+      {viewsPhase === 'pending' && (
+        <div data-testid="household-title-pending">
+          <Skeleton className="h-8 w-56" />
+        </div>
+      )}
+      {current && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold text-ink" data-testid="household-title">
+              {householdName(current)}
+            </h2>
+            <p className="text-sm text-muted">The accounts and records tagged Household, read-only.</p>
+          </div>
+          {views && views.length > 1 && (
+            <div className="flex items-center gap-2">
+              <label className="label" htmlFor="household-sharer">Household</label>
+              <select
+                id="household-sharer"
+                className="select-field focus-ring"
+                value={current.sharer_id}
+                onChange={(event) => navigate({ to: '/accounts/household', search: { ...choices, sharer: Number(event.target.value) } })}
+                data-testid="household-switcher"
+              >
+                {views.map((view) => (
+                  <option key={view.sharer_id} value={view.sharer_id}>
+                    {householdName(view)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      )}
+      {views?.length === 0 && <NoHousehold />}
 
       {viewsPhase === 'pending' && <Outline label="Loading your Households" />}
       {viewsPhase === 'error' && (
         <LoadFailed
-          message={apiErrorMessage(error) || 'Could not load your Households.'}
+          message="Could not load your Households."
           onRetry={viewsView.retry}
           retrying={viewsView.retrying}
         />
@@ -119,7 +122,7 @@ export function HouseholdPage() {
               <Tab
                 key={id}
                 value={id}
-                className="flex-1 px-2 py-1.5 text-sm sm:px-3"
+                className="flex-1 px-1 py-1.5 text-sm sm:px-3"
                 data-testid={`household-tab-${id}`}
               >
                 {label}
@@ -128,7 +131,7 @@ export function HouseholdPage() {
           </Tabs>
           {/* Keyed by the sharer, so switching Households never shows the previous one's data. */}
           <div key={current.sharer_id}>
-            {tab === 'dashboard' && <HouseholdDashboardTab sharerId={current.sharer_id} />}
+            {tab === 'dashboard' && <HouseholdDashboardTab sharerId={current.sharer_id} alone={views?.length === 1 && current.is_self} />}
             {tab === 'transactions' && <HouseholdTransactionsTab sharerId={current.sharer_id} />}
             {tab === 'upcoming' && <HouseholdUpcomingTab sharerId={current.sharer_id} />}
             {tab === 'monthly' && (

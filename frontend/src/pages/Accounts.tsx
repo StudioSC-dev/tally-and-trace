@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
 import { useAfterAccountActive } from '../hooks/useAccountActive'
 import { useAfterSaves, usePageReads } from '../hooks/useAfterSaves'
@@ -11,7 +11,7 @@ import type { AccountListGroup, CardCredit } from '@tally-trace/shared'
 import { AccountRow } from '../components/account/AccountRow'
 import { CreditLine } from '../components/account/CreditLine'
 import type { CreditFallback } from '../components/account/CreditLine'
-import { HouseholdLinks } from '../components/household/HouseholdLinks'
+import { WhoseAccounts } from '../components/WhoseAccounts'
 import { AccountForm } from '../components/accountForm/AccountForm'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
 import { useManilaDay } from '../hooks/useManilaDay'
@@ -159,6 +159,19 @@ function GroupPanel({ group, title, end, children }: { group: AccountListGroup; 
       </div>
       {children && <div className="border-t border-line">{children}</div>}
     </section>
+  )
+}
+
+function ManageSharing() {
+  return (
+    <Link
+      to="/settings"
+      hash="household-sharing"
+      className="tap-target focus-ring inline-flex items-center text-sm text-muted underline underline-offset-2 hover:text-ink"
+      data-testid="household-manage-link"
+    >
+      Manage household sharing
+    </Link>
   )
 }
 
@@ -381,7 +394,8 @@ export function AccountsPage() {
   return (
     <PageReads.Provider value={pageReads}>
     <div className="page">
-      <PageHeader title="Accounts">
+      <PageHeader title="Accounts" stackOnPhone>
+        <WhoseAccounts value="mine" />
         <Button variant="primary" onClick={() => setIsAdding(true)}>Add account</Button>
       </PageHeader>
 
@@ -425,7 +439,7 @@ export function AccountsPage() {
           key={group}
           group={group}
           title={`${label} (${inGroup.length})`}
-          end={group === 'shared' ? hasHouseholdViews && <HouseholdLinks /> : <GroupSum group={group} accounts={inGroup} />}
+          end={group === 'shared' ? hasHouseholdViews && <ManageSharing /> : <GroupSum group={group} accounts={inGroup} />}
         >
           {renderRows(inGroup)}
         </GroupPanel>
@@ -433,13 +447,13 @@ export function AccountsPage() {
 
       {/* Kept outside the empty state, so the link stays in reach with no accounts. */}
       {showEmptyShared && (
-        <GroupPanel group="shared" title="Shared" end={<HouseholdLinks />}>
+        <GroupPanel group="shared" title="Shared" end={<ManageSharing />}>
           {activeAccounts.length > 0 && <p className="px-4 py-3 text-sm text-muted md:px-5">No shared accounts.</p>}
         </GroupPanel>
       )}
 
       {/* Every account inactive: no group shows, but the link stays in reach. */}
-      {!hasShared && !showEmptyShared && hasHouseholdViews && <HouseholdLinks />}
+      {!hasShared && !showEmptyShared && hasHouseholdViews && <ManageSharing />}
 
       {inactiveAccounts.length > 0 && (
         <div className="space-y-3" data-testid="accounts-inactive">
