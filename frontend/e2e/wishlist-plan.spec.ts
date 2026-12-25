@@ -40,7 +40,7 @@ import {
   outlookOf,
   repairItem,
 } from './support/fixtures/wishlistPlan'
-import { addRoutes, apiRoute, queryRoute, sequenceRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { purchase } from './support/wishlist'
@@ -884,6 +884,35 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
     await expect(page.getByTestId('ranked-goal-underfunded')).toHaveText('Underfunded by ₱500.00 a month')
   })
+
+  for (const [what, change, says] of [
+    ['its price', { estimated_cost: 61000 }, /₱61,000\.00/],
+    ['its currency', { currency: 'USD' }, /\$27,000\.00/],
+    ['how it is paid', { payment_plan: 'installment', installment_months: 6 }, /6 months/],
+  ] as const) {
+    test(`an edit of ${what} takes away what the plan said of the item, until the plan is read again`, async ({ page }) => {
+      await open(page, PLAN_OK)
+      const row = rowOf(page, IDS.desk)
+      const outlookIn = (scope: Locator): Locator => scope.locator('[data-testid="plan-date"], [data-testid="plan-note"]')
+      const outlook = outlookIn(row)
+      await expect(outlook).toBeVisible()
+      const edited = { ...ITEM_BY_ID(IDS.desk), ...change } as WishlistItem
+      // The plan's next read fails, so what the page has of it stays the old one.
+      await addRoutes(page, [
+        apiRoute<WishlistItem>('PUT', `/wishlist/${IDS.desk}`, edited),
+        queryRoute<WishlistItem[]>('GET', '/wishlist/', () => ITEMS.map((item) => (item.id === IDS.desk ? edited : item))),
+        errorRoute('GET', PLAN_PATH, 500, 'boom'),
+      ])
+      await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Edit', exact: true }).click()
+      await page.locator('form').getByRole('button', { name: 'Update', exact: true }).click()
+      await expect(row).toContainText(says)
+      await expect(outlook).toHaveCount(0)
+      await expect(outlookIn(rowOf(page, IDS.lens)), 'an item that did not change keeps its own').toBeVisible()
+      const opened = await openItem(page, IDS.desk)
+      await expect(opened).not.toContainText('When it fits')
+      await expect(outlookIn(opened)).toHaveCount(0)
+    })
+  }
 
   test('AC10: marking a wishlist item purchased refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page)

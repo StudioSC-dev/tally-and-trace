@@ -311,7 +311,11 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     const at = item.is_purchased ? 3 : item.payment_plan === 'installment' ? 2 : item.priority === 'critical' ? 0 : 1
     sections[at].items.push(item)
   }
-  const plannedOf = (item: WishlistItem) => (item.is_purchased ? undefined : plan?.items.find((p) => p.item_id === item.id))
+  // The plan is read on its own, so it can be about the item as it was before an edit: then it says nothing of this one.
+  const plannedOf = (item: WishlistItem) =>
+    item.is_purchased || item.payment_plan === 'installment'
+      ? undefined
+      : plan?.items.find((p) => p.item_id === item.id && p.estimated_cost === item.estimated_cost && (p.currency ?? item.currency) === item.currency)
   const accountOf = (item: WishlistItem) => payAccounts.find((a) => a.id === item.account_id)
   const errorOf = (item: WishlistItem) => purchaseErrors.get(item.id) ?? null
   const flowOf = (item: WishlistItem) => flowRows.find((row) => row.currency === (plannedOf(item)?.currency ?? item.currency))
