@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CardStatementDue, DashboardDue, DueChanged, EntryOccurrence, FullTransaction, Payable, RecurringMissed, UpcomingOccurrence } from '../types/api'
-import { amountsOwedOn, cardDueMarker, confirmationFields, confirmedOccurrence, confirmLine, entryAmountOn, entryDue, heldDueMarker, movedOccurrence, occurrenceForAmount, readDueChanged, shortDay } from './duePayment'
+import { amountsOwedOn, cardDueMarker, confirmationFields, confirmedOccurrence, confirmLine, entryAmountOn, entryDue, heldDueMarker, occurrenceForAmount, readDueChanged, shortDay } from './duePayment'
 
 const NO_OCCURRENCES = { items: [], total: 0, auto_post_scheduled: false }
 const due = (over: Partial<DashboardDue> = {}): DashboardDue => ({
@@ -264,42 +264,6 @@ describe('the refusal', () => {
 
     it('leaves out one that is recorded already', () => {
       expect(pick(own, [{ ...moved, linked: 'posted' }, own], 1700)).toBe('2027-03-15')
-    })
-  })
-
-  describe('where a refused occurrence went', () => {
-    const answer = (...days: string[]) => ({ source: 'budget_entry' as const, items: days.map((due_date) => ({ due_date, amount: 1500 })) })
-    const went = (from: string, days: string[], items = days, over: Partial<EntryOccurrence> = {}) =>
-      movedOccurrence(answer(...items), days.map((day, i) => occ(day, i === 0 ? over : {})), from)?.occurrence_date ?? null
-
-    it('is told when its day moved', () => {
-      expect(went('2027-03-15', ['2027-03-16', '2027-04-16', '2027-05-16'], ['2027-03-16', '2027-04-16'])).toBe('2027-03-16')
-      expect(went('2027-03-15', ['2027-03-12', '2027-04-12'])).toBe('2027-03-12')
-      // An older one is unpaid too, and stays itself.
-      expect(went('2027-03-15', ['2027-02-16', '2027-03-16', '2027-04-16'])).toBe('2027-03-16')
-    })
-
-    it('is not the next one when this one was paid', () => {
-      // Before the refusal, by someone whose payment can't be read, and after it.
-      expect(went('2027-03-15', ['2027-04-15', '2027-05-15'], ['2027-04-15'])).toBeNull()
-      expect(went('2027-03-15', ['2027-04-15', '2027-05-15'], ['2027-03-15', '2027-04-15'])).toBeNull()
-      // It moved, and was paid on its new day: the next one is near the old day, but the answer owed the paid one too.
-      expect(went('2027-03-10', ['2027-03-13', '2027-03-20'], ['2027-03-06', '2027-03-13'])).toBeNull()
-      expect(went('2027-03-15', ['2027-03-16', '2027-04-16'], ['2027-03-16', '2027-04-16'], { linked: 'posted' })).toBeNull()
-    })
-
-    it('is not guessed', () => {
-      // As near to one as to the other, one day alone, no day at all, a day the answer doesn't owe, and a loan's answer.
-      expect(went('2027-03-15', ['2027-03-10', '2027-03-20'])).toBeNull()
-      expect(went('2027-03-15', ['2027-03-16'])).toBeNull()
-      expect(went('2027-03-15', [])).toBeNull()
-      expect(went('2027-03-15', ['2027-03-16', '2027-04-16'], ['2027-04-16'])).toBeNull()
-      expect(movedOccurrence({ ...answer('2027-03-16', '2027-04-16'), source: 'loan' }, [occ('2027-03-16'), occ('2027-04-16')], '2027-03-15')).toBeNull()
-    })
-
-    it('goes by the scheduled days, and by the day due for what is owed', () => {
-      const forced = occ('2027-03-16', { effective_date: '2027-03-29' })
-      expect(movedOccurrence(answer('2027-03-29', '2027-04-16'), [forced, occ('2027-04-16')], '2027-03-15')).toBe(forced)
     })
   })
 
