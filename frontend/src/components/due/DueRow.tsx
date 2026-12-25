@@ -1,11 +1,13 @@
+import type { ReactNode } from 'react'
 import type { DueItem } from './dueItem'
 import type { DueActions } from './useDueActions'
+import { EntryCreditWarningRow } from '../AllocationsCredit'
 import { CreditCheckBadge } from '../CreditSummary'
 import { Icon } from '../Icon'
 import { Menu, MenuAction } from '../Menu'
 import { StatusText } from '../StatusText'
 import type { StatusTone } from '../StatusText'
-import { TagChip } from '../TagChips'
+import { TagChip, TagChips } from '../TagChips'
 import { RowAccountMark } from '../bankLogo/BankMark'
 import { hasRowMark } from '../bankLogo/banks'
 import { DueRowAmount } from '../transactions/DueRowAmount'
@@ -18,9 +20,9 @@ const TONES: Record<StatusTone, string> = { ok: 'text-ok', warn: 'text-warn', da
 
 /** What stands under a row's name: its states and warnings, one after another, and a card's credit check. */
 export function DueNotes({ item, className = '' }: { item: DueItem; className?: string }) {
-  if (item.notes.length === 0 && item.credit === undefined) return null
+  if (item.notes.length === 0 && item.credit === undefined && item.creditWarning === undefined) return null
   return (
-    <p className={`text-xs text-muted ${className}`} data-testid="due-notes">
+    <div className={`text-xs text-muted ${className}`} data-testid="due-notes">
       {item.notes.map((note, index) => (
         <span key={note.id}>
           {index > 0 && ' · '}
@@ -37,17 +39,27 @@ export function DueNotes({ item, className = '' }: { item: DueItem; className?: 
           <CreditCheckBadge check={item.credit} />
         </>
       )}
-    </p>
+      {item.creditWarning && <EntryCreditWarningRow warning={item.creditWarning} />}
+    </div>
   )
+}
+
+interface Props {
+  item: DueItem
+  actions: DueActions
+  /** Marks on the row's element, for a list that has such rows. */
+  paused?: boolean
+  archived?: boolean
+  children?: ReactNode
 }
 
 /**
  * One due item as a row (STU-993, docs/design-system.md, "The due row"). From 768 px: a tile, the name over its date and
  * account, its tag, how soon it is due, the amount, the main button and More. On a phone: the tile, the name over its
  * date and bank, the amount and one button with a check; what More holds is in the row's details. It is given an item
- * and what to do with it, and knows nothing of the page or list it is on.
+ * and what to do with it, and knows nothing of the page or list it is on. `children` stand under its notes.
  */
-export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }) {
+export function DueRow({ item, actions, paused = false, archived = false, children }: Props) {
   const wide = useTopBar()
   const state = actions.stateOf(item)
   const open = actions.openerOf(item)
@@ -58,6 +70,8 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
   // row that opens again once its payment is through stays cut, so its height holds.
   const cutsName = actions.opens(item)
   const cutsAccount = cutsName && item.opens !== 'transaction'
+  // Tags have no details to be in either, so all of them stand under the name.
+  const tags = !cutsName && item.tags.length > 0 && <TagChips tags={item.tags} className="mt-1 flex" />
   const showAccount = item.accountText !== null || hasRowMark(item.account)
 
   return (
@@ -70,6 +84,8 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
       data-plan={item.plan}
       data-day={item.day}
       data-logged-days={item.loggedDays}
+      data-paused={paused || undefined}
+      data-archived={archived || undefined}
       data-save={state.phase === 'ready' ? undefined : state.phase}
     >
       <span className="flex size-10 shrink-0 items-center justify-center self-start rounded bg-sunken text-body md:self-center" data-testid="due-tile">
@@ -86,8 +102,8 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
             {item.date !== null && <span className="shrink-0" data-testid="due-date">{item.date}</span>}
             {item.date !== null && showAccount && <span aria-hidden className="shrink-0">·</span>}
             {hasRowMark(item.account) && <RowAccountMark account={item.account} className="shrink-0" />}
-            {/* On a phone the bank's logo stands for the account, and an account without one is named. */}
-            {item.accountText !== null && (wide || !hasRowMark(item.account)) && (
+            {/* On a phone the bank's logo stands for the account; one without a logo, or whose row opens nothing, is named. */}
+            {item.accountText !== null && (wide || !cutsName || !hasRowMark(item.account)) && (
               <span className={cutsAccount ? 'min-w-0 truncate' : 'min-w-0 break-words'} data-testid="due-account">{item.accountText}</span>
             )}
             {wide && item.autopay && (
@@ -98,8 +114,10 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
             )}
           </p>
           {wide && <DueNotes item={item} />}
+          {wide && tags}
+          {wide && children}
         </div>
-        {wide && tag && (
+        {wide && cutsName && tag && (
           <span className="flex min-w-0 max-w-32 items-center gap-1 text-xs text-muted" data-testid="due-tag">
             <TagChip tag={tag} />
             {otherTags.length > 0 && <span className="shrink-0">{`+${otherTags.length}`}</span>}
@@ -146,6 +164,12 @@ export function DueRow({ item, actions }: { item: DueItem; actions: DueActions }
 
       {/* On a phone they run on under the amount and the button. */}
       {!wide && <DueNotes item={item} className="col-start-2 -col-end-1" />}
+      {!wide && (tags || children) && (
+        <div className="col-start-2 -col-end-1">
+          {tags}
+          {children}
+        </div>
+      )}
     </li>
   )
 }

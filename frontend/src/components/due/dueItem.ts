@@ -26,6 +26,7 @@ import type {
   DueMissedRow,
   DuePendingRow,
   DueStatementRow,
+  EntryCreditWarning,
   FullTransaction,
   InstallmentPlan,
   NotPostedRow,
@@ -54,7 +55,7 @@ export interface DueItem {
   /** The row's own, which holds across reloads of the list. */
   key: string
   /** What the row's element says of it (`data-kind`, `data-view` and so on). */
-  kind: 'pending' | 'recurring' | 'missed' | 'statement' | 'occurrence' | 'upcoming' | 'installment'
+  kind: 'pending' | 'recurring' | 'missed' | 'statement' | 'occurrence' | 'upcoming' | 'installment' | 'entry'
   view: string
   source?: string | undefined
   plan?: string | undefined
@@ -77,6 +78,8 @@ export interface DueItem {
   /** Its states and warnings, which stand under its name. */
   notes: DueNote[]
   credit?: CreditCheck | undefined
+  /** The worst of its entry's credit checks and how many more there are, for a row that is about more than one date. */
+  creditWarning?: EntryCreditWarning | undefined
   /** What it can do, the main action first. */
   actions: DueAction[]
   changeDate: { occurrenceDate: string; effectiveDate?: string | undefined } | null
@@ -142,7 +145,7 @@ export function dueWhen(day: string, today: string): { text: string; tone: Statu
 }
 
 const OVERDUE: DueNote = { id: 'overdue', text: 'Overdue', tone: 'danger', dot: true, testId: 'due-overdue' }
-const overdueNote = (overdue: boolean): DueNote[] => (overdue ? [OVERDUE] : [])
+export const overdueNote = (overdue: boolean): DueNote[] => (overdue ? [OVERDUE] : [])
 const movedNote = (scheduled: string, effective: string | null | undefined, today: string): DueNote[] =>
   isForced(scheduled, effective) ? [{ id: 'moved', text: `Moved from ${shortDay(scheduled, today)}`, tone: 'muted', testId: 'due-moved' }] : []
 
@@ -154,7 +157,7 @@ interface Repeating {
 }
 
 /** What kind of thing repeats, and its picture. The data has no picture for a category. */
-function kindOf({ type, kind, planKind, entry }: Repeating, accountOf: DueLookups['accountOf']): { text: string; icon: IconName } {
+export function kindOf({ type, kind, planKind, entry }: Repeating, accountOf: DueLookups['accountOf']): { text: string; icon: IconName } {
   const into = entry !== undefined && entry.view !== 'limited' ? entry.transfer_to_account_id : undefined
   if (into != null || type === 'transfer') {
     const to = into != null ? accountOf(into)?.account_type : undefined
@@ -181,7 +184,7 @@ interface FactsOf {
   accountText: string | null
 }
 
-function entryFacts({ amount, due, what, type, kind, entry, accountText }: FactsOf, { categoryOf }: DueLookups): DueItem['facts'] {
+export function entryFacts({ amount, due, what, type, kind, entry, accountText }: FactsOf, { categoryOf }: Pick<DueLookups, 'categoryOf'>): DueItem['facts'] {
   const full = entry !== undefined && entry.view !== 'limited' ? entry : undefined
   const category = full === undefined ? undefined : full.view === 'full' ? (full.category_id != null ? categoryOf(full.category_id) : undefined) : full.category_name
   const facts: [string, string | null | undefined][] = [
@@ -205,10 +208,10 @@ function entryAmount(entry: BudgetEntry | undefined): string | null {
   return formatAmount(kind, entry.next_occurrence_amount ?? entry.amount, entry.currency as CurrencyCode)
 }
 
-const recordAction = (action: RecurringAction, entryId: number, occurrenceDate: string, testIds: Record<RecurringAction, string>): DueAction => ({
+export const recordAction = (action: RecurringAction, entryId: number, occurrenceDate: string, testIds: Record<RecurringAction, string>): DueAction => ({
   does: 'record', action, entryId, occurrenceDate, label: RECURRING_ACTION_LABELS[action], saved: SAVED_WORDS[action], testId: testIds[action],
 })
-const reviewAction = (entryId: number, testId: string, waits = false): DueAction => ({ does: 'review', entryId, waits, label: 'Review', saved: 'Saved', testId })
+export const reviewAction = (entryId: number, testId: string, waits = false): DueAction => ({ does: 'review', entryId, waits, label: 'Review', saved: 'Saved', testId })
 
 const ENTRY_TEST_IDS: Record<RecurringAction, string> = { mark_paid: 'due-mark-paid', mark_received: 'due-mark-received', charged: 'due-charged', posted: 'due-posted' }
 const OCCURRENCE_TEST_IDS: Record<RecurringAction, string> = { mark_paid: 'upcoming-mark-paid', mark_received: 'upcoming-mark-received', charged: 'upcoming-charged', posted: 'upcoming-posted' }
@@ -218,7 +221,7 @@ const entryAccount = (entry: BudgetEntry | undefined, { accountOf }: DueLookups)
 const isAutopay = (entry: BudgetEntry | undefined): boolean => entry !== undefined && entry.view !== 'limited' && entry.settlement === 'autopay'
 
 /** The parts that an item of a recurring entry shares, whichever list names it. */
-function ofEntry(id: number, look: DueLookups): Pick<DueItem, 'entryId' | 'entry' | 'account' | 'autopay' | 'tags' | 'cardId' | 'transaction' | 'source'> {
+export function ofEntry(id: number, look: DueLookups): Pick<DueItem, 'entryId' | 'entry' | 'account' | 'autopay' | 'tags' | 'cardId' | 'transaction' | 'source'> {
   const entry = look.entryOf(id)
   return { entryId: id, entry, account: entryAccount(entry, look), autopay: isAutopay(entry), tags: entry?.tags ?? [], cardId: null, transaction: null, source: `budget_entry:${id}` }
 }
